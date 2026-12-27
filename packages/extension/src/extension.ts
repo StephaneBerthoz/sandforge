@@ -23,7 +23,7 @@ import {
   type SyncRunKept,
 } from './modules/sync/SyncRunCreations';
 import { nodeSeedRunCreations } from './modules/seed/SeedRunCreations';
-import { droppedCleanupLine, droppedOf } from './modules/seed/seedRunsDropped';
+import { droppedOf, panelCleanupLine } from './modules/seed/seedRunsDropped';
 import { createServices } from './services.js';
 import type { Services } from './services.js';
 import { logger } from './logger.js';
@@ -350,11 +350,7 @@ export function activate(context: vscode.ExtensionContext): void {
               run.startedAt,
               org,
               records,
-              droppedCleanupLine(
-                droppedOf(run, new Date().toISOString()),
-                'npx sandforge cleanup',
-                target?.alias ?? '<alias>',
-              ),
+              panelCleanupLine(droppedOf(run, new Date().toISOString()), target),
             )
           : vscode.l10n.t(
               'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',

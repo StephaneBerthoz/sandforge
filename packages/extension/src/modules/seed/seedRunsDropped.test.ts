@@ -7,6 +7,7 @@ import {
   SeedRunsDropped,
   droppedCleanupLine,
   nodeSeedRunsDropped,
+  panelCleanupLine,
 } from './seedRunsDropped';
 import { seedRunKept } from './SeedRunCreations';
 
@@ -179,5 +180,33 @@ describe('droppedCleanupLine', () => {
         'my-dev-org',
       ),
     ).toBe('npx sandforge cleanup --target my-dev-org --since 2026-11-02 --dry-run');
+  });
+});
+
+describe('panelCleanupLine', () => {
+  const dropped = {
+    runId: 'op-1',
+    targetOrgId: 'org-target',
+    startedAt: '2026-11-02T10:00:00.000Z',
+    droppedAt: '2026-11-18T09:00:00.000Z',
+    left: [],
+  };
+
+  it('names the org by its alias of its own', () => {
+    expect(panelCleanupLine(dropped, { alias: 'my-dev-org', username: 'dev@example.test' })).toBe(
+      'npx sandforge cleanup --target my-dev-org --since 2026-11-02 --dry-run',
+    );
+  });
+
+  it('writes no username of an org with no alias, whose registry alias is one', () => {
+    for (const org of [
+      { alias: 'dev@example.test', username: 'dev@example.test' },
+      { username: 'dev@example.test' },
+      undefined,
+    ]) {
+      expect(panelCleanupLine(dropped, org)).toBe(
+        'npx sandforge cleanup --target <alias> --since 2026-11-02 --dry-run',
+      );
+    }
   });
 });

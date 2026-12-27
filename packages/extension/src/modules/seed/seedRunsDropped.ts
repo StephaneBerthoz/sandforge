@@ -18,7 +18,8 @@
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
-import type { SeedRunDropped } from '@sandforge/shared';
+import { ALIAS_PLACEHOLDER, aliasWordOf } from '@sandforge/shared';
+import type { NamedOrg, SeedRunDropped } from '@sandforge/shared';
 import {
   OWNER_ONLY_DIR_MODE,
   OWNER_ONLY_FILE_MODE,
@@ -200,4 +201,15 @@ export function droppedCleanupLine(
     ...(objects.length > 0 ? [`--objects ${objects.join(',')}`, `--max ${most}`] : []),
     '--dry-run',
   ].join(' ');
+}
+
+/**
+ * {@link droppedCleanupLine} as the panel gives it: the org by its alias of
+ * its own, and `<alias>` for one with none, or no longer connected. The
+ * registry's alias of an org with none is its username, a person's login,
+ * and the line is copied to a team or a ticket.
+ */
+export function panelCleanupLine(dropped: SeedRunDropped, org: NamedOrg | undefined): string {
+  const target = org ? aliasWordOf(org) : ALIAS_PLACEHOLDER;
+  return droppedCleanupLine(dropped, 'npx sandforge cleanup', target);
 }

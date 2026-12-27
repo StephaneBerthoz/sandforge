@@ -82,7 +82,7 @@ import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCa
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
-import { droppedCleanupLine, droppedRunWords } from '../../modules/seed/seedRunsDropped.js';
+import { droppedRunWords, panelCleanupLine } from '../../modules/seed/seedRunsDropped.js';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
@@ -506,12 +506,11 @@ export class SeedRemovalHandler implements DomainHandler {
 
   /**
    * The `sandforge cleanup` line that lists, without deleting, what was
-   * created in the org a dropped run wrote to since its day, by the alias the
-   * org is connected under; `<alias>` when it is no longer connected.
+   * created in the org a dropped run wrote to since its day, as
+   * {@link panelCleanupLine} names that org.
    */
   private cleanupLineOf(dropped: SeedRunDropped): string {
-    const org = this.deps.orgManager.getOrg(dropped.targetOrgId);
-    return droppedCleanupLine(dropped, 'npx sandforge cleanup', org?.alias ?? '<alias>');
+    return panelCleanupLine(dropped, this.deps.orgManager.getOrg(dropped.targetOrgId));
   }
 
   /**
