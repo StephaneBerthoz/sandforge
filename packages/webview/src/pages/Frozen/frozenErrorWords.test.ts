@@ -186,6 +186,22 @@ describe('frozenErrorWords', () => {
     ).toContain(said);
   });
 
+  it('says the half MB its gate kept for the rounding of what the target says it has left, when that alone refused the load', () => {
+    const storage = { estimateMB: 0.6, remainingMB: 1, maxMB: 5, roundingMB: 0.5 };
+    const said =
+      'Salesforce says what is left rounded to the MB: up to 0.5 MB of it may be taken already.';
+    for (const run of [undefined, 'replay'] as const) {
+      expect(
+        frozenErrorWords(
+          { code: 'FROZEN_STORAGE_EXCEEDED', orgId: 'org-uat', storage },
+          t,
+          aliasOf,
+          run,
+        ),
+      ).toContain(said);
+    }
+  });
+
   it('says a pilot refused for the data storage of its root folder, naming no pilot as the way out', () => {
     // Held to its root folder, a pilot refused so was told to load a pilot first.
     expect(

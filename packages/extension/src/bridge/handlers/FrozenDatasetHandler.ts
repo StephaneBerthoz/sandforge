@@ -53,7 +53,6 @@ import type {
   RunCheckpointInfo,
   RunCheckpointRequest,
   RunCheckpointTaken,
-  UncountedWrites,
 } from '@sandforge/shared';
 import {
   AUDIT_TRAIL_LIMIT,
@@ -143,6 +142,8 @@ import {
   readApiBudget,
   readDataStorage,
   storageCountedWords,
+  storageRoomMB,
+  STORAGE_ROUNDING_MARGIN_MB,
   takeCheckpointFirst,
   readEmailLimits,
   type ApiBudgetCheck,
@@ -551,19 +552,7 @@ class LoadBudgetStop extends Error {
 const FROZEN_STORAGE_EXCEEDED = 'FROZEN_STORAGE_EXCEEDED';
 
 /** What a load's gate on the data storage measured, for the panel to say it. */
-interface FrozenLoadStorage {
-  estimateMB: number;
-  /** Of `estimateMB`, what the target's automation that still runs creates under the records; absent when none. */
-  automationMB?: number;
-  remainingMB: number;
-  maxMB: number;
-  /** MB a reload's purge frees first, counted with what is left; absent for a first load. */
-  freedMB?: number;
-  /** Of `remainingMB`, what runs from this machine wrote that the target has not counted yet. */
-  uncountedWrites?: UncountedWrites;
-  /** Set when the figures are a pilot's, of its root folder alone. */
-  pilot?: true;
-}
+type FrozenLoadStorage = Omit<FrozenLoadStorageInfo, 'refusal'>;
 
 /**
  * A load its gate on the data storage stopped before anything was taken for
@@ -612,11 +601,11 @@ function limitsReadOnce(conn: LimitsTransport): LimitsTransport {
  * documented sizes, with what the target's automation that still runs
  * creates under them ({@link loadAutomationBytes}), against what is left
  * and, on a reload, what its purge deletes first. What is left is what the
- * target says less what runs from this machine wrote to it, or are still
- * writing, that it has not counted yet (`uncountedWrites`), as the gates of
- * a seed, a clone, an Autopilot run and a sync take it off: read whole, a
- * load let through records another run was about to take the room of. A
- * target that would not say holds nothing back. A pilot, the way out the
+ * target says less the half MB its rounding may hide and what runs from this
+ * machine wrote to it, or are still writing, that it has not counted yet
+ * ({@link storageRoomMB}), as the gates of a seed, a clone, an Autopilot run
+ * and a sync take them off: read whole, a load let through records another
+ * run was about to take the room of. A target that would not say holds nothing back. A pilot, the way out the
  * refusal names, is held to
  * the records of its root folder (`dataset` is then that folder), as its gate
  * on the API requests holds it: let through whatever it took, a folder larger
@@ -646,19 +635,24 @@ function loadStorageRefusal(input: {
     .reduce((sum, step) => sum + countedStorageBytes(step.objectApiName, { rows: step.rows }), 0);
   const MB = 1024 * 1024;
   const { remainingMB, maxMB, uncountedWrites } = input.storage;
-  const room = Math.max(0, remainingMB - (uncountedWrites?.mb ?? 0));
-  if (bytes <= room * MB + freedBytes) return undefined;
+  if (bytes <= storageRoomMB(input.storage) * MB + freedBytes) return undefined;
+  // The half MB of the rounding is said when it alone refuses, as the other gates say it.
+  const unroundedMB = Math.max(0, remainingMB - (uncountedWrites?.mb ?? 0));
+  const counted = {
+    ...(uncountedWrites ? { uncountedWrites } : {}),
+    ...(bytes <= unroundedMB * MB + freedBytes ? { roundingMB: STORAGE_ROUNDING_MARGIN_MB } : {}),
+  };
   const storage: FrozenLoadStorage = {
     estimateMB: bytes / MB,
     ...(automationBytes > 0 ? { automationMB: automationBytes / MB } : {}),
     remainingMB,
     maxMB,
     ...(freedBytes > 0 ? { freedMB: freedBytes / MB } : {}),
-    ...(uncountedWrites ? { uncountedWrites } : {}),
+    ...counted,
     ...(input.pilot === true ? { pilot: true as const } : {}),
   };
   // What was taken off what the target says it has left, in brackets after it.
-  const counted = storageCountedWords(uncountedWrites ? { uncountedWrites } : {}, input.target);
+  const takenOff = storageCountedWords(counted, input.target);
   const freed =
     storage.freedMB !== undefined
       ? `, and the reload's purge frees about ${megabytesWords(storage.freedMB)} MB first`
@@ -675,7 +669,7 @@ function loadStorageRefusal(input: {
       message:
         `The replay was refused before it wrote anything: the checkpoint's records take about ` +
         `${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}${freed}. To replay ` +
+        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${takenOff}${freed}. To replay ` +
         `part of it, ${COMMAND_LINE_REPLAY_WORDS.fewerObjects}; or free data storage in ` +
         `${input.target}. ` +
         'Nothing was written.',
@@ -688,7 +682,7 @@ function loadStorageRefusal(input: {
       message:
         'The pilot was refused before it wrote anything: the records of its root folder take ' +
         `about ${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}. Extract a smaller ` +
+        `${input.target} has ${remainingMB} MB left of ${maxMB} MB${takenOff}. Extract a smaller ` +
         'dataset, with a lower budget in the configuration, a new selection and a new ' +
         `extraction; or free data storage in ${input.target}. Nothing was written.`,
     };
@@ -698,7 +692,7 @@ function loadStorageRefusal(input: {
     message:
       `The load was refused before it wrote anything: the dataset's records take about ` +
       `${megabytesWords(storage.estimateMB)} MB of data storage${automation}, and ` +
-      `${input.target} has ${remainingMB} MB left of ${maxMB} MB${counted}${freed}. Load a pilot ` +
+      `${input.target} has ${remainingMB} MB left of ${maxMB} MB${takenOff}${freed}. Load a pilot ` +
       'first, one root folder of it; or extract a smaller dataset, with a lower budget in the ' +
       'configuration, a new selection and a new extraction; or free data storage in ' +
       `${input.target}. Nothing was written.`,
@@ -792,6 +786,7 @@ function storageFiguresOf(storage: FrozenLoadStorageInfo): FrozenLoadStorage {
     maxMB: storage.maxMB,
     ...(storage.freedMB !== undefined ? { freedMB: storage.freedMB } : {}),
     ...(storage.uncountedWrites ? { uncountedWrites: storage.uncountedWrites } : {}),
+    ...(storage.roundingMB !== undefined ? { roundingMB: storage.roundingMB } : {}),
     ...(storage.pilot === true ? { pilot: true as const } : {}),
   };
 }
@@ -3305,6 +3300,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       maxMB: limits.maxMB,
       ...(over?.storage.freedMB !== undefined ? { freedMB: over.storage.freedMB } : {}),
       ...(limits.uncountedWrites ? { uncountedWrites: limits.uncountedWrites } : {}),
+      ...(over?.storage.roundingMB !== undefined ? { roundingMB: over.storage.roundingMB } : {}),
       ...(input.pilot === true ? { pilot: true as const } : {}),
       ...(over ? { refusal: { code: FROZEN_STORAGE_EXCEEDED, message: over.message } } : {}),
     };

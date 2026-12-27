@@ -10,6 +10,7 @@ import {
   frozenInterruptedLine,
   frozenRecordTypeLines,
   goneFirstIdsOf,
+  loadStorageLine,
   messageLines,
   parseArgs,
   refusedFirstOf,
@@ -1155,6 +1156,18 @@ describe('messageLines', () => {
       '  data storage: about 0.5 MB of the 5 MB the target has left of 5 MB (about 4.8 MB of ' +
         'it taken by what a run from this machine is still writing to the target, begun 2 ' +
         'minute(s) ago, which Salesforce has not counted yet)',
+    );
+  });
+
+  it("says in a load's dry run the half MB its gate kept for the rounding of what the target has left, when that alone refuses the load", () => {
+    expect(
+      loadStorageLine(
+        { estimateMB: 0.6015625, remainingMB: 1, maxMB: 5, roundingMB: 0.5 },
+        'the target',
+      ),
+    ).toBe(
+      '  data storage: about 0.61 MB of the 1 MB the target has left of 5 MB (up to 0.5 MB of ' +
+        'it may be taken already: Salesforce says it to the MB)',
     );
   });
 

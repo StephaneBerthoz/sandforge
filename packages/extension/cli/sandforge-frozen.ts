@@ -1655,8 +1655,9 @@ export function frozenStepExit(step: string, posted: readonly Posted[]): number 
  * left, as its gate measures them and a replay's dry run says them: of it,
  * what the target's automation creates under them, as a clone's and a seed's
  * line say it; what its gate took off what the target says it has left, the
- * writes from this machine it has not counted yet; and what a reload's purge
- * frees first. Exported so it can be tested.
+ * writes from this machine it has not counted yet, and the half MB of its
+ * rounding when that alone refuses the load; and what a reload's purge frees
+ * first. Exported so it can be tested.
  */
 export function loadStorageLine(storage: FrozenLoadStorageInfo, target: string): string {
   return (
@@ -1666,10 +1667,7 @@ export function loadStorageLine(storage: FrozenLoadStorageInfo, target: string):
         'creates under them,'
       : '') +
     ` of the ${formatMB(storage.remainingMB)} MB ${target} has left of ${formatMB(storage.maxMB)} MB` +
-    storageCountedWords(
-      storage.uncountedWrites ? { uncountedWrites: storage.uncountedWrites } : {},
-      target,
-    ) +
+    storageCountedWords(storage, target) +
     (storage.freedMB !== undefined
       ? `, and the reload's purge frees about ${formatMB(storage.freedMB)} MB first`
       : '')

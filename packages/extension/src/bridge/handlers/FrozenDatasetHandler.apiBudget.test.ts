@@ -436,7 +436,7 @@ describe('frozen:load, the daily API requests its target has left', () => {
       'dataset',
       'data',
     );
-    const contacts = Array.from({ length: 300 }, (_, i) => `C${i + 1}`);
+    const contacts = Array.from({ length: 700 }, (_, i) => `C${i + 1}`);
     fs.writeFileSync(
       path.join(datasetDir, 'Contact.json'),
       JSON.stringify({
@@ -448,9 +448,9 @@ describe('frozen:load, the daily API requests its target has left', () => {
       }),
     );
     loaderPlan.mockResolvedValue(PLAN);
-    // 302 records take about 0.59 MB of the 1 MB left; the 300 tasks the flow
-    // opens, 0.59 MB more.
-    targetWithStorage(1);
+    // 702 records take about 1.38 MB of the 2 MB left; the 700 tasks the flow
+    // opens, 1.37 MB more.
+    targetWithStorage(2);
 
     await send('frozen:load:preview', {});
 
@@ -458,15 +458,15 @@ describe('frozen:load, the daily API requests its target has left', () => {
       | { storage?: Record<string, unknown> }
       | undefined;
     const message =
-      "The load was refused before it wrote anything: the dataset's records take about 1.18 MB " +
-      "of data storage, about 0.59 MB of it for what the target's automation creates under " +
-      'them, and DEV has 1 MB left of 5 MB. Load a pilot first, one root folder of it; or ' +
+      "The load was refused before it wrote anything: the dataset's records take about 2.74 MB " +
+      "of data storage, about 1.37 MB of it for what the target's automation creates under " +
+      'them, and DEV has 2 MB left of 5 MB. Load a pilot first, one root folder of it; or ' +
       'extract a smaller dataset, with a lower budget in the configuration, a new selection and ' +
       'a new extraction; or free data storage in DEV. Nothing was written.';
     expect(plan?.storage).toEqual({
-      estimateMB: (602 * 2048) / (1024 * 1024),
-      automationMB: (300 * 2048) / (1024 * 1024),
-      remainingMB: 1,
+      estimateMB: (1402 * 2048) / (1024 * 1024),
+      automationMB: (700 * 2048) / (1024 * 1024),
+      remainingMB: 2,
       maxMB: 5,
       refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message },
     });
@@ -477,7 +477,7 @@ describe('frozen:load, the daily API requests its target has left', () => {
     const [error] = posted('frozen:load:error');
     expect(error?.payload).toMatchObject({
       code: 'FROZEN_STORAGE_EXCEEDED',
-      storage: { estimateMB: (602 * 2048) / (1024 * 1024), remainingMB: 1, maxMB: 5 },
+      storage: { estimateMB: (1402 * 2048) / (1024 * 1024), remainingMB: 2, maxMB: 5 },
     });
     expect(String(error?.payload.message)).toBe(message);
 
@@ -489,7 +489,69 @@ describe('frozen:load, the daily API requests its target has left', () => {
       | { storage?: Record<string, unknown> }
       | undefined;
     expect(muted?.storage).toEqual({
-      estimateMB: (302 * 2048) / (1024 * 1024),
+      estimateMB: (702 * 2048) / (1024 * 1024),
+      remainingMB: 2,
+      maxMB: 5,
+    });
+  });
+
+  it('keeps off what the target says it has left the half MB its rounding may hide, and says it when that alone refuses the load', async () => {
+    // 308 records, about 0.6 MB, against 1 MB said left, which may be half a
+    // MB: they would have gone in until the target refused the last ones.
+    const datasetDir = path.join(
+      String((store.get('frozen:config') as FrozenProjectConfig).sasDir),
+      'dataset',
+      'data',
+    );
+    const contactsOf = (count: number) =>
+      fs.writeFileSync(
+        path.join(datasetDir, 'Contact.json'),
+        JSON.stringify({
+          objectApiName: 'Contact',
+          records: Array.from({ length: count }, (_, i) => ({
+            referenceId: `C${i + 1}`,
+            fields: { LastName: `C${i + 1}` },
+          })),
+        }),
+      );
+    contactsOf(306);
+    loaderPlan.mockResolvedValue(PLAN);
+    targetWithStorage(1);
+
+    await send('frozen:load:preview', { muteAutomation: true });
+
+    const storageOf = () =>
+      (posted('frozen:load:preview:response').at(-1)?.payload.plan as { storage?: unknown })
+        ?.storage;
+    const message =
+      "The load was refused before it wrote anything: the dataset's records take about 0.61 MB " +
+      'of data storage, and DEV has 1 MB left of 5 MB (up to 0.5 MB of it may be taken already: ' +
+      'Salesforce says it to the MB). Load a pilot first, one root folder of it; or extract a ' +
+      'smaller dataset, with a lower budget in the configuration, a new selection and a new ' +
+      'extraction; or free data storage in DEV. Nothing was written.';
+    const figures = {
+      estimateMB: (308 * 2048) / (1024 * 1024),
+      remainingMB: 1,
+      maxMB: 5,
+      roundingMB: 0.5,
+    };
+    expect(storageOf()).toEqual({
+      ...figures,
+      refusal: { code: 'FROZEN_STORAGE_EXCEEDED', message },
+    });
+
+    await load({ muteAutomation: true });
+
+    expect(loaderLoad).not.toHaveBeenCalled();
+    const [error] = posted('frozen:load:error');
+    expect(error?.payload).toMatchObject({ code: 'FROZEN_STORAGE_EXCEEDED', storage: figures });
+    expect(String(error?.payload.message)).toBe(message);
+
+    // Within the half MB that is there whatever the rounding hides: it goes.
+    contactsOf(254);
+    await send('frozen:load:preview', { muteAutomation: true });
+    expect(storageOf()).toEqual({
+      estimateMB: (256 * 2048) / (1024 * 1024),
       remainingMB: 1,
       maxMB: 5,
     });

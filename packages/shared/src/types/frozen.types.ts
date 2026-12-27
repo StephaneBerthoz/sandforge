@@ -1262,6 +1262,11 @@ export interface FrozenLoadStorageInfo {
    * gates of the other modules take it: absent when nothing is.
    */
   uncountedWrites?: UncountedWrites;
+  /**
+   * Of `remainingMB`, what the gate keeps for its rounding, which the target
+   * says to the MB: only when that alone refused the load.
+   */
+  roundingMB?: number;
   /** Set when the figures are a pilot's, of its root folder alone: its refusal names no pilot. */
   pilot?: true;
   refusal?: { code: string; message: string };
