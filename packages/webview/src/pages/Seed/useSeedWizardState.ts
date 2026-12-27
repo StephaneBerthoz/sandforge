@@ -111,6 +111,9 @@ export interface SeedWizardState {
   /** Whether the run takes a checkpoint first, as the Execute step's box is left. */
   checkpointFirst: boolean;
   setCheckpointFirst: (first: boolean) => void;
+  /** Whether the run keeps the addresses and numbers its rules set, as that box is left. */
+  keepContactPoints: boolean;
+  setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: SeedExecutionState['stoppedCheckpoint'];
   /** Why the last run stopped with no result, once it did. */

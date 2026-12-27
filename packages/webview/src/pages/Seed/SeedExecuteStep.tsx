@@ -14,6 +14,8 @@ import { personaName } from './Persona/personaText';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
 import type { SeedAutomationState } from './useSeedAutomation';
 import { SeedLocalePicker } from './SeedLocalePicker';
+import { TemplateContactPointsOption } from './TemplateContactPointsOption';
+import type { ContactPointsObject } from './templateContactPoints';
 import type { RunCheckpointInfo, SeedFitProposal } from '@sandforge/shared';
 import { SeedFitProposalCard } from './SeedFitProposal';
 
@@ -47,6 +49,15 @@ export interface SeedExecuteStepProps {
   mute?: { checked: boolean; onChange: (mute: boolean) => void };
   /** Whether the run takes a checkpoint first, and the box's toggle; absent, no box. */
   checkpoint?: { checked: boolean; onChange: (first: boolean) => void };
+  /**
+   * The objects the run writes, with the rules that may set an address or a
+   * number, whether it keeps those, and the box's toggle; absent, no box.
+   */
+  contactPoints?: {
+    objects: readonly ContactPointsObject[];
+    checked: boolean;
+    onChange: (keep: boolean) => void;
+  };
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint?: RunCheckpointInfo;
   /**
@@ -87,6 +98,7 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
   records = {},
   mute,
   checkpoint,
+  contactPoints,
   stoppedCheckpoint,
   fit,
 }) => {
@@ -219,6 +231,14 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
             records={records}
             {...(mute ? { mute } : {})}
           />
+        </div>
+      )}
+
+      {/* The addresses and numbers a fixed value or a sequence sets, and the
+          choice to keep them. */}
+      {contactPoints && !isRunning && (
+        <div className="mb-2">
+          <TemplateContactPointsOption {...contactPoints} testId="seed-keep-contact-points" />
         </div>
       )}
 

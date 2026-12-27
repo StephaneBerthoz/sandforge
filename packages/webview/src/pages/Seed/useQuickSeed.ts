@@ -19,6 +19,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import type { ObjectProgress } from './Step7_Execute';
 import { templateWithCounts, withCount, writtenCount } from './templateCounts';
 import type { TemplateCounts } from './templateCounts';
+import { withContactPointsKept } from './templateContactPoints';
 import { fittedRunOf, useSeedFitRefusal, type FittedSeedRun } from './SeedFitProposal';
 
 /**
@@ -63,6 +64,12 @@ export interface QuickSeedState {
    * again for every template.
    */
   checkpointFirst: boolean;
+  /**
+   * Whether the run writes the email addresses and phone numbers the template
+   * sets itself as it holds them, as the confirmation's box is left: as the
+   * template's own file says, off when it says nothing.
+   */
+  keepContactPoints: boolean;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
   /**
@@ -106,6 +113,8 @@ export interface QuickSeedState {
   setMuteAutomation: (mute: boolean) => void;
   /** Tick or untick the box that takes a checkpoint before the run's first write. */
   setCheckpointFirst: (first: boolean) => void;
+  /** Tick or untick the box that keeps the template's own addresses and numbers. */
+  setKeepContactPoints: (keep: boolean) => void;
   /**
    * The counts that fit, as the refusal of the last run for the storage or
    * the API requests its org has left carried them; null otherwise.
@@ -166,6 +175,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
   const [locale, setLocale] = useState('');
   const [muteAutomation, setMuteAutomation] = useState(false);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
+  const [keepContactPoints, setKeepContactPoints] = useState(false);
   const [executionResult, setExecutionResult] = useState<SeedExecutionResult | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -229,6 +239,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
       setCustomizedCounts(counts);
       setMuteAutomation(false);
       setCheckpointFirst(false);
+      setKeepContactPoints(template.keepContactPoints === true);
       /* The org is preselected, so that a first seed is a click on Start:
          the one whoever opened this flow named, on the first template only;
          else the one chosen for an earlier template; else the org selected in
@@ -300,10 +311,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
         recordCount: writtenCount(obj, counts[obj.objectApiName] ?? obj.recordCount),
       }));
 
-      const template: SeedTemplate = {
-        ...kept,
-        objects,
-      };
+      const template: SeedTemplate = withContactPointsKept({ ...kept, objects }, keepContactPoints);
 
       setPhase('executing');
       setElapsedMs(0);
@@ -321,7 +329,15 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
         ...(fitted ? { fit: fitted.fit } : {}),
       });
     },
-    [selectedTemplate, selectedOrgId, locale, muteAutomation, checkpointFirst, executeMutation],
+    [
+      selectedTemplate,
+      selectedOrgId,
+      locale,
+      muteAutomation,
+      checkpointFirst,
+      keepContactPoints,
+      executeMutation,
+    ],
   );
 
   const execute = useCallback(() => run(customizedCounts), [run, customizedCounts]);
@@ -368,6 +384,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
     );
     setMuteAutomation(false);
     setCheckpointFirst(false);
+    setKeepContactPoints(selectedTemplate.keepContactPoints === true);
     setExecutionResult(undefined);
     setError(null);
     setElapsedMs(0);
@@ -434,6 +451,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
     locale,
     muteAutomation,
     checkpointFirst,
+    keepContactPoints,
     stoppedCheckpoint,
     canSetUpAgain: error !== null && !isRunning && executeMutation.errorCode !== RUN_OUTLIVED_WAIT,
     isRunning,
@@ -451,6 +469,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
     setLocale,
     setMuteAutomation,
     setCheckpointFirst,
+    setKeepContactPoints,
     execute,
     seedFitted,
     cancel,

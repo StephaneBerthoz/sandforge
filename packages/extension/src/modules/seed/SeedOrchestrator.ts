@@ -262,6 +262,12 @@ export interface SeedOrchestratorDependencies {
    */
   describeFieldTypes?: (objectApiName: string) => Promise<ReadonlyMap<string, DescribedPointField>>;
   /**
+   * Whether who reads the result draws what it gives field by field or in
+   * figures, as the panel does in its own language: the English note that
+   * says the same is then left out of `SeedObjectResult.notes`.
+   */
+  drawsFigures?: boolean;
+  /**
    * The addresses of an object whose state and country the org holds to its
    * picklists, from its describe: an address the faker draws is written by
    * the codes the org lists, its state left out when its country lists none
@@ -458,7 +464,12 @@ export class SeedOrchestrator {
     operationId: UUID,
     startTime: number,
   ): Promise<SeedExecutionResult> {
-    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds);
+    const run = newRun(
+      template,
+      this.platformRolesOf(orgId),
+      this.deps.onRowIds,
+      this.deps.drawsFigures === true,
+    );
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -1062,7 +1073,12 @@ export class SeedOrchestrator {
       payload: { operationId, totalPartitions: partitions.length, totalRecords },
     });
 
-    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds);
+    const run = newRun(
+      template,
+      this.platformRolesOf(orgId),
+      this.deps.onRowIds,
+      this.deps.drawsFigures === true,
+    );
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -1320,6 +1336,8 @@ interface SeedRun {
   limitNotes: Map<string, readonly string[]>;
   /** Whether the template keeps the email addresses and phone numbers it sets itself. */
   keepContactPoints: boolean;
+  /** Whether what the result gives in figures is left out of its notes. */
+  drawsFigures: boolean;
   objectResults: SeedObjectResult[];
 }
 
@@ -1333,7 +1351,8 @@ type KeyedRow = { id: string } | { why: string };
 function newRun(
   template: SeedTemplate,
   platformRoles: SeedPlatformRoles,
-  onRowIds?: SeedRun['onRowIds'],
+  onRowIds: SeedRun['onRowIds'] | undefined,
+  drawsFigures: boolean,
 ): SeedRun {
   return {
     relations: template.relations ?? [],
@@ -1345,6 +1364,7 @@ function newRun(
     platformRoles,
     limitNotes: new Map(),
     keepContactPoints: template.keepContactPoints === true,
+    drawsFigures,
     objectResults: [],
   };
 }
@@ -1367,17 +1387,9 @@ interface ReadyObject {
   replaced: TemplateContactPoint[];
 }
 
-/**
- * What an object's result says besides the insert's own errors: its addresses'
- * fitting, and the template's own contact points it replaced.
- */
+/** What an object's result says besides the insert's own errors, its addresses' fitting with it. */
 function readyNotes(ready: ReadyObject): string[] {
-  const replaced = templateContactPointsNote(ready.replaced);
-  return [
-    ...ready.notes,
-    ...(ready.addresses?.notes() ?? []),
-    ...(replaced !== undefined ? [replaced] : []),
-  ];
+  return [...ready.notes, ...(ready.addresses?.notes() ?? [])];
 }
 
 /** The template's own addresses and numbers an object's records did not get, field by field. */
@@ -1471,8 +1483,12 @@ function recordWrite(
   }
   // How it was written is no error: among the errors, a seed that wrote every
   // record had one, which an agent counting them saw.
+  const replaced = run.drawsFigures
+    ? undefined
+    : templateContactPointsNote(fallback.contactPointsReplaced ?? []);
   const notes = [
     ...said.notes,
+    ...(replaced !== undefined ? [replaced] : []),
     ...platform.notes,
     ...(run.limitNotes.get(obj.objectApiName) ?? []),
   ];

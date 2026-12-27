@@ -67,6 +67,30 @@ function renderStep(overrides: Partial<SeedExecuteStepProps> = {}): SeedExecuteS
 }
 
 describe('SeedExecuteStep', () => {
+  it('names the number a fixed value sets, and offers to keep it', () => {
+    const onChange = vi.fn();
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        fieldRules: [
+          {
+            fieldApiName: 'Reach__c',
+            fieldType: 'phone',
+            ruleType: 'static' as const,
+            config: { staticValue: '+33 6 12 34 56 78' },
+          },
+        ],
+      },
+    ];
+    renderStep({ contactPoints: { objects, checked: false, onChange } });
+
+    expect(screen.getByTestId('seed-keep-contact-points-option').textContent).toContain(
+      'Contact.Reach__c',
+    );
+    fireEvent.click(screen.getByTestId('seed-keep-contact-points'));
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
   it('offers the checkpoint first of the org it writes to, off, its cost said in the question', () => {
     useOrgStore.setState({ orgs: [developerOrg()] });
     const onChange = vi.fn();

@@ -1707,6 +1707,12 @@
       "reading": "Reading the objects of {{org}}…",
       "ticked_one": "{{org}} has {{count}} object of its own with no record yet: it is ticked.",
       "ticked_other": "{{org}} has {{count}} objects of its own with no record yet: they are ticked."
+    },
+    "templateContactPoints": {
+      "hint": "The template sets emails or phone numbers itself: {{fields}}. Off, one someone may be reached at is written as one that reaches nobody, so what the org's automation sends to it reaches no one.",
+      "keepWarning": "The emails and phone numbers the template sets will be written as it holds them: the org's flows, triggers and email alerts may then email or text real people.",
+      "replaced": "{{fields}}: the template sets an email or a phone number someone may be reached at. The records got one that reaches nobody in its place.",
+      "wayOut": "To write it as the template holds it, seed again with \"{{option}}\" ticked."
     }
   },
   "sync": {

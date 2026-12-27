@@ -1707,6 +1707,12 @@
       "reading": "Lendo os objetos de {{org}}…",
       "ticked_one": "{{org}} tem {{count}} objeto próprio ainda sem registros: ele está marcado.",
       "ticked_other": "{{org}} tem {{count}} objetos próprios ainda sem registros: eles estão marcados."
+    },
+    "templateContactPoints": {
+      "hint": "O modelo define ele mesmo e-mails ou números de telefone: {{fields}}. Desativado, um em que alguém possa ser contatado é gravado como outro que não alcança ninguém, para que o que a automação da org lhe envia não alcance ninguém.",
+      "keepWarning": "Os e-mails e números de telefone que o modelo define serão gravados como ele os tem: os Flows, os triggers e os alertas de e-mail da org poderão então enviar e-mails ou SMS a pessoas reais.",
+      "replaced": "{{fields}}: o modelo define um e-mail ou um número de telefone em que alguém pode ser contatado. Os registros receberam no lugar um que não alcança ninguém.",
+      "wayOut": "Para gravá-lo como o modelo o tem, execute o seed novamente com \"{{option}}\" marcado."
     }
   },
   "sync": {

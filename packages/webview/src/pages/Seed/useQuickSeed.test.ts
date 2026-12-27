@@ -381,6 +381,43 @@ describe('useQuickSeed', () => {
     expect(result.current.checkpointFirst).toBe(false);
   });
 
+  it('keeps the addresses the template sets only once the box is ticked, or as its file says', () => {
+    const { result } = renderHook(() => useQuickSeed());
+    act(() => {
+      result.current.startQuickSeed(mockTemplate);
+      result.current.selectOrg('org-456');
+    });
+    act(() => {
+      result.current.execute();
+    });
+    expect(mockMutate.mock.calls[0][0].template).not.toHaveProperty('keepContactPoints');
+
+    act(() => {
+      result.current.setKeepContactPoints(true);
+    });
+    act(() => {
+      result.current.execute();
+    });
+    expect(mockMutate.mock.calls[1][0].template).toMatchObject({ keepContactPoints: true });
+    act(() => {
+      result.current.seedAgain();
+    });
+    expect(result.current.keepContactPoints).toBe(false);
+
+    act(() => {
+      result.current.startQuickSeed({ ...mockTemplate, keepContactPoints: true });
+      result.current.selectOrg('org-456');
+    });
+    expect(result.current.keepContactPoints).toBe(true);
+    act(() => {
+      result.current.setKeepContactPoints(false);
+    });
+    act(() => {
+      result.current.execute();
+    });
+    expect(mockMutate.mock.calls[2][0].template).not.toHaveProperty('keepContactPoints');
+  });
+
   it('goes back from a refusal to the confirmation with the boxes as they were set', () => {
     const { result, rerender } = renderHook(() => useQuickSeed());
     act(() => {

@@ -10,6 +10,8 @@ export interface KeepContactPointsOptionProps {
   onChange: (keep: boolean) => void;
   /** What the run does while the box is off, in its own words: said under it. */
   hint: string;
+  /** What the run does once it is ticked, where no source is copied; absent, the words of a copy. */
+  warning?: string;
   /** The box's test id; the warning under it once ticked is `${testId}-warning`. */
   testId: string;
   /** The test id of the whole option. */
@@ -22,13 +24,15 @@ export interface KeepContactPointsOptionProps {
  * address goes in under `.invalid` and every phone number as a fictional one,
  * as Forge, Sync and Autopilot write them. A clone from an org and a CSV
  * import of Seed offer it before they write; each copied them as read, and
- * the target's flows and email alerts reached the real people behind them.
+ * the target's flows and email alerts reached the real people behind them. A
+ * template offers it for those it sets itself (`TemplateContactPointsOption`).
  * Ticked, a warning says so, and the box is described by it.
  */
 export const KeepContactPointsOption: React.FC<KeepContactPointsOptionProps> = ({
   checked,
   onChange,
   hint,
+  warning,
   testId,
   containerTestId,
   className,
@@ -56,7 +60,7 @@ export const KeepContactPointsOption: React.FC<KeepContactPointsOptionProps> = (
           className="rounded-sm border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-xs text-(--sf-text-primary)"
           data-testid={`${testId}-warning`}
         >
-          {t('runResults.contactPoints.keepWarning')}
+          {warning ?? t('runResults.contactPoints.keepWarning')}
         </p>
       ) : (
         <p id={hintId} className="text-xs text-(--sf-text-secondary)">

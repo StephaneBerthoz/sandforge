@@ -1707,6 +1707,12 @@
       "reading": "Leyendo los objetos de {{org}}…",
       "ticked_one": "{{org}} tiene {{count}} objeto propio todavía sin registros: está marcado.",
       "ticked_other": "{{org}} tiene {{count}} objetos propios todavía sin registros: están marcados."
+    },
+    "templateContactPoints": {
+      "hint": "La plantilla fija ella misma correos o números de teléfono: {{fields}}. Desactivado, uno en el que se pueda contactar a alguien se escribe como otro que no llega a nadie, de modo que lo que la automatización de la org le envía no llega a nadie.",
+      "keepWarning": "Los correos y los números de teléfono que fija la plantilla se escribirán tal como los tiene: los Flows, los triggers y las alertas por correo de la org podrán entonces enviar correos o SMS a personas reales.",
+      "replaced": "{{fields}}: la plantilla fija un correo o un número de teléfono en el que se puede contactar a alguien. Los registros recibieron en su lugar uno que no llega a nadie.",
+      "wayOut": "Para escribirlo tal como lo tiene la plantilla, repita el seed con «{{option}}» marcado."
     }
   },
   "sync": {

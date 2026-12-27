@@ -185,6 +185,7 @@ export const SeedObjectsTable: React.FC<{
                       <SeedObjectNotes
                         result={result}
                         testId={testIds.notes(result.objectApiName)}
+                        keepOffered
                       />
                     </div>
                   </td>

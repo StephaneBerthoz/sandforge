@@ -2830,6 +2830,9 @@ export class SeedOpsHandler implements DomainHandler {
         describePicklistValues: describedFields.picklistValues,
         describeFieldLengths: describedFields.lengths,
         describeFieldTypes: describedFields.types,
+        // The page words these in its own language; a pipeline's run says
+        // what its result notes, in the log and on the command line.
+        drawsFigures: pipeline === undefined,
         // The addresses the org holds to state and country picklists, from the
         // same describe: a drawn address is written by the codes they list.
         describeAddressPicklists: describedFields.addressPicklists,

@@ -1707,6 +1707,12 @@
       "reading": "Die Objekte von {{org}} werden gelesen…",
       "ticked_one": "{{org}} hat {{count}} eigenes Objekt noch ohne Datensatz: Es ist angehakt.",
       "ticked_other": "{{org}} hat {{count}} eigene Objekte noch ohne Datensatz: Sie sind angehakt."
+    },
+    "templateContactPoints": {
+      "hint": "Die Vorlage setzt selbst E-Mail-Adressen oder Telefonnummern: {{fields}}. Aus: Eine, unter der jemand erreichbar sein kann, wird durch eine ersetzt, die niemanden erreicht, sodass das, was die Automatisierung der Org an sie sendet, niemanden erreicht.",
+      "keepWarning": "Die E-Mail-Adressen und Telefonnummern der Vorlage werden so geschrieben, wie sie sie enthält: Flows, Trigger und E-Mail-Benachrichtigungen der Org können dann echten Personen E-Mails oder SMS senden.",
+      "replaced": "{{fields}}: Die Vorlage setzt eine E-Mail-Adresse oder Telefonnummer, unter der jemand erreichbar sein kann. Die Datensätze erhielten stattdessen eine, die niemanden erreicht.",
+      "wayOut": "Um sie so zu schreiben, wie die Vorlage sie enthält, wiederholen Sie den Seed mit aktivierter Option „{{option}}“."
     }
   },
   "sync": {

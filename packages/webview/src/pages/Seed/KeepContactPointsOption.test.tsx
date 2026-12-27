@@ -45,4 +45,21 @@ describe('KeepContactPointsOption', () => {
     expect(screen.getByTestId('run-keep').getAttribute('aria-describedby')).toBe(warning.id);
     expect(screen.queryByText('Off, the run writes every address under .invalid.')).toBeNull();
   });
+
+  it('warns in the words it is given, where the run copies no source', () => {
+    render(
+      <KeepContactPointsOption
+        checked
+        onChange={vi.fn()}
+        hint="Off."
+        warning="The addresses of the template will be written."
+        testId="run-keep"
+        containerTestId="run-contact-points"
+      />,
+    );
+
+    expect(screen.getByTestId('run-keep-warning').textContent).toBe(
+      'The addresses of the template will be written.',
+    );
+  });
 });

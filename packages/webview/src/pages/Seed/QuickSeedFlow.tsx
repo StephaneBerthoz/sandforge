@@ -23,6 +23,7 @@ import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } fr
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
 import { SeedLocalePicker } from './SeedLocalePicker';
+import { TemplateContactPointsOption } from './TemplateContactPointsOption';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
 import type { QuickSeedState } from './useQuickSeed';
 import { typedCount, templateWithCounts } from './templateCounts';
@@ -272,6 +273,15 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                   }}
                 />
               )}
+
+              {/* The addresses and numbers the template sets itself, and the
+                  choice to keep them: the run replaced them unsaid. */}
+              <TemplateContactPointsOption
+                objects={written}
+                checked={quickSeed.keepContactPoints}
+                onChange={quickSeed.setKeepContactPoints}
+                testId="quick-seed-keep-contact-points"
+              />
 
               {/* The run's question says its cost, before anything is taken. */}
               {quickSeed.selectedOrgId && written.length > 0 && (

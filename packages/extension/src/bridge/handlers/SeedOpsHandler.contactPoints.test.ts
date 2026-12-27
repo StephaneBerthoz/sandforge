@@ -153,6 +153,8 @@ describe('SeedOpsHandler — a template that sets a phone number itself', () => 
     expect(result.objectResults[0]?.contactPointsReplaced).toEqual([
       { field: 'Reach__c', kind: 'phone' },
     ]);
+    // The page words it from the fields above, in its own language.
+    expect(result.objectResults[0]).not.toHaveProperty('notes');
   });
 
   it('writes the number as typed when the template says to keep it', async () => {

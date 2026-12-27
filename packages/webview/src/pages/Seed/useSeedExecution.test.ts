@@ -267,6 +267,34 @@ describe('useSeedExecution', () => {
     expect(bridge.mutate.mock.calls[1][0]).toMatchObject({ orgId: 'org-1', checkpointFirst: {} });
   });
 
+  it('keeps the addresses its rules set only once the box is ticked, unticked for the next run', () => {
+    const { result } = renderHook(() =>
+      useSeedExecution(
+        'org-1',
+        ['Case'],
+        { Case: { count: 5, batchSize: 200 } },
+        FIELD_CONFIGS,
+        ((key: string) => key) as unknown as TFunction,
+      ),
+    );
+    act(() => {
+      result.current.handleExecute();
+    });
+    expect(bridge.mutate.mock.calls[0][0].template).not.toHaveProperty('keepContactPoints');
+
+    act(() => {
+      result.current.setKeepContactPoints(true);
+    });
+    act(() => {
+      result.current.handleExecute();
+    });
+    expect(bridge.mutate.mock.calls[1][0].template).toMatchObject({ keepContactPoints: true });
+    act(() => {
+      result.current.startAgain();
+    });
+    expect(result.current.keepContactPoints).toBe(false);
+  });
+
   it('sends no lookup rule to an object the run does not seed', () => {
     const configs: ObjectFieldConfig[] = [
       {

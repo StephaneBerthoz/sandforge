@@ -21,6 +21,7 @@ import { useSeedWizardState, type SeedWizardStart } from './useSeedWizardState';
 import { PersonaGallery } from './Persona/PersonaGallery';
 import { personaName } from './Persona/personaText';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
+import { rulesOfTheRun } from './templateContactPoints';
 import { objectLabelsOf } from '../../utils/objectLabels';
 import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
 import { orgDisplayName } from '@sandforge/shared';
@@ -282,6 +283,11 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
               records={wizardRecords}
               mute={{ checked: state.muteAutomation, onChange: state.setMuteAutomation }}
               checkpoint={{ checked: state.checkpointFirst, onChange: state.setCheckpointFirst }}
+              contactPoints={{
+                objects: rulesOfTheRun(state.fieldConfigs, state.selectedObjects),
+                checked: state.keepContactPoints,
+                onChange: state.setKeepContactPoints,
+              }}
               {...(state.stoppedCheckpoint ? { stoppedCheckpoint: state.stoppedCheckpoint } : {})}
               fit={{ proposal: state.fitProposal, onSeed: state.seedFitted }}
             />

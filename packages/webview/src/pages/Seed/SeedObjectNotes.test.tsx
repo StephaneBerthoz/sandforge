@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import '../../i18n';
+import en from '../../i18n/locales/en.json';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 
 const NOTE =
@@ -13,6 +15,24 @@ describe('SeedObjectNotes', () => {
 
     const items = screen.getByTestId('notes-Contact').querySelectorAll('li');
     expect([...items].map((item) => item.textContent)).toEqual([NOTE, 'and a second note']);
+  });
+
+  it('says which fields of its template it replaced, and names the box that keeps them where there is one', () => {
+    const result = {
+      contactPointsReplaced: [
+        { field: 'Email', kind: 'email' as const },
+        { field: 'Phone', kind: 'phone' as const },
+      ],
+    };
+    const { rerender } = render(<SeedObjectNotes result={result} testId="notes-Contact" />);
+
+    const line = () => screen.getByTestId('notes-Contact-contact-points').textContent ?? '';
+    expect(hasNotes(result)).toBe(true);
+    expect(line()).toMatch(/^Email, Phone: the template sets an email or a phone number/);
+    expect(line()).not.toContain(en.runResults.contactPoints.keep);
+
+    rerender(<SeedObjectNotes result={result} testId="notes-Contact" keepOffered />);
+    expect(line()).toContain(en.runResults.contactPoints.keep);
   });
 
   it('says nothing of an object with no note', () => {

@@ -20,6 +20,7 @@ import type { CheckedRelation } from './seedRelationDrafts';
 import { lookupsClosingACycle } from './seedLookupCycles';
 import type { RunLookup } from './seedLookupCycles';
 import { fieldsForAccountKind, recordTypeFieldRule } from './seedRecordTypeChoices';
+import { withContactPointsKept } from './templateContactPoints';
 import { fittedRunOf, useSeedFitRefusal, type FittedSeedRun } from './SeedFitProposal';
 
 /** Return type for the useSeedExecution hook. */
@@ -47,6 +48,12 @@ export interface SeedExecutionState {
    */
   checkpointFirst: boolean;
   setCheckpointFirst: (first: boolean) => void;
+  /**
+   * Whether the run writes the email addresses and phone numbers the field
+   * rules set themselves as they stand, as its box is left: off unless ticked.
+   */
+  keepContactPoints: boolean;
+  setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
   /** Trigger seed execution with the current configuration. */
@@ -135,6 +142,7 @@ export function useSeedExecution(
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [muteAutomation, setMuteAutomation] = useState(false);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
+  const [keepContactPoints, setKeepContactPoints] = useState(false);
   const [sentFrom, setSentFrom] = useState<SentFrom | null>(null);
   const [fitApplied, setFitApplied] = useState<FittedSeedRun | null>(null);
 
@@ -262,6 +270,7 @@ export function useSeedExecution(
         };
       }),
       ...(sent.length > 0 ? { relations: sent.map((s) => s.relation) } : {}),
+      ...(keepContactPoints ? { keepContactPoints } : {}),
       tags: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -299,6 +308,7 @@ export function useSeedExecution(
     locale,
     muteAutomation,
     checkpointFirst,
+    keepContactPoints,
     executeSeedMutation,
   ]);
 
@@ -321,8 +331,8 @@ export function useSeedExecution(
 
   /*
    * The refused run sent again at the counts that fit, and nothing else
-   * changed: the template it was built from, its locale, and the mute and
-   * the checkpoint as their boxes are left. Its request says the fit, for the
+   * changed: the template it was built from, its locale, and the mute, the
+   * checkpoint and the addresses kept as their boxes are left. Its request says the fit, for the
    * audit trail; the gate is met again by the counts, as for any run.
    */
   const seedFitted = useCallback(() => {
@@ -330,17 +340,20 @@ export function useSeedExecution(
       return;
     }
     const fitted = fittedRunOf(fitProposal);
-    const template: SeedTemplate = {
-      ...lastTemplate,
-      objects: lastTemplate.objects.map((object) => ({
-        ...object,
-        recordCount: Math.min(
-          object.recordCount,
-          fitted.counts[object.objectApiName] ?? object.recordCount,
-        ),
-      })),
-      updatedAt: new Date().toISOString(),
-    };
+    const template: SeedTemplate = withContactPointsKept(
+      {
+        ...lastTemplate,
+        objects: lastTemplate.objects.map((object) => ({
+          ...object,
+          recordCount: Math.min(
+            object.recordCount,
+            fitted.counts[object.objectApiName] ?? object.recordCount,
+          ),
+        })),
+        updatedAt: new Date().toISOString(),
+      },
+      keepContactPoints,
+    );
     setStartedAt(Date.now());
     setLastTemplate(template);
     setExecutionResult(undefined);
@@ -360,6 +373,7 @@ export function useSeedExecution(
     locale,
     muteAutomation,
     checkpointFirst,
+    keepContactPoints,
     executeSeedMutation,
   ]);
 
@@ -374,6 +388,7 @@ export function useSeedExecution(
     setFitApplied(null);
     setMuteAutomation(false);
     setCheckpointFirst(false);
+    setKeepContactPoints(false);
     resetExecution();
   }, [resetExecution]);
 
@@ -430,6 +445,8 @@ export function useSeedExecution(
     setMuteAutomation,
     checkpointFirst,
     setCheckpointFirst,
+    keepContactPoints,
+    setKeepContactPoints,
     stoppedCheckpoint,
     handleExecute,
     objectProgress,

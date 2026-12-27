@@ -132,6 +132,7 @@ const baseQuickSeed: QuickSeedState = {
   locale: '',
   muteAutomation: false,
   checkpointFirst: false,
+  keepContactPoints: false,
   stoppedCheckpoint: undefined,
   canSetUpAgain: false,
   isRunning: false,
@@ -149,6 +150,7 @@ const baseQuickSeed: QuickSeedState = {
   setLocale: vi.fn(),
   setMuteAutomation: vi.fn(),
   setCheckpointFirst: vi.fn(),
+  setKeepContactPoints: vi.fn(),
   execute: vi.fn(),
   seedFitted: vi.fn(),
   cancel: vi.fn(),
@@ -644,6 +646,44 @@ describe('QuickSeedFlow', () => {
       expect(toggle.checked).toBe(false);
       fireEvent.click(toggle);
       expect(setCheckpointFirst).toHaveBeenCalledWith(true);
+    });
+
+    it('names on the confirmation the address the template fixes, and offers to keep it', () => {
+      const setKeepContactPoints = vi.fn();
+      const [first, ...others] = mockTemplate.objects;
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...baseQuickSeed,
+            phase: 'confirm',
+            selectedTemplate: {
+              ...mockTemplate,
+              objects: [
+                {
+                  ...first,
+                  fieldRules: [
+                    {
+                      fieldApiName: 'Email',
+                      ruleType: 'static',
+                      config: { staticValue: 'jane@acme.com' },
+                    },
+                  ],
+                },
+                ...others,
+              ],
+            },
+            selectedOrgId: 'org-1',
+            setKeepContactPoints,
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      expect(screen.getByTestId('quick-seed-keep-contact-points-option').textContent).toContain(
+        `${first.objectApiName}.Email`,
+      );
+      fireEvent.click(screen.getByTestId('quick-seed-keep-contact-points'));
+      expect(setKeepContactPoints).toHaveBeenCalledWith(true);
     });
 
     it('offers on the confirmation the box that mutes what a set of the org silences, ticking the run', () => {

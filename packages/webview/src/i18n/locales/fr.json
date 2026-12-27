@@ -1707,6 +1707,12 @@
       "reading": "Lecture des objets de {{org}}…",
       "ticked_one": "{{org}} a {{count}} objet propre encore sans enregistrement : il est coché.",
       "ticked_other": "{{org}} a {{count}} objets propres encore sans enregistrement : ils sont cochés."
+    },
+    "templateContactPoints": {
+      "hint": "Le modèle fixe lui-même des e-mails ou des numéros de téléphone : {{fields}}. Désactivé, celui auquel quelqu'un peut être joint est remplacé par un autre qui ne joint personne : ce que l'automatisation de l'org lui envoie n'atteint personne.",
+      "keepWarning": "Les e-mails et les numéros de téléphone que fixe le modèle seront écrits tels qu'il les contient : les Flows, les triggers et les alertes e-mail de l'org pourront alors écrire ou envoyer des SMS à de vraies personnes.",
+      "replaced": "{{fields}} : le modèle fixe un e-mail ou un numéro de téléphone auquel quelqu'un peut être joint. Les enregistrements en ont reçu un autre, qui ne joint personne.",
+      "wayOut": "Pour l'écrire tel que le modèle le contient, relancez le Seed en cochant « {{option}} »."
     }
   },
   "sync": {
