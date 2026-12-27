@@ -250,7 +250,7 @@ function partsOf(text: string, whole: boolean): Array<{ text: string; json: bool
   let open = false;
   let reason = false;
   for (const line of text.split('\n')) {
-    const json = !open && !reason && isJson(line);
+    const json: boolean = !open && !reason && isJson(line);
     const last = parts.at(-1);
     if (json || last === undefined || last.json) parts.push({ text: line, json });
     else last.text += `\n${line}`;
