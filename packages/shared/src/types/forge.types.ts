@@ -2526,8 +2526,10 @@ export interface ForgeFieldsAnonymized {
 
 /**
  * The names a run in the mode `everything` read its texts for, besides those
- * of each record: the full names of the people it copies, and the companies
- * a record is tied to. Counts and API names, never a name.
+ * of each record: the full names of the people it read in the source, and the
+ * companies a record is tied to, those of records it does not copy included —
+ * a run that writes each object as it reads it reads them in the whole table.
+ * Counts and API names, never a name.
  */
 export interface NamesInTexts {
   /** The people whose full name every text was read for. */
@@ -2542,7 +2544,7 @@ export interface NamesInTexts {
    */
   sendersApart?: number;
   /**
-   * Set when the run copied more people, or more companies, than it keeps
+   * Set when the run read more people, or more companies, than it keeps
    * the names of (`most`): a text may still name one of the others.
    */
   past?: { most: number; people?: true; companies?: true };

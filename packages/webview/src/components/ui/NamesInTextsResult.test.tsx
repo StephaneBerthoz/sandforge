@@ -11,10 +11,10 @@ describe('NamesInTextsResult', () => {
 
     expect(screen.getByRole('heading', { name: 'Names in the texts' })).toBeDefined();
     expect(textOf('names-in-texts-read')).toBe(
-      'Every text was also read for the names of the run: 1,234 people by first and last name, ' +
-        'and 1 company on the records tied to them. A last name alone stays, and so ' +
-        'do the first name alone of someone the record is not about and the name of someone the ' +
-        'run does not copy.',
+      'Every text was also read for 1,234 people by first and last name, and 1 company on the ' +
+        'records tied to them: the names the run read in the source, those of records it does ' +
+        'not copy included. A last name alone stays, and so do the first name alone of someone ' +
+        'the record is not about and a name it did not read.',
     );
     expect(screen.queryByTestId('names-in-texts-past')).toBeNull();
     expect(screen.queryByTestId('names-in-texts-unread')).toBeNull();
@@ -45,6 +45,7 @@ describe('NamesInTextsResult', () => {
     const { rerender } = render(<NamesInTextsResult report={report} />);
 
     expect(textOf('names-in-texts-past')).toContain('200,000 people');
+    expect(textOf('names-in-texts-past')).toContain('the source holds more');
     expect(textOf('names-in-texts-unread')).toContain('Lead (INVALID_FIELD)');
     expect(textOf('names-in-texts')).toContain('Verify the values finds the full names left');
 

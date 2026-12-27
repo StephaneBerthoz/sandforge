@@ -40,10 +40,27 @@ export function namesInTextsOf(
   };
 }
 
-/** What a text keeps of a name whatever the run holds. */
-const STAYS =
-  'a last name alone stays, and so do the first name alone of someone the record is not about ' +
-  'and the name of someone the run does not copy';
+/**
+ * Whose names a run reads its texts for, and what a text keeps of a name
+ * whatever the run holds: those it read in the source, records it does not
+ * copy included, or those of the records it copies alone.
+ */
+const WHOSE = {
+  source: {
+    of: 'the names read in the source',
+    besides: ', those of records the run does not copy included',
+    stays:
+      'a last name alone stays, and so do the first name alone of someone the record is not ' +
+      'about and a name the run did not read',
+  },
+  run: {
+    of: 'the names of the run',
+    besides: '',
+    stays:
+      'a last name alone stays, and so do the first name alone of someone the record is not ' +
+      'about and the name of someone the run does not copy',
+  },
+} as const;
 
 /**
  * How many names whoever wrote in gave are looked for in the texts about
@@ -164,17 +181,23 @@ function textsLeftLines(report: Pick<Report, 'unread' | 'textsLeft'>, dryRun: bo
 }
 
 /**
- * The lines of a run's results on the names of its other records.
+ * The lines of a run's results on the names of its other records: those it
+ * read, in the whole of a table where it writes each object as it reads it,
+ * whatever it copies of them.
  *
  * @param dryRun - A dry run says what it would read.
  * @param finder - What finds a name left in a copy, where the command has it.
+ * @param whose - `run` for one that reads the names of the records it copies
+ *   and of no other, as Autopilot does.
  */
 export function namesInTextsLines(
   report: Report | undefined,
   dryRun: boolean,
   finder?: string,
+  whose: keyof typeof WHOSE = 'source',
 ): string[] {
   if (!report) return [];
+  const { of, besides, stays } = WHOSE[whose];
   const finds = finder ? `; ${finder} finds those left in a copy` : '';
   const ahead =
     report.requests === undefined
@@ -182,9 +205,9 @@ export function namesInTextsLines(
       : `, ${dryRun ? 'as this dry run read them' : 'read'} in ${report.requests} ` +
         'request(s) to the source besides those of the records';
   const lines = [
-    `texts ${dryRun ? 'it would read' : 'read'} for the names of the run: ` +
+    `texts ${dryRun ? 'it would read' : 'read'} for ${of}: ` +
       `${report.people} people by first and last name, ${report.companies} company name(s) on ` +
-      `the records tied to them${ahead} (${STAYS})`,
+      `the records tied to them${besides}${ahead} (${stays})`,
   ];
   if (report.sendersApart) lines.push(`  ${sendersApartWords(report.sendersApart)}`);
   if (report.past) {

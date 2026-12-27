@@ -3131,7 +3131,7 @@ describe('sandforge-clone describes', () => {
       const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       expect(await run(argv('--dry-run', '--anonymize-everything'))).toBeUndefined();
       expect(said.mock.calls.flat().join('\n')).toContain(
-        `texts it would read for the names of the run: ${names('everything')?.people} people by first and last name`,
+        `texts it would read for the names read in the source: ${names('everything')?.people} people by first and last name`,
       );
       expect(said.mock.calls.flat().join('\n')).toContain(
         'Give them Read access to both (field-level security) before the run',

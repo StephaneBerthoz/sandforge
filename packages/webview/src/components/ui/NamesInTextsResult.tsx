@@ -20,8 +20,8 @@ const isHidden = ({ code }: NonNullable<NamesInTexts['unread']>[number]): boolea
 
 /**
  * What a run that anonymizes everything read its texts for besides the values
- * of their own record: how many people and companies of the run, how many of
- * them the texts about their own message alone were read for, and, as
+ * of their own record: how many people and companies of the source, how many
+ * of them the texts about their own message alone were read for, and, as
  * warnings, the names it does not hold — past those it keeps, or refused by
  * the org — which a text may still name, and the texts a sync did not write
  * for that, with what writes them.

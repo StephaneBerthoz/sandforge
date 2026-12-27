@@ -341,7 +341,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       requests: did.slice(0, first).length,
     });
     expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
-      '  texts read for the names of the run: 1 people by first and last name, 1 company name(s)',
+      '  texts read for the names read in the source: 1 people by first and last name, 1 company name(s)',
     );
     // Counts alone: no name read reaches what the run says.
     expect(JSON.stringify(result)).not.toMatch(/Marie|Dupont|Orange Bleue/i);
@@ -1247,7 +1247,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       requests: did.length,
     });
     expect(syncAnonymizationLines(simulation.anonymization!).join('\n')).toContain(
-      '  texts it would read for the names of the run: 1 people',
+      '  texts it would read for the names read in the source: 1 people',
     );
   });
 
