@@ -711,6 +711,18 @@ describe('extension', () => {
     await expect(deactivate()).resolves.toBeUndefined();
   });
 
+  it('stops the sign-ins still waiting before anything else, a view still loading its modules included', () => {
+    activate(createContext());
+    const stop = vi.spyOn(ExtensionHandlers.prototype, 'stopSignIns');
+    try {
+      // Not awaited: the host may be ended while the modules of a view load.
+      void deactivate();
+      expect(stop).toHaveBeenCalledTimes(1);
+    } finally {
+      stop.mockRestore();
+    }
+  });
+
   it('should handle double deactivation without error', async () => {
     await expect(deactivate()).resolves.toBeUndefined();
   });

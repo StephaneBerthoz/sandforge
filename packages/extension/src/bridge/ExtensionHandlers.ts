@@ -1034,6 +1034,15 @@ export class ExtensionHandlers {
   }
 
   /**
+   * Stop the sign-ins still waiting for a browser, and the `sf` each started.
+   * Call from extension deactivate(), before anything it waits for: the host
+   * is given a few seconds to end.
+   */
+  stopSignIns(): void {
+    this.orgHandler.stopSignIns();
+  }
+
+  /**
    * Start the sync schedule executor tick loop with a real execution bridge.
    *
    * Wires `SyncScheduleExecutor.onExecute` to `SyncOpsHandler.executeScheduled`

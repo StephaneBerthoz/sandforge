@@ -845,9 +845,13 @@ export function activate(context: vscode.ExtensionContext): void {
 
 /**
  * Called when the extension is deactivated.
- * Cleans up router, broker, memoised AI adapters, and flushes telemetry.
+ * Stops the sign-ins still waiting, cleans up router, broker, memoised AI
+ * adapters, and flushes telemetry.
  */
 export async function deactivate(): Promise<void> {
+  // First, before anything is waited for: the `sf` of a browser sign-in runs
+  // in a process group of its own, which outlives a host ended meanwhile.
+  handlersRef?.stopSignIns();
   // The modules the first view wires, through dynamic imports, finish before
   // the handlers they are injected into are let go: one still loading went on
   // to wire, and log, into an extension already torn down.

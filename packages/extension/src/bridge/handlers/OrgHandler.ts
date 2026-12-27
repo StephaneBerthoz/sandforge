@@ -1049,6 +1049,16 @@ export class OrgHandler implements DomainHandler {
   }
 
   /**
+   * Stop every sign-in still waiting, and the `sf` each started, as the window
+   * closes or reloads. The `sf` of a browser sign-in heads a process group of
+   * its own, and its time limit is kept here: it outlived the window, holding
+   * the port the sign-in waits on (1717), and the next one could not start.
+   */
+  stopSignIns(): void {
+    for (const signIn of this.pendingSignIns.values()) signIn.abort();
+  }
+
+  /**
    * Whether the CLI answers. When it does not, says why — not found, with the
    * install link, or out of time — and answers the request.
    *
