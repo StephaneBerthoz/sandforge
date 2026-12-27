@@ -245,15 +245,22 @@ function refusalWords(t: TFunction, refusal: CsvFileRefusal): string {
   return t('seed.csv.wizard.tooManyCells', { count: rows.count, lines: linesSaid(rows) });
 }
 
-/** What one should know of a file before mapping it: how it was read, its short rows and its blank ones. */
+/**
+ * What one should know of a file before mapping it: how it was read, the line
+ * its columns were named by when that is not the first, its short rows and
+ * its blank ones.
+ */
 function notesOf(
   t: TFunction,
   decoded: DecodedCsv,
-  { shortRows, blankRows }: CsvFileRows,
+  { headerLine, shortRows, blankRows }: CsvFileRows,
 ): string[] {
   const sample = decoded.windows1252Sample;
   return [
     ...(sample !== undefined ? [t('seed.csv.wizard.readAsWindows1252', { sample })] : []),
+    ...(headerLine !== undefined
+      ? [t('seed.csv.wizard.headerLine', { line: formatNumber(headerLine) })]
+      : []),
     ...(shortRows
       ? [
           t('seed.csv.wizard.missingCells', {

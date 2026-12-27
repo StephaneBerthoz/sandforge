@@ -422,8 +422,13 @@ describe('CsvUploadWizard, from the file to the import', () => {
 
     await pickFile('', /This file is empty/);
     expect(next().disabled).toBe(true);
-    // Its records are there, under a line that names nothing.
-    await pickFile(' \nAcme\n', /or its first line names no column/);
+    // A blank line above is passed over: the names are read under it.
+    await pickFile(' \nAcme\n', /names its columns and holds no record/);
+    expect(screen.getByTestId('csv-file-refusal').textContent).toContain(
+      'its first line that is not blank is read as the names of the columns',
+    );
+    expect(next().disabled).toBe(true);
+    await pickFile(';;\n;;\n', /This file is empty, or no line of it names a column/);
     expect(next().disabled).toBe(true);
     await pickFile('Name,City\n', /names its columns and holds no record/);
     expect(next().disabled).toBe(true);
@@ -493,6 +498,22 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(next().disabled).toBe(false);
 
     await pickFile('Name,City\nGamma,Metz\n', 'Gamma');
+    expect(screen.queryByTestId('csv-file-notes')).toBeNull();
+  });
+
+  it('says above the preview which line the columns were named by, when blank rows stand above it', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('City')]);
+    await pickFile(';;\r\nAcme;Lyon;1\r\nBeta;Nice;2\r\n', 'Beta');
+
+    // The record under the blank row names the columns: nothing said it was not sent.
+    expect(screen.getByTestId('csv-file-notes').textContent).toBe(
+      'The names of the columns were read from line 2 of the file, the first that is not blank. ' +
+        'If that line is a record, put the names of the columns above it, then choose the file again.',
+    );
+
+    await pickFile('sep=;\r\nName;City\r\nGamma;Metz\r\n', 'Gamma');
     expect(screen.queryByTestId('csv-file-notes')).toBeNull();
   });
 

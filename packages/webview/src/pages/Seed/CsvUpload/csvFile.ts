@@ -61,6 +61,12 @@ export interface NamedRows {
 /** What a file holds. */
 export interface CsvFileRows {
   headers: string[];
+  /**
+   * The line the columns were named by, when blank rows stand above it: where
+   * the names are missing, that line is the first record. Absent when it is
+   * the first line, or the one under the line that names the separator.
+   */
+  headerLine?: number;
   rows: Record<string, string>[];
   /** The rows with fewer cells than the header, when there are any: the missing ones are empty. */
   shortRows?: NamedRows;
@@ -154,8 +160,24 @@ const SEPARATOR_LINE = /^\uFEFF?("?)sep=([^\p{L}\p{N}"\r\n])\1(?:\r\n|\r|\n|$)/i
 /** What stands between the cells of a row, in the files taken for a CSV. */
 const SEPARATORS = [',', ';', '\t', '|'];
 
-/** The blank rows above the header: the parser would name the columns after the first of them. */
-const ABOVE_HEADER = /^[\s,;|]*(?:[\r\n]|$)/;
+/**
+ * How much of a text the blank rows above its header take: the parser would
+ * name the columns after the first of them.
+ *
+ * @param delimiter - The separator the file names, which may be none of {@link SEPARATORS}.
+ */
+function aboveHeader(text: string, delimiter = ''): number {
+  const separators = SEPARATORS.join('') + delimiter.replace(/[\\\]^-]/, '\\$&');
+  // One row at a time: over them all, a file of blank rows overflowed the
+  // engine's stack. A cell with nothing in it may stand between quotation marks.
+  const blankRow = new RegExp(
+    `(?:(?![\\r\\n])[\\s${separators}]|"\\s*")*(?:\\r\\n|\\r|\\n|$)`,
+    'uy',
+  );
+  let above = 0;
+  while (above < text.length && blankRow.test(text)) above = blankRow.lastIndex;
+  return above;
+}
 
 /**
  * The separator that parts the header a text starts with into columns, when
@@ -193,18 +215,18 @@ function rowsUnderHeader(
 }
 
 /**
- * Read the text of a CSV file whose first row names its columns, after the
- * line that names its separator when it has one. A file of more rows than one
- * import takes is read one line past them, and whole when blank lines alone
- * take it there.
+ * Read the text of a CSV file whose first row that is not blank names its
+ * columns, after the line that names its separator when it has one. A file of
+ * more rows than one import takes is read one line past them, and whole when
+ * blank lines alone take it there.
  */
 export function parseCsv(file: string): CsvFileRows | CsvFileRefusal {
   const separatorLine = SEPARATOR_LINE.exec(file);
   const start = separatorLine?.[0].length ?? 0;
-  const header = start + (ABOVE_HEADER.exec(file.slice(start))?.[0].length ?? 0);
-  const text = file.slice(header);
-  const firstLine = 1 + lineBreaksIn(file.slice(0, header));
   let delimiter = separatorLine?.[2];
+  const above = aboveHeader(file.slice(start), delimiter);
+  const text = file.slice(start + above);
+  const firstLine = 1 + lineBreaksIn(file.slice(0, start + above));
   let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1, delimiter);
   const [only, ...others] = parsed.meta.fields ?? [];
   if (delimiter === undefined && only !== undefined && others.length === 0) {
@@ -235,6 +257,7 @@ export function parseCsv(file: string): CsvFileRows | CsvFileRefusal {
   const blankRows = blankRowsIn(split, data.length);
   return {
     headers,
+    ...(above > 0 ? { headerLine: firstLine } : {}),
     rows: data,
     ...(short.length > 0 ? { shortRows: namedRows(split, short) } : {}),
     ...(blankRows ? { blankRows } : {}),

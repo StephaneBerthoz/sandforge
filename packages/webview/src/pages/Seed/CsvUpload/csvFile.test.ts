@@ -73,6 +73,7 @@ describe('parseCsv', () => {
         { Name: '', City: '', Phone: '0' },
         { Name: 'Acme', City: 'Lyon' },
       ],
+      headerLine: 2,
       shortRows: { count: 1, lines: [6] },
       blankRows: { count: 2, lines: [3, 5] },
     });
@@ -81,6 +82,24 @@ describe('parseCsv', () => {
       rows: { count: 1, lines: [4] },
     });
   });
+
+  it.each([
+    ['separators', ';;\r\nAcme;Lyon;1\r\nBeta;Nice;2\r\n', 2],
+    ['quoted cells with nothing in them', '"";" ";""\nAcme;Lyon;1\nBeta;Nice;2\n', 2],
+    ['nothing', '\r\n\r\nAcme;Lyon;1\r\nBeta;Nice;2\r\n', 3],
+    ['separators, under the one it names', 'sep=;\n;;\nAcme;Lyon;1\nBeta;Nice;2\n', 3],
+    ['a separator of its own', 'sep=^\n^^\nAcme^Lyon^1\nBeta^Nice^2\n', 3],
+  ])(
+    'tells the line it read the columns from when the rows above it hold %s',
+    (_, text, headerLine) => {
+      // The first record became the names of the columns, and nothing said so.
+      expect(parseCsv(text)).toEqual({
+        headers: ['Acme', 'Lyon', '1'],
+        rows: [{ Acme: 'Beta', Lyon: 'Nice', '1': '2' }],
+        headerLine,
+      });
+    },
+  );
 
   it.each([
     [';', 'sep=;\r\nName;Notes, if any\r\nAcme;a, b\r\n'],
@@ -142,6 +161,7 @@ describe('parseCsv', () => {
       expect(parseCsv(text)).toEqual({
         headers: ['Name', 'City'],
         rows: [{ Name: 'Acme' }, { Name: 'Beta', City: 'Nice' }],
+        ...(text.startsWith('\n') ? { headerLine: 2 } : {}),
         shortRows: { count: 1, lines: [text.startsWith('\n') ? 3 : 2] },
       });
     },
@@ -212,6 +232,17 @@ describe('parseCsv', () => {
     expect(parse).toHaveBeenCalledTimes(1);
     const { data } = parse.mock.results[0].value as unknown as Papa.ParseResult<unknown>;
     expect(data).toHaveLength(CSV_IMPORT_MAX_ROWS + 1);
+  });
+
+  it('finds the header under as many blank rows as a file can hold', () => {
+    const blank = 1_500_000;
+    for (const row of [';;;;', '"";""']) {
+      expect(parseCsv(`${`${row}\n`.repeat(blank)}Name;City\nAcme;Lyon\n`)).toEqual({
+        headers: ['Name', 'City'],
+        rows: [{ Name: 'Acme', City: 'Lyon' }],
+        headerLine: blank + 1,
+      });
+    }
   });
 
   it('keeps every row of a file that blank lines make longer than the rows one import takes', () => {
