@@ -778,6 +778,34 @@ export function simulationCutAtReadCap(readCap: number): Record<string, unknown>
   };
 }
 
+/**
+ * A simulation of that draft whose target holds two active rules on
+ * Invoice__c, one of them reading the email the run writes unreachable.
+ */
+export function simulationWithRules(): Record<string, unknown> {
+  const simulation = simulationWithUnwritable('notInTarget');
+  const writeCheck = simulation.writeCheck as Record<string, unknown>;
+  const [invoice] = simulation.objects as Record<string, unknown>[];
+  return {
+    ...simulation,
+    objects: [
+      {
+        ...invoice,
+        validationRules: [
+          {
+            name: 'Corporate_Email',
+            message: 'Bill to an address of the company.',
+            field: 'Billing_Email__c',
+            readsUnreachable: ['Billing_Email__c'],
+          },
+          { name: 'Amount_Positive', message: 'An invoice is above zero.', field: 'Amount__c' },
+        ],
+      },
+    ],
+    writeCheck: { ...writeCheck, unwritable: [], verdict: 'fits' },
+  };
+}
+
 /** A Forge run of an opportunity, done: what its results open on. */
 export const FORGE_RUN_DONE = {
   forgeId: 'forge-run-platform',

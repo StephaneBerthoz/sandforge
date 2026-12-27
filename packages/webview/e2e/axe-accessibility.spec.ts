@@ -38,6 +38,7 @@ import {
   cleanupObject,
   forgeGraph,
   simulationCutAtReadCap,
+  simulationWithRules,
   syncHistoryEntryCutAtReadCap,
   syncHistoryEntrySentAgain,
   syncRunCutAtReadCap,
@@ -8156,6 +8157,7 @@ for (const theme of SCANNED_THEMES) {
               field: 'Phone',
               liftedBy: ['Edit_Partners'],
               held: ['Edit_Partners'],
+              readsUnreachable: ['Phone'],
             },
           ],
           onChangeOnly: [{ objectApiName: 'Contact', names: ['Locked_Once_Sent'] }],
@@ -8163,8 +8165,13 @@ for (const theme of SCANNED_THEMES) {
       });
       await page.getByTestId('step4-review').waitFor({ state: 'visible', timeout: 5000 });
       await page.getByTestId('step4-validation-rules').waitFor({ state: 'visible' });
+      // The rule that reads the phone the run writes unreachable says so.
+      await toMiddle(page, 'step4-validation-rule-unreachable');
       const review = await checkAccessibility(page);
       expectNoViolations(review);
+      expect(
+        await contrastMeasuredIn(page, review, '[data-testid="step4-validation-rule-unreachable"]'),
+      ).toBeGreaterThan(0);
       await page.getByTestId('step4-compliance-advanced').locator('summary').click();
       await page.getByTestId('compliance-picker').waitFor({ state: 'visible', timeout: 5000 });
       const advanced = await checkAccessibility(page);
@@ -17467,6 +17474,21 @@ for (const theme of SCANNED_THEMES) {
 
       await toMiddle(page, 'sync-simulation-read-cut-Invoice__c');
       await expectMeasuredReadable(page, theme, byTestId('sync-simulation-read-cut-Invoice__c'));
+    });
+
+    test('Sync simulation naming the target’s rules, one of which may refuse the neutralized email the run writes', async ({
+      page,
+    }) => {
+      await openModule(bridge, page, 'sync', { state: { syncDraft: SYNC_READY_DRAFT } });
+      await simulateSyncDraft(bridge, page, simulationWithRules());
+      await toMiddle(page, 'sync-simulation-rules-Invoice__c');
+
+      await expectMeasuredReadable(
+        page,
+        theme,
+        byTestId('sync-simulation-rules-Invoice__c'),
+        byTestId('sync-simulation-rule-unreachable-Corporate_Email'),
+      );
     });
 
     test('Sync results, Quick Sync results and history detail saying an object the bound cut', async ({
