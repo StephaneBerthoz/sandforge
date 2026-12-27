@@ -5561,6 +5561,46 @@ test('the Forge reference names the flags a clone line may not give two values, 
 });
 
 /*
+ * A clone its target left part way ended on 1, with what it wrote kept, and a
+ * clone of the whole org the target refused part of on 3 unasked. The
+ * reference gave neither: a job read 1 as a run that had written nothing.
+ */
+test('the Forge reference says how a clone its target left part way ends, and a copy of the whole org the target refused part of', () => {
+  const clone = read(...EXT, 'cli', 'sandforge-clone.ts');
+  assert.match(
+    clone,
+    /partial && \(byTheUser \|\| err instanceof ForgeTargetLostError\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
+    'the exit code of a clone its target left part way moved: re-point this gate',
+  );
+  assert.match(clone, /runExitCode\(status, args\.failOnPartial \|\| wholeOrg\)/);
+  assert.match(
+    read(...FORGE_SRC, 'targetWatch.ts'),
+    /export type TargetLoss = 'session' \| 'unreached' \| 'requests';/,
+    'a clone is left by its target for another reason: name it in the reference',
+  );
+  const exitCodes = read('docs', 'forge-reference.md')
+    .split('\n')
+    .find((line) => line.startsWith("The clone's exit code is"));
+  assert.ok(exitCodes, 'the Forge reference no longer has its paragraph on the exit codes');
+  const one = exitCodes.slice(0, exitCodes.indexOf('It is `0` otherwise'));
+  assert.match(
+    one,
+    /stopped part way because its target had no API requests left, no longer answered or its session ended[^;]*`--resume` writes the rest/,
+  );
+  assert.match(
+    exitCodes,
+    /unless `--fail-on-partial` is given or the clone is of the whole org \(`--depth all`\), which then exits `3`/,
+  );
+  const three = read('ci-examples', 'README.md')
+    .split('\n')
+    .find((row) => row.startsWith('| `3`'));
+  assert.match(
+    three ?? '',
+    /; a clone of the whole org \(`--depth all`\) the target refused records of;/,
+  );
+});
+
+/*
  * A sample of the whole org copies what fits a target too small for every
  * record: the pages say what it keeps, how it is drawn and what it may take,
  * and each figure they give is read here from the code that applies it, so
