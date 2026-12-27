@@ -68,7 +68,10 @@ and **Delete**:
 - Knowledge articles (`Knowledge__kav`), which a template of your own masks, are
   read a status at a time -- drafts, published, archived -- in an org that reads
   their versions no other way, as a scratch org does; their backup, their count
-  and their masking ended there on Salesforce's refusal of the read
+  and their masking ended there on Salesforce's refusal of the read. A masking
+  counts them all in its dry run, and sends them all: a version Salesforce does
+  not let be edited, as it may a published or an archived one, stays as it was,
+  counted among the records refused with the reason
 - **Back up in slices.** When an object Create backup reads holds more records than
   one backup does -- the masking check of the template picked plans it in
   more than one slice, or the latest backup of it stopped at the cap --
