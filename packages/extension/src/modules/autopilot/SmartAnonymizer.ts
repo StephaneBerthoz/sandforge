@@ -251,6 +251,14 @@ function nameKey(name: unknown): string {
     : '';
 }
 
+/** The name drawn of a list, or the next of the list that is none of those given. */
+function drawnUnlike(list: readonly string[], drawn: string, ...held: readonly unknown[]): string {
+  const taken = new Set(held.map(nameKey));
+  let at = list.indexOf(drawn);
+  while (taken.has(nameKey(list[at]))) at = (at + 1) % list.length;
+  return list[at];
+}
+
 /** Registry of deterministic fake personas for cross-object coherence. */
 export class PersonaRegistry {
   private readonly personas = new Map<string, AnonymizedPersona>();
@@ -396,8 +404,7 @@ export class PersonaRegistry {
     if (part === 'wholeName') return `${persona.firstName} ${persona.lastName}`;
     const drawn = persona[part];
     const list = part === 'company' ? this.companies : part === 'city' ? this.cities : undefined;
-    if (list === undefined || nameKey(drawn) !== nameKey(held)) return drawn;
-    return list[(list.indexOf(drawn) + 1) % list.length];
+    return list === undefined ? drawn : drawnUnlike(list, drawn, held);
   }
 
   /**
@@ -494,12 +501,18 @@ function fitted(value: unknown, fieldLength: number | undefined): unknown {
     : value;
 }
 
-/** A second given name for a persona, drawn by a record's token: never the first one again. */
-function middleNameOf({ firstName }: AnonymizedPersona, token: string): string {
-  const at = parseInt(token.slice(0, 8), 16) % FIRST_NAMES.length;
-  return FIRST_NAMES[at] === firstName
-    ? FIRST_NAMES[(at + 1) % FIRST_NAMES.length]
-    : FIRST_NAMES[at];
+/** A second given name for a persona, drawn by a record's token: never the first one again, nor the one held. */
+function middleNameOf({ firstName }: AnonymizedPersona, token: string, held: string): string {
+  const drawn = FIRST_NAMES[parseInt(token.slice(0, 8), 16) % FIRST_NAMES.length];
+  return drawnUnlike(FIRST_NAMES, drawn, firstName, held);
+}
+
+/** A persona's first and last name in one field: another first one where the field holds both already. */
+function wholeNameOf({ firstName, lastName }: AnonymizedPersona, held: string): string {
+  const whole = `${firstName} ${lastName}`;
+  return nameKey(whole) === nameKey(held)
+    ? `${drawnUnlike(FIRST_NAMES, firstName, firstName)} ${lastName}`
+    : whole;
 }
 
 /**
@@ -640,9 +653,10 @@ export class SmartAnonymizer {
    *
    * A field the persona has no value for but whose name says a part of a
    * person's name — a middle name, a `Prenom__c` — takes that part of the
-   * persona's (`namePartOf`): the token was read as a name, and written into
-   * the texts that name the person. One the org holds unique keeps the token:
-   * the names are a hundred, and a second record given one would be refused.
+   * persona's (`namePartOf`), or the next name where it holds that one
+   * already: the token was read as a name, and written into the texts that
+   * name the person. One the org holds unique keeps the token: the names are
+   * a hundred, and a second record given one would be refused.
    *
    * A text field shorter than the token takes its digits alone, as many as it
    * holds: cut, `fake_` and the few digits left were soon one value for two
@@ -664,13 +678,13 @@ export class SmartAnonymizer {
     const token = this.tokenOf(fieldApiName, recordId);
     switch (unique === true ? undefined : namePartOf(objectApiName, fieldApiName, fieldType)) {
       case 'first':
-        return persona.firstName;
+        return drawnUnlike(FIRST_NAMES, persona.firstName, value);
       case 'middle':
-        return middleNameOf(persona, token);
+        return middleNameOf(persona, token, value);
       case 'last':
-        return persona.lastName;
+        return drawnUnlike(LAST_NAMES, persona.lastName, value);
       case 'whole':
-        return `${persona.firstName} ${persona.lastName}`;
+        return wholeNameOf(persona, value);
       default:
     }
     switch (fieldType?.toLowerCase()) {

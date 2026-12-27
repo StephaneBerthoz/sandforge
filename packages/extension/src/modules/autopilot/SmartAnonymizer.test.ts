@@ -357,6 +357,44 @@ describe('SmartAnonymizer', () => {
         expect(row?.Name).not.toBe(`${firstName} ${lastName}`);
       });
 
+      it('gives none the name it held in a field of an admin, a first, a middle, a last or a whole one', () => {
+        const OWN = ['Prenom__c', 'Second_Prenom__c', 'Nom_de_famille__c', 'Nom_Prenom__c'];
+        const ownRules = OWN.map((fieldApiName) =>
+          makeRule({
+            objectApiName: 'Participant__c' as ApiName,
+            fieldApiName,
+            fieldType: 'string',
+            fieldLength: 80,
+            method: 'fake',
+          }),
+        );
+        const run = (key: string, rows: Record<string, unknown>[]) =>
+          new SmartAnonymizer(undefined, key).anonymize(
+            rows,
+            ownRules,
+            'Participant__c' as ApiName,
+          );
+        const once = run(
+          'first-run',
+          Array.from({ length: 12_000 }, (_, i) => ({
+            Id: `a00xx${String(i).padStart(10, '0')}`,
+            Prenom__c: 'Ada',
+            Second_Prenom__c: 'Augusta',
+            Nom_de_famille__c: 'Lovelace',
+            Nom_Prenom__c: 'Lovelace Ada',
+          })),
+        );
+        const twice = run('second-run', copyOf(once));
+
+        for (const field of OWN) {
+          expect(
+            twice.filter((row, at) => row[field] === once[at]?.[field]),
+            field,
+          ).toHaveLength(0);
+          expect(String(twice[0]?.[field]), field).toMatch(/^[A-Z][a-z]+( [A-Z][a-z]+)?$/);
+        }
+      });
+
       it('gives the same person again under the same key to the same record', () => {
         const once = anonymizedOnce(50);
         const [one, other] = [1, 2].map(() =>
