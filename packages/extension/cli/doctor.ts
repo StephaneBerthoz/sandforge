@@ -23,6 +23,7 @@ import { constants as fsConstants } from 'node:fs';
 import { access, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { SF_CLI_INSTALL_URL } from '@sandforge/shared';
+import { cutAtWord } from '../src/core/common/cutAtWord.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
@@ -55,6 +56,7 @@ import {
   type OrgListReader,
   type OrgListRun,
 } from './mcpOrientation.js';
+import { SF_AUTH_LIST_ARGS, scratchOrgsLeftOut } from './scratchOrgsLeftOut.js';
 import { withoutDoctor } from './sfFailure.js';
 
 /** What a line says of what it read: fine, worth a look, or in the way of a run. */
@@ -83,8 +85,11 @@ export interface DoctorLine {
   fix?: string;
 }
 
-/** The orgs `sf` holds, counted by kind, and those with no alias a command takes. */
-export type OrgCounts = Record<OrgKind, number> & { noAlias: number };
+/**
+ * The orgs `sf` lists, counted by kind, and those with no alias a command
+ * takes; the scratch orgs it holds and does not list, when there are any.
+ */
+export type OrgCounts = Record<OrgKind, number> & { noAlias: number; scratchNotListed?: number };
 
 /** What `--json` answers: no alias, username, URL or Id. */
 export interface DoctorAnswer {
@@ -120,6 +125,8 @@ export interface DoctorDeps {
   locate: () => Promise<SfLocation>;
   ask: (args: readonly string[], timeoutMs: number) => Promise<SfAnswer>;
   listOrgs: OrgListReader;
+  /** Every session `sf` holds, read from its files: what its list may leave out. */
+  listAuths: OrgListReader;
   readOrg: OrgReader;
   /** How long `sf --version` may take. */
   sfTimeoutMs: number;
@@ -295,7 +302,7 @@ function sfLines(run: VersionRun, location: SfLocation, timeoutMs: number): SfRe
     if (!(error instanceof SfNoAnswerError)) {
       const why = error instanceof Error ? error.message : String(error);
       return sfBlocked(
-        `sf could not be run: ${fitToPaste(firstLineOf(why) ?? why).slice(0, 200)}`,
+        `sf could not be run: ${cutAtWord(fitToPaste(firstLineOf(why) ?? why), 200)}`,
         INSTALL_SF,
       );
     }
@@ -520,10 +527,10 @@ function unlistedWhy(run: OrgListRun, document: ReturnType<typeof orgListDocumen
     return `it did not finish within ${Math.round(ended.timedOutAfterMs / 1000)} s`;
   }
   if ('stopped' in ended) return 'it was stopped';
-  if ('error' in ended) return `it could not be run (${fitToPaste(ended.error).slice(0, 200)})`;
+  if ('error' in ended) return `it could not be run (${cutAtWord(fitToPaste(ended.error), 200)})`;
   const cli = [document?.name, document?.message]
     .filter((word): word is string => typeof word === 'string' && word.trim() !== '')
-    .map((word) => fitToPaste(firstLineOf(word) ?? word).slice(0, 200));
+    .map((word) => cutAtWord(fitToPaste(firstLineOf(word) ?? word), 200));
   const stderr = document === undefined ? quoted(run.stderr) : undefined;
   return (
     `it ended with exit ${ended.exitCode}` +
@@ -545,8 +552,29 @@ interface OrgsRead {
   aliases: Readonly<Record<OrgKind, readonly string[]>>;
 }
 
-/** What `sf org list` says of the orgs it holds. */
-function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
+/** What to do about scratch orgs `sf` holds and does not list. */
+const NOT_LISTED_FIX =
+  '"sf org list auth" names every org sf is signed in to. With no network, or behind a proxy that ' +
+  'refuses sf, run this again once sf goes through.';
+
+/** ` 2 more scratch orgs are not in its list: …`, or nothing for none. */
+function notListedWords(count: number): string {
+  if (count === 0) return '';
+  const one = count === 1;
+  return (
+    ` ${count} more scratch ${one ? 'org is' : 'orgs are'} not in its list: ` +
+    `${one ? 'its' : 'their'} Dev Hub did not answer sf, or no longer counts ` +
+    `${one ? 'it' : 'them'} as active.`
+  );
+}
+
+/**
+ * What `sf org list` says of the orgs it holds.
+ *
+ * @param sessions - What `sf org list auth` printed: every session, read from
+ *   sf's files, those of the scratch orgs the list leaves out among them.
+ */
+function orgsRead(run: OrgListRun, sessions: string, shown: boolean): OrgsRead {
   const byKind: Record<OrgKind, string[]> = {
     scratch: [],
     sandbox: [],
@@ -573,6 +601,7 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
     };
   }
   const { orgs, notListed } = empty ? { orgs: [], notListed: 0 } : cliOrgsOf(document);
+  const leftOut = scratchOrgsLeftOut(sessions, run.stdout);
   const counts: OrgCounts = {
     scratch: 0,
     sandbox: 0,
@@ -580,6 +609,7 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
     production: 0,
     unknown: 0,
     noAlias: notListed,
+    ...(leftOut > 0 ? { scratchNotListed: leftOut } : {}),
   };
   for (const org of orgs) {
     counts[org.kind]++;
@@ -595,8 +625,15 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
       line: {
         check: 'orgs',
         status: 'fix',
-        said: `sf holds no org a command can name.${noAlias} ${SIGN_IN}`,
-        fix: FIRST_LOGIN,
+        ...(leftOut > 0
+          ? {
+              said: `sf lists no org a command can name.${noAlias}${notListedWords(leftOut)}`,
+              fix: `${NOT_LISTED_FIX} To sign in to another org: ${FIRST_LOGIN}`,
+            }
+          : {
+              said: `sf holds no org a command can name.${noAlias} ${SIGN_IN}`,
+              fix: FIRST_LOGIN,
+            }),
       },
       under: [],
       counts,
@@ -609,8 +646,8 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
   const held =
     `sf holds ${orgs.length} ${orgs.length === 1 ? 'org' : 'orgs'}: ${kinds.join(', ')}.` +
     noAlias +
+    notListedWords(leftOut) +
     (shown ? '' : ' Their aliases are shown on a terminal only.');
-  const writable = counts.scratch + counts.sandbox + counts.developerEdition;
   const width = Math.max(...orgs.map((org) => org.alias.length));
   const kindWidth = Math.max(...orgs.map((org) => KIND_COUNTED[org.kind][0].length));
   const under = shown
@@ -622,36 +659,39 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
         `${' '.repeat(STATUS_WIDTH)}Hide these aliases before you paste this in public: an alias can name a client.`,
       ]
     : [];
-  if (writable === 0 && counts.unknown === 0) {
+  return { line: listedLine(held, counts), under, counts, aliases: byKind };
+}
+
+/** The line of the orgs `sf` lists, `held` its words for them: whether SandForge writes to any. */
+function listedLine(held: string, counts: OrgCounts): DoctorLine {
+  const written = 'only to a sandbox, a scratch org or a Developer Edition org.';
+  const unlisted = counts.scratchNotListed !== undefined ? { fix: NOT_LISTED_FIX } : undefined;
+  if (counts.scratch + counts.sandbox + counts.developerEdition > 0) {
+    return { check: 'orgs', status: unlisted ? 'warn' : 'ok', said: held, ...unlisted };
+  }
+  if (counts.unknown > 0) {
     return {
-      line: {
-        check: 'orgs',
-        status: 'fix',
-        said:
-          `${held} SandForge writes to none of them: only to a sandbox, a scratch org or a ` +
-          `Developer Edition org. ${SIGN_IN}`,
-        fix: FIRST_LOGIN,
-      },
-      under,
-      counts,
-      aliases: byKind,
+      check: 'orgs',
+      status: 'warn',
+      said:
+        `${held} sf does not say what ${counts.unknown === 1 ? 'one of them is' : 'some of them are'}: ` +
+        'a command that writes reads it first, and refuses a production org.',
+      ...unlisted,
     };
   }
-  if (writable === 0) {
-    return {
-      line: {
+  return unlisted
+    ? {
         check: 'orgs',
         status: 'warn',
-        said:
-          `${held} sf does not say what ${counts.unknown === 1 ? 'one of them is' : 'some of them are'}: ` +
-          'a command that writes reads it first, and refuses a production org.',
-      },
-      under,
-      counts,
-      aliases: byKind,
-    };
-  }
-  return { line: { check: 'orgs', status: 'ok', said: held }, under, counts, aliases: byKind };
+        said: `${held} SandForge writes to none of those listed: ${written}`,
+        ...unlisted,
+      }
+    : {
+        check: 'orgs',
+        status: 'fix',
+        said: `${held} SandForge writes to none of them: ${written} ${SIGN_IN}`,
+        fix: FIRST_LOGIN,
+      };
 }
 
 /** What `sf` lists the org `alias` as, when it lists it. */
@@ -723,7 +763,7 @@ async function orgLine(
       line: {
         check: 'org',
         status: 'fix',
-        said: fitToPaste(firstLineOf(message) ?? message, hidden).slice(0, 400),
+        said: cutAtWord(fitToPaste(firstLineOf(message) ?? message, hidden), 400),
         fix: orgFixOf(err, message, shown ? typedWord(alias) : '<alias>', listed),
       },
     };
@@ -859,6 +899,7 @@ function processDeps(asked: DoctorAsked): Omit<DoctorDeps, 'version'> {
     locate: () => locateSf(),
     ask: askSf,
     listOrgs: sfOrgListReader(),
+    listAuths: sfOrgListReader({ args: SF_AUTH_LIST_ARGS, timeoutMs: SF_START_TIMEOUT_MS }),
     readOrg: readOrgKind,
     sfTimeoutMs: SF_START_TIMEOUT_MS,
     clock: () => Date.now(),
@@ -909,6 +950,11 @@ export async function runDoctor(
     stderr: '',
     ended: { error: err instanceof Error ? err.message : String(err) },
   }));
+  // Read beside it, for what it leaves out: with no answer, nothing is said of that.
+  const sessions = deps.listAuths(stopping.signal).then(
+    ({ stdout }) => stdout,
+    () => '',
+  );
   const started = deps.clock();
   const [version, location] = await Promise.all([
     deps.ask(['--version'], deps.sfTimeoutMs).then(
@@ -928,7 +974,7 @@ export async function runDoctor(
   let orgs: OrgsRead | undefined;
   const run = await listing;
   if (sf.answers) {
-    orgs = orgsRead(run, shown);
+    orgs = orgsRead(run, await sessions, shown);
     report(orgs.line, orgs.under);
   } else {
     report({

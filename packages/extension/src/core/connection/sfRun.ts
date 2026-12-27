@@ -13,6 +13,7 @@
 import type { ChildProcess } from 'child_process';
 import { SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { logger } from '../../logger.js';
+import { cutAtWord } from '../common/cutAtWord.js';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { withoutWebPage } from '../common/webPage.js';
 import {
@@ -275,7 +276,7 @@ export function fileRunSaid(second: FileRun): string {
 /** `text`'s first line, without personal details nor a web page, 200 characters at most, or undefined. */
 export function quoted(text: string): string | undefined {
   const line = firstLineOf(withoutWebPage(text));
-  return line === undefined ? undefined : withoutPersonalDetails(line).slice(0, 200);
+  return line === undefined ? undefined : cutAtWord(withoutPersonalDetails(line), 200);
 }
 
 /** A duration in seconds, to the tenth. */

@@ -109,6 +109,8 @@ export type OrgListReader = (stopping?: AbortSignal) => Promise<OrgListRun>;
 
 /** What runs `sf org list` sees and how long it may take; each defaults to this process's own. */
 export interface OrgListOptions {
+  /** The words after `sf`, constant ones alone; those of the list unless given. */
+  args?: readonly string[];
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   timeoutMs?: number;
@@ -148,7 +150,7 @@ async function listInto(
           stopping?.removeEventListener('abort', stop);
           resolve(end);
         };
-        const child = spawn('sf', [...SF_ORG_LIST_ARGS], {
+        const child = spawn('sf', [...options.args], {
           stdio: ['ignore', out.fd, err.fd],
           env: options.env,
           shell: options.platform === 'win32',
@@ -189,6 +191,7 @@ async function listInto(
  */
 export function sfOrgListReader(options: OrgListOptions = {}): OrgListReader {
   const settled: Required<OrgListOptions> = {
+    args: options.args ?? SF_ORG_LIST_ARGS,
     env: options.env ?? sfChildEnv(),
     platform: options.platform ?? process.platform,
     timeoutMs: options.timeoutMs ?? ORG_LIST_TIMEOUT_MS,

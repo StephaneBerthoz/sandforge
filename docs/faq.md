@@ -294,7 +294,7 @@ Yes. SandForge uses Salesforce CLI (`sf`) for authentication and supports all or
 
 ### The command line says sf is missing, prints nothing, or does not know my org
 
-Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, the Salesforce CLI (`sf`) it finds, with its version and how long it took to answer, the names of the proxy and `SF_` variables set, the folder SandForge keeps its run files in, the `sandforge.yaml` of the folder, and the orgs `sf` holds, by kind. Each line says `ok`, `warn` or `fix`, with what to do under it, and `next`, at the end, is the line to run first: what mends the first `fix`, or a seed dry run when no line is marked `fix`. A `sandforge.yaml` that does not validate is a `warn`: only `sandforge env` reads it. It writes to no org, and reads one only when `--org <alias>` names it; it ends on `0` when nothing blocks a run, `1` when a line marked `fix` does.
+Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, the Salesforce CLI (`sf`) it finds, with its version and how long it took to answer, the names of the proxy and `SF_` variables set, the folder SandForge keeps its run files in, the `sandforge.yaml` of the folder, and the orgs `sf` holds, by kind. A scratch org whose Dev Hub does not answer, with no network for one, is missing from the list `sf` gives: the line of the orgs says how many are. Each line says `ok`, `warn` or `fix`, with what to do under it, and `next`, at the end, is the line to run first: what mends the first `fix`, or a seed dry run when no line is marked `fix`. A `sandforge.yaml` that does not validate is a `warn`: only `sandforge env` reads it. It writes to no org, and reads one only when `--org <alias>` names it; it ends on `0` when nothing blocks a run, `1` when a line marked `fix` does.
 
 On a terminal it lists the aliases of your orgs, and an alias can name a client: hide them before you paste the output. `npx sandforge doctor --json` holds no alias, username, URL or Organization Id: a bug report asks for it.
 
@@ -305,6 +305,8 @@ A company proxy answered in the place of Salesforce, and the org never received 
 - **HTTP 407**: the proxy asks who calls. Put the user and the password in its address, `http://<user>:<password>@<host>:<port>`, each special character as its `%XX` code (`@` is `%40`), or name a proxy that takes this machine without them.
 - **HTTP 403**: the proxy does not let the host through. Ask whoever runs it to allow `*.salesforce.com` on port 443.
 - **HTTP 502, 503 or 504**: the proxy does not reach Salesforce. Try again in a moment, then ask whoever runs it.
+
+With no network, or a proxy that is down, the message says which host or which proxy did not answer, and `--json` gives the code `ORG_TEMPORARILY_UNREACHABLE`. `sf` tries for about half a minute before it gives up, and the command waits for it.
 
 `npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce itself: `status.salesforce.com` says whether it is down.
 

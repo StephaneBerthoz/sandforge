@@ -74,6 +74,16 @@ function listOf(orgs: ReadonlyArray<Record<string, unknown>>): OrgListRun {
   };
 }
 
+/** What `sf org list auth --json` prints for `orgs`: every session it holds, its Dev Hub unasked. */
+function heldAs(orgs: ReadonlyArray<Record<string, unknown>>): OrgListRun {
+  const result = orgs.map((org) => ({
+    ...org,
+    isScratchOrg: 'devHubUsername' in org,
+    isExpired: 'devHubUsername' in org ? false : 'unknown',
+  }));
+  return { stdout: JSON.stringify({ status: 0, result }), stderr: '', ended: { exitCode: 0 } };
+}
+
 const VERSION = '@salesforce/cli/2.159.7 linux-x64 node-v22.11.0';
 
 describe('sandforge doctor', () => {
@@ -92,6 +102,7 @@ describe('sandforge doctor', () => {
       locate: async () => ({ sf: ['/usr/local/bin/sf'], node: [], runs: '/usr/local/bin/sf' }),
       ask: async () => ({ stdout: `${VERSION}\n`, stderr: '', runs: 1 }),
       listOrgs: async () => listOf([DE, UAT, PROD]),
+      listAuths: async () => heldAs([DE, UAT, PROD]),
       readOrg: async () => 'developerEdition',
       sfTimeoutMs: 30_000,
       clock: () => 0,
@@ -340,6 +351,90 @@ describe('sandforge doctor', () => {
     expect(orgs?.said).toContain('sf holds no org a command can name.');
     expect(orgs?.fix).toBe('sf org login web --alias DEV');
     expect(answer().next.line).toBe('sf org login web --alias DEV');
+  });
+
+  describe('a scratch org its Dev Hub did not answer for, which sf leaves out of its list', () => {
+    const SECOND = { ...SCRATCH, alias: 'feature-2', username: 'test-def@example.com' };
+    const fix =
+      '"sf org list auth" names every org sf is signed in to. With no network, or behind a proxy ' +
+      'that refuses sf, run this again once sf goes through.';
+
+    it('is counted beside the list, where it went unsaid', async () => {
+      const code = await runDoctor(
+        { json: true },
+        deps({ listAuths: async () => heldAs([DE, UAT, PROD, SCRATCH, SECOND]) }),
+      );
+
+      expect(code).toBe(0);
+      expect(answer().checks.find((line) => line.check === 'orgs')).toEqual({
+        check: 'orgs',
+        status: 'warn',
+        said:
+          'sf holds 3 orgs: 1 Developer Edition org, 1 sandbox, 1 production org. 2 more scratch ' +
+          'orgs are not in its list: their Dev Hub did not answer sf, or no longer counts them ' +
+          'as active. Their aliases are shown on a terminal only.',
+        fix,
+      });
+      expect(answer().orgs).toMatchObject({ scratch: 0, scratchNotListed: 2 });
+      for (const secret of PRIVATE) expect(answered.join('')).not.toContain(secret);
+    });
+
+    it('sends no one to sign in to a first org who holds one', async () => {
+      const code = await runDoctor(
+        { json: true },
+        deps({ listOrgs: async () => listOf([]), listAuths: async () => heldAs([SCRATCH]) }),
+      );
+
+      expect(code).toBe(1);
+      expect(answer().checks.find((line) => line.check === 'orgs')).toEqual({
+        check: 'orgs',
+        status: 'fix',
+        said:
+          'sf lists no org a command can name. 1 more scratch org is not in its list: its Dev Hub ' +
+          'did not answer sf, or no longer counts it as active.',
+        fix: `${fix} To sign in to another org: sf org login web --alias DEV`,
+      });
+    });
+
+    it('blocks nothing beside production orgs alone: SandForge may write to it', async () => {
+      const code = await runDoctor(
+        { json: false },
+        deps({
+          listOrgs: async () => listOf([PROD]),
+          listAuths: async () => heldAs([PROD, SCRATCH]),
+        }),
+      );
+
+      expect(code).toBe(0);
+      expect(lineOf('sf holds')).toBe(
+        'warn  sf holds 1 org: 1 production org. 1 more scratch org is not in its list: its Dev ' +
+          'Hub did not answer sf, or no longer counts it as active. SandForge writes to none of ' +
+          'those listed: only to a sandbox, a scratch org or a Developer Edition org.',
+      );
+    });
+
+    it('is not looked for where sf gives no such list, and stopped with the list where sf does not answer', async () => {
+      const failed = async (): Promise<OrgListRun> => {
+        throw new Error('no temp folder');
+      };
+      expect(await runDoctor({ json: true }, deps({ listAuths: failed }))).toBe(0);
+      expect(statuses()['orgs']).toBe('ok');
+
+      let asked: AbortSignal | undefined;
+      await runDoctor(
+        { json: false },
+        deps({
+          ask: async () => {
+            throw new SfNoAnswerError('missing', 'Salesforce CLI (sf) not found on PATH.');
+          },
+          listAuths: async (stopping) => {
+            asked = stopping;
+            return heldAs([]);
+          },
+        }),
+      );
+      expect(asked?.aborted).toBe(true);
+    });
   });
 
   it('calls no machine ready whose orgs are all production ones', async () => {
@@ -653,6 +748,15 @@ describe('sandforge doctor', () => {
         );
         expect(answer().next.line).toBe(line?.fix);
       }
+    });
+
+    it('ends a long refusal on a whole sentence, where it was cut in the middle of a word', async () => {
+      const long = `The org refused the call. ${'It says why at length, in many words. '.repeat(20)}`;
+      const line = await orgFailing(new Error(long));
+
+      expect(line?.said.length).toBeGreaterThan(300);
+      expect(line?.said.length).toBeLessThanOrEqual(400);
+      expect(line?.said).toMatch(/ in many words\.$/);
     });
 
     it('names a new scratch org for one Salesforce deleted, which no sign-in brings back', async () => {

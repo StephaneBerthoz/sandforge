@@ -44,12 +44,18 @@ beforeAll(async () => {
     nonScratchOrgs: [{ ...result, orgId: result.id, isSandbox: true }],
     scratchOrgs: [],
   };
+  // What sf holds in its files: a scratch org too, which its Dev Hub did not answer for.
+  const held = [
+    { username: result.username, isScratchOrg: false, isExpired: 'unknown' },
+    { username: 'scratch@example.test', isScratchOrg: true, isExpired: false },
+  ];
   writeFileSync(
     join(bin, 'sf'),
     [
       '#!/bin/sh',
       'case "$*" in',
       `  *--version*) echo '@salesforce/cli/2.162.7 linux-x64 node-v24.0.0' ;;`,
+      `  *'org list auth'*) echo '${JSON.stringify({ status: 0, result: held })}' ;;`,
       `  *'org list'*) echo '${JSON.stringify({ status: 0, result: list })}' ;;`,
       `  *) echo '${JSON.stringify({ status: 0, result })}' ;;`,
       'esac',
@@ -131,6 +137,7 @@ describe.skipIf(process.platform === 'win32')('a command behind a proxy that ref
           'Authentication Required).',
         fix: expect.stringMatching(/^Check the user and the password in HTTPS_PROXY/) as unknown,
       });
+      expect(doctor.answer['orgs']).toMatchObject({ sandbox: 1, scratch: 0, scratchNotListed: 1 });
       const refusal = `The proxy HTTPS_PROXY names, http://127.0.0.1:${proxy.port}, refused the call`;
       expect(monitor.answer['refused']).toEqual({
         code: 'PROXY_REFUSED',
