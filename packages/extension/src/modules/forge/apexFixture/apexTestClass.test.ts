@@ -322,14 +322,12 @@ describe('the Apex test class of a clone of one record', () => {
     expect(cls).toContain('Amount = 1250.50');
   });
 
-  it('names a record type by its DeveloperName, and leaves out a package’s or one the org does not name', () => {
+  it('names a record type by its DeveloperName, and leaves out one the org does not name', () => {
     const recordTypes = [
       { id: '012000000000011AAA', developerName: 'Partner', namespacePrefix: null },
-      { id: '012000000000012AAA', developerName: 'Partner', namespacePrefix: 'pkg' },
     ];
     const rows = rowsOf(
       ['Account', { Name: 'A', RecordTypeId: '012000000000011AAA' }],
-      ['Account', { Name: 'B', RecordTypeId: '012000000000012AAA' }],
       ['Account', { Name: 'C', RecordTypeId: '012000000000013AAA' }],
       ['Account', { Name: 'D', RecordTypeId: '012000000000000AAA' }],
     );
@@ -338,9 +336,53 @@ describe('the Apex test class of a clone of one record', () => {
       "RecordTypeId = Schema.SObjectType.Account.getRecordTypeInfosByDeveloperName().get('Partner').getRecordTypeId()",
     );
     expect(result.cls.match(/RecordTypeId =/g)).toHaveLength(1);
+    expect(result.cls).not.toContain('FROM RecordType');
     expect(result.leftOut).toEqual([
-      { objectApiName: 'Account', field: 'RecordTypeId', records: 2, why: 'recordType' },
+      { objectApiName: 'Account', field: 'RecordTypeId', records: 1, why: 'recordType' },
     ]);
+    expect(result.cls).not.toMatch(/012000000000/);
+  });
+
+  it('reads a package’s record type once by its namespace, apart from the org’s own of the same name', () => {
+    const recordTypes = [
+      { id: '012000000000011AAA', developerName: 'Partner', namespacePrefix: null },
+      {
+        id: '012000000000012AAA',
+        developerName: 'Partner',
+        namespacePrefix: 'pkg',
+        sobjectType: 'Account',
+      },
+      {
+        id: '012000000000014AAA',
+        developerName: 'Block',
+        namespacePrefix: 'pkg',
+        sobjectType: 'pkg__Location__c',
+      },
+    ];
+    const rows = rowsOf(
+      ['Account', { Name: 'A', RecordTypeId: '012000000000011AAA' }],
+      ['Account', { Name: 'B', RecordTypeId: '012000000000012AAA' }],
+      ['pkg__Location__c', { Name: 'L', RecordTypeId: '012000000000014AAA' }],
+      ['Account', { Name: 'E', RecordTypeId: '012000000000012AAA' }],
+    );
+    const result = written(apexTestClassOf(input(rows, { recordTypes })));
+    const lines = result.cls.split('\n').map((line) => line.trim());
+    // One query a record type: a test has a hundred, and the class two hundred records.
+    expect(lines.filter((line) => line.includes('FROM RecordType'))).toEqual([
+      "Id recordType1Id = [SELECT Id FROM RecordType WHERE SobjectType = 'Account' AND DeveloperName = 'Partner' AND NamespacePrefix = 'pkg'].Id;",
+      "Id recordType2Id = [SELECT Id FROM RecordType WHERE SobjectType = 'pkg__Location__c' AND DeveloperName = 'Block' AND NamespacePrefix = 'pkg'].Id;",
+    ]);
+    const setOf = (name: string): string | undefined =>
+      new RegExp(`Name = '${name}',\\s+RecordTypeId = ([^\\n]+)`).exec(result.cls)?.[1];
+    expect(setOf('A')).toContain(".get('Partner').getRecordTypeId()");
+    expect(setOf('B')).toBe('recordType1Id');
+    expect(setOf('E')).toBe('recordType1Id');
+    expect(setOf('L')).toBe('recordType2Id');
+    // Read before the first record that holds one.
+    expect(result.cls.indexOf('Id recordType2Id =')).toBeLessThan(
+      result.cls.indexOf('new Account('),
+    );
+    expect(result.leftOut).toEqual([]);
     expect(result.cls).not.toMatch(/012000000000/);
   });
 

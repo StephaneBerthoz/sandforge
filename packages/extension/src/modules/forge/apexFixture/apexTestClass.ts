@@ -143,7 +143,7 @@ export type ApexLeftOutWhy =
   | 'user'
   /** A record of the org the class does not create, which a test does not see. */
   | 'orgRecord'
-  /** A record type the org does not name, or a package's, which the class cannot name. */
+  /** A record type the org does not name. */
   | 'recordType'
   /** A file's content, or a value of a type a class does not write. */
   | 'notWritten'
@@ -588,6 +588,24 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     return fixed(f?.unique === true || f?.externalId === true ? name : APEX_TEXT_LITERAL);
   };
 
+  /** The variable each packaged record type is read into, by its id, and the line that reads it. */
+  const packagedTypes = new Map<string, { name: string; line: string }>();
+  // Apex's map by DeveloperName holds one record type a name, a package's or
+  // the org's own: the RecordType table, which a test reads, tells them apart.
+  // No record's variable ends in a letter, so none is named as these are.
+  const packagedTypeOf = (type: NamespacedRecordType, objectApiName: string): string => {
+    const kept = packagedTypes.get(type.id);
+    if (kept) return kept.name;
+    const name = `recordType${packagedTypes.size + 1}Id`;
+    const line =
+      `Id ${name} = [SELECT Id FROM RecordType WHERE ` +
+      `SobjectType = ${apexString(type.sobjectType ?? objectApiName)} ` +
+      `AND DeveloperName = ${apexString(type.developerName)} ` +
+      `AND NamespacePrefix = ${apexString(type.namespacePrefix ?? '')}].Id;`;
+    packagedTypes.set(type.id, { name, line });
+    return name;
+  };
+
   const written = (row: RehearsedRow, field: string, value: unknown): Written => {
     const { objectApiName } = row;
     if (value === null || value === undefined || field === 'Id' || field === 'attributes') {
@@ -615,11 +633,8 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       if (typeof value === 'string' && MASTER_RECORD_TYPE.test(value)) return { skip: true };
       const recordType =
         typeof value === 'string' ? recordTypes.get(value.slice(0, 15)) : undefined;
-      // A package's is named apart from the org's own of its name, which the
-      // describe's map by DeveloperName does not tell.
-      if (!recordType || recordType.namespacePrefix) {
-        return { leftOut: 'recordType', required: false };
-      }
+      if (!recordType) return { leftOut: 'recordType', required: false };
+      if (recordType.namespacePrefix) return { expr: packagedTypeOf(recordType, objectApiName) };
       return {
         expr:
           `Schema.SObjectType.${objectApiName}.getRecordTypeInfosByDeveloperName()` +
@@ -816,6 +831,11 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     else groups.push([row]);
   }
   const body: string[] = [];
+  if (packagedTypes.size > 0) {
+    body.push("// The record types a package brings, told by its namespace from the org's own.");
+    for (const { line } of packagedTypes.values()) body.push(line);
+    body.push('');
+  }
   for (const group of groups) {
     const type = group[0].objectApiName;
     for (const row of group) {
