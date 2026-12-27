@@ -208,6 +208,24 @@ function nameIndexOf(hash: number): number {
   return (hash % FIRST_NAMES.length) * LAST_NAMES.length + ((hash >> 8) % LAST_NAMES.length);
 }
 
+/** The names a record holds, which the persona drawn for it must not give back. */
+export interface HeldNames {
+  readonly firstName?: unknown;
+  readonly lastName?: unknown;
+}
+
+/** The names a record of the platform holds in the fields a persona fills. */
+export function namesHeldBy(record: Readonly<Record<string, unknown>>): HeldNames {
+  return { firstName: record['FirstName'], lastName: record['LastName'] };
+}
+
+/** A name as two spellings of it compare: 'RILEY', ' Riley' and 'Rìley' are one name. */
+function nameKey(name: unknown): string {
+  return typeof name === 'string'
+    ? name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
+    : '';
+}
+
 /** Registry of deterministic fake personas for cross-object coherence. */
 export class PersonaRegistry {
   private readonly personas = new Map<string, AnonymizedPersona>();
@@ -286,19 +304,38 @@ export class PersonaRegistry {
    * name given again once names run out says in its address how many times it
    * was given, `first.last2.cd34`, so the address is unlike every other one
    * the registry gave.
+   *
+   * A first or a last name the record holds is drawn again too: a source
+   * anonymized before holds names of the same lists, and one record in a
+   * hundred kept its first name, or its last one, through the next run.
    * @param sourceRecordId - The Salesforce record ID
+   * @param held - The names the record holds, read the first time it is asked for.
    * @returns A coherent fake persona
    */
-  getPersona(sourceRecordId: string): AnonymizedPersona {
+  getPersona(sourceRecordId: string, held: HeldNames = {}): AnonymizedPersona {
     const existing = this.personas.get(sourceRecordId);
     if (existing) {
       return existing;
     }
 
+    const heldFirst = nameKey(held.firstName);
+    const heldLast = nameKey(held.lastName);
+    const isHeld = (pick: number): boolean => {
+      const drawn = nameOf(pick);
+      return nameKey(drawn.firstName) === heldFirst || nameKey(drawn.lastName) === heldLast;
+    };
     let hash = keyedSeed(this.key, `persona:${sourceRecordId}`);
-    for (let n = 1; n <= MAX_REDRAWS && this.timesGiven[nameIndexOf(hash)] > 0; n++) {
+    /** The last draw that gives the record none of its own names back: what it takes once names run out. */
+    let unlike = isHeld(hash) ? undefined : hash;
+    for (
+      let n = 1;
+      n <= MAX_REDRAWS && (this.timesGiven[nameIndexOf(hash)] > 0 || unlike !== hash);
+      n++
+    ) {
       hash = keyedSeed(this.key, `persona:${sourceRecordId}:${n}`);
+      if (!isHeld(hash)) unlike = hash;
     }
+    hash = unlike ?? hash;
     const { firstName, lastName } = nameOf(hash);
     const name = nameIndexOf(hash);
     const before = this.timesGiven[name];
@@ -319,6 +356,20 @@ export class PersonaRegistry {
 
     this.personas.set(sourceRecordId, persona);
     return persona;
+  }
+
+  /**
+   * What a persona writes over a value: its own part, or, for a company or a
+   * city that is the value itself, the next of its list. There are ten of
+   * each, and one record in ten of a source anonymized before kept its own.
+   *
+   * @param held - The value it replaces.
+   */
+  valueOver(persona: AnonymizedPersona, part: keyof AnonymizedPersona, held: unknown): string {
+    const drawn = persona[part];
+    const list = part === 'company' ? this.companies : part === 'city' ? this.cities : undefined;
+    if (list === undefined || nameKey(drawn) !== nameKey(held)) return drawn;
+    return list[(list.indexOf(drawn) + 1) % list.length];
   }
 
   /**
@@ -475,6 +526,8 @@ export class SmartAnonymizer {
 
     for (const record of records) {
       const recordId = String(record['Id'] ?? record['id'] ?? '');
+      // Read before a rule writes over one of them.
+      const names = namesHeldBy(record);
       for (const rule of objectRules) {
         const value = record[rule.fieldApiName];
         if (value === null || value === undefined) {
@@ -490,7 +543,7 @@ export class SmartAnonymizer {
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
             : null
-          : fitted(this.applyMethod(rule, String(value), recordId), rule.fieldLength);
+          : fitted(this.applyMethod(rule, String(value), recordId, names), rule.fieldLength);
         record[rule.fieldApiName] =
           written === null && rule.required === true ? this.madeUp(rule, recordId) : written;
       }
@@ -513,10 +566,15 @@ export class SmartAnonymizer {
   }
 
   /** Apply a single anonymization method to a value. */
-  private applyMethod(rule: AnonymizationRule, value: string, recordId: string): unknown {
+  private applyMethod(
+    rule: AnonymizationRule,
+    value: string,
+    recordId: string,
+    names: HeldNames,
+  ): unknown {
     switch (rule.method) {
       case 'fake':
-        return this.applyFake(rule, recordId);
+        return this.applyFake(rule, value, recordId, names);
       case 'mask':
         return this.applyMask(value);
       case 'hash':
@@ -564,12 +622,14 @@ export class SmartAnonymizer {
    */
   private applyFake(
     { objectApiName, fieldApiName, fieldType, fieldLength, unique }: AnonymizationRule,
+    value: string,
     recordId: string,
+    names: HeldNames,
   ): string {
-    const persona = this.personaRegistry.getPersona(recordId);
+    const persona = this.personaRegistry.getPersona(recordId, names);
     const personaKey = PERSONA_FIELD_MAP[fieldApiName];
     if (personaKey) {
-      return persona[personaKey];
+      return this.personaRegistry.valueOver(persona, personaKey, value);
     }
     // Fallback: a fixed-width token keyed with the salt, so it cannot be
     // matched back to a record id by recomputing it.

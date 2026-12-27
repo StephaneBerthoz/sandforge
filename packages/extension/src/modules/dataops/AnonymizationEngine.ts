@@ -7,7 +7,13 @@ import type {
 } from '@sandforge/shared';
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
-import { keyedShuffle, PERSONA_FIELD_MAP, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
+import {
+  keyedShuffle,
+  namesHeldBy,
+  PERSONA_FIELD_MAP,
+  PersonaRegistry,
+} from '../autopilot/SmartAnonymizer.js';
+import type { HeldNames } from '../autopilot/SmartAnonymizer.js';
 import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
@@ -237,6 +243,7 @@ export class AnonymizationEngine {
       // Every field of a record must draw from the same persona, or a "fake"
       // Contact ends up with one person's name and another's email.
       const recordId = String(record['Id'] ?? record['id'] ?? '');
+      const names = namesHeldBy(record);
       const redacted: DataOpsAnonymizationRule[] = [];
       for (const rule of rules) {
         if (!(rule.fieldApiName in copy)) continue;
@@ -249,6 +256,7 @@ export class AnonymizationEngine {
             rule,
             recordId,
             lengths?.get(rule.fieldApiName),
+            names,
           );
         }
       }
@@ -276,6 +284,8 @@ export class AnonymizationEngine {
    *   `fake` uses it, to keep one record's fields on one persona.
    * @param length - The most characters the field takes, when known. Only
    *   `preserve_format` uses it, for the address it writes.
+   * @param names - The names the record holds, which `fake` does not give back
+   *   to it: the value's own, by default.
    * @returns The anonymized value
    */
   applyRule(
@@ -283,13 +293,14 @@ export class AnonymizationEngine {
     rule: DataOpsAnonymizationRule,
     recordId = '',
     length?: number,
+    names: HeldNames = namesHeldBy({ [rule.fieldApiName]: value }),
   ): unknown {
     const handlers: Partial<
       Record<AnonymizationMethod, (v: unknown, r: DataOpsAnonymizationRule) => unknown>
     > = {
       mask: (v, r) => this.applyMask(v, r),
       hash: (v, r) => this.applyHash(v, r),
-      fake: (v, r) => this.applyFake(v, r, recordId),
+      fake: (v, r) => this.applyFake(v, r, recordId, names),
       nullify: () => null,
       shuffle: (v, r) => this.applyShuffle(v, r),
       truncate: (v, r) => this.applyTruncate(v, r),
@@ -428,15 +439,21 @@ export class AnonymizationEngine {
    * a registered domain that resolves and that nothing promises will never
    * take mail, while the masked org's alerts and flows go on sending it.
    */
-  private applyFake(value: unknown, rule: DataOpsAnonymizationRule, recordId: string): string {
+  private applyFake(
+    value: unknown,
+    rule: DataOpsAnonymizationRule,
+    recordId: string,
+    names: HeldNames,
+  ): string {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
-    const persona = this.registryFor(rule).getPersona(personaKey);
+    const registry = this.registryFor(rule);
+    const persona = registry.getPersona(personaKey, names);
     const personaField = personaFieldOf(rule.fieldApiName);
     if (personaField === 'email') {
       return undeliverable(persona.email);
     }
     if (personaField) {
-      return persona[personaField];
+      return registry.valueOver(persona, personaField, value);
     }
     // Unmapped field: a fixed-width opaque token, so nothing about the original
     // — its length least of all — survives in the shape of the replacement.

@@ -210,6 +210,50 @@ describe('AnonymizationEngine', () => {
       expect(new Set(masked.map((r) => r.Email)).size).toBe(1220);
     });
 
+    it('gives no record of a sandbox masked before the name, the company or the city it already holds', () => {
+      const fields = ['FirstName', 'LastName', 'Company', 'City'];
+      const rules: DataOpsAnonymizationRule[] = fields.map((fieldApiName) => ({
+        objectApiName: 'Lead',
+        fieldApiName,
+        method: 'fake',
+        config: {},
+      }));
+      const once = new AnonymizationEngine(undefined, 'first-window').anonymize(
+        Array.from({ length: 1000 }, (_, i) => ({
+          Id: `00Qxx${String(i).padStart(10, '0')}`,
+          FirstName: 'Ada',
+          LastName: 'Lovelace',
+          Company: 'Analytical Engines',
+          City: 'Realtown',
+        })),
+        rules,
+      );
+      const twice = new AnonymizationEngine(undefined, 'next-window').anonymize(once, rules);
+
+      for (const field of fields) {
+        expect(
+          twice.filter((row, at) => row[field] === once[at]?.[field]),
+          field,
+        ).toHaveLength(0);
+      }
+    });
+
+    it('gives a value masked on its own, with no record, another than itself', () => {
+      const names = new AnonymizationEngine(undefined, 'some-key');
+      const rule: DataOpsAnonymizationRule = {
+        objectApiName: 'Contact',
+        fieldApiName: 'LastName',
+        method: 'fake',
+        config: {},
+      };
+      let name: unknown = 'Lovelace';
+      for (let i = 0; i < 1000; i++) {
+        const next = names.applyRule(name, rule);
+        expect(next).not.toBe(name);
+        name = next;
+      }
+    });
+
     it('makes up no name or address twice across a run and an engine that carries on from it', () => {
       // A masking run stopped after 2 000 contacts, then resumed in a new
       // engine — of the same window, or of the next, with another key.

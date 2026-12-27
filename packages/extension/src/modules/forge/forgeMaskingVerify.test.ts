@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { FIELDS_NOT_RECORDED, type ForgeGraph, type ForgeGraphNode } from '@sandforge/shared';
 
 import { realDescribe } from '../../test/realDescribes.js';
+import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import {
   anonymizedFieldsOfGraph,
   anonymizedOfRun,
@@ -1251,6 +1252,59 @@ describe('verifyCloneMasking', () => {
       [TARGET_2]: { Id: TARGET_2, FirstName: 'Kim', LastName: 'Park', Name: 'Kim Park' },
     });
     const clone = cloneOf({ anonymized: { Contact: ['FirstName', 'LastName'] } });
+
+    it('finds no value left in the copies of three hundred people: names, companies and cities', async () => {
+      const fields = ['FirstName', 'LastName', 'Company', 'MailingCity'].map((name) => ({
+        name,
+        type: 'string',
+      }));
+      const known = [{ name: 'Id', type: 'id' }, ...fields];
+      const idOf = (org: string, at: number): string =>
+        `00Q${org}${String(at).padStart(11, '0')}AAA`;
+      /** The leads as a clone writes them, from their source. */
+      const cloned = (rows: Record<string, unknown>[]): Record<string, unknown>[] =>
+        new ForgeAnonymizer().anonymize({
+          objectApiName: 'Lead',
+          records: rows,
+          sourceIds: rows.map((row) => String(row.Id)),
+          fields,
+          methods: { name: 'fake', address: 'fake', other: 'fake' },
+          everything: true,
+        });
+      const people = Array.from({ length: 300 }, (_, at) => ({
+        Id: idOf('S', at),
+        FirstName: 'Jeanne',
+        LastName: 'Martinez',
+        Company: 'Corp Sample',
+        MailingCity: 'Lyon',
+      }));
+      const before = cloned(people);
+      const after = cloned(before).map((row, at) => ({ ...row, Id: idOf('T', at) }));
+      const byId = (rows: Record<string, unknown>[]) =>
+        Object.fromEntries(rows.map((row) => [String(row.Id), row]));
+
+      const verified = await verifyCloneMasking(
+        {
+          source: orgOf(byId(before), { fields: known }),
+          target: orgOf(byId(after), { fields: known }),
+        },
+        cloneOf({
+          records: [{ objectApiName: 'Lead', ids: after.map((row) => row.Id) }],
+          remapTable: Object.fromEntries(
+            before.map((row, at) => [String(row.Id), idOf('T', at)] as const),
+          ),
+          anonymized: { Lead: fields.map(({ name }) => name) },
+          mode: 'everything',
+        }),
+        OPTIONS,
+      );
+
+      expect(after[0]).not.toMatchObject({ FirstName: before[0]?.FirstName });
+      expect(verified.objects[0]?.fields.map(({ compared, left }) => ({ compared, left }))).toEqual(
+        fields.map(() => ({ compared: 300, left: 0 })),
+      );
+      expect(verified.verdict).toBe('clean');
+    });
 
     it('reads no field nobody writes for a name of the run: the Name the org composes of the copy’s', async () => {
       const fields = realContact();

@@ -274,6 +274,84 @@ describe('SmartAnonymizer', () => {
       expect(second).toStrictEqual(first);
     });
 
+    describe('a source anonymized before, whose names are the ones a persona draws from', () => {
+      const FIELDS = ['FirstName', 'LastName', 'Company', 'MailingCity'];
+      const rules = FIELDS.map((fieldApiName) => makeRule({ fieldApiName, method: 'fake' }));
+      /** Leads anonymized once, under a key of their own. */
+      const anonymizedOnce = (count: number, key = 'first-run') =>
+        new SmartAnonymizer(undefined, key).anonymize(
+          Array.from({ length: count }, (_, i) => ({
+            Id: `00Qxx${String(i).padStart(10, '0')}`,
+            FirstName: 'Ada',
+            LastName: 'Lovelace',
+            Company: 'Analytical Engines',
+            MailingCity: 'Realtown',
+          })),
+          rules,
+          'Contact' as ApiName,
+        );
+      const copyOf = (rows: Record<string, unknown>[]) => rows.map((row) => ({ ...row }));
+
+      it('gives no record the first name, last name, company or city it already held', () => {
+        const once = anonymizedOnce(1000);
+        const twice = new SmartAnonymizer(undefined, 'second-run').anonymize(
+          copyOf(once),
+          rules,
+          'Contact' as ApiName,
+        );
+
+        for (const field of FIELDS) {
+          expect(
+            twice.filter((row, at) => row[field] === once[at]?.[field]),
+            field,
+          ).toHaveLength(0);
+        }
+        // As many people as records all the same.
+        expect(new Set(twice.map((row) => `${row.FirstName} ${row.LastName}`)).size).toBe(1000);
+      });
+
+      it('takes the name for the same one whatever its capitals, its accents and its spaces', () => {
+        const { firstName } = new PersonaRegistry('some-key').getPersona('003xx000001');
+        const [row] = new SmartAnonymizer(undefined, 'some-key').anonymize(
+          [{ Id: '003xx000001', FirstName: ` ${firstName.toUpperCase()} ` }],
+          rules,
+          'Contact' as ApiName,
+        );
+        expect(row?.FirstName).not.toBe(firstName);
+      });
+
+      it('gives the same person again under the same key to the same record', () => {
+        const once = anonymizedOnce(50);
+        const [one, other] = [1, 2].map(() =>
+          new SmartAnonymizer(undefined, 'second-run').anonymize(
+            copyOf(once),
+            rules,
+            'Contact' as ApiName,
+          ),
+        );
+        expect(other).toStrictEqual(one);
+      });
+
+      it('gives none its own name back once every name was given', () => {
+        const all = new PersonaRegistry('all-given');
+        for (let i = 0; i < 12_000; i++) all.getPersona(`given-${i}`);
+        const once = anonymizedOnce(500);
+        const last = new PersonaRegistry('last-run');
+        expect(last.continueFrom(all.namesGiven())).toBe(true);
+        const twice = new SmartAnonymizer(last).anonymize(
+          copyOf(once),
+          rules,
+          'Contact' as ApiName,
+        );
+        for (const field of FIELDS) {
+          expect(
+            twice.filter((row, at) => row[field] === once[at]?.[field]),
+            field,
+          ).toHaveLength(0);
+        }
+      });
+    });
+
     it('writes an address under a domain nobody receives mail at into an email field it has no persona value for', () => {
       // A token alone is refused by an email field: INVALID_EMAIL_ADDRESS.
       const records = [{ Id: '003xx000001', Backup_Email__c: 'jeanne.martin@source.test' }];
