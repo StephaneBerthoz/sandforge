@@ -97,19 +97,19 @@ Every Monday, the code on `master` seeds, clones, masks, syncs and takes back it
 
 ## From an AI agent
 
-**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. In a window open on WSL, SSH, a container or a codespace, add it with **MCP: Open Remote User Configuration** instead. The server needs Node.js 20.19 or later and the Salesforce CLI. Without the extension:
+**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. In a window open on WSL, SSH, a container or a codespace, Copilot's button is missing: add the server with **MCP: Open Remote User Configuration**. It needs Node.js 20.19 or later and the Salesforce CLI. Without the extension:
 
 ```bash
 claude mcp add sandforge -- npx -y sandforge mcp
 ```
 
-Then ask it:
+Then ask:
 
 - "Fill this scratch org to test the Case flow."
 - "Clone the records of this bug from UAT into my dev sandbox."
 - "Rewind the org to before the tests."
 
-SandForge refuses every write to production, and asks the agent for a dry run and your yes before any other. An agent can skip them: `--write-orgs <alias>` at the end of the line holds its writes to the orgs you name.
+SandForge refuses every write to production, and asks the agent for a dry run and your yes before any other. An agent can skip them: ending the line with `--write-orgs <alias>` holds its writes to the orgs you name.
 
 ---
 

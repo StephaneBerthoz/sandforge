@@ -955,8 +955,8 @@ test('the READMEs say where the button for GitHub Copilot is not offered, and th
     assert.match(said, /GitHub Copilot/, readme);
     assert.match(
       said,
-      /In a window open on WSL, SSH, a container or a codespace[^\n]*\*\*MCP: Open Remote User Configuration\*\*/,
-      readme,
+      /In a window open on WSL, SSH, a container or a codespace, Copilot's button is missing: add the server with \*\*MCP: Open Remote User Configuration\*\*/,
+      `${readme}: only Copilot's button is missing there, the line for Claude Code is not`,
     );
   }
 });
