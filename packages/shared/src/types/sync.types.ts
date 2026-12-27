@@ -1057,6 +1057,21 @@ export interface SyncObjectResult {
    */
   writtenByThePlatform?: { records: number; given: number; refusal?: string };
   /**
+   * The relations between contacts and accounts (`AccountContactRelation`)
+   * linked to the direct one the platform makes of a contact with its own
+   * account, rather than written beside it, which the target refuses: counted
+   * among `skipped`, how many an update gave the source's fields they lacked,
+   * what the target answered an update it refused, and how many, of contacts
+   * the target held before the run, keep a value of their own the source
+   * holds another of, with those fields. Absent when none.
+   */
+  directRelations?: {
+    records: number;
+    given: number;
+    refusal?: string;
+    kept?: { records: number; fields: ApiName[] };
+  };
+  /**
    * The records written without lookups they held from the source, and why.
    * Written, so said apart from `errors` too. Absent when none.
    */
@@ -1365,6 +1380,21 @@ export interface SyncWriteCheck {
    * of a run that wrote 3 and linked its role. Absent when none.
    */
   rolesLinked?: number;
+  /**
+   * Of `total`, the relations between contacts and accounts the platform may
+   * make itself as it takes the contacts the run writes, for the account each
+   * goes in with, which the run links to and does not send: at most, where
+   * the gate could not tell them from the rows (`relationsLinked`). Counted
+   * in all the same. Absent when none.
+   */
+  relationsByThePlatform?: number;
+  /**
+   * The relations the run links to the one the platform makes itself with a
+   * contact, for its account, and does not send: told from the rows the run
+   * writes — of a simulation, as its reading found them. Not in `objects` nor
+   * `total`. Absent when none.
+   */
+  relationsLinked?: number;
   /** The `sandforge.safety.confirmAboveRecords` value `total` is past; absent when it is not. */
   aboveRecords?: number;
   /**
@@ -1635,6 +1665,13 @@ export interface SyncObjectSimulation {
    * ({@link SyncObjectResult.writtenByThePlatform}). Absent when none.
    */
   writtenByThePlatform?: number;
+  /**
+   * The relations between contacts and accounts a run would link to the
+   * direct one the platform makes of a contact with its account, rather than
+   * insert: counted among `skipped`, as a run counts them
+   * ({@link SyncObjectResult.directRelations}). Absent when none.
+   */
+  directRelations?: number;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
   /** See {@link SyncObjectResult.encryptedUnread}. */

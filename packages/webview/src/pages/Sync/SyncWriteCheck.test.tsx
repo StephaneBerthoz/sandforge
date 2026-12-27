@@ -151,6 +151,25 @@ describe('SyncWriteCheckCard', () => {
     expect(screen.queryByTestId('sync-write-check-platform-roles')).toBeNull();
   });
 
+  it('says the relations the platform makes with the contacts, told apart or counted among the records to write', () => {
+    const { unmount } = render(
+      <SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsLinked: 4 }} />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-relations-linked').textContent).toBe(
+      'Not counted: 4 relations the platform makes itself with the contacts the run creates, ' +
+        'for the account of each: the run links each and does not send it.',
+    );
+    expect(screen.queryByTestId('sync-write-check-platform-relations')).toBeNull();
+    unmount();
+    render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsByThePlatform: 4 }} />);
+    expect(screen.getByTestId('sync-write-check-platform-relations').textContent).toBe(
+      'Of them, up to 4 may be relations the platform makes itself with the contacts the run ' +
+        'writes, for the account of each: the run links each and does not send it.',
+    );
+    expect(screen.queryByTestId('sync-write-check-relations-linked')).toBeNull();
+  });
+
   it('names each object the target would take none of, and that the run asks whether to leave it out', () => {
     // Nothing said it: the run wrote the objects before, then had every
     // record of these refused.

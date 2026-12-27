@@ -158,6 +158,24 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('counts linked, and prints, the relations the platform makes of a contact with its account', () => {
+    const directRelations = { records: 4, given: 4 };
+    expect(
+      objectCountsLine({
+        objectApiName: 'AccountContactRelation',
+        processed: 6,
+        success: 6,
+        failed: 0,
+        skipped: 4,
+        directRelations,
+      }),
+    ).toBe('AccountContactRelation: 6 processed, 6 succeeded, 0 failed, 0 skipped, 4 linked');
+    expect(objectWrittenLines({ directRelations })).toEqual([
+      '4 record(s) linked to the relation the platform makes of their contact with its account, ' +
+        "not written; 4 given the source's fields they lacked.",
+    ]);
+  });
+
   it('prints the records written again without a field, given a lookup later or left without one, apart from its refusals', () => {
     expect(
       objectWrittenLines({
@@ -1706,6 +1724,27 @@ describe('what a run says before its first write', () => {
     expect(lines).toContain(
       '  of them, up to 1 OpportunityContactRole record(s) the platform writes itself with the ' +
         'opportunities the run creates, for their contact: the run links each and does not send it',
+    );
+  });
+
+  it('says the relations the platform makes with the contacts, apart or among the records it counts to write', () => {
+    // On a sandbox: a run of ten relations wrote six, and four were refused.
+    const check = {
+      objects: [{ objectApiName: 'AccountContactRelation', rows: 6 }],
+      total: 6,
+      alreadyCopied: 0,
+      storage: { verdict: 'fits' as const, estimateMB: 0.01 },
+      emails: [],
+      verdict: 'writes' as const,
+    };
+
+    expect(writeCheckLines({ ...check, relationsLinked: 4 }, 'TGT')).toContain(
+      '  not counted: 4 AccountContactRelation record(s) the platform makes itself with the ' +
+        'contacts the run creates, for their account: the run links each and does not send it',
+    );
+    expect(writeCheckLines({ ...check, relationsByThePlatform: 4 }, 'TGT')).toContain(
+      '  of them, up to 4 AccountContactRelation record(s) the platform makes itself with the ' +
+        'contacts the run writes, for their account: the run links each and does not send it',
     );
   });
 

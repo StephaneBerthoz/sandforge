@@ -80,6 +80,12 @@ function idKey(id: string): string {
   return id.slice(0, 15);
 }
 
+/** A contact a run wrote: the account it went in with, and whether the run created it. */
+export interface WrittenContact {
+  account?: string;
+  created: boolean;
+}
+
 /**
  * What a run has written and refused so far, by the source id of each row:
  * what the rows of the objects written after read their lookups against.
@@ -147,6 +153,23 @@ export class SyncRunLinks {
   /** Whether an opportunity the run created went in with a contact, its role still to link. */
   get sentWithAContact(): boolean {
     return this.contactsSentWith.size > 0;
+  }
+
+  /**
+   * The contacts the run wrote, by their id in the target, each with the
+   * account it went in with and whether the run created it: the platform
+   * makes the direct relation of the two as it takes it (`directRelations`).
+   */
+  private readonly contactsWritten = new Map<string, WrittenContact>();
+
+  /** A contact the run wrote, and the account it went in with, the target's id of each. */
+  noteContactWritten(contactId: string, contact: WrittenContact): void {
+    this.contactsWritten.set(idKey(contactId), contact);
+  }
+
+  /** What the run wrote of a contact, by its id in the target, if it wrote it. */
+  contactWritten(contactId: string): WrittenContact | undefined {
+    return this.contactsWritten.get(idKey(contactId));
   }
 
   /**

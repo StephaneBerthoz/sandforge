@@ -102,6 +102,8 @@ import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -205,6 +207,21 @@ export interface SyncCountedWrite {
    * apart ({@link SyncWriteCheck.rolesLinked}). Absent when none.
    */
   rolesLinked?: number;
+  /**
+   * Of the relations between contacts and accounts counted in `objects`,
+   * those the platform may make itself with the contacts the run writes, at
+   * most, counted in all the same ({@link SyncWriteCheck.relationsByThePlatform}):
+   * set only when the gate could not tell them (`relationsLinked`). Absent
+   * when none.
+   */
+  relationsByThePlatform?: number;
+  /**
+   * The relations the run links to the one the platform makes with a contact
+   * and its account, told from the rows the run then writes: not in
+   * `objects`, and said apart ({@link SyncWriteCheck.relationsLinked}).
+   * Absent when none.
+   */
+  relationsLinked?: number;
   /**
    * The requests the run sends once its writes are through to read back the
    * record type the target gave the records it created without one: the
@@ -415,6 +432,9 @@ function writeCallsOf(
  *   contact, the roles the platform wrote with them, read 200 opportunities a
  *   statement, and updated with the fields the run's rows hold, calls of the
  *   object's batch size, each read first as any update;
+ * - of the relations between contacts and accounts it creates, the direct
+ *   ones the target holds of their contacts, read 200 a statement, and
+ *   updated with the fields the run's rows hold, as the roles are;
  * - of each object whose records earlier runs left without a lookup
  *   (`owedLookups`), a read of them before each call of the update that sets
  *   it, the call itself, and what the keeper reads before it;
@@ -437,7 +457,10 @@ function writeCallsOf(
  *   the target's records ({@link comparedObjectsOf}).
  */
 export function syncRequestsPastTheGate(
-  counted: Pick<SyncCountedWrite, 'objects' | 'describedAgain' | 'rolesLinked' | 'owedLookups'>,
+  counted: Pick<
+    SyncCountedWrite,
+    'objects' | 'describedAgain' | 'rolesLinked' | 'relationsLinked' | 'owedLookups'
+  >,
   path: {
     bulkThreshold?: number;
     duplicateRules?: ReadonlyMap<string, boolean>;
@@ -498,16 +521,26 @@ export function syncRequestsPastTheGate(
     opportunities && roles
       ? Math.min(opportunities.rows, roles.rows + (counted.rolesLinked ?? 0))
       : 0;
-  if (roles && looked > 0) {
-    const updates = callsOf(looked, roles.batchSize ?? SF_LIMITS.REST_API_BATCH_SIZE);
+  const relations = creating(ACCOUNT_CONTACT_RELATION);
+  for (const [object, rows, perStatement] of [
+    [roles, looked, ROLE_READS_PER_STATEMENT],
+    // A relation of any contact may be the one the target holds.
+    [
+      relations,
+      (relations?.rows ?? 0) + (relations ? (counted.relationsLinked ?? 0) : 0),
+      RELATION_READS_PER_STATEMENT,
+    ],
+  ] as const) {
+    if (!object || rows <= 0) continue;
+    const updates = callsOf(rows, object.batchSize ?? SF_LIMITS.REST_API_BATCH_SIZE);
     overwritten = true;
     requests +=
-      Math.ceil(looked / ROLE_READS_PER_STATEMENT) +
+      Math.ceil(rows / perStatement) +
       updates.length +
-      // Updated by their id, whatever key the roles' own write goes by.
+      // Updated by their id, whatever key the object's own write goes by.
       overwriteReadsOf(updates, {
         characters: ID_KEY_CHARACTERS,
-        wide: roles.overwriteKey?.wide ?? true,
+        wide: object.overwriteKey?.wide ?? true,
       });
   }
   if (overwritten) requests += 1;
@@ -976,6 +1009,10 @@ export async function measureSyncWrite(
       ? { rolesByThePlatform: counted.rolesByThePlatform }
       : {}),
     ...((counted.rolesLinked ?? 0) > 0 ? { rolesLinked: counted.rolesLinked } : {}),
+    ...((counted.relationsByThePlatform ?? 0) > 0
+      ? { relationsByThePlatform: counted.relationsByThePlatform }
+      : {}),
+    ...((counted.relationsLinked ?? 0) > 0 ? { relationsLinked: counted.relationsLinked } : {}),
     ...(aboveRecords !== undefined ? { aboveRecords } : {}),
     storage:
       storage.verdict === 'unread'
@@ -1238,6 +1275,7 @@ export async function gateSyncWrite(
         ...(check.alreadyCopied > 0 ? { alreadyCopied: check.alreadyCopied } : {}),
         ...((check.alreadyLinked ?? 0) > 0 ? { alreadyLinked: check.alreadyLinked } : {}),
         ...((check.rolesLinked ?? 0) > 0 ? { rolesLinked: check.rolesLinked } : {}),
+        ...((check.relationsLinked ?? 0) > 0 ? { relationsLinked: check.relationsLinked } : {}),
         ...(unwritable.length > 0 ? { unwritable } : {}),
         // Left out of `objects`, and written none of: the question that
         // leaves their parent out says them, as its refusal does.

@@ -89,6 +89,24 @@ import {
 import { lookupStatementsAllowed, lookupsNotHeld } from './lookupsNotHeld.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
+import {
+  ACCOUNT_FIELD,
+  directRelationsAtTheGate,
+  directRelationsNotes,
+  directRelationsOf,
+  directRelationsUnreadNote,
+  giveDirectRelations,
+  givenFieldsOf,
+  mayMeetDirectRelations,
+  relationsThePlatformMayMake,
+  simulatedDirectRelations,
+  withDirectRelations,
+  withoutTaken,
+  writtenContactOf,
+  type DirectRelation,
+  type DirectRelationsSaid,
+  type RelationRow,
+} from './directRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -175,6 +193,7 @@ import {
 } from './SyncDelta.js';
 import {
   CONTACT,
+  ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
   OPPORTUNITY_CONTACT_ROLE,
   RowsLeftToThePlatform,
@@ -1214,8 +1233,10 @@ function lookupPassesOf(
  *   write carries (`lookups`) with the objects of its cycle written after
  *   it (`later`), which tell the rows it updates to set them once they are
  *   in ({@link lookupPassesOf}), the rows of an object past which it asks
- *   the target of those lookups before it writes them (`asksPast`), and
- *   whether it reads back the dates of what it wrote (`dates`, `ownWrites`).
+ *   the target of those lookups before it writes them (`asksPast`), whether
+ *   it reads back the dates of what it wrote (`dates`, `ownWrites`), and the
+ *   relations it takes the platform's for, where the rows told them
+ *   (`relationsLinked`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1234,6 +1255,7 @@ function countedWriteOf(
     later?: ReadonlyMap<string, ReadonlySet<string>>;
     asksPast?: number;
     dates?: boolean;
+    relationsLinked?: number;
   } = {},
 ): GateInput {
   let alreadyCopied = 0;
@@ -1285,6 +1307,11 @@ function countedWriteOf(
   const roleRows = measured.find((object) => object.objectApiName === OPPORTUNITY_CONTACT_ROLE);
   const takenOut = roleRows && rolesLinked !== undefined ? Math.min(rolesLinked, roleRows.rows) : 0;
   if (roleRows && takenOut > 0) roleRows.rows -= takenOut;
+  // And the relations it takes the platform's for, in the same way.
+  const { relationsLinked } = past;
+  const relationRows = measured.find(mayMeetDirectRelations);
+  const relationsOut = Math.min(relationsLinked ?? 0, relationRows?.rows ?? 0);
+  if (relationRows && relationsOut > 0) relationRows.rows -= relationsOut;
   const written = measured.filter((object) => !refused.has(object.objectApiName));
   const writes = written.filter((object) => object.rows > 0);
   const reads =
@@ -1294,6 +1321,8 @@ function countedWriteOf(
   const held = [...heldBack.values()].filter(({ objectApiName }) => !refused.has(objectApiName));
   // Up to how many, where the rows could not tell them.
   const roles = rolesLinked === undefined ? rolesThePlatformMayWrite(objects, written) : 0;
+  const relations =
+    relationsLinked === undefined ? relationsThePlatformMayMake(objects, written) : 0;
   // Read again under a lease that assigns, one describe each, whatever rows
   // they hold: every object the run creates records of with a record type.
   const describedAgain = written.filter((object) => past.typed?.has(object.objectApiName)).length;
@@ -1306,6 +1335,8 @@ function countedWriteOf(
     ...(reads > 0 ? { readBack: reads } : {}),
     ...(roles > 0 ? { rolesByThePlatform: roles } : {}),
     ...(takenOut > 0 ? { rolesLinked: takenOut } : {}),
+    ...(relations > 0 ? { relationsByThePlatform: relations } : {}),
+    ...(relationsOut > 0 ? { relationsLinked: relationsOut } : {}),
     ...(describedAgain > 0 ? { describedAgain } : {}),
   };
 }
@@ -1721,6 +1752,14 @@ export class SyncOrchestrator {
             later,
             asksPast: this.asksPast(),
             dates: ownWrites !== undefined,
+            relationsLinked: await this.relationsLinkedAtTheGate(
+              config,
+              sortedObjects,
+              (name) => unwritable.has(name) || apart.heldBack.has(name),
+              copied,
+              earlier.links,
+              gateReads,
+            ),
           },
         ),
         earlier,
@@ -3590,14 +3629,16 @@ export class SyncOrchestrator {
           : objectConfig;
       written.push(asWritten);
       // What the keeper of what it writes over reads its records by: an
-      // update's, an upsert's, and the contact roles' the platform wrote,
-      // which the run updates with the fields its rows hold. Nothing of an
+      // update's, an upsert's, and the contact roles' and the relations' the
+      // platform wrote, which the run updates with the fields its rows hold.
+      // Nothing of an
       // object the target takes none of.
       if (
         !('refused' in access) &&
         (asWritten.operation === 'update' ||
           asWritten.operation === 'upsert' ||
-          asWritten.objectApiName === OPPORTUNITY_CONTACT_ROLE)
+          asWritten.objectApiName === OPPORTUNITY_CONTACT_ROLE ||
+          mayMeetDirectRelations(asWritten))
       ) {
         // A record a key of fields finds is written over by its id.
         keys.set(
@@ -3732,13 +3773,8 @@ export class SyncOrchestrator {
     const described = await this.deps.describeTargetFields?.(OPPORTUNITY).catch(() => undefined);
     if (!described) return undefined;
     if (!described.creatable.has(CONTACT_FIELD)) return 0;
-    const rowsOf = async (object: SyncObjectConfig): Promise<Record<string, unknown>[]> => {
-      const held = gateReads.get(object.objectApiName);
-      if (held) return held;
-      const records = await this.deps.querySource(config.sourceOrgId, object);
-      gateReads.set(object.objectApiName, records);
-      return records;
-    };
+    const rowsOf = (object: SyncObjectConfig): Promise<Record<string, unknown>[]> =>
+      this.readAtTheGate(config, object, gateReads);
     const idOf = (row: Record<string, unknown>): string | undefined =>
       typeof row['Id'] === 'string' && row['Id'] !== '' ? row['Id'] : undefined;
     try {
@@ -3777,6 +3813,47 @@ export class SyncOrchestrator {
       // gate says how many at most.
       return undefined;
     }
+  }
+
+  /** An object's rows as its own read then takes them ({@link GateReads}), read once. */
+  private async readAtTheGate(
+    config: SyncConfig,
+    object: SyncObjectConfig,
+    gateReads: GateReads,
+  ): Promise<Record<string, unknown>[]> {
+    const held = gateReads.get(object.objectApiName);
+    if (held) return held;
+    const records = await this.deps.querySource(config.sourceOrgId, object);
+    gateReads.set(object.objectApiName, records);
+    return records;
+  }
+
+  /**
+   * Of the relations between contacts and accounts a run's gate counts,
+   * those the run takes the platform's for ({@link directRelationsAtTheGate}),
+   * told as {@link rolesLinkedAtTheGate} tells the roles.
+   */
+  private async relationsLinkedAtTheGate(
+    config: SyncConfig,
+    ordered: readonly SyncObjectConfig[],
+    leftOut: (objectApiName: string) => boolean,
+    copied: AlreadyCopied,
+    earlier: ReadonlyMap<string, string> | undefined,
+    gateReads: GateReads | undefined,
+  ): Promise<number | undefined> {
+    // Not looked up in the target, every relation goes as read.
+    if (!this.deps.queryTargetRows) return 0;
+    return directRelationsAtTheGate({
+      ordered,
+      leftOut,
+      copied: (name) => copied.get(name),
+      ...(earlier ? { earlier } : {}),
+      takesAccount: async () =>
+        (await this.deps.describeTargetFields?.(CONTACT).catch(() => undefined))?.creatable.has(
+          ACCOUNT_FIELD,
+        ),
+      ...(gateReads ? { read: (object) => this.readAtTheGate(config, object, gateReads) } : {}),
+    });
   }
 
   /** Check whether grappe mode should activate based on the counted records and config. */
@@ -3988,6 +4065,14 @@ export class SyncOrchestrator {
                 keys,
                 typed,
                 lookups,
+                relationsLinked: await this.relationsLinkedAtTheGate(
+                  config,
+                  ordered,
+                  (name) => refused.has(name) || apart.heldBack.has(name),
+                  copied,
+                  earlier.links,
+                  gateReads,
+                ),
                 later: laterInCycles(writeOrder),
                 asksPast: this.asksPast(),
                 dates:
@@ -4097,6 +4182,7 @@ export class SyncOrchestrator {
       const measured = new Set([
         ...writeCheck.objects.map((object) => object.objectApiName),
         ...((writeCheck.rolesLinked ?? 0) > 0 ? [OPPORTUNITY_CONTACT_ROLE] : []),
+        ...((writeCheck.relationsLinked ?? 0) > 0 ? [ACCOUNT_CONTACT_RELATION] : []),
       ]);
       const written = objects
         .filter((object) => measured.has(object.objectApiName))
@@ -4108,25 +4194,35 @@ export class SyncOrchestrator {
             (writeCheck?.owedLookups !== undefined ? (object.lookupsFromEarlierRuns?.set ?? 0) : 0),
           0,
         );
-      // The roles the platform writes with the opportunities, as the reading
-      // found them, out of what the run writes and said apart, as the gate
-      // told them from the rows — or counted in, where it could only say
-      // how many at most.
+      // The roles the platform writes with the opportunities, and the
+      // relations it makes with the contacts, as the reading found them, out
+      // of what the run writes and said apart, as the gate told them from the
+      // rows — or counted in, where it could only say how many at most.
       const check: SyncWriteCheck = { ...writeCheck };
       delete check.rolesByThePlatform;
       delete check.rolesLinked;
-      const linkedRoles = objects
-        .filter((object) => measured.has(object.objectApiName))
-        .reduce((sum, object) => sum + (object.writtenByThePlatform ?? 0), 0);
+      delete check.relationsByThePlatform;
+      delete check.relationsLinked;
+      const linkedOf = (of: 'writtenByThePlatform' | 'directRelations'): number =>
+        objects
+          .filter((object) => measured.has(object.objectApiName))
+          .reduce((sum, object) => sum + (object[of] ?? 0), 0);
+      const linkedRoles = linkedOf('writtenByThePlatform');
+      const linkedRelations = linkedOf('directRelations');
       // Counted from the source as the gate counted them, less what the
       // reading found linked rather than what the gate told.
-      const toldApart = (writeCheck.rolesLinked ?? 0) - linkedRoles;
-      const total = writeCheck.total + toldApart;
+      const toldApart = new Map([
+        [OPPORTUNITY_CONTACT_ROLE, (writeCheck.rolesLinked ?? 0) - linkedRoles],
+        [ACCOUNT_CONTACT_RELATION, (writeCheck.relationsLinked ?? 0) - linkedRelations],
+      ]);
+      const total = [...toldApart.values()].reduce((sum, rows) => sum + rows, writeCheck.total);
       const notWritten = total - written;
-      const roleObject = { objectApiName: OPPORTUNITY_CONTACT_ROLE, rows: 0 };
-      const counted = check.objects.some((o) => o.objectApiName === OPPORTUNITY_CONTACT_ROLE)
-        ? check.objects
-        : [...check.objects, roleObject];
+      const counted = [
+        ...check.objects,
+        ...[...toldApart.keys()]
+          .filter((name) => !check.objects.some((o) => o.objectApiName === name))
+          .map((objectApiName) => ({ objectApiName, rows: 0 })),
+      ];
       // None of what it counts written, it has nothing to write, as its lines
       // say: of 34 prices whose product and book name nothing the target
       // holds, its JSON said verdict "writes" and total 34 beside notWritten
@@ -4136,14 +4232,16 @@ export class SyncOrchestrator {
       writeCheck = {
         ...check,
         objects: counted
-          .map((object) =>
-            object.objectApiName === OPPORTUNITY_CONTACT_ROLE
-              ? { ...object, rows: Math.max(0, object.rows + toldApart) }
-              : object,
-          )
+          .map((object) => {
+            const apart = toldApart.get(object.objectApiName);
+            return apart === undefined
+              ? object
+              : { ...object, rows: Math.max(0, object.rows + apart) };
+          })
           .filter((object) => object.rows > 0),
         total,
         ...(linkedRoles > 0 ? { rolesLinked: linkedRoles } : {}),
+        ...(linkedRelations > 0 ? { relationsLinked: linkedRelations } : {}),
         ...(notWritten > 0 ? { notWritten } : {}),
         ...(none ? { total: 0 } : {}),
         ...(none && check.verdict === 'writes' ? { verdict: 'nothing' as const } : {}),
@@ -4285,7 +4383,12 @@ export class SyncOrchestrator {
     // The roles the platform writes with the run's opportunities, linked as
     // the run links them, and out of what the write would send.
     const roles = rolesSimulatedWithTheirOpportunity(objectConfig, priced, run.links);
-    const prepared = roles.prepared;
+    const relations = await this.relationsSimulatedWithTheirContact(
+      objectConfig,
+      roles.prepared,
+      run,
+    );
+    const prepared = relations.prepared;
 
     // What the target lets a write carry, the describe the write reads too.
     let target: TargetWriteFields | null = null;
@@ -4548,6 +4651,19 @@ export class SyncOrchestrator {
           run.links.noteSentWithContact(id, contact);
         }
       }
+      // And the account each contact it would write goes in with: the
+      // platform makes the relation of the two.
+      if (objectConfig.objectApiName === CONTACT) {
+        for (const k of kept) {
+          const id = idOf(rows.sentAt[k]);
+          if (!id || REFUSED_BY_THE_TARGET.has(simulated[k])) continue;
+          const found = keyRows?.[k];
+          run.links.noteContactWritten(
+            found && 'found' in found ? found.found : id,
+            writtenContactOf(rows.payloads[k] ?? {}, simulated[k] === 'insert'),
+          );
+        }
+      }
       // And a price left out for one of them follows it, as in the run.
       if (settled) heldWith = linkWhatStoodIn(run.links, objectConfig, settled.standsFor);
     }
@@ -4581,9 +4697,11 @@ export class SyncOrchestrator {
       : undefined;
     const withHeld: SyncObjectSimulation = {
       ...outcome,
-      skipped: outcome.skipped + linkedAt.size + prepared.alreadyCopied + roles.linked,
+      skipped:
+        outcome.skipped + linkedAt.size + prepared.alreadyCopied + roles.linked + relations.linked,
       ...alreadyFieldsOf(prepared),
       ...(roles.linked > 0 ? { writtenByThePlatform: roles.linked } : {}),
+      ...simulatedDirectRelations(relations.linked),
       ...withEncryptedLeftOut<EncryptedLeftOut>({}, prepared),
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
       ...(matchKey ? { matchKey } : {}),
@@ -4596,6 +4714,7 @@ export class SyncOrchestrator {
           (sentence) => `${sentence}.`,
         ),
         ...(roles.linked > 0 ? [rolesLinkedNote(roles.linked)] : []),
+        ...relations.notes,
         ...outcome.notes,
         ...(repeated?.notes ?? []),
         ...(keyRefused?.notes ?? []),
@@ -4818,7 +4937,14 @@ export class SyncOrchestrator {
     // The roles the platform wrote with the run's opportunities are linked,
     // and out of what the write sends.
     const roles = await this.rolesWrittenWithTheirOpportunity(objectConfig, asRead, run, onWritten);
-    const prepared = roles.prepared;
+    // So are the relations it made with the contacts and their accounts.
+    const relations = await this.relationsMadeWithTheirContact(
+      objectConfig,
+      roles.prepared,
+      run,
+      onWritten,
+    );
+    const prepared = relations.prepared;
     run.ownWrites?.read(objectConfig.objectApiName, prepared.sources);
     // Named in the run's file before the first call: what its verification
     // leaves out of the fields the target rewrote.
@@ -4829,9 +4955,12 @@ export class SyncOrchestrator {
     const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
     const asCopied = (result: SyncObjectResult): SyncObjectResult =>
       withKeptAsRead(
-        withRolesOfTheirOpportunity(
-          withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
-          roles.said,
+        withDirectRelations(
+          withRolesOfTheirOpportunity(
+            withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
+            roles.said,
+          ),
+          relations.said,
         ),
         keptAsRead,
       );
@@ -5128,6 +5257,135 @@ export class SyncOrchestrator {
         ...(refusal !== undefined ? { refusal } : {}),
         ...madeAlike,
       },
+    };
+  }
+
+  /**
+   * Of the relations between contacts and accounts an insert or an upsert is
+   * about to write, those the target holds the direct one of
+   * (`directRelations`), as the write would send them: their lookups at the
+   * target's records. `undefined` when none is to be looked for.
+   */
+  private async directRelationsMet(
+    objectConfig: SyncObjectConfig,
+    prepared: PreparedObject,
+    run: RunContext,
+    query: SyncOrchestratorDeps['queryTargetRows'],
+    simulated: boolean,
+  ): Promise<
+    | {
+        rows: RelationRow[];
+        fields: string[];
+        target: TargetWriteFields | null;
+        found: Map<number, DirectRelation>;
+      }
+    | undefined
+  > {
+    if (!mayMeetDirectRelations(objectConfig) || prepared.records.length === 0) return undefined;
+    if (!query && !simulated) return undefined;
+    const target =
+      (await this.deps.describeTargetFields?.(objectConfig.objectApiName).catch(() => undefined)) ??
+      null;
+    const asSent = prepareSyncRows({
+      config: { ...objectConfig, fieldMappings: [], addOnFields: [] },
+      records: prepared.records,
+      target: target && target.creatable.size > 0 ? target : null,
+      run: await writeRunOf(run, prepared.records, prepared.sources, objectConfig.objectApiName),
+    });
+    const rows = asSent.payloads.map((payload, k) => ({ at: asSent.sentAt[k], payload }));
+    const fields = givenFieldsOf(rows, target);
+    const found = await directRelationsOf({
+      config: objectConfig,
+      rows,
+      fields,
+      links: run.links,
+      ...(query
+        ? { query: async (soql) => (await query(soql)) as Array<Record<string, unknown>> }
+        : {}),
+      simulated,
+    });
+    return { rows, fields, target, found };
+  }
+
+  /**
+   * The relations the target holds of the contacts and accounts of a run's
+   * relations, taken for the source's: each linked to its record, as a role
+   * to the one the platform wrote ({@link rolesWrittenWithTheirOpportunity}),
+   * given the source's fields it lacks, and out of what the write sends.
+   * Sent, the target refused each for the relation it holds already.
+   *
+   * Not looked up, the relations go as read, and the result says why the
+   * target refuses some.
+   */
+  private async relationsMadeWithTheirContact(
+    objectConfig: SyncObjectConfig,
+    prepared: PreparedObject,
+    run: RunContext,
+    onWritten?: (
+      outcomes: readonly OperationOutcome[],
+      sourceIds: ReadonlyArray<string | undefined>,
+    ) => void,
+  ): Promise<{ prepared: PreparedObject; said?: DirectRelationsSaid | { unread: string } }> {
+    let met;
+    try {
+      const query = this.deps.queryTargetRows;
+      met = await this.directRelationsMet(objectConfig, prepared, run, query, false);
+    } catch (err: unknown) {
+      return { prepared, said: { unread: err instanceof Error ? err.message : String(err) } };
+    }
+    // A pause or a cancel that came meanwhile is honoured before an update.
+    if (!met || met.found.size === 0) return { prepared };
+    await this.deps.pauseGate?.whilePaused(this.deps.signal);
+    if (this.deps.signal?.aborted) return { prepared };
+    const said = await giveDirectRelations({
+      ...met,
+      ...(run.contactPoints ? { contactPoints: run.contactPoints } : {}),
+      update: (records) =>
+        this.deps.dataSync.updateRecords(
+          objectConfig.objectApiName,
+          records,
+          objectConfig.batchSize,
+        ),
+    });
+    const linkedIds: string[] = [];
+    const linked: OperationOutcome[] = [];
+    for (const [at, { id }] of met.found) {
+      const sourceId = prepared.sourceIds[at];
+      if (sourceId === undefined || id === undefined) continue;
+      run.links.noteWritten(sourceId, id);
+      linkedIds.push(sourceId);
+      linked.push({ success: false, errors: [], existingId: id });
+    }
+    onWritten?.(linked, linkedIds);
+    return { prepared: withoutTaken(prepared, met.found), said };
+  }
+
+  /**
+   * What {@link relationsMadeWithTheirContact} would take for the source's,
+   * from what the simulation noted of the contacts the run would write and
+   * what the target holds of the others: read, and nothing written.
+   */
+  private async relationsSimulatedWithTheirContact(
+    objectConfig: SyncObjectConfig,
+    prepared: PreparedObject,
+    run: RunContext,
+  ): Promise<{ prepared: PreparedObject; linked: number; notes: string[] }> {
+    const found = (query: SyncOrchestratorDeps['queryTargetRows']) =>
+      this.directRelationsMet(objectConfig, prepared, run, query, true);
+    const unread: string[] = [];
+    const met = await found(this.deps.queryTargetRows).catch((err: unknown) => {
+      unread.push(directRelationsUnreadNote(err instanceof Error ? err.message : String(err)));
+      return found(undefined);
+    });
+    if (!met || met.found.size === 0) return { prepared, linked: 0, notes: unread };
+    for (const [at, { id }] of met.found) {
+      const sourceId = prepared.sourceIds[at];
+      if (sourceId !== undefined) run.links.noteWritten(sourceId, id ?? sourceId);
+    }
+    return {
+      prepared: withoutTaken(prepared, met.found),
+      linked: met.found.size,
+      notes: [...directRelationsNotes(met.rows, met.found, met.fields), ...unread],
     };
   }
 

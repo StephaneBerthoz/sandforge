@@ -2053,6 +2053,10 @@
       "rolesByThePlatform_other": "De ellos, hasta {{count}} pueden ser roles de contacto que la plataforma escribe por sí misma con las oportunidades que la ejecución crea, para su contacto: la ejecución vincula cada uno y no lo envía.",
       "rolesLinked_one": "No contado: {{count}} rol de contacto que la plataforma escribe por sí misma con una oportunidad que crea la ejecución, para su contacto: la ejecución lo vincula y no lo envía.",
       "rolesLinked_other": "No contados: {{count}} roles de contacto que la plataforma escribe por sí misma con las oportunidades que crea la ejecución, para su contacto: la ejecución vincula cada uno y no lo envía.",
+      "relationsByThePlatform_one": "De ellos, {{count}} puede ser una relación que la plataforma crea por sí misma con un contacto que la ejecución escribe, para su cuenta: la ejecución la vincula y no la envía.",
+      "relationsByThePlatform_other": "De ellos, hasta {{count}} pueden ser relaciones que la plataforma crea por sí misma con los contactos que la ejecución escribe, para la cuenta de cada uno: la ejecución vincula cada una y no la envía.",
+      "relationsLinked_one": "No contada: {{count}} relación que la plataforma crea por sí misma con un contacto que crea la ejecución, para su cuenta: la ejecución la vincula y no la envía.",
+      "relationsLinked_other": "No contadas: {{count}} relaciones que la plataforma crea por sí misma con los contactos que crea la ejecución, para la cuenta de cada uno: la ejecución vincula cada una y no la envía.",
       "notWritten_one": "De los {{total}} que una ejecución cuenta en el origen, {{count}} no se escribiría: retenido o rechazado, como dice cada objeto. Lo que sigue se mide sobre todos.",
       "notWritten_other": "De los {{total}} que una ejecución cuenta en el origen, {{count}} no se escribirían: retenidos o rechazados, como dice cada objeto. Lo que sigue se mide sobre todos.",
       "unwritable": {
@@ -2228,6 +2232,10 @@
     "written": {
       "byThePlatform_one": "{{count}} rol de contacto vinculado al que la plataforma escribió con su oportunidad, para el contacto con el que entró, no escrito; con los campos del origen que le faltaban: {{given}}.",
       "byThePlatform_other": "{{count}} roles de contacto vinculados a los que la plataforma escribió con su oportunidad, para el contacto con el que entró cada una, no escritos; con los campos del origen que les faltaban: {{given}}.",
+      "directRelations_one": "{{count}} relación vinculada a la que la plataforma crea entre su contacto y la cuenta de este, no escrita; con los campos del origen que le faltaban: {{given}}.",
+      "directRelations_other": "{{count}} relaciones vinculadas a las que la plataforma crea entre un contacto y su cuenta, no escritas; con los campos del origen que les faltaban: {{given}}.",
+      "directRelationsKept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
+      "directRelationsKept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
       "conflicts_one": "{{count}} registro escrito tenía otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflicts_other": "{{count}} registros escritos tenían otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como estaba, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",

@@ -150,6 +150,17 @@ describe('measureSyncWrite', () => {
     expect(roles.check).toMatchObject({ total: 0, rolesLinked: 1 });
     expect(roles.check).not.toHaveProperty('rolesByThePlatform');
     expect(roles.check).not.toHaveProperty('owedLookups');
+    expect(roles.check).not.toHaveProperty('relationsLinked');
+    // And the relations it makes with the contacts, told apart or at most.
+    const relations = await measureSyncWrite(
+      {
+        ...counted([{ objectApiName: 'AccountContactRelation', operation: 'insert', rows: 0 }]),
+        relationsLinked: 4,
+        relationsByThePlatform: 2,
+      },
+      measures({ readStorage, readApiBudget, readAutomation }),
+    );
+    expect(relations.check).toMatchObject({ relationsLinked: 4, relationsByThePlatform: 2 });
     expect(readStorage).not.toHaveBeenCalled();
     expect(readApiBudget).not.toHaveBeenCalled();
     expect(readAutomation).not.toHaveBeenCalled();
@@ -773,6 +784,24 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     );
   });
 
+  it('prices the relations the platform made with the contacts: read, then given the rows’ fields', () => {
+    const objects = [
+      {
+        objectApiName: 'AccountContactRelation',
+        operation: 'insert' as const,
+        rows: 250,
+        overwriteKey: ID,
+      },
+    ];
+    // 300 relations, 50 the gate told linked: any of their contacts may be
+    // one the target holds. Read 200 contacts a statement, updated in two
+    // calls, each read first as any update, once more without the stamps,
+    // and whether encrypted fields read in clear.
+    expect(syncRequestsPastTheGate({ objects, relationsLinked: 50 }, {})).toBe(
+      2 + 2 + (2 + 1 + 1) + 1 + SENT_AGAIN,
+    );
+  });
+
   it('prices the updates that set the lookups a write left out once its rows are in, each call read first', () => {
     // 150 accounts inserted 50 a call. Each naming its parent among them, an
     // update of them sets it once they are in, in calls of 50, each read
@@ -1128,6 +1157,20 @@ describe('gateSyncWrite', () => {
     );
     await gateSyncWrite(withRoles, { policy: 'ask', org: 'TRAP', orgTier: 'development', confirm });
     expect(confirm.mock.calls[1][0]).toMatchObject({ total: 20, rolesLinked: 2 });
+    expect(confirm.mock.calls[1][0]).not.toHaveProperty('relationsLinked');
+
+    // And the relations it links to those the platform makes with the contacts.
+    const withRelations = await measureSyncWrite(
+      { ...pastEmails, relationsLinked: 4 },
+      measures({ readAutomation: async () => WELCOME_FLOW }),
+    );
+    await gateSyncWrite(withRelations, {
+      policy: 'ask',
+      org: 'TRAP',
+      orgTier: 'development',
+      confirm,
+    });
+    expect(confirm.mock.calls[2][0]).toMatchObject({ total: 20, relationsLinked: 4 });
   });
 
   it('stops before the first write when the user declines, or when nobody can be asked', async () => {

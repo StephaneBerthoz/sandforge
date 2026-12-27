@@ -256,6 +256,10 @@ import {
   type TargetWriteFields,
 } from '../src/modules/sync/targetWriteFields.js';
 import { ConflictResolver } from '../src/modules/sync/ConflictResolver.js';
+import {
+  directRelationsCheckLines,
+  directRelationsLines,
+} from '../src/modules/sync/directRelations.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
 import { TransformPipeline } from '../src/modules/sync/TransformPipeline.js';
 import { targetLookup } from '../src/modules/sync/SyncSimulation.js';
@@ -1746,6 +1750,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         'run links each and does not send it',
     );
   }
+  lines.push(...directRelationsCheckLines(check));
   const { storage } = check;
   if (storage.verdict === 'unread') {
     lines.push(
@@ -2146,6 +2151,7 @@ export function objectCountsLine(
         | 'failed'
         | 'skipped'
         | 'writtenByThePlatform'
+        | 'directRelations'
         | 'linkedToExisting'
         | 'linkedToCreated'
       >
@@ -2163,13 +2169,18 @@ export function objectCountsLine(
 /** Of an object's records counted skipped, those the run linked rather than wrote. */
 function linkedOfTheResult(
   result: Partial<
-    Pick<SyncObjectResult, 'writtenByThePlatform' | 'linkedToExisting' | 'linkedToCreated'>
+    Pick<
+      SyncObjectResult,
+      'writtenByThePlatform' | 'directRelations' | 'linkedToExisting' | 'linkedToCreated'
+    >
   >,
 ): number {
-  return [result.writtenByThePlatform, result.linkedToExisting, result.linkedToCreated].reduce(
-    (sum, linked) => sum + (linked?.records ?? 0),
-    0,
-  );
+  return [
+    result.writtenByThePlatform,
+    result.directRelations,
+    result.linkedToExisting,
+    result.linkedToCreated,
+  ].reduce((sum, linked) => sum + (linked?.records ?? 0), 0);
 }
 
 /**
@@ -2185,6 +2196,7 @@ export function objectWrittenLines(
     | 'linkedToExisting'
     | 'linkedToCreated'
     | 'writtenByThePlatform'
+    | 'directRelations'
     | 'lookupsLeftOut'
     | 'lookupsSetAfter'
     | 'lookupsFromEarlierRuns'
@@ -2228,6 +2240,7 @@ export function objectWrittenLines(
           : '.'),
     );
   }
+  lines.push(...directRelationsLines(result.directRelations));
   for (const { records, fields, reason, refusal } of result.lookupsLeftOut ?? []) {
     const said = reason === 'notSet' ? `${refusal ? ` (${refusal})` : ''}.` : '';
     lines.push(

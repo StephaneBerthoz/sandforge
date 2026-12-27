@@ -1766,6 +1766,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  if (question.relationsLinked !== undefined && question.relationsLinked > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0} relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send.',
+        question.relationsLinked,
+      ),
+    );
+  }
   if (question.overwrites !== undefined && question.overwrites > 0) {
     lines.push(
       vscode.l10n.t(

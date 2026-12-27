@@ -149,6 +149,39 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the relations linked to the ones the platform makes of a contact with its account, what they were given and what they keep', () => {
+    const result = {
+      directRelations: {
+        records: 4,
+        given: 1,
+        refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A role needs a reason',
+        kept: { records: 2, fields: ['IsActive', 'Roles'] },
+      },
+    };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(linkedOf({ ...result, linkedToExisting: { records: 1 } })).toBe(5);
+    expect(screen.getByTestId('lines-directRelations').textContent).toBe(
+      '4 relations linked to the ones the platform makes of a contact with its account, not ' +
+        "written; given the source's fields they lacked: 1. The target's words: " +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: A role needs a reason',
+    );
+    expect(screen.getByTestId('lines-directRelationsKept').textContent).toBe(
+      '2 of them keep their own value of IsActive, Roles, which the source holds another of: ' +
+        'the target org held the contact before the run.',
+    );
+  });
+
+  it('says nothing of kept values when no relation keeps one', () => {
+    render(
+      <SyncWrittenLines result={{ directRelations: { records: 1, given: 1 } }} testId="lines" />,
+    );
+
+    expect(screen.getByTestId('lines-directRelations')).toBeInTheDocument();
+    expect(screen.queryByTestId('lines-directRelationsKept')).toBeNull();
+  });
+
   it('says the records sent again for a lock and what they came to, which only the log said', () => {
     const result = { sentAgainForALock: { rows: 150, written: 150, stillLocked: 0 } };
     render(<SyncWrittenLines result={result} testId="lines" />);

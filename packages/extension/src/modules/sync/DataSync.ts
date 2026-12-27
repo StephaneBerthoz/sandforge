@@ -64,7 +64,8 @@ import { callsAtPlaces } from './callPlaces.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
-import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
+import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
+import { writtenContactOf } from './directRelations.js';
 
 /**
  * Function to upsert records using an external ID field.
@@ -1750,7 +1751,8 @@ function noteCreatedWithoutRecordType(
 /**
  * Note, of the opportunities a write created, the contact each went in with,
  * as sent, in the target's ids: the platform wrote a role of that contact
- * with it as it took it.
+ * with it as it took it. And of the contacts it created, the account each
+ * went in with: the platform made the relation of the two as it took it.
  *
  * @param payloads - What the write sent, one per outcome of `outcomes`.
  */
@@ -1760,13 +1762,17 @@ function noteContactsSentWith(
   outcomes: readonly OperationOutcome[],
   links: SyncWriteRun['links'],
 ): void {
-  if (config.objectApiName !== 'Opportunity') return;
+  if (config.objectApiName !== 'Opportunity' && config.objectApiName !== CONTACT) return;
   if (config.operation !== 'insert' && config.operation !== 'upsert') return;
   payloads.forEach((payload, at) => {
     const outcome = outcomes[at];
     const contact = payload[CONTACT_FIELD];
     if (!outcome?.success || typeof outcome.id !== 'string' || outcome.id === '') return;
     if (config.operation !== 'insert' && outcome.created !== true) return;
+    if (config.objectApiName === CONTACT) {
+      links.noteContactWritten(outcome.id, writtenContactOf(payload, true));
+      return;
+    }
     if (typeof contact === 'string' && contact !== '')
       links.noteSentWithContact(outcome.id, contact);
   });

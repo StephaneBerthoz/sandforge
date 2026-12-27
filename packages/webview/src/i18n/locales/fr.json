@@ -2053,6 +2053,10 @@
       "rolesByThePlatform_other": "Parmi eux, jusqu'à {{count}} peuvent être des rôles de contact que la plateforme écrit elle-même avec les opportunités que l'exécution crée, pour leur contact : l'exécution rattache chacun et ne l'envoie pas.",
       "rolesLinked_one": "Non compté : {{count}} rôle de contact que la plateforme écrit elle-même avec une opportunité que l'exécution crée, pour son contact : l'exécution le lie et ne l'envoie pas.",
       "rolesLinked_other": "Non comptés : {{count}} rôles de contact que la plateforme écrit elle-même avec les opportunités que l'exécution crée, pour leur contact : l'exécution lie chacun et ne l'envoie pas.",
+      "relationsByThePlatform_one": "Parmi eux, {{count}} peut être une relation que la plateforme crée elle-même avec un contact que l'exécution écrit, pour son compte : l'exécution la lie et ne l'envoie pas.",
+      "relationsByThePlatform_other": "Parmi eux, jusqu'à {{count}} peuvent être des relations que la plateforme crée elle-même avec les contacts que l'exécution écrit, pour le compte de chacun : l'exécution lie chacune et ne l'envoie pas.",
+      "relationsLinked_one": "Non comptée : {{count}} relation que la plateforme crée elle-même avec un contact que l'exécution crée, pour son compte : l'exécution la lie et ne l'envoie pas.",
+      "relationsLinked_other": "Non comptées : {{count}} relations que la plateforme crée elle-même avec les contacts que l'exécution crée, pour le compte de chacun : l'exécution lie chacune et ne l'envoie pas.",
       "notWritten_one": "Sur les {{total}} qu'une exécution compte dans la source, {{count}} ne serait pas écrit : retenu ou refusé, comme chaque objet le dit. La suite est mesurée sur tous.",
       "notWritten_other": "Sur les {{total}} qu'une exécution compte dans la source, {{count}} ne seraient pas écrits : retenus ou refusés, comme chaque objet le dit. La suite est mesurée sur tous.",
       "unwritable": {
@@ -2228,6 +2232,10 @@
     "written": {
       "byThePlatform_one": "{{count}} rôle de contact rattaché à celui que la plateforme a écrit avec son opportunité, pour le contact avec lequel elle est entrée, non écrit ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
       "byThePlatform_other": "{{count}} rôles de contact rattachés à ceux que la plateforme a écrits avec leur opportunité, pour le contact avec lequel chacune est entrée, non écrits ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
+      "directRelations_one": "{{count}} relation liée à celle que la plateforme crée entre son contact et le compte de celui-ci, non écrite ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
+      "directRelations_other": "{{count}} relations liées à celles que la plateforme crée entre un contact et son compte, non écrites ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
+      "directRelationsKept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
+      "directRelationsKept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
       "conflicts_one": "{{count}} enregistrement écrit avait d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflicts_other": "{{count}} enregistrements écrits avaient d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflictsAfterAnonymization": "L'objet est relu en entier parce que son anonymisation a changé : certains de ces enregistrements peuvent ne différer que pour cela, et une valeur gardée dans la cible reste alors telle quelle, données personnelles peut-être comprises. Pour la remplacer, exécutez la configuration en entier avec « {{strategy}} ».",

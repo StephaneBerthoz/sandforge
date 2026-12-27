@@ -2053,6 +2053,10 @@
       "rolesByThePlatform_other": "Deles, até {{count}} podem ser papéis de contato que a plataforma grava sozinha com as oportunidades que a execução cria, para o seu contato: a execução vincula cada um e não o envia.",
       "rolesLinked_one": "Não contado: {{count}} papel de contato que a plataforma grava sozinha com uma oportunidade que a execução cria, para seu contato: a execução o vincula e não o envia.",
       "rolesLinked_other": "Não contados: {{count}} papéis de contato que a plataforma grava sozinha com as oportunidades que a execução cria, para seu contato: a execução vincula cada um e não o envia.",
+      "relationsByThePlatform_one": "Deles, {{count}} pode ser uma relação que a plataforma cria sozinha com um contato que a execução grava, para a conta dele: a execução a vincula e não a envia.",
+      "relationsByThePlatform_other": "Deles, até {{count}} podem ser relações que a plataforma cria sozinha com os contatos que a execução grava, para a conta de cada um: a execução vincula cada uma e não a envia.",
+      "relationsLinked_one": "Não contada: {{count}} relação que a plataforma cria sozinha com um contato que a execução cria, para a conta dele: a execução a vincula e não a envia.",
+      "relationsLinked_other": "Não contadas: {{count}} relações que a plataforma cria sozinha com os contatos que a execução cria, para a conta de cada um: a execução vincula cada uma e não a envia.",
       "notWritten_one": "Dos {{total}} que uma execução conta na origem, {{count}} não seria gravado: retido ou recusado, como cada objeto diz. O que segue é medido sobre todos.",
       "notWritten_other": "Dos {{total}} que uma execução conta na origem, {{count}} não seriam gravados: retidos ou recusados, como cada objeto diz. O que segue é medido sobre todos.",
       "unwritable": {
@@ -2228,6 +2232,10 @@
     "written": {
       "byThePlatform_one": "{{count}} papel de contato vinculado ao que a plataforma gravou com sua oportunidade, para o contato com que ela entrou, não gravado; com os campos da origem que lhe faltavam: {{given}}.",
       "byThePlatform_other": "{{count}} papéis de contato vinculados aos que a plataforma gravou com sua oportunidade, para o contato com que cada uma entrou, não gravados; com os campos da origem que lhes faltavam: {{given}}.",
+      "directRelations_one": "{{count}} relação vinculada à que a plataforma cria entre seu contato e a conta dele, não gravada; com os campos da origem que lhe faltavam: {{given}}.",
+      "directRelations_other": "{{count}} relações vinculadas às que a plataforma cria entre um contato e sua conta, não gravadas; com os campos da origem que lhes faltavam: {{given}}.",
+      "directRelationsKept_one": "{{count}} delas mantém seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
+      "directRelationsKept_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
       "conflicts_one": "{{count}} registro gravado tinha outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
       "conflicts_other": "{{count}} registros gravados tinham outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
       "conflictsAfterAnonymization": "O objeto é lido por completo porque sua anonimização mudou: alguns destes registros podem diferir só por isso, e um valor mantido no destino fica então como estava, talvez com dados pessoais. Para substituí-lo, execute a configuração completa com “{{strategy}}”.",

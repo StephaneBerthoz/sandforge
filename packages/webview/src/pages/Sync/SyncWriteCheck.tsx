@@ -173,6 +173,22 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   })}
                 </p>
               )}
+              {/* The relations the platform makes with the contacts, alike. */}
+              {(check.relationsLinked ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-relations-linked">
+                  {t('sync.writeCheck.relationsLinked', { count: check.relationsLinked ?? 0 })}
+                </p>
+              )}
+              {(check.relationsByThePlatform ?? 0) > 0 && (
+                <p
+                  className="text-text-secondary"
+                  data-testid="sync-write-check-platform-relations"
+                >
+                  {t('sync.writeCheck.relationsByThePlatform', {
+                    count: check.relationsByThePlatform ?? 0,
+                  })}
+                </p>
+              )}
               {counted > 0 && (
                 <p
                   className={check.storage.verdict === 'fits' ? undefined : 'text-status-warning'}

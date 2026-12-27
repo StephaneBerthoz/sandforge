@@ -19,6 +19,7 @@ type WrittenResult = Pick<
   | 'linkedToExisting'
   | 'linkedToCreated'
   | 'writtenByThePlatform'
+  | 'directRelations'
   | 'lookupsLeftOut'
   | 'lookupsSetAfter'
   | 'lookupsFromEarlierRuns'
@@ -70,6 +71,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.linkedToExisting !== undefined ||
     result.linkedToCreated !== undefined ||
     result.writtenByThePlatform !== undefined ||
+    result.directRelations !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
     result.lookupsSetAfter !== undefined ||
     result.lookupsFromEarlierRuns !== undefined ||
@@ -84,16 +86,21 @@ export function hasWrittenLines(result: WrittenResult): boolean {
  * Of an object's records its result counts skipped, those the run linked
  * rather than wrote: refused as a duplicate of a record the target holds, one
  * this run created included, or
- * the contact roles the platform wrote with their opportunity. Counted apart
- * from what it skipped, as the lines under the counts say them.
+ * the contact roles the platform wrote with their opportunity, or the
+ * relations it made of a contact with its account. Counted apart from what it
+ * skipped, as the lines under the counts say them.
  */
 export function linkedOf(
-  result: Pick<SyncObjectResult, 'linkedToExisting' | 'linkedToCreated' | 'writtenByThePlatform'>,
+  result: Pick<
+    SyncObjectResult,
+    'linkedToExisting' | 'linkedToCreated' | 'writtenByThePlatform' | 'directRelations'
+  >,
 ): number {
   return (
     (result.linkedToExisting?.records ?? 0) +
     (result.linkedToCreated?.records ?? 0) +
-    (result.writtenByThePlatform?.records ?? 0)
+    (result.writtenByThePlatform?.records ?? 0) +
+    (result.directRelations?.records ?? 0)
   );
 }
 
@@ -123,6 +130,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const linked = result.linkedToExisting;
   const toCreated = result.linkedToCreated;
   const byThePlatform = result.writtenByThePlatform;
+  const relations = result.directRelations;
   const setAfter = result.lookupsSetAfter;
   const owed = result.lookupsFromEarlierRuns;
   const without = result.writtenWithoutFields;
@@ -180,6 +188,23 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
             given: byThePlatform.given,
           })}
           {words(byThePlatform.refusal)}
+        </li>
+      )}
+      {relations && (
+        <li data-testid={`${testId}-directRelations`}>
+          {t('sync.written.directRelations', {
+            count: relations.records,
+            given: relations.given,
+          })}
+          {words(relations.refusal)}
+        </li>
+      )}
+      {relations?.kept && (
+        <li data-testid={`${testId}-directRelationsKept`}>
+          {t('sync.written.directRelationsKept', {
+            count: relations.kept.records,
+            fields: relations.kept.fields.join(', '),
+          })}
         </li>
       )}
       {(result.lookupsLeftOut ?? []).map(({ records, fields, reason, refusal }, at) => (

@@ -2053,6 +2053,10 @@
       "rolesByThePlatform_other": "Davon können bis zu {{count}} Kontaktrollen sein, die die Plattform selbst mit den Opportunities schreibt, die der Lauf anlegt, für deren Kontakt: Der Lauf verknüpft jede und sendet sie nicht.",
       "rolesLinked_one": "Nicht gezählt: {{count}} Kontaktrolle, die die Plattform selbst mit einer vom Lauf angelegten Opportunity für deren Kontakt schreibt: Der Lauf verknüpft sie und sendet sie nicht.",
       "rolesLinked_other": "Nicht gezählt: {{count}} Kontaktrollen, die die Plattform selbst mit den vom Lauf angelegten Opportunities für deren Kontakt schreibt: Der Lauf verknüpft jede und sendet sie nicht.",
+      "relationsByThePlatform_one": "Davon kann {{count}} eine Beziehung sein, die die Plattform selbst mit einem Kontakt anlegt, den der Lauf schreibt, für dessen Account: Der Lauf verknüpft sie und sendet sie nicht.",
+      "relationsByThePlatform_other": "Davon können bis zu {{count}} Beziehungen sein, die die Plattform selbst mit den Kontakten anlegt, die der Lauf schreibt, für den Account jedes Kontakts: Der Lauf verknüpft jede und sendet sie nicht.",
+      "relationsLinked_one": "Nicht gezählt: {{count}} Beziehung, die die Plattform selbst mit einem vom Lauf angelegten Kontakt für dessen Account anlegt: Der Lauf verknüpft sie und sendet sie nicht.",
+      "relationsLinked_other": "Nicht gezählt: {{count}} Beziehungen, die die Plattform selbst mit den vom Lauf angelegten Kontakten für den Account jedes Kontakts anlegt: Der Lauf verknüpft jede und sendet sie nicht.",
       "notWritten_one": "Von den {{total}}, die ein Lauf in der Quelle zählt, würde {{count}} nicht geschrieben: zurückgehalten oder abgelehnt, wie jedes Objekt sagt. Das Folgende ist auf alle bezogen.",
       "notWritten_other": "Von den {{total}}, die ein Lauf in der Quelle zählt, würden {{count}} nicht geschrieben: zurückgehalten oder abgelehnt, wie jedes Objekt sagt. Das Folgende ist auf alle bezogen.",
       "unwritable": {
@@ -2228,6 +2232,10 @@
     "written": {
       "byThePlatform_one": "{{count}} Kontaktrolle mit der verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "byThePlatform_other": "{{count}} Kontaktrollen mit denen verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "directRelations_one": "{{count}} Beziehung mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "directRelations_other": "{{count}} Beziehungen mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "directRelationsKept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
+      "directRelationsKept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
       "conflicts_one": "{{count}} geschriebener Datensatz hatte im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflicts_other": "{{count}} geschriebene Datensätze hatten im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflictsAfterAnonymization": "Das Objekt wird vollständig gelesen, weil sich seine Anonymisierung geändert hat: Einige dieser Datensätze weichen vielleicht nur deshalb ab, und ein im Ziel behaltener Wert bleibt dann, wie er war, möglicherweise mit personenbezogenen Daten. Um ihn zu ersetzen, führen Sie die Konfiguration vollständig mit „{{strategy}}“ aus.",

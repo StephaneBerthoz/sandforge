@@ -2053,6 +2053,10 @@
       "rolesByThePlatform_other": "Of them, up to {{count}} may be contact roles the platform writes itself with the opportunities the run creates, for their contact: the run links each and does not send it.",
       "rolesLinked_one": "Not counted: {{count}} contact role the platform writes itself with an opportunity the run creates, for its contact: the run links it and does not send it.",
       "rolesLinked_other": "Not counted: {{count}} contact roles the platform writes itself with the opportunities the run creates, for their contact: the run links each and does not send it.",
+      "relationsByThePlatform_one": "Of them, {{count}} may be a relation the platform makes itself with a contact the run writes, for its account: the run links it and does not send it.",
+      "relationsByThePlatform_other": "Of them, up to {{count}} may be relations the platform makes itself with the contacts the run writes, for the account of each: the run links each and does not send it.",
+      "relationsLinked_one": "Not counted: {{count}} relation the platform makes itself with a contact the run creates, for its account: the run links it and does not send it.",
+      "relationsLinked_other": "Not counted: {{count}} relations the platform makes itself with the contacts the run creates, for the account of each: the run links each and does not send it.",
       "notWritten_one": "Of the {{total}} a run counts from the source, {{count}} would not be written: held back or refused, as each object says. What follows is measured on all of them.",
       "notWritten_other": "Of the {{total}} a run counts from the source, {{count}} would not be written: held back or refused, as each object says. What follows is measured on all of them.",
       "unwritable": {
@@ -2228,6 +2232,10 @@
     "written": {
       "byThePlatform_one": "{{count}} contact role linked to the one the platform wrote with its opportunity, for the contact it went in with, not written; given the source's fields it lacked: {{given}}.",
       "byThePlatform_other": "{{count}} contact roles linked to the ones the platform wrote with their opportunity, for the contact each went in with, not written; given the source's fields they lacked: {{given}}.",
+      "directRelations_one": "{{count}} relation linked to the one the platform makes of its contact with its account, not written; given the source's fields it lacked: {{given}}.",
+      "directRelations_other": "{{count}} relations linked to the ones the platform makes of a contact with its account, not written; given the source's fields they lacked: {{given}}.",
+      "directRelationsKept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
+      "directRelationsKept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
       "conflicts_one": "{{count}} record written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflicts_other": "{{count}} records written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as it was, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
