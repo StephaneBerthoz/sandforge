@@ -256,6 +256,29 @@ export interface AutopilotLookupLeftEmpty {
 }
 
 /**
+ * What a run under the framework `every_personal_field` is to read its texts
+ * of one line for, as its plan says it before it starts. Counts, objects and
+ * field names, never a value.
+ */
+export interface AutopilotOneLineTexts {
+  /** Per object, the text fields of one line it reads, by their API names. */
+  readonly shortTexts: ReadonlyArray<{ objectApiName: string; fields: string[] }>;
+  /**
+   * The objects whose names it reads before its first write, of the people and
+   * the companies it copies, with how many records that is.
+   */
+  readonly namesFrom: ReadonlyArray<{ objectApiName: string; records: number }>;
+  /** The requests to the source that takes, besides those of the records. */
+  readonly requests: number;
+  /**
+   * The objects whose names it may not read, with why, as a code: a text may
+   * then still name one of them, and the run ends partial. Absent when it may
+   * read them all.
+   */
+  readonly unread?: ReadonlyArray<{ objectApiName: string; code: string }>;
+}
+
+/**
  * What a selection means: the selected objects' records, and of every other
  * object only the records they reference, read by id, as far as the bounds
  * go.

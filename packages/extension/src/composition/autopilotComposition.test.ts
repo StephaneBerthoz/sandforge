@@ -3,7 +3,9 @@ import type { BaseMessage } from '@sandforge/shared';
 import { STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
 import type { ApiName } from '@sandforge/shared';
 import { initAutopilotComposition } from './autopilotComposition.js';
+import { PIIDetector } from '../core/precheck/PIIDetector.js';
 import { AutopilotOrchestrator } from '../modules/autopilot/AutopilotOrchestrator.js';
+import { detectPersonalFields } from '../modules/autopilot/personalFields.js';
 import type {
   AutopilotConnection,
   ObjectDescribeResult,
@@ -470,6 +472,8 @@ interface FakeObject {
   fields?: string[];
   /** Of those, the ones no update can set. */
   fixedAtInsert?: string[];
+  /** Of those, the ones the org holds unique. */
+  unique?: string[];
   rows?: Record<string, unknown>[];
   keyPrefix?: string;
 }
@@ -512,7 +516,7 @@ function fakeDataOrg(
       nillable: true,
       createable: true,
       updateable: !(object.fixedAtInsert ?? []).includes(field),
-      unique: false,
+      unique: (object.unique ?? []).includes(field),
       externalId: false,
       referenceTo: [],
       relationshipName: null,
@@ -609,6 +613,7 @@ async function compose(
   selected: string[],
   source: AutopilotConnection,
   target: AutopilotConnection,
+  framework: 'none' | 'every_personal_field' = 'none',
 ) {
   const { handlers, getOrchestrator } = createFakeHandlers();
   await initAutopilotComposition({ handlers, log: vi.fn() });
@@ -619,16 +624,24 @@ async function compose(
     includeStandardObjects: true,
   });
   const graph = orchestrator.buildGraph(scanResult);
-  const plan = orchestrator.generatePlan(graph, 'none', []);
+  const rules =
+    framework === 'none'
+      ? []
+      : orchestrator.buildCompliance(
+          framework,
+          [],
+          detectPersonalFields(new PIIDetector(), scanResult.objectDescribes, undefined, true),
+        ).rules;
+  const plan = orchestrator.generatePlan(graph, framework, rules);
   const result = await orchestrator.executePlan(
     plan,
     graph,
-    [],
+    rules,
     scanResult.recordCounts,
     undefined,
     undefined,
     scanResult.parentIds,
-    { connections: { source, target } },
+    { connections: { source, target }, sourceDescribes: scanResult.objectDescribes },
   );
   return { plan, result };
 }
@@ -908,6 +921,52 @@ describe('autopilotComposition — a plan that keeps its links', () => {
       { objectName: 'Account', records: [{ Id: 'Account-new-0', KeyContact__c: 'Contact-new-0' }] },
     ]);
     expect(result.lookups).toEqual({ Account: { filled: 1, refusals: [] } });
+  });
+
+  it('gives a text of one line the name written on the contact it says, but where the target holds it unique', async () => {
+    const said = 'Call Jane Doe';
+    const objects: Record<string, FakeObject> = {
+      Ticket__c: {
+        keyPrefix: 'a01',
+        fields: ['Subject__c', 'Reference__c'],
+        rows: [{ Id: 'ticketSrc', Name: 'T-1', Subject__c: said, Reference__c: said }],
+      },
+      Contact: {
+        keyPrefix: '003',
+        fields: ['FirstName', 'LastName'],
+        rows: [{ Id: 'conSrc', FirstName: 'Jane', LastName: 'Doe' }],
+      },
+    };
+    const names = [{ Id: 'conSrc', FirstName: 'Jane', LastName: 'Doe' }];
+    const source = fakeDataOrg(objects, {
+      soql: (query) =>
+        query.startsWith('SELECT Id, FirstName, LastName FROM Contact') ? names : undefined,
+    });
+    const target = fakeDataOrg({
+      ...objects,
+      Ticket__c: { ...objects['Ticket__c'], unique: ['Reference__c'] },
+    });
+
+    const { result } = await compose(
+      ['Ticket__c', 'Contact'],
+      source.conn,
+      target.conn,
+      'every_personal_field',
+    );
+
+    const written = (name: string) =>
+      target.created.find((call) => call.objectName === name)?.records[0];
+    const contact = written('Contact');
+    expect(contact?.['LastName']).not.toBe('Doe');
+    expect(written('Ticket__c')).toMatchObject({
+      Subject__c: `Call ${String(contact?.['FirstName'])} ${String(contact?.['LastName'])}`,
+      Reference__c: said,
+    });
+    expect(result.shortTexts).toContainEqual({
+      objectApiName: 'Ticket__c',
+      fields: ['Name', 'Subject__c'],
+    });
+    expect(result.namesInTexts).toMatchObject({ people: 1, requests: 1 });
   });
 
   it('sends the record type the target holds under the same name', async () => {

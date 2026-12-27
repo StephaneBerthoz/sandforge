@@ -46,6 +46,24 @@ describe('autopilotRunStatus', () => {
     );
   });
 
+  it('takes a run that could not read the names of an object it copies for partial, and one past the most it keeps for a success', () => {
+    const names = { people: 2, companies: 1 };
+
+    expect(
+      autopilotRunStatus({
+        ...run,
+        namesInTexts: { ...names, unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }] },
+      }),
+    ).toBe('partial');
+    expect(autopilotRunStatus({ ...run, namesInTexts: names })).toBe('success');
+    expect(
+      autopilotRunStatus({
+        ...run,
+        namesInTexts: { ...names, past: { most: 500_000, people: true } },
+      }),
+    ).toBe('success');
+  });
+
   it('counts the records it linked to: a refusal beside them is partial, and a failure without', () => {
     const refused = { ...run, totalSuccess: 0, totalFailure: 1 };
 

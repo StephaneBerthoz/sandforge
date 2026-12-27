@@ -8,7 +8,9 @@ import type { ExecutionResult } from './AutopilotExecutor.js';
  * refused. A failure when it died or produced
  * only failures. Partial when the target refused some of what it wrote, an
  * object of it failed, a record it wrote stands without a lookup it tried to
- * fill or at the draft status it was born with, or it was stopped.
+ * fill or at the draft status it was born with, it could not read the names
+ * of an object it copies, which a text it wrote may still say, or it was
+ * stopped.
  *
  * A lookup or a status refused after the waves counts in none of the run's
  * totals: the record is written. Read from the totals alone, such a run ended
@@ -31,6 +33,7 @@ export function autopilotRunStatus(
     | 'stopped'
     | 'lookups'
     | 'statuses'
+    | 'namesInTexts'
   >,
 ): AutopilotRunStatus {
   if (result.fatalError !== undefined) return 'failure';
@@ -41,5 +44,6 @@ export function autopilotRunStatus(
     ...Object.values(result.lookups ?? {}),
     ...Object.values(result.statuses ?? {}),
   ].some((outcome) => outcome.refusals.length > 0);
-  return leftUnfinished || result.stopped === true ? 'partial' : 'success';
+  const namesUnread = (result.namesInTexts?.unread ?? []).length > 0;
+  return leftUnfinished || namesUnread || result.stopped === true ? 'partial' : 'success';
 }

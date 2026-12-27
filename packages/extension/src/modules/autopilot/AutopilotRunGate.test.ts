@@ -5,6 +5,7 @@ import { readApiBudget, readDataStorage } from '../forge/ForgeRunGate';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows';
 import {
   autopilotEmails,
+  autopilotSourceApiCheck,
   autopilotSourceReads,
   autopilotWritePlan,
   gateAutopilotWrite,
@@ -33,6 +34,40 @@ describe('autopilotSourceReads', () => {
     );
 
     expect(autopilotSourceReads(plan)).toBe(7);
+  });
+
+  it('counts besides them the reads of the names, of a plan that reads its texts for them', async () => {
+    const plan = autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]]));
+    const left = async () => ({ remaining: 5, max: 15_000 });
+
+    expect(autopilotSourceReads(plan, 1)).toBe(6);
+    // Five reads fit in what the source has left today, and a sixth does not.
+    expect(await autopilotSourceApiCheck(plan, left)).toMatchObject({ estimate: 5 });
+    expect(await autopilotSourceApiCheck(plan, left, 1)).toMatchObject({
+      estimate: 6,
+      verdict: 'exceeds',
+    });
+  });
+
+  it('refuses a run whose reads fit in what its source has left until those of the names are added', async () => {
+    const gate = (namesAhead?: number) =>
+      gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]])),
+        storage: { maxMB: 200, remainingMB: 150 },
+        readApiBudget: async () => ({ remaining: 14_000, max: 15_000 }),
+        source: {
+          org: 'SOURCE',
+          readApiBudget: async () => ({ remaining: 5, max: 15_000 }),
+          ...(namesAhead !== undefined ? { namesAhead } : {}),
+        },
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development',
+        confirm: async () => 'confirmed' as const,
+      });
+
+    expect(await gate()).toMatchObject({ go: true });
+    expect(await gate(1)).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
   });
 });
 

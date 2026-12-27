@@ -7,6 +7,7 @@ import type {
   AnonymizationOverride,
   AutopilotFitMode,
   AutopilotFitReport,
+  AutopilotOneLineTexts,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   AutopilotRefusal,
@@ -21,6 +22,7 @@ import type {
 } from '../common.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
+import type { ForgeFieldsAnonymized, NamesInTexts } from '../forge.types.js';
 
 /**
  * Request to list the objects a run may copy: the object picker's list, read
@@ -115,6 +117,13 @@ export interface AutopilotPlanReady extends BaseMessage {
      * it. Never evaluated. Absent when they were not read.
      */
     validationRules?: AutopilotPlanValidationRules;
+    /**
+     * Of a plan that anonymizes every personal field, the texts of one line
+     * its run reads for the personal data they hold, whose names it reads
+     * first, and the requests to the source that takes, counted in
+     * `writeGate.source`. Absent under any other framework.
+     */
+    oneLineTexts?: AutopilotOneLineTexts;
     /**
      * What an `autopilot:fit-plan` came to when it fitted nothing: the plan
      * fits as it stands (`heldBy: 'whole'`), or `cannotFit` says why nothing
@@ -330,6 +339,18 @@ export interface AutopilotCompleted extends BaseMessage {
      * that record. Absent when there were none.
      */
     cutSinceFit?: number;
+    /**
+     * Of a run that anonymized every personal field, the texts of one line it
+     * read for the personal data they hold, by object and field, as a clone
+     * says them. Absent when it read none.
+     */
+    shortTexts?: ForgeFieldsAnonymized[];
+    /**
+     * And the names of its other records it read them for: how many, and the
+     * objects whose names it could not read, which makes it partial. Absent
+     * when it held no name and missed none.
+     */
+    namesInTexts?: NamesInTexts;
     /**
      * Per object, in plan order, the records written that keep a lookup empty
      * for good: the node of each says the same. Absent when there are none.

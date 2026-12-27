@@ -19,6 +19,8 @@ import type {
   ApiName,
   AutopilotPlanScope,
   ForgeContactPointsReport,
+  ForgeFieldsAnonymized,
+  NamesInTexts,
   RecordTypeGiven,
   RecordTypeGivenBasis,
   RecordTypeNamed,
@@ -49,6 +51,7 @@ import {
 } from '../forge/stages/contactPointForms.js';
 import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
+import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import type { RecordIdRemapper, UnresolvedLookup } from './RecordIdRemapper.js';
 import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
@@ -443,6 +446,13 @@ export interface AutopilotRunOptions {
    * are read: see {@link ObjectOutcome.cutSinceFit}. Absent for any other plan.
    */
   fit?: AutopilotRunFit;
+  /**
+   * The source's describes of the plan's objects, as its scan read them: what
+   * tells a run under the framework `every_personal_field` the texts of one
+   * line it reads for the personal data they hold (`OneLineTexts`). Such a run
+   * is refused without them; no other one reads them.
+   */
+  sourceDescribes?: SourceDescribes;
 }
 
 export interface ExecutionResult {
@@ -495,6 +505,18 @@ export interface ExecutionResult {
    * ({@link AutopilotRunOptions.keepContactPoints}).
    */
   contactPoints?: ForgeContactPointsReport;
+  /**
+   * Under the framework `every_personal_field`, the texts of one line the run
+   * read for the personal data they hold, by object and field, as a clone says
+   * them. Absent when it read none.
+   */
+  shortTexts?: ForgeFieldsAnonymized[];
+  /**
+   * Under the same framework, the names of the run's other records it read
+   * them for: how many, and the objects whose names it could not read, which
+   * makes it partial. Absent when it held no name and missed none.
+   */
+  namesInTexts?: NamesInTexts;
   /** The statuses applied once the children were in, per object born a draft. */
   statuses?: Record<string, StatusOutcome>;
   /** The lookups filled once the records they point at were in, per object. */
@@ -1054,6 +1076,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private lostAnInsert = false;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
+  /** What reads the run's texts of one line; absent unless it anonymizes every personal field. */
+  private oneLineTexts: OneLineTexts | undefined;
   /** One describe of the target per object, kept for the run. */
   private readonly creatableByObject = new Map<string, ReadonlySet<string> | null>();
   /** Both orgs' currencies, read the first time a record carries one; nothing when either holds one. */
@@ -1748,12 +1772,20 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         'This plan reads the parents its objects reference by id, and the run has no read by id.',
       );
     }
+    const everything = plan.complianceFramework === 'every_personal_field';
+    if (everything && !options.sourceDescribes) {
+      throw new Error(
+        'This plan anonymizes every personal field, and the run was not given the fields of ' +
+          'its source: its one-line texts would go unread. Nothing was written.',
+      );
+    }
     this.parentIds = parentIds;
     this.scope = plan.scope;
     // Every record's emails and phone numbers made unreachable before it is
     // written, as a Forge run's are, unless the run keeps them as read.
     this.contactPoints =
       options.keepContactPoints === true ? undefined : new ContactPointNeutralizer();
+    this.oneLineTexts = undefined;
     this.lease = options.lease;
     this.fit = options.fit ? fitHeldToOf(options.fit) : undefined;
     const startTime = Date.now();
@@ -1937,6 +1969,22 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // have opened, read before the first write.
       await this.readAgainUnderTheLease(plan, recordCounts);
       this.planned = new Set(plan.waves.flatMap((wave) => wave.objects));
+      // Who the run copies, before the first record that may name one of them:
+      // an account's note goes in before the contact it names is read.
+      if (everything && options.sourceDescribes) {
+        this.oneLineTexts = new OneLineTexts({
+          objects: [...this.planned].filter((name) => !this.skippedObjects.has(name)),
+          describes: options.sourceDescribes,
+          rules,
+          recordCounts,
+          parentIds,
+          anonymizer: this.deps.anonymizer,
+          ...(this.deps.describeFields ? { targetFields: this.deps.describeFields } : {}),
+          ...(this.deps.querySource ? { query: this.deps.querySource } : {}),
+          stopped: () => this.stopped(),
+        });
+        await this.oneLineTexts.readAhead();
+      }
       const lookups: Record<string, LookupOutcome> = {};
 
       for (const wave of plan.waves) {
@@ -1991,7 +2039,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         // What it created before the stop is in: the lease given back, the
         // record types the target gave them read back.
         await this.afterTheWrites(objectOutcomes);
-        this.reportContactPoints(result);
+        this.reportAnonymized(result);
         result.elapsedMs = Date.now() - startTime;
         return result;
       }
@@ -2023,7 +2071,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
       }
 
-      this.reportContactPoints(result);
+      this.reportAnonymized(result);
       result.elapsedMs = Date.now() - startTime;
       if (this.lostAnInsert) result.mayHaveWritten = true;
       this.emit(
@@ -2540,8 +2588,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         offset += advance;
         after = next;
         const kept = this.leaveToThePlatform(objectApiName, batch, edges);
-        this.deps.anonymizer.anonymize(kept, rules, objectApiName);
-        await this.neutralizeContactPoints(objectApiName, kept);
+        await this.anonymizePage(objectApiName, kept, rules);
         rows.push(...kept);
         if (last) break;
       }
@@ -2616,8 +2663,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       const batch = this.leaveToThePlatform(objectApiName, read, edges);
 
       // 2. Anonymize, then make the emails and phone numbers left unreachable
-      this.deps.anonymizer.anonymize(batch, rules, objectApiName);
-      await this.neutralizeContactPoints(objectApiName, batch);
+      await this.anonymizePage(objectApiName, batch, rules);
 
       // 3. Remap, link and insert
       await this.writeBatch(objectApiName, batch, edges, state);
@@ -2630,6 +2676,22 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
 
     return finish();
+  }
+
+  /**
+   * Anonymize a page of records in place: by the rules, then their emails and
+   * phone numbers, and last, where the run reads them, their texts of one
+   * line, which are given what the record ends with.
+   */
+  private async anonymizePage(
+    objectApiName: ApiName,
+    rows: Record<string, unknown>[],
+    rules: AnonymizationRule[],
+  ): Promise<void> {
+    const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
+    this.deps.anonymizer.anonymize(rows, rules, objectApiName);
+    await this.neutralizeContactPoints(objectApiName, rows);
+    redactTexts?.();
   }
 
   /**
@@ -2655,9 +2717,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (neutralize) for (const row of rows) neutralize(row);
   }
 
-  /** What the run neutralized, kept on its result; nothing for a run that kept them. */
-  private reportContactPoints(result: ExecutionResult): void {
+  /**
+   * What the run neutralized, kept on its result, nothing for a run that kept
+   * them; and the texts of one line it read, with the names it read them for.
+   */
+  private reportAnonymized(result: ExecutionResult): void {
     if (this.contactPoints) result.contactPoints = this.contactPoints.report();
+    Object.assign(result, this.oneLineTexts?.report());
   }
 
   /**

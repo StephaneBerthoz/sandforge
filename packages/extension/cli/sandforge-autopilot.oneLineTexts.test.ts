@@ -1,0 +1,226 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs: nothing.
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async () => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  }),
+}));
+
+import type { AutopilotOneLineTexts, ForgeFieldsAnonymized, NamesInTexts } from '@sandforge/shared';
+import { countingConnection, largeOrg } from '../src/test/largeOrg';
+import { loadOrg, makeConn } from './sfSession.js';
+import { main, oneLineTextsLines } from './sandforge-autopilot';
+
+/** The command line, after the script's own two words. */
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--object',
+  'Case',
+  '--object',
+  'Contact',
+  ...rest,
+];
+
+/** The subject of the first case: the first contact, and the account of the case. */
+const SUBJECT = 'Call back First1 Last1';
+
+/**
+ * A source and a target over the same org of forty contacts and four cases,
+ * the first case's subject naming the first contact. The source says how many
+ * requests it was sent, and `hides` the fields its user may not see.
+ */
+function orgs(hides: Record<string, string[]> = {}) {
+  const org = largeOrg({ customObjects: 0 });
+  const [first] = org.rows.Case;
+  if (first) first.Subject = SUBJECT;
+  const shown = largeOrg({ customObjects: 0 });
+  shown.rows = org.rows;
+  for (const [name, fields] of Object.entries(hides)) {
+    const object = shown.objects.get(name);
+    if (object) object.fields = object.fields.filter((field) => !fields.includes(field.name));
+  }
+  const source = countingConnection(shown);
+  const target = countingConnection(org);
+  const written: Record<string, Array<Record<string, unknown>>> = {};
+  const limits = async () => ({
+    DataStorageMB: { Max: 200, Remaining: 150 },
+    DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    SingleEmail: { Max: 15, Remaining: 15 },
+  });
+  const targetConn = {
+    ...target.conn,
+    query: async (soql: string) =>
+      soql.includes('FROM Organization')
+        ? {
+            records: [{ Id: '00D000000000001AAA', IsSandbox: true }],
+            totalSize: 1,
+            done: true as const,
+          }
+        : target.conn.query(soql),
+    request: limits,
+    sobject: (name: string) => ({
+      ...target.conn.sobject(name),
+      create: async (records: Array<Record<string, unknown>>) => {
+        const held = (written[name] ??= []);
+        return records.map((record) => {
+          held.push(record);
+          return { id: `${name}-${held.length}`, success: true, errors: [] };
+        });
+      },
+      update: async (records: Array<{ Id?: string }>) =>
+        records.map(({ Id }) => ({ id: Id, success: true, errors: [] })),
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) =>
+      (session.alias === 'SRC' ? { ...source.conn, request: limits } : targetConn) as never,
+  );
+  return { written };
+}
+
+describe('sandforge-autopilot — the one-line texts of a run that anonymizes everything', () => {
+  let out: string[];
+  let err: string[];
+
+  beforeEach(() => {
+    out = [];
+    err = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  /** What `--json` printed. */
+  const printed = <T>(): T => JSON.parse(out.join('')) as T;
+
+  it('gives a subject the name written on the contact it says, and says what it read', async () => {
+    const { written } = orgs();
+
+    await main(argv('--anonymize-everything'));
+
+    const contact = written['Contact']?.[0] ?? {};
+    expect(contact['LastName']).not.toBe('Last1');
+    expect(written['Case']?.[0]?.['Subject']).toBe(
+      `Call back ${String(contact['FirstName'])} ${String(contact['LastName'])}`,
+    );
+    const said = out.join('');
+    expect(said).toContain('status:  success');
+    expect(said).toContain('short texts read: 1 of 1 object(s): Case 1 (');
+    expect(said).toMatch(
+      /texts read for the names of the run: 40 people by first and last name, 20 company name\(s\) on the records tied to them, read in 2 request\(s\) to the source/,
+    );
+    // Counts and field names alone: neither the subject nor the name in it.
+    expect(said).not.toMatch(/Last1\b/);
+  });
+
+  it('says with --dry-run which texts it would read and whose names first, those reads counted, and writes nothing', async () => {
+    const { written } = orgs();
+
+    await main(argv('--dry-run', '--json', '--compliance', 'gdpr'));
+    const other = printed<Record<string, unknown>>();
+    out.length = 0;
+    err.length = 0;
+    await main(argv('--dry-run', '--json', '--anonymize-everything'));
+
+    interface Planned {
+      oneLineTexts?: AutopilotOneLineTexts;
+      writeGate: { sourceApiRequests: { estimate: number } };
+    }
+    const plan = printed<Planned>();
+    expect(written).toEqual({});
+    expect(other).not.toHaveProperty('oneLineTexts');
+    expect(plan.oneLineTexts).toEqual({
+      shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+      namesFrom: expect.arrayContaining([
+        { objectApiName: 'Account', records: 20 },
+        { objectApiName: 'Contact', records: 40 },
+      ]),
+      requests: 2,
+    });
+    expect(plan.writeGate.sourceApiRequests.estimate).toBe(
+      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 2,
+    );
+    expect(err.join('')).toContain('names it would read them for: ');
+  });
+
+  it('says of a first name its user may not see that names could not be read, and ends partial', async () => {
+    const { written } = orgs({ Contact: ['FirstName'] });
+
+    await main(argv('--anonymize-everything', '--json'));
+
+    const { result } = printed<{
+      result: { status: string; shortTexts?: ForgeFieldsAnonymized[]; namesInTexts?: NamesInTexts };
+    }>();
+    expect(written['Case']?.[0]?.['Subject']).toBe(SUBJECT);
+    expect(result.status).toBe('partial');
+    expect(result.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
+  });
+});
+
+describe('oneLineTextsLines', () => {
+  const planned: AutopilotOneLineTexts = {
+    shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+    namesFrom: [
+      { objectApiName: 'Contact', records: 4_000 },
+      { objectApiName: 'Account', records: 20 },
+    ],
+    requests: 3,
+  };
+
+  it('says whose names the run reads before its first write, and in how many requests', () => {
+    expect(oneLineTextsLines(planned).join('\n')).toContain(
+      'read before the first write from Contact 4000, Account 20 record(s), in 3 request(s) to ' +
+        'the source besides those of the records',
+    );
+  });
+
+  it('says the names it could not read, and never that there are none', () => {
+    const lines = oneLineTextsLines({
+      ...planned,
+      unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+    }).join('\n');
+
+    expect(lines).toContain('names it could not read: Contact (INVALID_FIELD)');
+    expect(lines).toContain('the run would end partial');
+  });
+
+  it('says nothing of a plan that reads no text and no name', () => {
+    expect(oneLineTextsLines({ shortTexts: [], namesFrom: [], requests: 0 })).toEqual([]);
+  });
+});

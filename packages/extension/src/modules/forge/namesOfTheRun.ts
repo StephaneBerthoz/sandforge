@@ -461,8 +461,16 @@ export class NamesOfTheRun {
 
   /** Keep, for the run to say, an object the source refused a read of. */
   private miss(objectApiName: string, err: unknown): void {
+    this.notRead(objectApiName, codeOf(err));
+  }
+
+  /**
+   * Keep, for the run to say, an object whose names cannot be read: the user
+   * may not see the fields that hold them.
+   */
+  notRead(objectApiName: string, code: string): void {
     if (this.unread.some((each) => each.objectApiName === objectApiName)) return;
-    this.unread.push({ objectApiName, code: codeOf(err) });
+    this.unread.push({ objectApiName, code });
   }
 
   /**

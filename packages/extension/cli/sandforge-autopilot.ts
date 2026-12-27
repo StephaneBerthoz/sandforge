@@ -197,7 +197,14 @@ import {
   readPlanValidationRules,
   refusedByRuleLine,
 } from '../src/modules/autopilot/autopilotValidationRules.js';
-import type { AutopilotFitReport, AutopilotPlanValidationRules } from '@sandforge/shared';
+import type {
+  AutopilotFitReport,
+  AutopilotOneLineTexts,
+  AutopilotPlanValidationRules,
+} from '@sandforge/shared';
+import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
+import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
+import { namesInTextsLines } from '../src/modules/dataops/namesInTexts.js';
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
@@ -716,6 +723,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         type: f.type,
         ...(f.length > 0 ? { length: f.length } : {}),
         ...(f.externalId ? { externalId: true } : {}),
+        // A text of one line the target holds unique is left as read.
+        ...(f.unique ? { unique: true as const } : {}),
       })),
     };
     targetByObject.set(objectApiName, answer);
@@ -1153,12 +1162,30 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     });
     log(apiRequestsLine(api, args.target));
   }
+  // Of a plan that reads its texts of one line, what it reads them for, and
+  // the requests that read who it copies before its first write among them.
+  const oneLineTexts =
+    args.compliance === 'every_personal_field' && writePlan.totalRows > 0
+      ? await plannedOneLineTexts({
+          objects: objectsThePlanWrites(plan),
+          describes: scan.objectDescribes,
+          rules,
+          recordCounts,
+          parentIds: scan.parentIds,
+          targetFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
+        })
+      : undefined;
+  if (oneLineTexts) for (const line of oneLineTextsLines(oneLineTexts)) log(line);
   // The plan's reads of the source against what the source has left today,
   // as the panel's run is held to them: only the target's requests were
   // judged. A source that would not say is said so, and not judged.
   const sourceApi =
     writePlan.totalRows > 0
-      ? await autopilotSourceApiCheck(writePlan, () => readApiBudget(sourceConn))
+      ? await autopilotSourceApiCheck(
+          writePlan,
+          () => readApiBudget(sourceConn),
+          oneLineTexts?.requests,
+        )
       : undefined;
   // What a dry run says of the record types of the records the run copies,
   // read here, before the line below, which counts its requests of the
@@ -1333,6 +1360,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             anonymizationMode: modeOfCompliance(args.compliance),
             graph,
             plan,
+            // The texts of one line a run that anonymizes every personal field
+            // reads, whose names it reads first and what that takes of the
+            // source, counted in `sourceApiRequests`: absent under any other
+            // framework. Counts, objects and fields, never a value.
+            ...(oneLineTexts ? { oneLineTexts } : {}),
             writeGate: {
               records: writePlan.totalRows,
               storage: check,
@@ -1525,6 +1557,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     result = await orchestrator
       .executePlan(plan, graph, rules, recordCounts, undefined, stop.signal, scan.parentIds, {
         ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
+        // What tells the texts of one line of a run that anonymizes everything.
+        sourceDescribes: scan.objectDescribes,
         // Given back by the executor once its last write is through,
         // before it reads back the record types the target gave; given
         // back again here, it answers the same.
@@ -1622,6 +1656,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   if (result.fatalError) log(`  the run died with: ${result.fatalError}`);
   for (const line of contactPointLines(result)) log(line);
+  // The texts of one line it read, and the names it read them for, as a clone says them.
+  for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
+  for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
   if (interrupted) {
     process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
@@ -2032,6 +2069,34 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
     lines.push(
       `  ${object.objectApiName}: no rule for its ${object.missing.join(', ')} — ` +
         'copied as the source holds them',
+    );
+  }
+  return lines;
+}
+
+/**
+ * What a plan says of the texts of one line its run reads for the personal
+ * data they hold: the clone's line of the fields, then whose names are read
+ * before the first write, in how many requests to the source, and the objects
+ * whose names the user may not see. Exported so it can be tested.
+ */
+export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
+  const lines = shortTextsSummaryLines([...texts.shortTexts], true);
+  if (texts.namesFrom.length > 0) {
+    const from = texts.namesFrom.map(({ objectApiName, records }) => `${objectApiName} ${records}`);
+    lines.push(
+      'names it would read them for: the people and the companies it copies, read before the ' +
+        `first write from ${from.join(', ')} record(s), in ${texts.requests} request(s) to the ` +
+        'source besides those of the records (a first or a last name alone stays, and so does ' +
+        'the name of someone the run does not copy)',
+    );
+  }
+  if (texts.unread) {
+    const unread = texts.unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`);
+    lines.push(
+      `  names it could not read: ${unread.join(', ')}: a text may still name one of them, and the ` +
+        'run would end partial: give the user it reads the source as access to the first and last ' +
+        'name of these objects',
     );
   }
   return lines;

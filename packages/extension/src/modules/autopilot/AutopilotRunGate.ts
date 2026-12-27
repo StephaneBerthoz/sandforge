@@ -245,11 +245,15 @@ export async function autopilotApiCheck(
  * target's requests were judged: a plan of 300 000 records reads some 1 500
  * pages of a source that is often a production org, whose integrations draw
  * on the same daily requests.
+ *
+ * @param namesAhead - The requests that read who the run copies before its
+ *   first write, of a plan that reads its texts for them
+ *   (`plannedOneLineTexts`): none for any other.
  */
-export function autopilotSourceReads(plan: Pick<WritePlan, 'objects'>): number {
+export function autopilotSourceReads(plan: Pick<WritePlan, 'objects'>, namesAhead = 0): number {
   return plan.objects.reduce(
     (sum, { rows }) => sum + Math.ceil(Math.max(0, rows) / IDS_PER_READ),
-    0,
+    namesAhead,
   );
 }
 
@@ -265,6 +269,8 @@ export interface AutopilotSource {
    * reads. Absent when none was counted.
    */
   readBefore?: { scan?: number; fit?: number };
+  /** The requests that read the names of the run ahead: see {@link autopilotSourceReads}. */
+  namesAhead?: number;
 }
 
 /**
@@ -296,11 +302,12 @@ export function sourceReadBeforeOf(
 export async function autopilotSourceApiCheck(
   plan: Pick<WritePlan, 'objects'>,
   readApiBudget: () => Promise<ApiBudget>,
+  namesAhead = 0,
 ): Promise<ApiBudgetCheck> {
   const budget = await readApiBudget().catch((err: unknown) => ({
     unread: err instanceof Error ? err.message : String(err),
   }));
-  return apiBudgetCheckOf(autopilotSourceReads(plan), budget);
+  return apiBudgetCheckOf(autopilotSourceReads(plan, namesAhead), budget);
 }
 
 /** Why a run's gate stopped it: Forge's codes for the same stops. */
@@ -493,7 +500,11 @@ export async function gateAutopilotWrite(
   // a run went on without a word.
   let sourceNear: WriteConfirmation['sourceApiRequests'];
   if (input.source) {
-    const reads = await autopilotSourceApiCheck(plan, input.source.readApiBudget);
+    const reads = await autopilotSourceApiCheck(
+      plan,
+      input.source.readApiBudget,
+      input.source.namesAhead,
+    );
     const overSource = sourceApiBudgetRefusal(reads, input.source.org);
     if (overSource !== undefined && reads.verdict === 'exceeds') {
       return {

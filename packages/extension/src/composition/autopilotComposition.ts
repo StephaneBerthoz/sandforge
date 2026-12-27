@@ -133,6 +133,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
                 length?: number;
                 createable?: boolean;
                 externalId?: boolean;
+                unique?: boolean;
               }>,
             ),
           };
@@ -311,7 +312,8 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
 
 /**
  * The fields of a describe as the contact-point neutralizer reads them: name,
- * type, length and whether an upsert may match on it.
+ * type, length and whether an upsert may match on it; and whether the target
+ * holds it unique, which leaves a text of one line as read.
  */
 function contactPointFieldInfos(
   fields: ReadonlyArray<{
@@ -320,6 +322,7 @@ function contactPointFieldInfos(
     length?: number;
     createable?: boolean;
     externalId?: boolean;
+    unique?: boolean;
   }>,
 ): FieldInfo[] {
   return fields.map((field) => ({
@@ -330,6 +333,7 @@ function contactPointFieldInfos(
     ...(field.type !== undefined ? { type: field.type } : {}),
     ...(typeof field.length === 'number' && field.length > 0 ? { length: field.length } : {}),
     ...(field.externalId === true ? { externalId: true } : {}),
+    ...(field.unique === true ? { unique: true as const } : {}),
   }));
 }
 

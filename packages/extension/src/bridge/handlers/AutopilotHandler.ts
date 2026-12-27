@@ -6,6 +6,7 @@ import type {
   AutopilotStatusesNotApplied,
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
+  AutopilotOneLineTexts,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -762,8 +763,15 @@ export class AutopilotHandler implements DomainHandler {
     };
     // And the target's rules that may refuse its inserts, read beside it, and
     // never in its place either.
-    const [writeGate, validationRules] = await Promise.all([
+    const [writeGate, oneLineTexts, validationRules] = await Promise.all([
       gateOf(),
+      this.oneLineTextsOf(operation).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the one-line texts of the plan could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
       this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
         this.deps.log(
           `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
@@ -778,9 +786,34 @@ export class AutopilotHandler implements DomainHandler {
       graph,
       ...(writeGate ? { writeGate } : {}),
       ...(validationRules ? { validationRules } : {}),
+      ...(oneLineTexts ? { oneLineTexts } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
     this.deps.broker.postToWebview(response);
+  }
+
+  /**
+   * What a run of the plan under review reads its texts of one line for, when
+   * its framework anonymizes every personal field: the fields, whose names it
+   * reads first and the requests that takes of the source. No org is asked. A
+   * field the target alone holds unique is among them, which the run, reading
+   * the target's describe, leaves as read.
+   */
+  private async oneLineTextsOf(
+    operation: Pick<AutopilotOperation, 'plan' | 'rules' | 'scanResult' | 'fit'>,
+  ): Promise<AutopilotOneLineTexts | undefined> {
+    const plan = operation.fit?.plan ?? operation.plan;
+    const scan = operation.fit?.scan ?? operation.scanResult;
+    const { rules } = operation;
+    if (plan?.complianceFramework !== 'every_personal_field' || !scan || !rules) return undefined;
+    const { plannedOneLineTexts } = await import('../../modules/autopilot/oneLineTexts.js');
+    return plannedOneLineTexts({
+      objects: objectsThePlanWrites(plan),
+      describes: scan.objectDescribes,
+      rules,
+      recordCounts: scan.recordCounts,
+      parentIds: scan.parentIds,
+    });
   }
 
   /**
@@ -844,7 +877,10 @@ export class AutopilotHandler implements DomainHandler {
    * refuses a plan: what an org would not say is said.
    */
   private async planWriteGate(
-    operation: Pick<AutopilotOperation, 'targetOrgId' | 'sourceOrgId' | 'scanResult' | 'fit'>,
+    operation: Pick<
+      AutopilotOperation,
+      'targetOrgId' | 'sourceOrgId' | 'scanResult' | 'fit' | 'plan' | 'rules'
+    >,
     writePlan: WritePlan,
     storage: DataStorage | { unread: string },
     checkpoint?: AutopilotCheckpointFirst['estimate'],
@@ -853,7 +889,11 @@ export class AutopilotHandler implements DomainHandler {
     const [api, source] = await Promise.all([
       autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint),
       writePlan.totalRows > 0
-        ? autopilotSourceApiCheck(writePlan, () => this.readApiBudgetOf(sourceOrgId))
+        ? autopilotSourceApiCheck(
+            writePlan,
+            () => this.readApiBudgetOf(sourceOrgId),
+            (await this.oneLineTextsOf(operation))?.requests,
+          )
         : undefined,
     ]);
     const readBefore = this.sourceReadBefore(operation);
@@ -1395,6 +1435,9 @@ export class AutopilotHandler implements DomainHandler {
         })
       : undefined;
     const readBefore = this.sourceReadBefore(operation);
+    // Of a run that reads its texts for who it copies, the requests that read
+    // them before its first write.
+    const namesAhead = (await this.oneLineTextsOf(operation))?.requests;
     const gate = await gateAutopilotWrite({
       plan: writePlan,
       storage: await this.readTargetDataStorage(operation.targetOrgId),
@@ -1419,6 +1462,7 @@ export class AutopilotHandler implements DomainHandler {
         org: sourceName,
         readApiBudget: () => this.readApiBudgetOf(operation.sourceOrgId),
         ...(readBefore ? { readBefore } : {}),
+        ...(namesAhead !== undefined ? { namesAhead } : {}),
       },
     });
     if (!gate.go) {
@@ -1653,6 +1697,10 @@ export class AutopilotHandler implements DomainHandler {
         {
           ...(operation.connections ? { connections: operation.connections } : {}),
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
+          // What tells the texts of one line, which no other framework reads.
+          ...(plan.complianceFramework === 'every_personal_field'
+            ? { sourceDescribes: scanResult.objectDescribes }
+            : {}),
           ...(held
             ? {
                 lease: { assigned: held.outcome.assigned.length, giveBack: () => held.release() },
@@ -1857,6 +1905,8 @@ export class AutopilotHandler implements DomainHandler {
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(checkpoint ? { checkpoint } : {}),
         ...(result.cutSinceFit !== undefined ? { cutSinceFit: result.cutSinceFit } : {}),
+        ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
+        ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...(result.stopped

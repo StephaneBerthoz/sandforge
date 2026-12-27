@@ -34,6 +34,7 @@ export {
   type AutopilotLeftOutReason,
   type AutopilotLookupLeftEmpty,
   type AutopilotPlanScope,
+  type AutopilotOneLineTexts,
   type AutopilotFitMode,
   type AutopilotFitCutWithParent,
   type AutopilotFitObject,
