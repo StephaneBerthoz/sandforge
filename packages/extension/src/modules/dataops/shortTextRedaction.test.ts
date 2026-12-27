@@ -225,6 +225,35 @@ describe('redactShortText', () => {
     }
   });
 
+  it.each([
+    ['(212) 555-0123', '2125550123', '212-555-0123'],
+    ['+1 212 555 0123', '2125550123', '212-555-0123'],
+    ['06 12 34 56 78', '0612345678', '06-12-34-56-78'],
+    ['0171/1234567', '01711234567', '0171-1234567'],
+  ])(
+    'leaves no digit of the record’s phone %s in clear where a dash joins it to other digits, in one line or many',
+    (original, runTogether, dashed) => {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const phone of [runTogether, dashed]) {
+        for (const text of [
+          `${phone}-4567`,
+          `4567-${phone}`,
+          `1234-${phone}-4567`,
+          `REF-88-${phone}`,
+          `PO 4567-${phone} due`,
+        ]) {
+          const short = redactShortText(text, { known, digest, length: 80 });
+          expect(short, text).toContain('PHONE');
+          for (const redacted of [short, redactText(text, { known, digest })]) {
+            expect(redacted.replace(/\D/g, ''), text).not.toContain(runTogether.slice(-7));
+          }
+        }
+      }
+      // A code no phone of the record's is in stays as read.
+      expect(redactShortText('REF-88-212-555-0199', { known, digest })).toBe('REF-88-212-555-0199');
+    },
+  );
+
   it('leaves no digit of the record’s phone in clear where a number after its country code stands a space away', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });
