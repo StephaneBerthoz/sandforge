@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sparkles, X } from 'lucide-react';
 import { cn } from '../../theme';
+import { orgFailureWords } from '../../utils/orgFailure';
 import { getPersistedItem, setPersistedItem } from '../../utils/webviewStorage';
 import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrgImport } from './useNewCliOrgImport';
 
@@ -71,7 +72,10 @@ export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown, cliImport }
         >
           <span className="flex-1 min-w-0 wrap-anywhere">
             {importing.state === 'failed'
-              ? t('sidePanel.newCliOrg.failed', { name: importing.name, reason: importing.reason })
+              ? t('sidePanel.newCliOrg.failed', {
+                  name: importing.name,
+                  reason: orgFailureWords(importing.facts ?? {}, t) ?? importing.reason,
+                })
               : t('sidePanel.newCliOrg.notFilled', { name: importing.name })}
           </span>
           <button

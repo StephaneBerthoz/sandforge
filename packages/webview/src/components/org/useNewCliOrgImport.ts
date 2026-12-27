@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { OrgFailureFacts } from '@sandforge/shared';
 import { useVSCodeApi } from '../../hooks/useVSCodeApi';
 import { useOrgStore } from '../../stores/useOrgStore';
 
@@ -14,7 +15,7 @@ export interface NewCliOrg {
 }
 
 /** How the launcher's import of one org ended, as the extension tells it. */
-export interface CliOrgImported {
+export interface CliOrgImported extends OrgFailureFacts {
   username: string;
   orgId?: string;
   filling?: boolean;
@@ -25,7 +26,7 @@ export interface CliOrgImported {
 /** What the launcher says of the import it started. */
 export type CliOrgImportState =
   | { username: string; name: string; state: 'importing' }
-  | { username: string; name: string; state: 'failed'; reason: string }
+  | { username: string; name: string; state: 'failed'; reason: string; facts?: OrgFailureFacts }
   | { username: string; name: string; state: 'notFilled' };
 
 /** The badge word of each kind, from the launcher's catalogue. */
@@ -57,12 +58,15 @@ export function newCliOrgsOf(payload: unknown): NewCliOrg[] | undefined {
 export function cliOrgImportedOf(payload: unknown): CliOrgImported | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;
   const { username, orgId, filling, error, notNew } = payload as Record<string, unknown>;
+  const { failure, leftOut } = payload as OrgFailureFacts;
   if (typeof username !== 'string' || username === '') return undefined;
   return {
     username,
     ...(typeof orgId === 'string' && orgId !== '' ? { orgId } : {}),
     ...(filling === true ? { filling: true } : {}),
     ...(typeof error === 'string' ? { error } : {}),
+    ...(failure ? { failure } : {}),
+    ...(Array.isArray(leftOut) ? { leftOut } : {}),
     ...(notNew === true ? { notNew: true as const } : {}),
   };
 }
@@ -106,7 +110,13 @@ export function useNewCliOrgImport(): NewCliOrgImport {
         setImporting((current) => {
           if (current?.username !== ended.username) return current;
           if (ended.error !== undefined) {
-            return { ...current, state: 'failed', reason: ended.error };
+            const { failure, leftOut } = ended;
+            return {
+              ...current,
+              state: 'failed',
+              reason: ended.error,
+              ...(failure || leftOut ? { facts: { failure, leftOut } } : {}),
+            };
           }
           if (ended.orgId !== undefined && !ended.filling) {
             return { ...current, state: 'notFilled' };

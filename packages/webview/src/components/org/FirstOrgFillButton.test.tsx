@@ -55,11 +55,12 @@ describe('FirstOrgFillButton', () => {
       username: SCRATCH.username,
       name: 'feature-x',
       state: 'failed',
-      reason: 'the Salesforce CLI gave no access token',
+      reason: 'the words of the extension',
+      facts: { failure: { code: 'importTimedOut', params: { seconds: 120 } } },
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'feature-x was not imported: the Salesforce CLI gave no access token',
+      'feature-x was not imported: the Salesforce CLI did not give the org within 120 seconds.',
     );
     fireEvent.click(screen.getByTestId('sidepanel-first-org-fill'));
     expect(start).toHaveBeenCalledWith(SCRATCH);

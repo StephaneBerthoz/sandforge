@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sprout } from 'lucide-react';
 import { cn } from '../../theme';
+import { orgFailureWords } from '../../utils/orgFailure';
 import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrg, type NewCliOrgImport } from './useNewCliOrgImport';
 
 /** Props for {@link FirstOrgFillButton}. */
@@ -63,7 +64,10 @@ export const FirstOrgFillButton: React.FC<FirstOrgFillButtonProps> = ({ org, cli
           role="alert"
           data-testid="sidepanel-first-org-fill-failed"
         >
-          {t('sidePanel.newCliOrg.failed', { name: failed.name, reason: failed.reason })}
+          {t('sidePanel.newCliOrg.failed', {
+            name: failed.name,
+            reason: orgFailureWords(failed.facts ?? {}, t) ?? failed.reason,
+          })}
         </p>
       )}
     </>

@@ -133,6 +133,22 @@ describe('NewCliOrgLine', () => {
     expect(useOrgStore.getState().selectedOrgId).toBe('org-1');
   });
 
+  it('words why it failed by what came with it, in place of the English of the extension', () => {
+    render(<Line shown />);
+    fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
+    fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
+
+    fromExtension('sidebar:cliOrgImported', {
+      username: 'scratch@acme.test',
+      error: 'words of the extension',
+      failure: { code: 'importRunning' },
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'feature-x was not imported: another import started here is still running.',
+    );
+  });
+
   it('hides an org on Not now for good, and names the next one', () => {
     const { unmount } = render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH, OLDER] });

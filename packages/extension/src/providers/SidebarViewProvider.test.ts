@@ -875,14 +875,21 @@ describe('SidebarViewProvider', () => {
     });
 
     it('says why the import failed, and selects and opens nothing', async () => {
-      const importOne = vi.fn(async () => ({ error: 'the CLI gave no access token' }));
+      const leftOut = [
+        {
+          org: 'feature-x',
+          reason: { text: 'too slow', code: 'cliTimedOut' as const, params: { seconds: 30 } },
+          next: 'importAgain' as const,
+        },
+      ];
+      const importOne = vi.fn(async () => ({ error: 'the CLI gave no access token', leftOut }));
       const { onSelected } = providerOn({ importOne });
 
       messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'scratch@acme.test' } });
 
       await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
       expect(postedOn('sidebar:cliOrgImported')).toEqual([
-        { username: 'scratch@acme.test', error: 'the CLI gave no access token' },
+        { username: 'scratch@acme.test', error: 'the CLI gave no access token', leftOut },
       ]);
       expect(onSelected).not.toHaveBeenCalled();
       expect(executeCommand).not.toHaveBeenCalled();
@@ -903,7 +910,11 @@ describe('SidebarViewProvider', () => {
       messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'dev@acme.test' } });
       // The second click is answered at once: its button is not left on "Importing…".
       expect(postedOn('sidebar:cliOrgImported')).toEqual([
-        { username: 'dev@acme.test', error: expect.stringContaining('running') },
+        {
+          username: 'dev@acme.test',
+          error: expect.stringContaining('running'),
+          failure: { code: 'importRunning' },
+        },
       ]);
       finish({ org: saved('00Dscr0000000001AAA', 'Scratch') });
 

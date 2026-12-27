@@ -3,6 +3,7 @@ import type {
   AuditAction,
   AuditOutcome,
   CliOrgPresumedKind,
+  OrgFailureFacts,
   OrgListResponse,
   RecoveryProgress,
   SalesforceOrg,
@@ -111,7 +112,9 @@ export interface SidebarCliOrgSource {
    * Import the org of one user, and no other, as the Organizations page
    * imports one: the org as saved, or why none was.
    */
-  importOne(username: string): Promise<{ org: SalesforceOrg } | { error: string }>;
+  importOne(
+    username: string,
+  ): Promise<{ org: SalesforceOrg } | ({ error: string } & OrgFailureFacts)>;
 }
 
 /** What {@link sidebarAfterRefreshSource} reads. */
@@ -212,7 +215,7 @@ export type SidebarOutboundMessage =
        * or a Developer Edition —; or why nothing was imported, `notNew` when
        * the org was no longer a new one of the CLI.
        */
-      payload: {
+      payload: OrgFailureFacts & {
         username: string;
         orgId?: string;
         filling?: boolean;
@@ -617,7 +620,11 @@ export class SidebarViewProvider {
     if (this.importingCliOrg) {
       this.postMessage({
         type: 'sidebar:cliOrgImported',
-        payload: { username, error: CLI_IMPORT_RUNNING_MESSAGE },
+        payload: {
+          username,
+          error: CLI_IMPORT_RUNNING_MESSAGE,
+          failure: { code: 'importRunning' },
+        },
       });
       return;
     }
@@ -632,7 +639,7 @@ export class SidebarViewProvider {
       if ('error' in outcome) {
         this.postMessage({
           type: 'sidebar:cliOrgImported',
-          payload: { username, error: outcome.error },
+          payload: { username, ...outcome },
         });
         return;
       }
