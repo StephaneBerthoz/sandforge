@@ -9,6 +9,7 @@ import {
 } from '../../test/companyProxy.js';
 import { isAuthError } from '../common/isAuthError.js';
 import { isNetworkError } from '../common/isNetworkError.js';
+import { createAlone, type CreatesOne } from '../common/insertAlone.js';
 import { proxiedConnection } from './proxiedConnection.js';
 import { sayingWhoAnswered } from './whoAnswered.js';
 
@@ -137,6 +138,14 @@ describe('a call the org refuses', () => {
     }
   });
 
+  it('says a page for what it is under the type of data too', async () => {
+    for (const type of ['application/json', 'application/xhtml+xml', 'text/plain']) {
+      for (const err of await refusedByTheOrg(403, type, PAGE)) {
+        expect(err.message).toMatch(/^HTTP 403 Forbidden, with a web page where the API/);
+      }
+    }
+  });
+
   it('says a refusal with nothing in it', async () => {
     for (const err of await refusedByTheOrg(404, 'text/plain', '')) {
       expect(err.message).toBe(
@@ -151,6 +160,55 @@ describe('a call the org refuses', () => {
     for (const err of await refusedByTheOrg(403, 'application/json;charset=UTF-8', body)) {
       expect(err.message).toBe('Not enabled');
       expect(err['errorCode']).toBe('API_DISABLED_FOR_ORG');
+    }
+  });
+
+  /** What the API says of a text too long, which quotes it, a page's markup among it. */
+  const TOO_LONG = {
+    message: 'Description: data value too large: <html><body>Hi</body></html> (max length=10)',
+    errorCode: 'STRING_TOO_LONG',
+    fields: ['Description'],
+  };
+
+  it('leaves the errors of the API that quote a web page someone wrote in a field', async () => {
+    for (const err of await refusedByTheOrg(
+      400,
+      'application/json;charset=UTF-8',
+      JSON.stringify([TOO_LONG]),
+    )) {
+      expect(err['errorCode']).toBe('STRING_TOO_LONG');
+      expect(err.message).toBe(TOO_LONG.message);
+      expect(err['data']).toEqual(TOO_LONG);
+    }
+    const fault =
+      '<?xml version="1.0"?><error xmlns="http://www.force.com/2009/06/asyncapi/dataload">' +
+      '<exceptionCode>InvalidBatch</exceptionCode><exceptionMessage>Refused: <![CDATA[<html>' +
+      '</html>]]></exceptionMessage></error>';
+    for (const err of await refusedByTheOrg(400, 'application/xml', fault)) {
+      expect(err.message).not.toContain('with a web page');
+    }
+  });
+
+  it('keeps what a record sent on its own is refused for, the page it quotes included', async () => {
+    const org = await orgOverTls((_request, response) => {
+      response.writeHead(400, { 'content-type': 'application/json;charset=UTF-8' });
+      response.end(JSON.stringify([TOO_LONG]));
+    });
+    try {
+      const conn = await proxiedConnection(
+        { instanceUrl: `https://127.0.0.1:${org.port}`, accessToken: 'token', version: '66.0' },
+        {},
+      );
+      expect(
+        await createAlone(
+          conn as unknown as CreatesOne,
+          'Case',
+          { Description: 'x' },
+          { applyAssignmentRules: false },
+        ),
+      ).toEqual({ success: false, errors: [TOO_LONG] });
+    } finally {
+      org.close();
     }
   });
 });

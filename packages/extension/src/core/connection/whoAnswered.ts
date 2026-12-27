@@ -71,12 +71,30 @@ function hearAnswers(): void {
   });
 }
 
+/** The types the API answers its data in: JSON, or XML for the Metadata, SOAP and older Bulk APIs. */
+const DATA_TYPE = /^(?:application|text)\/(?!xhtml)(?:[\w.-]+\+)?(?:json|xml)\b/i;
+
+/** A web page from its first word, whatever type it was sent under. */
+const STARTS_AS_A_PAGE = /^\s*<(?:!doctype\s+html|html)\b/i;
+
+/**
+ * Whether what came with a refusal is a web page. The API quotes the values
+ * it refuses, a rich text or the HTML of an email among them: its errors are
+ * left whole, since a run reads which record was refused, and why, in them.
+ */
+function isWebPage(type: string, body: string): boolean {
+  if (STARTS_AS_A_PAGE.test(body)) return true;
+  if (DATA_TYPE.test(type)) return false;
+  return /^text\/html\b/i.test(type) || holdsWebPage(body);
+}
+
 /** `answer`, its web page or its silence replaced by the sentence that says it, when it refuses the call. */
 function saidInWords(answer: Answer): Answer {
   const { statusCode, headers, body } = answer;
   if (statusCode < 400) return answer;
-  const type = String(headers?.['content-type'] ?? '');
-  if (!/^text\/html\b/i.test(type) && !holdsWebPage(body) && body.trim() !== '') return answer;
+  if (body.trim() !== '' && !isWebPage(String(headers?.['content-type'] ?? ''), body)) {
+    return answer;
+  }
   return {
     ...answer,
     headers: { ...headers, 'content-type': 'text/plain' },
