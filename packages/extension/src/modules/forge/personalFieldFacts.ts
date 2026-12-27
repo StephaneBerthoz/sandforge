@@ -20,7 +20,7 @@ import type {
 } from './ForgeAnonymizer.js';
 
 /** A coordinate, by its name: a number wherever it stands. */
-const COORDINATE = /(?:Latitude|Longitude)(?:__[cs])?$/;
+const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/;
 
 /**
  * What a node keeps of its personal fields: the type of each, and that the

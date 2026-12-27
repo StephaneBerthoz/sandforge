@@ -95,6 +95,8 @@ describe('personAccountFieldOf', () => {
     ['MailingPostalCode', 'PersonMailingPostalCode'],
     ['Birthdate', 'PersonBirthdate'],
     ['Loyalty_Tier__c', 'Loyalty_Tier__pc'],
+    ['Home__Street__s', 'Home__Street__ps'],
+    ['ns__Site__Latitude__s', 'ns__Site__Latitude__ps'],
   ])("finds a contact's %s on a person account as %s", (contactField, accountField) => {
     expect(personAccountFieldOf(contactField)).toBe(accountField);
   });
@@ -110,11 +112,12 @@ describe('contactFieldHeldIn', () => {
     ['LastName', 'LastName'],
     ['Fax', 'Fax'],
     ['Loyalty_Tier__pc', 'Loyalty_Tier__c'],
+    ['Home__StateCode__ps', 'Home__StateCode__s'],
   ])("finds an account's %s on a person's contact as %s", (accountField, contactField) => {
     expect(contactFieldHeldIn(accountField)).toBe(contactField);
   });
 
-  it.each(['Industry', 'Name', 'Loyalty_Tier__c'])(
+  it.each(['Industry', 'Name', 'Loyalty_Tier__c', 'Site__Street__s'])(
     'finds nothing for %s, a field of the account alone',
     (accountField) => {
       expect(contactFieldHeldIn(accountField)).toBeUndefined();
@@ -161,6 +164,18 @@ describe('personAccountRules', () => {
         { fieldPattern: 'account.phone', ruleType: 'nullify', description: '' },
       ]).map((r) => r.fieldPattern),
     ).toEqual(['Account.PersonEmail']);
+  });
+
+  it("applies a rule on a part of a contact's own address to the same part on its person account", () => {
+    expect(
+      personAccountRules([
+        { fieldPattern: 'Contact.Home__Street__s', ruleType: 'fake', description: '' },
+        { fieldPattern: 'Contact.Home__StateCode__s', ruleType: 'nullify', description: '' },
+      ]).map((r) => [r.fieldPattern, r.ruleType]),
+    ).toEqual([
+      ['Account.Home__Street__ps', 'fake'],
+      ['Account.Home__StateCode__ps', 'nullify'],
+    ]);
   });
 
   it('derives nothing from a template without contact rules', () => {
@@ -226,6 +241,28 @@ describe('personAccountMasking', () => {
     expect(byField.has('PersonContactId')).toBe(false);
     expect([...(masking?.personOnly ?? [])]).toEqual(masking?.rules.map((r) => r.fieldApiName));
   });
+
+  it("leaves to the rules the address of a contact's own, which the detector names by its label alone", () => {
+    const street: MaskableField = {
+      name: 'Home_Address__Street__ps',
+      label: 'Home Address (Street)',
+      type: 'textarea',
+      updateable: true,
+      nillable: true,
+    };
+    const run = (derived: DataOpsAnonymizationRule[]) =>
+      personAccountMasking({
+        objectApiName: 'Account',
+        fields: [...PERSON_ACCOUNT_ORG, street],
+        kept: [],
+        derived,
+        detector,
+      });
+
+    expect(run([])?.rules.map((r) => r.fieldApiName)).not.toContain(street.name);
+    expect(run([rule(street.name)])?.rules.map((r) => r.fieldApiName)).toContain(street.name);
+    expect(run([rule(street.name)])?.personOnly.has(street.name)).toBe(true);
+  });
 });
 
 describe('personFieldsHidden', () => {
@@ -260,6 +297,17 @@ describe('rulesOfRow', () => {
         (r) => r.fieldApiName,
       ),
     ).toEqual(['Name']);
+  });
+
+  it("masks no business account by a rule on its contact's own address, which the org refuses there", () => {
+    const home = [rule('BillingStreet'), rule('Home__Street__ps')];
+    const masked = (IsPersonAccount: boolean) =>
+      rulesOfRow('Account', { Id: 'acc', IsPersonAccount }, home, new Set()).map(
+        (r) => r.fieldApiName,
+      );
+
+    expect(masked(false)).toEqual(['BillingStreet']);
+    expect(masked(true)).toEqual(['BillingStreet', 'Home__Street__ps']);
   });
 
   it('masks a person account by every rule but the name the platform computes', () => {

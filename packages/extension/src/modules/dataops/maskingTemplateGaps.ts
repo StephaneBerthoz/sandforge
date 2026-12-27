@@ -24,10 +24,15 @@ import type {
 } from '@sandforge/shared';
 import { COMPLIANCE_MAX_OBJECTS, isPersonAccountField } from '@sandforge/shared';
 
-import { ACCOUNT } from '../../core/common/platformRecords.js';
-import { isAddressPartNamed } from './everyPersonalField.js';
+import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { isAddressPartNamed, isCustomAddressPart } from './everyPersonalField.js';
 import { inventoryPersonalData, type InventoryDetector } from './PersonalDataInventory.js';
-import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
+import {
+  PERSON_ACCOUNT_FLAG,
+  contactFieldHeldIn,
+  personAccountRules,
+} from './personAccountMasking.js';
+import { detectPersonalData } from './personalDataFields.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 
@@ -109,11 +114,27 @@ async function hasPersonAccounts(session: Pick<OrgSession, 'describe'>): Promise
   }
 }
 
+/**
+ * Whether a field of a person account is a part of its address the run's own
+ * detection leaves (`personAccountMasking`): one of a custom address, or one
+ * the detector does not name on the contact, `Home_City__pc`.
+ */
+function addressTheRunLeaves(
+  detector: InventoryDetector,
+  { fieldApiName, label, pattern }: PiiInventoryObjectScan['fields'][number],
+): boolean {
+  if (isCustomAddressPart(fieldApiName)) return true;
+  if (pattern !== 'address' || !isAddressPartNamed(fieldApiName)) return false;
+  const name = contactFieldHeldIn(fieldApiName) ?? fieldApiName;
+  return detectPersonalData(detector, CONTACT, [{ name, label, type: 'string' }]).length === 0;
+}
+
 /** The fields of one object the template leaves, and the rules a copy adds for them. */
 function gapsOf(
   object: PiiInventoryObjectScan,
   rules: readonly AnonymizationTemplateRule[],
   personAccounts: boolean,
+  detector: InventoryDetector,
 ): {
   uncovered: PiiInventoryObjectScan['fields'];
   proposed: MaskingTemplateFileRule[];
@@ -131,7 +152,7 @@ function gapsOf(
     // address, which this read alone adds.
     return !(
       onPersons &&
-      !(field.pattern === 'address' && isAddressPartNamed(field.fieldApiName)) &&
+      !addressTheRunLeaves(detector, field) &&
       isPersonAccountField(field.fieldApiName) &&
       field.detectedBy !== 'content' &&
       field.suggestedRule !== undefined
@@ -214,7 +235,7 @@ export async function readTemplateGaps(
   const proposed: MaskingTemplateFileRule[] = [];
   const objects: MaskingTemplateGaps['objects'] = inventory.objects.map((object) => {
     if (object.status === 'failed') return object;
-    const gaps = gapsOf(object, rules, personAccounts);
+    const gaps = gapsOf(object, rules, personAccounts, detector);
     proposed.push(...gaps.proposed);
     return {
       status: 'scanned',

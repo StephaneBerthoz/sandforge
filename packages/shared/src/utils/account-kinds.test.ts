@@ -8,6 +8,7 @@ describe('the fields each kind of account takes', () => {
     'Phone',
     'Region__c',
     'Region__pc',
+    'Home__Street__ps',
     'FirstName',
     'LastName',
     'PersonEmail',
@@ -31,10 +32,12 @@ describe('the fields each kind of account takes', () => {
     expect(FIELDS.filter((f) => !leftOutForAccountKind('Contact', f, 'business'))).toEqual(FIELDS);
   });
 
-  it('tells the name parts, the Person fields and the __pc fields for a person account’s alone', () => {
+  it('tells the name parts, the Person fields, the __pc fields and the __ps parts of an address for a person account’s alone', () => {
     expect(isPersonAccountField('Salutation')).toBe(true);
     expect(isPersonAccountField('PersonMailingCity')).toBe(true);
     expect(isPersonAccountField('Hobby__pc')).toBe(true);
+    expect(isPersonAccountField('Home__City__ps')).toBe(true);
+    expect(isPersonAccountField('Site__City__s')).toBe(false);
     expect(isPersonAccountField('Personal_Note__c')).toBe(false);
   });
 

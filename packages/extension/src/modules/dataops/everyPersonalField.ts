@@ -216,20 +216,21 @@ const ADDRESS_PART = new RegExp(
 /**
  * A part of an address or of a location an admin added, `Home__Street__s`,
  * `Site__Latitude__s`: the suffix `__s` is given to those parts alone, and
- * the compound they belong to is named as the admin named it, `Home__c`.
+ * the compound they belong to is named as the admin named it, `Home__c`. A
+ * person account holds its contact's under `__ps`, `Home__Street__ps`.
  */
-const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__s$`, 'i');
+const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__p?s$`, 'i');
 
 /**
  * The parts of an address the org may hold to a list of its own, which
  * refuses a made-up one: a state, a country, their codes.
  */
-export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__s)?$/;
+export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__p?s)?$/;
 
 /** What tells the way to an address, on a location and an address: the street in other words. */
 const WAY_TO_ADDRESS = 'DrivingDirections';
 
-/** Whether a field is a part of an address or of a location an admin added. */
+/** Whether a field is a part of an address or of a location an admin added, a person account's too. */
 export function isCustomAddressPart(fieldName: string): boolean {
   return CUSTOM_ADDRESS_PART.test(fieldName);
 }
@@ -353,17 +354,17 @@ function isAddressPart(field: EverythingCandidate): boolean {
 /**
  * Whether a field's name gives it to an address, where no describe says
  * which compound it is a part of: a part of a standard address or of one an
- * admin added, or a custom field whose name says it: by a word of it for a
- * text, by its last one for a list or a number. Read too by what a free text
- * is redacted with (`FrozenDatasetAnonymizer`), which has the records' fields
- * and no describe.
+ * admin added, or a custom field whose name says it, a person account's
+ * (`Home_City__pc`) as its contact's: by a word of it for a text, by its last
+ * one for a list or a number. Read too by what a free text is redacted with
+ * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
  *
  * @param type - The field's type; left out, it reads as a text.
  */
 export function isAddressPartNamed(name: string, type = 'string'): boolean {
   if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
-  if (!/__c$/i.test(name)) return false;
-  const words = name.replace(/__c$/i, '');
+  if (!/__p?c$/i.test(name)) return false;
+  const words = name.replace(/__p?c$/i, '');
   const isText = TEXT_TYPES.has(type.toLowerCase());
   if (!isText && STATE_OF_AN_ORDER.test(words)) return false;
   return ADDRESS_LAST_WORD.test(words) || (isText && ADDRESS_WORDS.test(words));

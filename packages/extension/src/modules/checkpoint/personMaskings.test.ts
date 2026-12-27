@@ -37,6 +37,7 @@ describe('onTheAccount', () => {
     ['Contact.LastName', 'Account.LastName'],
     ['Contact.Phone', 'Account.Phone'],
     ['Contact.Nickname__c', 'Account.Nickname__pc'],
+    ['Contact.Home__Street__s', 'Account.Home__Street__ps'],
     ['Lead.Email', 'Lead.Email'],
     ['Account.PersonEmail', 'Account.PersonEmail'],
   ])('names %s as %s', (field, expected) => {
