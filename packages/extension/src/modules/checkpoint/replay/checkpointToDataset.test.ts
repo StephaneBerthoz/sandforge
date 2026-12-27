@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckpointReplayChoices, CheckpointReplayClassification } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../../core/connection/ConnectionHelper.js';
-import { MEMORY_ORG_USER } from '../../../test/memoryRemovalOrg.js';
+import { MEMORY_ORG_USER, orgError } from '../../../test/memoryRemovalOrg.js';
 import {
   FIELDS,
   ORG_ID,
@@ -1018,6 +1018,17 @@ describe('what the other org is', () => {
       reason: 'notInTarget',
       records: 1,
     });
+  });
+
+  it('says what the other org answered when a describe failed, rather than that it lacks the object', async () => {
+    const target = scratchTarget();
+    const describeOf = target.describeOf.bind(target);
+    vi.spyOn(target, 'describeOf').mockImplementation((objectApiName) => {
+      if (objectApiName !== 'Contact') return describeOf(objectApiName);
+      throw orgError('SERVER_UNAVAILABLE', '503 Service Unavailable');
+    });
+
+    await expect(converted(undefined, target)).rejects.toThrow('503 Service Unavailable');
   });
 
   it('goes into an org a load is allowed in alone: production and Staging refuse it, as any load', async () => {

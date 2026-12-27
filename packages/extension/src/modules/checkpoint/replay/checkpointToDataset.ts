@@ -88,6 +88,7 @@ import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
 import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassification.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
+import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
 import { inactiveOwnersAnswer } from '../../forge/stages/TargetHolds.js';
 import type {
@@ -515,13 +516,25 @@ function idList(keys: readonly string[]): string {
 }
 
 /**
+ * Whether a describe failed for want of the object: the org lacks it, or does
+ * not show it to the user who replays. The code is read in the words too, of
+ * an error that carries it there alone.
+ */
+function lacksTheObject(err: unknown): boolean {
+  return isNotFound(err) || /^(?:NOT_FOUND|INVALID_TYPE)\b/.test(extractErrorMessage(err));
+}
+
+/**
  * Read the other org for what the survey asks: one describe per object
  * replayed, the users, record types, queues, currencies and standard price
  * book the records need, and the records it holds under the same Ids — 200
  * of each object first, every one only when some are there.
  *
- * @throws What the org answers a read with, but a describe: an object it
- *   does not have is named among those not replayed.
+ * @throws What the org answers a read with, but the describe of an object it
+ *   does not have, which is named among those not replayed. A describe that
+ *   failed otherwise is thrown as any read: taken for an object missing, a
+ *   minute without service had the user told to give rights they had, or the
+ *   object left out of the replay.
  */
 export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTarget> {
   const { access, orgId, survey, source } = read;
@@ -538,6 +551,7 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
     try {
       describes.set(objectApiName, await access.describe(orgId, objectApiName));
     } catch (err: unknown) {
+      if (!lacksTheObject(err)) throw err;
       missing.set(objectApiName, extractErrorMessage(err));
     }
   };

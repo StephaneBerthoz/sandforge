@@ -732,6 +732,25 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
+  it('says that the other org did not answer when its describes failed, never to give a user rights it may have', async () => {
+    const world = await made();
+    vi.spyOn(world.target, 'describeOf').mockImplementation(() => {
+      throw new Error('SERVER_UNAVAILABLE: 503 Service Unavailable');
+    });
+
+    expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(1);
+
+    const answer = JSON.parse(stdout) as { error?: { code: string; message: string } };
+    expect(answer.error?.code).toBe('PREVIEW_ERROR');
+    expect(answer.error?.message).toContain('503 Service Unavailable');
+    expect(answer).not.toHaveProperty('refused');
+    expect(stdout + stderr).not.toContain('Give that user Read and Create');
+    // Nor does the replay itself write a part of the checkpoint for it.
+    expect(await run(world, ...of(world, '--yes', '--json'))).toBe(1);
+    expect(stdout + stderr).toContain('503 Service Unavailable');
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
   it('says under --json why a dry run came to no count when a read of the other org failed, which an environment’s plan says too', async () => {
     const world = await made();
     vi.spyOn(world.target.org, 'query').mockRejectedValue(
