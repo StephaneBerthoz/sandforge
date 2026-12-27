@@ -188,9 +188,7 @@ export const SWEEP_OBJECT_BOUND = 10_000;
  * objects, what the automation creates and the hand-work objects first, then
  * the children of the run's objects. An account has some
  * 165 child objects on a scratch org; past the bound, the rest are named, not
- * looked at. Kept from the design until P2-4 (a tour 0 probe deferred: how
- * many objects are left of an account's, a contact's, a case's, an
- * opportunity's and a quote's children once filtered) counts them.
+ * looked at.
  */
 export const SWEEP_LOOK_BOUND = 300;
 

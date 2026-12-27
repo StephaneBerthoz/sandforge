@@ -5,7 +5,7 @@
  * fields and child relationships by describe, and what the org does as a
  * record goes — it takes along what hangs from it in cascade, clears a lookup
  * that only names it, and refuses its delete while a restricting lookup names
- * it (`Case.AssetId`, `DELETE_FAILED`, as P2-3 saw). Deleted records go to a
+ * it (`Case.AssetId`, `DELETE_FAILED`, as an org answers). Deleted records go to a
  * recycle bin a query reads with `scanAll`.
  *
  * It answers the statements a removal and a sweep send: `SELECT <fields> |

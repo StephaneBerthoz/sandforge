@@ -50,32 +50,36 @@
  * How long before the record of the run it is tied to a record may have been
  * created and still be its: the org dates a record to the second, and a
  * child saved in the same transaction as its parent can be dated a second
- * before it. Kept from the design until P2-2 (a tour 0 probe deferred: the
- * gap a flow's record shows to its parent, on an insert of 200) measures it.
+ * before it. One dated earlier than that was there before its record: it is
+ * no work of the run's.
  */
 export const TIE_LEAD_MS = 2_000;
 
 /**
  * Within this of the record of the run it is tied to, a record is of the same
- * save (`sameSave`): what a flow running in the transaction creates. Kept
- * from the design until P2-2 measures the gap on an insert of 200.
+ * save (`sameSave`): what a flow running in the transaction creates. Measured
+ * in an org on an insert of 150 contacts with two flows and a workflow rule:
+ * 0 s between the creation of a record and the last change its own save made
+ * to it. Two seconds let the save go past a second or two of the org's clock.
+ * What a trigger slower than that creates is `made` and not `sameSave`: it is
+ * said apart from the save's, and taken with it all the same.
  */
 export const SAME_SAVE_MS = 2_000;
 
 /**
  * At most this after the record of the run it is tied to, a record is `made`
- * for the run: what an asynchronous path writes seconds after the save. Kept
- * from the design until P2-2 (an immediate path, a "Run Asynchronously" path,
- * a scheduled path, a platform event's flow and a trigger's Queueable, each
- * creating a task under the contacts of an insert) times each of them.
+ * for the run: what an asynchronous path writes seconds after the save. What
+ * a busier org runs later than that is `late`, listed and kept unless asked
+ * for: too short, this leaves records behind and says so; too long, it would
+ * take what a person made.
  */
 export const MADE_WITHIN_MS = 60_000;
 
 /**
  * At most this after the record of the run it is tied to, a record is `late`:
- * tied, but later than an asynchronous path writes. Past it, a record is not
- * told from what a person made by hand under the run's records. Kept from the
- * design until P2-2 times a scheduled path and a queued job.
+ * tied, but later than an asynchronous path writes: a scheduled path, a job
+ * that waited in the queue. Past it, a record is not told from what a person
+ * made by hand under the run's records, and is left alone.
  */
 export const LATE_WITHIN_MS = 15 * 60_000;
 
