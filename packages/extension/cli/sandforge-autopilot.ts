@@ -250,7 +250,8 @@ Options:
                          name of someone the run does not copy and a field
                          SandForge does not recognize are copied. Those names
                          are read before the first write, a request for every
-                         2,000 records, and --dry-run says how many
+                         2,000 records of a selected object and for every 200
+                         of one read by id, and --dry-run says how many
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given; a value other than

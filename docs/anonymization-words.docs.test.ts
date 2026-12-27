@@ -29,7 +29,7 @@ import {
   EVERYTHING_ADDS,
   modeWords,
 } from '../packages/extension/cli/anonymizationWords.js';
-import { RunNames } from '../packages/extension/src/modules/dataops/runNames.js';
+import { RUN_NAMES_MOST, RunNames } from '../packages/extension/src/modules/dataops/runNames.js';
 import { redactShortText } from '../packages/extension/src/modules/dataops/shortTextRedaction.js';
 import { redactText } from '../packages/extension/src/modules/dataops/textRedaction.js';
 
@@ -433,6 +433,17 @@ describe('what is said an Autopilot run does to a one-line text', () => {
     expect(HELP['autopilot']).toContain(
       'a first or a last name alone, the name of someone the run does not copy and a field ' +
         'SandForge does not recognize are copied',
+    );
+    // What reading those names takes, and how many a run keeps.
+    expect(HELP['autopilot']).toContain(
+      'a request for every 2,000 records of a selected object and for every 200 of one read by id',
+    );
+    expect(page).toContain(
+      'a request for every 2,000 records of a selected object and for every 200 of an object read by id',
+    );
+    expect(page).toContain(
+      `A run keeps the names of ${RUN_NAMES_MOST.toLocaleString('en-US')} people and of as many ` +
+        'companies at most',
     );
     // What each said of a run that read none.
     for (const text of [page, HELP['autopilot'] ?? '']) {
