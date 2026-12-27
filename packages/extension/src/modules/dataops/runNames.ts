@@ -11,6 +11,10 @@
  *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
  *   accents, a middle name of the record or an initial between them. Each part
  *   becomes what the run writes for it, what stands between them kept.
+ * - The first name alone of someone the text's record points at, or of whoever
+ *   wrote in about it with an address that says the name is theirs, where it
+ *   names them and no other thing (`namesThemAlone`): "Rappeler Marie demain"
+ *   on a task about Marie Dupont.
  * - A name whoever wrote in gave, on a web form or as an email's sender, is
  *   someone's where the address they gave bears it out, and is looked for as
  *   any person's (`isNamedByTheirAddress`). Any other is looked for in the
@@ -23,9 +27,9 @@
  *   found by its whole name, or without its legal form where the rest says
  *   the company and nothing else (`shortNameOf`).
  *
- * What stays: a first or a last name alone — "Rose", "Martin", "Paris" are
- * words —, a name written otherwise than its record holds it, someone the run
- * does not copy.
+ * What stays: a last name alone, and the first name alone of anyone else —
+ * "Rose", "Martin", "Paris" are words —, a name written otherwise than its
+ * record holds it, someone the run does not copy.
  *
  * A text is read word by word, each looked up among the words a name begins
  * with: its cost does not grow with the names. They are held in memory for the
@@ -33,8 +37,9 @@
  * ({@link RunNames.past}), and never written, said nor logged.
  */
 
-import { bothAreWords, isFirstNameToo, joinsAList } from './commonWordNames.js';
+import { bothAreWords, isAVerbToo, isFirstNameToo, joinsAList } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
+import { namesThemAlone } from './firstNameAlone.js';
 import { isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
@@ -45,7 +50,7 @@ import {
   type NamesAround,
 } from './textRedaction.js';
 
-/** The most people a run keeps the names of, and the most companies: some 50 MB each. */
+/** The most people a run keeps the names of, and the most companies: under 100 MB each. */
 export const RUN_NAMES_MOST = 200_000;
 
 /** A word of a name or of a text; or an apostrophe a rich text writes as an entity. */
@@ -87,14 +92,6 @@ const LETTERS: Readonly<Record<string, string>> = {
   ł: 'l',
   đ: 'd',
 };
-
-/**
- * First names that are a verb of any sentence as well: "we will price it"
- * names no Will Price. Looked for with their capitals alone.
- */
-const ALSO_A_VERB: ReadonlySet<string> = new Set(
-  'will may can mark grant bill rob sue drew chase hope'.split(' '),
-);
 
 /**
  * Last names that are a verb after a first name: "Rose waters the garden"
@@ -154,6 +151,13 @@ interface Kept {
   next?: Kept;
 }
 
+/** A first name looked for alone in the texts about its person, and what is written for it. */
+interface Called {
+  /** Its words, folded. */
+  words: readonly string[];
+  written: string | null;
+}
+
 /** The people looked for, and the words their names begin with. */
 interface Looked {
   /** The people, by the folded words of their first name and of their last name. */
@@ -174,6 +178,16 @@ interface Whole {
 /** The name a sender gave, with what the run writes for it; of no record, its id is empty. */
 interface Sender extends Whole {
   kept: Kept;
+  /** Whether their address says the name is theirs. */
+  theirs?: true;
+}
+
+/** A name found at a word of a text: the word past its end, what takes its place. */
+interface Match {
+  end: number;
+  replacement: string;
+  /** Of a first name alone, its words, folded. */
+  alone?: string;
 }
 
 /** What the records of an object are read for, by the fields that hold it. */
@@ -214,6 +228,19 @@ function firstNameWords(value: string): string[] | undefined {
     return undefined;
   }
   return words.every((word) => NO_FIRST_NAME.has(word)) ? undefined : words;
+}
+
+/** The fewest letters of a first name looked for alone: "Al", "Jo" are the start of another word. */
+const ALONE_FEWEST = 3;
+
+/**
+ * The words a value is looked for by as a first name alone, folded; undefined
+ * for one no text is read for, an initial, "Info" or "Service Client".
+ */
+export function wordsOfAFirstName(value: unknown): string[] | undefined {
+  if (typeof value !== 'string' || isPlaceholder(value)) return undefined;
+  const words = firstNameWords(value);
+  return words && words.join('').length >= ALONE_FEWEST ? words : undefined;
 }
 
 /** The words of a value a last name is looked for by: one letter is an initial, "Plan B". */
@@ -281,6 +308,9 @@ export class RunNames {
   /** The people looked for in every text. */
   private readonly everywhere: Looked = { people: new Map(), begins: new Map() };
 
+  /** The first name of each person, by the id of their record. */
+  private readonly called = new Map<string, Called>();
+
   /** The names senders gave, each as written: undefined for one the run writes as read. */
   private readonly senders = new Map<string, Sender | undefined>();
 
@@ -341,6 +371,8 @@ export class RunNames {
     this.keep(person.id, firsts, lasts, () => {
       const names = written();
       if (names.first === first && names.last === last) return undefined;
+      const words = wordsOfAFirstName(first);
+      if (words) this.called.set(idKey(person.id), { words, written: names.first });
       const middle =
         typeof person.middle === 'string' ? wordsOfName(person.middle).join(' ') : undefined;
       return { id: person.id, ...names, ...(middle ? { middle } : {}) };
@@ -376,7 +408,10 @@ export class RunNames {
   ): void {
     const sender = this.senderOf(name, written);
     if (!sender) return;
-    if (isTheirs(sender, String(name), address)) this.lookEverywhereFor(sender);
+    if (isTheirs(sender, String(name), address)) {
+      sender.theirs = true;
+      this.lookEverywhereFor(sender);
+    }
     for (const id of about) {
       if (!mayBeAnId(id)) continue;
       const wrote = this.wroteIn.get(idKey(id));
@@ -435,6 +470,24 @@ export class RunNames {
       }
     }
     return looked;
+  }
+
+  /**
+   * The first names a text is read for alone: of the people its record is
+   * about, itself among them, and of whoever wrote in about it.
+   */
+  private calledAbout(about: ReadonlySet<string>): Called[] {
+    const called: Called[] = [];
+    for (const id of about) {
+      const person = this.called.get(id);
+      if (person) called.push(person);
+      for (const { theirs, firsts, kept } of this.wroteIn.get(id) ?? []) {
+        if (theirs && firsts.join('').length >= ALONE_FEWEST) {
+          called.push({ words: firsts, written: firstOfWhole(kept.whole) });
+        }
+      }
+    }
+    return called;
   }
 
   private keep(
@@ -530,8 +583,9 @@ export class RunNames {
   }
 
   /**
-   * The full names of the people it holds in a text, first to last, none over
-   * another, each with what takes its place.
+   * The names of the people it holds in a text, first to last, none over
+   * another, each with what takes its place: full ones, and the first name
+   * alone of those the text's record is about.
    *
    * @param text - The text, or a part of one: any markup is its caller's.
    * @param apart - What no name is looked for in, start and end: an address, a link.
@@ -548,17 +602,25 @@ export class RunNames {
     if (this.kept === 0) return found;
     const read = new WordsOfText(text);
     const wrote = this.sendersOf(about);
+    const called = this.calledAbout(about);
     for (let at = 0; at < read.count; at++) {
-      // Someone the run holds a record of, before whoever gave the same name.
-      const match =
+      // Someone the run holds a record of, before whoever gave the same name;
+      // a full name, before a first name alone.
+      const match: Match | undefined =
         this.matchAt(this.everywhere, read, at, about) ??
-        (wrote && this.matchAt(wrote, read, at, about));
+        (wrote && this.matchAt(wrote, read, at, about)) ??
+        read.calledAt(at, called);
       if (!match) continue;
       const start = read.starts[at];
       const end = read.ends[match.end - 1];
       if (apart.some(([from, to]) => from < end && start < to)) continue;
       if (match.replacement === text.slice(start, end)) continue;
-      found.push({ start, end, replacement: match.replacement });
+      found.push({
+        start,
+        end,
+        replacement: match.replacement,
+        ...(match.alone ? { alone: match.alone } : {}),
+      });
       at = match.end - 1;
     }
     return found;
@@ -570,14 +632,14 @@ export class RunNames {
     read: WordsOfText,
     at: number,
     about: ReadonlySet<string>,
-  ): { end: number; replacement: string } | undefined {
+  ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
     if (bits === 0) return undefined;
     // The end of a compound name is another name: "Anne-Marie Dupont" is no Marie Dupont.
     const before = read.joinAfter(at - 1);
     if (before === 'hyphen') return undefined;
     if (before === 'apostrophe' && !ELIDED.test(read.words[at - 1])) return undefined;
-    let best: { end: number; replacement: string } | undefined;
+    let best: Match | undefined;
     const take = (end: number, replacement: () => string): void => {
       if (read.joinAfter(end - 1) === 'hyphen') return;
       if (best === undefined || end > best.end) best = { end, replacement: replacement() };
@@ -667,6 +729,12 @@ function person(
   return first;
 }
 
+/** The first of the two names the run writes for one held whole; null where it writes none. */
+function firstOfWhole(whole: string | null | undefined): string | null {
+  const [last, first] = (whole ?? '').split(/\s*,\s*/);
+  return (first ?? last).trim().split(/\s+/)[0] || null;
+}
+
 /** Two names as the run writes them, what stood between them kept; the token where it writes neither. */
 function composed(
   one: string | null,
@@ -731,6 +799,20 @@ class WordsOfText {
     return this.words.slice(at, at + length).join(' ');
   }
 
+  /** The longest first name that stands alone at a word, of those a text is read for so. */
+  calledAt(at: number, called: readonly Called[]): Match | undefined {
+    let best: Match | undefined;
+    for (const { words, written } of called) {
+      if (words[0] !== this.words[at] || (best && at + words.length <= best.end)) continue;
+      const alone = words.join(' ');
+      const end = at + words.length;
+      if (this.name(at, words.length) !== alone) continue;
+      if (!namesThemAlone(this.plain, this.starts[at], this.ends[end - 1])) continue;
+      best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone };
+    }
+    return best;
+  }
+
   /** Whether a word is written with a capital. */
   private isCapital(at: number): boolean {
     return /^\p{Lu}/u.test(this.text.slice(this.starts[at], this.ends[at]));
@@ -778,7 +860,7 @@ class WordsOfText {
     // Two words any sentence says, "luz roja", are a name with a capital to each.
     const other = first === from ? end - 1 : from;
     const words = end - from === 2 && bothAreWords(this.words[first], this.words[other]);
-    if (!words && !ALSO_A_VERB.has(this.words[first])) return true;
+    if (!words && !isAVerbToo(this.words[first])) return true;
     for (let at = from; at < end; at++) if (!this.isCapital(at)) return false;
     return true;
   }

@@ -182,6 +182,15 @@ describe('SyncNames', () => {
     expect(read(names, 'Call Marie Dupont.')).toBe('Call <Marie> <Dupont>.');
   });
 
+  it('looks for a first name alone in the texts of the records that point at its person', () => {
+    const names = new SyncNames(written);
+    names.of(object('Contact'), [FIRST, LAST], [person(1, 'Marie', 'Dupont')]);
+
+    const task = { Id: fakeId('00T', 1), WhoId: fakeId('003', 1) };
+    expect(read(names, 'Rappeler Marie demain', task)).toBe('Rappeler <Marie> demain');
+    expect(read(names, 'Rappeler Marie demain')).toBe('Rappeler Marie demain');
+  });
+
   it('takes the name a case was opened under as its record is read, for the texts after it', () => {
     const names = new SyncNames(written);
     const opened = fakeId('500', 1);

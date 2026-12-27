@@ -12,8 +12,9 @@ describe('NamesInTextsResult', () => {
     expect(screen.getByRole('heading', { name: 'Names in the texts' })).toBeDefined();
     expect(textOf('names-in-texts-read')).toBe(
       'Every text was also read for the names of the run: 1,234 people by first and last name, ' +
-        'and 1 company on the records tied to them. A first or a last name alone stays, and so ' +
-        'does the name of someone the run does not copy.',
+        'and 1 company on the records tied to them. A last name alone stays, and so ' +
+        'do the first name alone of someone the record is not about and the name of someone the ' +
+        'run does not copy.',
     );
     expect(screen.queryByTestId('names-in-texts-past')).toBeNull();
     expect(screen.queryByTestId('names-in-texts-unread')).toBeNull();

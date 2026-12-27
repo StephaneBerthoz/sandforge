@@ -35,7 +35,7 @@ describe('OneLineTextsReview', () => {
       'It reads these names before its first write, from Contact (4,000), Account (20): 3 ' +
         'requests to the source, besides those of the records.',
     );
-    expect(textOf('step4-one-line-texts')).toContain('A first or a last name alone stays');
+    expect(textOf('step4-one-line-texts')).toContain('A last name alone stays');
     expect(textOf('step4-one-line-texts-fields')).toContain('Account: AccountNumber, Site');
     expect(screen.queryByTestId('step4-one-line-texts-unread')).toBeNull();
     expect(screen.queryByTestId('step4-one-line-texts-past')).toBeNull();

@@ -3,9 +3,11 @@
  * run looked for them (`RunNames`): their first and last name in either order,
  * whatever the accents, whoever wrote in by a web form or an email in the
  * texts about that message alone unless the address they gave says the name is
- * theirs, and two words any sentence says, "luz roja", with a capital to each. What the run leaves on purpose is no name
- * left: a verification that looked for less missed "DUPONT Marie", and one
- * that looked for more counted the name of a tool in a request to install it.
+ * theirs, the first name alone of those a text's record points at, and two
+ * words any sentence says, "luz roja", with a capital to each. What the run
+ * leaves on purpose is no name left: a verification that looked for less
+ * missed "DUPONT Marie", and one that looked for more counted the name of a
+ * tool in a request to install it.
  *
  * A name the run looks for nowhere, "Customer Service", is found all the same
  * by its words in their order (`RunFullNames`), as is any name of a run in the
@@ -20,12 +22,21 @@ import {
   recordsOfTheMessage,
 } from '../dataops/everyPersonalField.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
-import { idKey, RunNames } from '../dataops/runNames.js';
+import { idKey, RunNames, wordsOfAFirstName } from '../dataops/runNames.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
 /** What the index writes for a name: its key, after a sign no text has, so that none reads as written already. */
 const MARK = '\u0001';
+
+/** The key of a first name found alone, by its folded words: no full name's (`nameKeyOf`). */
+const aloneKey = (words: string): string => `\u0002${words}`;
+
+/** The key a first name is found alone by; undefined for one no text is read for so. */
+export function aloneKeyOf(first: unknown): string | undefined {
+  const words = wordsOfAFirstName(first);
+  return words && aloneKey(words.join(' '));
+}
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
 export class PeopleOfTheRun {
@@ -48,9 +59,15 @@ export class PeopleOfTheRun {
     return this.index.sendersApart;
   }
 
-  /** Whether one of them has the name of a key. */
+  /** Whether one of them has the name of a key, a first name's ({@link aloneKeyOf}) among them. */
   has(key: string): boolean {
     return this.keys.has(key);
+  }
+
+  /** Note the first name of someone, by which they are found alone. */
+  private called(first: unknown): void {
+    const key = aloneKeyOf(first);
+    if (key !== undefined) this.keys.add(key);
   }
 
   /** Take a name by its key, where the index does not take it. */
@@ -66,6 +83,7 @@ export class PeopleOfTheRun {
 
   /** Take a person of two names; their key, undefined for no full name. */
   addPerson(id: string, first: unknown, last: unknown): string | undefined {
+    this.called(first);
     const key = fullNameOf(first, last);
     if (key === undefined) return undefined;
     this.keep(key, (written) =>
@@ -79,6 +97,7 @@ export class PeopleOfTheRun {
   addWhole(id: string, name: unknown): void {
     const key = nameKeyOf(name);
     if (key === undefined) return;
+    this.called(key.split(' ')[0]);
     this.keep(key, (written) => this.index.addWhole(id, name, written));
     if (!this.indexed.has(key)) this.inOrder.add(key);
   }
@@ -113,8 +132,9 @@ export class PeopleOfTheRun {
   foundIn(text: string, record: Row = {}): Set<string> {
     const found = this.inOrder.foundIn(text);
     if (!this.everything) return found;
-    for (const { replacement } of this.index.around(record).foundIn(text, [])) {
-      if (replacement.startsWith(MARK)) found.add(replacement.slice(MARK.length));
+    for (const { replacement, alone } of this.index.around(record).foundIn(text, [])) {
+      if (alone !== undefined) found.add(aloneKey(alone));
+      else if (replacement.startsWith(MARK)) found.add(replacement.slice(MARK.length));
     }
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
     for (const key of own?.foundIn(text) ?? []) found.add(key);

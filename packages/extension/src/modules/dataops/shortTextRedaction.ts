@@ -48,17 +48,19 @@
  * "None", "Inconnu", "Non renseigné", "Non communiqué", "NC", "N/C",
  * "[not provided]" —, whatever the case, the accents and the signs around it.
  * A first or a middle name, where the value says the field it came from, is
- * looked for only beside another of the record's names — "Dean Martinez",
+ * looked for beside another of the record's names — "Dean Martinez",
  * "MARTINEZ, Dean", "dean.martinez", "dean.j.martinez", "Martinez (Dean)",
- * "Dean and Jane Martinez" — or where it is the whole text, a nickname: alone
- * in a sentence, a common word, "Dean" took "Dean of Students" for the
- * record's. Alone in a sentence it stays as written, a rare one too; the last
- * name is looked for alone.
+ * "Dean and Jane Martinez" —, where it is the whole text, a nickname, and
+ * alone in a sentence with its capital where it says no other thing, "Marie
+ * called" (`namesThemAlone`): a common word, "Dean" took "Dean of Students"
+ * for the record's. The last name is looked for alone, whatever its case.
  */
 
 import { cardNumbersIn } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { namesThemAlone } from './firstNameAlone.js';
 import { nationalPhonesIn } from './nationalPhones.js';
+import { wordsOfAFirstName } from './runNames.js';
 import {
   AROUND,
   EMAIL_IN_TEXT,
@@ -476,9 +478,9 @@ function provenSpans(
     if (!lower.includes(firstWordOf(value))) continue;
     for (const match of text.matchAll(patternOf(value))) add(match.index, match[0].length);
   }
-  // A first or a middle name beside another of the record's names alone, each
-  // the other's among them: looked for alone, a common word — "Dean" — took
-  // "Dean of Students" for the record's.
+  // A first or a middle name beside another of the record's names, each the
+  // other's among them, or where it names the person alone: a common word —
+  // "Dean" — took "Dean of Students" for the record's.
   const foundOf = (name: string): Array<[number, number]> =>
     [...text.matchAll(wordsPattern(name))].map((match) => [
       match.index,
@@ -493,12 +495,17 @@ function provenSpans(
     const own = name.toLowerCase();
     // A field that holds the name alone, a nickname or a name in use: the
     // person's, whatever the word.
-    const alone = text.replace(AROUND, '').toLowerCase() === own;
+    const whole = text.replace(AROUND, '').toLowerCase() === own;
+    const readAlone = wordsOfAFirstName(name) !== undefined;
     const beside = others.flatMap((other) =>
       other.given && other.name.toLowerCase() === own ? [] : other.found,
     );
     for (const [start, end] of foundOf(name)) {
-      if (alone || beside.some(([from, to]) => besideName(text, start, end, from, to))) {
+      if (
+        whole ||
+        beside.some(([from, to]) => besideName(text, start, end, from, to)) ||
+        (readAlone && namesThemAlone(text, start, end))
+      ) {
         add(start, end - start);
       }
     }

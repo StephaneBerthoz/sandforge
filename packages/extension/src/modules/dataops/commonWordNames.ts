@@ -17,10 +17,16 @@
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 
-/** Words that say one thing side by side, a first name's then a last name's. */
+/**
+ * Words that say one thing side by side, a first name's then a last name's.
+ *
+ * `capital` where the language writes such a word with a capital: a title in
+ * English, any noun in German.
+ */
 interface Pairs {
   first: ReadonlySet<string>;
   last: ReadonlySet<string>;
+  capital?: true;
 }
 
 /**
@@ -31,6 +37,7 @@ interface Pairs {
 const PAIRS: readonly Pairs[] = [
   // Colours, stones, flowers, seasons, months, towns, and words that are a verb or an adjective.
   {
+    capital: true,
     first: setOf(`
       rose olive amber ruby pearl crystal lily daisy iris violet hazel holly heather ginger jade opal
       ivy summer autumn dawn eve may june april august art star sky ocean river forest rock stone cash
@@ -47,6 +54,7 @@ const PAIRS: readonly Pairs[] = [
   },
   // Virtues and words for someone: "justice day", "christian church", "guy light".
   {
+    capital: true,
     first: setOf(`
       grace hope faith joy mercy charity patience prudence constance honor honour verity felicity
       clarity trinity harmony melody justice destiny christian guy jack dean ray gene angel robin
@@ -73,7 +81,11 @@ const PAIRS: readonly Pairs[] = [
       neuf vieux premier dernier royal clair`),
   },
   // German writes its nouns with a capital: its adjectives are left.
-  { first: setOf('ernst rein'), last: setOf('fall sache klein gross gut neu kurz') },
+  {
+    capital: true,
+    first: setOf('ernst rein'),
+    last: setOf('fall sache klein gross gut neu kurz'),
+  },
   // Spanish and Italian.
   {
     first: setOf(`
@@ -102,6 +114,26 @@ const PAIRS: readonly Pairs[] = [
   },
 ];
 
+/**
+ * First names that are a verb of any sentence as well: "we will price it"
+ * names no Will Price. Looked for with their capitals alone.
+ */
+const ALSO_A_VERB: ReadonlySet<string> = setOf(
+  'will may can mark grant bill rob sue drew chase hope',
+);
+
+/** First names that are a word a business text writes with a capital as often: a month, a town, a title, a tool. */
+const WITH_A_CAPITAL: ReadonlySet<string> = setOf(`
+  june juni juli august noel major marshal bishop baron sterling royal case page job ford
+  sage ward lane van west winter france boston denver orlando washington lincoln mercedes alexa siri
+`);
+
+/** What stands before a word of French, Spanish or Italian that is no name: an article. */
+const ARTICLE: ReadonlySet<string> = setOf('le la les l un une el los las una il lo gli');
+
+/** What stands after one that says of what, or where: "Pierre de taille". */
+const OF_WHAT: ReadonlySet<string> = setOf('de du des d en');
+
 /** Last names that are a first name as often: "Invite Martin, Rose and Paul" lists three people. */
 const LAST_AND_FIRST: ReadonlySet<string> = setOf(`
   martin thomas robert richard bernard michel simon laurent david vincent nicolas henry henri francois
@@ -127,6 +159,32 @@ const LAST_AND_FIRST: ReadonlySet<string> = setOf(`
  */
 export function bothAreWords(first: string, last: string): boolean {
   return PAIRS.some((pairs) => pairs.first.has(first) && pairs.last.has(last));
+}
+
+/** Whether a first name, one word without its case nor its accents, is a verb of any sentence as well. */
+export function isAVerbToo(first: string): boolean {
+  return ALSO_A_VERB.has(first);
+}
+
+/**
+ * Whether a first name written with a capital and no last name beside it is
+ * as well the word it also is, "Dean", "Summer", "May". One of French, Spanish,
+ * Italian or Portuguese, which give a noun no capital, is one after an
+ * article or before what tells the thing: "la Victoire", "Pierre blanche".
+ *
+ * @param first - The first name, one word without its case nor its accents.
+ * @param before - The word before it, so written; empty for none.
+ * @param after - The word after it, likewise.
+ */
+export function isAWordAlone(first: string, before: string, after: string): boolean {
+  if (ALSO_A_VERB.has(first) || WITH_A_CAPITAL.has(first)) return true;
+  const pairs = PAIRS.filter((each) => each.first.has(first));
+  if (pairs.length === 0) return false;
+  return (
+    pairs.some((each) => each.capital === true || each.last.has(after)) ||
+    ARTICLE.has(before) ||
+    OF_WHAT.has(after)
+  );
 }
 
 /** Whether a last name, one word without its case nor its accents, is a first name as often. */

@@ -62,9 +62,12 @@ describe('RunNames, the people of a run in a text', () => {
     'Marie Anne Dupont called',
     'marie.dupont2000',
     'https://example.com/marie/dupont?to=Marie%20Dupont',
-  ])('leaves a first or a last name alone, and a name that is not theirs: %s', (text) => {
-    expect(read(naming('Marie', 'Dupont'), text)).toBe(text);
-  });
+  ])(
+    'leaves a first or a last name alone in a record that points at no one, and a name that is not theirs: %s',
+    (text) => {
+      expect(read(naming('Marie', 'Dupont'), text)).toBe(text);
+    },
+  );
 
   it('leaves a first and a last name that are words, each alone', () => {
     const names = naming('Rose', 'Martin');
@@ -190,6 +193,55 @@ describe('RunNames, the people of a run in a text', () => {
     expect(names.size).toBe(2);
     expect(read(names, 'MARTIN Jean-Pierre, Durand, Paul and support')).toBe(
       'fake_1, [REDACTED] and support',
+    );
+  });
+
+  it('looks for a first name alone in the texts of the records that point at its person', () => {
+    const names = naming('Marie', 'Dupont');
+    const task = { Id: '00T000000000001AAA', WhoId: CONTACT };
+    expect(read(names, 'Rappeler Marie demain', task)).toBe('Rappeler Alex demain');
+    expect(read(names, 'Marie, puis Marie Dupont', task)).toBe('Alex, puis Alex Ashbury');
+    expect(read(names, 'Vu MARIE', { Id: CONTACT.slice(0, 15) })).toBe('Vu Alex');
+    // In a record about someone else, or about no one, it says nothing of her.
+    for (const about of [{ WhoId: OTHER }, {}]) {
+      expect(read(names, 'Rappeler Marie demain', about)).toBe('Rappeler Marie demain');
+    }
+    // What says another thing, a last name alone, an address and a link stay.
+    for (const text of [
+      'elle se marie demain',
+      'Rappeler Jean-Marie, Marie-Claude',
+      'Livraison à Sainte-Marie',
+      'Mme Dupont a appelé',
+      'https://example.com/?for=Marie',
+    ]) {
+      expect(read(names, text, task), text).toBe(text);
+    }
+    const dean = naming('Dean', 'Martinez');
+    expect(read(dean, 'Dean of Students', task)).toBe('Dean of Students');
+    expect(read(naming('Élodie', 'Roy'), "l'appel d'Elodie", task)).toBe("l'appel d'Alex");
+    expect(read(naming('Jean-Pierre', 'Roy'), 'Voir Jean Pierre', task)).toBe('Voir Alex');
+    // Copied as read, or emptied, as the run writes it on their record.
+    expect(
+      read(naming('Marie', 'Dupont', { first: 'Marie', last: 'Ashbury' }), 'Vu Marie', task),
+    ).toBe('Vu Marie');
+    expect(
+      read(naming('Marie', 'Dupont', { first: null, last: 'Ashbury' }), 'Vu Marie', task),
+    ).toBe('Vu [REDACTED]');
+    // What a first name field holds for want of one.
+    expect(read(naming('Service Client', 'Dupont'), 'Service Client fermé', task)).toBe(
+      'Service Client fermé',
+    );
+  });
+
+  it('looks for the first name alone of whoever wrote in, where their address says the name is theirs', () => {
+    const names = new RunNames();
+    const written = (): string => 'Alex Ashbury';
+    names.addSender([CASE], 'Zoe Bell', written, 'zoe.bell@example.com');
+    names.addSender([OTHER], 'Microsoft Teams', written, 'noreply@teams.example');
+    expect(read(names, 'Zoe cannot sign in', { Id: CASE })).toBe('Alex cannot sign in');
+    expect(read(names, 'Zoe cannot sign in', { Id: CONTACT })).toBe('Zoe cannot sign in');
+    expect(read(names, 'Install Microsoft Office', { ParentId: OTHER })).toBe(
+      'Install Microsoft Office',
     );
   });
 

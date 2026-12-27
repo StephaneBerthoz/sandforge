@@ -239,7 +239,7 @@ describe('redactShortText', () => {
           `${phone}-4567`,
           `4567-${phone}`,
           `1234-${phone}-4567`,
-          `REF-88-${phone}`,
+          `Order-88-${phone}`,
           `PO 4567-${phone} due`,
         ]) {
           const short = redactShortText(text, { known, digest, length: 80 });
@@ -250,7 +250,9 @@ describe('redactShortText', () => {
         }
       }
       // A code no phone of the record's is in stays as read.
-      expect(redactShortText('REF-88-212-555-0199', { known, digest })).toBe('REF-88-212-555-0199');
+      expect(redactShortText('Order-88-212-555-0199', { known, digest })).toBe(
+        'Order-88-212-555-0199',
+      );
     },
   );
 
@@ -562,7 +564,7 @@ describe('redactShortText', () => {
     ).toBe('Mme Lane');
   });
 
-  it('looks for a first name only beside the record’s last name: "Dean of Students" stays as read', () => {
+  it('looks for a first name that is a common word beside the record’s last name alone: "Dean of Students" stays as read', () => {
     // A first name that is a common word, looked for alone, took "Dean of
     // Students" for the record's and wrote "Jordan of Students".
     const known: KnownValue[] = [
@@ -606,15 +608,6 @@ describe('redactShortText', () => {
     expect(redact('Dear Dean')).toBe('Dear Dean');
     // The last name is looked for alone, as before.
     expect(redact('Ask Mr Martinez')).toBe('Ask Mr Lane');
-    // A rare first name alone is no longer taken: the rule cannot tell it
-    // from a word, and the verification looks for the full name.
-    const remi: KnownValue[] = [
-      { original: 'Rémi', masked: 'Avery', field: 'FirstName' },
-      { original: 'Quenneville', masked: 'Lane', field: 'LastName' },
-    ];
-    expect(redactShortText('Rémi a appelé', { known: remi, digest, length: 80 })).toBe(
-      'Rémi a appelé',
-    );
     // A last name too short to be looked for still names the person beside a first name.
     const wei: KnownValue[] = [
       { original: 'Wei', masked: 'Avery', field: 'First_Name__c' },
@@ -629,6 +622,33 @@ describe('redactShortText', () => {
     expect(redactShortText('Dean Martinez', { known: compound, digest, length: 80 })).toBe(
       'Jordan Martinez',
     );
+  });
+
+  it('looks for a first name alone in a sentence, with its capital, where it says no other thing', () => {
+    const known: KnownValue[] = [
+      { original: 'Marie', masked: 'Avery', field: 'FirstName' },
+      { original: 'Quenneville', masked: 'Lane', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    expect(redact('Rappeler Marie demain')).toBe('Rappeler Avery demain');
+    expect(redact('Marie a appelé')).toBe('Avery a appelé');
+    expect(redact("Avis de MARIE, d'accord")).toBe("Avis de Avery, d'accord");
+    expect(redact('Call Marie Monday, Marie Quenneville')).toBe('Call Avery Monday, Avery Lane');
+    for (const text of [
+      'elle se marie demain',
+      'Rappeler Jean-Marie et Marie-Claude',
+      'Livraison Sainte-Marie',
+      'https://example.com/Marie',
+    ]) {
+      expect(redact(text), text).toBe(text);
+    }
+    // A middle name so too; never what a first name field holds for want of
+    // one, nor a name of two letters.
+    const alone = (field: string, original: string, text: string): string =>
+      redactShortText(text, { known: [{ original, masked: 'Avery', field }], digest });
+    expect(alone('MiddleName', 'Solène', 'Rappeler Solène')).toBe('Rappeler Avery');
+    expect(alone('FirstName', 'Service', 'Le Service a appelé')).toBe('Le Service a appelé');
+    expect(alone('FirstName', 'Al', 'Prix Al dente')).toBe('Prix Al dente');
   });
 
   it('takes the first name beside a lower-case initial, and that of a couple written before or after their name', () => {

@@ -319,6 +319,21 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     );
   });
 
+  it('gives the contact of a case named by their first name alone in its subject the one written on their own record', async () => {
+    const cases = ROWS['Case'].map((row, at) => ({
+      ...row,
+      Subject: at === 0 ? 'Call Jane, then Rose Garden' : 'Call Jane back',
+    }));
+    const ran = await run({ rows: { ...ROWS, Case: cases } });
+
+    const jane = sentRow(ran, 'Contact', 0);
+    expect(sentRow(ran, 'Case', 0)['Subject']).toBe(
+      `Call ${String(jane['FirstName'])}, then Rose Garden`,
+    );
+    // A case of nobody: which Jane it is, nothing says.
+    expect(sentRow(ran, 'Case', 1)['Subject']).toBe('Call Jane back');
+  });
+
   it('knows the people before the first record that may name them, whatever the order it writes in', async () => {
     const parentFirst = await run();
     const childFirst = await run({ waves: [['Case'], ['Account', 'Contact']] });

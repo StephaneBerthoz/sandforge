@@ -166,7 +166,8 @@ export function shortTextsSummaryLines(
       '(an address, an IBAN, a card or a social security number whose check holds, a phone number ' +
       "after its country code, in a country's groups or after a word such as Tel, and the record's " +
       'name, email or phone replaced where they stand, ' +
-      'a first or a middle name only beside another of its names or alone in the field; any other code or ' +
+      'a first or a middle name beside another of its names, alone in the field, or with a capital ' +
+      'where it is no common word; any other code or ' +
       'number as read; --json names each under shortTexts)',
   ];
 }

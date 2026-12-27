@@ -676,7 +676,7 @@ export function runNotesReportLines(notes: readonly ForgeExecutionError[]): stri
 const FOUND_AS_REPORT: Readonly<Record<string, string>> = {
   email: 'an email address',
   phone: 'a phone number (its last 8 digits)',
-  name: 'a full name',
+  name: "a person's name",
 };
 
 /**

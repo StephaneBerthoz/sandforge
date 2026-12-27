@@ -207,7 +207,7 @@ export const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
 const FOUND_AS_WORDS: Readonly<Record<MaskingFoundAs, string>> = {
   email: 'email address',
   phone: 'phone number (last 8 digits)',
-  name: 'full name',
+  name: "person's name",
   company: 'company name',
 };
 

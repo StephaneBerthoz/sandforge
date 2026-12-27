@@ -390,27 +390,27 @@ describe('what the pages and the help say the mode everything adds', () => {
 const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> = {
   en: [
     'in a one-line text, emails, phones, the full names of the people the run copies',
-    'A first or a last name alone in a text, the name of someone the run does not copy',
+    'A last name alone in a text, the first name alone of someone the record is not about, the name of someone the run does not copy',
   ],
   fr: [
     'dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie',
-    'Un prénom ou un nom seul dans un texte, le nom d’une personne que l’exécution ne copie pas',
+    'Un nom seul dans un texte, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom d’une personne que l’exécution ne copie pas',
   ],
   de: [
     'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert',
-    'Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert',
+    'Ein Nachname allein in einem Text, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Lauf nicht kopiert',
   ],
   es: [
     'en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia',
-    'Un nombre o un apellido solo en un texto, el nombre de alguien que la ejecución no copia',
+    'Un apellido solo en un texto, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien que la ejecución no copia',
   ],
   'pt-BR': [
     'em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia',
-    'Um nome ou um sobrenome sozinho em um texto, o nome de alguém que a execução não copia',
+    'Um sobrenome sozinho em um texto, o primeiro nome sozinho de alguém de quem o registro não trata, o nome de alguém que a execução não copia',
   ],
   ja: [
     '1 行のテキストでは、メール、電話番号、この実行がコピーする人の姓名',
-    'テキスト内の名または姓だけの記載、この実行がコピーしない人の名前',
+    'テキスト内の姓だけの記載、レコードが対象としない人の名だけの記載、この実行がコピーしない人の名前',
   ],
 };
 
@@ -432,7 +432,7 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       "the full name of a person the run copies, which takes the name written on that person's record",
     );
     expect(page).toContain(
-      'a first or a last name alone, the name of someone the run does not copy',
+      'a last name alone, the first name alone of someone the record is not about, the name of someone the run does not copy',
     );
     expect(page).toContain('a text may still say one of them, and the run ends partial');
     expect(joined(read('docs/faq.md'))).toContain(
@@ -442,8 +442,8 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       'In a one-line text, emails, phones, the full names of the people the run copies',
     );
     expect(HELP['autopilot']).toContain(
-      'a first or a last name alone, the name of someone the run does not copy and a field ' +
-        'SandForge does not recognize are copied',
+      'a last name alone, the first name alone of someone the record is not about, the name ' +
+        'of someone the run does not copy and a field SandForge does not recognize are copied',
     );
     // What reading those names takes, and how many a run keeps.
     expect(HELP['autopilot']).toContain(
@@ -523,6 +523,9 @@ function written(text: string): { oneLine: string; long: string } {
   };
 }
 
+/** The name of a record whose first name is a common word. */
+const DEAN = [{ original: 'Dean', masked: 'Robin', field: 'FirstName' }];
+
 describe('what the pages say of a text, on examples the rule reads', () => {
   const guide = joined(read('docs/mcp.md'));
 
@@ -541,7 +544,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   });
 
   it.each([
-    ['a first name alone', 'Call Marie'],
+    ['the first name alone of someone the record is not about', 'Call Marie'],
     ['a last name after an initial', 'J. Dupont'],
     ['a name cut by markup', '<b>Marie</b> Dupont'],
     ['a name spelled with an entity', 'Zo&eacute; Renard'],
@@ -568,13 +571,20 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     expect(written(text)).toEqual({ oneLine: text, long: text });
   });
 
-  it('leaves in a one-line text alone the digits in a row, the groups a code has and the record’s first name', () => {
+  it('leaves in a one-line text alone the digits in a row, the groups a code has and a first name that is a common word', () => {
     for (const example of ['0612345678', '030 1234567', '612 345 678']) {
       expect(guide).toContain(`\`${example}\``);
       expect(written(example).oneLine, example).toBe(example);
       expect(written(example).long, example).not.toContain(example);
     }
-    expect(written('Call Jane')).toEqual({ oneLine: 'Call Jane', long: 'Call Robin' });
+    expect(written('Call Jane')).toEqual({ oneLine: 'Call Robin', long: 'Call Robin' });
+    expect(written('Call jane')).toEqual({ oneLine: 'Call jane', long: 'Call Robin' });
+    expect(redactShortText('Dean of Students', { digest: () => '', known: DEAN })).toBe(
+      'Dean of Students',
+    );
+    expect(redactText('Dean of Students', { digest: () => '', known: DEAN })).toBe(
+      'Robin of Students',
+    );
     // Said beside them: a word that says phone, and the record's own website.
     expect(written('Tel 0612345678').oneLine).not.toContain('0612345678');
     expect(written('Mobile 0612345678').oneLine).not.toContain('0612345678');
@@ -583,7 +593,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
 
   it('says so in the words of a clone in the mode everything', () => {
     expect(modeWords('everything').left).toBe(
-      'in a text, a first or a last name alone, the name of someone the run does not copy, a ' +
+      'in a text, a last name alone, the first name alone of someone the record is not about, ' +
+        'the name of someone the run does not copy, a ' +
         'postal address, a date and most links; in a one-line text, a phone number written as ' +
         'digits in a row; and any field SandForge does not recognize',
     );

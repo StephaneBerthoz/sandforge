@@ -5,8 +5,8 @@ describe('namesInTextsLines', () => {
   it('says how many names the texts were read for, and what stays', () => {
     expect(namesInTextsLines({ people: 1234, companies: 56 }, false)).toEqual([
       'texts read for the names of the run: 1234 people by first and last name, 56 company name(s) ' +
-        'on the records tied to them (a first or a last name alone stays, and so does the name of ' +
-        'someone the run does not copy)',
+        'on the records tied to them (a last name alone stays, and so do the first name alone of ' +
+        'someone the record is not about and the name of someone the run does not copy)',
     ]);
     expect(namesInTextsLines({ people: 1, companies: 0 }, true)[0]).toMatch(
       /^texts it would read for the names of the run: 1 people/,

@@ -62,7 +62,7 @@ export function valuesOfTheRow<F extends { name: string }>(row: MaskedRow<F>): V
           .map((held) => ({
             original: held,
             masked: typeof now === 'string' ? now : null,
-            // Its field said: a short text looks for a first name beside another of its names alone.
+            // Its field said: a short text looks for a first name otherwise.
             field: name,
           }));
       });

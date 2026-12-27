@@ -1205,7 +1205,7 @@ describe('ForgeAnonymizer', () => {
       expect(row.Alias__c).toBe(`${first}.${last}`);
       expect(row.Sort_Name__c).toBe(`${last}, ${first}`);
       expect(row.Nickname__c).toBe(first);
-      // A first name alone in a sentence, and a title, stay as written.
+      // A first name that is a common word stays as written alone in a sentence.
       expect(row.Greeting__c).toBe('Dear Dean');
       expect(row.Title).toBe('Dean of Students');
     });
@@ -1688,13 +1688,14 @@ describe('ForgeAnonymizer', () => {
       expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');
       expect(SHORT_TEXTS_LINE).not.toContain('a number, an identifier');
       expect(SHORT_TEXTS_LINE).toContain(
-        'the full name of the people the clone copies, and for the company its record is tied to; ' +
-          'the name of someone it does not copy stays',
+        'the full name of the people the clone copies, the first name alone of those its record ' +
+          'points at, and the company it is tied to; the name of someone it does not copy stays',
       );
-      // A first name alone in a sentence is not replaced: the line says where it is.
+      // Where a first name is replaced, the line says.
       expect(SHORT_TEXTS_LINE).toContain(
         "the record's name, email or phone, each replaced where it stands, a first or a middle " +
-          'name only beside another of its names or alone in the field;',
+          'name beside another of its names, alone in the field, or with a capital where it is no ' +
+          'common word;',
       );
       expect(SHORT_TEXTS_LINE).toContain('--verify --values');
     });

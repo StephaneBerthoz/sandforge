@@ -2154,7 +2154,7 @@
     "anonymize": {
       "toggle": "Erkannte personenbezogene Felder anonymisieren",
       "toggleHint": "Namen, E-Mail-Adressen, Telefonnummern, Adressen, Geburtsdaten, Texte und die Felder, die die Quelle klassifiziert, werden als Pseudonyme geschrieben: Derselbe Wert erhält bei jedem Lauf dasselbe.",
-      "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land, Geburtsdatum und Website werden geleert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen, die die Konfiguration kopiert, und die Firma, mit der der Datensatz verknüpft ist. Ein Vor- oder Nachname allein, der Name jeder anderen Person und eine Postanschrift bleiben unverändert, ebenso jedes Feld, das SandForge nicht erkennt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
+      "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land, Geburtsdatum und Website werden geleert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen, die die Konfiguration kopiert, und die Firma, mit der der Datensatz verknüpft ist. Ein Nachname allein, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name jeder anderen Person und eine Postanschrift bleiben unverändert, ebenso jedes Feld, das SandForge nicht erkennt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
       "review": "Jedes Feld, das SandForge als personenbezogen erkennt, wird vor dem Schreiben anonymisiert, außer dem Feld, über das der Schreibvorgang die Datensätze findet. Die Simulation nennt sie, Objekt für Objekt.",
       "fields_one": "{{count}} personenbezogenes Feld vor dem Schreiben anonymisiert: {{objects}}.",
       "fields_other": "{{count}} personenbezogene Felder vor dem Schreiben anonymisiert: {{objects}}.",
@@ -3111,7 +3111,7 @@
       "as": {
         "email": "eine E-Mail-Adresse",
         "phone": "eine Telefonnummer (ihre letzten 8 Ziffern)",
-        "name": "einen vollständigen Namen",
+        "name": "den Namen einer Person",
         "company": "einen Firmennamen"
       },
       "ids": "Datensätze:",
@@ -6042,7 +6042,7 @@
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
         "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt ein Kontrollkästchen oder eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
-      "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, Websites, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und Texte anonymisiert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen des Klons und die Firma, mit der der Datensatz verknüpft ist. Ein Vor- oder Nachname allein, der Name einer Person, die der Klon nicht kopiert, eine Postanschrift und jedes Feld, das SandForge nicht erkennt, bleiben unverändert: Lesen Sie die Texte, bevor Sie die Kopie weitergeben. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
+      "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, Websites, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und Texte anonymisiert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen des Klons und die Firma, mit der der Datensatz verknüpft ist. Ein Nachname allein, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Klon nicht kopiert, eine Postanschrift und jedes Feld, das SandForge nicht erkennt, bleiben unverändert: Lesen Sie die Texte, bevor Sie die Kopie weitergeben. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
     "cappedRead": "Bei {{limit}} pro Objekt angehalten: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — erhöhen Sie Datensätze pro Objekt, um sie zu klonen.",
@@ -6480,7 +6480,7 @@
     "graphViewSlow_other": "Als Graph gezeichnet, kann ein Klon der ganzen Org oder ein Graph mit mehr als 150 Objekten das Panel eine Weile blockieren, und ein Lauf zeichnet ihn bei jedem Schritt neu: Die Tabelle listet seine {{formatted}} Objekte sofort auf.",
     "personalLeft": {
       "standard": "Accountnamen, der größte Teil jeder Adresse, alle Texte und jedes Feld, das SandForge nicht erkennt",
-      "everything": "in einem Text ein Vor- oder Nachname allein, der Name einer Person, die der Klon nicht kopiert, und eine Postanschrift sowie jedes Feld, das SandForge nicht erkennt"
+      "everything": "in einem Text ein Nachname allein, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Klon nicht kopiert, und eine Postanschrift sowie jedes Feld, das SandForge nicht erkennt"
     },
     "wholeOrgDryRun": {
       "title": "Simulation der gesamten Org",
@@ -6824,7 +6824,7 @@
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
       "everyPersonalField": "Erkannte personenbezogene Felder",
-      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen. Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen. Ein Nachname allein in einem Text, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
     },
     "step4": {
       "title": "Plan überprüfen",
@@ -6909,7 +6909,7 @@
       "planned_other": "Der Lauf liest {{formatted}} einzeilige Textfelder auf darin enthaltene personenbezogene Daten hin: E-Mails, Telefonnummern, die Namen des Datensatzes selbst, die vollständigen Namen der Personen, die er kopiert, und die Firma, mit der der Datensatz verknüpft ist.",
       "names_one": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfrage an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "names_other": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
-      "stays": "Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "stays": "Ein Nachname allein bleibt stehen, ebenso der Vorname allein einer Person, um die es im Datensatz nicht geht, und der Name einer Person, die der Lauf nicht kopiert.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Firmen, und dieser Plan kopiert mehr: Ein Text kann noch eine der übrigen nennen.",
       "unread": "Der Vor- oder Nachname von {{objects}} ist für Sie verborgen: Ein Text kann noch einen davon nennen, und der Lauf endet nur teilweise erfolgreich. Geben Sie Lesezugriff auf beide Felder (Sicherheit auf Feldebene), damit nach diesen Namen gesucht wird.",
       "read_one": "{{formatted}} einzeiliges Textfeld wurde auf darin enthaltene personenbezogene Daten hin gelesen.",
@@ -8441,9 +8441,9 @@
     },
     "namesInTexts": {
       "title": "Namen in den Texten",
-      "read": "Jeder Text wurde auch auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
-      "readOneLine": "Die einzeiligen Texte wurden auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
-      "readSimulated": "Ein echter Lauf würde jeden Text auch auf seine Namen hin lesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "read": "Jeder Text wurde auch auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Nachname allein bleibt stehen, ebenso der Vorname allein einer Person, um die es im Datensatz nicht geht, und der Name einer Person, die der Lauf nicht kopiert.",
+      "readOneLine": "Die einzeiligen Texte wurden auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Nachname allein bleibt stehen, ebenso der Vorname allein einer Person, um die es im Datensatz nicht geht, und der Name einer Person, die der Lauf nicht kopiert.",
+      "readSimulated": "Ein echter Lauf würde jeden Text auch auf seine Namen hin lesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Nachname allein bleibt stehen, ebenso der Vorname allein einer Person, um die es im Datensatz nicht geht, und der Name einer Person, die der Lauf nicht kopiert.",
       "people_one": "{{count}} Person",
       "people_other": "{{count}} Personen",
       "companies_one": "{{count}} Unternehmen",

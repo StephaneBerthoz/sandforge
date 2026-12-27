@@ -121,8 +121,9 @@ describe('shortTextsSummaryLines', () => {
     expect(lines[0]).toContain('an IBAN, a card or a social security number whose check holds');
     expect(lines[0]).toContain('any other code or number');
     expect(lines[0]).toContain(
-      "the record's name, email or phone replaced where they stand, a first or a middle name only " +
-        'beside another of its names or alone in the field;',
+      "the record's name, email or phone replaced where they stand, a first or a middle name " +
+        'beside another of its names, alone in the field, or with a capital where it is no common ' +
+        'word;',
     );
     expect(lines[0]).toContain('--json names each under shortTexts');
   });

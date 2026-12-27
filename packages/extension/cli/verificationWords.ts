@@ -23,7 +23,7 @@ import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
 const FOUND_AS: Readonly<Record<string, string>> = {
   email: 'email address',
   phone: 'phone number',
-  name: 'full name',
+  name: "person's name",
   company: 'company name',
 };
 

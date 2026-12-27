@@ -744,7 +744,7 @@ mask:
   field whose name says another word, `Nom_Prenom__c` or
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is
   a common word takes "Dean of Students" for the record's, as in 1.90.0 --
-  is looked for only beside another of the record's names, its last name or
+  is looked for beside another of the record's names, its last name or
   its company's, spaces or one sign between them,
   a bracket among them, and two words at most, a middle name, an initial or
   a particle, `Dean Martinez`, `MARTINEZ, Dean`, `dean.martinez`,
@@ -754,9 +754,13 @@ mask:
   his title, and "Martinez, Dean of Students" keeps it too; a middle name,
   `MiddleName` or `Middle_Name__c`, is looked for so too, "Dean James" being
   a first and a middle name side by side, and "Dean J." a first name beside
-  the initial its field holds; a first name
-  written alone in a sentence, "Rémi called", stays as written, a rare one
-  too; the last name is looked for alone. Never
+  the initial its field holds; and, since 1.96.0, alone in a sentence, with
+  its capital, "Rémi called" or "Rappeler Marie demain", but where it is as
+  well a word a sentence, a title or a calendar writes with one, "Dean",
+  "Summer", "Grant", "May" or "Paris", a noun beside its article or its
+  adjective, "La Victoire" or "Pierre blanche", a saint's or a place named
+  after one, "Sainte-Marie" or "San Diego", or half of a compound name,
+  "Jean-Marie"; the last name is looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
@@ -776,12 +780,16 @@ mask:
   sender, is looked for in every text where the address given with it holds
   both its first and its last name before the `@`, and else in the texts about
   its own message alone, a tool's or a shared box's as often as a person's: the
-  run's results and the verification of a clone's values say how many. A first
-  or a last name alone stays as written, and so
-  do a last name that reads as a verb, "Rose waters the garden", a list that
+  run's results and the verification of a clone's values say how many. The first
+  name alone of someone the record points at, the contact of a task or of a
+  case, or of whoever wrote in about it with such an address, is looked for as
+  the record's own is, in a long text too: "Call Marie" on a task about Marie
+  Dupont takes the first name written on her record. A last name alone stays
+  as written, and so do the first name alone of anyone else, "Call Marie" on
+  another contact's task, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
   link of a one-line text and the name of someone the run does not copy: the verification of a
-  clone's values looks for the full names of the run in the copies ([Verify the values of a run that
+  clone's values looks for the names of the run in the copies as the run does ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count
   the short texts it read per object after the run (`short texts read: 3 of 2
@@ -794,7 +802,8 @@ mask:
   read, or before 1.91.0, whose short texts kept a card in groups of mixed
   signs or beside a date, or before 1.95.0, which recognized fewer fields
   and phone numbers and kept in the texts the names of the other records,
-  reads each object whole once, and says so:
+  or before 1.96.0, whose texts kept the first name alone of whoever a
+  record is about, reads each object whole once, and says so:
   "anonymization rules updated by SandForge". SandForge 1.92.0 also
   replaces, in the texts, a phone, an IBAN or a card typed with no-break
   spaces, the record's own phone written with slashes or several spaces,
@@ -812,7 +821,11 @@ mask:
   full next time** (Saved tab) writes them by the new rules; the first run of
   SandForge 1.95.0, which recognizes more fields and more phone numbers and
   reads the texts for the names of the other records, reads each object
-  whole once and writes them too. Under target wins, or
+  whole once and writes them too. So does the first run of SandForge 1.96.0,
+  which also replaces, in the texts, the first name alone of whoever the
+  record is about, a card run into letters or followed by four more digits,
+  each number of a phone field that lists several, and the name whoever wrote
+  in gave with their own address in any record's text. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
   text, and the simulation lists these texts in conflict at every run
   ([Personal data anonymized](sync.md#what-a-run-writes)). DataOps masks in place and reads no

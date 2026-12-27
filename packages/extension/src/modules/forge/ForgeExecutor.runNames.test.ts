@@ -507,6 +507,36 @@ describe('a clone in the mode everything, the names of its other records', () =>
     },
   );
 
+  it.each(WAYS)(
+    'writes the first name alone of the contact a case is about, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      const [first] = source.Case.rows;
+      const Description = 'Marie rappelle mardi, avec Jean-Marie, à Sainte-Marie.';
+      source.Case.rows = [
+        { ...first, Subject: 'Rappeler Marie demain', Description },
+        { ...first, Id: id('500', 2), ContactId: null, Subject: 'Rappeler Marie demain' },
+      ];
+      const ran = await clone('everything', how, { source });
+
+      const marie = String(ran.copies.get(MARIE)!['FirstName']);
+      expect(marie).not.toBe('Marie');
+      expect(ran.copies.get(CASE)!['Subject']).toBe(`Rappeler ${marie} demain`);
+      expect(ran.copies.get(CASE)!['Description']).toBe(
+        `${marie} rappelle mardi, avec Jean-Marie, à Sainte-Marie.`,
+      );
+      // A case about no contact says nothing of her.
+      expect(ran.copies.get(id('500', 2))!['Subject']).toBe('Rappeler Marie demain');
+
+      // Neither is counted as left; the one written back on her case is.
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, { [CASE]: { Subject: 'Rappeler Marie demain' } });
+      expect(left.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([
+        expect.objectContaining({ fieldApiName: 'Subject', as: 'name', records: 1 }),
+      ]);
+    },
+  );
+
   it('leaves two words any sentence says, which the verification of its values does not count', async () => {
     const source: Org = structuredClone(SOURCE);
     source.Contact.rows[0] = { ...source.Contact.rows[0], FirstName: 'Luz', LastName: 'Roja' };

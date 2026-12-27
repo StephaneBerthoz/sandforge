@@ -123,7 +123,8 @@ describe('ReviewWholeOrgNotes', () => {
 
     expect(said()).toBe(
       'The fields discovery named personal are anonymized. Copied as they are: in a text, a ' +
-        'first or last name alone, the name of someone the clone does not copy and a postal ' +
+        'last name alone, the first name alone of someone the record is not about, the name of ' +
+        'someone the clone does not copy and a postal ' +
         'address, and any field SandForge does not recognize.',
     );
   });

@@ -127,10 +127,11 @@ export const SHORT_TEXTS_LINE =
   'address, an IBAN, a card or a social security number whose check holds, a phone number after ' +
   "its country code, in a country's groups or after a word such as Tel, and the record's name, " +
   'email or phone, each replaced where it stands, a first ' +
-  'or a middle name only beside another of its names or alone in the field; any other code or number ' +
-  'stays as read. Every text is read as well for the full name of the people the clone copies, and ' +
-  'for the company its record is tied to; the name of someone it does not copy stays: ' +
-  '--verify --values looks for the full names of the run in the copies';
+  'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
+  'is no common word; any other code or number stays as read. Every text is read as well for the full name of the people the clone copies, ' +
+  'the first name alone of those its record points at, and the company it is tied to; the name ' +
+  'of someone it does not copy stays: ' +
+  '--verify --values looks for the names of the run in the copies';
 
 /** A source field as the pass over short texts reads it: an executor's describe gives each. */
 export interface ShortTextField {

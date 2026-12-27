@@ -41,7 +41,8 @@ export function namesInTextsOf(
 
 /** What a text keeps of a name whatever the run holds. */
 const STAYS =
-  'a first or a last name alone stays, and so does the name of someone the run does not copy';
+  'a last name alone stays, and so do the first name alone of someone the record is not about ' +
+  'and the name of someone the run does not copy';
 
 /**
  * How many names whoever wrote in gave are looked for in the texts about

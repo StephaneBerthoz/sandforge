@@ -103,8 +103,8 @@ export interface KnownValue {
   masked: string | null;
   /**
    * The API name of the field it came from, where the caller knows it: a
-   * short text looks for a first name only beside the record's other names
-   * (`redactShortText`). A long text looks for every value alone.
+   * short text looks for a first name beside the record's other names, or
+   * where it names the person alone (`redactShortText`). A long text looks for every value alone.
    */
   field?: string;
   /**
@@ -114,11 +114,13 @@ export interface KnownValue {
   short?: string;
 }
 
-/** A full name found in a text: where it stands, and what takes its place. */
+/** A name found in a text: where it stands, and what takes its place. */
 export interface NameFound {
   start: number;
   end: number;
   replacement: string;
+  /** Of a first name found alone, its words, without their case nor their accents. */
+  alone?: string;
 }
 
 /**
@@ -129,7 +131,8 @@ export interface NamesAround {
   /** The companies the record is tied to, looked for as its own values are. */
   readonly companies: readonly KnownValue[];
   /**
-   * The full names of the run's people in a text, none over another.
+   * The names of the run's people in a text, none over another: full ones, and
+   * the first name alone of those the record is about.
    *
    * @param apart - What no name is looked for in, start and end: an address, a link.
    */

@@ -911,6 +911,67 @@ describe('verifyCloneMasking', () => {
     },
   );
 
+  it('finds a first name alone in the texts of a record that points at its person, as the run looks for it', async () => {
+    const pair = { source: '00TS00000000001AAA', target: '00TT00000000001AAA' };
+    const verify = async (
+      inSource: string,
+      inTarget: string,
+      who = SOURCE_1,
+      mode: 'standard' | 'everything' = 'everything',
+    ) => {
+      const fields = [
+        ...CONTACT_FIELDS,
+        { name: 'Subject', type: 'string', createable: true, updateable: true },
+        { name: 'WhoId', type: 'reference', referenceTo: ['Contact', 'Lead'] },
+      ];
+      const task = (id: string, Subject: string, WhoId: string): Record<string, unknown> => ({
+        Id: id,
+        Subject,
+        WhoId,
+        LastModifiedDate: BEFORE_RUN,
+      });
+      const verified = await verifyCloneMasking(
+        {
+          source: orgOf(
+            { ...sourceRows(), [pair.source]: task(pair.source, inSource, who) },
+            { fields },
+          ),
+          target: orgOf(
+            { ...targetRows(), [pair.target]: task(pair.target, inTarget, TARGET_1) },
+            { fields },
+          ),
+        },
+        cloneOf({
+          mode,
+          records: [
+            { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+            { objectApiName: 'Task', ids: [pair.target] },
+          ],
+          remapTable: {
+            [SOURCE_1]: TARGET_1,
+            [SOURCE_2]: TARGET_2,
+            [pair.source]: pair.target,
+          },
+          anonymized: { Contact: ['FirstName', 'LastName'] },
+          shortTexts: { Task: ['Subject'] },
+        }),
+        OPTIONS,
+      );
+      return verified.objects.find(({ objectApiName }) => objectApiName === 'Task')!.elsewhere;
+    };
+
+    const left = [{ fieldApiName: 'Subject', as: 'name', records: 1, ids: [pair.target] }];
+    expect(await verify('Call Jeanne back', 'Call Jeanne back')).toEqual(left);
+    // As the run writes it, a task about someone else, and a first name the
+    // source's text did not hold that a copy holds: nothing left.
+    expect(await verify('Call Jeanne back', 'Call Avery back')).toEqual([]);
+    expect(await verify('Call Jeanne back', 'Call Jeanne back', SOURCE_2)).toEqual([]);
+    expect(await verify('Call Paul back', 'Call Robin back', SOURCE_2)).toEqual([]);
+    expect(await verify('elle est jeanne', 'elle est jeanne')).toEqual([]);
+    // The mode standard reads no text for the names of the run's other records.
+    expect(await verify('Call Jeanne back', 'Call Jeanne back', SOURCE_1, 'standard')).toEqual([]);
+  });
+
   it('counts once a copy whose text holds its own name, which the masking verification counts', async () => {
     const rows = targetRows();
     rows[TARGET_1]!.Description = 'Jeanne Martinez, with Paul Okafor.';

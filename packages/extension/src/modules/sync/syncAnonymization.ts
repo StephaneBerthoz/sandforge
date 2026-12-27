@@ -47,13 +47,14 @@
  *   social security number whose check holds, a phone number after its
  *   country code, in a country's groups or after a word that says phone, the
  *   row's name, email or phone, a first or a middle name
- *   only beside another of its names or alone in the field
- *   (`redactShortText`); any other code or number stays.
+ *   beside another of its names, alone in the field, or with a capital where
+ *   it is no common word (`redactShortText`); any other code or number stays.
  *   Never one the write matches on, the target holds unique or a constant
  *   mapping writes;
  * - in every text, the first and last name together of the people of the
- *   configuration's other records, and the companies the row is tied to, by
- *   the pseudonyms their own records take (`SyncNames`).
+ *   configuration's other records, the first name alone of those the row
+ *   points at, and the companies it is tied to, by the pseudonyms their own
+ *   records take (`SyncNames`).
  *
  * Nothing is written to the source: Sync writes the target only, and the
  * direction `target_to_source` is refused before any run.
@@ -620,7 +621,7 @@ export function anonymizeSyncRow(
     const now = pseudonymIn(field, held, pseudonyms, digest);
     row[key] = now;
     if (typeof held === 'string') {
-      // Its field said: a short text looks for a first name beside another of its names alone.
+      // Its field said: a short text looks for a first name otherwise.
       const value: KnownValue = {
         original: held,
         masked: typeof now === 'string' && now !== '' ? now : null,
@@ -1054,7 +1055,8 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
         'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
         "country code, in a country's groups or after a word such as Tel, and the row's name, " +
         'email or phone, each replaced where it stands, a ' +
-        'first or a middle name only beside another of its names or alone in the field; any other code or number' +
+        'first or a middle name beside another of its names, alone in the field, or with a capital ' +
+        'where it is no common word; any other code or number' +
         `${report.namesInTexts ? ' stays' : ', and a name the row does not hold, stay'} as read ` +
         '(--json names each)',
     );
