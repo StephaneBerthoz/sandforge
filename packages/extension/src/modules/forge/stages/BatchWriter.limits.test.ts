@@ -184,9 +184,9 @@ describe('BatchWriter — a call the target’s automation refused for a Salesfo
       input,
     );
 
-    // A call of 200 refused; a record on its own; 100 and 99, each refused
-    // and halved; then the next batch at 50 at once.
-    expect(sizesSent(insertRecords)).toEqual([200, 1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    // A call of 200 refused; a record on its own; the first half, refused and
+    // halved; the second at 50 with it, then the next batch at once.
+    expect(sizesSent(insertRecords)).toEqual([200, 1, 100, 50, 50, 50, 49, 50, 50, 50, 50]);
     expect(calls.sizes).toEqual(sizesSent(insertRecords));
     expect(calls.closed).toEqual(calls.sizes.map((_, i) => `call-${i + 1}`));
     expect(result).toMatchObject({ successCount: 400, failureCount: 0, errorSamples: [] });
@@ -200,9 +200,9 @@ describe('BatchWriter — a call the target’s automation refused for a Salesfo
       from: 200,
       to: 50,
       rows: 400,
-      // A record on its own, 2 + 2 + 2 calls sending refused rows again, 3
+      // A record on its own, 2 + 2 + 1 calls sending refused rows again, 3
       // more than calls of 200 for the next batch.
-      extraCalls: 10,
+      extraCalls: 9,
       limit: 'Too many SOQL queries',
       automation: 'Ledger_Trigger',
       alone: 0,
@@ -211,7 +211,7 @@ describe('BatchWriter — a call the target’s automation refused for a Salesfo
       wholeAlone: false,
       spent: false,
     });
-    expect(splitting.allowance.spent).toBe(10);
+    expect(splitting.allowance.spent).toBe(9);
     // Said once for the object, the first time.
     const said = warn.mock.calls
       .map(([line]) => String(line))

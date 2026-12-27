@@ -18,6 +18,7 @@ import {
   extraCallsOf,
   governorLimitNotSplit,
   isExtraCall,
+  jobGoesByRest,
   limitNoteText,
   limitSplitting,
   notSplitNote,
@@ -286,6 +287,37 @@ describe('takeSmallerCalls', () => {
     expect(sizes.report(LEDGER)?.extraCalls).toBe(3);
     expect(takeSmallerCalls(sizes, new SplitAllowance(), LEDGER, 1)).toBe(0);
     expect(takeSmallerCalls(sizes, allowance, LEDGER, 0)).toBe(0);
+  });
+});
+
+describe('jobGoesByRest', () => {
+  const soql = limitCauseOf(limitRefusal.errors);
+
+  it('only once a limit cut the key, and the allowance pays for every call', () => {
+    const splitting = limitSplitting(5);
+    expect(jobGoesByRest(splitting, LEDGER, 250)).toBe(false);
+    splitting.sizes.firstRefusal(LEDGER, 200, soql);
+    expect(jobGoesByRest(splitting, LEDGER, 250)).toBe(false);
+    splitting.sizes.refusedAt(LEDGER, 100, soql);
+    expect(jobGoesByRest(splitting, LEDGER, 250)).toBe(true);
+    expect(jobGoesByRest(splitting, LEDGER, 251)).toBe(false);
+    expect(jobGoesByRest(splitting, { objectApiName: 'Account', op: 'delete' }, 250)).toBe(false);
+    expect(splitting.allowance.spent).toBe(0);
+  });
+
+  it('not of a key one record took the limit of alone', () => {
+    const splitting = limitSplitting();
+    splitting.sizes.refusedAt(LEDGER, 2, soql);
+    expect(jobGoesByRest(splitting, LEDGER, 250)).toBe(true);
+    splitting.sizes.tookItAlone(LEDGER);
+    expect(jobGoesByRest(splitting, LEDGER, 250)).toBe(false);
+  });
+
+  it('not of a key kept whole or spent', () => {
+    const { sizes, allowance } = limitSplitting();
+    sizes.refusedAt(LEDGER, 200, soql);
+    sizes.spend(LEDGER);
+    expect(jobGoesByRest({ sizes, allowance }, LEDGER, 250)).toBe(false);
   });
 });
 
@@ -598,6 +630,60 @@ describe('sendSplittingOnLimits', () => {
     // 100 where calls of 200 took 4: 7 calls more.
     expect(run.allowance.spent).toBe(7);
     expect(run.sizes.report(LEDGER)).toMatchObject({ rows: 1000, extraCalls: 7 });
+  });
+
+  it('cuts the calls already queued to the size learnt since, never sending one known to be refused', async () => {
+    // 101 queries of a trigger that takes 50 records: the second half of the
+    // call of 200 went at 99, refused, before going at 50 and 49.
+    const { calls, settled, run } = harness(refusesOver(50));
+    await sendSplittingOnLimits(ids(300), run);
+    expect(calls.map((call) => call.length)).toEqual([200, 1, 100, 50, 50, 50, 49, 50, 50]);
+    expect(calls.flat().filter((id, at, all) => all.indexOf(id) === at)).toHaveLength(300);
+    expect(settled.map((row) => row.id)).toEqual(ids(300));
+    expect(settled.every((row) => row.answer?.success)).toBe(true);
+    // Each paid once: the probe, two halves, two of the first, one more for
+    // the second, and one more for the hundred after them.
+    expect(run.allowance.spent).toBe(7);
+    expect(run.sizes.report(LEDGER)).toMatchObject({ to: 50, rows: 300, extraCalls: 7 });
+  });
+
+  it('leaves whole what the allowance does not pay to cut again', async () => {
+    const { calls, settled, run } = harness(refusesOver(25), {
+      allowance: new SplitAllowance(10),
+    });
+    await sendSplittingOnLimits(ids(200), run);
+    // Of the ten, the second half finds two left where it takes three more:
+    // two calls of 25, and what is past them in one, refused.
+    expect(calls.map((call) => call.length)).toEqual([200, 1, 100, 50, 25, 25, 25, 25, 25, 25, 49]);
+    expect(settled).toHaveLength(200);
+    expect(settled.filter((row) => row.answer?.success)).toHaveLength(151);
+    expect(settled.filter((row) => row.note === NOT_SPLIT)).toHaveLength(49);
+    expect(run.sizes.report(LEDGER)).toMatchObject({ extraCalls: 10, notSplit: 49, spent: true });
+  });
+
+  it('leaves the calls queued whole once a record took the limit alone: those without it go through', async () => {
+    for (const refusal of [limitRefusal, cpuRefusal]) {
+      const { calls, run } = harness((_id, call) => (call.includes('r3') ? refusal : ok));
+      await sendSplittingOnLimits(ids(41), run);
+      expect(calls.map((call) => call.length)).toEqual([41, 1, 21, 11, 6, 3, 2, 1, 3, 5, 10, 19]);
+      expect(run.sizes.report(LEDGER)).toMatchObject({ alone: 1 });
+    }
+  });
+
+  it('cuts them still after a record that was the only one of an earlier write was refused', async () => {
+    // It was taken out of no refused call: what it says is of itself alone,
+    // where one of a session's changes, refused so, left the bursts after it
+    // to have every second half refused first.
+    const alone = harness(() => limitRefusal);
+    await sendSplittingOnLimits(ids(1), alone.run);
+    const { calls, run } = harness(refusesOver(50), {
+      sizes: alone.run.sizes,
+      allowance: alone.run.allowance,
+    });
+    await sendSplittingOnLimits(ids(200), run);
+    expect(calls.map((call) => call.length)).toEqual([200, 1, 100, 50, 50, 50, 49]);
+    expect(run.sizes.report(LEDGER)).toMatchObject({ alone: 1, to: 50 });
+    expect(jobGoesByRest(run, LEDGER, 250)).toBe(true);
   });
 
   it('leaves another object at 200', async () => {

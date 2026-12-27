@@ -186,10 +186,14 @@ function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50, titledUpTo = Infinit
   return { conn, rest, jobs, written };
 }
 
-/** The deps of a run that writes through the seed's own write path into `conn`. */
+/**
+ * The deps of a run that writes through the seed's own write path into `conn`,
+ * making as many smaller calls as `splitAllowance` when given.
+ */
 function depsOver(
   conn: SeedInsertConnection,
   extra: Partial<SeedOrchestratorDependencies> = {},
+  splitAllowance?: number,
 ): SeedOrchestratorDependencies {
   const signal = new AbortController().signal;
   return {
@@ -213,6 +217,7 @@ function depsOver(
       label: 'seed:execute op-1',
       log: () => {},
       onProgress: () => {},
+      ...(splitAllowance !== undefined ? { splitAllowance } : {}),
     }),
     generateId: vi.fn().mockReturnValue('op-1'),
     now: vi.fn().mockReturnValue('2026-12-05T10:00:00Z'),
@@ -306,7 +311,7 @@ describe('an object whose calls a limit of the target refused, as its result say
     ]);
   });
 
-  it('says once, for both, what became of the records two jobs of an object were refused for the limit, the second sent at the size the first learnt', async () => {
+  it('says once what became of the records a job of an object was refused for the limit, those of its next group sent through REST at the size learnt', async () => {
     const org = jobAndTriggerOrg();
     const deps = depsOver(org.conn, {
       grappeAdapter: new SeedGrappeAdapter(() => 'gid', 250),
@@ -319,12 +324,11 @@ describe('an object whose calls a limit of the target refused, as its result say
 
     const result = await new SeedOrchestrator(deps).execute(contacts(500), 'org');
 
-    expect(org.jobs).toEqual([250, 250]);
-    // The first job's 200 go on their own, then in halves; the call of 99 is
-    // the half queued before the call of 100 was refused, sent at its old
-    // size, a known gap of the splitting. The second job's 200 go at once at
-    // the size learnt, no record on its own.
-    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    // The job's 200 go on their own, then in halves, the second at the size
+    // the first one's refusal called for; the next group's 250 at once so,
+    // and no job of it.
+    expect(org.jobs).toEqual([250]);
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49, 50, 50, 50, 50, 50]);
     expect(org.written).toHaveLength(500);
     expect(new Set(org.written).size).toBe(500);
     const [contact] = result.objectResults;
@@ -332,7 +336,7 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(contact.recordsCreated).toBe(500);
     expect(contact.recordsFailed).toBe(0);
     expect(contact.errors).toEqual([]);
-    expect(jobLines(contact.notes ?? [])).toEqual([jobLine('400 written')]);
+    expect(jobLines(contact.notes ?? [])).toEqual([jobLine('200 written')]);
     expect(limitLines(contact.notes ?? [])).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '11 calls more.',
@@ -350,7 +354,7 @@ describe('an object whose calls a limit of the target refused, as its result say
     // The job's 200 again, 50 written, 150 refused their title; then the 150
     // and the 50 of the job's last chunk the rule refused, without it, at
     // the size learnt.
-    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49, 50, 50, 50, 50]);
     expect(org.written).toHaveLength(250);
     expect(new Set(org.written).size).toBe(250);
     const [contact] = result.objectResults;
@@ -360,9 +364,11 @@ describe('an object whose calls a limit of the target refused, as its result say
   });
 
   it('counts each record once when the pass without the field sends again as a job what the first job and its calls refused', async () => {
-    // Every titled contact is refused its title once the trigger takes the call.
+    // Every titled contact is refused its title once the trigger takes the
+    // call. Ten smaller calls for the first pass, and eight for the second:
+    // one too few to send its 450 by REST, so it goes as a job again.
     const org = jobAndTriggerOrg({ titledUpTo: 0 });
-    const deps = depsOver(org.conn);
+    const deps = depsOver(org.conn, {}, 18);
 
     const result = await new SeedOrchestrator(deps).execute(contacts(450, true), 'org');
 

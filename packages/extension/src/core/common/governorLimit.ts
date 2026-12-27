@@ -132,6 +132,8 @@ interface SizeEntry {
   automation?: string;
   event?: string;
   alone: number;
+  /** Whether one of those was taken out of a refused call: see {@link CallSizes.refusesLonger}. */
+  tookItAlone: boolean;
   notSplit: number;
   keptWhole: number;
 }
@@ -191,6 +193,18 @@ export class CallSizes {
     return this.of(key);
   }
 
+  /**
+   * Whether a call of the key longer than its size is taken for one the limit
+   * refuses: its automation spends on each record, and the length alone passes
+   * the limit. Not once a record taken out of a refused call was refused on
+   * its own: that one took the limit by itself, and the calls without it go
+   * through at any length.
+   */
+  refusesLonger(key: CallKey): boolean {
+    const entry = this.entries.get(keyOf(key));
+    return entry !== undefined && this.of(key) < FULL_CALL_SIZE && !entry.tookItAlone;
+  }
+
   /** Probes the key had: see {@link ALONE_PROBES}. */
   probes(key: CallKey): number {
     return this.entries.get(keyOf(key))?.probes ?? 0;
@@ -247,6 +261,15 @@ export class CallSizes {
   countSmallCallRows(key: CallKey, rows: number): void {
     const entry = this.entries.get(keyOf(key));
     if (entry && rows > 0) entry.rows += rows;
+  }
+
+  /**
+   * A record taken out of a call a limit refused was refused on its own. One
+   * that was the only record of its write tells nothing of a refused call.
+   */
+  tookItAlone(key: CallKey): void {
+    const entry = this.entries.get(keyOf(key));
+    if (entry) entry.tookItAlone = true;
   }
 
   /** Counts rows settled as {@link note} says. */
@@ -312,6 +335,7 @@ export class CallSizes {
         rows: 0,
         extraCalls: 0,
         alone: 0,
+        tookItAlone: false,
         notSplit: 0,
         keptWhole: 0,
       };
@@ -456,6 +480,24 @@ export function takeSmallerCalls(
   sizes.countExtraCalls(key, granted);
   if (granted < n) sizes.spend(key);
   return granted;
+}
+
+/**
+ * Whether `rows` planned as a Bulk API job go by REST in its place, at the
+ * size a limit left the key: the job hands a trigger {@link BULK_CHUNK} of
+ * them at a time, which it would refuse for the same calls to follow. Not when
+ * the allowance does not pay for every one of those calls, each one more than
+ * the job: the job is sent, and what it refuses goes again as far as the
+ * allowance does. Nor when one record took the limit alone: the job's other
+ * chunks go through ({@link CallSizes.refusesLonger}).
+ */
+export function jobGoesByRest(
+  { sizes, allowance }: LimitSplitting,
+  key: CallKey,
+  rows: number,
+): boolean {
+  if (sizes.isKeptWhole(key) || !sizes.refusesLonger(key)) return false;
+  return Math.ceil(rows / sizes.of(key)) <= allowance.left(key);
 }
 
 /** A row refused for a limit sent on its own: its refusal is final. */
@@ -692,7 +734,8 @@ const NONE_AGAIN: ReadonlySet<number> = new Set();
  * the call answered them, {@link KEPT_WHOLE}; one taken, the rows held go
  * again in calls half as large as the call refused, at the head of the queue.
  * After that, the rows a call of more than one is refused for a limit go
- * again in calls half as large, and a row refused sent on its own is settled
+ * again in calls half as large, the longer calls queued before it cut to that
+ * size as their turn comes ({@link CallSizes.refusesLonger}), and a row refused sent on its own is settled
  * {@link ALONE}. Every record sent on its own to probe the key, every call
  * that sends refused rows again and every call more than calls of 200 would
  * have taken is paid as it is queued; past the allowance the rows are
@@ -734,6 +777,32 @@ export async function sendSplittingOnLimits<T, A>(
     const part = items.slice(cursor, cursor + size);
     cursor += part.length;
     return { items: part, reduced };
+  };
+
+  /**
+   * The next call queued, cut again to the size a limit left the key since,
+   * unless one record took that limit alone. Sent as it stood, the second
+   * half of a call of 200 went at 100 once the first had shown that 50 is
+   * what goes through: refused, and its trigger run, for nothing, a call in
+   * three of a job of ten thousand rows. The calls it takes more are paid;
+   * those the allowance does not pay leave the rows past them in one call.
+   */
+  const nextQueued = (): QueuedPart<T> | undefined => {
+    const part = front.shift();
+    const size = sizes.of(key);
+    if (!part || part.items.length <= size || !sizes.refusesLonger(key)) return part;
+    const calls = Math.ceil(part.items.length / size);
+    const more = takeSmallerCalls(sizes, allowance, key, calls - 1);
+    if (more === 0) return part;
+    const pieces: QueuedPart<T>[] = [];
+    for (let at = 0; at <= more; at++) {
+      pieces.push({
+        items: part.items.slice(at * size, at === more ? undefined : (at + 1) * size),
+        reduced: true,
+      });
+    }
+    front.unshift(...pieces.slice(1));
+    return pieces[0];
   };
 
   /** Settles every row held, as the call that refused them answered, with `note`. */
@@ -828,7 +897,7 @@ export async function sendSplittingOnLimits<T, A>(
       if (items.length === 0) return {};
       part = cutNext();
     } else {
-      part = front.shift() ?? (cursor < items.length ? cutNext() : undefined);
+      part = nextQueued() ?? (cursor < items.length ? cutNext() : undefined);
       if (!part) return {};
       try {
         if ((await run.beforeEachSend?.()) === 'stop') {
@@ -924,6 +993,7 @@ export async function sendSplittingOnLimits<T, A>(
       }
     }
     for (const note of notes.values()) sizes.countNoted(key, note);
+    if (part.reduced && notes.get(0) === ALONE) sizes.tookItAlone(key);
     if (part.reduced) sizes.countSmallCallRows(key, sent.length - again.size);
 
     try {

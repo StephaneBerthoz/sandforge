@@ -247,7 +247,7 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
         objectApiName: 'Account',
         write: 'insert',
         notes: [
-          'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 19 calls more.',
+          'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 14 calls more.',
         ],
       },
     ]);
@@ -325,9 +325,9 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
           {
             objectApiName: 'Account',
             write: 'insert',
-            // Halved until the org took it: 75, then 37.
+            // Halved until the org took it: 75, then 38.
             notes: [
-              'Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 37 at a time, 7 calls more.',
+              'Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 38 at a time, 6 calls more.',
             ],
           },
         ],

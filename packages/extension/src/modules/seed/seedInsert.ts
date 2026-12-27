@@ -47,7 +47,10 @@
  * 200 refused (`SplitRun.refusedIn`), before those refused for a lock: a
  * record on its own first, then in calls half as large, never at 200, out of
  * the same allowance. Each is answered in its place; one the cancel left
- * unsent keeps the job's answer. The object's result says how many were
+ * unsent keeps the job's answer. The next records of the object open no job
+ * the trigger is known to refuse again: they go through REST at the size
+ * learnt, as Forge sends them, as long as the allowance pays for them all
+ * (`jobGoesByRest`). The object's result says how many were
  * written so — counted once the records refused for a lock went again too —
  * and what a stop left of them, before what the calls cost. A record refused
  * there is not counted: the pass of the object without the fields a rule
@@ -66,6 +69,7 @@ import {
   BULK_CHUNK,
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
+  jobGoesByRest,
   limitSplitting,
   notSplitNote,
   sendSplittingOnLimits,
@@ -482,6 +486,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     records: Record<string, unknown>[],
     batchSize: number,
     refusedIn?: { answers: readonly InsertedRow[]; cause?: GovernorLimitCause },
+    inPlaceOfAJob = false,
   ): Promise<{
     rows: InsertedRow[];
     stopped?: true;
@@ -515,7 +520,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         key: insertKey(objectApiName),
         sizes: splitting.sizes,
         allowance: splitting.allowance,
-        maxSize: callSizeOf(batchSize),
+        // The batch size is a REST call's: a job never went by it.
+        maxSize: inPlaceOfAJob ? REST_CALL_MAX : callSizeOf(batchSize),
+        ...(inPlaceOfAJob ? { pricedAs: 'job' as const } : {}),
         ...(refusedIn
           ? {
               refusedIn: {
@@ -798,10 +805,14 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
   };
 
   const insertObject: SeedInsert = async (_orgId, objectApiName, records, batchSize) => {
+    const asAJob =
+      records.length > STREAMING_THRESHOLD || bulkExecutor.shouldUseBulkApi(records.length);
     // A job of either kind is not for an object a duplicate rule watches.
     const throughRest =
-      (records.length > STREAMING_THRESHOLD || bulkExecutor.shouldUseBulkApi(records.length)) &&
-      (await watchedByDuplicateRule(objectApiName, records.length, batchSize));
+      asAJob && (await watchedByDuplicateRule(objectApiName, records.length, batchSize));
+    // Nor for one a limit cut earlier in the run: see `jobGoesByRest`.
+    const inPlaceOfAJob =
+      asAJob && !throughRest && jobGoesByRest(splitting, insertKey(objectApiName), records.length);
     // Said in the object's result, not the log alone: why it went in many
     // calls, and that a rule may still have refused records.
     const unreadRulesNote =
@@ -814,7 +825,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           ]
         : [];
     // Streaming path for large record sets
-    if (records.length > STREAMING_THRESHOLD && !throughRest) {
+    if (records.length > STREAMING_THRESHOLD && !throughRest && !inPlaceOfAJob) {
       // A cancel that came before the insert opens no job: see the Bulk
       // API path.
       if (signal.aborted) return { successIds: [], errors: [], stopped: true };
@@ -874,7 +885,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       };
     }
 
-    if (bulkExecutor.shouldUseBulkApi(records.length) && !throughRest) {
+    if (bulkExecutor.shouldUseBulkApi(records.length) && !throughRest && !inPlaceOfAJob) {
       // Bulk API 2.0 path. A cancel that came before the insert opens no
       // job: the executor opened one all the same, then aborted it before
       // its upload, which wrote nothing but asked the org for a job, and
@@ -934,7 +945,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     }
 
     // REST API path with retry and batching
-    const sent = await sendThroughRest(objectApiName, records, batchSize);
+    const sent = await sendThroughRest(objectApiName, records, batchSize, undefined, inPlaceOfAJob);
     // Cancelled: what the calls before the cancel answered, nothing sent again.
     if (sent.stopped) return { ...answeredBy(sent.rows), rows: sent.rows, stopped: true };
     const locked = await lockedAgain(objectApiName, records, sent.rows, batchSize);

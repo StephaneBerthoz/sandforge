@@ -781,7 +781,9 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
    * its records `unprocessed`, or with no result at all (`results: false`).
    * The records `locked` names are refused once, by the first REST call the
    * trigger takes them in, because another transaction holds a record their
-   * insert needs, and written by the next.
+   * insert needs, and written by the next. The record `heavy` names takes the
+   * limit alone, whatever the length of its call or chunk, and none without it
+   * is refused.
    * Every record written is kept with the row it came from, so a row written
    * twice shows. `hooks.answering` sees each REST call before it answers.
    */
@@ -792,6 +794,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     failed,
     results = true,
     locked = new Set<string>(),
+    heavy,
   }: {
     jobAbove?: number;
     restAbove?: number;
@@ -799,6 +802,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     failed?: string;
     results?: boolean;
     locked?: ReadonlySet<string>;
+    heavy?: string;
   } = {}) {
     /** Of `locked`, the records refused for the lock already: the next call writes them. */
     const letGo = new Set<string>();
@@ -810,6 +814,8 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
       throws?: (rows: number, call: number) => Error | undefined;
     } = {};
     let made = 0;
+    const past = (rows: ReadonlyArray<Record<string, unknown>>, above: number): boolean =>
+      heavy === undefined ? rows.length > above : rows.some((row) => row['Name'] === heavy);
     const save = (row: Record<string, unknown>): string => {
       // Ids that differ in their first fifteen characters, as a run's file keeps them.
       const id = `a00${String(++made).padStart(12, '0')}AAA`;
@@ -823,7 +829,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
           await hooks.answering?.(sent.length, rest.length);
           const thrown = hooks.throws?.(sent.length, rest.length);
           if (thrown) throw thrown;
-          if (sent.length > restAbove) {
+          if (past(sent, restAbove)) {
             return sent.map(() => ({ success: false, errors: [REST_LIMIT_REFUSAL] }));
           }
           return sent.map((row) => {
@@ -865,7 +871,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
                 const chunk = uploaded.slice(at, at + 200);
                 const error =
                   refused?.(chunk.length) ??
-                  (chunk.length > jobAbove ? JOB_LIMIT_REFUSAL : undefined);
+                  (past(chunk, jobAbove) ? JOB_LIMIT_REFUSAL : undefined);
                 for (const cells of chunk) {
                   if (error !== undefined) {
                     answer.failedResults.push({ sf__Id: '', sf__Error: error, ...cells });
@@ -955,11 +961,9 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     const answer = await insert('org', 'Account', sent, 200);
 
     expect(org.jobs).toEqual([250]);
-    // The call of 99 is the half queued before the call of 100 was refused,
-    // sent at the size the limit had called for when it was queued: a known
-    // gap of the splitting, a call and a run of the trigger more than the
-    // size learnt needs, pinned here as it stands.
-    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49]);
+    // The second half, queued at 99, goes at the 50 the first one's refusal
+    // called for: a call and a run of the trigger the org would have refused.
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49]);
     expect(answer.successIds).toHaveLength(250);
     expect(answer.errors).toEqual([]);
     expect(answer.stopped).toBeUndefined();
@@ -967,7 +971,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.limitNotes).toEqual([
       jobLine('Account', '200 written'),
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
-        '7 calls more.',
+        '6 calls more.',
     ]);
     expect(answer.notes).toBeUndefined();
     expect(logged).toEqual([
@@ -975,28 +979,77 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     ]);
   });
 
-  it('sends the records the next job of the object is refused for the limit at the size learnt, no record on its own, and says the whole object once', async () => {
+  /** The records of a second insert of the object, none named as the first's. */
+  const others = (count: number): Array<Record<string, unknown>> =>
+    records(count).map((r) => ({ Name: `${String(r['Name'])}b` }));
+
+  it('opens no second job for the object: its next records go through REST at the size learnt, each call paid, and the whole object is said once', async () => {
     const org = jobLimitOrg();
     const { insert } = jobWriter(org);
 
     await insert('org', 'Account', records(250), 200);
-    const second = await insert(
-      'org',
-      'Account',
-      records(250).map((r) => ({ Name: `${String(r['Name'])}b` })),
-      200,
-    );
+    const second = await insert('org', 'Account', others(250), 200);
+    // Another object of as many records still goes as a job.
+    await insert('org', 'Contact', others(250), 200);
 
     expect(org.jobs).toEqual([250, 250]);
-    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    expect(org.rest.slice(0, 11)).toEqual([1, 100, 50, 50, 50, 49, 50, 50, 50, 50, 50]);
     expect(second.successIds).toHaveLength(250);
+    expect(second.rows).toHaveLength(250);
     expect(second.errors).toEqual([]);
-    expect(org.written).toHaveLength(500);
     expect(second.limitNotes).toEqual([
-      jobLine('Account', '400 written'),
+      jobLine('Account', '200 written'),
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '11 calls more.',
     ]);
+  });
+
+  it('still opens the job when the smaller calls left do not pay for every record of it', async () => {
+    const org = jobLimitOrg();
+    // Six for the first insert, and three of the five the second would take.
+    const { insert } = jobWriter(org, { splitAllowance: 9 });
+
+    await insert('org', 'Account', records(250), 200);
+    const second = await insert('org', 'Account', others(250), 200);
+
+    expect(org.jobs).toEqual([250, 250]);
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49, 50, 50, 50]);
+    expect(second.successIds).toHaveLength(200);
+    expect(second.errors).toHaveLength(50);
+  });
+
+  it('still opens the job once a record took the limit alone: the chunks without it go through', async () => {
+    const org = jobLimitOrg({ heavy: 'Row 150' });
+    const { insert } = jobWriter(org);
+
+    const first = await insert('org', 'Account', records(250), 200);
+    const calls = org.rest.length;
+    const second = await insert('org', 'Account', others(250), 200);
+
+    expect(first.successIds).toHaveLength(249);
+    expect(calls).toBeLessThan(20);
+    expect(org.jobs).toEqual([250, 250]);
+    expect(org.rest).toHaveLength(calls);
+    expect(second.successIds).toHaveLength(250);
+  });
+
+  it('counts, cancelled in place of a job, the calls it cut and no more', async () => {
+    const org = jobLimitOrg();
+    const stop = new AbortController();
+    const { insert } = jobWriter(org, { signal: stop.signal });
+    await insert('org', 'Account', records(250), 200);
+    org.hooks.answering = (_rows, call) => {
+      if (call === 8) stop.abort();
+    };
+
+    const second = await insert('org', 'Account', others(250), 200);
+
+    expect(second.stopped).toBe(true);
+    expect(second.successIds).toHaveLength(100);
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49, 50, 50]);
+    // Six before it, the two sent, and the third, cut as the cancel came:
+    // not the five the 250 would have taken.
+    expect(second.limitNotes?.at(-1)).toContain('sent 50 at a time, 9 calls more.');
   });
 
   it('sends nothing again when the requests the org has left allow no smaller call: the records stay refused as the job refused them', async () => {
@@ -1068,7 +1121,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
 
     const answer = await insert('org', 'Account', sent, 200);
 
-    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 10]);
+    expect(org.rest).toEqual([1, 100, 50, 50, 50, 49, 10]);
     expect(answer.successIds).toHaveLength(250);
     expect(answer.errors).toEqual([]);
     expect(eachWrittenOnceAtItsPlace(org, sent, answer.rows)).toBe(true);
@@ -1229,9 +1282,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
       const answer = await insert('org', 'Account', records(250), 200);
 
       expect(answer.successIds).toHaveLength(250);
-      expect(underWay).toEqual(
-        [1, 100, 50, 50, 99, 50, 49].map((rows) => ({ rows, job: undefined })),
-      );
+      expect(underWay).toEqual([1, 100, 50, 50, 50, 49].map((rows) => ({ rows, job: undefined })));
       expect(told).toEqual([
         'sending Account 250',
         'sending Account 250 job',
@@ -1244,8 +1295,6 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
         'answered Account 50',
         'sending Account 50',
         'answered Account 50',
-        'sending Account 99',
-        'answered Account 0',
         'sending Account 50',
         'answered Account 50',
         'sending Account 49',

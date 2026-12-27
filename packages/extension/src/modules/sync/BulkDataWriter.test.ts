@@ -1979,8 +1979,8 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
   }
 
   /**
-   * The writer the clone from another org and Realtime build over `org`,
-   * with what `extra` sets: without `splitOnLimits`.
+   * The writer Realtime builds over `org`, with what `extra` sets: without
+   * `splitOnLimits`.
    */
   function writerOver(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
     const logged: string[] = [];
@@ -2036,7 +2036,7 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     };
   }
 
-  it('sends a REST call a limit refused no more once built without splitOnLimits, as the clone and Realtime build it: the refusal stays as the org gave it', async () => {
+  it('sends a REST call a limit refused no more once built without splitOnLimits, as Realtime builds it: the refusal stays as the org gave it', async () => {
     const org = limitOrg();
     const { writer, logged } = writerOver(org);
 
@@ -2155,6 +2155,56 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
       '[WARN] insert Account: Ledger_Trigger hit Too many SOQL queries on a call of 200',
       `[WARN] insert Account: ${SENT_AT_100}, 3 calls more.`,
     ]);
+  });
+
+  it('opens no second job for an object and operation a limit cut: its rows go by REST at the size learnt, each call paid', async () => {
+    const org = limitOrg();
+    const { writer } = limitWriter(org);
+    await writer.insert('Account', accounts(250), 200);
+    const rows = accounts(250, 'Next');
+    const places: Array<readonly number[] | undefined> = [];
+
+    const outcomes = await writer.insert('Account', rows, 200, {
+      sending: () => {},
+      answered: (_object, _operation, _outcomes, at) => places.push(at),
+    });
+
+    expect(org.jobs).toEqual([250]);
+    expect(org.rest).toEqual([1, 100, 99, 100, 100, 50]);
+    expect(outcomes).toHaveLength(250);
+    expect(outcomes.every((outcome) => outcome.success)).toBe(true);
+    // Told in the order of the rows, as any insert by REST.
+    expect(places).toEqual([undefined, undefined, undefined]);
+    expect(writer.limitNotes('Account', ['insert'])).toEqual([`${SENT_AT_100}, 6 calls more.`]);
+
+    // Its updates met no limit: a job, as before.
+    await writer.update(
+      'Account',
+      outcomes.map(({ id }) => ({ Id: id, Name: 'Renamed' })),
+      200,
+    );
+    expect(org.jobs).toEqual([250, 250]);
+  });
+
+  it('counts, cancelled in place of a job, the calls it cut and no more', async () => {
+    const org = limitOrg();
+    const stop = new AbortController();
+    const { writer } = limitWriter(org, { signal: stop.signal });
+    await writer.insert('Account', accounts(250), 200);
+    org.hooks.answering = (_rows, call) => {
+      if (call === 4) stop.abort();
+    };
+
+    const cancelled = await writer.insert('Account', accounts(250, 'Next'), 200).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(cancelled).toBeInstanceOf(WriteCancelledError);
+    expect((cancelled as WriteCancelledError).written).toHaveLength(100);
+    expect(org.rest).toEqual([1, 100, 99, 100]);
+    // Three before it, the one sent, and the one cut as the cancel came.
+    expect(writer.limitNotes('Account', ['insert'])).toEqual([`${SENT_AT_100}, 5 calls more.`]);
   });
 
   it('sends no row of a job again for a limit that its second try, for a duplicate rule, met already', async () => {

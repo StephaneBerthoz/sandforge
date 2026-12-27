@@ -139,19 +139,16 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
 
     expect(answer).toMatchObject({ insertedCount: 600, failedCount: 0, errors: [] });
     expect(eachRowWrittenOnce(org, 600)).toBe(true);
-    // One job, its three chunks refused; then a record on its own, six calls
+    // One job, its three chunks refused; then a record on its own, one call
     // of 100 refused, and twelve of 50 that went in.
     expect(org.jobs).toEqual([600]);
-    expect(org.rest).toEqual([
-      1,
-      ...Array.from({ length: 6 }, (_, i) => [i === 5 ? 99 : 100, 50, i === 5 ? 49 : 50]).flat(),
-    ]);
+    expect(org.rest).toEqual([1, 100, ...Array.from({ length: 11 }, () => 50), 49]);
     expect(answer['limitCost']).toEqual({
       automation: 'Ledger_Trigger',
       limit: 'Too many SOQL queries',
       from: 200,
       size: 50,
-      extraCalls: 19,
+      extraCalls: 14,
       refusedAlone: 0,
       notTried: 0,
       allowed: 500,
@@ -170,7 +167,7 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
     expect(org.rest[0]).toBe(150);
     expect(answer['limitCost']).toMatchObject({
       from: 150,
-      size: 37,
+      size: 38,
       refusedAlone: 0,
       notTried: 0,
     });
