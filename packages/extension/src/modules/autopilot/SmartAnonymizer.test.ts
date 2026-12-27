@@ -376,6 +376,9 @@ describe('SmartAnonymizer', () => {
         Guardian_Name__c: 'Paul Martin',
         Vorname__c: 'Jeanne',
         Company_Website__c: 'martin.test',
+        Emergency_Contact_First_Name__c: 'Paul',
+        Second_Prenom__c: 'Odile',
+        First_Name_Code__c: 'JEA01',
       }));
       const text = (fieldApiName: string, fieldLength = 80) =>
         makeRule({ fieldApiName, method: 'fake', fieldType: 'string', fieldLength });
@@ -391,6 +394,9 @@ describe('SmartAnonymizer', () => {
           text('Guardian_Name__c'),
           text('Vorname__c', 2),
           text('Company_Website__c'),
+          text('Emergency_Contact_First_Name__c'),
+          text('Second_Prenom__c'),
+          text('First_Name_Code__c'),
         ],
         'Contact' as ApiName,
       );
@@ -406,8 +412,12 @@ describe('SmartAnonymizer', () => {
           Guardian_Name__c: `${firstName} ${lastName}`,
           Vorname__c: firstName.slice(0, 2),
           Company_Website__c: expect.stringMatching(/^fake_[0-9a-f]{8}$/),
+          Emergency_Contact_First_Name__c: firstName,
+          Second_Prenom__c: expect.stringMatching(/^[A-Z][a-z]+$/),
+          First_Name_Code__c: expect.stringMatching(/^fake_[0-9a-f]{8}$/),
         });
         expect(record.MiddleName).not.toBe(firstName);
+        expect(record.Second_Prenom__c).not.toBe(firstName);
       }
       expect(new Set(records.map((r) => r.MiddleName)).size).toBeGreaterThan(50);
     });

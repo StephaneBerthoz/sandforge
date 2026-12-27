@@ -25,14 +25,45 @@ describe('namePartOf', () => {
     expect(partsOf(fields)).toEqual(all(fields, 'first'));
   });
 
+  it('reads a first name whatever says whose it is, before a whole name or a last one', () => {
+    const fields = `Emergency_Contact_First_Name__c Guardian_Given_Name__c Patient_Prenom__c
+      Ehepartner_Vorname__c Key_Contact_First_Name__c Initial_Contact_First_Name__c
+      Emergency_Contact_First_Name_2__c Prenom_du_conjoint__c First_Name_of_Spouse__c
+      Vorname_des_Kindes__c`;
+    expect(partsOf(fields)).toEqual(all(fields, 'first'));
+  });
+
   it('reads a middle name, the platform’s and an admin’s', () => {
-    const fields = 'MiddleName Middle_Name__c Spouse_Middle_Name__c Middlename__c Middle_Name__pc';
+    const fields = `MiddleName Middle_Name__c Spouse_Middle_Name__c Middlename__c Middle_Name__pc
+      Second_Prenom__c Deuxieme_Prenom__c SecondPrenom__c Zweiter_Vorname__c`;
     expect(partsOf(fields)).toEqual(all(fields, 'middle'));
+  });
+
+  it('reads the first and the last name in one field as a whole one', () => {
+    const fields = `Nom_Prenom__c Prenom_Nom__c Nom_et_Prenom__c FirstName_LastName__c
+      Last_Name_First_Name__c Nachname_Vorname__c VornameName__c Nombre_y_Apellidos__c
+      First_and_Last_Name__c`;
+    expect(partsOf(fields)).toEqual(all(fields, 'whole'));
+  });
+
+  it('reads none in a code, a key, an id, an initial or a sound made of a name', () => {
+    const fields = `First_Name_Code__c FirstName_Key__c Last_Name_Initial__c LastNameSoundex__c
+      Middle_Name_Initial__c Last_Name_Id__c Guardian_Name_Code__c First_Last_Name_Initials__c
+      Code_Nom_de_famille__c Initiale_Prenom__c Initiales_du_prenom__c Cle_Prenom__c
+      First_Name_Key_2__c`;
+    expect(partsOf(fields)).toEqual(all(fields, undefined));
+  });
+
+  it('reads none where a word it does not know follows a part of a name', () => {
+    const fields = `Prenom_Patronyme__c FirstName_LN__c First_Name_Changed_By__c
+      Last_Name_Source__c Middle_Name_Checked_By__c Surname_Prefix__c`;
+    expect(partsOf(fields)).toEqual(all(fields, undefined));
   });
 
   it('reads a last name, and "Nom" alone, which only a rule of another reading names', () => {
     const fields = `Last_Name__c Nom_de_famille__c Nom_de_naissance__c Nachname__c Maiden_Name__c
-      Customer_Surname__c Apellidos__c Nom__c crm__Nom__c`;
+      Customer_Surname__c Apellidos__c Nom__c crm__Nom__c Last_Name_2__c LastNameLocal
+      Nom_de_famille_du_conjoint__c Emergency_Contact_Last_Name__c Kundennachname__c`;
     expect(partsOf(fields)).toEqual(all(fields, 'last'));
   });
 
