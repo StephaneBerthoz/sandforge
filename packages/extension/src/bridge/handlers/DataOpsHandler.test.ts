@@ -4261,6 +4261,8 @@ describe('DataOpsHandler — templates the user saves', () => {
     const all = await listed();
     expect(all).toHaveLength(shipped.length + 1);
     expect(all.at(-1)).toEqual(saved);
+    // When it was saved orders the list, and goes to the page with neither.
+    expect(saved).not.toHaveProperty('createdAt');
     expect(shipped.every((t) => t.saved === undefined)).toBe(true);
   });
 

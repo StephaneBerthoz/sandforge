@@ -4,6 +4,7 @@ import {
   TEMPLATE_NAME_MAX_LENGTH,
   savedTemplateRuleSchema,
 } from '@sandforge/shared';
+import type { ListedAnonymizationTemplate } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 
 /** Key prefix for saved masking templates in the config store. */
@@ -32,8 +33,18 @@ const savedTemplateSchema = z.object({
   createdAt: z.string(),
 });
 
-/** A masking template the user saved, as it is stored and listed. */
+/** A masking template the user saved, as it is stored. */
 export type SavedAnonymizationTemplate = z.infer<typeof savedTemplateSchema>;
+
+/**
+ * A saved template as the panel lists it: its list, its save and its import
+ * answer with this one. When it was saved orders the list and stays here,
+ * read by no page.
+ */
+function listedTemplate(template: SavedAnonymizationTemplate): ListedAnonymizationTemplate {
+  const { id, name, description, complianceFramework, rules, saved } = template;
+  return { id, name, description, complianceFramework, rules, saved };
+}
 
 /**
  * Persists the masking templates the user saves to ConfigStore.
@@ -65,13 +76,13 @@ export class AnonymizationTemplateStore {
    * @param name - The template's name.
    * @param rules - Each rule's field, method and setting, as the save request holds them.
    * @param now - When it was saved (injected by tests).
-   * @returns The template as it is stored and listed.
+   * @returns The template as the panel lists it.
    */
   create(
     name: string,
     rules: ReadonlyArray<z.infer<typeof savedTemplateRuleSchema>>,
     now: () => Date = () => new Date(),
-  ): SavedAnonymizationTemplate {
+  ): ListedAnonymizationTemplate {
     const template: SavedAnonymizationTemplate = {
       id: `tpl-saved-${crypto.randomUUID()}`,
       name: name.trim(),
@@ -82,7 +93,7 @@ export class AnonymizationTemplateStore {
       createdAt: now().toISOString(),
     };
     this.save(template);
-    return template;
+    return listedTemplate(template);
   }
 
   /**
@@ -94,6 +105,11 @@ export class AnonymizationTemplateStore {
   load(id: string): SavedAnonymizationTemplate | undefined {
     const parsed = savedTemplateSchema.safeParse(this.configStore.get(`${TEMPLATE_PREFIX}${id}`));
     return parsed.success ? parsed.data : undefined;
+  }
+
+  /** The saved templates as the panel lists them, in the order of {@link list}. */
+  listed(): ListedAnonymizationTemplate[] {
+    return this.list().map(listedTemplate);
   }
 
   /**

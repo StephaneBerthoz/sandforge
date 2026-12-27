@@ -126,7 +126,6 @@ describe('AnonymizationTemplateStore', () => {
       description: '',
       complianceFramework: 'custom',
       saved: true,
-      createdAt: '2026-12-02T10:00:00.000Z',
       rules: [
         { fieldPattern: 'Contact.Email', ruleType: 'hash', description: '' },
         {
@@ -138,7 +137,10 @@ describe('AnonymizationTemplateStore', () => {
       ],
     });
     expect(created.id).toMatch(/^tpl-saved-[0-9a-f-]{36}$/);
-    expect(templates.list()).toEqual([created]);
+    // Dated in the store, where the date orders the list, and not for the panel.
+    expect(templates.load(created.id)?.createdAt).toBe('2026-12-02T10:00:00.000Z');
+    expect(templates.listed()).toStrictEqual([created]);
+    expect(created).not.toHaveProperty('createdAt');
   });
 
   it('reads nothing of the other categories', () => {

@@ -8164,7 +8164,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /** Every template the page lists: those that ship, then those the user saved. */
   private listedTemplates(): ListedAnonymizationTemplate[] {
-    return [...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE, ...this.savedTemplates.list()];
+    return [...ANONYMIZATION_TEMPLATES, AUTO_PERSONAL_TEMPLATE, ...this.savedTemplates.listed()];
   }
 
   /**

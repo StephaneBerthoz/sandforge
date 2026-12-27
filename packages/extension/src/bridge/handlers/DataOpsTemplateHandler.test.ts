@@ -233,6 +233,8 @@ describe('DataOpsTemplateHandler', () => {
       const answer = imported();
       expect(answer?.renamedFrom).toBeUndefined();
       expect(answer?.template).toMatchObject({ name: 'GDPR, mine', saved: true });
+      // When it was saved orders the list, and is not the page's to read.
+      expect(answer?.template).not.toHaveProperty('createdAt');
       expect(
         answer?.template.rules.map(({ fieldPattern, ruleType, config }) => ({
           fieldPattern,
