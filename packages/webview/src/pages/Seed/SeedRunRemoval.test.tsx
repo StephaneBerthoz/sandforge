@@ -132,6 +132,17 @@ describe('SeedRunRemoval', () => {
     expect(within(dialog).getByText(/Contact/)).toBeDefined();
     expect(within(dialog).getByText(/Account/)).toBeDefined();
     expect(within(dialog).getByText(/the records this seed inserted/)).toBeDefined();
+    // What a colleague changed as it wrote stays; whose changes are read as the
+    // automation's, what keeps one of those, and what goes from under what stays.
+    expect(dialog.textContent).toContain(
+      'a record changed since the seed, or by someone else while it was still writing',
+    );
+    expect(dialog.textContent).toContain(
+      `To keep one of those records, change any field of it in ${DEV.alias} before this removal`,
+    );
+    expect(dialog.textContent).toContain(
+      'What the run wrote under a record that is kept goes all the same',
+    );
     expect(sentAll('seed:remove')).toEqual([]);
 
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });

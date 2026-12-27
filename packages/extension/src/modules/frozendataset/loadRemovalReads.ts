@@ -94,6 +94,7 @@ export function previewedObjects(
     changedSince: object.changedSince,
     keptChanged: object.keptChanged,
     ...(object.keptChangedDuring ? { keptChangedDuring: object.keptChangedDuring } : {}),
+    ...(object.keptRedated ? { keptRedated: object.keptRedated } : {}),
     ...(object.redatedByAutomation ? { redatedByAutomation: object.redatedByAutomation } : {}),
     changedBy: object.changedBy,
     undeletable: object.undeletable,

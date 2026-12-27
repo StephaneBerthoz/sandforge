@@ -3132,8 +3132,9 @@ export const TOOLS: readonly ServedTool[] = [
           ),
         confirm: confirmOf('org').optional(),
         includeChanged: acceptance(
-          'Take also the records changed since the run, and what was added to them since: on a ' +
-            "shared sandbox, others' work. Only once the person using you has accepted it.",
+          'Take also the records changed since the run, or as it wrote, and what was added to ' +
+            "them since: on a shared sandbox, others' work. Only once the person using you has " +
+            'accepted it.',
         ),
         acceptAutomation: acceptance(
           'Delete although the org runs flows, Apex triggers, processes or workflow rules as the ' +
@@ -3482,9 +3483,10 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       "Take back org's last rewind to a checkpoint: bring back what it deleted, give back what " +
       'it wrote over, send back to the recycle bin what it brought back; what anyone changed ' +
-      'since the rewind stays, and is said. Needs confirm, the alias of org. acceptAutomation ' +
-      'and acceptEmails as for checkpoint_rewind. Refused when DataOps masked or erased since the ' +
-      'rewind what it would bring back, without acceptUnmask or acceptErased.',
+      'since the rewind, or someone else while it was still writing, stays, and is said. Needs ' +
+      'confirm, the alias of org. acceptAutomation and acceptEmails as for checkpoint_rewind. ' +
+      'Refused when DataOps masked or erased since the rewind what it would bring back, without ' +
+      'acceptUnmask or acceptErased.',
     readOnly: false,
     destructive: true,
     args: z.strictObject({
@@ -3752,9 +3754,10 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       'Delete from target, into its recycle bin, what the replays of a checkpoint created ' +
       'there, children first, the checkpoint kept or not, as sandforge checkpoint replay ' +
-      '--remove --json does; records changed since are kept, unless includeChanged. preview: ' +
-      'true says what it would delete, deleting nothing and needing no confirm; otherwise it ' +
-      'needs confirm, the alias of target. sweep takes too what the automation of target made ' +
+      '--remove --json does; records changed since, or by someone else while a replay was still ' +
+      'writing, are kept, unless includeChanged. preview: true says what it would delete, ' +
+      'deleting nothing and needing no confirm; otherwise it needs confirm, the alias of ' +
+      'target. sweep takes too what the automation of target made ' +
       'for those records, and sweepList lists it, deleting nothing and needing no confirm; ' +
       'sweepLate and sweepUntied take too what the list says came late, or is tied to nothing ' +
       'of the replay. acceptAutomation lets it delete although target runs automation as ' +
@@ -3791,8 +3794,9 @@ export const TOOLS: readonly ServedTool[] = [
             'what it would take. Only once the person using you has seen it.',
         ),
         includeChanged: acceptance(
-          'Take also the records changed since the replay, and what was added under them since: ' +
-            "on a shared sandbox, others' work. Only once the person using you has accepted it.",
+          'Take also the records changed since the replay, or as it wrote, and what was added ' +
+            "under them since: on a shared sandbox, others' work. Only once the person using you " +
+            'has accepted it.',
         ),
         acceptAutomation: acceptance(
           'Delete although target runs flows, Apex triggers, processes or workflow rules as the ' +
@@ -4132,8 +4136,8 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       'Take back from org what env_apply created there from file, the last resource first, ' +
       'into its recycle bin, as sandforge env destroy --yes --json does; what it cannot take ' +
-      'back is named, with why. Records changed since the apply are kept unless ' +
-      'includeChanged: on a shared sandbox, a colleague’s work. A production org is refused. ' +
+      'back is named, with why. Records changed since the apply, or by someone else as it ' +
+      'wrote, are kept unless includeChanged: a colleague’s work. A production org is refused. ' +
       'Needs confirm, the alias of org. It takes back by removal alone: no rewind to a ' +
       'checkpoint.',
     readOnly: false,
@@ -4143,8 +4147,8 @@ export const TOOLS: readonly ServedTool[] = [
       org: alias('The org the environment was applied to: its sf CLI alias.'),
       confirm: confirmOf('org').optional(),
       includeChanged: acceptance(
-        'Take also the records changed since the apply, and what was created under them since: ' +
-          "on a shared sandbox, others' work. Only once the person using you has accepted it.",
+        'Take also the records changed since the apply, or as it wrote, and what was created under ' +
+          "them since: on a shared sandbox, others' work. Only once the person using you has accepted it.",
       ),
     }),
     writesTo: (args) => args.org,

@@ -101,7 +101,7 @@ Several modules write records into an org; which one depends on what the org nee
 
 ### How do I undo what SandForge wrote?
 
-A run that keeps the list of the records it created can be taken back: its records are deleted from the org it wrote to, the last object written first, into the recycle bin, a record changed since the run kept unless you include it, and a record the target already held never taken. Production Guard judges the delete, and refuses it on a production org.
+A run that keeps the list of the records it created can be taken back: its records are deleted from the org it wrote to, the last object written first, into the recycle bin, a record changed since the run, or by someone else while it was still writing, kept unless you include it, and a record the target already held never taken. Production Guard judges the delete, and refuses it on a production org.
 
 | Module                                          | Taken back from                                                                                                                                                                                                              |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

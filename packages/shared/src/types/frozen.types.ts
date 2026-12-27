@@ -1005,6 +1005,8 @@ export interface FrozenReloadSweep {
   /** When the load replaced wrote its last record (`FrozenLoadRecordsInfo.loadedAt`). */
   loadedAt: string;
   result: ForgeSweepResult;
+  /** The names of the users `redatedByAutomation` names in it, by Id. Absent when none is named. */
+  userNames?: Record<string, string>;
 }
 
 /** What the sweep of one load a reload replaces would take, read and nothing deleted. */
@@ -1487,6 +1489,12 @@ export interface FrozenRemovalResult {
    */
   otherLoadSweeps?: FrozenReloadSweep[];
   /**
+   * The names of the users `redatedByAutomation` names, in `objects` and in
+   * `sweep`, by Id: a user the org did not name is left out. Absent when none
+   * is named.
+   */
+  userNames?: Record<string, string>;
+  /**
    * Per object, records the load created that the removal kept, never sent to
    * be deleted: the platform does not delete them — business hours. Absent
    * when the load created none.
@@ -1525,6 +1533,8 @@ export interface FrozenRemovalPreviewObject {
   keptChanged: number;
   /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptChangedDuring`. Absent when none. */
   keptChangedDuring?: number;
+  /** Of `keptChanged` too: see `ForgeUndoObjectResult.keptRedated`. Absent when none. */
+  keptRedated?: number;
   /** As the removal counts them: see `ForgeUndoObjectResult.redatedByAutomation`. Absent when none. */
   redatedByAutomation?: ForgeRedatedByAutomation;
   /** Who last modified the records changed since, by user Id: how many each. */

@@ -1528,7 +1528,7 @@ for (const theme of THEMES) {
         operationId: undo.id,
       });
       await expect(page.getByTestId('checkpoint-result-headline')).toHaveText(
-        `${ORG} is back as it was before its last rewind, except 2 records changed since the rewind, left as they are now.`,
+        `${ORG} is back as it was before its last rewind, except 2 records changed since the rewind wrote them, left as they are now.`,
       );
       await expect(page.getByTestId('checkpoint-result-undeleted')).toContainText(
         `What the rewind deleted, brought back from the recycle bin of ${ORG}`,

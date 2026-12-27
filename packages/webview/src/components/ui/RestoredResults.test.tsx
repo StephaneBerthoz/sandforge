@@ -14,6 +14,7 @@ const SYNC_RESTORED: RestoredResultWords = {
   title: 'runRemoval.sync.restoredTitle',
   restored: 'runRemoval.sync.restored',
   keptChanged: 'runRemoval.sync.restoredKeptChanged',
+  keptChangedDuring: 'runRemoval.sync.restoredKeptChangedDuring',
   alreadyGone: 'runRemoval.sync.restoredGone',
   refused: 'runRemoval.sync.restoredRefused',
   notKept: 'runRemoval.sync.restoredNotKept',
@@ -38,6 +39,7 @@ const OTHER_RESTORED: RestoredResultWords = {
   title: 'resultsTest.restoredTitle',
   restored: 'resultsTest.restored',
   keptChanged: 'resultsTest.keptChanged',
+  keptChangedDuring: 'resultsTest.keptChangedDuring',
   alreadyGone: 'resultsTest.alreadyGone',
   refused: 'resultsTest.refused',
   notKept: 'resultsTest.notKept',
@@ -88,6 +90,7 @@ beforeAll(() => {
         undeletedTitle: 'Brought back in {{org}}',
         undeleted: '{{object}} {{undeleted}}/{{planned}}',
         keptChanged: 'keptChanged {{n}} in {{org}}',
+        keptChangedDuring: 'keptChangedDuring {{n}} in {{org}}',
         alreadyGone: 'alreadyGone {{n}} in {{org}}',
         refused: 'refused {{n}} in {{org}}',
         notKept: 'notKept {{n}} in {{org}}',
@@ -152,7 +155,9 @@ describe('RestoredResult', () => {
           restoredOf({
             planned: 20,
             restored: 10,
-            keptChanged: 1,
+            // Three of them changed while it was still writing, one since.
+            keptChanged: 4,
+            keptChangedDuring: 3,
             alreadyGone: 2,
             refused: 3,
             notKept: 4,
@@ -168,9 +173,46 @@ describe('RestoredResult', () => {
 
     expect(screen.getByRole('region', { name: 'Given back in UAT' })).toBeTruthy();
     expect(screen.getByTestId('rewind-restored-Account').textContent).toBe(
-      'Account 10/20 · keptChanged 1 in UAT · alreadyGone 2 in UAT · refused 3 in UAT' +
-        ' · notKept 4 in UAT · notReached 5 in UAT · restoredWithout 6 in UAT',
+      'Account 10/20 · keptChanged 1 in UAT · keptChangedDuring 3 in UAT' +
+        ' · alreadyGone 2 in UAT · refused 3 in UAT · notKept 4 in UAT · notReached 5 in UAT · restoredWithout 6 in UAT',
     );
+  });
+
+  it('says that a colleague changed one while it was still writing, never since', () => {
+    render(
+      <RestoredResult
+        restored={[restoredOf({ planned: 2, restored: 1, keptChanged: 1, keptChangedDuring: 1 })]}
+        org="DEV-SB"
+        words={SYNC_RESTORED}
+        testId="results-restored"
+      />,
+    );
+
+    expect(screen.getByTestId('results-restored-Account').textContent).toBe(
+      'Account: 1 of 2 given back their values from before the run' +
+        ' · changed by someone else while the run was still writing, left as they are: 1',
+    );
+  });
+
+  it("names whose changes were read as the target's automation, in what wrote them", () => {
+    render(
+      <RestoredResult
+        restored={[
+          restoredOf({ redatedByAutomation: { count: 20, users: ['005000000000003AAA'] } }),
+          restoredOf({ objectApiName: 'Case' }),
+        ]}
+        org="DEV-SB"
+        words={SYNC_RESTORED}
+        writtenBy="rewind"
+        userNames={{ '005000000000003AAA': 'Data Integration' }}
+        testId="results-restored"
+      />,
+    );
+
+    expect(
+      screen.getByTestId('results-restored-redated-by-automation-Account').textContent,
+    ).toMatch(/^20 last changed as the rewind wrote by Data Integration, who/);
+    expect(screen.queryByTestId('results-restored-redated-by-automation-Case')).toBeNull();
   });
 
   it("lists the org's reasons beneath an object's line, and no list where it gave none", () => {

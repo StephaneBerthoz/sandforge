@@ -1902,6 +1902,12 @@ export interface RewindResult {
   /** What it brought back from the recycle bin, per object, parents first. */
   undeleted: SyncUndeleteObjectResult[];
   /**
+   * An undo's alone: the names of the users `redatedByAutomation` names, in
+   * {@link deleted} and {@link restored}, by Id: a user the org did not name
+   * is left out. Absent when none is named.
+   */
+  userNames?: Record<string, string>;
+  /**
    * What it made again with new Ids, per object, parents first: records the
    * recycle bin no longer gave back. Absent when it made none, and from an
    * undo's result, which deletes what a rewind made.

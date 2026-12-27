@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changedRuleLines,
+  keepAutomationsLines,
+  keptAsChangedWords,
+  keptForThoseThatStay,
+  keptLines,
+  redatedLines,
+  underKeptLines,
+} from './keptWords.js';
+
+const INTEGRATION = '005000000000003AAA';
+const named = (userId: string): string => (userId === INTEGRATION ? 'Data Integration' : userId);
+
+const said = (words: readonly string[]): string[] => words.filter(Boolean);
+
+describe('what a removal says of the records it keeps, whatever wrote them', () => {
+  it('counts apart those changed since, those changed while it was still writing and those dated anew', () => {
+    const kept = { keptChanged: 6, keptRedated: 1, keptChangedDuring: 2 };
+
+    expect(said(keptAsChangedWords(kept))).toEqual([
+      '3 kept, changed since the run',
+      '2 kept, changed by someone else while the run was still writing',
+      '1 kept, dated anew since the run',
+    ]);
+    // A load says "load", and a value given back is left as it is, not kept.
+    expect(said(keptAsChangedWords(kept, 'load', 'left as they are'))).toEqual([
+      '3 left as they are, changed since the load',
+      '2 left as they are, changed by someone else while the load was still writing',
+      '1 left as they are, dated anew since the load',
+    ]);
+  });
+
+  it('says nothing of a count that is zero, and never a change since the run for one made as it wrote', () => {
+    expect(said(keptAsChangedWords({ keptChanged: 0 }))).toEqual([]);
+    expect(said(keptAsChangedWords({ keptChanged: 2, keptChangedDuring: 2 }, 'rewind'))).toEqual([
+      '2 kept, changed by someone else while the rewind was still writing',
+    ]);
+  });
+
+  it('counts those kept for records that stay, with the objects of these', () => {
+    expect(keptForThoseThatStay({})).toBe('');
+    expect(keptForThoseThatStay({ keptDependents: 2 })).toBe('2 kept for records that stay');
+    expect(keptForThoseThatStay({ keptDependents: 2, heldBy: ['Case', 'Contact'] })).toBe(
+      '2 kept for records that stay (Case, Contact)',
+    );
+  });
+
+  it('says of the records only dated anew that nobody may have changed them, and what takes them', () => {
+    expect(redatedLines({})).toEqual([]);
+    expect(redatedLines({ keptRedated: 1 }, 'load')).toEqual([
+      expect.stringMatching(
+        /^ {6}the org dated it anew as the user the load wrote as, .* cannot be told, and --include-changed takes it$/,
+      ),
+    ]);
+    expect(redatedLines({ keptRedated: 3 })[0]).toMatch(/dated 3 of them anew .* takes them$/);
+  });
+
+  it('says what goes, or went, from under the records it keeps', () => {
+    const under = { keptChanged: 1, takenUnderKept: { count: 3, objects: ['OrderItem'] } };
+
+    expect(underKeptLines({ keptChanged: 1 }, 'goes')).toEqual([]);
+    expect(underKeptLines(under, 'goes')).toEqual([
+      '      what the run wrote under it goes all the same: 3 record(s) (OrderItem)',
+    ]);
+    expect(underKeptLines({ ...under, keptChanged: 2 }, 'went', 'replay')).toEqual([
+      '      what the replay wrote under them went all the same: 3 record(s) (OrderItem)',
+    ]);
+  });
+
+  it('gives an object’s lines in one order: dated anew, read as the automation’s, gone from under', () => {
+    const lines = keptLines(
+      {
+        keptChanged: 2,
+        keptRedated: 1,
+        redatedByAutomation: { count: 4, users: [INTEGRATION] },
+        takenUnderKept: { count: 1, objects: ['Task'] },
+      },
+      named,
+      'went',
+      'load',
+    );
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('the user the load wrote as');
+    expect(lines[1]).toContain('4 last changed as the load wrote by Data Integration');
+    expect(lines[2]).toContain('what the load wrote under them went all the same: 1 record(s)');
+    expect(keptLines({ keptChanged: 2 }, named, 'went')).toEqual([]);
+  });
+
+  it('says what keeps a record read as the automation’s where one was read so alone', () => {
+    expect(keepAutomationsLines([{}, {}])).toEqual([]);
+    expect(
+      keepAutomationsLines(
+        [{}, { redatedByAutomation: { count: 1, users: [INTEGRATION] } }],
+        'load',
+      ),
+    ).toEqual([
+      "to keep a record read as the target's automation's, change any field of it before the " +
+        'removal: a record changed since the load stays, whoever changed it',
+    ]);
+  });
+});
+
+describe('the rule of what someone changed, said with the plan of a removal', () => {
+  it('says what stays, whose changes are the automation’s, and what goes from under what stays', () => {
+    const rule = changedRuleLines(false);
+
+    expect(rule).toHaveLength(3);
+    expect(rule[0]).toBe(
+      'records changed since the run, or by someone else while it was still writing, stay, as do ' +
+        'those records added since depend on (--include-changed takes them)',
+    );
+    expect(rule[1]).toContain("is read as the target's automation, and goes (--preview counts it");
+    expect(rule[2]).toContain('what the run wrote under a record that stays goes all the same');
+  });
+
+  it('calls what wrote the records, and what previews the removal, as the command does', () => {
+    const rule = changedRuleLines(false, { of: 'load', preview: 'a preview' }).join('\n');
+
+    expect(rule).not.toMatch(/\brun\b/);
+    expect(rule).not.toContain('--preview');
+    expect(rule).toContain('nearly all the load wrote');
+    expect(rule).toContain('(a preview counts it)');
+  });
+
+  it('says only that they go too once they are included', () => {
+    expect(changedRuleLines(true)).toEqual([
+      'records changed since the run go too, and what was added to them since',
+    ]);
+    expect(changedRuleLines(true, { of: 'replay' })).toEqual([
+      'records changed since the replay go too, and what was added to them since',
+    ]);
+  });
+});

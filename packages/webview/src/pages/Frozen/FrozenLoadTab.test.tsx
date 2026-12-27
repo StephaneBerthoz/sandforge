@@ -755,7 +755,7 @@ describe('FrozenLoadTab', () => {
       render(tab());
 
       expect(screen.getByTestId('frozen-report-sweeps-changed-kept').textContent).toMatch(
-        /^Records kept, changed since that load: 1\. A reload with “Also take what the sweep finds changed since” ticked takes them/,
+        /^Records kept, changed since that load, or by someone else while it was still writing: 1\. A reload with “Also take what the sweep finds changed since” ticked takes them/,
       );
     });
   });

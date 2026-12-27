@@ -16,6 +16,7 @@ import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
+import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
 
 /** How long the read may take: the target's automation, then one read per object. */
 const READ_TIMEOUT_MS = 150_000;
@@ -119,39 +120,6 @@ function classParts(t: TFunction, classes: ForgeSweepClasses): string[] {
     during > 0 ? counted(t, 'runRemoval.sweep.classChangedDuring', during) : '',
   ].filter(Boolean);
 }
-
-/** Props for {@link RedatedByAutomationLine}. */
-export interface RedatedByAutomationLineProps {
-  redated: ForgeRedatedByAutomation | undefined;
-  /** What the users are called, by Id: named by their Id where the org did not say. */
-  userNames: Readonly<Record<string, string>> | undefined;
-  testId: string;
-}
-
-/**
- * Of one object's records, those someone else than the run's user was the
- * last to modify that go all the same, with who: only the reader knows that
- * user for a colleague rather than an integration's.
- */
-export const RedatedByAutomationLine: React.FC<RedatedByAutomationLineProps> = ({
-  redated,
-  userNames,
-  testId,
-}) => {
-  const { t } = useTranslation();
-  if (!redated || redated.count === 0) return null;
-  const key =
-    (redated.afterRun ?? 0) > 0
-      ? 'runRemoval.resultRedatedByAutomationAfter'
-      : 'runRemoval.resultRedatedByAutomation';
-  return (
-    <p data-testid={testId} className="ml-3 mt-0.5 wrap-break-word">
-      {counted(t, key, redated.count, {
-        users: redated.users.map((user) => userNames?.[user] ?? user).join(', '),
-      })}
-    </p>
-  );
-};
 
 /** Of what a sweep ties to an object, in the classes it takes, what it takes for the target's automation. */
 function redatedIn(

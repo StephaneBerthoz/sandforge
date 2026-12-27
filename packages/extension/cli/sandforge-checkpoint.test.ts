@@ -36,6 +36,7 @@ import {
   selectionLines,
   takeLines,
   takeRefusalWords,
+  UNDO_AUTOMATION_RULE,
   undoLine,
   undoLines,
 } from './sandforge-checkpoint.js';
@@ -2157,7 +2158,8 @@ describe('rewindLines, undoLines and resultJson', () => {
         'record(s) back the values they had before it, and sends 0 record(s) it brought back to ' +
         'the recycle bin, deleting again the 2 record(s) it made again — of them, 1 order(s) set ' +
         'back to Draft first if past it, the one way Salesforce deletes one: an update, which ' +
-        "what runs on an order's update fires on; what anyone changed since the rewind stays",
+        "what runs on an order's update fires on; what anyone changed since the rewind, or " +
+        'someone else while it was still writing, stays',
     );
     expect(
       undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', {
@@ -2446,6 +2448,60 @@ describe('rewindLines, undoLines and resultJson', () => {
     ]);
     expect(undoLines('DEV-SB', checkpoint, resultOf())[0]).toBe(
       "DEV-SB is back as it was before its rewind to 'Before UAT'.",
+    );
+  });
+
+  it('says apart what an undo leaves for who changed it as the rewind wrote, and names whose changes it read as the automation’s', () => {
+    const INTEGRATION = '005000000000003AAA';
+    const kept = (planned: number, restored: number, during: number) => ({
+      objectApiName: 'Contact',
+      planned,
+      restored,
+      keptChanged: planned - restored,
+      keptChangedDuring: during,
+      alreadyGone: 0,
+      refused: 0,
+      notKept: 0,
+      reasons: [],
+    });
+    const result = resultOf({
+      status: 'partial',
+      restored: [
+        {
+          ...kept(4, 1, 2),
+          redatedByAutomation: { count: 1, users: [INTEGRATION] },
+        },
+      ],
+      userNames: { [INTEGRATION]: 'Data Integration' },
+    });
+
+    const lines = undoLines('DEV-SB', checkpoint, result);
+    expect(lines[0]).toBe(
+      "DEV-SB is back as it was before its rewind to 'Before UAT', except 3 record(s) changed " +
+        'since the rewind, or by someone else while it was still writing, left as they are now.',
+    );
+    expect(lines).toContain(
+      '  kept 1 record(s) changed since the rewind: undo leaves them as they are now',
+    );
+    expect(lines).toContain(
+      '  kept 2 record(s) changed by someone else while the rewind was still writing: undo ' +
+        'leaves them as they are now',
+    );
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^ {2}1 last changed as the rewind wrote by Data Integration, who .* read as the org's automation/,
+      ),
+    );
+    // None kept but those: nothing is said changed since.
+    const alone = undoLines(
+      'DEV-SB',
+      checkpoint,
+      resultOf({ status: 'partial', restored: [kept(3, 1, 2)] }),
+    );
+    expect(alone.filter((line) => line.startsWith('  kept'))).toHaveLength(1);
+    // Before its question, what keeps one it would read so.
+    expect(UNDO_AUTOMATION_RULE).toContain(
+      "to keep a record read as the org's automation's, change any field of it before the undo",
     );
   });
 

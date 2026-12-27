@@ -57,7 +57,6 @@ import type {
   ForgeRemovalSteps,
   ForgeSweepListing,
   ForgeRunObjectRecords,
-  ForgeSweepResult,
   ForgeTargetAutomation,
   FrozenDiscoveryOrigin,
   FrozenLoadApiRequests,
@@ -72,6 +71,8 @@ import type {
   FrozenReloadSweep,
   FrozenReloadSweepListing,
   FrozenRemovalResult,
+  ForgeRedatedByAutomation,
+  ForgeUndoObjectResult,
   FrozenReplayInfo,
   FrozenRulesApproveResult,
   FrozenRulesDraftResult,
@@ -119,6 +120,14 @@ import {
   tookAlongLines,
   type SweepClassArgs,
 } from './sandforge-clone.js';
+import {
+  changedRuleLines,
+  keptAsChangedWords,
+  keptForThoseThatStay,
+  keptLines,
+} from './removal/keptWords.js';
+import { previewObjectLines } from './removal/previewWords.js';
+import { namedIn } from './removal/redatedByAutomation.js';
 import { relayTakes, relayedBy } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { frozenLoadVerdict } from './moduleVerdicts.js';
@@ -397,12 +406,19 @@ ${checkpointFirstHelp({
     'here.',
   ],
 })}
-  --include-changed      remove also the records changed since the load, and what
-                         was added to them since (kept otherwise); with load
+  --include-changed      remove also the records changed since the load, or by
+                         someone else while it was still writing, and what was
+                         added to them since (kept otherwise); with load
                          --reload --sweep, the sweep of each load replaced takes
                          too what it finds changed since that load, which it
                          keeps and names otherwise, the load kept recorded for
-                         a later sweep, and the reload no partial for them
+                         a later sweep, and the reload no partial for them.
+                         Removed without it, read as the target's automation:
+                         what a user changed as the load wrote, or within 10 s
+                         of being created once it had ended, who changed nearly
+                         all it wrote, or nearly all of one object as it wrote
+                         it. --preview names that user; to keep one of those
+                         records, change any field of it before the removal.
   --sweep                with remove: before the load's records go, delete too what
                          the target's automation made for the load, that the
                          load's mapping does not hold: what the load's user
@@ -1284,23 +1300,12 @@ export function removalAsks(records: LoadRecords, steps?: ForgeRemovalSteps): bo
 }
 
 /** What became of one object's records in a removal, the counts that are not zero. */
-function removalCounts(object: {
-  deleted: number;
-  alreadyGone: number;
-  keptChanged: number;
-  keptDependents: number;
-  refused: number;
-  notReached?: number;
-  heldBy: string[];
-}): string {
+function removalCounts(object: ForgeUndoObjectResult, words: FrozenWords): string {
   return [
     object.deleted > 0 ? `${object.deleted} deleted` : '',
     object.alreadyGone > 0 ? `${object.alreadyGone} already gone` : '',
-    object.keptChanged > 0 ? `${object.keptChanged} kept, changed since the load` : '',
-    object.keptDependents > 0
-      ? `${object.keptDependents} kept for records that stay` +
-        (object.heldBy.length > 0 ? ` (${object.heldBy.join(', ')})` : '')
-      : '',
+    ...keptAsChangedWords(object, words.run),
+    keptForThoseThatStay(object),
     object.refused > 0 ? `${object.refused} refused` : '',
     (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
   ]
@@ -1857,9 +1862,9 @@ export function messageLines(
       ...(swept.length > 0
         ? [`before the ${words.run} ended, its sweep had already done this:`]
         : []),
-      ...swept.flatMap(({ loadedAt, result }) => [
+      ...swept.flatMap(({ loadedAt, result, userNames }) => [
         `sweep of the ${words.run} of ${loadedAt}:`,
-        ...sweepLines(result),
+        ...sweepLines(result, userNames),
       ]),
       // What a load a cancel or a failure stopped wrote per object before
       // it: no report follows it, and its message said what it created per
@@ -2264,13 +2269,18 @@ export function messageLines(
       // What the target's automation made for each load replaced, swept
       // around the purge as a removal of that load sweeps it.
       for (const swept of (p.report as { sweeps?: FrozenReloadSweep[] }).sweeps ?? []) {
-        lines.push(`sweep of the ${words.run} of ${swept.loadedAt}:`, ...sweepLines(swept.result));
+        lines.push(
+          `sweep of the ${words.run} of ${swept.loadedAt}:`,
+          ...sweepLines(swept.result, swept.userNames),
+        );
         // Kept unasked, they end no reload partial: the load stays recorded
         // for the sweep that is asked to take them.
         const changed = swept.result.objects.reduce((sum, o) => sum + o.keptChanged, 0);
+        const during = swept.result.objects.some((o) => (o.keptChangedDuring ?? 0) > 0);
         if (changed > 0) {
           lines.push(
-            `  ${changed} record(s) kept, changed since that ${words.run}: ` +
+            `  ${changed} record(s) kept, changed since that ${words.run}` +
+              `${during ? ', or by someone else while it was still writing' : ''}: ` +
               (words === DATASET_WORDS
                 ? 'load --reload --sweep --include-changed, or remove --sweep --include-changed, '
                 : `${words.remove} --sweep --include-changed `) +
@@ -2512,45 +2522,17 @@ export function messageLines(
       ];
     }
     case 'frozen:remove:response': {
-      const r = p.result as {
-        status: string;
-        leftBy?: string;
-        sweep?: ForgeSweepResult;
-        otherLoadSweeps?: FrozenReloadSweep[];
-        mutedAutomation?: MutedAutomation;
-        objects: Array<{
-          objectApiName: string;
-          planned: number;
-          deleted: number;
-          alreadyGone: number;
-          keptChanged: number;
-          keptDependents: number;
-          refused: number;
-          notReached?: number;
-          heldBy: string[];
-          heldByAutomation?: number;
-          heldByAutomationAfterRun?: number;
-          heldByAutomationAlong?: number;
-          automationHolders?: string[];
-          platformCopies?: number;
-          unchecked: string[];
-          reasons: string[];
-          filesLeft?: { count: number; names: string[] };
-          tookAlong?: { count: number; objects: string[] };
-          cameAlong?: { count: number; objects: string[] };
-        }>;
-        keptByThePlatform?: Array<{ objectApiName: string; count: number }>;
-      };
+      const r = p.result as FrozenRemovalResult;
       const unchecked = [...new Set(r.objects.flatMap((o) => o.unchecked))];
       // A sweep alone took none of the load's records: only its own lines are said.
       const alone = r.sweep !== undefined && r.objects.length === 0;
       return [
         // The sweep ran first, before the load's records went.
-        ...(r.sweep ? sweepLines(r.sweep) : []),
+        ...(r.sweep ? sweepLines(r.sweep, r.userNames) : []),
         // Then, around them, the sweep of each other load it swept with it.
-        ...(r.otherLoadSweeps ?? []).flatMap(({ loadedAt, result }) => [
+        ...(r.otherLoadSweeps ?? []).flatMap(({ loadedAt, result, userNames }) => [
           `sweep of the ${words.run} of ${loadedAt}:`,
-          ...sweepLines(result),
+          ...sweepLines(result, userNames),
         ]),
         ...(alone
           ? []
@@ -2559,7 +2541,8 @@ export function messageLines(
                 (r.leftBy ? ` — of what the removal of ${r.leftBy} left` : ''),
             ]),
         ...r.objects.flatMap((o) => [
-          `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+          `  ${o.objectApiName}: ${removalCounts(o, words) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+          ...keptLines(o, namedIn(r.userNames), 'went', words.run),
           // What went with them that the load never wrote: made by hand since,
           // or with its records, by the target's automation as it wrote.
           ...tookAlongLines(o, along),
@@ -2633,34 +2616,17 @@ export function removalPreviewLines(
   preview: FrozenRemovalPreview,
   words: FrozenWords = DATASET_WORDS,
 ): string[] {
-  const named = (userId: string): string => preview.userNames[userId] ?? userId;
   const lines = [
     'preview: what a removal would do; nothing was deleted' +
       (preview.leftBy ? ` — of what the removal of ${preview.leftBy} left` : ''),
   ];
-  for (const o of preview.objects) {
-    const counts = [
-      o.toDelete > 0 ? `${o.toDelete} to delete` : '',
-      preview.includeChanged && o.changedSince > 0
-        ? `${o.changedSince} of them changed since the ${words.run}`
-        : '',
-      o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
-      o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the ${words.run}` : '',
-      o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
-      o.unread > 0 ? `${o.unread} left, not read` : '',
-    ].filter(Boolean);
-    lines.push(
-      `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-    );
-    const by = Object.entries(o.changedBy).sort((a, b) => b[1] - a[1]);
-    if (by.length > 0) {
-      lines.push(
-        `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
-      );
-    }
-    for (const reason of o.reasons) lines.push(`      ${reason}`);
-  }
+  lines.push(
+    ...previewObjectLines(preview.objects, {
+      includeChanged: preview.includeChanged,
+      userNames: preview.userNames,
+      of: words.run,
+    }),
+  );
   lines.push(...keptByThePlatformLine(preview.keptByThePlatform));
   // Each under the code the removal is refused with, where the handler gave one for each.
   const codes = preview.refusalCodes;
@@ -2717,14 +2683,26 @@ export interface FrozenAnswer {
   /**
    * Per object, what the step counted; for a removal, with what it took
    * along that the load never wrote, where it took any: added or changed
-   * since (`tookAlong`), or come with its records (`cameAlong`).
+   * since (`tookAlong`), or come with its records (`cameAlong`), and what it
+   * keeps apart: see {@link keptApartJson}.
    */
-  objects?: Array<Record<string, string | number | { count: number; objects: string[] }>>;
+  objects?: Array<
+    Record<
+      string,
+      string | number | { count: number; objects: string[] } | ForgeRedatedByAutomation
+    >
+  >;
   /**
    * Of a removal and its preview: whether the records changed since the load,
    * and what was added under them since, went too (`--include-changed`).
    */
   includeChanged?: boolean;
+  /**
+   * Of a removal and its preview: the names of the users their counts name —
+   * read as the target's automation (`redatedByAutomation`), or, of a
+   * preview, who changed the records since —, by Id. Absent when none is named.
+   */
+  userNames?: Record<string, string>;
   /** Verify's verdict, and the one a load chains after it. */
   verdict?: FrozenAnswerVerdict;
   /** How a load or a removal ended: a load's `partial` once the verification it chains did not pass. */
@@ -2800,6 +2778,27 @@ function mappingFileOf(sasDir: string, targetOrgId: string): string {
   const own = join(sasDir, referenceIdMappingFileName(targetOrgId));
   const single = join(sasDir, 'referenceid-mapping.json');
   return !existsSync(own) && existsSync(single) ? single : own;
+}
+
+/**
+ * Of one object's records, what a removal says apart: those changed while the
+ * load still wrote or only dated anew, of the ones it keeps as changed, those
+ * it reads as the target's automation's, and what goes from under the kept
+ * ones. Each only where there are some.
+ */
+function keptApartJson(
+  object: Pick<
+    ForgeUndoObjectResult,
+    'keptChangedDuring' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept'
+  >,
+): Partial<typeof object> {
+  const { keptChangedDuring, keptRedated, redatedByAutomation, takenUnderKept } = object;
+  return {
+    ...(keptChangedDuring ? { keptChangedDuring } : {}),
+    ...(keptRedated ? { keptRedated } : {}),
+    ...(redatedByAutomation ? { redatedByAutomation } : {}),
+    ...(takenUnderKept ? { takenUnderKept } : {}),
+  };
 }
 
 /** A verdict as an environment reads it. */
@@ -2930,6 +2929,7 @@ export async function frozenAnswer(
           refused: o.refused,
           notReached: o.notReached ?? 0,
           notVisible: o.notVisible ?? 0,
+          ...keptApartJson(o),
           // What went along that the load never wrote: said in the panel's
           // answer alone, a script reading these counts did not see it.
           ...(o.tookAlong ? { tookAlong: o.tookAlong } : {}),
@@ -2939,6 +2939,7 @@ export async function frozenAnswer(
         // `tookAlong` per object could not tell from the root whether the
         // records changed since were asked for.
         answer.includeChanged = result.includeChanged;
+        if (result.userNames) answer.userNames = result.userNames;
       } else if (preview) {
         answer.preview = true;
         answer.includeChanged = preview.includeChanged;
@@ -2952,7 +2953,9 @@ export async function frozenAnswer(
           undeletable: o.undeletable,
           notVisible: o.notVisible,
           unread: o.unread,
+          ...keptApartJson(o),
         }));
+        if (Object.keys(preview.userNames).length > 0) answer.userNames = preview.userNames;
         refusals.push(...preview.refusals);
         if (preview.refusalCodes?.length === preview.refusals.length) {
           refusalCodes.push(...preview.refusalCodes);
@@ -4457,6 +4460,9 @@ export async function runFrozen(
           break;
         }
         for (const line of removalPlanLines(records, args.target ?? '', words)) log(line);
+        if (recordsToTake(records) > 0) {
+          for (const line of changedRuleLines(args.includeChanged, { of: words.run })) log(line);
+        }
         if (args.sweep) {
           log(
             `${recordsToTake(records) > 0 ? 'before them, a sweep deletes' : 'a sweep alone deletes'} ` +

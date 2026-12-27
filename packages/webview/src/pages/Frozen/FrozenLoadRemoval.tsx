@@ -114,6 +114,7 @@ interface RemovalRunWords {
   removeLeft: string;
   removeTitle: string;
   removeDescription: string;
+  changedRule: string;
   includeChanged: string;
   sweep: string;
   sweepAloneTitle: string;
@@ -137,6 +138,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     removeLeft: 'frozen.removal.removeLeft',
     removeTitle: 'frozen.removal.removeTitle',
     removeDescription: 'frozen.removal.removeDescription',
+    changedRule: 'frozen.removal.changedRule',
     includeChanged: 'frozen.removal.includeChanged',
     sweep: 'frozen.removal.sweep',
     sweepAloneTitle: 'frozen.removal.sweepAloneTitle',
@@ -157,6 +159,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     removeLeft: 'frozen.replay.removal.removeLeft',
     removeTitle: 'frozen.replay.removal.removeTitle',
     removeDescription: 'frozen.replay.removal.removeDescription',
+    changedRule: 'frozen.replay.removal.changedRule',
     includeChanged: 'frozen.replay.removal.includeChanged',
     sweep: 'frozen.replay.removal.sweep',
     sweepAloneTitle: 'frozen.replay.removal.sweepAloneTitle',
@@ -563,7 +566,7 @@ export const ReloadSweeps: React.FC<ReloadSweepsProps> = ({ sweeps, org, testId 
               date: formatStoredDate(swept.loadedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
             })}
           </span>
-          <ForgeRunSweepResult result={swept.result} org={org} />
+          <ForgeRunSweepResult result={swept.result} org={org} userNames={swept.userNames} />
           {/* Kept unasked, they end no run partial: what takes them is said. */}
           {changedKept(swept.result) > 0 && (
             <p className="text-[11px] text-text-secondary" data-testid={`${testId}-changed-kept`}>
@@ -1085,7 +1088,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
         description={
           sweepAlone
             ? t(words.sweepAloneDescription, { org: org ?? '' })
-            : t(words.removeDescription, { org: org ?? '' })
+            : `${t(words.removeDescription, { org: org ?? '' })} ${t(words.changedRule, { org: org ?? '' })}`
         }
         confirmText={org ?? ''}
         confirmLabel={removalConfirmLabel(t, records.created, sweep)}

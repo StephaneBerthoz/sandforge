@@ -533,7 +533,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
         {...(nothingLeft ? { held: t('seed.removal.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t('runRemoval.sync.removeTitle', { org })}
-        description={t('seed.removal.removeDescription', { org })}
+        description={`${t('seed.removal.removeDescription', { org })} ${t('seed.removal.changedRule', { org })}`}
         confirmText={org}
         confirmLabel={removalConfirmLabel(t, plan, sweep)}
       >

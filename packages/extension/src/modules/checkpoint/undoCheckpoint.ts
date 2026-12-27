@@ -805,6 +805,7 @@ export async function undoCheckpoint(
         ...(outcome.cameBackAlong ? { cameBackAlong: outcome.cameBackAlong } : {}),
         restored: outcome.restored,
         undeleted: outcome.undeleted,
+        ...(outcome.userNames ? { userNames: outcome.userNames } : {}),
         ...(outcome.files ? { files: outcome.files } : {}),
         residual,
         passes: 1,

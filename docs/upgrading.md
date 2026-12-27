@@ -10,6 +10,14 @@ The exit codes mean what they did: `1` a run or an org refused it, `2` the comma
 
 **A script that looks for `encrypted and read masked`, or `read masked by the user`, in what a command prints**: those sentences are gone. Read the fields in `--json`, or look for `never copied as masks`.
 
+A removal, and the undo of a rewind, keep what a colleague changed while the run was still writing, as `clone --remove` has since 1.95.0: they say so and exit `3`. A record they read as changed by the target's own automation goes as before, the user named: [how the two are told apart, and what keeps one](forge-reference.md#remove-what-a-run-created).
+
+| Before (1.95.0)                                                                                                                                                                                              | From 1.96.0                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `sync --remove`, `seed --remove`, `frozen remove`, `checkpoint replay --remove` and `env destroy`, and their `--sweep`, of a record someone else changed while the run was still writing: deleted it, exit 0 | keep it, exit 3, counted under `keptChangedDuring`; `--include-changed` takes it |
+| `sync --remove` of a record the run wrote over and someone else changed while it was still writing: gave it back its values from before, over that change, exit 0                                            | leaves it as it is, exit 3; `--include-changed` gives them back                  |
+| `checkpoint undo` of what someone else changed while the rewind was still writing: undid it with the rest, exit 0                                                                                            | leaves it as it is, and exits 3                                                  |
+
 ### Exit codes and refusals
 
 | Before (1.95.0)                                                                                                                                                                                                                                            | From 1.96.0                                                                                                                                                                                                                                                                                                                                     |

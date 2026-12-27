@@ -104,6 +104,8 @@ const REWIND_RESTORED: RestoredResultWords = {
   title: 'checkpoint.result.restored.title',
   restored: 'checkpoint.result.restored.line',
   keptChanged: 'checkpoint.result.restored.keptChanged',
+  // A rewind keeps what someone changed as it ran, and nothing else: one line says both.
+  keptChangedDuring: 'checkpoint.result.restored.keptChanged',
   alreadyGone: 'checkpoint.result.restored.gone',
   refused: 'checkpoint.result.refused',
   notKept: 'checkpoint.result.restored.notKept',
@@ -117,6 +119,7 @@ const UNDO_RESTORED: RestoredResultWords = {
   title: 'checkpoint.result.undo.restoredTitle',
   restored: 'checkpoint.result.undo.restoredLine',
   keptChanged: 'checkpoint.result.undo.keptChanged',
+  keptChangedDuring: 'checkpoint.result.undo.keptChangedDuring',
 };
 
 /**
@@ -498,6 +501,8 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           restored={result.restored}
           org={orgName}
           words={rewinding ? REWIND_RESTORED : UNDO_RESTORED}
+          writtenBy="rewind"
+          userNames={result.userNames}
           testId="checkpoint-result-restored"
         />
       )}
@@ -525,7 +530,11 @@ export const RewindResult: React.FC<RewindResultProps> = ({
       ))}
       {result.deleted.length > 0 && (
         <ForgeRunRemovalResult
-          result={{ status: deletedStatus(result.deleted, result.status), objects: result.deleted }}
+          result={{
+            status: deletedStatus(result.deleted, result.status),
+            objects: result.deleted,
+            ...(result.userNames ? { userNames: result.userNames } : {}),
+          }}
           org={orgName}
           subject={rewinding ? 'rewind' : 'rewindUndo'}
           // A checkpoint that holds files deletes those attached since: a

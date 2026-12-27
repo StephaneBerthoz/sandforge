@@ -787,6 +787,12 @@ export interface SeedRemovalResult {
    */
   sweep?: ForgeSweepResult;
   /**
+   * The names of the users `redatedByAutomation` names, in `objects` and in
+   * `sweep`, by Id: a user the org did not name is left out. Absent when none
+   * is named.
+   */
+  userNames?: Record<string, string>;
+  /**
    * Of a run that stopped during a REST call, what the removal made of it:
    * settled by its sweep, or still named, and why. Absent when the run
    * stopped during none.

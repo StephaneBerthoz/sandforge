@@ -15,7 +15,7 @@ import { basename, resolve as resolvePath } from 'node:path';
 import type { Connection } from 'jsforce';
 import { countRequests, loadOrg, makeConn, type SfOrg } from '../sfSession.js';
 import { journalDirOf } from '../journalDir.js';
-import { ownOptionWords, relayTakes } from '../relayWords.js';
+import { relayTakes } from '../relayWords.js';
 import {
   countedByPartsOf,
   idsOf,
@@ -82,7 +82,6 @@ import {
 } from '../../src/modules/forge/ForgeRunSweep.js';
 import { madeKept } from '../../src/modules/forge/sweepTies.js';
 import {
-  INCLUDE_CHANGED_WORDS,
   journalRemovalPlan,
   journalRemovalsAfter,
   lastRemovalOf,
@@ -159,10 +158,13 @@ import {
   type RunInParts,
 } from '../removal/sweepCli.js';
 import {
-  KEPT_ONCE_CHANGED_AGAIN,
-  namedIn,
-  redatedByAutomationLines,
-} from '../removal/redatedByAutomation.js';
+  changedRuleLines,
+  keptAsChangedWords,
+  keptForThoseThatStay,
+  keptLines,
+} from '../removal/keptWords.js';
+import { previewObjectLines } from '../removal/previewWords.js';
+import { namedIn } from '../removal/redatedByAutomation.js';
 import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
@@ -442,18 +444,7 @@ export function removalPlanLines(
     ...plan.map((object) => `  ${object.objectApiName}: ${object.ids.length}`),
     ...quoteCopiesLines(plan),
     heldRecordsStayLine(summary),
-    ...(args.includeChanged
-      ? [INCLUDE_CHANGED_WORDS]
-      : [
-          'records changed since the run, or by someone else while it was still writing, stay, ' +
-            'as do those records added since depend on ' +
-            `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
-          'what a user changed who changed nearly all the run wrote, or nearly all of one object ' +
-            "as the run wrote it, is read as the target's automation, and goes (--preview counts " +
-            'it and names that user)',
-          'what the run wrote under a record that stays goes all the same, but for the lines of ' +
-            'an order or a contract that is activated (--preview counts it)',
-        ]),
+    ...changedRuleLines(args.includeChanged),
   ];
 }
 
@@ -489,73 +480,6 @@ export function quoteCopiesLines(plan: readonly ForgeRunObjectRecords[]): string
   return [
     '  and the lines the platform copied between a quote the run synced and its opportunity, ' +
       'read as the removal begins and counted apart (--preview counts them)',
-  ];
-}
-
-/** Of one object's records, those a removal keeps for records that stay, with what these are; empty for none. */
-function keptForThoseThatStay({
-  keptDependents = 0,
-  heldBy = [],
-}: Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>): string {
-  if (keptDependents === 0) return '';
-  const by = heldBy.length > 0 ? ` (${heldBy.join(', ')})` : '';
-  return `${keptDependents} kept for records that stay${by}`;
-}
-
-/** Of one object's records a removal keeps for a change since the run, those the org may alone have dated anew. */
-type KeptAsChanged = Pick<
-  ForgeUndoObjectResult,
-  'keptChanged' | 'keptRedated' | 'keptChangedDuring'
->;
-
-/**
- * Of one object's records, those a removal keeps as changed since the run, and
- * apart those changed while it was still writing and those only dated anew.
- */
-function keptAsChangedWords({
-  keptChanged,
-  keptRedated = 0,
-  keptChangedDuring: during = 0,
-}: KeptAsChanged): string[] {
-  const changed = keptChanged - keptRedated - during;
-  return [
-    changed > 0 ? `${changed} kept, changed since the run` : '',
-    during > 0 ? `${during} kept, changed by someone else while the run was still writing` : '',
-    keptRedated > 0 ? `${keptRedated} kept, dated anew since the run` : '',
-  ];
-}
-
-/**
- * Why the records only dated anew stay, and what takes them: said to be
- * changed since the run, an order nobody had touched, whose items a call of
- * the killed clone went on to write, sent its reader after a change there was
- * none of.
- */
-function redatedLines({ keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>): string[] {
-  if (keptRedated === 0) return [];
-  const [dated, them] = keptRedated === 1 ? ['it', 'it'] : [`${keptRedated} of them`, 'them'];
-  return [
-    `      the org dated ${dated} anew as the user the run wrote as, as a call or an automation ` +
-      `that ends late does: whether someone changed ${them} too cannot be told, and ` +
-      `${ownOptionWords('--include-changed', 'removal')} takes ${them}`,
-  ];
-}
-
-/**
- * What goes from under the records kept as changed since the run: said to
- * stay, an order in Draft lost unsaid the lines the run had written under it.
- */
-function underKeptLines(
-  {
-    keptChanged,
-    takenUnderKept: taken,
-  }: Pick<ForgeUndoObjectResult, 'keptChanged' | 'takenUnderKept'>,
-  goes: 'goes' | 'went',
-): string[] {
-  if (!taken) return [];
-  return [
-    `      what the run wrote under ${keptChanged === 1 ? 'it' : 'them'} ${goes} all the same: ` +
-      `${taken.count} record(s) (${taken.objects.join(', ')})`,
   ];
 }
 
@@ -608,9 +532,7 @@ export function removalLines(
     `removal: ${status.toUpperCase()}`,
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-      ...redatedLines(o),
-      ...redatedByAutomationLines(o.redatedByAutomation, namedIn(userNames)),
-      ...underKeptLines(o, 'went'),
+      ...keptLines(o, namedIn(userNames), 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
       ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
@@ -2343,37 +2265,10 @@ export function clonePreviewLines(
   notes: readonly string[],
   includeChanged: boolean,
 ): string[] {
-  const named = namedIn(preview.userNames);
-  const lines = ['preview: what a removal would do; nothing was written'];
-  for (const o of preview.objects) {
-    const counts = [
-      o.toDelete > 0 ? `${o.toDelete} to delete` : '',
-      includeChanged && o.changedSince > 0 ? `${o.changedSince} of them changed since the run` : '',
-      o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
-      o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      ...keptAsChangedWords(o),
-      keptForThoseThatStay(o),
-      o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
-      o.unread > 0 ? `${o.unread} left, not read` : '',
-    ].filter(Boolean);
-    lines.push(
-      `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-    );
-    const by = Object.entries(o.changedBy).sort((a, b) => b[1] - a[1]);
-    if (by.length > 0) {
-      lines.push(
-        `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
-      );
-    }
-    lines.push(
-      ...redatedLines(o),
-      ...redatedByAutomationLines(o.redatedByAutomation, named),
-      ...underKeptLines(o, 'goes'),
-      ...tookAlongLines(o, 'run', 'would take'),
-    );
-    for (const reason of o.reasons) lines.push(`      ${reason}`);
-  }
-  if (preview.objects.some((o) => o.redatedByAutomation)) lines.push(KEPT_ONCE_CHANGED_AGAIN);
+  const lines = [
+    'preview: what a removal would do; nothing was written',
+    ...previewObjectLines(preview.objects, { includeChanged, userNames: preview.userNames }),
+  ];
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
   return [...lines, ...notes];
 }

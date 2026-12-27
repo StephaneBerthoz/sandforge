@@ -1039,18 +1039,18 @@ describe('docs/modules/checkpoint.md', () => {
     // beside it, the undo's plans leave it out of what goes on its own, and
     // the shared removal lets it go with its parent.
     expect(source(`${MODULE_DIR}/rewindJournal.ts`)).toContain(
-      'if (removing(recordKey(id)) && cameBack(parent) && removing(parent)) along.add(id);',
+      'if (going(recordKey(id)) && cameBack(parent) && going(parent)) along.add(id);',
     );
     expect(source(`${MODULE_DIR}/undoRewind.ts`)).toContain(
       '...(along.count > 0 ? { goesWithParent, goesWithParentReadBelow: true as const } : {}),',
     );
     expect(source('packages/extension/src/modules/forge/ForgeRunRemoval.ts')).toContain(
-      'if (this.context.goesWithParent?.(row, runEnd) === true) return false;',
+      'return goesWithParent?.(row, span.end, this.theirs(row, object, span)) === true;',
     );
     // What came back with it is read below: one a record added since hangs
     // from stays, and its parent with it.
     expect(source('packages/extension/src/modules/forge/ForgeRunRemoval.ts')).toContain(
-      '(this.context.goesWithParentReadBelow === true || goesWithParent?.(row, span.end) !== true)',
+      '(this.context.goesWithParentReadBelow === true || !this.toldToGo(row, object, span))',
     );
 
     expect(section(DOC, '## Undo')).toContain(

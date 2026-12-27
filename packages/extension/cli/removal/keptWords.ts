@@ -1,0 +1,144 @@
+import type { ForgeUndoObjectResult } from '@sandforge/shared';
+import { INCLUDE_CHANGED_WORDS } from '../../src/modules/forge/cloneRunRemovals.js';
+import { ownOptionWords } from '../relayWords.js';
+import { keptOnceChangedAgain, redatedByAutomationLines } from './redatedByAutomation.js';
+
+/**
+ * What a removal says of the records it keeps, and why, in the same words
+ * whatever wrote them: a clone, a sync, a seed (`run`), a frozen dataset's
+ * load, a checkpoint's replay, a rewind.
+ */
+
+/** Of one object's records, those a removal keeps for records that stay, with what these are; empty for none. */
+export function keptForThoseThatStay({
+  keptDependents = 0,
+  heldBy = [],
+}: Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>): string {
+  if (keptDependents === 0) return '';
+  const by = heldBy.length > 0 ? ` (${heldBy.join(', ')})` : '';
+  return `${keptDependents} kept for records that stay${by}`;
+}
+
+/** Of one object's records a removal keeps for a change since the run, those the org may alone have dated anew. */
+export type KeptAsChanged = Pick<
+  ForgeUndoObjectResult,
+  'keptChanged' | 'keptRedated' | 'keptChangedDuring'
+>;
+
+/**
+ * Of one object's records, those a removal keeps as changed since the run, and
+ * apart those changed while it was still writing and those only dated anew.
+ *
+ * @param of - What wrote them, as its command calls it.
+ * @param kept - What is said of them: a value given back, `left as they are`.
+ */
+export function keptAsChangedWords(
+  { keptChanged, keptRedated = 0, keptChangedDuring: during = 0 }: KeptAsChanged,
+  of = 'run',
+  kept = 'kept',
+): string[] {
+  const changed = keptChanged - keptRedated - during;
+  return [
+    changed > 0 ? `${changed} ${kept}, changed since the ${of}` : '',
+    during > 0
+      ? `${during} ${kept}, changed by someone else while the ${of} was still writing`
+      : '',
+    keptRedated > 0 ? `${keptRedated} ${kept}, dated anew since the ${of}` : '',
+  ];
+}
+
+/**
+ * Why the records only dated anew stay, and what takes them: said to be
+ * changed since the run, an order nobody had touched, whose items a call of
+ * the killed clone went on to write, sent its reader after a change there was
+ * none of.
+ */
+export function redatedLines(
+  { keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>,
+  of = 'run',
+): string[] {
+  if (keptRedated === 0) return [];
+  const [dated, them] = keptRedated === 1 ? ['it', 'it'] : [`${keptRedated} of them`, 'them'];
+  return [
+    `      the org dated ${dated} anew as the user the ${of} wrote as, as a call or an automation ` +
+      `that ends late does: whether someone changed ${them} too cannot be told, and ` +
+      `${ownOptionWords('--include-changed', 'removal')} takes ${them}`,
+  ];
+}
+
+/**
+ * What goes from under the records kept as changed since the run: said to
+ * stay, an order in Draft lost unsaid the lines the run had written under it.
+ */
+export function underKeptLines(
+  {
+    keptChanged,
+    takenUnderKept: taken,
+  }: Pick<ForgeUndoObjectResult, 'keptChanged' | 'takenUnderKept'>,
+  goes: 'goes' | 'went',
+  of = 'run',
+): string[] {
+  if (!taken) return [];
+  return [
+    `      what the ${of} wrote under ${keptChanged === 1 ? 'it' : 'them'} ${goes} all the same: ` +
+      `${taken.count} record(s) (${taken.objects.join(', ')})`,
+  ];
+}
+
+/**
+ * What a removal takes and leaves of one object beside its counts, a line
+ * each: the records dated anew it keeps, those whose last change it reads as
+ * the target's automation's, and what goes from under those it keeps.
+ *
+ * @param goes - `went` once the removal ran, `goes` of its preview.
+ */
+export function keptLines(
+  object: Pick<
+    ForgeUndoObjectResult,
+    'keptChanged' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept'
+  >,
+  named: (userId: string) => string,
+  goes: 'goes' | 'went',
+  of = 'run',
+): string[] {
+  return [
+    ...redatedLines(object, of),
+    ...redatedByAutomationLines(object.redatedByAutomation, named, of),
+    ...underKeptLines(object, goes, of),
+  ];
+}
+
+/** What keeps a record a preview read as the automation's, once it read one so; nothing otherwise. */
+export function keepAutomationsLines(
+  objects: ReadonlyArray<Pick<ForgeUndoObjectResult, 'redatedByAutomation'>>,
+  of = 'run',
+): string[] {
+  return objects.some((object) => object.redatedByAutomation) ? [keptOnceChangedAgain(of)] : [];
+}
+
+/**
+ * What a removal keeps and takes of what someone changed, said with its plan
+ * before it deletes: its rule, and the option that takes the rest.
+ *
+ * @param preview - What says how many beforehand, where the command has one.
+ */
+export function changedRuleLines(
+  includeChanged: boolean,
+  { of = 'run', preview = '--preview' }: { of?: string; preview?: string } = {},
+): string[] {
+  if (includeChanged) {
+    return [
+      of === 'run' ? INCLUDE_CHANGED_WORDS : INCLUDE_CHANGED_WORDS.replace('the run', `the ${of}`),
+    ];
+  }
+  return [
+    `records changed since the ${of}, or by someone else while it was still writing, stay, ` +
+      'as do those records added since depend on ' +
+      `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
+    `what a user changed who changed nearly all the ${of} wrote, or nearly all of one object ` +
+      `as the ${of} wrote it, is read as the target's automation, and goes (${preview} counts ` +
+      'it and names that user)',
+    `what the ${of} wrote under a record that stays goes all the same, but for the lines of ` +
+      `an order or a contract that is activated (${preview} counts it)`,
+  ];
+}

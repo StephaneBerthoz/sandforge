@@ -52,8 +52,8 @@ import {
   objectsRemovedWithSets,
   setsTakenAfterPreviewed,
 } from '../../src/modules/seed/seedRunSweep.js';
+import { previewObjectLines } from './previewWords.js';
 import {
-  platformCopiesWords,
   sweepListingLines,
   sweepOptionWords,
   sweepOrgOf,
@@ -181,7 +181,6 @@ export function removalPreviewLines(
   notes: readonly string[],
   includeChanged: boolean,
 ): string[] {
-  const named = (userId: string): string => preview.userNames[userId] ?? userId;
   const lines = ['preview: what a removal would do; nothing was written'];
   // Given back and brought back first, as the removal writes them before it deletes.
   for (const o of preview.bringBack ?? []) {
@@ -202,27 +201,9 @@ export function removalPreviewLines(
   if (preview.giveBack?.keptUntil !== undefined && preview.giveBack.objects.length > 0) {
     lines.push(`  values from before kept until ${preview.giveBack.keptUntil}`);
   }
-  for (const o of preview.objects) {
-    const counts = [
-      o.toDelete > 0 ? `${o.toDelete} to delete` : '',
-      includeChanged && o.changedSince > 0 ? `${o.changedSince} of them changed since the run` : '',
-      o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
-      o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the run` : '',
-      o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
-      o.unread > 0 ? `${o.unread} left, not read` : '',
-    ].filter(Boolean);
-    lines.push(
-      `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-    );
-    const by = Object.entries(o.changedBy).sort((a, b) => b[1] - a[1]);
-    if (by.length > 0) {
-      lines.push(
-        `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
-      );
-    }
-    for (const reason of o.reasons) lines.push(`      ${reason}`);
-  }
+  lines.push(
+    ...previewObjectLines(preview.objects, { includeChanged, userNames: preview.userNames }),
+  );
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
   return [...lines, ...notes];
 }

@@ -427,5 +427,16 @@ describe('what a removal says of the records it takes for the target’s automat
     });
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain(PLATFORM);
+    // The names a removal read are given back with those of its sweep, and not asked again.
+    const known = { [COLLEAGUE]: 'Order Sync' };
+    expect(await automationNames(org as never, [by(COLLEAGUE)], known)).toEqual({
+      userNames: known,
+    });
+    expect(asked).toHaveLength(1);
+    expect(await automationNames(org as never, [by(COLLEAGUE), by(INTEGRATION)], known)).toEqual({
+      userNames: { ...known, [INTEGRATION]: 'Data Integration' },
+    });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).not.toContain(COLLEAGUE);
   });
 });

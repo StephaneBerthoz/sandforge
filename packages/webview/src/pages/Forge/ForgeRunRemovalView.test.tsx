@@ -443,6 +443,42 @@ describe('ForgeRunRemovalResult', () => {
     expect(screen.queryByTestId('forge-removal-under-kept-OrderItem')).toBeNull();
   });
 
+  it.each(['load', 'replay'] as const)(
+    'says those counts of a %s as its, never as a run’s',
+    (subject) => {
+      render(
+        <ForgeRunRemovalResult
+          org="DEV-SANDBOX"
+          subject={subject}
+          result={result({
+            status: 'partial',
+            objects: [
+              outcome({
+                objectApiName: 'Order',
+                planned: 3,
+                deleted: 1,
+                keptChanged: 2,
+                keptChangedDuring: 1,
+                redatedByAutomation: { count: 1, users: ['005000000000066AAA'], afterRun: 1 },
+                takenUnderKept: { count: 1, objects: ['Task'] },
+              }),
+            ],
+          })}
+        />,
+      );
+
+      const order = screen.getByTestId('forge-removal-result-Order').textContent ?? '';
+      expect(order).toContain(
+        `1 kept, changed since the ${subject} · 1 kept, changed by someone else while the ${subject} was still writing`,
+      );
+      expect(order).toContain(`1 last changed as the ${subject} wrote, or within 10 s`);
+      expect(order).toContain(
+        `Removed all the same: 1 record the ${subject} wrote under what is kept: Task`,
+      );
+      expect(order).not.toMatch(/\bthe run\b/);
+    },
+  );
+
   it('says a record found neither in the org nor in its recycle bin is not visible, never gone', () => {
     render(
       <ForgeRunRemovalResult

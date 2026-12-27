@@ -61,6 +61,7 @@ import {
   removalAuditOutcome,
   removalStatusWithSweep,
 } from '../../modules/forge/removalOutcome.js';
+import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
 import {
@@ -1579,6 +1580,7 @@ export class SyncRemovalHandler implements DomainHandler {
           jobsLeft,
         ),
         ...(swept ? { sweep: swept } : {}),
+        ...(await automationNames(org, swept?.objects ?? [], removed.userNames)),
         ...(callSaid ? { inFlightCall: callSaid } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
       };

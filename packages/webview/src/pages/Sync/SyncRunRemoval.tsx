@@ -582,6 +582,7 @@ const RESTORED_WORDS: RestoredResultWords = {
   title: 'runRemoval.sync.restoredTitle',
   restored: 'runRemoval.sync.restored',
   keptChanged: 'runRemoval.sync.restoredKeptChanged',
+  keptChangedDuring: 'runRemoval.sync.restoredKeptChangedDuring',
   alreadyGone: 'runRemoval.sync.restoredGone',
   refused: 'runRemoval.sync.restoredRefused',
   notKept: 'runRemoval.sync.restoredNotKept',
@@ -677,6 +678,26 @@ function descriptionKey(kept: SyncRunRemovalInfo, kind: RemovalKind): string {
   if (kind === 'deleted') return 'runRemoval.sync.removeDescriptionDeleted';
   if (kept.overwritten === undefined) return 'runRemoval.sync.removeDescription';
   return 'runRemoval.sync.removeDescriptionCreated';
+}
+
+/**
+ * The confirmation's account whole: with whom it reads as the target's
+ * automation, what keeps a record it would, and what goes from under a record
+ * it keeps, for the runs that wrote over or created some.
+ */
+function descriptionOf(
+  t: TFunction,
+  kept: SyncRunRemovalInfo,
+  kind: RemovalKind,
+  org: string,
+): string {
+  return [
+    descriptionKey(kept, kind),
+    ...(kind === 'deleted' ? [] : ['runRemoval.sync.changedRule']),
+    ...(kind === 'created' ? ['runRemoval.sync.underKeptRule'] : []),
+  ]
+    .map((key) => t(key, { org }))
+    .join(' ');
 }
 
 /**
@@ -1075,6 +1096,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               restored={result.restored}
               org={org}
               words={RESTORED_WORDS}
+              userNames={result.userNames}
               testId="sync-removal-restored"
             />
           )}
@@ -1106,7 +1128,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         {...(nothingLeft ? { held: t('runRemoval.sync.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t(words.removeTitle, { org })}
-        description={t(descriptionKey(kept, kind), { org })}
+        description={descriptionOf(t, kept, kind, org)}
         confirmText={org}
         confirmLabel={confirmLabelOf(t, removing, putBack, bringBack, sweep)}
       >

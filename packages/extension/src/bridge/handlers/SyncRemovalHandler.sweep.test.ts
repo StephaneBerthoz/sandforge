@@ -1466,6 +1466,51 @@ describe('a sweep asked with the removal of a Sync run', () => {
       });
     });
 
+    it('takes the calls its flow opened that an integration dated anew as the run still wrote, and names that user', async () => {
+      const CALLS = [11, 12, 13, 14, 15].map((n) => id('00T', n));
+      const LAST = id('001', 2);
+      const called = (seconds: number) => ({
+        LastModifiedById: COLLEAGUE,
+        LastModifiedDate: after(seconds),
+        SystemModstamp: after(seconds),
+      });
+      // The run wrote for a minute: the calls were opened and changed under it.
+      tied.add('Account', { ...rec(LAST, 'Last Co', USER, after(60)), SystemModstamp: after(60) });
+      tied.add(
+        'Task',
+        ...CALLS.map((call) => ({
+          ...rec(call, 'Welcome call', USER, after(30), { WhoId: CONTACT }),
+          ...called(34),
+        })),
+      );
+      tied.add('User', {
+        ...rec(COLLEAGUE, 'Data Integration', USER, WRITTEN),
+        UserType: 'Standard',
+      });
+      await keep(
+        'run-cases',
+        [
+          ['Account', [ACCOUNT, LAST]],
+          ['Contact', [CONTACT]],
+          ['Case', [CASE]],
+        ],
+        {
+          runUserId: USER,
+          at: after(60),
+        },
+      );
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-cases', sweep: true }));
+
+      expect(errors()).toEqual([]);
+      expect(answer()?.sweep?.objects.find((o) => o.objectApiName === 'Task')).toMatchObject({
+        deleted: 5,
+        keptChanged: 0,
+        redatedByAutomation: { count: 5, users: [COLLEAGUE] },
+      });
+      expect(answer()?.userNames).toEqual({ [COLLEAGUE]: 'Data Integration' });
+    });
+
     it('takes the user the run’s file keeps, reading none of its records to tell it, nor a colleague’s', async () => {
       await keep(
         'run-cases-user',

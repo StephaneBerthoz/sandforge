@@ -27,13 +27,12 @@ import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
-import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import {
-  ForgeRemovalSweep,
-  ForgeRunSweepResult,
   RedatedByAutomationLine,
-  type SweepTicks,
-} from './ForgeRemovalSweep';
+  type WrittenBy,
+} from '../../components/ui/RedatedByAutomationLine';
+import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
+import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
 
 /**
  * What a removal takes back — a Forge run, a Frozen load, a checkpoint's
@@ -105,6 +104,31 @@ const CHANGED_KEYS: Record<RemovalSubject, string> = {
   replay: 'runRemoval.replay.resultChanged',
   rewind: 'runRemoval.rewind.resultChanged',
   rewindUndo: 'runRemoval.rewindUndo.resultChanged',
+};
+
+/** What a record kept is said to have been changed by someone else during. */
+const CHANGED_DURING_KEYS: Record<RemovalSubject, string> = {
+  run: 'runRemoval.resultChangedDuring',
+  load: 'runRemoval.load.resultChangedDuring',
+  replay: 'runRemoval.replay.resultChangedDuring',
+  // A rewind deletes what was added since its checkpoint: it says so of all it keeps.
+  rewind: 'runRemoval.rewind.resultChanged',
+  rewindUndo: 'runRemoval.rewindUndo.resultChangedDuring',
+};
+
+/** What went from under the records kept as changed, by what wrote them: said of a removal alone. */
+const UNDER_KEPT_KEYS: Partial<Record<RemovalSubject, string>> = {
+  load: 'runRemoval.load.resultUnderKept',
+  replay: 'runRemoval.replay.resultUnderKept',
+};
+
+/** What wrote the records a removal reads as changed by the target's automation. */
+const WRITTEN_BY: Record<RemovalSubject, WrittenBy> = {
+  run: 'run',
+  load: 'load',
+  replay: 'replay',
+  rewind: 'rewind',
+  rewindUndo: 'rewind',
 };
 
 /**
@@ -280,7 +304,7 @@ function outcomeParts(
   if (object.keptChanged > redated + during) {
     parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged - redated - during));
   }
-  if (during > 0) parts.push(counted(t, 'runRemoval.resultChangedDuring', during));
+  if (during > 0) parts.push(counted(t, CHANGED_DURING_KEYS[subject], during));
   if (redated > 0) {
     const box = t('runRemoval.removeIncludeChanged');
     parts.push(counted(t, 'runRemoval.resultRedated', redated, { box }));
@@ -810,14 +834,20 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                 data-testid={`forge-removal-under-kept-${object.objectApiName}`}
                 className="ml-3 mt-0.5 wrap-break-word"
               >
-                {counted(t, 'runRemoval.resultUnderKept', object.takenUnderKept.count, {
-                  objects: object.takenUnderKept.objects.join(', '),
-                })}
+                {counted(
+                  t,
+                  UNDER_KEPT_KEYS[subject] ?? 'runRemoval.resultUnderKept',
+                  object.takenUnderKept.count,
+                  {
+                    objects: object.takenUnderKept.objects.join(', '),
+                  },
+                )}
               </p>
             )}
             <RedatedByAutomationLine
               redated={object.redatedByAutomation}
               userNames={result.userNames}
+              of={WRITTEN_BY[subject]}
               testId={`forge-removal-redated-by-automation-${object.objectApiName}`}
             />
             {/* Taken along unsaid, a contact made by hand under an account of

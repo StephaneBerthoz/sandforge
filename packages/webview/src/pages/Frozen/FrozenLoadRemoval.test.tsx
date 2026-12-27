@@ -1076,6 +1076,8 @@ describe('FrozenLoadRemoval', () => {
       expect(screen.getByRole('dialog').textContent).toContain(
         'Nothing this load created is left in DEV-SANDBOX. This deletes only what the sweep below takes:',
       );
+      // The load's records went: nothing is said of which of them stay.
+      expect(screen.getByRole('dialog').textContent).not.toContain('To keep one of those records');
       expect(screen.queryByTestId('forge-removal-left-by')).toBeNull();
       expect(screen.queryByTestId('forge-removal-plan')).toBeNull();
     });
@@ -1645,6 +1647,13 @@ describe('FrozenLoadRemoval of a replay of a checkpoint', () => {
     );
     const dialog = screen.getByRole('dialog').textContent ?? '';
     expect(dialog).toContain('Deletes from DEV-SANDBOX the records this replay created');
+    expect(dialog).toContain(
+      'A record changed since the replay, or by someone else while it was still writing',
+    );
+    expect(dialog).toContain('What was changed as the replay wrote');
+    expect(dialog).toContain(
+      'To keep one of those records, change any field of it in DEV-SANDBOX before this removal',
+    );
     expect(dialog).not.toMatch(/dataset|this load/i);
   });
 

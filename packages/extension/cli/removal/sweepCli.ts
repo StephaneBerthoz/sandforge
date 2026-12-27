@@ -574,7 +574,7 @@ export function platformCopiesWords(object: {
  */
 export function tookAlongLines(
   object: Pick<ForgeUndoObjectResult, 'tookAlong' | 'cameAlong'>,
-  of: 'run' | 'load' = 'run',
+  of = 'run',
   took: 'took' | 'would take' = 'took',
 ): string[] {
   const taken = object.tookAlong;

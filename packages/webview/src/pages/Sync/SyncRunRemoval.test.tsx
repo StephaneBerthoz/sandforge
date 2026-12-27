@@ -1251,6 +1251,16 @@ describe('SyncRunRemoval', () => {
         'It created nothing, and nothing is deleted.',
       );
       expect(screen.getByRole('dialog').textContent).not.toContain('keep their new values');
+      // What a colleague changed as it wrote stays, whose changes are read as
+      // the automation's, and what keeps one of those.
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'a record changed since the run, or by someone else while it was still writing, stays as it is',
+      );
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'To keep one of those records, change any field of it in DEV-SANDBOX before this removal',
+      );
+      // It created nothing: nothing goes from under a record it keeps.
+      expect(screen.getByRole('dialog').textContent).not.toContain('under a record that is kept');
       expect(screen.getByTestId('sync-removal-put-back-Account').textContent).toBe(
         'Account: 3 records to be given back their values from before the run',
       );
@@ -1291,6 +1301,47 @@ describe('SyncRunRemoval', () => {
         'Account: 2 of 3 given back their values from before the run · changed since the run, ' +
           'left as they are: 1',
       );
+    });
+
+    it('says apart what a colleague changed as the run wrote, and names whose changes it read as the automation’s', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: OVER });
+      confirmRemoval();
+
+      answer('sync:remove', 'sync:remove:response', {
+        result: {
+          runId: 'run-1',
+          status: 'partial',
+          includeChanged: false,
+          finishedAt: '2026-10-14T09:00:00.000Z',
+          objects: [],
+          restored: [
+            {
+              objectApiName: 'Account',
+              planned: 3,
+              restored: 1,
+              keptChanged: 2,
+              keptChangedDuring: 1,
+              redatedByAutomation: { count: 1, users: ['005000000000066AAA'] },
+              alreadyGone: 0,
+              refused: 0,
+              notKept: 0,
+              reasons: [],
+            },
+          ],
+          userNames: { '005000000000066AAA': 'Data Integration' },
+        },
+        operationId: 'req-1',
+      });
+
+      expect(screen.getByTestId('sync-removal-restored-Account').textContent).toContain(
+        'Account: 1 of 3 given back their values from before the run · changed since the run, ' +
+          'left as they are: 1 · changed by someone else while the run was still writing, left ' +
+          'as they are: 1',
+      );
+      expect(
+        screen.getByTestId('sync-removal-restored-redated-by-automation-Account').textContent,
+      ).toMatch(/^1 last changed as the run wrote by Data Integration, who/);
     });
 
     it('says what it gave back but for the fields the org no longer takes, and names them', () => {

@@ -381,8 +381,9 @@ apply:
   --yes                      do not ask; without it and with no terminal, stop at the question,
                              exit 2, having written nothing
 destroy:
-  --include-changed          take also the records changed since apply, and what was created
-                             under them since: on a shared sandbox, a colleague's work
+  --include-changed          take also the records changed since apply, or by someone else while
+                             it was still writing, and what was created under them since: on a
+                             shared sandbox, a colleague's work
   --sweep                    take also what the org's automation made for each run: what a
                              removal can tie to the run's records; the plan reads what it would
                              take, and what fires as it goes

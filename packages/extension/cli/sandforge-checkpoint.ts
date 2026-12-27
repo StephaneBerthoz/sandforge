@@ -161,6 +161,13 @@ import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { rewindVerdict } from './moduleVerdicts.js';
 import { refusedLine } from './runRefused.js';
 import { removalStepsWrites } from '@sandforge/shared';
+import type { ForgeRedatedByAutomation } from '@sandforge/shared';
+import { redatedMerged } from '../src/modules/forge/changedWhileWriting.js';
+import {
+  keptOnceChangedAgain,
+  namedIn,
+  redatedByAutomationLines,
+} from './removal/redatedByAutomation.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
 import { sayCommittedWithHome } from './homeInGit.js';
@@ -203,8 +210,8 @@ Commands:
             since, and put the files attached to its records back as they were — whoever made the
             changes; keep what it changes so it can be undone; then read the org again
   undo      take back the org's last rewind: bring back what it deleted, give back what it wrote
-            over, send back to the bin what it brought back; what anyone changed since the rewind
-            stays, and is said
+            over, send back to the bin what it brought back; what anyone changed since the rewind,
+            or someone else while it was still writing, stays, and is said
   delete    delete a checkpoint from this machine; the org is not touched
   export    write a checkpoint to a .sfcheckpoint file, encrypted, for a teammate who rewinds the
             same org from another machine; the org is not contacted
@@ -431,7 +438,8 @@ replay:
                                  first, the checkpoint kept or not; --preview says what it would
                                  delete; --sweep takes too what the other org's automation made for
                                  them, and --sweep-list lists it and deletes nothing;
-                                 --include-changed takes too what was changed since
+                                 --include-changed takes too what was changed since, or by
+                                 someone else while a replay was still writing
   --sweep-late                   with --sweep: take too what it lists as made late, refused when
                                  a run whose records nothing names (Autopilot, Frozen, a rewind)
                                  wrote by then; with --sweep-list, say what it would take
@@ -627,7 +635,10 @@ JSON (--json), one value on stdout:
   undo               as rewind, without recreated, cannotUndo, carriers, draftsLeft and undo,
                      with carriedAlone?: [{object, count}], the records sent back to the
                      recycle bin on their own that had gone there with a record the rewind
-                     brought back for a moment
+                     brought back for a moment; of what it kept (keptChanged), keptChangedDuring,
+                     what someone else changed while the rewind was still writing; and
+                     redatedByAutomation, what it took back that a user it reads as the org's
+                     automation changed then, its users named in result.userNames
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays
                      lists them, those of the checkpoints deleted that left records in their org
   replay             {command, action, dryRun, checkpoint: {id, name, organizationId, takenAt,
@@ -3497,8 +3508,10 @@ export function undoLines(
   checkpoint: Pick<OrgCheckpoint, 'name'>,
   result: RewindResult,
 ): string[] {
-  const kept =
-    sumOf(result.restored, (o) => o.keptChanged) + sumOf(result.deleted, (o) => o.keptChanged);
+  const wrote = [...result.deleted, ...result.restored];
+  const kept = sumOf(wrote, (o) => o.keptChanged);
+  /** Of those, the ones someone else changed while the rewind was still writing. */
+  const during = sumOf(wrote, (o) => o.keptChangedDuring ?? 0);
   const refused = sumOf(
     [...result.deleted, ...result.restored, ...result.undeleted],
     (o) => o.refused,
@@ -3509,7 +3522,8 @@ export function undoLines(
     success: `${back}.`,
     partial:
       kept > 0 && differing === 0
-        ? `${back}, except ${count(kept)} record(s) changed since the rewind, left as they are now.`
+        ? `${back}, except ${count(kept)} record(s) changed since the rewind` +
+          `${during > 0 ? ', or by someone else while it was still writing' : ''}, left as they are now.`
         : `${back}, except ${count(differing + kept)} record(s), each said with why:`,
     unstable:
       `Someone changed records of ${orgName} during the undo: left as they made them, each said ` +
@@ -3564,10 +3578,26 @@ export function undoLines(
       `  gave ${count(tallies.givenBack.done)} record(s) back the values they had before the rewind`,
     );
   }
-  if (kept > 0) {
+  if (kept > during) {
     lines.push(
-      `  kept ${count(kept)} record(s) changed since the rewind: undo leaves them as they are now`,
+      `  kept ${count(kept - during)} record(s) changed since the rewind: undo leaves them as ` +
+        'they are now',
     );
+  }
+  if (during > 0) {
+    lines.push(
+      `  kept ${count(during)} record(s) changed by someone else while the rewind was still ` +
+        'writing: undo leaves them as they are now',
+    );
+  }
+  // Read as the org's automation's, and taken back with the rest: only the
+  // reader knows the user it names for a colleague.
+  const redated = wrote.reduce<ForgeRedatedByAutomation | undefined>(
+    (sum, { redatedByAutomation: one }) => (one ? redatedMerged(sum, one) : sum),
+    undefined,
+  );
+  for (const line of redatedByAutomationLines(redated, namedIn(result.userNames), 'rewind')) {
+    lines.push(`  ${line.trim()}`);
   }
   lines.push(...linksLines('undo', orgName, result));
   lines.push(...followingLines('undo', result, {}));
@@ -4976,10 +5006,20 @@ export function undoLine(
             "the one way Salesforce deletes one: an update, which what runs on an order's " +
             'update fires on'
           : '') +
-        '; what anyone changed since the rewind stays'
+        '; what anyone changed since the rewind, or someone else while it was still writing, stays'
       : '')
   );
 }
+
+/**
+ * What an undo reads of what someone changed as the rewind wrote, said before
+ * its question: whom it takes for the org's automation, and what keeps a
+ * record it would.
+ */
+export const UNDO_AUTOMATION_RULE =
+  '  what a user changed who changed nearly all the rewind wrote, or nearly all of one object as ' +
+  "the rewind wrote it, is read as the org's automation, and taken back with the rest: " +
+  keptOnceChangedAgain('rewind', 'undo');
 
 /**
  * The lines an undo says, before its question, of what DataOps masked or
@@ -5088,6 +5128,7 @@ async function undo(
   const { rewindId, until } = entry.undo;
   const counts = await undoCounts(context.store, entry, checkpoint, rewindId);
   say(undoLine(args.org, checkpoint, rewindId, until, counts));
+  say(UNDO_AUTOMATION_RULE);
   // One that cannot be read is the undo's own to refuse, in its words.
   const since: ChangedSince = await undoChangedSince(
     context.store.folderOf(entry.organizationId, entry.checkpointId),

@@ -654,13 +654,20 @@ export async function userNamesOf(
  * The names of the users a removal, or its sweep, says it read as the
  * target's automation, for who reads its result: only that reader knows one
  * of them for a colleague. The org is asked nothing when it names none.
+ *
+ * @param known - Names read already, a removal's own as those of its sweep
+ *   are read: given back with the rest, and not asked again.
  */
 export async function automationNames(
   org: Pick<OrgSession, 'query'>,
   objects: ReadonlyArray<{ redatedByAutomation?: ForgeRedatedByAutomation }>,
+  known?: Readonly<Record<string, string>>,
 ): Promise<{ userNames?: Record<string, string> }> {
-  const users = objects.flatMap(({ redatedByAutomation }) => redatedByAutomation?.users ?? []);
-  return users.length > 0 ? { userNames: await userNamesOf(org, users) } : {};
+  const users = objects
+    .flatMap(({ redatedByAutomation }) => redatedByAutomation?.users ?? [])
+    .filter((user) => known?.[user] === undefined);
+  if (users.length === 0) return known ? { userNames: { ...known } } : {};
+  return { userNames: { ...known, ...(await userNamesOf(org, users)) } };
 }
 
 /** A record a sweep found that the target's automation made for the run, with who last changed it. */

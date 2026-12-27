@@ -50,7 +50,7 @@ npx -y sandforge@<version> seed --remove seed-run.json --target DEV --preview
 npx -y sandforge@<version> seed --remove seed-run.json --target DEV --json
 ```
 
-`clone --remove clone-run.json --target DEV --preview` takes the clone back the same way. Exit `3` says records were left, each with why: `seed --remove seed-run.json --target DEV --include-changed` takes those someone changed since too, their work with them, once the person said so.
+`clone --remove clone-run.json --target DEV --preview` takes the clone back the same way. Exit `3` says records were left, each with why: `seed --remove seed-run.json --target DEV --include-changed` takes what someone changed since or as it wrote, their work with it, once the person said so.
 
 ### An environment in code
 

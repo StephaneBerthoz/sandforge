@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   KEPT_ONCE_CHANGED_AGAIN,
+  keptOnceChangedAgain,
   namedIn,
   redatedByAutomationLines,
 } from './redatedByAutomation.js';
@@ -26,6 +27,12 @@ describe('what a removal says of the records it takes for the target’s automat
     );
   });
 
+  it('calls what wrote the records as the command does', () => {
+    expect(redatedByAutomationLines({ count: 1, users: [JOB] }, undefined, 'load')[0]).toMatch(
+      /^ {6}1 last changed as the load wrote by 005000000000004AAA/,
+    );
+  });
+
   it('says nothing of an object it takes none of so', () => {
     expect(redatedByAutomationLines(undefined)).toEqual([]);
     expect(redatedByAutomationLines({ count: 0, users: [] })).toEqual([]);
@@ -35,6 +42,11 @@ describe('what a removal says of the records it takes for the target’s automat
     expect(KEPT_ONCE_CHANGED_AGAIN).toBe(
       "to keep a record read as the target's automation's, change any field of it before the " +
         'removal: a record changed since the run stays, whoever changed it',
+    );
+    // An undo takes back what a rewind wrote, in an org that is no copy's target.
+    expect(keptOnceChangedAgain('rewind', 'undo')).toBe(
+      "to keep a record read as the org's automation's, change any field of it before the " +
+        'undo: a record changed since the rewind stays, whoever changed it',
     );
   });
 });

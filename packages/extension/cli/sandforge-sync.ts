@@ -216,6 +216,14 @@ import {
 } from './targetKind.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { lineRunMode } from './anonymizationSetting.js';
+import {
+  changedRuleLines,
+  keptAsChangedWords,
+  keptForThoseThatStay,
+  keptLines,
+} from './removal/keptWords.js';
+import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
+import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
@@ -614,10 +622,17 @@ Remove what a run created:
                          target runs as it writes, and what a removal would
                          be refused for (refusalCodes with --json). It writes
                          nothing and asks nothing; exit 0 once it has said it
-  --include-changed      remove also the records changed since the run, which
-                         are kept otherwise, and give back their values from
+  --include-changed      remove also the records changed since the run, or by
+                         someone else while it was still writing, which are
+                         kept otherwise, and give back their values from
                          before the run to the records it wrote over that
-                         were changed since
+                         were changed so
+                         Removed without it, read as the target's automation:
+                         what a user changed as the run wrote, or within 10 s
+                         of being created once it had ended, who changed nearly
+                         all it wrote, or nearly all of one object as it wrote
+                         it. --preview names that user; to keep one of those
+                         records, change any field of it before the removal.
   --accept-automation    remove although the target runs flows, Apex
                          triggers, processes or workflow rules as the removal
                          brings records back from the recycle bin, gives them
@@ -3934,14 +3949,15 @@ export function removalRefusal(
 export function removalSummaryLines(
   status: ForgeUndoStatus,
   objects: readonly ForgeUndoObjectResult[],
+  userNames?: Readonly<Record<string, string>>,
 ): string[] {
   const counts = (o: ForgeUndoObjectResult): string =>
     [
       o.deleted > 0 ? `${o.deleted} deleted` : '',
       o.alreadyGone > 0 ? `${o.alreadyGone} already gone` : '',
       (o.notVisible ?? 0) > 0 ? `${o.notVisible} not visible` : '',
-      o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the run` : '',
-      o.keptDependents > 0 ? `${o.keptDependents} kept, records that stay depend on them` : '',
+      ...keptAsChangedWords(o),
+      keptForThoseThatStay(o),
       o.refused > 0 ? `${o.refused} refused` : '',
       (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',
     ]
@@ -3951,6 +3967,7 @@ export function removalSummaryLines(
     `removal: ${status.toUpperCase()}`,
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${counts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+      ...keptLines(o, namedIn(userNames), 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
     ]),
@@ -3962,10 +3979,13 @@ export function removalSummaryLines(
  * command prints: per object, the records holding their values from before
  * the run again, and those it left, with why. Exported so it can be tested.
  */
-export function restoredLines(restored: readonly SyncRestoreObjectResult[]): string[] {
+export function restoredLines(
+  restored: readonly SyncRestoreObjectResult[],
+  userNames?: Readonly<Record<string, string>>,
+): string[] {
   return restored.flatMap((o) => {
     const left = [
-      o.keptChanged > 0 ? `${o.keptChanged} left as they are, changed since the run` : '',
+      ...keptAsChangedWords(o, 'run', 'left as they are'),
       o.alreadyGone > 0 ? `${o.alreadyGone} no longer in the org` : '',
       o.refused > 0 ? `${o.refused} refused` : '',
       o.notKept > 0
@@ -3979,6 +3999,7 @@ export function restoredLines(restored: readonly SyncRestoreObjectResult[]): str
     return [
       `  ${o.objectApiName}: ${o.restored} of ${o.planned} given back their values from before ` +
         `the run${left.length > 0 ? `; ${left.join(', ')}` : ''}`,
+      ...redatedByAutomationLines(o.redatedByAutomation, namedIn(userNames)),
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });
@@ -4317,6 +4338,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     restored?: SyncRestoreObjectResult[],
     undeleted?: SyncUndeleteObjectResult[],
     mutedAutomation?: MutedAutomation,
+    userNames?: Record<string, string>,
   ) => {
     if (args.json) {
       process.stdout.write(
@@ -4339,6 +4361,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
               ...(sweepListing ? { sweepListing } : {}),
               ...(restored ? { restored } : {}),
               ...(undeleted ? { undeleted } : {}),
+              ...(userNames ? { userNames } : {}),
               ...(mutedAutomation ? { mutedAutomation } : {}),
             },
             elapsedMs: elapsedSince(t0),
@@ -4352,11 +4375,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     }
     // The sweep ran first, before the run's records went, and what the run
     // wrote over was given back before either.
-    for (const line of sweep ? sweepLines(sweep) : []) say(line);
-    for (const line of removalSummaryLines(status, objects)) say(line);
+    for (const line of sweep ? sweepLines(sweep, userNames) : []) say(line);
+    for (const line of removalSummaryLines(status, objects, userNames)) say(line);
     for (const line of automationHeldLines(objects, args)) say(line);
     for (const line of undeleted ? undeletedLines(undeleted) : []) say(line);
-    for (const line of restored ? restoredLines(restored) : []) say(line);
+    for (const line of restored ? restoredLines(restored, userNames) : []) say(line);
     for (const line of configurationToldLines(subject.configId, told)) say(line);
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
@@ -4519,7 +4542,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
   if (plan.length === 0 && back.length === 0 && bringBack.length === 0) {
     say('nothing left of the run to remove');
-  }
+  } else for (const line of changedRuleLines(args.includeChanged)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
@@ -4836,6 +4859,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     outcome.result.restored,
     outcome.result.undeleted,
     mutedAutomation,
+    (await automationNames(removalTarget, sweep?.objects ?? [], outcome.result.userNames))
+      .userNames,
   );
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }

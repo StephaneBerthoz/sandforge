@@ -759,7 +759,7 @@ describe('RewindResult', () => {
       'undo',
     );
     expect(headline()).toBe(
-      'DEV-SB is back as it was before its last rewind, except 4 records changed since the rewind, left as they are now.',
+      'DEV-SB is back as it was before its last rewind, except 4 records changed since the rewind wrote them, left as they are now.',
     );
     expect(screen.getByTestId('checkpoint-result-restored-Contact').textContent).toBe(
       'Contact: 2 of 5 given back their values from before the rewind · changed since the rewind, left as they are now: 3',
@@ -767,6 +767,51 @@ describe('RewindResult', () => {
     expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
       'Account: 1 deleted · 1 kept, changed since the rewind',
     );
+  });
+
+  it('says apart what an undo left for a colleague who changed it as the rewind wrote, and whose changes it read as the org’s automation’s', () => {
+    const redatedByAutomation = { count: 1, users: ['005000000000066AAA'] };
+    renderResult(
+      rewindResult({
+        status: 'partial',
+        deleted: [
+          deletedObject('Account', {
+            planned: 3,
+            deleted: 1,
+            keptChanged: 2,
+            keptChangedDuring: 1,
+            redatedByAutomation,
+          }),
+        ],
+        restored: [
+          restoredObject('Contact', {
+            planned: 5,
+            restored: 2,
+            keptChanged: 3,
+            keptChangedDuring: 3,
+            redatedByAutomation,
+          }),
+        ],
+        undeleted: [],
+        userNames: { '005000000000066AAA': 'Data Integration' },
+      }),
+      'undo',
+    );
+
+    expect(screen.getByTestId('checkpoint-result-restored-Contact').textContent).toContain(
+      'Contact: 2 of 5 given back their values from before the rewind · changed by someone else while the rewind was still writing, left as they are now: 3',
+    );
+    expect(screen.getByTestId('forge-removal-result-Account').textContent).toContain(
+      'Account: 1 deleted · 1 kept, changed since the rewind · 1 kept, changed by someone else while the rewind was still writing',
+    );
+    for (const testId of [
+      'checkpoint-result-restored-redated-by-automation-Contact',
+      'forge-removal-redated-by-automation-Account',
+    ]) {
+      expect(screen.getByTestId(testId).textContent).toMatch(
+        /^1 last changed as the rewind wrote by Data Integration, who .* read as the org's automation/,
+      );
+    }
   });
 
   it('says an undo stopped part way, and where it is taken up again', () => {

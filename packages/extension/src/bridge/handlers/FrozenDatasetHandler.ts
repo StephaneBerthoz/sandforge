@@ -172,6 +172,7 @@ import {
   removalStatus,
   removalStatusWithSweep,
 } from '../../modules/forge/removalOutcome.js';
+import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import type {
   BackgroundOperationRegistry,
@@ -912,6 +913,8 @@ function saysSomething(info: FrozenLoadEmailsInfo): boolean {
 interface SweepOfALoad {
   loadedAt: string;
   sweep: RemovalSweep;
+  /** The org it sweeps, asked the names of the users its result reads as its automation. */
+  org: ReturnType<typeof removalOrg>;
   judged?: (result: ForgeSweepResult) => ForgeSweepResult;
 }
 
@@ -6731,7 +6734,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     /** The sweep asked with the removal, in its parts around the load's records. */
     let sweeping: RemovalSweep | undefined;
     /** The sweeps of the other loads it sweeps with it, in the same parts: see `loadsSweptWith`. */
-    const alongside: Array<{ loadedAt: string; sweep: RemovalSweep }> = [];
+    const alongside: SweepOfALoad[] = [];
     /** What the removal muted of the target's automation, when it was asked to. */
     let mutedAutomation: MutedAutomation | undefined;
 
@@ -6767,6 +6770,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       for (const [index, other] of (sweeping ? args.alongside : []).entries()) {
         alongside.push({
           loadedAt: other.endedAt,
+          org: removalOrg(conn, 'frozen:remove'),
           sweep: await this.sweepOfRemoval({
             conn,
             load: other,
@@ -6919,6 +6923,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(leftBy ? { leftBy } : {}),
         ...(sweepResult ? { sweep: sweepResult } : {}),
         ...(otherLoadSweeps.length > 0 ? { otherLoadSweeps } : {}),
+        ...(await automationNames(removal, [...outcome.objects, ...(sweepResult?.objects ?? [])])),
         ...(keptByThePlatform.length > 0 ? { keptByThePlatform } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(inFlightCall ? { inFlightCall } : {}),
@@ -7078,6 +7083,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     for (const [index, load] of loads.entries()) {
       sweeps.push({
         loadedAt: load.endedAt,
+        org: removalOrg(context.conn, 'frozen:load sweep'),
         judged,
         sweep: await this.sweepOfRemoval({
           conn: context.conn,
@@ -7114,9 +7120,10 @@ export class FrozenDatasetHandler implements DomainHandler {
     sweeps: ReadonlyArray<SweepOfALoad>,
   ): Promise<FrozenReloadSweep[]> {
     const settled: FrozenReloadSweep[] = [];
-    for (const { loadedAt, sweep, judged } of sweeps) {
+    for (const { loadedAt, sweep, judged, org } of sweeps) {
       const result = await sweep.settle();
-      settled.push({ loadedAt, result: judged ? judged(result) : result });
+      const named = await automationNames(org, result.objects);
+      settled.push({ loadedAt, result: judged ? judged(result) : result, ...named });
     }
     return settled;
   }

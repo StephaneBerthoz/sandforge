@@ -125,6 +125,8 @@ import {
 } from './targetKind.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { changedRuleLines } from './removal/keptWords.js';
+import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
@@ -552,8 +554,15 @@ Remove what a run created:
                          the run's own. Not with --sweep-list.
                          --dry-run is refused on a removal: one that did not
                          read it would delete for real
-  --include-changed      remove also the records changed since the run, which
-                         are kept otherwise
+  --include-changed      remove also the records changed since the run, or by
+                         someone else while it was still writing, which are
+                         kept otherwise
+                         Removed without it, read as the target's automation:
+                         what a user changed as the run wrote, or within 10 s
+                         of being created once it had ended, who changed nearly
+                         all it wrote, or nearly all of one object as it wrote
+                         it. --preview names that user; to keep one of those
+                         records, change any field of it before the removal.
   --accept-automation    remove although the target runs flows, Apex
                          triggers, processes or workflow rules as the removal
                          sets records back to Draft or deletes them, those
@@ -3604,6 +3613,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     planned: number,
     sweep?: ForgeSweepResult,
     mutedAutomation?: MutedAutomation,
+    userNames?: Record<string, string>,
   ) => {
     if (args.json) {
       process.stdout.write(
@@ -3623,6 +3633,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
               objects,
               ...(sweep ? { sweep } : {}),
               ...(sweepListing ? { sweepListing } : {}),
+              ...(userNames ? { userNames } : {}),
               ...(mutedAutomation ? { mutedAutomation } : {}),
             },
             elapsedMs: elapsedSince(t0),
@@ -3635,8 +3646,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       return;
     }
     // The sweep ran first, before the run's records went.
-    for (const line of sweep ? sweepLines(sweep) : []) say(line);
-    for (const line of removalSummaryLines(status, objects)) say(line);
+    for (const line of sweep ? sweepLines(sweep, userNames) : []) say(line);
+    for (const line of removalSummaryLines(status, objects, userNames)) say(line);
     for (const line of automationHeldLines(objects, args)) say(line);
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
@@ -3766,6 +3777,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   say(`sandforge seed --remove  ${args.summaryPath}  from ${args.target}`);
   for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
   if (plan.length === 0) say('nothing left of the run to remove');
+  else for (const line of changedRuleLines(args.includeChanged)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
@@ -4033,6 +4045,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     objects.reduce((sum, o) => sum + o.planned, 0),
     sweep,
     mutedAutomation,
+    (await automationNames(removalTarget, sweep?.objects ?? [], outcome.result.userNames))
+      .userNames,
   );
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }

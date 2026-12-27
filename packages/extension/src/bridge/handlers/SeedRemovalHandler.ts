@@ -59,6 +59,7 @@ import {
   removalAuditOutcome,
   removalStatusWithSweep,
 } from '../../modules/forge/removalOutcome.js';
+import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import {
   createdCount,
   syncRemovalPlan,
@@ -1417,6 +1418,7 @@ export class SeedRemovalHandler implements DomainHandler {
         finishedAt: removed.finishedAt,
         ...(removed.leftBy ? { leftBy: removed.leftBy } : {}),
         ...(swept ? { sweep: swept } : {}),
+        ...(await automationNames(org, swept?.objects ?? [], removed.userNames)),
         ...(callSaid ? { inFlightCall: callSaid } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
       };

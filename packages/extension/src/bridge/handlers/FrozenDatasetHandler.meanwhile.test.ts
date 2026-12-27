@@ -208,6 +208,7 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
       keptChanged: 0,
       redatedByAutomation: { count: 6, users: [INTEGRATION] },
     });
+    expect(result.userNames).toEqual({ [INTEGRATION]: 'Integration' });
     expect(org.all('Account')).toEqual([]);
   });
 

@@ -1,8 +1,13 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
+import type {
+  ForgeRedatedByAutomation,
+  SyncRestoreObjectResult,
+  SyncUndeleteObjectResult,
+} from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
 
 /**
  * The keys of what {@link RestoredResult} says. The title takes `{{org}}`;
@@ -13,6 +18,8 @@ export interface RestoredResultWords {
   title: string;
   restored: string;
   keptChanged: string;
+  /** Of the records left as changed, those someone else changed while it was still writing. */
+  keptChangedDuring: string;
   alreadyGone: string;
   refused: string;
   notKept: string;
@@ -40,6 +47,8 @@ interface ObjectLine {
   line: string;
   left: string[];
   reasons: string[];
+  /** Those taken back though someone else was the last to change them. */
+  redated?: ForgeRedatedByAutomation;
 }
 
 /** A count, and the key that says it when it is not zero. */
@@ -56,11 +65,14 @@ function leftSaid(t: TFunction, org: string, counts: readonly CountSaid[]): stri
  * The part both results share: a heading naming the section, then one line
  * per object, what it left after a middle dot, and the org's reasons beneath.
  */
-const ObjectResults: React.FC<{ title: string; lines: ObjectLine[]; testId: string }> = ({
-  title,
-  lines,
-  testId,
-}) => {
+const ObjectResults: React.FC<{
+  title: string;
+  lines: ObjectLine[];
+  testId: string;
+  /** What wrote the records, and the names of the users read as its target's automation. */
+  writtenBy?: WrittenBy;
+  userNames?: Readonly<Record<string, string>> | undefined;
+}> = ({ title, lines, testId, writtenBy, userNames }) => {
   const headingId = useId();
   return (
     <section
@@ -80,6 +92,12 @@ const ObjectResults: React.FC<{ title: string; lines: ObjectLine[]; testId: stri
           >
             {object.line}
             {object.left.length > 0 && ` · ${object.left.join(' · ')}`}
+            <RedatedByAutomationLine
+              redated={object.redated}
+              userNames={userNames}
+              {...(writtenBy ? { of: writtenBy } : {})}
+              testId={`${testId}-redated-by-automation-${object.objectApiName}`}
+            />
             {object.reasons.length > 0 && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {object.reasons.map((reason) => (
@@ -100,6 +118,10 @@ export interface RestoredResultProps {
   /** The org written to, as the user knows it. */
   org: string;
   words: RestoredResultWords;
+  /** What wrote over the records: a run unless said. */
+  writtenBy?: WrittenBy;
+  /** What the users read as the target's automation are called, by Id. */
+  userNames?: Readonly<Record<string, string>> | undefined;
   /** Test id of the section, and the start of each object's. */
   testId: string;
 }
@@ -107,12 +129,19 @@ export interface RestoredResultProps {
 /**
  * What a removal or a rewind gave back of what was written over, per object:
  * the records holding their earlier values again, and those it left, with
- * why — changed since, gone, refused, no longer kept, not reached, given back
- * but for fields the org no longer takes. The words are the caller's, so
- * that the removal of a Sync run and a rewind each say these counts their own
- * way.
+ * why — changed since, or by someone else while it was still writing, gone,
+ * refused, no longer kept, not reached, given back but for fields the org no
+ * longer takes. The words are the caller's, so that the removal of a Sync run
+ * and a rewind each say these counts their own way.
  */
-export const RestoredResult: React.FC<RestoredResultProps> = ({ restored, org, words, testId }) => {
+export const RestoredResult: React.FC<RestoredResultProps> = ({
+  restored,
+  org,
+  words,
+  writtenBy,
+  userNames,
+  testId,
+}) => {
   const { t } = useTranslation();
   const lines = restored.map((object): ObjectLine => ({
     objectApiName: object.objectApiName,
@@ -122,7 +151,8 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({ restored, org, w
       planned: formatNumber(object.planned),
     }),
     left: leftSaid(t, org, [
-      [object.keptChanged, words.keptChanged],
+      [object.keptChanged - (object.keptChangedDuring ?? 0), words.keptChanged],
+      [object.keptChangedDuring ?? 0, words.keptChangedDuring],
       [object.alreadyGone, words.alreadyGone],
       [object.refused, words.refused],
       [object.notKept, words.notKept],
@@ -130,8 +160,17 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({ restored, org, w
       [object.restoredWithout ?? 0, words.restoredWithout],
     ]),
     reasons: object.reasons,
+    ...(object.redatedByAutomation ? { redated: object.redatedByAutomation } : {}),
   }));
-  return <ObjectResults title={t(words.title, { org })} lines={lines} testId={testId} />;
+  return (
+    <ObjectResults
+      title={t(words.title, { org })}
+      lines={lines}
+      testId={testId}
+      userNames={userNames}
+      {...(writtenBy ? { writtenBy } : {})}
+    />
+  );
 };
 
 /** Props for {@link UndeletedResult}. */

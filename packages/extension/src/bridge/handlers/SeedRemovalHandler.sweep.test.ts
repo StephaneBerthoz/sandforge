@@ -1044,6 +1044,8 @@ describe('a sweep asked with the removal of a Seed run', () => {
 
         await sweep();
         expect(said()).toMatchObject({ deleted: 4, keptChanged: 0, refused: 1 });
+        // Named for who reads the result: only they know that user for a colleague.
+        expect(answer()?.userNames).toEqual({ [SOMEONE]: 'Someone' });
 
         // What is left no longer tells who writes to them all: the first sweep counted it.
         vi.mocked(getJsforceConnection).mockResolvedValue(tied.conn as never);
