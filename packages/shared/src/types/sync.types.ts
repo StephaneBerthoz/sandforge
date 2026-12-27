@@ -1124,9 +1124,10 @@ export interface SyncLinkedToExisting {
 /**
  * Records of one object written without some of the lookups they held, for
  * one reason:
- * - `notInTarget`: the target refused them for an id it does not have — the
- *   owner, a record no object of the run wrote — and took them sent again
- *   without those lookups;
+ * - `notInTarget`: the target does not have an id one of them holds — the
+ *   owner, a record no object of the run wrote —: it refused the records for
+ *   it and took them sent again without those lookups, or, asked before a
+ *   Bulk API job of them, said so, and they went without from the start;
  * - `ownerRefusedEarlier`: the target refused the same owner earlier in the
  *   run, so they were sent without it from the start;
  * - `parentRefused`: the lookup names a record written after them — of the

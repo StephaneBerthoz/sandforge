@@ -661,6 +661,15 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     ).toBe(1);
   });
 
+  it('prices what it asks of the lookups of an object that goes as a job, a statement for 200 rows at most', () => {
+    const cases = { objectApiName: 'Case', operation: 'insert' as const, rows: 622 };
+
+    expect(
+      syncRequestsPastTheGate({ objects: [{ ...cases, lookupsAsked: true }] }, {}) -
+        syncRequestsPastTheGate({ objects: [cases] }, {}),
+    ).toBe(4);
+  });
+
   it('prices, before each call that writes over records, the reads of what it writes over, by its key', () => {
     // 600 accounts updated by id: one Bulk API job, read in four statements
     // of 181 before it; the rows a duplicate rule may have refused in it sent

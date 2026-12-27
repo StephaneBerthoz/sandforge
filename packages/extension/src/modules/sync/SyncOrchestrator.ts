@@ -85,6 +85,7 @@ import {
   type HangingInput,
   type StillHanging,
 } from './hangingUnder.js';
+import { lookupStatementsAllowed, lookupsNotHeld } from './lookupsNotHeld.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
@@ -987,15 +988,9 @@ function rolesSimulatedWithTheirOpportunity(
   };
 }
 
-/** An id a lookup holds: 15 or 18 characters. */
-const LOOKUP_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
-
-/** The ids one statement asks the target about, as `SyncOrchestrator.lookupsTheTargetLacks` asks them. */
-const LOOKUP_IDS_PER_STATEMENT = 200;
-
 /**
  * What a simulation makes of the records a run would send again without the
- * lookups it did not settle (`lookupsTheTargetLacks`), as `DataSync.retryRefused`
+ * lookups it did not settle (`lookupsNotHeld`), as `DataSync.retryRefused`
  * sends them: written without them, or, for a record it creates, refused
  * again when one of them is a field the target requires and gives no value
  * of its own (`REQUIRED_FIELD_MISSING`) — a price whose product and book
@@ -1031,9 +1026,8 @@ function sentAgainWithoutLookups(
   if (written > 0) {
     notes.push(
       `${written} record(s) would be written without ${[...without].sort().join(', ')}: a ` +
-        'lookup held an id from the source org that the target does not have, which the run ' +
-        'learns from its first refusal and sends the record again without the lookups it did ' +
-        'not settle.',
+        'lookup held an id from the source org that the target does not have, and the run ' +
+        'writes the record without the lookups it did not settle.',
     );
   }
   if (refused.length > 0) {
@@ -1208,8 +1202,9 @@ function lookupPassesOf(
  *   mute's lease assigned a permission set (`typed`), the lookups each
  *   write carries (`lookups`) with the objects of its cycle written after
  *   it (`later`), which tell the rows it updates to set them once they are
- *   in ({@link lookupPassesOf}), and whether it reads back the dates of what
- *   it wrote (`dates`, `ownWrites`).
+ *   in ({@link lookupPassesOf}), the rows of an object past which it asks
+ *   the target of those lookups before it writes them (`asksPast`), and
+ *   whether it reads back the dates of what it wrote (`dates`, `ownWrites`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1226,6 +1221,7 @@ function countedWriteOf(
     typed?: ReadonlySet<string>;
     lookups?: ReadonlyMap<string, readonly WriteLookup[]>;
     later?: ReadonlyMap<string, ReadonlySet<string>>;
+    asksPast?: number;
     dates?: boolean;
   } = {},
 ): GateInput {
@@ -1260,6 +1256,9 @@ function countedWriteOf(
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
       ...(syncMatchKeyOf(objectConfig) ? { matchKeyed: true as const } : {}),
+      ...(rows > (past.asksPast ?? Number.POSITIVE_INFINITY) && past.lookups?.get(name)?.length
+        ? { lookupsAsked: true as const }
+        : {}),
     };
   });
   // An object the target will take no record of is counted apart: its rows
@@ -1707,6 +1706,7 @@ export class SyncOrchestrator {
             ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
             lookups,
             later,
+            asksPast: this.asksPast(),
             dates: ownWrites !== undefined,
           },
         ),
@@ -2926,6 +2926,39 @@ export class SyncOrchestrator {
   }
 
   /**
+   * The rows past which an object goes as a Bulk API job, before which the
+   * run asks the target of its lookups; undefined without a statement over it.
+   */
+  private asksPast(): number | undefined {
+    if (!this.deps.queryTargetRows) return undefined;
+    return this.deps.bulkThreshold ?? SF_LIMITS.REST_API_BATCH_SIZE;
+  }
+
+  /**
+   * What asks the target, before the write of an object that goes as a Bulk
+   * API job, which ids of the lookups the run did not settle it does not hold
+   * (`lookupsNotHeld`), in as many statements at most as the gate counted
+   * (`lookupStatementsAllowed`). A smaller write learns it from the refusals
+   * of its first call. Nothing without a statement over the target.
+   */
+  private lookupsAskedBeforeAJob(): Pick<SyncWriteRun, 'lookupsNotHeld'> {
+    const { queryTargetRows: query, signal } = this.deps;
+    const threshold = this.asksPast();
+    if (!query || threshold === undefined) return {};
+    return {
+      lookupsNotHeld: async (input) =>
+        input.writes.length > threshold
+          ? lookupsNotHeld({
+              ...input,
+              query,
+              statements: lookupStatementsAllowed(input.writes.length),
+              ...(signal ? { signal } : {}),
+            })
+          : { lacking: new Map(), notHeld: new Set() },
+    };
+  }
+
+  /**
    * Of an object matched on fields, the fields of its key that hold
    * personal data the run anonymizes, or an email or a phone number it
    * neutralizes, which it writes as read: anonymized or neutralized, they
@@ -3913,6 +3946,7 @@ export class SyncOrchestrator {
                 typed,
                 lookups,
                 later: laterInCycles(writeOrder),
+                asksPast: this.asksPast(),
                 dates:
                   OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
                   undefined,
@@ -4353,13 +4387,17 @@ export class SyncOrchestrator {
 
     // Of the records it would write, those a lookup the run did not settle
     // names an id the target does not hold: the run is refused them, and
-    // sends them again without those lookups. See `lookupsTheTargetLacks`.
-    const lacking = await this.lookupsTheTargetLacks(
-      writes.filter((k) => !refusedAt.has(k)),
-      rows.payloads,
-      rows.settled,
-      target,
-    );
+    // writes them without those lookups.
+    const query = this.deps.queryTargetRows;
+    const { lacking } = query
+      ? await lookupsNotHeld({
+          writes: writes.filter((k) => !refusedAt.has(k)),
+          payloads: rows.payloads,
+          settled: rows.settled,
+          target,
+          query,
+        })
+      : { lacking: new Map<number, string[]>() };
     const lookups = sentAgainWithoutLookups(lacking, simulated, target);
     for (const k of lookups.refused) refusedAt.add(k);
 
@@ -4626,83 +4664,6 @@ export class SyncOrchestrator {
   }
 
   /**
-   * Of the records a simulation would write (`writes`, their places among
-   * `payloads`), those a lookup the run did not settle names an id the target
-   * does not hold, with every lookup the run did not settle among their
-   * fields: the run sends them with those ids as they are — the target may
-   * hold the same ids, a sandbox its source's — learns from the target's
-   * refusal (`INVALID_CROSS_REFERENCE_KEY`) and sends them again without
-   * those lookups (`DataSync.retryRefused`). Asked of the target a statement
-   * per object a lookup names and 200 ids, never a row: one whose answer
-   * fails leaves its ids unsaid, as a simulation that could not ask.
-   *
-   * Not asked, a dry run on a scratch org said "would insert 3" of three
-   * opportunities the run wrote without their account, out of the run, and
-   * their owner.
-   *
-   * @returns Per place, the lookups the run would send the record again without.
-   */
-  private async lookupsTheTargetLacks(
-    writes: readonly number[],
-    payloads: readonly Record<string, unknown>[],
-    settled: readonly ReadonlySet<string>[],
-    target: TargetWriteFields | null,
-  ): Promise<ReadonlyMap<number, string[]>> {
-    const query = this.deps.queryTargetRows;
-    const lacking = new Map<number, string[]>();
-    if (!query || !target?.fields || target.references.size === 0) return lacking;
-    /** Per row, the lookups the run did not settle and the ids they hold. */
-    const unsettled = new Map<number, Array<{ field: string; id: string }>>();
-    /** Per object a lookup names, the ids to ask the target about. */
-    const asked = new Map<string, Set<string>>();
-    for (const k of writes) {
-      const payload = payloads[k] ?? {};
-      const ofRow: Array<{ field: string; id: string }> = [];
-      for (const [field, value] of Object.entries(payload)) {
-        if (field === 'RecordTypeId' || !target.references.has(field)) continue;
-        if (settled[k]?.has(field) || typeof value !== 'string' || !LOOKUP_ID.test(value)) {
-          continue;
-        }
-        ofRow.push({ field, id: value });
-        const named = target.fields.find((f) => f.name === field)?.referenceTo ?? [];
-        for (const object of named) {
-          asked.set(object, (asked.get(object) ?? new Set()).add(value));
-        }
-      }
-      if (ofRow.length > 0) unsettled.set(k, ofRow);
-    }
-    if (unsettled.size === 0) return lacking;
-    const held = new Set<string>();
-    const unread = new Set<string>();
-    for (const [object, ids] of asked) {
-      const all = [...ids];
-      for (const [at, list] of idLists(all, LOOKUP_IDS_PER_STATEMENT).entries()) {
-        try {
-          const found = await query(
-            `SELECT Id FROM ${assertSoqlIdentifier(object)} WHERE Id IN (${list})`,
-          );
-          for (const row of found) {
-            const id = (row as { Id?: unknown }).Id;
-            if (typeof id === 'string') held.add(id.slice(0, 15));
-          }
-        } catch {
-          const from = at * LOOKUP_IDS_PER_STATEMENT;
-          for (const id of all.slice(from, from + LOOKUP_IDS_PER_STATEMENT)) {
-            unread.add(id.slice(0, 15));
-          }
-        }
-      }
-    }
-    for (const [k, ofRow] of unsettled) {
-      const lost = ofRow.some(
-        ({ id }) => !held.has(id.slice(0, 15)) && !unread.has(id.slice(0, 15)),
-      );
-      if (lost) lacking.set(k, ofRow.map(({ field }) => field).sort());
-    }
-    return lacking;
-  }
-
-  /**
    * Read an object the run leaves out as {@link simulateObject} reads it, and
    * note each record of it the run set out to create refused
    * (`noteSourcesRefused`); nothing of it is written.
@@ -4822,6 +4783,7 @@ export class SyncOrchestrator {
       // The write is handed the rows once mapped, without their mappings.
       mappings: objectConfig.fieldMappings,
       ownFields: fieldsTheRunMakes(objectConfig, run.anonymizer),
+      ...this.lookupsAskedBeforeAJob(),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),
       ...(noteLinksOfCall

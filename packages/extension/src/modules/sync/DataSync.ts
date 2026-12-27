@@ -60,6 +60,7 @@ import {
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
+import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { ruledRowLink, uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
@@ -593,6 +594,22 @@ export class DataSync {
       };
     }
 
+    // Of a write that goes as a Bulk API job, the lookups at records the
+    // target does not hold, asked of it before the first row goes.
+    const leftBefore = run?.lookupsNotHeld
+      ? leaveOutLookupsNotHeld(
+          prepared.payloads,
+          await run.lookupsNotHeld({
+            writes: prepared.payloads.flatMap((payload, at) =>
+              keyRefused.has(payload) ? [] : [at],
+            ),
+            payloads: prepared.payloads,
+            settled,
+            target,
+          }),
+        )
+      : new Map<number, LookupsLeftBefore>();
+
     let outcomes: OperationOutcome[];
     // The rows to send in calls of their own first: the standard prices,
     // which the custom ones sent in the same call were refused for want of.
@@ -696,6 +713,7 @@ export class DataSync {
       // sent before it are written, and what was held back is said with them,
       // and the lookups they were to be given once written.
       const owners = ownersLeftOutOf(ownerLeftOut, err.written);
+      const without = lookupsLeftBeforeOf(leftBefore, err.written);
       const sent = aligned(err.written);
       noteCreatedWithoutRecordType(config, prepared.withoutRecordType, sent, target, run);
       const waited = pendingOf([...prepared.deferred, ...prepared.deferredAcross], sent);
@@ -703,7 +721,12 @@ export class DataSync {
         config.objectApiName,
         sent,
         [...prepared.notes, ...err.notes, ...limitCost()],
-        [...(owners ? [owners] : []), ...err.lookupsLeftOut, ...notReachedOf(waited)],
+        [
+          ...(owners ? [owners] : []),
+          ...(without ? [without] : []),
+          ...err.lookupsLeftOut,
+          ...notReachedOf(waited),
+        ],
         err.writtenWithoutFields,
         waited,
       );
@@ -728,6 +751,7 @@ export class DataSync {
           }
         : undefined,
       config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
+      leftBefore,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
 
@@ -1070,7 +1094,9 @@ export class DataSync {
    * `OwnerId`. A row written again without several lookups names none of them.
    *
    * `lookupsLeftOut` says the rows written once sent again without lookups,
-   * and which, apart from the notes: they were written.
+   * and which, apart from the notes: they were written. So are the rows that
+   * went without theirs from the start (`leftBefore`), as though they had
+   * been sent again for them: refused for another, they go again for nothing.
    */
   private async retryRefused(
     config: SyncObjectConfig,
@@ -1087,6 +1113,7 @@ export class DataSync {
       fieldOf: (field: string) => UnreachableField | undefined;
     },
     createOnly: ReadonlySet<string> = new Set(),
+    leftBefore: ReadonlyMap<number, LookupsLeftBefore> = new Map(),
   ): Promise<{
     outcomes: OperationOutcome[];
     notes: string[];
@@ -1100,9 +1127,12 @@ export class DataSync {
     /** Each row as it was last sent. */
     const current = [...records];
     /** Per row, the kinds of refusal it was sent again for. */
-    const tried = records.map(() => new Set<'lookup' | 'fields' | 'createOnly'>());
+    const tried = records.map(
+      (_, index) =>
+        new Set<'lookup' | 'fields' | 'createOnly'>(leftBefore.has(index) ? ['lookup'] : []),
+    );
     /** Per row, the lookups and the named fields it went without. */
-    const lookupsLeft = records.map(() => [] as string[]);
+    const lookupsLeft = records.map((_, index) => [...(leftBefore.get(index)?.fields ?? [])]);
     const fieldsLeft = records.map(() => [] as FieldToLeaveOut[]);
     /** Per row, the other forms of its unreachable fields sent, and whether the last send gave one. */
     const formsTried = records.map((): FormsTried => new Map());
@@ -1233,6 +1263,8 @@ export class DataSync {
       if (lookupsLeft[index].length > 0) {
         recoveredLookups++;
         for (const field of lookupsLeft[index]) dropped.add(field);
+        const lost = leftBefore.get(index)?.ownerNotHeld;
+        if (lost !== undefined) ownersRefused.add(lost);
         // Written once its owner alone was left out: the owner was what the
         // target refused.
         const owner = records[index]?.[OWNER_FIELD];
@@ -1415,6 +1447,53 @@ function ownersLeftOutOf(
   for (const index of leftOut) if (outcomes[index]?.success) written++;
   if (written === 0) return undefined;
   return { records: written, fields: [OWNER_FIELD], reason: 'ownerRefusedEarlier' };
+}
+
+/** What a row went without from the start: see {@link leaveOutLookupsNotHeld}. */
+interface LookupsLeftBefore {
+  fields: readonly string[];
+  /** Its owner, when that is what the target does not hold: no later row of the run carries it. */
+  ownerNotHeld?: string;
+}
+
+/**
+ * Leave out of the payloads the lookups the target said, asked before the
+ * write, it does not hold the records of (`lookupsNotHeld`), as
+ * {@link DataSync.retryRefused} leaves them out of a row refused for one.
+ *
+ * @returns By the place of each payload, what it goes without.
+ */
+function leaveOutLookupsNotHeld(
+  payloads: ReadonlyArray<Record<string, unknown>>,
+  { lacking, notHeld }: LookupsNotHeld,
+): Map<number, LookupsLeftBefore> {
+  const leftOut = new Map<number, LookupsLeftBefore>();
+  for (const [at, fields] of lacking) {
+    const payload = payloads[at];
+    const owner = fields.includes(OWNER_FIELD) ? payload[OWNER_FIELD] : undefined;
+    for (const field of fields) delete payload[field];
+    leftOut.set(at, {
+      fields,
+      ...(typeof owner === 'string' && notHeld.has(owner.slice(0, 15))
+        ? { ownerNotHeld: owner }
+        : {}),
+    });
+  }
+  return leftOut;
+}
+
+/**
+ * What is said of the rows a cancelled write wrote without the lookups left
+ * out from the start; nothing when none of them was written.
+ */
+function lookupsLeftBeforeOf(
+  leftBefore: ReadonlyMap<number, LookupsLeftBefore>,
+  outcomes: readonly OperationOutcome[],
+): SyncLookupsLeftOut | undefined {
+  const written = [...leftBefore].filter(([at]) => outcomes[at]?.success);
+  if (written.length === 0) return undefined;
+  const fields = new Set(written.flatMap(([, left]) => left.fields));
+  return { records: written.length, fields: [...fields].sort(), reason: 'notInTarget' };
 }
 
 /**

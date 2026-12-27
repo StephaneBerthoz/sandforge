@@ -33,6 +33,7 @@ import type {
 import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
 import {
   accountKindOf,
   isPersonAccountRow,
@@ -292,6 +293,16 @@ export interface SyncWriteRun {
     fields: readonly MatchKeyField[];
     rows: readonly Record<string, unknown>[];
   }) => Promise<MatchKeyResolution>;
+  /**
+   * Asks the target, before the write's first call, which ids of the lookups
+   * the run did not settle it does not hold (`lookupsNotHeld`): the rows go
+   * without those lookups from the start, rather than once refused for them.
+   * It answers of none for a write its refusals tell soon enough. Absent, the
+   * refusals alone tell.
+   */
+  lookupsNotHeld?: (
+    input: Pick<LookupsNotHeldInput, 'writes' | 'payloads' | 'settled' | 'target'>,
+  ) => Promise<LookupsNotHeld>;
   /**
    * Of an object matched on fields, by source id, the texts left out of a
    * record that it must hold to be created (`textsLeftOut`): given to a row

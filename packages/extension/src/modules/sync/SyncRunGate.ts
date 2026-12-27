@@ -101,6 +101,7 @@ import {
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
+import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -147,6 +148,12 @@ export interface SyncCountedObject {
    * statement for two hundred values of its first field at most.
    */
   matchKeyed?: true;
+  /**
+   * Set on an object that goes as a Bulk API job and whose write carries
+   * lookups: the run asks the target which records they name it does not hold
+   * before it sends the first row (`lookupsNotHeld`).
+   */
+  lookupsAsked?: true;
 }
 
 /** Most values of a key's first field one read of the target names (`keyBatches`). */
@@ -415,7 +422,10 @@ function writeCallsOf(
  *   object whose record types the run reads again (`describedAgain`);
  * - of each object matched on fields, the reads of its key before its write
  *   (`resolveMatchKeys`), a statement for two hundred rows at most, which
- *   keys long enough to be cut at four thousand characters exceed.
+ *   keys long enough to be cut at four thousand characters exceed;
+ * - of each object that goes as a Bulk API job with lookups (`lookupsAsked`),
+ *   the reads that ask which records they name the target does not hold
+ *   (`lookupsNotHeld`), a statement for two hundred rows at most.
  *
  * Counted nowhere, they were sent past the price the run was held to: a
  * run updating 600 accounts priced at its three calls sent four reads more;
@@ -446,6 +456,8 @@ export function syncRequestsPastTheGate(
     requests += SENT_AGAIN_FLOOR.length;
     // The reads of the key of an object matched on fields, before its write.
     if (object.matchKeyed) requests += Math.ceil(object.rows / MATCH_KEY_VALUES_PER_READ);
+    // Which records its lookups name the target does not hold, before a job.
+    if (object.lookupsAsked) requests += lookupStatementsAllowed(object.rows);
     // The lookups set once the rows are in, by updates of the rows that
     // hold them through the same writer: those within the write, then those
     // of the cycle, whose lookups at records as read go apart.

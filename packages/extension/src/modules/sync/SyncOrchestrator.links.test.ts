@@ -573,14 +573,12 @@ describe('SyncOrchestrator — a lookup at a record neither the run nor the targ
     expect(opportunity).toMatchObject({ read: 1, insert: 1, refused: 0 });
     expect(opportunity?.notes).toContain(
       '1 record(s) would be written without AccountId, OwnerId: a lookup held an id from the ' +
-        'source org that the target does not have, which the run learns from its first refusal ' +
-        'and sends the record again without the lookups it did not settle.',
+        'source org that the target does not have, and the run writes the record without the ' +
+        'lookups it did not settle.',
     );
-    // Asked of the target a statement an object, never a row.
-    expect(statements).toEqual([
-      `SELECT Id FROM Account WHERE Id IN ('${LOST_ACCOUNT}')`,
-      `SELECT Id FROM User WHERE Id IN ('${HELD_OWNER}')`,
-    ]);
+    // Asked of the target a statement an object, never a row; and nothing of
+    // its owner, the record going without it once its account is not held.
+    expect(statements).toEqual([`SELECT Id FROM Account WHERE Id IN ('${LOST_ACCOUNT}')`]);
   });
 
   it('simulates refused a record whose required lookups name nothing the target holds, as the run is refused it twice', async () => {
