@@ -318,7 +318,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
       <div className="flex gap-(--sf-space-2)">
         <button
           type="button"
-          className={`text-xs px-3 py-1 rounded-sm ${mode === 'simple' ? 'bg-(--sf-button-bg) text-(--sf-button-fg)' : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg)'}`}
+          className={`text-xs px-3 py-1 rounded-sm ${mode === 'simple' ? 'bg-(--sf-button-bg) text-(--sf-button-fg)' : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)'}`}
           onClick={() => setMode('simple')}
           data-testid="mode-simple-btn"
         >
@@ -326,7 +326,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
         </button>
         <button
           type="button"
-          className={`text-xs px-3 py-1 rounded-sm ${mode === 'advanced' ? 'bg-(--sf-button-bg) text-(--sf-button-fg)' : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg)'}`}
+          className={`text-xs px-3 py-1 rounded-sm ${mode === 'advanced' ? 'bg-(--sf-button-bg) text-(--sf-button-fg)' : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)'}`}
           onClick={() => setMode('advanced')}
           data-testid="mode-advanced-btn"
         >
@@ -407,7 +407,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
                     className={`text-[10px] px-2 py-1 rounded ${
                       dayOfWeek.includes(day)
                         ? 'bg-(--sf-button-bg) text-(--sf-button-fg)'
-                        : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg)'
+                        : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)'
                     }`}
                     // Picked or not was told by the fill alone.
                     aria-pressed={dayOfWeek.includes(day)}
@@ -552,7 +552,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
       <div className="flex justify-end gap-(--sf-space-2)">
         <button
           type="button"
-          className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+          className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
           onClick={onCancel}
           data-testid="cancel-btn"
         >

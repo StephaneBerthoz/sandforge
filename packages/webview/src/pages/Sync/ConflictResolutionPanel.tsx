@@ -188,7 +188,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         <button
           type="button"
           onClick={() => setShowBulkSource(true)}
-          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
           data-testid="bulk-source-btn"
         >
           {t('sync.conflictResolution.applySourceAll')}
@@ -196,7 +196,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         <button
           type="button"
           onClick={() => setShowBulkTarget(true)}
-          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
           data-testid="bulk-target-btn"
         >
           {t('sync.conflictResolution.applyTargetAll')}
@@ -220,7 +220,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
             <button
               type="button"
               onClick={handleKeepOne}
-              className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+              className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
               data-testid="keep-target-record-btn"
             >
               {t('sync.conflictResolution.keepInTarget')}

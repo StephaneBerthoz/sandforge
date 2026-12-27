@@ -1015,7 +1015,7 @@ export const OrgManagerPage: React.FC = () => {
                   'border transition-all',
                   isActive
                     ? 'bg-(--sf-button-bg) text-(--sf-button-fg) border-(--sf-button-bg)'
-                    : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) border-transparent hover:bg-(--sf-button-secondary-hover)',
+                    : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) border-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)',
                   'disabled:pointer-events-none disabled:opacity-60',
                 )}
                 onClick={() => handleMethodClick(card)}

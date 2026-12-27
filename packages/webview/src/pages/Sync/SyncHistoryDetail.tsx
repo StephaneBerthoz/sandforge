@@ -77,7 +77,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         </div>
         <button
           type="button"
-          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+          className="text-xs px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
           onClick={clearSelection}
           data-testid="detail-close-btn"
           aria-label={t('common.close')}

@@ -316,7 +316,7 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
                       <div className="flex justify-end gap-2 mt-4">
                         <button
                           ref={dismissRef}
-                          className="shrink-0 px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
+                          className="shrink-0 px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
                           onClick={handleClose}
                           data-testid="danger-dismiss-btn"
                         >

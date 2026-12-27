@@ -1162,7 +1162,7 @@ export const SyncPage: React.FC = () => {
                 <div className="flex items-center gap-(--sf-space-2)">
                   <button
                     type="button"
-                    className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover) disabled:opacity-50"
+                    className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover) disabled:opacity-50"
                     onClick={handleSaveNamed}
                     disabled={!sourceOrgId || !targetOrgId || !configNameUsable}
                     data-testid="sync-save-config"

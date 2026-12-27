@@ -321,7 +321,7 @@ export const AnonymizationTemplateEditor: React.FC<AnonymizationTemplateEditorPr
                 </label>
                 <button
                   type="button"
-                  className="rounded-sm px-2 py-1 text-xs bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+                  className="rounded-sm px-2 py-1 text-xs bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
                   onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
                   aria-label={t('dataops.templateEditor.removeRule', { n: index + 1 })}
                   data-testid={`template-rule-remove-${index}`}

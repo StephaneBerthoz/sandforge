@@ -955,6 +955,33 @@ function themePairBackgrounds(theme: VsCodeTheme, resolved: Resolved): Rgba[] {
     .filter((colour): colour is Rgba => colour !== null && colour !== 'currentColor');
 }
 
+/** The background of a secondary button, as a class or a style writes it. */
+const SECONDARY_BACKGROUND =
+  /(?<!hover:)(?:bg-\(|var\()(?:--sf-button-secondary-bg|--vscode-button-secondaryBackground)\b/;
+
+/** What draws the button's outline, as a class. */
+const SECONDARY_OUTLINE = '(--sf-button-secondary-border)';
+
+/** Whether a background written in an element's `style` has the outline in its `className`. */
+function besideAnInlineStyle(node: ts.Node, source: ts.SourceFile): boolean {
+  let styled = false;
+  for (let at = node.parent; at; at = at.parent) {
+    if (ts.isJsxAttribute(at)) styled = at.name.getText(source) === 'style';
+    if (ts.isJsxOpeningLikeElement(at)) {
+      return (
+        styled &&
+        at.attributes.properties.some(
+          (attribute) =>
+            ts.isJsxAttribute(attribute) &&
+            attribute.name.getText(source) === 'className' &&
+            attribute.getText(source).includes(SECONDARY_OUTLINE),
+        )
+      );
+    }
+  }
+  return false;
+}
+
 describe('secondary button outline', () => {
   it('shows at 3:1 on every panel surface of the themes that give the button no background', () => {
     const unfilled = VSCODE_THEMES.filter((theme) => {
@@ -980,6 +1007,35 @@ describe('secondary button outline', () => {
         ).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it('is drawn wherever a source gives an element the background of a secondary button', () => {
+    // Under those themes, a hand-written button without it read as a line of text.
+    const bare: string[] = [];
+    let drawn = 0;
+    for (const file of collectSourceFiles(SRC_ROOT)) {
+      if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file) || /[\\/]testing[\\/]/.test(file)) {
+        continue;
+      }
+      const text = fs.readFileSync(file, 'utf8');
+      if (!SECONDARY_BACKGROUND.test(text)) continue;
+      const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        const written = ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node);
+        if (written && SECONDARY_BACKGROUND.test(node.text)) {
+          if (node.text.includes(SECONDARY_OUTLINE) || besideAnInlineStyle(node, source)) drawn++;
+          else {
+            const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+            bare.push(`${path.relative(SRC_ROOT, file)}:${line + 1}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+
+    expect(bare).toEqual([]);
+    expect(drawn).toBeGreaterThan(20);
   });
 });
 

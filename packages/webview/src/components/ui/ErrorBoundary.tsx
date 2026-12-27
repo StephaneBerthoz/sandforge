@@ -173,7 +173,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 : i18n.t('errorBoundary.recover', 'Recover')}
             </button>
             <button
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)"
               style={{
                 background: 'var(--sf-button-secondary-bg, #3a3d41)',
                 color: 'var(--sf-button-secondary-fg, #d4d4d4)',

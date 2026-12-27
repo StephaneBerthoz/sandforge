@@ -630,7 +630,7 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
     <div className="flex items-center gap-1">
       <button
         type="button"
-        className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+        className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
         onClick={() => toggleSchedule(schedule.id, !schedule.enabled)}
         data-testid={`toggle-btn-${schedule.id}`}
       >
@@ -638,7 +638,7 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
       </button>
       <button
         type="button"
-        className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover) disabled:opacity-50"
+        className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover) disabled:opacity-50"
         onClick={() => handleEdit(schedule)}
         disabled={!canCreate}
         aria-label={t('syncParts.schedules.editNamed', { name: schedule.name })}
@@ -658,7 +658,7 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
           </button>
           <button
             type="button"
-            className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg)"
+            className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)"
             onClick={() => setConfirmDeleteId(null)}
             data-testid={`cancel-delete-btn-${schedule.id}`}
           >
@@ -668,7 +668,7 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
       ) : (
         <button
           type="button"
-          className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+          className="text-[10px] px-2 py-1 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border) hover:bg-(--sf-button-secondary-hover)"
           onClick={() => setConfirmDeleteId(schedule.id)}
           aria-label={t('syncParts.schedules.deleteNamed', { name: schedule.name })}
           data-testid={`delete-btn-${schedule.id}`}
