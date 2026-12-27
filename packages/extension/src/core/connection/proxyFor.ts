@@ -121,6 +121,17 @@ export function readEditorProxyBy(read: () => string | undefined): void {
   editorProxy = read;
 }
 
+/**
+ * The variable `name` as the environment writes it. Windows reads one in any
+ * case: `HTTPS_PROXY`, read there as `https_proxy`, was said under a name its
+ * user had not written.
+ */
+function asWritten(env: NodeJS.ProcessEnv, name: string): string {
+  const names = Object.keys(env);
+  if (names.includes(name)) return name;
+  return names.find((held) => held.toLowerCase() === name.toLowerCase()) ?? name;
+}
+
 /** The proxy the calls to `url` go through, as a failure of it is said; nothing when none is named. */
 export function namedProxyFor(
   url: string,
@@ -137,5 +148,5 @@ export function namedProxyFor(
   const variable = ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'].find(
     (name) => (env[name] ?? '').trim() === proxy,
   );
-  return namedProxy(variable ?? 'HTTPS_PROXY', proxy);
+  return namedProxy(asWritten(env, variable ?? 'HTTPS_PROXY'), proxy);
 }

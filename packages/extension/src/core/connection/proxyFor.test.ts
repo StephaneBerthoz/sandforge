@@ -43,6 +43,20 @@ describe('namedProxyFor', () => {
     ).toBeUndefined();
   });
 
+  it('names it as the environment writes it, where Windows reads a variable in any case', () => {
+    const onWindows = (written: Record<string, string>): NodeJS.ProcessEnv =>
+      new Proxy(written, {
+        get: (held, name) =>
+          held[
+            Object.keys(held).find((key) => key.toLowerCase() === String(name).toLowerCase()) ?? ''
+          ],
+      });
+
+    for (const name of ['HTTPS_PROXY', 'https_proxy', 'Https_Proxy', 'HTTP_PROXY']) {
+      expect(namedProxyFor(at, onWindows({ [name]: 'http://proxy:3128' }))?.namedBy).toBe(name);
+    }
+  });
+
   it('never says a user nor a password, however they are written', () => {
     for (const secret of [
       'jane:s3cret',
