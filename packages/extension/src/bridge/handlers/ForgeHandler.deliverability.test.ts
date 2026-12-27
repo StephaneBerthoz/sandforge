@@ -261,7 +261,11 @@ describe('forge:execute, the emails of what still runs', () => {
     } as unknown as ForgeOrchestrator & { execute: typeof execute };
   }
 
-  function setUp(read: () => Promise<ForgeTargetAutomation> = async () => targetOf()) {
+  /**
+   * @param read - What the target runs on the objects of the graph.
+   * @param past - What it runs on those and on the others the rows bring.
+   */
+  function setUp(read: () => Promise<ForgeTargetAutomation> = async () => targetOf(), past = read) {
     const org = memoryPermissionOrg({
       sets: [{ id: SET, name: 'Data_Load' }],
       beforeWrite: (write) => {
@@ -272,6 +276,7 @@ describe('forge:execute, the emails of what still runs', () => {
     handler.setForgeOrchestrator(orchestrator, {
       targetAutomation: {
         readForGraph: vi.fn(read),
+        read: vi.fn(past),
       } as unknown as TargetAutomationReader,
       muteOrg: async () => muteOrgOf(org.connection),
       muteLeases: { dir, renewEveryMs: 0 },
@@ -398,6 +403,65 @@ describe('forge:execute, the emails of what still runs', () => {
     expect(calls).toEqual(['deliverability read', 'question automation']);
     expect(posted('forge:execute:error')[0]?.payload).toMatchObject({
       code: 'AUTOMATION_DECLINED',
+    });
+  });
+
+  describe('of an object outside the graph, whose record a row cannot be written without', () => {
+    const ACCOUNT_ALONE: ForgeGraph = { ...GRAPH, nodes: [node('Account', 0)] };
+    const quiet = async () => targetOf([]);
+    /** A flow that emails each account created, no bypass keeping it quiet. */
+    const onTheAccount = {
+      objectApiName: 'Account',
+      flows: [welcome({ apiName: 'Account_Notice', label: 'Account notice', permissions: [] })],
+      triggers: [],
+    };
+
+    it('reads the org then, and puts what sends in the question of its rows', async () => {
+      setUp(quiet, async () => targetOf());
+
+      await execute({ graph: ACCOUNT_ALONE });
+
+      expect(calls).toEqual(['deliverability read', 'question automation', 'written']);
+      expect(questions[0]).toMatchObject({
+        rows: 'read',
+        deliverability: {
+          reading: { level: 'all' },
+          senders: [
+            { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome', why: 'email' },
+          ],
+        },
+      });
+      expect(runs()[0]?.context).toMatchObject({
+        confirmed: ['automation', 'emails'],
+        deliverability: 'all',
+      });
+    });
+
+    it('asks the org once when the emails of the graph were asked about before', async () => {
+      setUp(
+        async () => ({ ...targetOf([]), objects: [onTheAccount] }),
+        async () => ({ ...targetOf(), objects: [onTheAccount, ...targetOf().objects] }),
+      );
+      answers = [true, false];
+
+      await execute({ graph: ACCOUNT_ALONE });
+
+      expect(calls).toEqual(['deliverability read', 'question automation', 'question automation']);
+      const senders = questions.map((asked) =>
+        asked.stage === 'automation'
+          ? asked.deliverability?.senders.map((sender) => sender.objectApiName)
+          : [],
+      );
+      expect(senders).toEqual([['Account'], ['Contact']]);
+    });
+
+    it('mutes it when the run mutes, the lease planned again before it is taken', async () => {
+      setUp(quiet, async () => targetOf());
+
+      await execute({ graph: ACCOUNT_ALONE, muteAutomation: true });
+
+      expect(calls).toEqual(['assignment insert', 'written', 'assignment delete']);
+      expect(questions).toEqual([]);
     });
   });
 

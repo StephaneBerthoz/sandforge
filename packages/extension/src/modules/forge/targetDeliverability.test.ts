@@ -16,6 +16,7 @@ import {
   NO_APEX_IN_PRODUCTION,
   deliverabilityOfRun,
   readEmailDeliverability,
+  emailsJudgeOf,
   runEmailsOf,
   sendersTheMuteQuiets,
   type DeliverabilityRead,
@@ -797,5 +798,41 @@ describe('runEmailsOf', () => {
           ?.code,
       ).toBe('EMAILS_NOT_ACCEPTED');
     });
+  });
+});
+
+describe('emailsJudgeOf', () => {
+  it('asks the org once however often it judges, and says what that read sent once', async () => {
+    const org = orgAnswering(OPEN);
+    const sent: number[] = [];
+    const judged = emailsJudgeOf(
+      {
+        readDeliverability: () => readEmailDeliverability(org),
+        accepted: false,
+        target: 'TGT',
+        run: 'clone',
+      },
+      (requests) => sent.push(requests),
+    );
+    const emailing = (objectApiName: string) =>
+      automation([
+        {
+          objectApiName,
+          flows: [flow({ label: `${objectApiName} notice`, messages: SEND_WELCOME })],
+          triggers: [],
+        },
+      ]);
+
+    // Nothing sends yet: the org is asked nothing.
+    expect((await judged(automation([]), undefined, inserts)).gate.verdict).toBe('nothingSends');
+    expect(org.urls).toEqual([]);
+
+    const first = await judged(emailing('Contact'), undefined, inserts);
+    const again = await judged(emailing('Lead'), undefined, inserts);
+    expect(first.gate.stop?.message).toContain('Contact notice');
+    expect(again.gate.stop?.message).toContain('Lead notice');
+    expect(again.ofRun.read).toEqual(first.ofRun.read);
+    expect(org.urls).toHaveLength(1);
+    expect(sent).toEqual([1]);
   });
 });

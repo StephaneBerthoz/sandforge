@@ -455,3 +455,37 @@ export async function runEmailsOf(input: RunEmailsInput): Promise<RunEmails> {
     },
   };
 }
+
+/**
+ * How a run judges its emails as often as it learns more of what it writes —
+ * from its graph, then from rows that write past it ({@link runEmailsOf}) —,
+ * the org asked once whether it delivers them.
+ *
+ * @param run - What stays the same each time.
+ * @param onRead - Told what the read of the org sent, once it was made.
+ */
+export function emailsJudgeOf(
+  run: Omit<RunEmailsInput, 'read' | 'plan' | 'writes'>,
+  onRead?: (requests: number) => void,
+): (
+  read: RunEmailsInput['read'],
+  plan: RunEmailsInput['plan'],
+  writes: RunEmailsInput['writes'],
+) => Promise<RunEmails> {
+  let asked: Promise<DeliverabilityRead> | undefined;
+  let told = false;
+  return async (read, plan, writes) => {
+    const emails = await runEmailsOf({
+      ...run,
+      read,
+      ...(plan ? { plan } : {}),
+      writes,
+      readDeliverability: () => (asked ??= run.readDeliverability()),
+    });
+    if (asked && !told) {
+      told = true;
+      onRead?.(emails.ofRun.read?.requests ?? 0);
+    }
+    return emails;
+  };
+}

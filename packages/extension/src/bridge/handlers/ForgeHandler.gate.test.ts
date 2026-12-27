@@ -168,11 +168,13 @@ const QUIET: ForgeTargetAutomation = { ...FIRES, objects: [] };
 
 /** A reader of the target's automation answering `automation`. */
 function readerOf(automation: ForgeTargetAutomation | Error) {
+  const answer = async (): Promise<ForgeTargetAutomation> => {
+    if (automation instanceof Error) throw automation;
+    return automation;
+  };
   return {
-    readForGraph: vi.fn(async () => {
-      if (automation instanceof Error) throw automation;
-      return automation;
-    }),
+    readForGraph: vi.fn(answer),
+    read: vi.fn(answer),
   } as unknown as TargetAutomationReader & { readForGraph: ReturnType<typeof vi.fn> };
 }
 
@@ -1295,6 +1297,120 @@ describe('forge:execute, the gate before the first write', () => {
       await execute(VISITED, 'wv-tables');
       expect(inserted).not.toContain('Contact');
       expect(questions).toEqual([]);
+    });
+  });
+
+  describe('what the target runs on an object outside the graph, whose record a row cannot be written without', () => {
+    /** The account alone: its rows bring a contact the graph does not hold. */
+    const ALONE: ForgeGraph = { ...graphOf(), nodes: [node('Account', 0)], edges: [] };
+    const ON_THE_ACCOUNT: ForgeTargetAutomation = {
+      ...QUIET,
+      objects: [
+        {
+          objectApiName: 'Account',
+          flows: [],
+          triggers: [{ name: 'AccountTrigger', events: ['beforeInsert'] }],
+        },
+      ],
+    };
+    const ON_THE_CONTACT = [
+      { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+      { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
+    ];
+
+    /** A target that runs `ofTheGraph` on the graph's objects, and `past` on all it is then asked of. */
+    function cloning(
+      ofTheGraph: ForgeTargetAutomation,
+      past: ForgeTargetAutomation | Error,
+      boundary = boundaryOf(1),
+    ) {
+      const read = vi.fn(async (_orgId: string, _objects: string[]) => {
+        calls.push('read past the graph');
+        if (past instanceof Error) throw past;
+        return past;
+      });
+      const reader = Object.assign(readerOf(ofTheGraph), { read });
+      handler.setForgeOrchestrator(orchestratorHanding(boundary), { targetAutomation: reader });
+      return read;
+    }
+
+    it('is asked about once its rows are read, nothing written yet', async () => {
+      const read = cloning(QUIET, FIRES);
+
+      await execute(ALONE);
+
+      expect(read.mock.calls).toEqual([
+        ['tgt-org', ['Account', 'Contact', 'AccountContactRelation']],
+      ]);
+      expect(questions).toEqual([
+        expect.objectContaining({ stage: 'automation', rows: 'read', fired: ON_THE_CONTACT }),
+      ]);
+      expect(calls.indexOf('read past the graph')).toBeLessThan(calls.indexOf('asked automation'));
+      expect(calls.indexOf('asked automation')).toBeLessThan(calls.indexOf('written'));
+      expect(runs()[0]).toMatchObject({
+        guard: 'confirmed',
+        context: { confirmed: ['automation'], firedOnInsert: { flow: 1, trigger: 1 } },
+      });
+    });
+
+    it('writes nothing when the user declines it', async () => {
+      answers = [false];
+      cloning(QUIET, FIRES);
+
+      await execute(ALONE);
+
+      expect(calls).not.toContain('written');
+      expectStoppedAtTheGate('AUTOMATION_DECLINED');
+    });
+
+    it('is asked about on its own when what runs on the graph was asked before', async () => {
+      cloning(ON_THE_ACCOUNT, {
+        ...FIRES,
+        objects: [...ON_THE_ACCOUNT.objects, ...FIRES.objects],
+      });
+
+      await execute(ALONE);
+
+      expect(questions.map((asked) => (asked.stage === 'automation' ? asked.fired : []))).toEqual([
+        [{ objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' }],
+        ON_THE_CONTACT,
+      ]);
+      // The run's entry counts what ran on both.
+      expect(runs()[0]).toMatchObject({ context: { firedOnInsert: { flow: 1, trigger: 2 } } });
+    });
+
+    it('is asked about when it could not be read', async () => {
+      answers = [false];
+      cloning(QUIET, new Error('QUERY_TIMEOUT'));
+
+      await execute(ALONE);
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          stage: 'automation',
+          unread: expect.arrayContaining([{ part: 'flows', reason: 'QUERY_TIMEOUT' }]),
+        }),
+      ]);
+      expect(calls).not.toContain('written');
+    });
+
+    it('is neither read nor asked about when no row brings one', async () => {
+      const read = cloning(QUIET, FIRES, boundaryOf(0));
+
+      await execute(ALONE);
+
+      expect(read).not.toHaveBeenCalled();
+      expect(questions).toEqual([]);
+      expect(calls).toContain('written');
+    });
+
+    it('is asked nothing about when nothing runs there', async () => {
+      cloning(ON_THE_ACCOUNT, ON_THE_ACCOUNT);
+
+      await execute(ALONE);
+
+      expect(questions).toHaveLength(1);
+      expect(calls).toContain('written');
     });
   });
 

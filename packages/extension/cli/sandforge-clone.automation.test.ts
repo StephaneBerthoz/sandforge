@@ -671,8 +671,9 @@ describe('sandforge-clone target automation', () => {
       TriggerObjectOrEvent: { QualifiedApiName: 'Account' },
     };
     /** Its welcome flow emails each contact, on an org that delivers its emails. */
-    const sending = () =>
+    const sending = (describes = DESCRIBES) =>
       fakeOrg({
+        describes,
         flowActions: [{ name: 'Alert', label: 'Alert', actionType: 'emailAlert' }],
         limits: {
           DataStorageMB: { Max: 200, Remaining: 150 },
@@ -783,6 +784,164 @@ describe('sandforge-clone target automation', () => {
       } finally {
         delete ROWS.Visit__c;
       }
+    });
+
+    describe('of an object outside the graph, which a row it writes cannot do without', () => {
+      const child = (childSObject: string, field: string, relationshipName: string) => ({
+        childSObject,
+        field,
+        relationshipName,
+      });
+      const lookupAt = (name: string, ...referenceTo: string[]) => ({
+        name,
+        type: 'reference',
+        referenceTo,
+        nillable: false,
+      });
+      /** An account with visits, each of a contact: at the depth asked, no contact is in the graph. */
+      const describesOf = (about: ReturnType<typeof lookupAt>) => ({
+        ...DESCRIBES,
+        Account: object(
+          'Account',
+          '001',
+          [{ name: 'Name' }],
+          [child('Visit__c', 'Account__c', 'Visits__r')],
+        ),
+        Visit__c: object('Visit__c', 'a00', [lookupAt('Account__c', 'Account'), about]),
+      });
+      const CONTACT_ONLY = lookupAt('About__c', 'Contact');
+      /** How many times the flows of an org were read. */
+      const flowReads = ({ regular }: Pick<ReturnType<typeof fakeOrg>, 'regular'>): number =>
+        regular.filter((soql) => soql.includes("TriggerType IN ('RecordBeforeSave'")).length;
+      const cloning = (...extra: string[]): string[] =>
+        argv('--skip-preflight', '--depth', 'direct', ...extra);
+      const visiting = (about: ReturnType<typeof lookupAt>, ...extra: string[]): string[] => {
+        const describes = describesOf(about);
+        withOrgs(fakeOrg({ describes }), fakeOrg({ describes }));
+        stderr = '';
+        stdout = '';
+        return cloning(...extra);
+      };
+
+      beforeEach(() => {
+        ROWS.Visit__c = [{ Id: 'a00000000000001AAA', Account__c: ACCOUNT, About__c: CONTACT }];
+      });
+      afterEach(() => {
+        delete ROWS.Visit__c;
+      });
+
+      it('refuses the run for what starts on that parent, before it writes any row', async () => {
+        expect(await run(visiting(CONTACT_ONLY))).toBe(1);
+
+        expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+        expect(stderr).toContain('Contact welcome');
+        expect(orgs.TGT.written).toEqual([]);
+        // It says it writes them too, which the list of what it copies did not.
+        expect(printed).toContain(
+          'target automation: what TGT runs on Contact, AccountContactRelation, not among the ' +
+            'objects above and written with the records this clone copies',
+        );
+
+        expect(await run(visiting(CONTACT_ONLY, '--accept-automation'))).toBeUndefined();
+        expect(orgs.TGT.written).toEqual(['Account', 'Contact', 'Visit__c']);
+      });
+
+      it('says what of that parent may refuse taking the run back, which it had not found before', async () => {
+        const describes = describesOf(CONTACT_ONLY);
+        const deleting = {
+          Name: 'KeepContacts',
+          NamespacePrefix: null,
+          TableEnumOrId: 'Contact',
+          EntityDefinition: { QualifiedApiName: 'Contact' },
+          UsageBeforeDelete: true,
+        };
+        withOrgs(fakeOrg({ describes, triggers: [deleting] }), fakeOrg({ describes }));
+
+        expect(await run(cloning('--accept-automation'))).toBeUndefined();
+        const said = printed.filter((line) => line.startsWith('reversibility:'));
+        expect(said[0]).toContain('nothing found in TGT');
+        expect(said[1]).toContain('may be refused in TGT');
+        expect(printed.some((line) => line.includes('KeepContacts'))).toBe(true);
+      });
+
+      it('refuses it for the emails of that parent too, whose automation was accepted', async () => {
+        const describes = describesOf(CONTACT_ONLY);
+        withOrgs(sending(describes), fakeOrg({ describes }));
+
+        expect(await run(cloning('--accept-automation'))).toBe(1);
+        expect(stderr).toContain('refused (EMAILS_NOT_ACCEPTED)');
+        expect(orgs.TGT.written).toEqual([]);
+
+        withOrgs(sending(describes), fakeOrg({ describes }));
+        expect(await run(cloning('--accept-automation', '--accept-emails'))).toBeUndefined();
+        expect(orgs.TGT.written).toEqual(['Account', 'Contact', 'Visit__c']);
+      });
+
+      it('mutes what starts on that parent, planned again before the lease is taken', async () => {
+        const describes = describesOf(CONTACT_ONLY);
+        const { target, perms, events } = mutableTarget({}, describes);
+        withOrgs(target, fakeOrg({ describes }));
+
+        expect(await run(cloning('--mute-automation'))).toBeUndefined();
+        expect(events).toEqual([
+          'assignment insert',
+          'write Account',
+          'write Contact',
+          'write Visit__c',
+          'assignment delete',
+        ]);
+        expect(perms.assignments()).toEqual([]);
+      });
+
+      it('refuses it when what starts on that parent could not be read', async () => {
+        const describes = describesOf(CONTACT_ONLY);
+        const target = fakeOrg({ describes });
+        const { query } = target.conn;
+        Object.assign(target.conn, {
+          // The read made before the rows is answered, the one made for them is not.
+          query: async (soql: string) => {
+            const page = await query(soql);
+            if (flowReads(target) > 1) throw new Error('QUERY_TIMEOUT');
+            return page;
+          },
+        });
+        withOrgs(target, fakeOrg({ describes }));
+
+        expect(await run(cloning())).toBe(1);
+        expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+        expect(stderr).toContain('QUERY_TIMEOUT');
+        expect(target.written).toEqual([]);
+      });
+
+      it('says it on a dry run, which gives what it read of that parent under targetAutomation', async () => {
+        expect(await run(visiting(CONTACT_ONLY, '--dry-run', '--json'))).toBeUndefined();
+        const answer = JSON.parse(stdout) as {
+          wouldBeRefusedCodes: string[];
+          targetAutomation: { objects: Array<{ objectApiName: string }> };
+        };
+        expect(answer.wouldBeRefusedCodes).toEqual(['AUTOMATION_NOT_ACCEPTED']);
+        expect(answer.targetAutomation.objects.map((o) => o.objectApiName)).toContain('Contact');
+      });
+
+      it('refuses a rehearsal that would send one, before it sends anything', async () => {
+        expect(await run(visiting(CONTACT_ONLY, '--rehearse'))).toBe(1);
+        expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+        expect(stderr).toContain('Contact welcome');
+      });
+
+      it('asks nothing when no row names one', async () => {
+        ROWS.Visit__c = [];
+        expect(await run(visiting(CONTACT_ONLY))).toBeUndefined();
+        expect(orgs.TGT.written).toEqual(['Account']);
+        expect(flowReads(orgs.TGT)).toBe(1);
+      });
+
+      it('refuses it with --expand-orphans for a parent named through a lookup at several objects', async () => {
+        const about = lookupAt('About__c', 'Lead', 'Contact');
+        expect(await run(visiting(about, '--expand-orphans'))).toBe(1);
+        expect(stderr).toContain('Contact welcome');
+        expect(orgs.TGT.written).toEqual([]);
+      });
     });
 
     it('says on a dry run what the rows decide, and no refusal when they hold none', async () => {

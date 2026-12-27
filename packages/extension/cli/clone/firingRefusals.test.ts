@@ -118,6 +118,54 @@ describe('firingRefusalsOf', () => {
     expect(audit.confirm.mock.calls).toEqual([['automation'], ['emails']]);
   });
 
+  describe('of an object past the graph, known once its rows are read', () => {
+    /** The clone's emails judged again with those of that object. */
+    const pastEmails = async (automation: ForgeTargetAutomation, accepted = false) => ({
+      emails: await runEmailsOf({
+        read: automation,
+        writes: INSERTS,
+        readDeliverability: async () => ({ reading: { level: 'all' }, requests: 1 }),
+        accepted,
+        target: 'TGT',
+        run: 'clone',
+      }),
+    });
+    const again = emailing('Contact');
+    const writes = rowsOf('Lead', 'Contact');
+
+    it('refuses for both what runs there, though nothing was known to run before', async () => {
+      const { firing } = await cloneInto(emailing());
+      expect(firing.before).toEqual([]);
+      expect(firing.waits).toBeUndefined();
+
+      const past = await pastEmails(again);
+      expect(codes(firing.atTheRows({ writes, automation: again, past }))).toEqual([
+        'AUTOMATION_NOT_ACCEPTED',
+        'EMAILS_NOT_ACCEPTED',
+      ]);
+      expect(firing.atTheRows({ writes, automation: again })).toEqual([]);
+    });
+
+    it('notes what the options accepted there', async () => {
+      const { firing, audit } = await cloneInto(emailing(), { automation: true, emails: true });
+      expect(audit.confirm).not.toHaveBeenCalled();
+
+      const past = await pastEmails(again, true);
+      expect(firing.atTheRows({ writes, automation: again, past })).toEqual([]);
+      expect(audit.confirm.mock.calls).toEqual([['automation'], ['emails']]);
+      expect(audit.automationRead).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses nothing twice', async () => {
+      const both = emailing('Lead', 'Contact');
+      const { firing } = await cloneInto(emailing('Lead'));
+      expect(codes(firing.before)).toEqual(['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED']);
+      expect(firing.atTheRows({ writes, automation: both, past: await pastEmails(both) })).toEqual(
+        [],
+      );
+    });
+  });
+
   it('counts the objects it waits for past the first five', async () => {
     const { firing } = await cloneInto(emailing('A', 'B', 'C', 'D', 'E', 'F', 'G'));
 

@@ -98,6 +98,7 @@ import type {
   ForgeSampleOptions,
   ForgeSampleWindow,
   ForgeSamplingProgress,
+  ForgeTargetAutomation,
   ForgeReadRecords,
   ForgeRootsQuery,
   RecordTypeGiven,
@@ -379,14 +380,18 @@ import {
   muteOrgOf,
   mutePlannedAgainOf,
   narrowedMuteLines,
-  narrowedRunMute,
   planMute,
   type HeldMute,
   type MutePlannedAgain,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
 import { surelyWrittenOf, writesOfTheRehearsal } from '../src/modules/forge/firingAtTheRows.js';
-import { writesOfTheRows, type RunWrites } from '../src/modules/forge/writesOfTheRows.js';
+import {
+  automationPastTheGraph,
+  judgedAtTheRows,
+  pastTheGraphLines,
+} from '../src/modules/forge/firingPastTheGraph.js';
+import type { RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
 import {
   ForgeRunJournal,
@@ -435,11 +440,7 @@ import {
   type MutedAutomation,
   type MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
-import {
-  NO_APEX_IN_PRODUCTION,
-  readEmailDeliverability,
-  runEmailsOf,
-} from '../src/modules/forge/targetDeliverability.js';
+import { emailsOfTheClone } from './clone/cloneEmails.js';
 import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
@@ -517,11 +518,7 @@ import {
 } from './clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
-import {
-  AUTOMATION_NOT_ACCEPTED,
-  firingRefusalsOf,
-  type FiringRefusal,
-} from './clone/firingRefusals.js';
+import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { sayTargetRowCounts } from './clone/preflight.js';
@@ -6555,24 +6552,24 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // is written — on a dry run too, for the requests the read sends alone. Run
   // into a sandbox, a clone fired the target's record-triggered flows on every
   // record it created, and nothing said so before the run.
-  const targetAutomation = await targetAutomationReader(conns.get(args.target)!).readForGraph(
+  const automationReader = targetAutomationReader(conns.get(args.target)!);
+  let targetAutomation = await automationReader.readForGraph(
     args.target,
     graph,
     new Set(objectsLeftOut),
   );
-  say('');
-  for (const line of automationLines(targetAutomation, args.target, {
+  const automationWords = {
     applyAssignmentRules: args.applyAssignmentRules,
     // Relayed by an environment, which mutes nothing, the flag is not named;
     // nor the rules' flag, which neither it nor the MCP server takes.
     mayMute: relayTakes('--mute-automation'),
     mayApplyAssignmentRules: relayTakes('--apply-assignment-rules'),
-  })) {
-    say(line);
-  }
+  };
+  say('');
+  for (const line of automationLines(targetAutomation, args.target, automationWords)) say(line);
   // What may refuse taking the run back, said before it writes: a flow before
   // a delete, a trigger on one, a record that locks past Draft.
-  const removalRisks = removalRisksOf(targetAutomation, new Set(objectsLeftOut));
+  let removalRisks = removalRisksOf(targetAutomation, new Set(objectsLeftOut));
   for (const line of removalRiskLines(
     removalRisks,
     args.target,
@@ -6728,15 +6725,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     return process.exit(exitCode);
   };
-  if (muteAutomation) {
-    if (!args.muteAutomation) {
-      say('  mute: the run taken up was muted, and so is this part of it');
-    }
+  /** The run's mute, planned from `read` for `writes`; refused, it ends a real run, and a dry run says so. */
+  const plannedMute = async (
+    read: ForgeTargetAutomation,
+    writes: RunWrites,
+  ): Promise<RunMute | undefined> => {
     try {
-      mute = await muteForRun(async () => muteOrgOf(conns.get(args.target)!), targetAutomation, {
-        writes: runWrites,
-      });
-      for (const line of muteLines(mute.muted, args.target)) say(`  ${line}`);
+      const target = async () => muteOrgOf(conns.get(args.target)!);
+      return await muteForRun(target, read, { writes });
     } catch (err: unknown) {
       if (!isMuteRefusedError(err)) throw err;
       if (!args.dryRun) {
@@ -6745,36 +6741,25 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       }
       muteRefused = err.refusal;
       say(`  ${wouldBeRefusedLine(err.refusal)}`);
+      return undefined;
     }
+  };
+  if (muteAutomation) {
+    if (!args.muteAutomation) {
+      say('  mute: the run taken up was muted, and so is this part of it');
+    }
+    mute = await plannedMute(targetAutomation, runWrites);
+    for (const line of mute ? muteLines(mute.muted, args.target) : []) say(`  ${line}`);
   }
   /** What the run's gate reads: what the mute keeps quiet held quiet. */
-  const gated = mute?.automation ?? targetAutomation;
-  // Whether the target delivers the emails of what still runs, read once the
-  // mute's plan says what does, and only when something may send one, as the
-  // user the run writes as. A rehearsal is left out: its emails never leave
-  // the call that fails on purpose. No Apex runs in a production org, which a
-  // dry run reads: it is typed for it here, the one read a run with nothing
-  // to send does not pay for.
-  const emails = args.rehearse
-    ? undefined
-    : await runEmailsOf({
-        read: targetAutomation,
-        ...(mute?.plan ? { plan: mute.plan } : {}),
-        writes: runWrites,
-        applyAssignmentRules: args.applyAssignmentRules,
-        readDeliverability: async () => {
-          const org = conns.get(args.target)!;
-          const typed = typedTarget ?? (await typeOrg(org));
-          return productionRefusal(args.target, typed, 'clone') !== undefined
-            ? NO_APEX_IN_PRODUCTION
-            : readEmailDeliverability(org);
-        },
-        accepted: args.acceptEmails,
-        target: args.target,
-        run: 'clone',
-        keepsAddresses: args.keepContactPoints,
-        mayMute: !muteAutomation && relayTakes('--mute-automation'),
-      });
+  let gated = mute?.automation ?? targetAutomation;
+  // Whether the target delivers the emails of what still runs, once the mute's plan says what does.
+  const judgedEmails = emailsOfTheClone(args, {
+    org: conns.get(args.target)!,
+    ...(typedTarget ? { typed: typedTarget } : {}),
+    muted: muteAutomation,
+  });
+  let emails = await judgedEmails(targetAutomation, mute?.plan, runWrites);
   if (emails?.gate.line !== undefined) say(`  ${emails.gate.line}`);
   runAudit().emailsRead(emails?.gate.audit);
   /**
@@ -6795,6 +6780,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // the mute is not offered.
     mayMute: !muteAutomation && relayTakes('--mute-automation'),
     audit: runAudit(),
+  });
+  /** The graph's objects, what was read to run on them, and the read of others the rows write past it. */
+  const readOfTheGraph = () => ({
+    graph,
+    leftOut: new Set(objectsLeftOut),
+    upsert: args.upsert,
+    known: targetAutomation,
+    read: (names: string[]) => automationReader.read(args.target, names),
   });
   /** Of a dry run, what its verdict names: the org it would write to, and the words of its line. */
   const verdictAt = { target: args.target, words: argv.slice(2) };
@@ -7128,7 +7121,19 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           say('');
           for (const line of rehearsalPlanLines(rehearsalPlan, args.target)) say(line);
           const writes = writesOfTheRehearsal(rehearsalPlan, runWrites);
-          const [refused] = firing.atTheRows({ writes, automation: gated });
+          const past = await automationPastTheGraph({
+            ...readOfTheGraph(),
+            objects: rehearsalPlan.objects.map((object) => object.objectApiName),
+            writes,
+          });
+          for (const line of past ? pastTheGraphLines(past, args.target, automationWords) : []) {
+            say(line);
+          }
+          const [refused] = firing.atTheRows({
+            writes,
+            automation: past?.automation ?? gated,
+            ...(past ? { past: {} } : {}),
+          });
           if (refused) endRefused(refused);
         },
         onProgress: (progress) => {
@@ -7272,27 +7277,56 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    * it wrote no record of, and its checkpoint held eleven objects for three
    * records.
    */
-  const atTheRows = (
-    boundary: ForgeWriteBoundary,
-    plan: WritePlan,
-  ): { running: CommandCheckpointAsk['running']; lines: string[]; refused: FiringRefusal[] } => {
-    rowWrites = writesOfTheRows(boundary.objects, plan, runWrites);
-    const lines: string[] = [];
+  const atTheRows = async (boundary: ForgeWriteBoundary, plan: WritePlan) => {
+    const judged = await judgedAtTheRows(
+      {
+        ...readOfTheGraph(),
+        writes: runWrites,
+        updated,
+        updatedNames,
+        ...(mute ? { mute } : {}),
+        plan: plannedMute,
+        emails: judgedEmails,
+      },
+      boundary,
+      plan,
+    );
+    rowWrites = judged.writes;
+    const muteNarrowed: string[] = [];
+    const { past } = judged;
+    if (past) {
+      targetAutomation = past.automation;
+      gated = judged.mute?.automation ?? targetAutomation;
+      removalRisks = removalRisksOf(targetAutomation, new Set(objectsLeftOut));
+      emails = past.emails;
+      runAudit().emailsRead(emails?.gate.audit);
+      muteNarrowed.push(...pastTheGraphLines(past, args.target, automationWords));
+      const risks = removalRisks.filter((risk) => past.objects.includes(risk.objectApiName));
+      if (risks.length > 0) {
+        const removal = envWords('--remove', 'destroy, or a replace');
+        muteNarrowed.push(...removalRiskLines(risks, args.target, [], removal));
+      }
+      if (judged.mute) {
+        muteNarrowed.push(...muteLines(judged.mute.muted, args.target).map((line) => `  ${line}`));
+      } else if (mute && muteRefused) dryRunRefusals.push(muteRefused);
+      if (emails?.gate.line !== undefined) muteNarrowed.push(`  ${emails.gate.line}`);
+    }
+    const before = mute?.plan;
+    mute = judged.mute;
     if (mute) {
-      const before = mute.plan;
-      mute = narrowedRunMute(mute, rowWrites);
       if (muteAutomation) liftedByMute = mute.plan?.alsoLifts;
       mutePlannedAgain = mutePlannedAgainOf(before, mute, rowWrites) ?? mutePlannedAgain;
-      lines.push(...narrowedMuteLines(before, mute, rowWrites).map((line) => `  ${line}`));
+      muteNarrowed.push(...narrowedMuteLines(before, mute, rowWrites).map((line) => `  ${line}`));
     }
     const runs = mute?.automation ?? gated;
     return {
       running: { firing: stillRunningOf(runs, undefined, rowWrites).firing },
-      lines,
-      refused: firing.atTheRows({
+      muteNarrowed,
+      firingRefused: firing.atTheRows({
         writes: rowWrites,
         automation: runs,
         ...(mute?.plan ? { plan: mute.plan } : {}),
+        ...(past ? { past } : {}),
       }),
     };
   };
@@ -7337,7 +7371,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     }
     const plan = wholeOrgWritePlanOf(boundary.objects, measures);
-    const { running, lines: muteNarrowed, refused: firingRefused } = atTheRows(boundary, plan);
+    const { running, muteNarrowed, firingRefused } = await atTheRows(boundary, plan);
     // What the target's automation that still runs creates under each record
     // the run writes, counted with the records against the data storage, as
     // a sample counts it.
@@ -7654,7 +7688,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // counts it: on a trap org, 41 accounts and their 1 200 contacts were
     // said to take 2.58 MB of the 5 MB it had left, and a flow no mute
     // reaches opens a task under each contact, about 2.3 MB more.
-    const { running, lines: muteNarrowed, refused: firingRefused } = atTheRows(boundary, plan);
+    const { running, muteNarrowed, firingRefused } = await atTheRows(boundary, plan);
     const automation = automationRoomOf(running, (objectApiName, act) =>
       rowWrites(objectApiName, act),
     ).perRecord;

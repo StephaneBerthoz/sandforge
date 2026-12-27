@@ -70,6 +70,11 @@ export interface FiringAtTheRows {
   automation: ForgeTargetAutomation;
   /** That mute's plan; absent without one. */
   plan?: Pick<MutePlan, 'assign'>;
+  /**
+   * Set when the rows write objects past the graph (`firingPastTheGraph.ts`),
+   * of which nothing was known before: the emails as judged again with them.
+   */
+  past?: { emails?: RunEmails };
 }
 
 /** What a clone is refused for of what the target runs, and when. */
@@ -142,15 +147,22 @@ export function firingRefusalsOf(run: FiringOfTheClone): FiringRefusals {
     ],
     emailsBefore: emailsNow !== undefined,
     ...(waits !== undefined ? { waits } : {}),
-    atTheRows: ({ writes, automation, plan }) => {
-      if (automationWaits) {
+    atTheRows: ({ writes, automation, plan, past }) => {
+      // What was refused before the rows is not refused twice.
+      const judges = automationWaits || (past !== undefined && automationWhen === 'none');
+      if (judges) {
         const asked = askedOfTheRows(automation, run.updated, writes);
         run.audit.automationRead({ automation }, asked.updated, asked.inserted);
       }
-      const refused = automationWaits ? automationOf(automation, writes) : undefined;
-      const stop = emailsWait
-        ? emails?.atTheRows({ writes, ...(plan ? { plan } : {}) }).stop
-        : undefined;
+      const fires = judges ? automationOf(automation, writes) : undefined;
+      const refused = run.acceptAutomation ? undefined : fires;
+      if (fires && !refused) run.audit.confirm('automation');
+      const gate =
+        emailsWait || (past !== undefined && emailsNow === undefined)
+          ? (past?.emails ?? emails)?.atTheRows({ writes, ...(plan ? { plan } : {}) })
+          : undefined;
+      const stop = gate?.stop;
+      if (past && gate?.verdict === 'asks' && !stop) run.audit.confirm('emails');
       return [...(refused ? [refused] : []), ...(stop ? [stop] : [])];
     },
   };

@@ -358,7 +358,9 @@ Usage:
   unless --accept-automation is given. What fires on objects the clone may
   hold no record of alone — the contacts of a lead that has none — is judged
   once its rows are read, and refuses it only when they hold one, or when
-  --expand-orphans may copy one as a missing parent. A bypass the user does
+  --expand-orphans may copy one as a missing parent. So is what fires on an
+  object it did not reach, when a row cannot be written without a record of
+  it: read then, said, muted and accepted as the rest. A bypass the user does
   not hold is given with the permission set of the target that holds it,
   which --mute-automation assigns for the run alone, under a lease.
 

@@ -183,6 +183,11 @@ export interface AskedOfTheRun {
   updated: readonly UpdatedAfterInsert[];
   /** The writes the run makes: the graph's before a row is read, those of the rows then. */
   writes: RunWrites;
+  /**
+   * Of those, the ones it is asked about when what runs as it makes the
+   * others was asked about before: the writes past its graph.
+   */
+  asked?: RunWrites;
   /** What the run knows of its rows once its gate has them; absent before. */
   rows?: 'read' | 'counted';
   /** The run's entry in the audit trail, told what the question asks about. */

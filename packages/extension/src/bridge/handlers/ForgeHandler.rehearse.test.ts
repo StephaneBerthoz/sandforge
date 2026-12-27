@@ -132,6 +132,10 @@ describe('forge:rehearse', () => {
   let orgType: string;
   /** What the fake rehearsal did, in order. */
   let steps: string[];
+  /** The objects of the records its first call sends. */
+  let sent: string[];
+  /** The read of what the target runs on objects named, those past the graph among them. */
+  let readPast: ReturnType<typeof vi.fn>;
   let rehearser: ForgeRehearser & { rehearse: ReturnType<typeof vi.fn> };
   let store: ConfigStore;
   let tracker: LiveOperationTracker;
@@ -152,7 +156,7 @@ describe('forge:rehearse', () => {
             calls: 1,
             maxCalls: 5,
             updates: [{ objectApiName: 'Contact', updates: 1 }],
-            objects: [{ objectApiName: 'Account', rows: 1 }],
+            objects: sent.map((objectApiName) => ({ objectApiName, rows: 1 })),
           });
           steps.push('sent');
           options.onProgress?.({ phase: 'rehearsing', call: 1, calls: 1 });
@@ -167,6 +171,18 @@ describe('forge:rehearse', () => {
     answers = [];
     orgType = 'Sandbox';
     steps = [];
+    sent = ['Account'];
+    readPast = vi.fn(async () => ({
+      ...FIRES,
+      objects: [
+        ...FIRES.objects,
+        {
+          objectApiName: 'Visit__c',
+          flows: [],
+          triggers: [{ name: 'VisitTrigger', events: ['beforeInsert'] }],
+        },
+      ],
+    }));
     store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();
     tracker = new LiveOperationTracker();
@@ -202,6 +218,7 @@ describe('forge:rehearse', () => {
       rehearser,
       targetAutomation: {
         readForGraph: vi.fn(async () => FIRES),
+        read: readPast,
       } as unknown as TargetAutomationReader,
     });
   });
@@ -254,6 +271,21 @@ describe('forge:rehearse', () => {
         unread: [],
       },
     ]);
+  });
+
+  it('puts to the user what the target runs on a parent it sends of an object outside the graph', async () => {
+    await rehearse();
+    expect(readPast).not.toHaveBeenCalled();
+
+    sent = ['Account', 'Visit__c'];
+    await rehearse();
+    expect(readPast).toHaveBeenCalledWith('tgt-org', ['Account', 'Contact', 'Visit__c']);
+    expect(questions[1]).toMatchObject({
+      fired: [
+        { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+        { objectApiName: 'Visit__c', kind: 'trigger', name: 'VisitTrigger' },
+      ],
+    });
   });
 
   it('sends nothing when the user declines, and says so', async () => {
