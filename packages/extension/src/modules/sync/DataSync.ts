@@ -1558,6 +1558,9 @@ export function linkedRecordOf(
   outcome: OperationOutcome,
 ): string | undefined {
   if (outcome.success || (operation !== 'insert' && operation !== 'upsert')) return undefined;
+  // Of an object matched on fields, the update of the record its key found:
+  // the record named is another than that one.
+  if (outcome.created === false) return undefined;
   return outcome.existingId !== undefined && outcome.existingId !== ''
     ? outcome.existingId
     : undefined;

@@ -407,6 +407,34 @@ describe('a sync matched on fields', () => {
     expect(target.update).not.toHaveBeenCalled();
   });
 
+  it('links no record its key found to another one the target refuses its update for', async () => {
+    const target = targetOrg();
+    const { update } = target;
+    target.update = vi.fn(async (object: string, rows: Array<Record<string, unknown>>) =>
+      object === 'Product2'
+        ? rows.map((row): OperationOutcome =>
+            row.Id === T(1)
+              ? {
+                  success: false,
+                  errors: [
+                    'DUPLICATE_VALUE: duplicate value found: Name duplicates value on record with ' +
+                      `id: ${T(2).slice(0, 15)}`,
+                  ],
+                  existingId: T(2),
+                }
+              : { id: String(row.Id), success: true, errors: [] },
+          )
+        : update(object, rows),
+    );
+
+    const result = await orchestrator(target).orchestrated.execute(config());
+
+    expect(result.objectResults[0]).toMatchObject({ success: 4, failed: 1, skipped: 0 });
+    // The feature under it is held back with it, never put under the other product.
+    expect(target.held.Feature__c.filter((f) => f.Product__c === T(2))).toEqual([]);
+    expect(result.objectResults[1]).toMatchObject({ failed: 1 });
+  });
+
   it('refuses an update’s rows whose key the target does not hold, and creates nothing', async () => {
     const target = targetOrg();
 
