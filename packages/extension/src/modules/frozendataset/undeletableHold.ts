@@ -40,10 +40,11 @@ function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: s
  * those first, as it takes them before a removal's deletes.
  *
  * Of an object the configuration deactivates (`declared`), the records the
- * user may not delete leave nothing: the purge deactivates them. Nor does a
- * record the purge keeps in place for one of them, or for a record kept so
- * under it, changed since the load or not: the preview, told of those
- * ({@link deactivatedInPlace}), counts it apart (`keptInPlace`).
+ * user may not delete leave nothing: the purge deactivates them, and those
+ * the user may delete too. Nor does a record the purge keeps in place for one
+ * of them, or for a record kept so under it. The preview, told of those
+ * ({@link deactivatedInPlace}), counts them apart (`keptInPlace`), changed
+ * since the load or not, unless a record that stays hangs from them.
  */
 export function leftByRemovalOf(
   previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,

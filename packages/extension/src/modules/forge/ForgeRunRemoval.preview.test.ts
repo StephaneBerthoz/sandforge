@@ -405,6 +405,26 @@ describe('a removal asked for a preview, with what hangs from the records', () =
       expect(objects.Region__c).not.toHaveProperty('keptDependents');
     });
 
+    it('counts apart one it was told of that changed since, with what it hangs from in turn', async () => {
+      const { org, plan: whole } = regions();
+      org.edit('Contact', CONTACTS[0], { Name: 'Changed since' }, COLLEAGUE);
+
+      const objects = await previewed(org, whole);
+
+      expect(objects.Contact).toMatchObject({
+        planned: 2,
+        toDelete: 1,
+        changedSince: 1,
+        keptChanged: 0,
+        keptInPlace: 1,
+        changedBy: { [COLLEAGUE]: 1 },
+      });
+      for (const name of ['Account', 'Region__c']) {
+        expect(objects[name]).toMatchObject({ planned: 2, toDelete: 1, keptInPlace: 1 });
+        expect(objects[name]).not.toHaveProperty('keptDependents');
+      }
+    });
+
     it('still keeps for its change one that none of them hangs from, or that a record that stays hangs from too', async () => {
       const free = regions();
       free.org.edit('Account', ACCOUNTS[1], { Name: 'Changed since' }, COLLEAGUE);

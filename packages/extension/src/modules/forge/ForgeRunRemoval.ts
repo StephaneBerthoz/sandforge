@@ -2700,12 +2700,14 @@ export function whoChangedUnread(reason: string): string {
 
 /**
  * Count under `keptInPlace` those of `ids`, records of `object` it counted as
- * kept for their change, that a record staying in place hangs from, and none
- * that holds them: they stay with that one whatever changed, and what
- * they hang from stays with them, neither held. Kept for its change, an
- * account of a load refused every reload of it, with no way out where its
- * contact is one the user may not delete: a removal told to include the
- * change keeps that account for that contact.
+ * kept for their change, that the caller named as staying in place, or that
+ * such a record hangs from, and none that holds them: they stay whatever
+ * changed, and what they hang from stays with them, neither held. Kept for
+ * its change, an account of a load refused every reload of it, with no way
+ * out where its contact is one the user may not delete: a removal told to
+ * include the change keeps that account for that contact. So did a contact
+ * someone changed, which the reload deactivates and never deletes, where the
+ * org says the user may delete it.
  */
 async function inPlaceThoughChanged(
   object: RemovalPreviewObject,
@@ -2716,7 +2718,7 @@ async function inPlaceThoughChanged(
   const verdict = await held.check.heldAmong(object.objectApiName, ids);
   const staying = ids
     .map(recordKey)
-    .filter((key) => verdict.inPlace.has(key) && !verdict.held.has(key));
+    .filter((key) => (held.inPlace.has(key) || verdict.inPlace.has(key)) && !verdict.held.has(key));
   if (staying.length === 0) return;
   object.keptChanged -= staying.length;
   object.keptInPlace = (object.keptInPlace ?? 0) + staying.length;

@@ -464,6 +464,54 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(loaderLoad).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['the contact it deactivates', false, ['Contact']],
+      ['that contact and its account', false, ['Contact', 'Account']],
+      ['the contact it deactivates, one the user may delete', true, ['Contact']],
+      [
+        'that contact and its account, both of which the user may delete',
+        true,
+        ['Contact', 'Account'],
+      ],
+    ] as const)('goes on when someone changed since %s', async (_what, deletable, changed) => {
+      // A contact is deactivated, never deleted, whatever the org's describe
+      // says the user may delete: changed since, it refused every reload.
+      contactsDeletable = deletable;
+      for (const [object, recordId] of [
+        ['Contact', CONTACT],
+        ['Account', ACCOUNT],
+      ] as const) {
+        if (!(changed as readonly string[]).includes(object)) continue;
+        Object.assign(tied.row(object, recordId)!, {
+          LastModifiedDate: SINCE,
+          SystemModstamp: SINCE,
+        });
+      }
+
+      await reload();
+
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('is refused still for a contact changed since that a record made by hand hangs from', async () => {
+      contactsDeletable = true;
+      tied.shape('Contact', {
+        children: [{ childSObject: 'CampaignMember', field: 'ContactId', cascadeDelete: true }],
+      });
+      tied.shape('CampaignMember', { references: { ContactId: ['Contact'] } });
+      tied.add('CampaignMember', made(id('00v', 1), 'Made by hand', SINCE, { ContactId: CONTACT }));
+      Object.assign(tied.row('Contact', CONTACT)!, {
+        LastModifiedDate: SINCE,
+        SystemModstamp: SINCE,
+      });
+
+      await reload();
+
+      expect(loaderLoad).not.toHaveBeenCalled();
+      expect(errors()[0]?.message).toContain('Contact (1: 1 changed since the load)');
+    });
+
     it('is refused still for an account changed since that no such contact hangs from, which its purge deletes', async () => {
       tied.row('Contact', CONTACT)!.AccountId = null;
       Object.assign(tied.row('Account', ACCOUNT)!, {
