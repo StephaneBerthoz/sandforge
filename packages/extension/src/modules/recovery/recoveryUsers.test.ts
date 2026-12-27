@@ -196,6 +196,23 @@ describe('a run of the page', () => {
     });
   });
 
+  it('refuses to replace a run still writing, and replaces it once it ended', async () => {
+    const begun = await store.begin(ORG, {
+      status: 'running',
+      startedAt: '2026-11-18T09:00:00.000Z',
+      emailsToPeople: 0,
+      users: [],
+    });
+    expect(await replacedRunOf(store, ORG, 1)).toEqual({
+      refusal: {
+        code: 'USERS_RUN_AT_WORK',
+        message: 'Run 1 is still writing: simulate again once it has ended.',
+      },
+    });
+    await store.write({ ...begun, status: 'success', endedAt: '2026-11-18T09:01:00.000Z' });
+    expect(await replacedRunOf(store, ORG, 1)).toMatchObject({ record: { run: 1 } });
+  });
+
   it('answers a simulation for the same choices alone, acceptances included', () => {
     const payload: RecoveryUsersRunPayload = {
       orgId: 'entry-uat',

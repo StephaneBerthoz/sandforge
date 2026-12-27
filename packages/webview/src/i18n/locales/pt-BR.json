@@ -10303,6 +10303,7 @@
         "USERS_NO_LOGIN": "{{username}}: {{alias}} não guarda nenhum login deste usuário, que um congelamento exige.",
         "USERS_RUN_NOT_FOUND": "Esta máquina não guarda nenhuma execução com esse número para {{alias}}: simule novamente.",
         "USERS_RUN_REPLACED": "A execução a substituir já foi substituída: simule novamente.",
+        "USERS_RUN_AT_WORK": "A execução a substituir ainda está gravando: simule novamente quando ela terminar.",
         "other": "{{alias}} recusa a execução ({{code}})."
       },
       "accept": {

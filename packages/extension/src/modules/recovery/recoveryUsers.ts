@@ -35,6 +35,7 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { UserToRestore } from '../users/usersGates.js';
 import type { UsersRefusal } from '../users/usersPlan.js';
 import {
+  USERS_RUN_AT_WORK,
   UsersRunStore,
   type UsersRunRecord,
   type UsersRunStoreOptions,
@@ -137,12 +138,12 @@ export const USERS_RUN_REPLACED = 'USERS_RUN_REPLACED';
  * in, or why it cannot be replaced: as `sandforge users --replaces` reads it.
  */
 export async function replacedRunOf(
-  store: Pick<UsersRunStore, 'read' | 'list'>,
+  store: Pick<UsersRunStore, 'readNow' | 'list'>,
   organizationId: string,
   run: number,
 ): Promise<{ record: UsersRunRecord } | { refusal: UsersRefusal }> {
-  const record = await store.read(organizationId, run);
-  if (!record) {
+  const kept = await store.readNow(organizationId, run);
+  if (!kept) {
     return {
       refusal: {
         code: USERS_RUN_NOT_FOUND,
@@ -150,6 +151,15 @@ export async function replacedRunOf(
           `Run ${run} is not kept on this machine for this org, whose Organization Id is ` +
           `${organizationId}: a sandbox refreshed since answers another, and its runs went with ` +
           'the copy they set up. Simulate without it to set the users up anew.',
+      },
+    };
+  }
+  // Taken over half way, it would go on giving what no run holds then.
+  if (kept.atWork) {
+    return {
+      refusal: {
+        code: USERS_RUN_AT_WORK,
+        message: `Run ${run} is still writing: simulate again once it has ended.`,
       },
     };
   }
@@ -164,7 +174,7 @@ export async function replacedRunOf(
       },
     };
   }
-  return { record };
+  return { record: kept.record };
 }
 
 /**

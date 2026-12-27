@@ -10303,6 +10303,7 @@
         "USERS_NO_LOGIN": "{{username}}: {{alias}} keeps no login of this user, which a freeze needs.",
         "USERS_RUN_NOT_FOUND": "This machine keeps no run of that number for {{alias}}: simulate again.",
         "USERS_RUN_REPLACED": "The run to replace was replaced since: simulate again.",
+        "USERS_RUN_AT_WORK": "The run to replace is still writing: simulate again once it has ended.",
         "other": "{{alias}} refuses the run ({{code}})."
       },
       "accept": {

@@ -10303,6 +10303,7 @@
         "USERS_NO_LOGIN": "{{username}} : {{alias}} ne garde aucune connexion de cet utilisateur, ce qu'un gel demande.",
         "USERS_RUN_NOT_FOUND": "Cette machine ne garde aucune exécution de ce numéro pour {{alias}} : simulez de nouveau.",
         "USERS_RUN_REPLACED": "L'exécution à remplacer a été remplacée depuis : simulez de nouveau.",
+        "USERS_RUN_AT_WORK": "L'exécution à remplacer écrit encore : simulez de nouveau quand elle sera terminée.",
         "other": "{{alias}} refuse l'exécution ({{code}})."
       },
       "accept": {

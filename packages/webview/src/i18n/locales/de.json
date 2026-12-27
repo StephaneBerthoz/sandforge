@@ -10303,6 +10303,7 @@
         "USERS_NO_LOGIN": "{{username}}: {{alias}} hat keine Anmeldung dieses Benutzers, die ein Einfrieren braucht.",
         "USERS_RUN_NOT_FOUND": "Dieser Rechner hat keinen Lauf mit dieser Nummer für {{alias}}: Simulieren Sie erneut.",
         "USERS_RUN_REPLACED": "Der zu ersetzende Lauf wurde inzwischen ersetzt: Simulieren Sie erneut.",
+        "USERS_RUN_AT_WORK": "Der zu ersetzende Lauf schreibt noch: Simulieren Sie erneut, sobald er beendet ist.",
         "other": "{{alias}} lehnt den Lauf ab ({{code}})."
       },
       "accept": {

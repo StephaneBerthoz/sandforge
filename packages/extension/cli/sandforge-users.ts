@@ -82,6 +82,7 @@ import type { UsersOrgSummary, UsersRefusal } from '../src/modules/users/usersPl
 import { removeUsersRun } from '../src/modules/users/usersRemoval.js';
 import { ADDRESS_LINK_HOURS } from '../src/modules/users/usersResolve.js';
 import {
+  USERS_RUN_AT_WORK,
   UsersRunStore,
   defaultUsersStoreRoot,
   type UsersRunRecord,
@@ -240,7 +241,9 @@ profile does not give, or whose permission set license the org does not list;
 USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN and
 AUTOMATION_NOT_ACCEPTED, above; USERS_RUN_NOT_FOUND, a run this machine does
 not keep for the org (a refreshed sandbox answers another Organization Id);
-USERS_RUN_REPLACED, a run to replace that another run replaced already.
+USERS_RUN_REPLACED, a run to replace that another run replaced already;
+USERS_RUN_AT_WORK, a run to replace, or to take back, that is still writing on
+this machine: once it has ended.
 
 Each run is kept in <SANDFORGE_JOURNAL_DIR, or ~/.sandforge>/users/<Organization
 Id>/run-<n>.json, its owner's alone and never inside a repository: ids,
@@ -661,8 +664,8 @@ async function replacedRun(
   organizationId: string,
   run: number,
 ): Promise<{ record: UsersRunRecord } | { refusal: UsersRefusal }> {
-  const record = await store.read(organizationId, run);
-  if (!record) {
+  const kept = await store.readNow(organizationId, run);
+  if (!kept) {
     return {
       refusal: {
         code: USERS_RUN_NOT_FOUND,
@@ -670,6 +673,15 @@ async function replacedRun(
           `--replaces ${run}: this machine keeps no run of that number for this org, whose ` +
           `Organization Id is ${organizationId}: a sandbox refreshed since answers another, and ` +
           'its runs went with the copy they set up. Plan without --replaces to set the users up anew',
+      },
+    };
+  }
+  // Taken over half way, it would go on giving what no run holds then.
+  if (kept.atWork) {
+    return {
+      refusal: {
+        code: USERS_RUN_AT_WORK,
+        message: `run ${run} is still writing: replace it once it has ended`,
       },
     };
   }
@@ -684,7 +696,7 @@ async function replacedRun(
       },
     };
   }
-  return { record };
+  return { record: kept.record };
 }
 
 /** The lines of a plan. */
@@ -980,10 +992,11 @@ async function remove(args: UsersArgs): Promise<void> {
   const store = storeOf();
   let automation: UsersAutomationRead = { kind: 'none' };
 
-  // A run this machine keeps, and none has replaced: the question is asked,
-  // and what the org runs as it is put back is read. Any other is refused by
-  // the removal itself, before it reads a user, with nothing asked.
-  const record = await store.read(organization.organizationId, run);
+  // A run this machine keeps, ended, and none has replaced: the question is
+  // asked, and what the org runs as it is put back is read. Any other is refused
+  // by the removal itself, before it reads a user, with nothing asked.
+  const kept = await store.readNow(organization.organizationId, run);
+  const record = kept?.atWork === true ? undefined : kept?.record;
   const replaced =
     record !== undefined &&
     (await store.list(organization.organizationId)).some((each) => each.replaces === run);

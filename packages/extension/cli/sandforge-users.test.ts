@@ -1252,6 +1252,38 @@ describe('a removal', () => {
     expect(org.writes).toEqual([]);
   });
 
+  it('refuses to remove or to replace a run still writing, exit 1, asking nothing and writing nothing', async () => {
+    const { org } = reach(acmeSetup());
+    const config = configFile({ users: [{ username: 'erp.integration@acme.com', frozen: true }] });
+    const store = new UsersRunStore({ root: join(journal, 'users') });
+    const begun = await store.begin(ACME.organizationId, {
+      status: 'running',
+      startedAt: '2026-11-18T09:00:00.000Z',
+      emailsToPeople: 0,
+      users: [],
+    });
+    const refusedWith = (message: string) => {
+      const json = answer();
+      expect(json['refusals']).toEqual([{ code: 'USERS_RUN_AT_WORK', message }]);
+      expect(org.writes).toEqual([]);
+    };
+
+    // With no --yes, no question either: it would be answered for nothing.
+    for (const flags of [[], ['--preview'], ['--yes']]) {
+      expect(await run('remove', '--org', 'uat', '--run', '1', ...flags, '--json')).toBe(1);
+      refusedWith('run 1 is still writing: remove it once it has ended');
+    }
+    const replace = ['--org', 'uat', '--config', config, '--replaces', '1', '--json'];
+    expect(await run('plan', ...replace)).toBe(1);
+    refusedWith('run 1 is still writing: replace it once it has ended');
+    expect(await run('apply', ...replace, '--yes')).toBe(1);
+    refusedWith('run 1 is still writing: replace it once it has ended');
+
+    // Ended, it is replaced.
+    await store.write({ ...begun, status: 'success', endedAt: '2026-11-18T09:01:00.000Z' });
+    expect(await run('apply', ...replace, '--yes')).toBe(0);
+  });
+
   it('ends on 3 when the org refuses to put a user back, the user kept and named', async () => {
     const setup = acmeSetup();
     const { org } = reach(setup);

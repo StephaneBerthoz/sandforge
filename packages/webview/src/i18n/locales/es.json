@@ -10303,6 +10303,7 @@
         "USERS_NO_LOGIN": "{{username}}: {{alias}} no conserva ningún inicio de sesión de este usuario, que una congelación necesita.",
         "USERS_RUN_NOT_FOUND": "Esta máquina no conserva ninguna ejecución con ese número para {{alias}}: vuelva a simular.",
         "USERS_RUN_REPLACED": "La ejecución que hay que reemplazar ya fue reemplazada: vuelva a simular.",
+        "USERS_RUN_AT_WORK": "La ejecución que hay que reemplazar todavía está escribiendo: vuelva a simular cuando haya terminado.",
         "other": "{{alias}} rechaza la ejecución ({{code}})."
       },
       "accept": {

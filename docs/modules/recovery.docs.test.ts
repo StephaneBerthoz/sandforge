@@ -333,6 +333,9 @@ describe('docs/modules/recovery.md', () => {
     expect(USERS_CLI).toMatch(/const VERBS = \['plan', 'apply', 'remove'\] as const;/);
     expect(USERS_CLI).toContain('--config <file.json>');
     expect(USERS_CLI).toContain('--run <n>');
+    // The refusal the page tells of is the one both sides give.
+    expect(USERS_RUN_STORE).toContain("USERS_RUN_AT_WORK = 'USERS_RUN_AT_WORK'");
+    expect(prose('The users')).toContain('A run still writing is neither replaced nor taken back');
     expect(prose('The users')).toContain(
       'kept where the command line keeps them, `~/.sandforge/users/`: `sandforge users remove --org <alias> --run <n>` takes one back',
     );

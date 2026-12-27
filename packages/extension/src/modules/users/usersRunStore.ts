@@ -181,6 +181,9 @@ function journaledOf(record: UsersRunRecord): UsersRunRecord {
 
 // ─── The store ───────────────────────────────────────────────────────────────
 
+/** The code a removal of a run, or a run to replace it, is refused with while it is still writing. */
+export const USERS_RUN_AT_WORK = 'USERS_RUN_AT_WORK';
+
 /** What a store is opened with. */
 export interface UsersRunStoreOptions {
   /** {@link defaultUsersStoreRoot} unless one is named. */
@@ -323,6 +326,22 @@ export class UsersRunStore {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * A run as it stands, and whether it is still writing; undefined as {@link read}.
+   *
+   * Its lock is read first: a run that ends between the two is then read whole,
+   * never taken for one that ended with the users it had set up so far.
+   */
+  async readNow(
+    organizationId: string,
+    run: number,
+  ): Promise<{ record: UsersRunRecord; atWork: boolean } | undefined> {
+    const held = this.isAtWork(organizationId, run);
+    const record = await this.read(organizationId, run);
+    if (record === undefined) return undefined;
+    return { record, atWork: held && record.status === 'running' };
   }
 
   /** An org's runs that read, newest first. */

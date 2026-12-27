@@ -282,6 +282,7 @@ describe('the users', () => {
 
   it('words every refusal code it knows, and any other by its code', () => {
     expect(usersRefusalKeyOf('USERS_SELF')).toBe('recovery.users.refusal.USERS_SELF');
+    expect(usersRefusalKeyOf('USERS_RUN_AT_WORK')).toBe('recovery.users.refusal.USERS_RUN_AT_WORK');
     expect(usersRefusalKeyOf('USERS_SOMETHING_NEW')).toBe('recovery.users.refusal.other');
     expect(typeof english(usersRefusalKeyOf('USERS_SOMETHING_NEW'))).toBe('string');
   });

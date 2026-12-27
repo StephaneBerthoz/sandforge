@@ -45,11 +45,12 @@ import {
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
 import { presentOf } from './usersPresence.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
-import type {
-  UsersHeldAccess,
-  UsersHeldUser,
-  UsersRunRecord,
-  UsersRunStore,
+import {
+  USERS_RUN_AT_WORK,
+  type UsersHeldAccess,
+  type UsersHeldUser,
+  type UsersRunRecord,
+  type UsersRunStore,
 } from './usersRunStore.js';
 
 /** What a removal is given. */
@@ -180,8 +181,8 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const requests = (): number => org.requests() - startedRequests;
   const connected = await org.identity();
 
-  const record = await store.read(connected.organizationId, run);
-  if (!record) {
+  const kept = await store.readNow(connected.organizationId, run);
+  if (!kept) {
     return refusedAnswer(
       input,
       'USERS_RUN_NOT_FOUND',
@@ -191,6 +192,16 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       requests(),
     );
   }
+  // What it gives after it is read here would stay in the org, of a run said taken back.
+  if (kept.atWork) {
+    return refusedAnswer(
+      input,
+      USERS_RUN_AT_WORK,
+      `run ${run} is still writing: remove it once it has ended`,
+      requests(),
+    );
+  }
+  const { record } = kept;
   const replacing = (await store.list(connected.organizationId)).find(
     (each) => each.replaces === run,
   );

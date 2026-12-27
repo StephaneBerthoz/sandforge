@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -405,6 +405,35 @@ describe('a removal', () => {
       },
     ]);
     expect(org.writes).toEqual([]);
+  });
+
+  it('refuses a run still writing, reading no user and writing nothing, and takes it back once its process is gone', async () => {
+    const { org, store } = await applied();
+    const done = await store.read(ACME.organizationId, 1);
+    if (!done) throw new Error('no run');
+    const { version: _version, organizationId: _id, run: _run, endedAt: _at, ...begun } = done;
+    const { run } = await store.begin(ACME.organizationId, { ...begun, status: 'running' });
+    org.queries.splice(0);
+
+    const answer = await remove(org, store, { run });
+
+    expect(usersRemoveAnswerSchema.parse(answer)).toEqual(answer);
+    expect(answer).toMatchObject({ status: 'failure', users: [] });
+    expect(answer.refusals).toEqual([
+      {
+        code: 'USERS_RUN_AT_WORK',
+        message: `run ${run} is still writing: remove it once it has ended`,
+      },
+    ]);
+    expect(org.writes).toEqual([]);
+    expect(org.queries).toEqual([]);
+
+    // A run killed holds no lock: what it left is taken back.
+    const killed = storeOf();
+    cpSync(store.root, killed.root, { recursive: true, filter: (from) => !/\.lock$/.test(from) });
+    const after = await remove(org, killed, { run });
+    expect(after.refusals).toBeUndefined();
+    expect(org.assignments).toEqual([]);
   });
 
   it('refuses a run another replaced, naming the one that holds what it set up', async () => {

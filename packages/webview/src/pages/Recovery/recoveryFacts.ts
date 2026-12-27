@@ -422,6 +422,7 @@ export const USERS_REFUSAL_KEYS: Record<string, string> = {
   USERS_NO_LOGIN: 'recovery.users.refusal.USERS_NO_LOGIN',
   USERS_RUN_NOT_FOUND: 'recovery.users.refusal.USERS_RUN_NOT_FOUND',
   USERS_RUN_REPLACED: 'recovery.users.refusal.USERS_RUN_REPLACED',
+  USERS_RUN_AT_WORK: 'recovery.users.refusal.USERS_RUN_AT_WORK',
 };
 
 /** The key a refusal of the users is worded by. */

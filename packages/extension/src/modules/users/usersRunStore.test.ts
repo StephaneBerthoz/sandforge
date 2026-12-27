@@ -140,6 +140,27 @@ describe('the runs of an org', () => {
     expect(store.isAtWork(ACME.organizationId, next.run, at(false))).toBe(false);
   });
 
+  it('reads a run with whether it is still writing, and one that ended as it was read whole', async () => {
+    const store = storeIn();
+    const begun = await store.begin(ACME.organizationId, running());
+    expect(await store.readNow(ACME.organizationId, begun.run)).toEqual({
+      record: begun,
+      atWork: true,
+    });
+
+    // It ends between the read of its lock and the read of its file.
+    const read = store.read.bind(store);
+    vi.spyOn(store, 'read').mockImplementationOnce(async (id, run) => {
+      await store.write({ ...begun, status: 'success', endedAt: '2026-11-20T08:15:00.000Z' });
+      return read(id, run);
+    });
+    expect(await store.readNow(ACME.organizationId, begun.run)).toMatchObject({
+      record: { status: 'success' },
+      atWork: false,
+    });
+    expect(await store.readNow(ACME.organizationId, 9)).toBeUndefined();
+  });
+
   it('reads a run back as written, and lists them newest first', async () => {
     const store = storeIn();
     const first = await store.begin(ACME.organizationId, running());
