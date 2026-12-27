@@ -1708,7 +1708,7 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
-  it("says what to write in the file where an environment's removal asks for --accept-automation, which neither env tool takes", async () => {
+  it("says what to write in the file where an environment's run asks for --accept-automation, which no env tool takes, and the line a person runs once the resource left it", async () => {
     const fires =
       'refused (AUTOMATION_NOT_ACCEPTED): SB runs automation on the records this removal ' +
       'deletes: Account: Apex trigger AccountCleanup (before delete). Nothing was deleted. Add ' +
@@ -1727,16 +1727,22 @@ describe("sandforge-mcp: a script's answer", () => {
       org: 'SB',
       confirm: 'SB',
     });
+    const planned = await c.call('env_plan', { file: 'sandforge.yaml', org: 'SB' });
 
-    for (const [answered, tool] of [
-      [destroyed, 'env_destroy'],
-      [applied, 'env_apply'],
+    for (const [answered, tool, act] of [
+      [destroyed, 'env_destroy', 'destroy'],
+      [applied, 'env_apply', 'apply'],
+      [planned, 'env_plan', 'apply'],
     ] as const) {
       expect(textOf(answered)).toContain(
         `--accept-automation, named above, is no parameter of ${tool}: an environment's ` +
           "acceptance of automation is its file's. Write accept: { automation: true } on the " +
           'resource whose run it names, in the file, once the person using you has accepted ' +
-          `what fires, then call ${tool} again.`,
+          `what fires, then call ${tool} again. A resource that left the file has no place ` +
+          'there to write it: for its run, the person runs, in a terminal, ',
+      );
+      expect(textOf(answered)).toContain(
+        ` ${act} --file <file> --org <alias> --accept-automation, with the file and the org`,
       );
       expect(textOf(answered)).not.toContain("is this tool's acceptAutomation");
     }

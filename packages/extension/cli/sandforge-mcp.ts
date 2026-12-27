@@ -86,6 +86,7 @@ import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
+import { fileAcceptsAutomation } from './env/acceptAutomationWords.js';
 import { valuesLeftOut } from './withoutRecordValues.js';
 import {
   ANONYMIZED_ORG_WORDS,
@@ -652,19 +653,6 @@ const muteActFor = (act: string) =>
       'once the person using you has agreed to it.',
   );
 
-/**
- * What stands for `--accept-automation` for an environment tool: the file's
- * accept, per resource, where the repository's reviewers read it, which the
- * tool hands the resource's script; no parameter of the tool.
- */
-function fileAcceptsAutomation(tool: string): string {
-  return (
-    `is no parameter of ${tool}: an environment's acceptance of automation is its file's. ` +
-    'Write accept: { automation: true } on the resource whose run it names, in the file, once ' +
-    `the person using you has accepted what fires, then call ${tool} again.`
-  );
-}
-
 /** The flags a rewind's refusals name, and the parameters of checkpoint_rewind each stands for. */
 const REWIND_FLAGS: Readonly<Record<string, string>> = {
   '--accept-automation': 'acceptAutomation',
@@ -883,6 +871,7 @@ function envReplaceNamed(act: 'plan' | 'apply'): Readonly<Record<string, string>
   return act === 'plan'
     ? {
         ...taken,
+        '--accept-automation': fileAcceptsAutomation('env_plan'),
         '--replace':
           "is this tool's replace: the resources, by their names in the file, it plans " +
           "replaced as env_apply's replace replaces them.",
