@@ -232,6 +232,8 @@ Before execution, the Review step shows:
   `npx sandforge sync --dry-run --source <alias> --target <alias> --config-file
   <name>.sandforge-sync.json --store .sandforge/sync`, the store keeping its
   watermarks and the files it copied between runs, as the panel keeps them.
+  An org with no alias of its own is `<alias>` on the line, which names no
+  username, and the row says how to give it one with `sf alias set`.
   A line whose source and target are one org is refused, exit `2`, as the
   panel keeps its run disabled.
   When `sandforge.anonymization.mode` is `everything`, the line ends with

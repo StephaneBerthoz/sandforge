@@ -132,6 +132,37 @@ describe('SyncConfigFileActions', () => {
     );
   });
 
+  it('names an org with no alias of its own <alias> on the line, never by its username, and says how to give it one', () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clipboard: { writeText } });
+    // The registry keeps the username for the alias of an org that has none.
+    useOrgStore.setState({
+      orgs: [
+        org('org-a', 'uat'),
+        {
+          ...org('org-b', 'jane.doe@example.com'),
+          username: 'jane.doe@example.com',
+          organizationName: 'Acme Dev',
+        } as SalesforceOrg,
+      ],
+    });
+    render(<SyncConfigFileActions config={row} disabled={false} />);
+    fireEvent.click(screen.getByTestId('copy-config-line-cfg-1'));
+    expect(writeText).toHaveBeenCalledWith(
+      'npx sandforge sync --dry-run --source uat --target "<alias>" ' +
+        '--config-file accounts.sandforge-sync.json --store .sandforge/sync',
+    );
+    const note = screen.getByTestId('copy-config-line-cfg-1-no-alias').textContent;
+    expect(note).toContain('Acme Dev');
+    expect(note).toContain('sf alias set');
+    expect(note).not.toContain('jane.doe');
+  });
+
+  it('says nothing of an alias when both orgs have one', () => {
+    render(<SyncConfigFileActions config={row} disabled={false} />);
+    expect(screen.queryByTestId('copy-config-line-cfg-1-no-alias')).toBeNull();
+  });
+
   it('offers no line for a configuration whose orgs this machine does not hold', () => {
     render(<SyncConfigFileActions config={{ ...row, targetOrgId: 'org-gone' }} disabled={false} />);
     expect(screen.queryByTestId('copy-config-line-cfg-1')).toBeNull();

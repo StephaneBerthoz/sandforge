@@ -1,8 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ALIAS_PLACEHOLDER,
   SYNC_CONFIG_FILE_MAX_CHARS,
+  aliasWordOf,
   freeSyncConfigName,
+  orgDisplayName,
   readSyncConfigFile,
   syncConfigFileLine,
   syncConfigFileName,
@@ -44,7 +47,10 @@ function fileText(file: File): Promise<string> {
  * `*.sandforge-sync.json`, its orgs as their roles; the line runs that file
  * from a terminal as a dry run, between the two orgs by their aliases, kept
  * in the project's `.sandforge/sync` between runs, in the editor's mode
- * everything when it is set. Neither writes anything to an org.
+ * everything when it is set. An org with no alias of its own is `<alias>` on
+ * the line (`aliasWordOf`), and the row says how to give it one: the registry
+ * keeps the username for its alias, and the line is copied to a team or a CI
+ * job. Neither writes anything to an org.
  */
 export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabled: boolean }> = ({
   config,
@@ -67,9 +73,12 @@ export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabl
     if (loaded.config) save(fileName, syncConfigFileText(loaded.config), ['json']);
   }, [loaded, save, fileName]);
 
-  const alias = (orgId: string | undefined) => orgs.find((org) => org.id === orgId)?.alias;
-  const source = alias(config.sourceOrgId);
-  const target = alias(config.targetOrgId);
+  const source = orgs.find((org) => org.id === config.sourceOrgId);
+  const target = orgs.find((org) => org.id === config.targetOrgId);
+  const unaliased =
+    source && target
+      ? [source, target].filter((org) => aliasWordOf(org) === ALIAS_PLACEHOLDER)
+      : [];
   // The mode the editor's runs go in, which the line carries: the file of a
   // configuration that follows the mode says nothing of it.
   const mode = useAnonymizationModeStore((st) =>
@@ -90,11 +99,19 @@ export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabl
       </Button>
       {source !== undefined && target !== undefined && (
         <AdminCopy
-          text={syncConfigFileLine(fileName, source, target, mode)}
+          text={syncConfigFileLine(fileName, aliasWordOf(source), aliasWordOf(target), mode)}
           testId={`copy-config-line-${config.id}`}
           labelKey="asCode.copyLine"
           copiedKey="asCode.copied"
         />
+      )}
+      {unaliased.length > 0 && (
+        <span
+          className="basis-full text-text-secondary"
+          data-testid={`copy-config-line-${config.id}-no-alias`}
+        >
+          {unaliased.map((org) => t('asCode.noAlias', { org: orgDisplayName(org) })).join(' ')}
+        </span>
       )}
       {loaded && !loaded.config && (
         <span
