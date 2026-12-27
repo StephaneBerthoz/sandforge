@@ -2270,6 +2270,46 @@ describe('SasReferenceIdMappingStore', () => {
         ]);
       });
 
+      it.each([
+        ['whose one call broke', false],
+        ['whose mapping could not be written', true],
+      ])(
+        'says in the journal it keeps of a load %s that the load is over, whatever process reads it',
+        async (_name, createdSome) => {
+          // The window the load ran in goes on, so its process does: read by
+          // the terminal, the load was under way elsewhere for a day, and the
+          // word its window named settled nothing.
+          const dir = makeTmpDir();
+          const journal = storeOf(dir).journal(KILLED);
+          if (createdSome) journal.created('Account', [['Account-000002', ACCOUNT]]);
+          await journal.sending('Contact', 200);
+          journal.broken('Contact', 200);
+          journal.created('Contact', []);
+          await journal.flush();
+          const [name] = fs.readdirSync(dir);
+          const asAnother = (): void => {
+            const file = path.join(dir, name);
+            const text = fs.readFileSync(file, 'utf8');
+            expect(text).toContain(`"pid":${process.pid}`);
+            fs.writeFileSync(file, text.replace(`"pid":${process.pid}`, `"pid":${process.ppid}`));
+          };
+          await journal.close();
+          asAnother();
+
+          const { stopped, elsewhere } = await storeOf(dir).openCalls();
+          expect(elsewhere).toEqual([]);
+          expect(stopped).toMatchObject([
+            { call: { objectApiName: 'Contact', rows: 200, broke: true } },
+          ]);
+          expect(stopped[0]?.loadedAt !== undefined).toBe(createdSome);
+
+          await expect(
+            storeOf(dir).settleCall(stopped[0].call, stopped[0].loadedAt, 'accepted', AT),
+          ).resolves.toBe(true);
+          await expect(storeOf(dir).openCalls()).resolves.toEqual({ stopped: [], elsewhere: [] });
+        },
+      );
+
       it('names each of two calls a killed load left, the one that broke and the one under way', async () => {
         const dir = makeTmpDir();
         writeJournal(dir, [

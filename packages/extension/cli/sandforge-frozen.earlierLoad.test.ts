@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,7 +31,10 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
-import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import {
+  referenceIdMappingFileName,
+  SasReferenceIdMappingStore,
+} from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { MEMORY_ORG_USER, orgStamp } from '../src/test/memoryRemovalOrg.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -237,5 +247,37 @@ describe('sandforge-frozen load, after a load of the sas killed during a call', 
     expect(stdout + stderr).toContain(
       `remove --config ${typedWord(config)} --sas-dir ${typedWord(sas)} --target TGT --sweep-list`,
     );
+  });
+});
+
+describe('sandforge-frozen load, after a load a window still open ran, which named nothing but a call that broke', () => {
+  /** The journal of that load as its window closed it, the process of the window running on. */
+  async function endedInAnotherWindow(): Promise<string> {
+    const store = new SasReferenceIdMappingStore(sas, { orgId: world.organizationId });
+    const journal = store.journal(new Date());
+    await journal.sending('Account', 2);
+    journal.broken('Account', 2);
+    journal.created('Account', []);
+    await journal.close();
+    const file = join(sas, readdirSync(sas)[0]);
+    const text = readFileSync(file, 'utf8');
+    writeFileSync(file, text.replace(`"pid":${process.pid}`, `"pid":${process.ppid}`));
+    const at = /"at":"([^"]+)","object":"Account","broken":2/.exec(text)?.[1];
+    return at ?? '';
+  }
+
+  it('names the call, settles it at the word its refusal gives, and then loads', async () => {
+    const at = await endedInAnotherWindow();
+
+    expect(await frozen('load', '--yes', '--json')).toBe(FAILED_EXIT);
+    const { refused } = JSON.parse(stdout) as { refused?: { code: string; message: string } };
+    expect(refused?.code).toBe('FROZEN_EARLIER_LOAD_OPEN');
+    expect(refused?.message).not.toContain('under way elsewhere');
+    expect(refused?.message).toContain(`--accept-unread-call Account@${at}`);
+
+    expect(await frozen('remove', '--accept-unread-call', `Account@${at}`)).toBe(DONE_EXIT);
+
+    expect(await frozen('load', '--yes')).toBe(DONE_EXIT);
+    expect(namesOf('Account')).toHaveLength(2);
   });
 });

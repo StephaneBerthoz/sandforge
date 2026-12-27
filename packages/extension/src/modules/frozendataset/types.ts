@@ -404,8 +404,9 @@ export interface LoadJournal {
   flush(): Promise<string | undefined>;
   /**
    * The load is over: its journal goes once its mapping was written, or when
-   * it created nothing. One that created records no mapping names stays, and
-   * is read as a load that stopped.
+   * it created nothing. One that names records, or a call no answer came for,
+   * that no mapping holds stays, with a line that says the load is over: it
+   * is read as a load that stopped, by any process, this one still running.
    */
   close(): Promise<void>;
 }

@@ -144,6 +144,9 @@ const journalCallSettledSchema = z.object({
   }),
 });
 
+/** The last line a load writes in a journal it leaves behind: the load is over, though its process may go on. */
+const journalEndedSchema = z.object({ loadEnded: z.string().min(1).max(40) });
+
 /** The first line of a journal: the load and the process writing it. */
 const journalHeadSchema = z.object({
   journal: z.object({
@@ -170,6 +173,8 @@ interface JournalRead extends CallsUnanswered {
    * went, a batch that answered. Absent for a load that said no call.
    */
   lastWriteAt?: string;
+  /** When the load ended, of one that said so: no process writes it any more, the one it names included. */
+  endedAt?: string;
   /** The org the load wrote to, when its journal says it. */
   organizationId?: string;
   /** Absent for a journal that names no record the load created. */
@@ -213,6 +218,7 @@ function readJournal(text: string): JournalRead | undefined {
   let calls = new LoadCallsTold(false);
   let jobEndedAt: string | undefined;
   let lastWriteAt: string | undefined;
+  let loadEnded: string | undefined;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -251,6 +257,11 @@ function readJournal(text: string): JournalRead | undefined {
       calls.settled(object, at, { by, settledAt });
       continue;
     }
+    const over = journalEndedSchema.safeParse(value);
+    if (over.success) {
+      loadEnded = over.data.loadEnded;
+      continue;
+    }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) continue;
     lastWriteAt = laterOf(lastWriteAt, batch.data.at);
@@ -277,6 +288,7 @@ function readJournal(text: string): JournalRead | undefined {
     startedAt: head.startedAt,
     pid: head.pid,
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+    ...(loadEnded !== undefined ? { endedAt: loadEnded } : {}),
     ...(head.organizationId ? { organizationId: head.organizationId } : {}),
     ...unanswered,
   };
@@ -1125,6 +1137,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         // mapping holds: a load that stopped.
         const named = createdSome || calls.ofAnEndedLoad().unanswered !== undefined;
         if (retired || !named) await fs.rm(file, { force: true });
+        else {
+          // Its process may go on for days, a window's: without this line,
+          // another one read the load as under way there, and refused the word
+          // that settles its call. On a line of its own, after one a full disk
+          // cut short; not written, the journal is judged by its process.
+          const over = `\n${JSON.stringify({ loadEnded: this.now().toISOString() })}\n`;
+          await fs.appendFile(file, over, SAS_FILE_WRITE).catch(() => undefined);
+        }
         retired = true;
         JOURNALS_WRITING.delete(file);
       },
@@ -1383,7 +1403,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * (`elsewhere`), and one that could not be read too (`unread`). A process
    * that took the id is not the load's for long: a load begun before the
    * machine started, or whose journal has had no new line for a day, is read
-   * as one that stopped, as a Seed or a Sync run is (`writtenElsewhere`).
+   * as one that stopped, as a Seed or a Sync run is (`writtenElsewhere`). So
+   * is one whose journal says it ended, at once, whatever its process does.
    */
   private async stoppedJournals(
     recorded: readonly LoadPayload[],
@@ -1419,9 +1440,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       }
       const read = readJournal(text);
       if (!read || known.has(read.startedAt)) continue;
-      const { startedAt, lastWriteAt } = read;
+      const { startedAt, lastWriteAt, endedAt: end } = read;
       const writer = { pid: read.pid, hostStartedAt: startedAt };
-      if (writtenElsewhere({ writer, startedAt, lastWriteAt }, THIS_HOST, this.writerChecks)) {
+      if (writtenElsewhere({ end, writer, startedAt, lastWriteAt }, THIS_HOST, this.writerChecks)) {
         told.elsewhere?.push({ journal: file, pid: read.pid, startedAt: read.startedAt });
         continue;
       }
