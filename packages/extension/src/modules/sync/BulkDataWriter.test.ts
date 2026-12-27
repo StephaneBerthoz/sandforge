@@ -280,6 +280,28 @@ describe('BulkDataWriter', () => {
       ]);
     });
 
+    it('says how far it is as each row a duplicate rule refused goes again', async () => {
+      // Up to 200 requests, one after the other, went without a word.
+      const org = duplicateRuleOrg({ blocks: true, twinOf: '001Fk00000AbCdEIAV' });
+      const h = createHarness();
+      h.deps.connection = org.connection as unknown as Connection;
+      const rows = [{ Name: 'Twin' }, { Name: 'Acme' }, { Name: 'Twin' }, { Name: 'Twin' }];
+
+      await h.writer.insert('Account', rows, 200, {
+        sending: () => undefined,
+        answered: () => undefined,
+        ruledAlone: (_at, answer) => answer,
+      });
+
+      const label = 'Sending again rows a duplicate rule refused, Account';
+      expect(vi.mocked(h.deps.onProgress).mock.calls).toEqual([
+        [0, 3, label],
+        [1, 3, label],
+        [2, 3, label],
+        [3, 3, label],
+      ]);
+    });
+
     it('names no record whose id belongs to another object', async () => {
       const h = createHarness();
       h.deps.keyPrefixOf = () => '001';

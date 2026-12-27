@@ -1353,6 +1353,9 @@ export class BulkDataWriter {
    * is what the target said of them, with why they went no further. A lock is
    * the row's own: it keeps its refusal so too, and the next rows go. A call
    * whose answer was lost may have created its row, which says that instead.
+   *
+   * How far it is is told row by row: one request after the other, two
+   * hundred of them can take minutes.
    */
   private async ruledAgain(
     objectName: string,
@@ -1398,10 +1401,20 @@ export class BulkDataWriter {
     };
     const merged = [...outcomes];
     const count = { sent: 0, linked: 0, created: 0, notSent: 0 };
+    const goesAgain = (at: number, outcome: OperationOutcome): boolean =>
+      at < records.length && !outcome.existingId && refusedWithoutARecord(outcome);
+    const total = outcomes.filter((outcome, at) => goesAgain(at, outcome)).length;
+    const tellHowFar = (): void =>
+      this.deps.onProgress(
+        count.sent + count.notSent,
+        total,
+        `Sending again rows a duplicate rule refused, ${objectName}`,
+      );
+    if (total > 0) tellHowFar();
     /** What the call that ends them failed with. */
     let failed: string | undefined;
     for (const [at, outcome] of outcomes.entries()) {
-      if (at >= records.length || outcome.existingId || !refusedWithoutARecord(outcome)) continue;
+      if (!goesAgain(at, outcome)) continue;
       if (this.deps.signal?.aborted || this.lineRefused) break;
       const taken =
         failed === undefined ? this.ruledRows.take(callKeyOf(objectName, 'insert')) : { failed };
@@ -1443,6 +1456,7 @@ export class BulkDataWriter {
       if (!answer) continue;
       merged[at] = settled(at, answer);
       count.sent++;
+      tellHowFar();
       if (answer.success) count.created++;
       else if (merged[at].existingId) count.linked++;
       if (threw !== undefined) {
