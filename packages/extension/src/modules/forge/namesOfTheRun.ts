@@ -260,6 +260,13 @@ export interface NamesRead {
    * how many rows of an object this one reads no more, at most.
    */
   writtenBefore?: { has: (id: string) => boolean; most: (objectApiName: string) => number };
+  /**
+   * The rows of the object the source holds under its filter, for one the run
+   * reads part of: `read` rows, under a cap or after those an earlier run
+   * read. Its names are read in all of them. Undefined where `read` is them
+   * all, or no count says.
+   */
+  held?: (objectApiName: string, read: number) => Promise<number | undefined>;
   /** The rows of the object a request of those columns gives. */
   perRequest: (objectApiName: string, select: readonly string[]) => number;
   stopped: () => boolean;
@@ -744,12 +751,14 @@ async function aheadOf(
   const from: NamesAhead['from'] = [];
   const kept = new KeptAhead();
   let requests = 0;
-  for (const [objectApiName, count] of rows) {
+  for (const [objectApiName, read] of rows) {
     const object = await knownOf(objectApiName, run).catch(() => undefined);
     if (!object) continue;
     objects.set(objectApiName, object);
     const select = readAheadOf(object);
     if (!select) continue;
+    // Its names are read in all its rows, those the run leaves among them.
+    const count = Math.max(read, (await run.held?.(objectApiName, read)) ?? 0);
     const { person, company } = object.names;
     const persons = Math.min(count, personAccounts.get(objectApiName) ?? 0);
     // A person account is a person, not a company; its contact is neither.
@@ -797,10 +806,11 @@ export async function namesAheadOf(
 }
 
 /**
- * The requests reading the names ahead takes: of the rows the run reads of
- * each object, no more than the names it keeps; and of a run that takes up or
- * retries another, reading the records the rows left point at, each once at
- * most. An object whose describe fails counts none: nothing more of it is read.
+ * The requests reading the names ahead takes: of the rows the source holds of
+ * each object, whatever the run reads of them, as far as {@link
+ * NamesOfTheRun.readAhead} goes; and of a run that takes up or retries
+ * another, reading the records the rows left point at, each once at most. An
+ * object whose describe fails counts none: nothing more of it is read.
  *
  * @param rows - The rows the run reads, per object.
  */

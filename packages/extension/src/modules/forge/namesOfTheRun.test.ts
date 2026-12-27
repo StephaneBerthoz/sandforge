@@ -502,6 +502,7 @@ describe('the names read before the first write', () => {
       ['Case', 50_000],
     ]);
 
+    // The row past the names kept, which says there are more, is a request too.
     expect(await namesAheadRequests(rows, reading())).toBe(1 + 101);
     expect(
       await namesAheadRequests(rows, reading({ describe: () => Promise.reject(new Error('no')) })),
@@ -579,6 +580,22 @@ describe('the names read before the first write', () => {
       most: 200_000,
       people: true,
     });
+  });
+
+  it('counts the whole of an object the run reads part of, whose names it reads all the same', async () => {
+    const rows = new Map([
+      ['Account', 3_000],
+      ['Contact', 100],
+      ['Case', 100],
+    ]);
+    const held = vi.fn(async (object: string) => (object === 'Contact' ? 9_004 : undefined));
+
+    expect(await namesAheadRequests(rows, reading({ held }))).toBe(2 + 5);
+    // Not of an object none of whose names is read ahead.
+    expect(held.mock.calls).toEqual([
+      ['Account', 3_000],
+      ['Contact', 100],
+    ]);
   });
 
   it('counts, of a run taken up, the records its rows left point at, those it reads no more', async () => {

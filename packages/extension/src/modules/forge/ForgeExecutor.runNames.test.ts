@@ -210,6 +210,8 @@ async function clone(
     drop,
     source = SOURCE,
     unticked = [],
+    rowsPerPage = 1,
+    onPage,
   }: {
     refuse?: (soql: string) => boolean;
     /** Whether the connection drops on a statement. */
@@ -217,6 +219,10 @@ async function clone(
     source?: Org;
     /** The fields the run is told to write as read, on every object. */
     unticked?: readonly string[];
+    /** The rows a request of a statement read page by page gives. */
+    rowsPerPage?: number;
+    /** Told each request of a statement read page by page. */
+    onPage?: (soql: string) => void;
   } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
@@ -242,11 +248,14 @@ async function clone(
     queryPages: (org, soql) =>
       (async function* pages(): AsyncGenerator<Row[]> {
         const rows = org === 'src' ? read(soql) : [];
-        for (let at = 0; at < Math.max(1, rows.length); at++) yield rows.slice(at, at + 1);
+        for (let at = 0; at < Math.max(1, rows.length); at += rowsPerPage) {
+          onPage?.(soql);
+          yield rows.slice(at, at + rowsPerPage);
+        }
       })(),
     countRecords: async (_org, soql) => {
-      const object = /FROM (\w+)/.exec(soql)?.[1] ?? '';
-      return source[object]?.rows.length ?? 0;
+      const statement = parseSoql(soql.replace('COUNT()', 'Id'));
+      return selectFrom(source[statement.object]?.rows ?? [], statement).length;
     },
     insertRecords: async (_org, object, rows) => {
       timeline.push(`insert ${object}`);
@@ -849,6 +858,59 @@ describe('a clone in the mode everything, the names of its other records', () =>
     // A request each for the accounts, the contacts and the leads.
     expect(await reads('everything')).toBe(standard + 3);
   });
+
+  it.each([
+    ['capped on each object', { maxRecordsPerObject: 100 }, {}],
+    [
+      'taken up near the end of its contacts',
+      {},
+      { Contact: { lastId: id('003', 9_000), read: 9_000 } },
+    ],
+  ])(
+    'announces the requests that read the names of the whole table, of a run %s',
+    async (_which, options, resumeAfter) => {
+      const source: Org = Object.fromEntries(
+        Object.entries(SOURCE).map(([object, { fields }]) => [object, { fields, rows: [] }]),
+      );
+      source.Contact.rows = Array.from({ length: 9_004 }, (_, n) => ({
+        Id: id('003', n + 1),
+        FirstName: 'Marie',
+        LastName: `Dupont ${n}`,
+        AccountId: null,
+        Description: null,
+      }));
+      let read = 0;
+      const announced = async (mode: 'standard' | 'everything'): Promise<number> => {
+        const boundaries: ForgeWriteBoundary[] = [];
+        await clone(
+          mode,
+          {
+            dryRun: true,
+            stream: { everything: true, resumeAfter },
+            beforeWrite: async (boundary) => {
+              boundaries.push(boundary);
+            },
+            ...options,
+          },
+          {
+            source,
+            rowsPerPage: 2_000,
+            onPage: (soql) => {
+              if (soql.endsWith('LIMIT 200001')) read++;
+            },
+          },
+        );
+        return boundaries[0]?.wholeOrg?.sourceReads ?? NaN;
+      };
+
+      const standard = await announced('standard');
+      expect(read).toBe(0);
+      const more = (await announced('everything')) - standard;
+      // The accounts and the leads, one page each, and the 9,004 contacts.
+      expect(read).toBe(1 + 1 + 5);
+      expect(more).toBe(read);
+    },
+  );
 
   it('leaves every text as read in the mode standard, and reads no name ahead', async () => {
     const { copies, summary, timeline } = await clone('standard');

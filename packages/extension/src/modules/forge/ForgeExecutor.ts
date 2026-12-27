@@ -5717,6 +5717,12 @@ export class ForgeExecutor {
             },
           }
         : {}),
+      held: async (name, read) => {
+        const { ceiling = Infinity, resumeAfter } = config.stream ?? {};
+        const most = Math.min(capOnEachObject(config) ?? Infinity, ceiling);
+        const inPart = read >= most || resumeAfter?.has(name) === true;
+        return inPart && !drawn(name) ? this.countOf(state, name) : undefined;
+      },
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
       stopped: () => this.isAborted,
