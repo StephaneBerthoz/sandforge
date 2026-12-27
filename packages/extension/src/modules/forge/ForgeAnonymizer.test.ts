@@ -47,6 +47,34 @@ describe('ForgeAnonymizer', () => {
       expect(anonymizer.categorizeField('SuppliedName', 'string')).toBe('name');
     });
 
+    it("puts a person's name beside a contact point's in the name category, and no number nor choice there", () => {
+      for (const name of ['Phone_First_Name__c', 'Email_Last_Name__c', 'Mobile_Surname__c']) {
+        expect(anonymizer.categorizeField(name, 'string'), name).toBe('name');
+      }
+      // The type says it first.
+      expect(anonymizer.categorizeField('Phone_First_Name__c', 'phone')).toBe('phone');
+      expect(anonymizer.categorizeField('Email_Last_Name__c', 'email')).toBe('email');
+      // No one's name: the contact point it says.
+      expect(anonymizer.categorizeField('Home_Phone__c', 'string')).toBe('phone');
+      expect(anonymizer.categorizeField('Phone_Name_Tag__c', 'string')).toBe('phone');
+      expect(anonymizer.categorizeField('Phone_Name_Tag__c', 'phone')).toBe('phone');
+      expect(anonymizer.categorizeField('Email_Name__c', 'string')).toBe('email');
+    });
+
+    it('writes a made-up name over the one such a field holds, in the mode standard too', () => {
+      const held = { Phone_First_Name__c: 'Ottoline', Home_Phone__c: 'ask reception' };
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [held],
+        sourceIds: ['003000000000001AAA'],
+        fields: Object.keys(held).map((name) => ({ name, type: 'string', length: 40 })),
+        methods: {},
+      });
+      expect(String(row.Phone_First_Name__c)).toMatch(/^fake_[0-9a-f]{8}$/);
+      // No digit, no number: it stays, as before.
+      expect(row.Home_Phone__c).toBe('ask reception');
+    });
+
     it('should categorize address fields', () => {
       expect(anonymizer.categorizeField('MailingStreet', 'string')).toBe('address');
       expect(anonymizer.categorizeField('BillingCity', 'string')).toBe('address');

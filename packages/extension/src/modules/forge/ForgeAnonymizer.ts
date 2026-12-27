@@ -428,9 +428,7 @@ export class ForgeAnonymizer {
   /**
    * The category a run writes a field by: in the mode `everything`, that of
    * what the rule names the field for, where its name says something else too
-   * — a quote's names fell to `other`, which empties them, and
-   * `Phone_First_Name__c` to phones, whose method leaves a value of no digit
-   * as it is read.
+   * — a quote's names fell to `other`, which empties them.
    */
   categoryOf(
     objectApiName: string,
@@ -466,6 +464,9 @@ export class ForgeAnonymizer {
     const lowerType = fieldType.toLowerCase();
     if (lowerType === 'email') return 'email';
     if (lowerType === 'phone') return 'phone';
+    // A person's name, whatever contact point it stands beside: read as a
+    // phone, `Phone_First_Name__c` kept "Marie", which holds no digit to replace.
+    if (isPersonNameField(fieldName)) return 'name';
     // A text its API name gives to an email address or a phone number:
     // `SMS_Number__c` fell to `other`, whose default empties the field.
     const contactPoint = contactPointOf(fieldName, fieldType);
@@ -483,7 +484,6 @@ export class ForgeAnonymizer {
       lowerName.includes('firstname') ||
       lowerName.includes('lastname') ||
       lowerName === 'name' ||
-      isPersonNameField(fieldName) ||
       namesAPerson(fieldName)
     )
       return 'name';

@@ -141,11 +141,13 @@ function personalGeneratorOf(
   const type = field.type.toLowerCase();
   const text = TEXT_TYPES.has(type);
   const contactPoint = contactPointOf(field.name, field.type);
-  if (contactPoint === 'email') return 'email';
-  if (contactPoint === 'phone') return 'phoneE164';
-  if (text && (kind === 'person_name' || isPersonNameField(field.name))) {
+  const typed = type === 'email' || type === 'phone';
+  // A text is a person's name before a contact point: `Phone_First_Name__c` holds no number.
+  if (text && !typed && (kind === 'person_name' || isPersonNameField(field.name))) {
     return saysFirstName(field.name) ? 'firstName' : 'lastName';
   }
+  if (contactPoint === 'email') return 'email';
+  if (contactPoint === 'phone') return 'phoneE164';
   if (text && /postal_?code|zip/i.test(field.name)) return 'postalCodeGeneralize';
   if (type === 'date' || type === 'datetime') return 'dateMonthStart';
   if (type === 'double' && /latitude|longitude/i.test(field.name)) return 'geoRound1';

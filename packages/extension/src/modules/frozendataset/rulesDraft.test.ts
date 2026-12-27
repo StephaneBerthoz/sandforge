@@ -96,6 +96,35 @@ describe('draftRules', () => {
     ]);
   });
 
+  it("draws a name for a person's name beside a contact point's, and a number for a number", () => {
+    const named = draftRules(
+      [
+        {
+          objectApiName: 'Contact',
+          fields: [
+            field('Phone_First_Name__c', 'string'),
+            field('Email_Last_Name__c', 'string'),
+            field('Home_Phone__c', 'string'),
+            // The type says it first.
+            field('Mobile_Last_Name__c', 'phone'),
+            field('Work_Surname__c', 'email'),
+          ],
+          classified: new Map(),
+        },
+      ],
+      detector,
+    ).rules;
+    expect(
+      [
+        'Phone_First_Name__c',
+        'Email_Last_Name__c',
+        'Home_Phone__c',
+        'Mobile_Last_Name__c',
+        'Work_Surname__c',
+      ].map((name) => named.get(`Contact.${name}`)?.generator),
+    ).toEqual(['firstName', 'lastName', 'phoneE164', 'phoneE164', 'email']);
+  });
+
   it('redacts free text, names a company by a made-up one, and proposes keeping values for someone to approve', () => {
     expect(rule('Contact.Description')).toEqual({ generator: 'redact', basis: 'text' });
     expect(rule('Opportunity.Name')).toEqual({ generator: 'redact', basis: 'text' });
