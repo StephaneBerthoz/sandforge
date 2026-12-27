@@ -111,8 +111,24 @@ describe('sfdmuKeyOf', () => {
     }
   });
 
+  it.each([
+    ['Lead_Contact__r.Email', 'Lead_Contact__c'],
+    // A standard relationship is no more told from its name.
+    ['CustomerSigned.Email', 'CustomerSignedId'],
+    ['Lead_Contact__r.Email;Name', 'Lead_Contact__c'],
+  ])(
+    'says of %s, through a relationship no object of the export is named after, which lookup it is',
+    (externalId, lookup) => {
+      // Said unmatched on the same field, of an export that upserts its
+      // contacts on that very field.
+      expect(keyOf(entry('Contact', 'Email'), entry('Contract', externalId))).toEqual({
+        notCarried: 'unnamedParent',
+        lookup,
+      });
+    },
+  );
+
   it.each<[string, SfdmuKeyedEntry[]]>([
-    ['is not in the export', []],
     ['is matched on another field', [entry('Account', 'AccountNumber')]],
     [
       'is inserted, so no record of the target is its copy yet',
@@ -127,6 +143,11 @@ describe('sfdmuKeyOf', () => {
   it('carries no key through an object of its own kind, whose lookup is set after the write', () => {
     expect(keyOf(entry('Region__c', 'Region__r.Name;Name'))).toEqual({ notCarried: 'parent' });
     expect(keyOf(entry('Account', 'Parent.Name;Name'))).toEqual({ notCarried: 'parent' });
+    expect(keyOf(entry('Contact', 'ReportsTo.Email'))).toEqual({ notCarried: 'parent' });
+  });
+
+  it('carries no key through a user, which no export copies', () => {
+    expect(keyOf(entry('Account', 'Owner.Name;Name'))).toEqual({ notCarried: 'parent' });
   });
 
   it.each([

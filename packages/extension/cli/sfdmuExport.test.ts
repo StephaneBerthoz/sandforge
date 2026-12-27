@@ -182,6 +182,30 @@ describe('readSfdmuExport — an export as a run takes it', () => {
     ]);
   });
 
+  it('names the lookup of a relationship no object of the export is named after, and the --match on it runs', async () => {
+    // The export upserts its contacts on Email, and the refusal said that it
+    // did not match that parent on the same field.
+    const objects = [
+      { query: 'SELECT Id, LastName FROM Contact', operation: 'Upsert', externalId: 'Email' },
+      {
+        query: 'SELECT Id, Name FROM Site__c',
+        operation: 'Upsert',
+        externalId: 'Lead_Contact__r.Email;Name',
+      },
+    ];
+
+    expect(await refusalOf(objects)).toContain(
+      '  Site__c: Lead_Contact__r.Email;Name, through a relationship no object of the export is ' +
+        'named after: its lookup is Lead_Contact__c\n',
+    );
+    // The way out it names, taken.
+    const run = await runOf(objects, ['Site__c=Lead_Contact__c,Name']);
+    expect(run.objects.map((o) => [o.objectApiName, o.matchKey])).toEqual([
+      ['Contact', ['Email']],
+      ['Site__c', ['Lead_Contact__c', 'Name']],
+    ]);
+  });
+
   it('refuses an upsert on Id, which no upsert goes by, and lets an update on Id go', async () => {
     const onId = (operation: string) => [
       { query: 'SELECT Id, Name FROM Account', operation, externalId: 'Id' },

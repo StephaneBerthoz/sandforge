@@ -106,7 +106,7 @@ function importFailureMessage(
 
 /** What an import did not carry over as SFDMU would, in the page's language. */
 function importNoteMessage(
-  { code, detail }: Pick<MigrationImportNote, 'code' | 'detail'>,
+  { code, detail, lookup }: Pick<MigrationImportNote, 'code' | 'detail' | 'lookup'>,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   switch (code) {
@@ -142,6 +142,8 @@ function importNoteMessage(
       return t('migration.notes.unusableKey', { detail });
     case 'parentKey':
       return t('migration.notes.parentKey', { detail });
+    case 'unnamedParentKey':
+      return t('migration.notes.unnamedParentKey', { detail, lookup });
     case 'contactPointKey':
       return t('migration.notes.contactPointKey', { detail });
     case 'fieldMappingOff':
@@ -349,7 +351,9 @@ export const MigrationPage: React.FC = () => {
   const importNotes = successResult?.notes ?? [];
   const keyLost = new Set(
     importNotes.flatMap(({ code, object }) =>
-      code === 'unusableKey' || code === 'parentKey' ? (object ?? []) : [],
+      code === 'unusableKey' || code === 'parentKey' || code === 'unnamedParentKey'
+        ? (object ?? [])
+        : [],
     ),
   );
   const problem = workingConfig ? editProblem(workingConfig, keyLost) : null;

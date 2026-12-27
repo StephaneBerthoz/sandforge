@@ -33,10 +33,17 @@ export interface SfdmuKey {
   personName?: true;
   /**
    * The key is not carried: `fields`, Sync has no such key; `parent`, it goes
-   * through a parent the export does not match on that field.
+   * through a parent the export does not match on that field; `unnamedParent`,
+   * through a relationship no object of the export is named after, whose
+   * lookup is `lookup`.
    */
-  notCarried?: 'fields' | 'parent';
+  notCarried?: 'fields' | 'parent' | 'unnamedParent';
+  /** The lookup of the relationship an `unnamedParent` key goes through, by the target's name. */
+  lookup?: string;
 }
+
+/** Why a key through a parent is not carried. */
+type ParentNotCarried = { notCarried: 'parent' } | { notCarried: 'unnamedParent'; lookup: string };
 
 /** The field SFDMU keys an object on when its entry names none. */
 const DEFAULT_KEY = 'Name';
@@ -49,6 +56,23 @@ const PERSON_NAMED: ReadonlySet<string> = new Set(['contact', 'lead']);
 
 /** A parent's field, one relationship away: `Account.Name`, `Account__r.Name`. */
 const PARENT_PATH = /^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$/;
+
+/**
+ * The standard relationships whose object is known by their name, though they
+ * are not named after it: a user, a record type, or the object itself. The
+ * export copies none of the first two, and the lookup to the last is set only
+ * once its records are written.
+ */
+const KNOWN_PARENTS: ReadonlySet<string> = new Set([
+  'recordtype',
+  'owner',
+  'createdby',
+  'lastmodifiedby',
+  'manager',
+  'parent',
+  'reportsto',
+  'masterrecord',
+]);
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -92,30 +116,40 @@ function askedOf(relationship: string, parts: readonly string[]): string[] {
  * The lookup a relationship goes by, when the export upserts or updates the
  * parent it points at by those fields, alone or among others: the record the
  * lookup is then pointed at holds them, so it is one SFDMU would have found by
- * them. Undefined otherwise, the object itself as its own parent included,
- * whose lookup is set only once its records are written. The record type asks
- * nothing of the export, which cannot copy one: see `namesRecordType`.
+ * them. The key is not carried otherwise, the object itself as its own parent
+ * included, whose lookup is set only once its records are written. The record
+ * type asks nothing of the export, which cannot copy one: see
+ * `namesRecordType`.
  *
  * The export describes no lookup, so the parent is told by its name alone:
  * `Product2` for `Product2.Name` and `Product.Name`; `Region__c`, or else
- * `Region`, for `Region__r.Name`.
+ * `Region`, for `Region__r.Name`. A relationship named otherwise than its
+ * object, `Primary_Contact__r` to a contact, names none of the export's: said
+ * to be a parent the export does not match on the same field, it was, in an
+ * export that upserts its contacts on that very field.
  */
 function lookupThrough(
   relationship: string,
   fields: readonly string[],
   entry: SfdmuKeyedEntry,
   entries: readonly SfdmuKeyedEntry[],
-): string | undefined {
-  if (namesRecordType(relationship, fields)) return entry.targetNameOf('RecordTypeId');
+): { lookup: string } | ParentNotCarried {
+  if (namesRecordType(relationship, fields)) return { lookup: entry.targetNameOf('RecordTypeId') };
   const custom = /^(.+)__r$/i.exec(relationship)?.[1];
   const name = custom ?? relationship;
   const parent = [...(custom === undefined ? [] : [`${custom}__c`]), name, `${name}2`]
     .map((object) => entries.find((other) => same(other.object, object)))
     .find((found) => found !== undefined);
-  if (!parent || parent === entry || !matches(parent)) return undefined;
+  const lookup = entry.targetNameOf(custom === undefined ? `${relationship}Id` : `${custom}__c`);
+  if (!parent && !KNOWN_PARENTS.has(relationship.toLowerCase())) {
+    return { notCarried: 'unnamedParent', lookup };
+  }
+  if (!parent || parent === entry || !matches(parent)) return { notCarried: 'parent' };
   const key = partsOf(parent);
-  if (!fields.every((field) => key.some((part) => same(part, field)))) return undefined;
-  return entry.targetNameOf(custom === undefined ? `${relationship}Id` : `${custom}__c`);
+  if (!fields.every((field) => key.some((part) => same(part, field)))) {
+    return { notCarried: 'parent' };
+  }
+  return { lookup };
 }
 
 /**
@@ -152,9 +186,9 @@ export function sfdmuKeyOf(entry: SfdmuKeyedEntry, entries: readonly SfdmuKeyedE
   for (const part of parts) {
     const relationship = PARENT_PATH.exec(part)?.[1];
     if (relationship !== undefined) {
-      const lookup = lookupThrough(relationship, askedOf(relationship, parts), entry, entries);
-      if (lookup === undefined) return { notCarried: 'parent' };
-      fields.push(lookup);
+      const through = lookupThrough(relationship, askedOf(relationship, parts), entry, entries);
+      if ('notCarried' in through) return through;
+      fields.push(through.lookup);
       continue;
     }
     const field = entry.targetNameOf(part);

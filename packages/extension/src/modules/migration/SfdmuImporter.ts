@@ -496,8 +496,13 @@ function settingsNotRead(from: Record<string, unknown>, read: ReadonlySet<string
  */
 function notesOf(entry: KeptEntry): MigrationImportNote[] {
   const notes: MigrationImportNote[] = [];
-  const add = (code: MigrationImportNoteCode, detail?: string): void => {
-    notes.push({ code, object: entry.object, ...(detail === undefined ? {} : { detail }) });
+  const add = (code: MigrationImportNoteCode, detail?: string, lookup?: string): void => {
+    notes.push({
+      code,
+      object: entry.object,
+      ...(detail === undefined ? {} : { detail }),
+      ...(lookup === undefined ? {} : { lookup }),
+    });
   };
   const { read, sfdmuOperation: operation, key } = entry;
   const deletes = operation === 'Delete' || operation === 'HardDelete';
@@ -519,7 +524,9 @@ function notesOf(entry: KeptEntry): MigrationImportNote[] {
     else add(operation === 'Update' ? 'updateKey' : 'upsertKey', fields);
     if (key.personName) add('personNameKey');
   } else if (key.notCarried) {
-    add(key.notCarried === 'parent' ? 'parentKey' : 'unusableKey', entry.externalId?.trim());
+    const written = entry.externalId?.trim();
+    if (key.notCarried === 'unnamedParent') add('unnamedParentKey', written, key.lookup);
+    else add(key.notCarried === 'parent' ? 'parentKey' : 'unusableKey', written);
   }
   const reachable = deletes ? [] : contactPointsOfKey(key);
   if (reachable.length > 0) add('contactPointKey', reachable.join(', '));

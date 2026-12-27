@@ -15,21 +15,23 @@ import type {
 export interface GroupedImportNote {
   code: MigrationImportNoteCode;
   detail?: string;
+  lookup?: string;
   objects: string[];
 }
 
 /**
- * The notes with one entry per code and detail, in the order each is first
+ * The notes with one entry per code, detail and lookup, in the order each is first
  * met, the objects of each in the order of the notes.
  */
 export function groupImportNotes(notes: readonly MigrationImportNote[]): GroupedImportNote[] {
   const groups = new Map<string, GroupedImportNote>();
-  for (const { code, object, detail } of notes) {
+  for (const { code, object, detail, lookup } of notes) {
     // A note on the file is not one on an object, whatever they both say.
-    const key = JSON.stringify([code, detail ?? null, object === undefined]);
+    const key = JSON.stringify([code, detail ?? null, lookup ?? null, object === undefined]);
     const group = groups.get(key) ?? {
       code,
       ...(detail === undefined ? {} : { detail }),
+      ...(lookup === undefined ? {} : { lookup }),
       objects: [],
     };
     if (object !== undefined && !group.objects.includes(object)) group.objects.push(object);

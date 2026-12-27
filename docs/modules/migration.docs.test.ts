@@ -198,6 +198,7 @@ describe('docs/modules/migration.md', () => {
       'personNameKey',
       'unusableKey',
       'parentKey',
+      'unnamedParentKey',
       'fieldMappingOff',
       'valueRows',
       'notMaster',

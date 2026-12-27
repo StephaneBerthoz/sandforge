@@ -20,6 +20,20 @@ describe('groupImportNotes', () => {
     ]);
   });
 
+  it('keeps apart the same key through a relationship whose lookup differs from one object to another', () => {
+    const note = { code: 'unnamedParentKey', detail: 'Lead_Contact__r.Email' } as const;
+    expect(
+      groupImportNotes([
+        { ...note, object: 'Site__c', lookup: 'Lead_Contact__c' },
+        { ...note, object: 'Visit__c', lookup: 'Contact__c' },
+        { ...note, object: 'Room__c', lookup: 'Lead_Contact__c' },
+      ]),
+    ).toEqual([
+      { ...note, lookup: 'Lead_Contact__c', objects: ['Site__c', 'Room__c'] },
+      { ...note, lookup: 'Contact__c', objects: ['Visit__c'] },
+    ]);
+  });
+
   it('keeps a note on the file apart from one on an object that names the same', () => {
     expect(
       groupImportNotes([

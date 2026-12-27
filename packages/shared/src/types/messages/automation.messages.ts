@@ -373,10 +373,11 @@ export type MigrationImportRefusal =
  * How an object kept finds its records in the target: `updateKey` and
  * `upsertKey`, on fields, its detail their names; `defaultKey`, the same where
  * the export names no key; `personNameKey`, beside one of these, `Name` of a
- * contact or a lead being its last and first names; `unusableKey` and
- * `parentKey`, a key not carried, as the file writes it; `contactPointKey`,
- * the fields of its key named for an email or a phone, which a run writes as
- * read.
+ * contact or a lead being its last and first names; `unusableKey`,
+ * `parentKey` and `unnamedParentKey`, a key not carried, as the file writes
+ * it, the last through a relationship no object of the export is named after,
+ * its lookup beside it; `contactPointKey`, the fields of its key named for an
+ * email or a phone, which a run writes as read.
  *
  * The file as a whole: `contactPoints`, `objectSets`, `mappingFileUnread`,
  * and `settings` when it names no object.
@@ -398,6 +399,7 @@ export type MigrationImportNoteCode =
   | 'personNameKey'
   | 'unusableKey'
   | 'parentKey'
+  | 'unnamedParentKey'
   | 'contactPointKey'
   | 'fieldMappingOff'
   | 'valueRows'
@@ -422,6 +424,8 @@ export interface MigrationImportNote {
   object?: string;
   /** What it names, as the file spells it: fields, settings, a clause, a number. */
   detail?: string;
+  /** Of `unnamedParentKey`, the lookup of the relationship the key goes through: a field to match on. */
+  lookup?: string;
 }
 
 /** Response after importing an SFDMU export.json with detected dependencies */

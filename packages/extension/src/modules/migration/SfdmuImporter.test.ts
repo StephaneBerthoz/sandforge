@@ -1110,9 +1110,10 @@ describe('SfdmuImporter', () => {
         detail: 'Name;Phone;Fax;Site',
       });
       expect(notes).toContainEqual({
-        code: 'parentKey',
+        code: 'unnamedParentKey',
         object: 'Site__c',
         detail: 'Region__r.Name',
+        lookup: 'Region__c',
       });
     });
 

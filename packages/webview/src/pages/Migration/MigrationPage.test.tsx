@@ -378,6 +378,7 @@ describe('MigrationPage — what the import did not carry over', () => {
     ['contactPointKey', 'Email'],
     ['unusableKey', 'Name;Phone;Fax;Site'],
     ['parentKey', 'Region__r.Name'],
+    ['unnamedParentKey', 'Lead_Contact__r.Email'],
     ['fieldMappingOff', '2'],
     ['valueRows', 'Rating (Cold)'],
     ['notMaster', undefined],
@@ -399,6 +400,22 @@ describe('MigrationPage — what the import did not carry over', () => {
     const text = screen.getByTestId('migration-notes').textContent ?? '';
     expect(text).not.toContain('migration.notes');
     if (detail !== undefined) expect(text).toContain(detail);
+  });
+
+  it('names the lookup to match on in place of a key through a relationship no object of the export is named after', () => {
+    imported([
+      {
+        code: 'unnamedParentKey',
+        object: 'Site__c',
+        detail: 'Lead_Contact__r.Email',
+        lookup: 'Lead_Contact__c',
+      },
+    ]);
+
+    expect(screen.getByTestId('migration-notes').textContent).toContain(
+      'set Match by to Match on fields and name its lookup, Lead_Contact__c, if this export or ' +
+        'an earlier run copies the parent',
+    );
   });
 
   // A run leaves the fields an object is matched on as read, and the page
@@ -693,7 +710,7 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
   // Saved, it went by the source's record Ids, which only an org copied from
   // it has: between two others it found none of its records. The command line
   // refused the same file.
-  it.each(['unusableKey', 'parentKey'])(
+  it.each(['unusableKey', 'parentKey', 'unnamedParentKey'])(
     'does not save an update whose key Sync cannot hold (%s) until fields are named for it',
     (code) => {
       const byId = { ...contact, operation: 'update', transformRules: [] };

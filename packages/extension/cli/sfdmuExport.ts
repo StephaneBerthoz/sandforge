@@ -146,6 +146,7 @@ const KEY_NOTES: ReadonlySet<MigrationImportNoteCode> = new Set([
   'personNameKey',
   'unusableKey',
   'parentKey',
+  'unnamedParentKey',
   'contactPointKey',
 ]);
 
@@ -186,6 +187,8 @@ function cloneInstead(
 /** What a note's words name beside its detail. */
 interface NoteContext {
   objects: readonly string[];
+  /** The lookup the note names (`MigrationImportNote.lookup`), when it names one. */
+  lookup: string;
   target: string;
   clone: { root: string; line: string } | undefined;
 }
@@ -246,6 +249,12 @@ const NOTE_WORDS: Readonly<
   parentKey: (detail, { objects }) =>
     `Sync cannot hold its key ${detail}: it goes through a parent the export does not match on ` +
     `the same field. Give ${matchToGive(objects)}, a lookup among them if it takes one.`,
+  unnamedParentKey: (detail, { objects, lookup }) =>
+    `Sync cannot hold its key ${detail}: no object of the export has the name of the ` +
+    'relationship it goes through, so the export does not say which object that is. Its lookup ' +
+    `is ${lookup}: give ${objects.map((object) => `${MATCH_FLAG} ${object}=${lookup}`).join(' ')} ` +
+    'if the export copies the parent, with the other fields of the key; otherwise, fields of ' +
+    'the object itself.',
   contactPointKey: (detail) =>
     `its key holds ${detail}, written as read: the target org's automation can reach these ` +
     'addresses or numbers. To write them unreachable, key it on other fields, in the ' +
@@ -304,11 +313,13 @@ function matchToGive(objects: readonly string[]): string {
 
 /** The lines the notes of an export are printed as, those that say the same thing once. */
 export function sfdmuNoteLines(run: Pick<SfdmuRun, 'file' | 'notes'>): string[] {
-  const words = new Map(run.notes.map((note) => [`${note.code} ${note.detail ?? ''}`, note]));
+  const keyOf = ({ code, detail, lookup }: Pick<SfdmuRunNote, 'code' | 'detail' | 'lookup'>) =>
+    `${code} ${detail ?? ''} ${lookup ?? ''}`;
+  const words = new Map(run.notes.map((note) => [keyOf(note), note]));
   return [
     `SFDMU export: ${run.file}`,
-    ...groupImportNotes(run.notes).map(({ code, detail, objects }) => {
-      const message = words.get(`${code} ${detail ?? ''}`)?.message ?? '';
+    ...groupImportNotes(run.notes).map(({ objects, ...note }) => {
+      const message = words.get(keyOf(note))?.message ?? '';
       return `  ${objects.length > 0 ? `${objects.join(', ')}: ` : ''}${message}`;
     }),
   ];
@@ -323,11 +334,15 @@ function worded(
   const clone = cloneInstead(objects, notes, orgs);
   const groups = groupImportNotes(notes);
   return notes.map((note) => {
-    const said = groups.find(({ code, detail }) => code === note.code && detail === note.detail);
+    const said = groups.find(
+      ({ code, detail, lookup }) =>
+        code === note.code && detail === note.detail && lookup === note.lookup,
+    );
     return {
       ...note,
       message: NOTE_WORDS[note.code](note.detail ?? '', {
         objects: said?.objects ?? [],
+        lookup: note.lookup ?? '',
         target: orgs.target,
         clone,
       }),
@@ -425,7 +440,9 @@ export async function readSfdmuExport(
   // by nothing: neither is what the export asks.
   const lost = new Set(
     notes.flatMap(({ code, object }) =>
-      code === 'unusableKey' || code === 'parentKey' ? (object ?? []) : [],
+      code === 'unusableKey' || code === 'parentKey' || code === 'unnamedParentKey'
+        ? (object ?? [])
+        : [],
     ),
   );
   const keyless = matched.objects.filter(
@@ -439,7 +456,11 @@ export async function readSfdmuExport(
     const names = keyless.map(({ objectApiName }) => objectApiName);
     const why = names.map((name) => {
       const note = notes.find(({ code, object }) => object === name && KEY_NOTES.has(code));
-      return `  ${name}: ${note?.detail ?? 'Id, which no upsert goes by'}`;
+      const lookup =
+        note?.lookup !== undefined
+          ? `, through a relationship no object of the export is named after: its lookup is ${note.lookup}`
+          : '';
+      return `  ${name}: ${note?.detail ?? 'Id, which no upsert goes by'}${lookup}`;
     });
     return refused(
       `Sync cannot find the target's records by the key the export gives:\n${why.join('\n')}\n` +
