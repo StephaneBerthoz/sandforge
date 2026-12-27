@@ -45,13 +45,15 @@ const CONTACT: Field[] = [
 ];
 
 /**
- * An org answering the reads of a verification: by id, the recycle bin, a
+ * An org answering the reads of a verification: by id, those it archived
+ * (`IsArchived`) to `queryAll` alone, the recycle bin, a
  * count of what a user created between two dates, the contact roles of
  * opportunities, and the links of cases to articles.
  */
 function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): VerifiedOrg {
   const rowsOf = (object: string): Row[] => tables[object]?.rows ?? [];
-  const answer = (soql: string) => {
+  const answer = (statement: string, all: boolean) => {
+    const soql = statement.replace(/ AND IsDeleted = false$/, '');
     const count =
       /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
         soql,
@@ -60,6 +62,7 @@ function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): Veri
       const [, object, user, from, to] = count;
       const n = rowsOf(object).filter(
         (row) =>
+          (all || row.IsArchived !== true) &&
           row.CreatedById === user &&
           Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
           Date.parse(String(row.CreatedDate)) <= Date.parse(to),
@@ -95,7 +98,7 @@ function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): Veri
     if (!tables[object]) throw new Error(`INVALID_TYPE: ${object}`);
     const ids = list.split(', ').map((quoted) => quoted.slice(1, -1));
     const records = rowsOf(object)
-      .filter((row) => ids.includes(String(row.Id)))
+      .filter((row) => ids.includes(String(row.Id)) && (all || row.IsArchived !== true))
       .map((row) =>
         Object.fromEntries(
           cols.split(', ').map((c) => [c, c === 'IsDeleted' ? false : (row[c] ?? null)]),
@@ -104,8 +107,8 @@ function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): Veri
     return { totalSize: records.length, records };
   };
   return {
-    query: async (soql) => answer(soql),
-    queryAll: async (soql) => answer(soql),
+    query: async (soql) => answer(soql, false),
+    queryAll: async (soql) => answer(soql, true),
     describe: async (name) => {
       const table = tables[name];
       if (!table) throw new Error(`INVALID_TYPE: ${name}`);
@@ -275,6 +278,39 @@ describe('SeedRunVerifier', () => {
     });
     // A count and a field name: never the address.
     expect(JSON.stringify(verification)).not.toContain('someone@company.fr');
+  });
+
+  it('counts a phone number someone can be reached at in a task the org has archived', async () => {
+    const target = {
+      Task: {
+        fields: [
+          { name: 'Id', type: 'id' },
+          { name: 'Direct_Line__c', type: 'phone', createable: true },
+        ],
+        rows: [
+          ofTheRun(id('00T', 1), { Direct_Line__c: '+33 6 12 34 56 78', IsArchived: true }),
+          ofTheRun(id('00T', 2), { Direct_Line__c: '+33 6 39 98 00 01' }),
+        ],
+      },
+    };
+
+    const verification = await new SeedRunVerifier({ target: fakeOrg(target) }).verify(
+      {
+        run: seed({
+          created: [{ objectApiName: 'Task', ids: [id('00T', 1), id('00T', 2)] }],
+          links: [],
+        }),
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.recordsVerdict).toBe('verified');
+    expect(verification.verdict).toBe('partial');
+    expect(verification.contactPoints).toMatchObject({
+      records: 2,
+      reachable: 1,
+      fields: [{ objectApiName: 'Task', field: 'Direct_Line__c', values: 1 }],
+    });
   });
 
   it('expects the addresses an import kept as read', async () => {

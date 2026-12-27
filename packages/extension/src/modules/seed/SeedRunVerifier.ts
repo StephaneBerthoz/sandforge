@@ -50,6 +50,7 @@ import {
   madeWithItsOpportunity,
 } from '../../core/common/platformRecords.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { byIdReadsOf } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById } from '../dataops/RecordRemoval.js';
 import {
   RunVerifier,
@@ -327,7 +328,7 @@ export class SeedRunVerifier {
         });
         if (points.length === 0) continue;
         const rows = await readRecordsById(
-          this.deps.target,
+          byIdReadsOf(this.deps.target, objectApiName),
           objectApiName,
           points.map((point) => point.field),
           ids,
