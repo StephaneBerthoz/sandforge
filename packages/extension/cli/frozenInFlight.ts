@@ -147,7 +147,8 @@ export function partialForItsCallsAlone(
 export function callsLeftOpenLine(): string {
   return (
     'partial, exit 3: a call or a Bulk API job named above is not settled, and what the org took ' +
-    'of it may still be there. The line that names it says what settles it'
+    'of it may still be there. The line that names it says what settles it; where it does not, ' +
+    'this removal run again does'
   );
 }
 

@@ -31,6 +31,7 @@ import {
   referenceIdMappingFileName,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
+import { commandOf, typedWord } from './invocation.js';
 import { main } from './sandforge-frozen.js';
 
 /**
@@ -297,6 +298,48 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
     // Nothing of the load is left to set the call in its window by: its word settles it.
     expect(stdout).toContain(`--accept-unread-call Contact@${CALL_AT} settles it at your word`);
     expect(stdout).toContain('partial, exit 3: a call or a Bulk API job named above');
+  });
+
+  it('says, the org’s clock unread, that its window stops short of the call, names what settles it, and leaves it open', async () => {
+    // The call went eight seconds after the last record the load named, and
+    // nothing set it on the org's clock: the line said the clock was not
+    // read, and no way out of the call.
+    org.conn.soap.getServerTimestamp = async () => {
+      throw new Error('the clock could not be read');
+    };
+    const openCalls = async (): Promise<unknown[]> =>
+      (await new SasReferenceIdMappingStore(dir, { orgId: ORG_ID }).stoppedCalls()).map(
+        ({ call: { objectApiName, rows, at } }) => ({ objectApiName, rows, at }),
+      );
+    const call = { objectApiName: 'Contact', rows: 3, at: CALL_AT };
+    const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
+    const stays =
+      "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock could " +
+      "not be read, and the call's date is this machine's\n" +
+      "  a window the org's clock could not be read for, or kept once the load's records went, " +
+      "stops a minute past the load's last record, and the call went later: take the load back " +
+      `whole — ${removal} --yes, with --include-changed if it keeps records changed since —, ` +
+      `then ${removal} --accept-unread-call Contact@${CALL_AT} settles it at your word, deleting ` +
+      'nothing\n';
+
+    expect(await remove('--sweep-list')).toBe(0);
+
+    expect(stdout).toContain(
+      "  this listing looked at Contact up to 2026-10-01T10:01:02Z (the org's clock), a minute " +
+        'past the last record the load named: what the call created after then is not in it\n',
+    );
+    expect(stdout).toContain(stays);
+    await expect(openCalls()).resolves.toEqual([call]);
+
+    // Swept, the load taken back whole: the call alone keeps it partial, and
+    // the word its line names settles it.
+    expect(await remove('--sweep', '--yes')).toBe(3);
+    expect(stdout).toContain(stays);
+    expect(stdout).toContain('partial, exit 3: a call or a Bulk API job named above');
+    await expect(openCalls()).resolves.toEqual([call]);
+
+    expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+    await expect(openCalls()).resolves.toEqual([]);
   });
 
   it('keeps no window from a listing, which writes nothing to the sas of the load', async () => {
