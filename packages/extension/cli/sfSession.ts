@@ -31,8 +31,14 @@ import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, quoted, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
-import { sessionRefusal, sfDisplayFailure, SfSessionError } from './sfFailure.js';
+import {
+  sessionRefusal,
+  sessionRenewedWords,
+  sfDisplayFailure,
+  SfSessionError,
+} from './sfFailure.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
+import { hearRefusedSession, noteRefusedSession } from '../src/core/connection/refusedSession.js';
 import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
@@ -304,6 +310,9 @@ export { proxyFor };
  * direct connection is given a proxy transport with no proxy, which jsforce's
  * request reads as none.
  *
+ * A session the org stops taking as the command goes is noted with the alias
+ * it is of, which the command ends on (`lostSession.ts`).
+ *
  * The first connection made of a loaded org counts, from its first count,
  * the requests the `sf` commands that loaded it sent the org
  * (`startFirstCountAt`); a second one, as a checkpoint's own, does not count
@@ -319,6 +328,14 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   startFirstCountAt(conn, takeLoadingRequests(org));
+  hearRefusedSession(conn, () => {
+    const kind = org.scratch === true ? 'scratch' : kindShown({ instanceUrl: org.instanceUrl });
+    noteRefusedSession({
+      org: org.alias,
+      alias: org.alias,
+      renewal: sessionRenewedWords(org.alias, kind),
+    });
+  });
   return withTokenFreeIdentity(conn);
 }
 

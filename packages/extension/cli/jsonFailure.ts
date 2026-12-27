@@ -121,6 +121,11 @@ const REFUSED_LINE = /^refused \(([A-Z][A-Z0-9_]*)\): (.+)$/;
 /** The exit codes of a run a stop signal ended. */
 const STOP_EXITS: ReadonlySet<number> = new Set(STOP_SIGNALS.map((signal) => stopExitCode(signal)));
 
+/** Whether `exitCode` is the one of a run a stop signal ended. */
+export function isStopExit(exitCode: number): boolean {
+  return STOP_EXITS.has(exitCode);
+}
+
 /** The words of a question asked with no terminal (`prompt.ts`), or of a typed alias none can type. */
 const NO_TERMINAL_WORDS = /\bno terminal\b/;
 
@@ -149,7 +154,7 @@ function givesAReason(line: string): boolean {
  * when a stack follows it, the first line of that error's message, a few
  * lines up, where it starts. Trimmed; nothing when no line gives one.
  */
-function reasonOf(lines: readonly string[]): string | undefined {
+export function reasonOf(lines: readonly string[]): string | undefined {
   let end = lines.length - 1;
   while (end >= 0 && !givesAReason(lines[end] ?? '')) end--;
   if (end < 0) return undefined;
@@ -257,7 +262,7 @@ function textOf(chunk: unknown): string {
 }
 
 /** Hear what `stream` is given, then give it on as it was. */
-function hear(stream: NodeJS.WritableStream, listen: (text: string) => void): void {
+export function hear(stream: NodeJS.WritableStream, listen: (text: string) => void): void {
   const write = stream.write;
   stream.write = function (this: unknown, ...args: unknown[]): boolean {
     listen(textOf(args[0]));
@@ -266,7 +271,7 @@ function hear(stream: NodeJS.WritableStream, listen: (text: string) => void): vo
 }
 
 /** How much of stderr is kept for the answer: its end says why. */
-const STDERR_KEPT = 64 * 1024;
+export const STDERR_KEPT = 64 * 1024;
 
 /**
  * The end of a text given a piece at a time: at least `kept` characters of

@@ -16,7 +16,10 @@ import {
   orgDisplayName,
 } from '@sandforge/shared';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
+import { isAuthError } from '../../core/common/isAuthError.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
+import { refusedSession } from '../../core/connection/refusedSession.js';
+import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
 import type { ErrorResolver, OperationContext } from '../../modules/ai/ErrorResolver.js';
 import type { MessageBroker } from '../MessageBroker.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
@@ -575,6 +578,30 @@ export interface HandlerErrorOptions {
 }
 
 /**
+ * The connection failure `err` is, or stands for: one of a connection asked
+ * for, or a session an org refused part way through the operation, whose raw
+ * words — "Session expired or invalid" — name neither the org nor Reconnect.
+ * Of an operation on two orgs, the org is the one whose call was refused.
+ * A clone whose target went says itself what it wrote and how it is resumed.
+ */
+function connectionFailureOf(err: unknown): OrgConnectionError | undefined {
+  if (err instanceof OrgConnectionError) return err;
+  if (err instanceof ForgeTargetLostError || !isAuthError(err)) return undefined;
+  const refused = refusedSession();
+  return refused === undefined
+    ? undefined
+    : new OrgConnectionError(
+        'ORG_AUTH_EXPIRED',
+        refused.org,
+        `The session with "${refused.alias}" expired while it was used. ${refused.renewal} ` +
+          `(cause: ${extractErrorMessage(err)})`,
+      );
+}
+
+/** A handler's code for whatever failed it, which says less than why the connection did. */
+const CATCH_ALL_CODE = /^(?:UNKNOWN|[A-Z_]+_ERROR)$/;
+
+/**
  * Log an error and send an error response message to the webview.
  *
  * Consolidates the repeated catch-block pattern found across domain handlers:
@@ -604,13 +631,16 @@ export function sendHandlerError(
   err: unknown,
   options: HandlerErrorOptions = {},
 ): void {
-  const message = extractErrorMessage(err);
   // A connection failure carries its own code and org, so every module's
   // error names them without each handler having to: the panel words the
   // code and offers Reconnect on the org where the run failed.
-  const connection = err instanceof OrgConnectionError ? err : undefined;
+  const connection = connectionFailureOf(err);
+  const message = extractErrorMessage(connection ?? err);
   const orphan = UNCORRELATED in origin;
-  const code = options.code ?? connection?.code ?? 'UNKNOWN';
+  const code =
+    connection && CATCH_ALL_CODE.test(options.code ?? 'UNKNOWN')
+      ? connection.code
+      : (options.code ?? 'UNKNOWN');
   if (!orphan) noteHintShownInPanel(deps.broker, message, code);
   deps.log(
     `[ERR] ${context}: ${message}${orphan ? ` (uncorrelated: ${String(origin.reason)})` : ''}`,

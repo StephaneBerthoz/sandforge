@@ -533,6 +533,88 @@ describe.skipIf(process.platform === 'win32')(
   },
 );
 
+describe.skipIf(process.platform === 'win32')('a script whose session ends as it runs', () => {
+  const PAIR = ['--source', 'SRC', '--target', 'DEV'];
+  const CLONE = ['--record', '001000000000001AAA', ...PAIR, '--dry-run'];
+  /** Each script, and the org that takes one call of its session, then no more. */
+  const ENDING: ReadonlyArray<{ tool: string; args: readonly string[]; org: 'SRC' | 'DEV' }> = [
+    { tool: 'clone', args: CLONE, org: 'SRC' },
+    { tool: 'cleanup', args: ['--target', 'DEV', '--since', 'today', '--dry-run'], org: 'DEV' },
+  ];
+
+  let server: Server;
+  let bin: string;
+  let calls: Record<string, number>;
+  let ends: string;
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const org = /token-(\w+)/.exec(request.headers.authorization ?? '')?.[1] ?? '';
+      calls[org] = (calls[org] ?? 0) + 1;
+      const refused = org === ends && calls[org] > 1;
+      response.writeHead(refused ? 401 : 200, { 'content-type': 'application/json' });
+      response.end(
+        refused
+          ? '[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]'
+          : JSON.stringify({
+              totalSize: 1,
+              done: true,
+              records: [
+                {
+                  Id: org === 'SRC' ? '00D000000000001AAA' : '00D000000000002AAA',
+                  IsSandbox: true,
+                  OrganizationType: 'Developer Edition',
+                },
+              ],
+            }),
+      );
+    });
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    const instanceUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    bin = join(folder, 'ending-sf');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'sf'),
+      '#!/bin/sh\ncase "$*" in *DEV*) n=2; org=DEV ;; *) n=1; org=SRC ;; esac\ncase "$*" in\n' +
+        '*show-access-token*)\n' +
+        'printf \'%s%s%s\\n\' \'{"status":0,"result":{"accessToken":"token-\' "$org" \'"}}\' ;;\n*)\n' +
+        'printf \'%s%s%s\\n\' \'{"status":0,"result":{"id":"00D00000000000\' "$n" \'AAA",' +
+        `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
+        '"connectedStatus":"Connected"}}\' ;;\nesac\n',
+    );
+    chmodSync(join(bin, 'sf'), 0o755);
+  });
+
+  afterAll(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it.each(ENDING.map(({ tool, args, org }) => [tool, org, args] as const))(
+    'sandforge %s ends on %s and the line that signs in to it, under the code of a refused session',
+    async (tool, org, args) => {
+      calls = {};
+      ends = org;
+      const ran = await run(tool, [...args, '--json'], bin);
+
+      expect(ran.code, ran.stderr).toBe(1);
+      const { refused } = JSON.parse(ran.stdout) as {
+        refused: { code: string; message: string };
+      };
+      expect(refused.code).toBe('SESSION_REFUSED');
+      expect(refused.message).toMatch(
+        new RegExp(
+          `^${org} stopped taking the session this command was using: .* "sf org login web --alias ${org}`,
+        ),
+      );
+      expect(ran.stderr.trimEnd().split('\n').at(-1)).toBe(
+        `refused (SESSION_REFUSED): ${refused.message}`,
+      );
+    },
+    STARTS_WITHIN,
+  );
+});
+
 describe('a script that gives no answer', () => {
   /**
    * Short bounds, past which the scripts below are bound to be, and long

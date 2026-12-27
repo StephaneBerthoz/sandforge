@@ -11,11 +11,13 @@
  * never showed it. Writes block until the pipe has taken them instead.
  *
  * Every script calls it first, which makes it the one place a script's end is
- * heard from: with `--json`, a failure said on stderr alone is answered on
- * stdout too (`jsonFailure.ts`).
+ * heard from: a run whose org stopped taking its session says which, and how
+ * to sign in again (`lostSession.ts`); with `--json`, a failure said on stderr
+ * alone is answered on stdout too (`jsonFailure.ts`).
  */
 
 import { answerFailuresInJson } from './jsonFailure.js';
+import { sayLostSession } from './lostSession.js';
 
 /** A stream as Node holds it underneath: its handle, when it has one that can block. */
 interface HandleOf {
@@ -31,5 +33,7 @@ export function holdOutputWhole(): void {
   for (const stream of [process.stdout, process.stderr]) {
     (stream as unknown as HandleOf)._handle?.setBlocking?.(true);
   }
+  // Before the answer in JSON, which reads what the run ended on.
+  sayLostSession();
   answerFailuresInJson();
 }

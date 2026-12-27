@@ -90,6 +90,22 @@ function signInAgain(alias: string, kind?: string): string {
 }
 
 /**
+ * What renews a session an org stopped taking part way through a command,
+ * which `sf` gave it as it started: the next command asks `sf` again, and it
+ * renews what it can.
+ *
+ * @param kind - What the org is, when it is known.
+ */
+export function sessionRenewedWords(alias: string, kind?: string): string {
+  return (
+    `The next command has the Salesforce CLI renew it; if ${alias} refuses that one too, sign in ` +
+    `to it again with "${signInLine(alias, kind)}"` +
+    `${kind === undefined ? `, ${SANDBOX_HOST_WORDS}` : ''} (in a CI job, "sf org login jwt" or ` +
+    '"sf org login sfdx-url").'
+  );
+}
+
+/**
  * The refusal of an org `sf` knows and gives no session for, or one the org
  * takes no longer: what was said of it, then what signs in to it again. A
  * network that failed is run again instead: a sign-in goes through it too.

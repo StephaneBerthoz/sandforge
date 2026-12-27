@@ -17,6 +17,7 @@ import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { proxiedConnection } from './proxiedConnection.js';
+import { hearRefusedSession, noteRefusedSession, noteTakenSession } from './refusedSession.js';
 
 /**
  * Longest an identity() round-trip may take. jsforce sets no request timeout
@@ -427,9 +428,12 @@ class DisconnectedMeanwhileError extends Error {
  *
  * Recovery scope / documented limit: authentication is recovered at connection
  * *establishment* only. A token that expires mid-operation — after this
- * function has returned its Connection — surfaces to the caller as the raw
- * jsforce error. Request-level retry would require wrapping every jsforce
- * entry point used by handlers and was rejected as too invasive. Pool hits
+ * function has returned its Connection — fails the call it meets with the raw
+ * jsforce error: a request-level retry would require wrapping every jsforce
+ * entry point used by handlers and was rejected as too invasive. The refusal
+ * is noted with its org all the same ({@link usedFor}), which the error of
+ * the operation then names, and the session is checked, and renewed, by the
+ * next call here. Pool hits
  * still skip the identity() call, but only for POOL_REVALIDATE_AFTER_MS after
  * the last successful validation: past that the pooled entry is treated as
  * expired and goes through validation and refresh again, so an expired session
@@ -468,11 +472,12 @@ export async function getJsforceConnection(
   const pooledIsFresh = Date.now() - (lastValidatedAt.get(orgId) ?? 0) < POOL_REVALIDATE_AFTER_MS;
   if (pooled && pooled.active && pooled.accessToken === credentials.accessToken && pooledIsFresh) {
     pooled.lastUsedAt = Date.now();
-    return proxiedConnection({
+    const conn = await proxiedConnection({
       instanceUrl: pooled.instanceUrl,
       accessToken: pooled.accessToken,
       version: apiVersion,
     });
+    return usedFor(org, conn, pooled.accessToken);
   }
 
   // Requests that met the same expired session at once each renewed it, with
@@ -485,11 +490,12 @@ export async function getJsforceConnection(
     checking.instanceUrl === credentials.instanceUrl
   ) {
     const kept = await checking.kept;
-    return proxiedConnection({
+    const conn = await proxiedConnection({
       instanceUrl: kept.instanceUrl,
       accessToken: kept.accessToken ?? undefined,
       version: apiVersion,
     });
+    return usedFor(org, conn, kept.accessToken ?? undefined);
   }
   const { accessToken, instanceUrl } = credentials;
   const session = { ...credentials, accessToken, instanceUrl };
@@ -504,6 +510,31 @@ export async function getJsforceConnection(
   } finally {
     if (checksInFlight.get(orgId) === check) checksInFlight.delete(orgId);
   }
+}
+
+/**
+ * `conn`, handed to an operation on `org`: a session the org refuses from now
+ * on is noted, for the operation's error to name the org and offer its
+ * Reconnect, and is no longer trusted, so that the next operation checks it
+ * and renews it. Trusted for the rest of its five minutes, it failed every
+ * operation tried again until then.
+ */
+function usedFor(
+  org: SalesforceOrg,
+  conn: Connection,
+  accessToken: string | undefined,
+): Connection {
+  return hearRefusedSession(conn, () => {
+    noteRefusedSession({
+      org: org.id,
+      alias: org.alias,
+      renewal: sessionRenewalWords(org.alias, org.orgType),
+    });
+    // Renewed since by another operation: the session kept is not this one.
+    if (connectionPool.get(org.id)?.accessToken !== accessToken) return;
+    connectionPool.remove(org.id);
+    lastValidatedAt.delete(org.id);
+  });
 }
 
 /** A session being checked, and renewed if it expired: the one it started from, and what comes of it. */
@@ -562,8 +593,9 @@ async function checkedConnection(
     connectionPool.acquire(uid, credentials.instanceUrl, credentials.accessToken);
     connectionPool.recordLatency(uid, latency);
     lastValidatedAt.set(orgId, Date.now());
+    noteTakenSession(orgId);
     reportIdentity(orgId, identity);
-    return conn;
+    return usedFor(org, conn, credentials.accessToken);
   } catch (err: unknown) {
     const latency = Date.now() - start;
     connectionPool.remove(uid);
@@ -632,10 +664,11 @@ async function checkedConnection(
         connectionPool.acquire(uid, instanceUrl, fresh.accessToken);
         connectionPool.recordLatency(uid, latency);
         lastValidatedAt.set(orgId, Date.now());
+        noteTakenSession(orgId);
         // The path a refreshed sandbox takes: its old token fails, the CLI
         // hands over one for the new org, and only this answer says so.
         reportIdentity(orgId, refreshedIdentity);
-        return refreshedConn;
+        return usedFor(org, refreshedConn, fresh.accessToken);
       } catch (recoveryErr: unknown) {
         if (recoveryErr instanceof DisconnectedMeanwhileError) throw recoveryErr;
         // A scratch org past its expiration date is gone, whatever failed here:

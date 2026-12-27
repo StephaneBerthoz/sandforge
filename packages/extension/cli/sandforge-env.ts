@@ -275,6 +275,7 @@ import {
   type EnvStateExpired,
   type EnvStore,
 } from './env/envState.js';
+import { lostSessionRefusal } from './lostSession.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -3083,7 +3084,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         ? err
         : new Stop(
             {
-              refusal: {
+              refusal: lostSessionRefusal(err) ?? {
                 code: 'FAILED',
                 message: err instanceof Error ? err.message : String(err),
               },

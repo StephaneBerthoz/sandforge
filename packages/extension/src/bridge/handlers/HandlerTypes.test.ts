@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   sendHandlerError,
   sendNotification,
@@ -28,6 +28,8 @@ import {
 } from '../../core/metadata/CrudFlsGuard.js';
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
+import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
 import type { OrgRegistry } from '../../core/connection/OrgRegistry.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
 
@@ -176,6 +178,54 @@ describe('sendHandlerError', () => {
     expect(deps.log).toHaveBeenCalledWith(
       '[ERR] sync:schedule:tick: boom (uncorrelated: schedule tick, no request)',
     );
+  });
+
+  describe('of a session an org refused part way through', () => {
+    const refusal = (): Error => new Error('INVALID_SESSION_ID: Session expired or invalid');
+    const sent = (err: unknown, code?: string) => {
+      const deps = createMockDeps();
+      sendHandlerError(deps, 'ctx', 'sync:error', REQUEST, err, { code });
+      const posted = deps.broker.postToWebview.mock.calls[0][0] as BaseMessage & {
+        payload: { code: string; message: string; orgId?: string };
+      };
+      return posted.payload;
+    };
+
+    beforeEach(() => {
+      forgetRefusedSessions();
+      noteRefusedSession({ org: 'org-1', alias: 'SRC', renewal: 'Reconnect it.' });
+      noteRefusedSession({ org: 'org-2', alias: 'DEV', renewal: 'Reconnect it.' });
+    });
+    afterEach(forgetRefusedSessions);
+
+    it('names the org that refused it last, and what renews it', () => {
+      const { code, orgId, message } = sent(refusal());
+      expect({ code, orgId }).toEqual({ code: 'ORG_AUTH_EXPIRED', orgId: 'org-2' });
+      expect(message).toContain('The session with "DEV" expired while it was used. Reconnect it.');
+      expect(message).toContain('Session expired or invalid');
+    });
+
+    it('says it in place of the code a handler gives whatever fails, not of one that says more', () => {
+      expect(sent(refusal(), 'PLAN_ERROR').code).toBe('ORG_AUTH_EXPIRED');
+      expect(sent(refusal(), 'RUN_STOPPED')).toMatchObject({
+        code: 'RUN_STOPPED',
+        orgId: 'org-2',
+      });
+    });
+
+    it('leaves the error of a clone whose target went as it is: it says what was written', () => {
+      const lost = new ForgeTargetLostError(refusal(), 'session');
+      expect(sent(lost, 'TARGET_LOST')).toMatchObject({
+        code: 'TARGET_LOST',
+        message: lost.message,
+      });
+    });
+
+    it('changes nothing of another error, nor of one no org is known to have refused', () => {
+      expect(sent(new Error('No such column')).code).toBe('UNKNOWN');
+      forgetRefusedSessions();
+      expect(sent(refusal(), 'PLAN_ERROR').code).toBe('PLAN_ERROR');
+    });
   });
 
   it('requires an origin at the type level', () => {

@@ -9023,7 +9023,7 @@
       "action": "Starten Sie erneut: Das ist meist vorübergehend. Kommt es wieder, prüfen Sie, ob Ihr Benutzer Contact in der Ziel-Org lesen kann."
     },
     "orgAuthExpired": {
-      "explanation": "Die Sitzung mit dieser Org ist abgelaufen und konnte nicht erneuert werden.",
+      "explanation": "Die Sitzung mit dieser Org ist abgelaufen.",
       "action": "Verbinden Sie sie auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte)."
     },
     "scratchOrgExpired": {

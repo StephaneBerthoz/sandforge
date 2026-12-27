@@ -9023,7 +9023,7 @@
       "action": "Relancez : c'est en général passager. Si cela revient, vérifiez que votre utilisateur peut lire Contact dans l'org cible."
     },
     "orgAuthExpired": {
-      "explanation": "La session avec cette org a expiré et n'a pas pu être renouvelée.",
+      "explanation": "La session avec cette org a expiré.",
       "action": "Reconnectez-la depuis la page Organisations (Reconnecter, sur sa carte)."
     },
     "scratchOrgExpired": {

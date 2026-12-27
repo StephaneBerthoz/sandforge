@@ -9023,7 +9023,7 @@
       "action": "Execute de novo: costuma ser passageiro. Se voltar, verifique se seu usuário consegue ler Contact na org de destino."
     },
     "orgAuthExpired": {
-      "explanation": "A sessão com esta org expirou e não pôde ser renovada.",
+      "explanation": "A sessão com esta org expirou.",
       "action": "Reconecte-a na página Organizações (Tentar reconectar, no cartão dela)."
     },
     "scratchOrgExpired": {

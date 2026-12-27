@@ -309,8 +309,10 @@ function loadedBy(file: string, seen = new Set<string>()): Set<string> {
 
 describe('what the hook loads as every command line starts', () => {
   it('is Node’s own modules and files that load nothing else: no zod, nothing of an environment', () => {
+    // Where a connection notes that its org refused the session: its imports are followed too.
+    const refusals = join(__dirname, '../src/core/connection/refusedSession.ts');
     for (const entry of ['jsonFailure.ts', 'wholeOutput.ts', 'sandforge.ts']) {
-      const loaded = [...loadedBy(join(__dirname, entry))];
+      const loaded = [...loadedBy(join(__dirname, entry))].filter((each) => each !== refusals);
       const files = loaded.filter((each) => each.startsWith(__dirname));
       expect(
         loaded.filter((each) => !each.startsWith(__dirname) && !each.startsWith('node:')),
