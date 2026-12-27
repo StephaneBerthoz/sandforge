@@ -495,6 +495,30 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says a record not found is not visible, not out of a recycle bin that could not be read', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'Case',
+              planned: 3,
+              deleted: 2,
+              notVisible: 1,
+              binUnread: true,
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-result-Case').textContent).toBe(
+      'Case: 2 deleted · 1 not visible to this user (not found, and the recycle bin could not be read)',
+    );
+  });
+
   it('names, for a removal stopped part way, what it never reached, an object it never got to too', () => {
     render(
       <ForgeRunRemovalResult

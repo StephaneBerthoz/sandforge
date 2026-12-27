@@ -7655,6 +7655,7 @@
     "resultDeleted_other": "{{formatted}} 件削除",
     "resultGone_other": "{{formatted}} 件は既に存在しません",
     "resultNotVisible_other": "{{formatted}} 件はこのユーザーには表示されません(見つからず、ごみ箱にもありません)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} 件はこのユーザーには表示されません(見つからず、ごみ箱を読み取れませんでした)",
     "resultHeld_other": "{{formatted}} 件は残る {{objects}} レコードが依存しているため残しました",
     "resultHeldUnread_other": "{{formatted}} 件は依存するレコードを読み取れなかったため残しました",
     "resultHeldByOtherParts": "この実行は停止され、止まったところから再開されました。もう一方の部分が書き込んだ {{objects}} のレコードが、残されたものを保持しています。先にその部分を削除し、続けてこの部分をもう一度削除してください。変更されたものを含める必要はありません。",

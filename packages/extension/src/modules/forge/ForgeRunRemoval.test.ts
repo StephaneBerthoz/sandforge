@@ -481,6 +481,7 @@ describe('removeRunRecords', () => {
       notVisible: 1,
     });
     expect(outcome.objects[0].reasons.join(' ')).toMatch(/Not visible: 1 record/);
+    expect(outcome.objects[0]).not.toHaveProperty('binUnread');
     expect(outcome.gone).not.toContain(id('003', 2));
     expect(org.deletes.flatMap((d) => d.ids)).not.toContain(id('003', 2));
     expect(removalStatus(outcome.objects, outcome.cancelled)).toBe('partial');
@@ -497,10 +498,12 @@ describe('removeRunRecords', () => {
 
     const outcome = await removeRunRecords(org, plan, options());
 
-    expect(outcome.objects[0]).toMatchObject({ alreadyGone: 0, notVisible: 2 });
-    expect(outcome.objects[0].reasons.join(' ')).toContain(
-      'the recycle bin could not be read: INVALID_TYPE: queryAll is not supported',
-    );
+    expect(outcome.objects[0]).toMatchObject({ alreadyGone: 0, notVisible: 2, binUnread: true });
+    expect(outcome.objects[0].reasons).toEqual([
+      'Not visible: 2 record(s) not found in the org, as the user the removal runs as sees them — ' +
+        "out of that user's sight, in the recycle bin, or deleted for good — are not counted as " +
+        'removed (the recycle bin could not be read: INVALID_TYPE: queryAll is not supported)',
+    ]);
   });
 
   it('reads the recycle bin only for the records the read did not find', async () => {

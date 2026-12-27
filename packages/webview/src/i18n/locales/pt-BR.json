@@ -8233,6 +8233,8 @@
     "resultGone_other": "{{formatted}} já não existiam",
     "resultNotVisible_one": "{{formatted}} não visível para este usuário (nem encontrado nem na lixeira)",
     "resultNotVisible_other": "{{formatted}} não visíveis para este usuário (nem encontrados nem na lixeira)",
+    "resultNotVisibleBinUnread_one": "{{formatted}} não visível para este usuário (não encontrado, e não foi possível ler a lixeira)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} não visíveis para este usuário (não encontrados, e não foi possível ler a lixeira)",
     "resultHeld_one": "{{formatted}} mantido, dele dependem registros de {{objects}} que ficam",
     "resultHeld_other": "{{formatted}} mantidos, deles dependem registros de {{objects}} que ficam",
     "resultHeldUnread_one": "{{formatted}} mantido: não foi possível ler o que depende dele",

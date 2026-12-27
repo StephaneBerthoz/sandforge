@@ -8233,6 +8233,8 @@
     "resultGone_other": "{{formatted}} already gone",
     "resultNotVisible_one": "{{formatted}} not visible to this user (neither found nor in the recycle bin)",
     "resultNotVisible_other": "{{formatted}} not visible to this user (neither found nor in the recycle bin)",
+    "resultNotVisibleBinUnread_one": "{{formatted}} not visible to this user (not found, and the recycle bin could not be read)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} not visible to this user (not found, and the recycle bin could not be read)",
     "resultHeld_one": "{{formatted}} kept, records of {{objects}} that stay depend on it",
     "resultHeld_other": "{{formatted}} kept, records of {{objects}} that stay depend on them",
     "resultHeldUnread_one": "{{formatted}} kept: what depends on it could not be read",

@@ -2145,6 +2145,17 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         expect(said.join('\n')).toContain('Not visible: 1 record(s)');
         expect(said.join('\n')).toContain('the bin does not answer');
+        // Not said to be out of a bin no one read, nor sent back to the option just given.
+        expect(said).toContain(
+          '1 record(s) of the run not found in TGT count as left: its recycle bin, where they ' +
+            'may be, could not be read. Run the removal again once it answers',
+        );
+        expect(said).toContainEqual(
+          expect.stringContaining(
+            '1 not visible to this user (not found, and the recycle bin could not be read)',
+          ),
+        );
+        expect(said.join('\n')).not.toMatch(/nor in (?:its|the) recycle bin|settles them/);
         expect(await inventoried()).toEqual({ Contact: 1 });
       });
     });

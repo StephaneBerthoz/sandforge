@@ -1233,16 +1233,22 @@ export function undeletableReason(objectApiName: string, records: number): strin
 
 /**
  * What an object's result says of its records found neither in the org nor
- * in its recycle bin.
+ * in its recycle bin, never said to be out of a bin that was not read.
  *
  * @param binError - Why the recycle bin could not be read, when it could not.
  */
 function notVisibleNoteOf(count: number, binError: string | undefined): string {
+  if (binError !== undefined) {
+    return (
+      `Not visible: ${count} record(s) not found in the org, as the user the removal runs as ` +
+      "sees them — out of that user's sight, in the recycle bin, or deleted for good — are not " +
+      `counted as removed (the recycle bin could not be read: ${binError})`
+    );
+  }
   return (
     `Not visible: ${count} record(s) found neither in the org nor in its ` +
     "recycle bin, as the user the removal runs as sees them — out of that user's sight, " +
-    'or deleted for good — are not counted as removed' +
-    (binError ? ` (the recycle bin could not be read: ${binError})` : '.')
+    'or deleted for good — are not counted as removed.'
   );
 }
 
@@ -1737,6 +1743,13 @@ class ObjectRemoval {
     }
     this.result.acceptedGone = (this.result.acceptedGone ?? 0) + 1;
     this.goneAt.add(place);
+  }
+
+  /** Say what is known of the records not visible: `binError`, why the recycle bin could not be read. */
+  sayNotVisible(binError: string | undefined): void {
+    if (this.notVisible === 0) return;
+    this.notVisibleNote = notVisibleNoteOf(this.notVisible, binError);
+    if (binError !== undefined) this.result.binUnread = true;
   }
 
   /** Of the records held that `among` takes, what is said of those the automation alone holds. */
@@ -2620,9 +2633,7 @@ export async function removeRunRecords(
           } else removal.foundNowhere(place, nowhereIsGone);
         }
       }
-      if (removal.notVisible > 0) {
-        removal.notVisibleNote = notVisibleNoteOf(removal.notVisible, snapshot.binError);
-      }
+      removal.sayNotVisible(snapshot.binError);
       if (staying > 0) {
         removal.unread = { reason: undeletableReason(objectApiName, staying), count: staying };
       }
@@ -2703,9 +2714,7 @@ export async function removeRunRecords(
           placeOf.set(key, place);
         }
       }
-      if (removal.notVisible > 0) {
-        removal.notVisibleNote = notVisibleNoteOf(removal.notVisible, snapshot.binError);
-      }
+      removal.sayNotVisible(snapshot.binError);
       settled += page.length - (candidates.length + waiting - gatheredBefore);
       if (gathers && candidates.length < BULK_DELETE_JOB_RECORDS) continue;
       if (await sendGathered()) return outcome(true);

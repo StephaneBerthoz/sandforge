@@ -509,7 +509,11 @@ function removalCounts(object: ForgeUndoObjectResult): string {
     object.deleted > 0 ? `${object.deleted} deleted` : '',
     object.alreadyGone > 0 ? `${object.alreadyGone} already gone` : '',
     (object.notVisible ?? 0) > 0
-      ? `${object.notVisible} not visible to this user (neither found nor in the recycle bin)`
+      ? `${object.notVisible} not visible to this user (${
+          object.binUnread
+            ? 'not found, and the recycle bin could not be read'
+            : 'neither found nor in the recycle bin'
+        })`
       : '',
     (object.acceptedGone ?? 0) > 0
       ? `${object.acceptedGone} found nowhere, settled as gone at your word (${ACCEPT_NOT_VISIBLE})`
@@ -527,15 +531,31 @@ function removalCounts(object: ForgeUndoObjectResult): string {
  * What settles the records of the run a removal found neither in the org nor
  * in its recycle bin, which count as left until then: an object that skips
  * the bin, or a bin emptied since, left a run nothing was left of to be
- * removed for ever, exit 3 each time.
+ * removed for ever, exit 3 each time. Those whose bin could not be read may
+ * be in it, and no option settles them: a removal that reads it does.
  */
 function notVisibleLines(objects: readonly ForgeUndoObjectResult[], target: string): string[] {
-  const count = objects.reduce((sum, object) => sum + (object.notVisible ?? 0), 0);
-  if (count === 0) return [];
+  const countOf = (binUnread: boolean): number =>
+    objects.reduce(
+      (sum, object) =>
+        sum + ((object.binUnread ?? false) === binUnread ? (object.notVisible ?? 0) : 0),
+      0,
+    );
+  const [nowhere, unread] = [countOf(false), countOf(true)];
   return [
-    `${count} record(s) of the run found neither in ${target} nor in its recycle bin count as ` +
-      'left: once you are sure they are gone, ' +
-      `${ownOptionWords(ACCEPT_NOT_VISIBLE, 'removal')} settles them`,
+    ...(nowhere > 0
+      ? [
+          `${nowhere} record(s) of the run found neither in ${target} nor in its recycle bin ` +
+            'count as left: once you are sure they are gone, ' +
+            `${ownOptionWords(ACCEPT_NOT_VISIBLE, 'removal')} settles them`,
+        ]
+      : []),
+    ...(unread > 0
+      ? [
+          `${unread} record(s) of the run not found in ${target} count as left: its recycle bin, ` +
+            'where they may be, could not be read. Run the removal again once it answers',
+        ]
+      : []),
   ];
 }
 

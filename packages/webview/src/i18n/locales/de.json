@@ -8233,6 +8233,8 @@
     "resultGone_other": "{{formatted}} bereits weg",
     "resultNotVisible_one": "{{formatted}} für diesen Benutzer nicht sichtbar (weder gefunden noch im Papierkorb)",
     "resultNotVisible_other": "{{formatted}} für diesen Benutzer nicht sichtbar (weder gefunden noch im Papierkorb)",
+    "resultNotVisibleBinUnread_one": "{{formatted}} für diesen Benutzer nicht sichtbar (nicht gefunden, und der Papierkorb konnte nicht gelesen werden)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} für diesen Benutzer nicht sichtbar (nicht gefunden, und der Papierkorb konnte nicht gelesen werden)",
     "resultHeld_one": "{{formatted}} behalten, verbleibende Datensätze von {{objects}} hängen davon ab",
     "resultHeld_other": "{{formatted}} behalten, verbleibende Datensätze von {{objects}} hängen davon ab",
     "resultHeldUnread_one": "{{formatted}} behalten: Was davon abhängt, konnte nicht gelesen werden",

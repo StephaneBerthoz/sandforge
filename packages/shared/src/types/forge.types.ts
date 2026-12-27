@@ -1725,6 +1725,11 @@ export interface ForgeUndoObjectResult {
    */
   notVisible?: number;
   /**
+   * The recycle bin could not be read for the records of `notVisible`, which
+   * may be in it. Absent when it was read, or when there were none.
+   */
+  binUnread?: true;
+  /**
    * Records so found nowhere that whoever ran the removal said are gone
    * (`sandforge clone --remove --accept-not-visible`): settled at their word,
    * in no other count, and left no more. Absent when there were none.

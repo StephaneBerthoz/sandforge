@@ -294,9 +294,12 @@ function outcomeParts(
         : 'runRemoval.resultPlatformCopies';
     parts.push(counted(t, copiesKey, object.platformCopies ?? 0));
   }
-  // Not found, and not in the recycle bin: never said gone.
+  // Not found, and not in the recycle bin, or that one unread: never said gone.
   if ((object.notVisible ?? 0) > 0) {
-    parts.push(counted(t, 'runRemoval.resultNotVisible', object.notVisible ?? 0));
+    const notVisibleKey = object.binUnread
+      ? 'runRemoval.resultNotVisibleBinUnread'
+      : 'runRemoval.resultNotVisible';
+    parts.push(counted(t, notVisibleKey, object.notVisible ?? 0));
   }
   // Dated anew by the org alone, as far as it tells: never said changed.
   const redated = object.keptRedated ?? 0;

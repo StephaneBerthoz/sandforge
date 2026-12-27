@@ -8233,6 +8233,8 @@
     "resultGone_other": "{{formatted}} déjà disparus",
     "resultNotVisible_one": "{{formatted}} non visible par cet utilisateur (ni trouvé ni dans la corbeille)",
     "resultNotVisible_other": "{{formatted}} non visibles par cet utilisateur (ni trouvés ni dans la corbeille)",
+    "resultNotVisibleBinUnread_one": "{{formatted}} non visible par cet utilisateur (introuvable, et la corbeille n'a pas pu être lue)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} non visibles par cet utilisateur (introuvables, et la corbeille n'a pas pu être lue)",
     "resultHeld_one": "{{formatted}} conservé, des enregistrements {{objects}} qui restent en dépendent",
     "resultHeld_other": "{{formatted}} conservés, des enregistrements {{objects}} qui restent en dépendent",
     "resultHeldUnread_one": "{{formatted}} conservé : ce qui en dépend n'a pas pu être lu",

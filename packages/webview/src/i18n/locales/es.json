@@ -8233,6 +8233,8 @@
     "resultGone_other": "{{formatted}} ya no estaban",
     "resultNotVisible_one": "{{formatted}} no visible para este usuario (ni encontrado ni en la papelera de reciclaje)",
     "resultNotVisible_other": "{{formatted}} no visibles para este usuario (ni encontrados ni en la papelera de reciclaje)",
+    "resultNotVisibleBinUnread_one": "{{formatted}} no visible para este usuario (no se encontró y no se pudo leer la papelera de reciclaje)",
+    "resultNotVisibleBinUnread_other": "{{formatted}} no visibles para este usuario (no se encontraron y no se pudo leer la papelera de reciclaje)",
     "resultHeld_one": "{{formatted}} conservado, dependen de él registros de {{objects}} que se quedan",
     "resultHeld_other": "{{formatted}} conservados, dependen de ellos registros de {{objects}} que se quedan",
     "resultHeldUnread_one": "{{formatted}} conservado: no se pudo leer lo que depende de él",
