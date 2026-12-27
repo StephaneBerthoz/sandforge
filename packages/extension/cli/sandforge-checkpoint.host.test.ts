@@ -2787,6 +2787,81 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
     });
   });
 
+  describe('undo, of a rewind whose records someone changed while it was still writing', () => {
+    const INTEGRATION = id('005', 66);
+    const ACCOUNTS = Array.from({ length: 24 }, (_, n) => id('001', n + 1));
+
+    /** A rewind that gave the accounts their name back, then `by`'s change of `changed` a second later. */
+    async function rewoundThenChanged(changed: string[], by: string): Promise<Harness> {
+      const h = harness();
+      for (const Id of ACCOUNTS.slice(2)) h.org.add('Account', { Id, Name: 'Before' });
+      await taken(h, '--name', 'Before UAT');
+      clock = T0 + 60_000;
+      for (const account of ACCOUNTS) h.org.edit('Account', account, { Name: 'Since' }, COLLEAGUE);
+      clock = T0 + 120_000;
+      const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes'];
+      const rewound = await h.run('rewind', ...line, '--accept-automation', '--json');
+      expect(rewound.code, rewound.stderr).toBe(0);
+      for (const account of changed) {
+        const row = h.org.all('Account').find(({ Id }) => Id === account);
+        const at = Date.parse(String(row?.LastModifiedDate)) + 1_000;
+        h.org.edit('Account', account, { Name: 'Theirs' }, by);
+        h.org.touch('Account', account, new Date(at).toISOString());
+      }
+      for (const [Id, Name] of [
+        [COLLEAGUE, 'A colleague'],
+        [INTEGRATION, 'Data integration'],
+      ]) {
+        h.org.add('User', { Id, UserType: 'Standard', Name });
+      }
+      clock += 60_000;
+      return h;
+    }
+    const undo = (h: Harness, ...flags: string[]) =>
+      h.run(
+        ...['undo', '--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes'],
+        '--accept-automation',
+        ...flags,
+      );
+    /** How many accounts go by each name. */
+    const names = (h: Harness) => {
+      const count: Record<string, number> = {};
+      for (const { Name } of h.org.all('Account'))
+        count[String(Name)] = (count[String(Name)] ?? 0) + 1;
+      return count;
+    };
+
+    it('leaves what a colleague changed as they made it, exit 3, and offers no second undo that would take it', async () => {
+      const h = await rewoundThenChanged(ACCOUNTS.slice(0, 1), COLLEAGUE);
+
+      const first = await undo(h, '--json');
+
+      expect(first.code).toBe(3);
+      expect(JSON.parse(first.stdout)).toMatchObject({
+        result: { restored: [{ objectApiName: 'Account', restored: 23, keptChangedDuring: 1 }] },
+      });
+      expect(first.stderr).toContain(
+        'kept 1 record(s) changed by someone else while the rewind was still writing',
+      );
+      expect(names(h)).toEqual({ Theirs: 1, Since: 23 });
+
+      const second = await undo(h, '--json');
+      expect(second.code).toBe(1);
+      expect(JSON.parse(second.stdout)).toMatchObject({ refusal: { code: 'UNDO_CLOSED' } });
+      expect(names(h)).toEqual({ Theirs: 1, Since: 23 });
+    });
+
+    it('gives back what an integration dated anew, and names it, exit 0', async () => {
+      const h = await rewoundThenChanged(ACCOUNTS, INTEGRATION);
+
+      const { code, stdout, stderr } = await undo(h);
+
+      expect(code, stderr).toBe(0);
+      expect(stdout).toContain('Data integration');
+      expect(names(h)).toEqual({ Since: 24 });
+    });
+  });
+
   it('says under its numbers what a rewind of contacts alone keeps for the relations made since under them, why, and what --accept-outside deletes', async () => {
     // Run for real on a run's own objects, the rewind led with "0 to delete"
     // while a feed item the org's automation made held the contact, and that
