@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
+import { forgetRefusedSessions, refusedSession } from '../src/core/connection/refusedSession.js';
 import { resetSfReading } from '../src/core/connection/sfRun.js';
 import {
   closedPort,
@@ -325,15 +326,27 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
   });
 
   it('goes on with the stored session where the org answers and sf alone could not reach it', async () => {
-    const org = await orgOverTls((_request, response) => {
-      response.writeHead(200, { 'content-type': 'application/json' });
-      response.end('[]');
+    const answered: number[] = [];
+    const org = await orgOverTls((request, response) => {
+      const status = request.headers.authorization === 'Bearer stored-token' ? 200 : 401;
+      answered.push(status);
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(
+        status === 200
+          ? '[]'
+          : '[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]',
+      );
     });
     const proxy = await companyProxy([], { tunnelTo: org.port });
+    forgetRefusedSessions();
     try {
       behind(proxy.port, notRenewed('fetch failed'));
 
       expect((await loadOrg('DEV')).accessToken).toBe('stored-token');
+      // The call that asks who answers has no session: refused, it ended none,
+      // or the command would close on a session its org stopped taking.
+      expect(answered).toEqual([401, 200]);
+      expect(refusedSession()).toBeUndefined();
     } finally {
       proxy.close();
       org.close();
