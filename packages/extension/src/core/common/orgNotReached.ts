@@ -28,6 +28,12 @@ export interface NamedProxy {
   address?: string;
   /** Whether a user is in its address. */
   signsIn: boolean;
+  /**
+   * Whether its user or its password holds a special character written as it
+   * is, for which no call through it can be made: what reads the address ends
+   * it at that character, and takes the user for the host, or refuses it.
+   */
+  unreadable?: true;
 }
 
 /** The hosts of Salesforce a proxy has to let through, as its rules are written. */
@@ -146,7 +152,7 @@ const NO_WAY: ReadonlySet<string> = new Set([
 ]);
 
 /** What Node says of a connection never made: a name not found, a connection refused or never answered. */
-const NEVER_CONNECTED = /^(getaddrinfo|connect) E[A-Z_]+/;
+const NEVER_CONNECTED = /^(?:getaddrinfo|connect) (E[A-Z_]+)(?: (\S+))?/;
 
 /** What the agent of a proxy says of one that hung up before it said yes or no. */
 const PROXY_HUNG_UP = /^Proxy connection ended before receiving CONNECT/;
@@ -157,9 +163,9 @@ const PROXY_HUNG_UP = /^Proxy connection ended before receiving CONNECT/;
  * more, and with none of the two it was the proxy's, the first one made.
  */
 function wasTheProxys(reason: string, target: URL): boolean {
-  const [, kind] = NEVER_CONNECTED.exec(reason) ?? [];
   const asked = /(\S+)$/.exec(reason)?.[1] ?? '';
-  if (kind === 'getaddrinfo') return asked.toLowerCase() !== target.hostname.toLowerCase();
+  if (reason.startsWith('getaddrinfo'))
+    return asked.toLowerCase() !== target.hostname.toLowerCase();
   const port = /:(\d+)$/.exec(asked)?.[1];
   return port === undefined || port !== (target.port || '443');
 }
@@ -171,7 +177,43 @@ export const CHECK_NETWORK =
 
 /** What to do about a proxy that gave no answer at all. */
 function noAnswerFix(proxy: NamedProxy): string {
-  return `Check that address, or empty ${proxy.namedBy} where this machine needs no proxy. Then try again.`;
+  // An address that cannot be said is most often one with no scheme, whose port is read as the host.
+  const check =
+    proxy.address === undefined
+      ? 'Write its address as http://<host>:<port>'
+      : 'Check that address';
+  return `${check}, or empty ${proxy.namedBy} where this machine needs no proxy. Then try again.`;
+}
+
+/**
+ * The error of a call not made, its proxy's address being one nothing can
+ * read ({@link NamedProxy.unreadable}). Which character it is stays unsaid: it
+ * is one of the password's.
+ */
+export function proxyUnreadable(proxy: NamedProxy): OrgNotReachedError {
+  return new OrgNotReachedError(
+    `${proxyWords(proxy)} was not called: the user or the password in its address holds a ` +
+      'special character written as it is, and the address cannot be read.',
+    `Write each one as its %XX code in ${proxy.namedBy}: %23 for #, %2F for /, %3F for ?, ` +
+      '%5C for \\, %25 for %. Then try again.',
+    { code: 'ECONNREFUSED' },
+  );
+}
+
+/**
+ * What Node says of a proxy that did not answer, whole when all it names is
+ * the address already said, and its code alone otherwise: the name it looked
+ * up, or the port, is then a piece of what stands before the host.
+ */
+function whyNoAnswer(reason: string, code: unknown, proxy: NamedProxy): string {
+  const [, system, name] = NEVER_CONNECTED.exec(reason) ?? [];
+  const address = proxy.address ?? '';
+  const [, host, port] = /:\/\/(.+?)(?::(\d+))?$/.exec(address) ?? [];
+  if (name === undefined || host === undefined) return String(system ?? code);
+  const known = reason.startsWith('getaddrinfo')
+    ? name.toLowerCase() === host.toLowerCase()
+    : name.endsWith(`:${port ?? (address.startsWith('https:') ? '443' : '80')}`);
+  return known ? reason : String(system);
 }
 
 /** The error of a call whose proxy hung up before it said yes or no: it was never sent. */
@@ -217,7 +259,7 @@ export function notReached(
   if (proxy !== undefined && PROXY_HUNG_UP.test(reason)) return proxyHungUp(proxy);
   if (proxy !== undefined && wasTheProxys(reason, target)) {
     return new OrgNotReachedError(
-      `${proxyWords(proxy)} did not answer (${why}).`,
+      `${proxyWords(proxy)} did not answer (${whyNoAnswer(reason, code, proxy)}).`,
       noAnswerFix(proxy),
       options,
     );

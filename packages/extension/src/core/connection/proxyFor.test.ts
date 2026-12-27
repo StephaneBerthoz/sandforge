@@ -57,6 +57,7 @@ describe('namedProxyFor', () => {
         namedBy: 'HTTPS_PROXY',
         address: 'http://proxy.example.test:3128',
         signsIn: true,
+        ...(/[/#]/.test(secret) ? { unreadable: true } : {}),
       });
     }
     // What reads as no host and port after them is not said at all.
@@ -73,12 +74,42 @@ describe('namedProxyFor', () => {
     }
   });
 
+  it('tells an address nothing can read, a special character of its user or password as it is', () => {
+    const unreadable = (user: string, scheme = 'http://'): boolean | undefined =>
+      namedProxyFor(at, { HTTPS_PROXY: `${scheme}${user}@proxy.example.test:3128` })?.unreadable;
+    for (const user of [
+      'jane:s#t',
+      'jane:s/t',
+      'jane:s?t',
+      'CORP\\jane:st',
+      'jane:5%t',
+      'jane:%E9',
+    ]) {
+      expect(unreadable(user), user).toBe(true);
+      expect(unreadable(user, ''), user).toBe(true);
+    }
+    // Read as they are written, or as the character their code stands for.
+    for (const user of ['jane:s%23t', 'jane:%C3%A9', 'jane:s@t', 'jane:!$&()*+,;=~', 'jane', '']) {
+      expect(unreadable(user), user).toBeUndefined();
+    }
+    expect(namedProxyFor(at, { HTTPS_PROXY: 'http://proxy:3128/a#b' })?.unreadable).toBeUndefined();
+  });
+
   it('names the proxy of the editor first, which its calls go through', () => {
     readEditorProxyBy(() => 'http://jane:s3cret@editor.example.test:8080');
     expect(namedProxyFor(at, { HTTPS_PROXY: 'http://proxy:3128' })).toEqual({
       namedBy: 'the "http.proxy" setting of VS Code',
       address: 'http://editor.example.test:8080',
       signsIn: true,
+    });
+    // An address that ends early in the environment stops no call the editor carries; one jsforce
+    // throws on as it reads it stops them all.
+    expect(namedProxyFor(at, { HTTPS_PROXY: 'http://jane:s#t@proxy:3128' })?.namedBy).toMatch(
+      /VS Code/,
+    );
+    expect(namedProxyFor(at, { HTTPS_PROXY: 'http://jane:5%t@proxy:3128' })).toMatchObject({
+      namedBy: 'HTTPS_PROXY',
+      unreadable: true,
     });
     readEditorProxyBy(() => '');
     expect(namedProxyFor(at, { HTTPS_PROXY: 'http://proxy:3128' })?.namedBy).toBe('HTTPS_PROXY');

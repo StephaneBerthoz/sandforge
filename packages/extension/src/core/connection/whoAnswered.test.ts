@@ -234,6 +234,45 @@ describe('a call that finds no way out', () => {
     expect(isNetworkError(err)).toBe(true);
   });
 
+  it.each([
+    ['jane.doe:s3#cret', 'a "#" ends the address there'],
+    ['jane.doe:s3/cret', 'a "/" ends the address there'],
+    ['jane.doe:s3?cret', 'a "?" ends the address there'],
+    ['jane.doe:12#cret', 'its first figures read as a port'],
+    ['CORP\\jane.doe:cret', 'a "\\" ends the address there'],
+    ['jane.doe:50%cret', 'a "%" is no code, and Node reads none of the address'],
+    ['jane.doe:%E9cret', 'a "%" code is of no character of UTF-8'],
+  ])('calls nothing where the proxy’s address holds %s as it is: %s', async (user) => {
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      const err = await thrownThrough({ HTTPS_PROXY: `http://${user}@127.0.0.1:${proxy.port}` });
+      expect(err.message).toBe(
+        `The proxy HTTPS_PROXY names, http://127.0.0.1:${proxy.port}, was not called: the user ` +
+          'or the password in its address holds a special character written as it is, and the ' +
+          'address cannot be read. Write each one as its %XX code in HTTPS_PROXY: %23 for #, %2F ' +
+          'for /, %3F for ?, %5C for \\, %25 for %. Then try again.',
+      );
+      expect(err.message).not.toMatch(/jane|doe|cret|CORP|:12\b/i);
+      expect(isNetworkError(err)).toBe(true);
+      expect(isAuthError(err)).toBe(false);
+      expect(proxy.asked).toEqual([]);
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it('signs in to a proxy with the special characters written as their codes', async () => {
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      const user = encodeURIComponent('CORP\\jane:doe') + ':' + encodeURIComponent('s#/?%@:é');
+      const err = await thrownThrough({ HTTPS_PROXY: `http://${user}@127.0.0.1:${proxy.port}` });
+      expect(err['errorCode']).toBe('PROXY_REFUSED');
+      expect(proxy.asked).toEqual([`${ORG_HOST}:443`]);
+    } finally {
+      proxy.close();
+    }
+  });
+
   it('says a proxy hung up without an answer', async () => {
     const proxy = await companyProxy([]);
     try {

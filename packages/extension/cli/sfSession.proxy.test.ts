@@ -162,6 +162,37 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
     );
   });
 
+  it.each([
+    ['gave the session it had stored', 'jane.doe:s3#cret', notRenewed('ENOTFOUND')],
+    [
+      'printed a stack, as Node throws on the address',
+      'jane.doe:50%cret',
+      `process.stderr.write('node:internal/url:1\\n\\nURIError: URI malformed\\n    at decodeURIComponent\\n');
+       process.exitCode = 1;`,
+    ],
+  ])(
+    'says the address of the proxy nothing can read, where sf %s',
+    async (_said, user, answered) => {
+      const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+      try {
+        behind(proxy.port, answered);
+        vi.stubEnv('HTTPS_PROXY', `http://${user}@127.0.0.1:${proxy.port}`);
+
+        const refusal = await refusalOf();
+
+        expect(refusal.code).toBe('ORG_TEMPORARILY_UNREACHABLE');
+        expect(refusal.message).toMatch(
+          /^DEV was not reached\. The proxy HTTPS_PROXY names, http:\/\/127\.0\.0\.1:\d+, was not called: /,
+        );
+        expect(refusal.message).toContain('%23 for #');
+        expect(refusal.message).not.toMatch(/jane|doe|cret|malformed/);
+        expect(proxy.asked).toEqual([]);
+      } finally {
+        proxy.close();
+      }
+    },
+  );
+
   it('leaves a login that ended to the sign-in, whatever the network does', async () => {
     const org = await orgOverTls((_request, response) => {
       response.writeHead(401, { 'content-type': 'application/json' });
@@ -211,6 +242,22 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
         /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403/,
       );
       expect(proxy.asked).toEqual(['login.salesforce.com:443']);
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it('says the proxy whose page is all sf has to say of its failure', async () => {
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      behind(
+        proxy.port,
+        `print({ status: 1, name: 'ERROR_HTTP_403', message: ${JSON.stringify(PAGE)} });
+         process.exitCode = 1;`,
+      );
+      expect((await refusalOf()).message).toMatch(
+        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403/,
+      );
     } finally {
       proxy.close();
     }

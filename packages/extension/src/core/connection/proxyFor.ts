@@ -69,6 +69,25 @@ export function proxyFor(url: string, env: NodeJS.ProcessEnv = process.env): str
 /** An address as a proxy's is written, less what comes before its last `@`: a host, and a port. */
 const HOST_AND_PORT = /^((?:[\w-]+\.)*[\w-]+|\[[\da-f:.]+\])(?::(\d+))?\/?$/i;
 
+/** What ends the host of an address, or stands for it, wherever it is written: `\\` is read as `/`. */
+const ENDS_THE_HOST = /[/?#\\]/;
+
+/** Whether `text` holds a `%` that is no code of a character, which Node throws on. */
+function holdsABareCode(text: string): boolean {
+  try {
+    decodeURIComponent(text);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** What stands before the last `@` of an address, its user and its password, less its scheme. */
+function userOf(address: string): string {
+  const rest = address.replace(/^[a-z][\w+.-]*:\/\//i, '');
+  return rest.slice(0, Math.max(rest.lastIndexOf('@'), 0));
+}
+
 /**
  * The proxy at `address`, named by `namedBy`, as it can be said. Its user and
  * its password are all that stands before the last `@`, a password written
@@ -79,9 +98,11 @@ export function namedProxy(namedBy: string, address: string): NamedProxy {
   const [, scheme, rest = ''] = /^([a-z][\w+.-]*:\/\/)?(.*)$/is.exec(address) ?? [];
   const at = rest.lastIndexOf('@');
   const [, host, port] = HOST_AND_PORT.exec(rest.slice(at + 1)) ?? [];
+  const user = userOf(address);
   return {
     namedBy,
     signsIn: at !== -1,
+    ...(ENDS_THE_HOST.test(user) || holdsABareCode(user) ? { unreadable: true as const } : {}),
     ...(scheme === undefined || host === undefined
       ? {}
       : { address: `${scheme}${host}${port === undefined ? '' : `:${port}`}` }),
@@ -106,8 +127,12 @@ export function namedProxyFor(
   env: NodeJS.ProcessEnv = process.env,
 ): NamedProxy | undefined {
   const editors = String(editorProxy() ?? '').trim();
-  if (editors !== '') return namedProxy('the "http.proxy" setting of VS Code', editors);
   const proxy = proxyFor(url, env);
+  // jsforce reads the environment's first all the same, and throws where no call hears it.
+  const throws = proxy !== undefined && holdsABareCode(userOf(proxy));
+  if (editors !== '' && !throws) {
+    return namedProxy('the "http.proxy" setting of VS Code', editors);
+  }
   if (proxy === undefined) return undefined;
   const variable = ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'].find(
     (name) => (env[name] ?? '').trim() === proxy,

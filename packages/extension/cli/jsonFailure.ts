@@ -143,9 +143,16 @@ const NO_TERMINAL_WORDS = /\bno terminal\b/;
 /** A call a proxy refused, in the words of its error, whatever a script says before them. */
 const REFUSED_BY_A_PROXY = /\bPROXY_REFUSED: (.+)$/;
 
-/** A call that found no way to its host, in Node's words, which SandForge's keep. */
-const NO_WAY_OUT =
-  /\bgetaddrinfo E[A-Z_]+|\bconnect E(?:CONNREFUSED|TIMEDOUT|NETUNREACH|HOSTUNREACH|HOSTDOWN|NETDOWN)\b|\bhung up without an answer\b/;
+/** A call that found no way to its host, in Node's words, which SandForge's keep, or in those of `orgNotReached.ts`. */
+const NO_WAY_OUT = new RegExp(
+  [
+    '\\bgetaddrinfo E[A-Z_]+',
+    '\\bconnect E(?:CONNREFUSED|TIMEDOUT|NETUNREACH|HOSTUNREACH|HOSTDOWN|NETDOWN)\\b',
+    '\\bdid not answer \\(E[A-Z_]+\\)',
+    '\\bhung up without an answer\\b',
+    '\\bwas not called: the user or the password in its address\\b',
+  ].join('|'),
+);
 
 /** A frame of a stack, as Node prints it under an error: `    at main (file:///…:88:3)`. */
 const FRAME = /^\s+at\s/;

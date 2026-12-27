@@ -149,6 +149,12 @@ export function notReachedRefusal(alias: string, why: OrgNotReachedError): SfSes
 }
 
 /**
+ * What `sf` says of a web page it was answered, a proxy's most often, and
+ * what Node throws on the address of a proxy whose password holds a bare `%`.
+ */
+const A_PAGE_OR_AN_ADDRESS = /\bweb page\b|\bURI malformed\b/;
+
+/**
  * Whether what `sf` failed with may come of a network that is down or a proxy
  * that refuses: it ran past its limit, it says so, or it found no information
  * about a scratch org, which is all it says when the Dev Hub did not answer.
@@ -158,7 +164,9 @@ export function notReachedRefusal(alias: string, why: OrgNotReachedError): SfSes
 export function mayBeTheNetwork(err: unknown): boolean {
   if (err instanceof SfNoAnswerError) return err.why === 'timeout';
   const document = documentSaid(err);
-  return document?.name === 'NoScratchInfo' || isNetworkError(document?.message ?? err);
+  if (document?.name === 'NoScratchInfo' || isNetworkError(document?.message ?? err)) return true;
+  const stderr = (err as { stderr?: unknown } | null | undefined)?.stderr;
+  return A_PAGE_OR_AN_ADDRESS.test(document?.message ?? withoutWebPage(String(stderr ?? '')));
 }
 
 /** The document `sf` printed as it failed. */

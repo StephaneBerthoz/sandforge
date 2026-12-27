@@ -7,6 +7,7 @@ import {
   OrgNotReachedError,
   proxyHungUp,
   proxyRefusalOf,
+  proxyUnreadable,
   refusedByProxy,
   type NamedProxy,
 } from './orgNotReached.js';
@@ -134,6 +135,55 @@ describe('a call that found no way to its host', () => {
         PROXY,
       )?.message,
     ).toBe(proxyHungUp(PROXY).message);
+  });
+
+  it('says the code alone where the name or the port it called is not the one of the proxy', () => {
+    for (const [address, reason] of [
+      ['http://proxy.example.test:8080', 'getaddrinfo ENOTFOUND jane.doe'],
+      ['http://proxy.example.test:8080', 'connect ENOTFOUND 10.0.0.9:12'],
+      ['http://proxy.example.test', 'connect ENOTFOUND 10.0.0.9:12'],
+      [undefined, 'getaddrinfo ENOTFOUND jane.doe'],
+    ] as const) {
+      const named = { namedBy: 'HTTPS_PROXY', signsIn: true };
+      const proxy = address === undefined ? named : { ...named, address };
+      const said = notReached(failed(reason, 'ENOTFOUND'), URL_OF_THE_CALL, proxy)?.said;
+      expect(said).toBe(
+        `The proxy HTTPS_PROXY names${address === undefined ? '' : `, ${address},`} did not ` +
+          'answer (ENOTFOUND).',
+      );
+    }
+    const onItsOwnPort = { ...PROXY, address: 'https://proxy.example.test' };
+    expect(
+      notReached(
+        failed('connect ECONNREFUSED 10.0.0.9:443', 'ECONNREFUSED'),
+        'https://acme.my.salesforce.com:8443/services',
+        onItsOwnPort,
+      )?.said,
+    ).toContain('did not answer (connect ECONNREFUSED 10.0.0.9:443)');
+  });
+
+  it('says how to write the address of a proxy that names no host', () => {
+    // Node reads "proxy.example.test:8080", with no scheme, as the host 8080.
+    const err = notReached(failed('connect ETIMEDOUT 0.0.31.144:80'), URL_OF_THE_CALL, {
+      namedBy: 'HTTPS_PROXY',
+      signsIn: false,
+    });
+    expect(err?.message).toBe(
+      'The proxy HTTPS_PROXY names did not answer (ETIMEDOUT). Write its address as ' +
+        'http://<host>:<port>, or empty HTTPS_PROXY where this machine needs no proxy. Then try again.',
+    );
+  });
+
+  it('says a proxy whose address nothing can read, as a call that was never sent', () => {
+    const err = proxyUnreadable({ ...PROXY, signsIn: true, unreadable: true });
+    expect(err.said).toBe(
+      'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, was not called: the user or ' +
+        'the password in its address holds a special character written as it is, and the address ' +
+        'cannot be read.',
+    );
+    expect(err.fix).toMatch(/^Write each one as its %XX code in HTTPS_PROXY: %23 for #/);
+    expect(isNetworkError(err)).toBe(true);
+    expect(whatTheWriteLeft(err)).toBe('not-received');
   });
 
   it('leaves alone what broke once the call was out, and what the org said', () => {

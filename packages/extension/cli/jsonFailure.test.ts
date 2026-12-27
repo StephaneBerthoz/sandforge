@@ -238,7 +238,17 @@ describe('the code and the words of a failure', () => {
     }
     const down =
       'acme.my.salesforce.com could not be reached (getaddrinfo ENOTFOUND acme.my.salesforce.com). Check the network.';
-    expect(answer(1, `${down}\n`)).toEqual({ code: 'ORG_TEMPORARILY_UNREACHABLE', message: down });
+    for (const line of [
+      down,
+      'The proxy HTTPS_PROXY names did not answer (ENOTFOUND). Check that address.',
+      'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, was not called: the user or ' +
+        'the password in its address holds a special character written as it is.',
+    ]) {
+      expect(answer(1, `${line}\n`)).toEqual({
+        code: 'ORG_TEMPORARILY_UNREACHABLE',
+        message: line,
+      });
+    }
     // A refusal under a code of its own keeps it, and a stopped run is stopped.
     expect(answer(1, `refused (ORG_UNTYPED): DEV was not reached. ${down}\n`)).toMatchObject({
       code: 'ORG_UNTYPED',

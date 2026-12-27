@@ -24,6 +24,7 @@ import type { Connection } from 'jsforce';
 import {
   notReached,
   proxyHungUp,
+  proxyUnreadable,
   refusedByProxy,
   type NamedProxy,
   type ProxyRefusedError,
@@ -120,9 +121,12 @@ export function sayingWhoAnswered<C extends object>(
   const carry = transport.httpRequest.bind(transport);
   transport.httpRequest = (request, options) => {
     const { url } = request;
+    const proxy = proxyOf(url);
+    // Before the call: read as it is, the address sends it to the user as if
+    // it were a host, or throws out of reach of whoever waits for the answer.
+    if (proxy?.unreadable === true) throw proxyUnreadable(proxy);
     const call: Call = { inTheClear: false, hungUp: () => undefined };
     const answer = calls.run(call, () => carry(request, options));
-    const proxy = proxyOf(url);
     const refusal = (status: number): ProxyRefusedError | undefined =>
       // No server but a proxy says 407, over TLS or not.
       status === 407 || (status >= 300 && call.inTheClear && /^https:/i.test(url))
