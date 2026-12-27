@@ -48,6 +48,11 @@ export interface SyncUndeleteOutcome {
   objects: SyncUndeleteObjectResult[];
   /** The records still to bring back: refused, not reached. */
   left: string[];
+  /**
+   * The records neither in the recycle bin nor in the org: no longer to bring
+   * back, as those it brought back are, but not in the org as they are.
+   */
+  gone?: string[];
   /** Whether it wrote to the org. */
   wrote: boolean;
   /** Whether a stop ended it before it was through. */
@@ -102,6 +107,7 @@ function keysOf(records: readonly unknown[]): Set<string> {
 export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<SyncUndeleteOutcome> {
   const objects: SyncUndeleteObjectResult[] = [];
   const left: string[] = [];
+  const gone: string[] = [];
   const stamps: Record<string, string> = {};
   let wrote = false;
   let cancelled = false;
@@ -161,8 +167,12 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       const back = batch.filter((id) => inBin.has(recordKey(id)));
       for (const id of batch) {
         if (inBin.has(recordKey(id))) continue;
-        if (present.has(recordKey(id))) result.alreadyBack++;
-        else result.goneForGood++;
+        if (present.has(recordKey(id))) {
+          result.alreadyBack++;
+          continue;
+        }
+        result.goneForGood++;
+        gone.push(id);
       }
       if (back.length === 0) continue;
       let answers: UndeleteAnswer[];
@@ -193,7 +203,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       }
     }
   }
-  return { objects, left, wrote, cancelled, stamps };
+  return { objects, left, gone, wrote, cancelled, stamps };
 }
 
 /** Records a removal left deleted that the run deleted: refused, gone for good, not reached. */

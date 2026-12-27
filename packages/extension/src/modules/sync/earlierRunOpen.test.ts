@@ -15,6 +15,8 @@ import {
   type SyncRunCreations,
   type SyncRunKept,
 } from './SyncRunCreations.js';
+import { removeSyncRun } from './SyncRunRemoval.js';
+import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
@@ -190,6 +192,27 @@ describe('earlierRunsOpen', () => {
       end: { at: '2026-12-06T10:00:00.000Z', status: 'success' },
       deleted: [{ objectApiName: 'Contact', ids: [back] }],
       removal: { undeleteLeft: [], undeletedAt: '2026-12-07T10:00:00.000Z' },
+    });
+
+    expect(earlierRunsOpen(input({ runs: [killed, delta] })).map((o) => o.rows)).toEqual([1]);
+  });
+
+  it('counts no copy a run deleted that its removal found gone from the recycle bin, and still counts the one it brought back', () => {
+    const back = fakeId('003', 901);
+    const purged = fakeId('003', 902);
+    const killed = run({
+      created: [{ objectApiName: 'Contact', ids: [back, purged] }],
+      copies: { [fakeId('003', 1)]: back, [fakeId('003', 2)]: purged },
+    });
+    const delta = run({
+      runId: 'delta',
+      end: { at: '2026-12-06T10:00:00.000Z', status: 'success' },
+      deleted: [{ objectApiName: 'Contact', ids: [back, purged] }],
+      removal: {
+        undeleteLeft: [],
+        undeleteGone: [purged],
+        undeletedAt: '2026-12-07T10:00:00.000Z',
+      },
     });
 
     expect(earlierRunsOpen(input({ runs: [killed, delta] })).map((o) => o.rows)).toEqual([1]);
@@ -434,6 +457,47 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
 
     expect(open.refusal).toContain(`${runs.pathOf('killed')} holds 2 Contact record(s)`);
     expect(open.refusal).toContain(`take back ${runs.pathOf('killed')}`);
+  });
+
+  it('lets the run go once the removal of the run that deleted those records found the recycle bin emptied', async () => {
+    await killedBeforeItsPairs();
+    const purged = [fakeId('003', 901), fakeId('003', 902)];
+    const org = new MemoryRemovalOrg();
+    for (const id of purged) {
+      org.add('Contact', { Id: id });
+      org.trash('Contact', id);
+      org.purge(id);
+    }
+    const recorder = runs.recorder({
+      runId: 'delta',
+      configId: 'cfg',
+      configName: 'Contacts',
+      sourceOrgId: 'src',
+      targetOrgId: 'tgt',
+    });
+    recorder.deleted?.('Contact', purged);
+    await recorder.end({ status: 'success' });
+    const delta = await runs.get('delta');
+    if (!delta) throw new Error('kept no run');
+
+    const { result } = await removeSyncRun({
+      run: delta,
+      org,
+      includeChanged: false,
+      store: runs,
+      undelete: (ids) => org.undelete(ids),
+    });
+
+    expect(result.undeleted).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', undeleted: 0, goneForGood: 2 }),
+    ]);
+    const open = await earlierRunOpenOf(
+      earlierRuns(),
+      CONFIG,
+      [{ objectApiName: 'Contact' }],
+      new Map(),
+    );
+    expect(open.refusal).toBeUndefined();
   });
 
   it('lets the run go once the pairs of those records are kept', async () => {

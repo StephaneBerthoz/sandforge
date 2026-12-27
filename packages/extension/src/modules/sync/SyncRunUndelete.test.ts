@@ -45,6 +45,9 @@ describe('undeleteRunDeletions', () => {
       },
     ]);
     expect(outcome.left).toEqual([]);
+    // Named, not only counted: of all that is no longer to bring back, it
+    // alone is not in the org.
+    expect(outcome.gone).toEqual([C3]);
     expect(outcome.wrote).toBe(true);
     expect(
       org

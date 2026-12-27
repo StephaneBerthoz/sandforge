@@ -467,6 +467,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
         ...(restored ? { restoreLeft: restored.left } : {}),
         ...(gaveBack ? { restoredAt: finishedAt } : {}),
         ...(undeleted ? { undeleteLeft: undeleted.left } : {}),
+        ...(undeleted?.gone?.length
+          ? { undeleteGone: [...(state.undeleteGone ?? []), ...undeleted.gone] }
+          : {}),
         ...(wentThrough ? { undeletedAt: finishedAt } : {}),
       }));
     } catch (err: unknown) {

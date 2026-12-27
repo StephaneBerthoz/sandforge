@@ -143,11 +143,15 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
   const named = new Set([...input.pairs.values()].map((id) => id.slice(0, 15)));
   /**
    * The records some run deleted, as the source had deleted them, that no
-   * removal of it brought back from the recycle bin: gone, and copied by none.
+   * removal of it brought back from the recycle bin, those it found gone from
+   * there included: gone, and copied by none.
    */
   const deleted = new Set(
     input.runs.flatMap((run) =>
-      syncUndeletePlan(run).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
+      [
+        ...syncUndeletePlan(run).flatMap(({ ids }) => ids),
+        ...(run.removal?.undeleteGone ?? []),
+      ].map((id) => id.slice(0, 15)),
     ),
   );
   const open: EarlierRunOpen[] = [];

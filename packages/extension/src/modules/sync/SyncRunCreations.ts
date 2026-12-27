@@ -702,6 +702,7 @@ const removalSchema = z.object({
   restoredAt: dateSchema.optional(),
   undeleteLeft: z.array(idSchema).optional(),
   undeletedAt: dateSchema.optional(),
+  undeleteGone: z.array(idSchema).optional().catch(undefined),
   /**
    * A list that reads as anything else is left out on its own: the rest of
    * the file is what the next removal sets out from, and read as nothing, it
@@ -736,6 +737,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     restoredAt,
     undeleteLeft,
     undeletedAt,
+    undeleteGone,
     madeEarlier,
     lateEarlier,
   } = parsed.data;
@@ -748,6 +750,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     ...(restoredAt !== undefined ? { restoredAt } : {}),
     ...(undeleteLeft ? { undeleteLeft } : {}),
     ...(undeletedAt !== undefined ? { undeletedAt } : {}),
+    ...(undeleteGone ? { undeleteGone } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
   };
@@ -778,6 +781,13 @@ export interface SyncRunRemovalState {
   undeleteLeft?: string[];
   /** When the last removal that brought records back from the recycle bin ended. */
   undeletedAt?: string;
+  /**
+   * The records the run deleted that its removals found neither in the
+   * recycle bin nor in the org: out of `undeleteLeft` as those brought back
+   * are, and still deleted (`earlierRunsOpen`). A state written before this
+   * list does not tell the two apart.
+   */
+  undeleteGone?: string[];
   /**
    * What the sweeps of its removals found made for the run, by id, as they
    * read it before their first delete (`SweepParts.made`): the only word left
