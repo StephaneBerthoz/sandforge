@@ -14,6 +14,7 @@ import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
+import { SyncObjectNotes, syncNotesOf } from './SyncOutcome';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
@@ -276,7 +277,10 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                   />
                 </div>
               )}
-              {obj.errors.length > 0 && (
+              {/* What it noted of an object the target refused nothing of is
+                  no error, as the results say it. */}
+              <SyncObjectNotes result={obj} testId={`history-notes-${obj.objectApiName}`} />
+              {obj.errors.length > 0 && syncNotesOf(obj).length === 0 && (
                 <div className="mt-1">
                   <RecordErrorGroups
                     objectApiName={obj.objectApiName}

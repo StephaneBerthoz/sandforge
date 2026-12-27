@@ -511,6 +511,25 @@ describe('SyncHistoryDetail', () => {
     expect(screen.getByText(/Row 72: required field missing/)).toBeDefined();
   });
 
+  it('says what a run noted of an object the target refused nothing of as notes, never as errors', () => {
+    const entry = makeMockEntry();
+    const [account, contact] = entry.result.objectResults;
+    const note = 'Emails and phone numbers: the run could not read which fields hold one.';
+    useSyncHistoryStore.setState({
+      selectedEntry: {
+        ...entry,
+        result: { ...entry.result, objectResults: [account, { ...contact, errors: [note] }] },
+      },
+    });
+    render(<SyncHistoryDetail />);
+
+    expect(screen.getByTestId('history-notes-Contact').textContent).toContain(note);
+    // The refusals of the other object stay errors, and none of them a note.
+    expect(screen.queryByTestId('history-notes-Account')).toBeNull();
+    expect(screen.getByTestId('sync-history-errors-Account')).toBeDefined();
+    expect(screen.queryByTestId('sync-history-errors-Contact')).toBeNull();
+  });
+
   it('groups the refusals it kept by reason, with what each means and what to do, and says it kept the first ones', () => {
     // A validation rule refusing every record printed one ten-pixel line per
     // record, uncapped, into each of the five hundred entries kept.
