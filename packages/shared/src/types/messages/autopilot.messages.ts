@@ -23,6 +23,7 @@ import type {
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type { ForgeFieldsAnonymized, NamesInTexts } from '../forge.types.js';
+import type { FrozenSmallerCalls } from '../frozen.types.js';
 
 /**
  * Request to list the objects a run may copy: the object picker's list, read
@@ -351,6 +352,12 @@ export interface AutopilotCompleted extends BaseMessage {
      * when it held no name and missed none.
      */
     namesInTexts?: NamesInTexts;
+    /**
+     * Per object and kind of write, what a Salesforce limit of the target's
+     * automation cost the run in smaller calls, in the order it first refused
+     * one. Absent when no limit refused a call.
+     */
+    smallerCalls?: FrozenSmallerCalls[];
     /**
      * Per object, in plan order, the records written that keep a lookup empty
      * for good: the node of each says the same. Absent when there are none.

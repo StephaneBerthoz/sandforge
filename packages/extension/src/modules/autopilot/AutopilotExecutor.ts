@@ -20,6 +20,7 @@ import type {
   AutopilotPlanScope,
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  FrozenSmallerCalls,
   NamesInTexts,
   RecordTypeGiven,
   RecordTypeGivenBasis,
@@ -53,6 +54,13 @@ import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFi
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
 import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
+import {
+  AutopilotCalls,
+  NEVER_SENT,
+  NO_RESULT_DETAIL,
+  refusedWhenItThrows,
+  untilTheStop,
+} from './autopilotWrites.js';
 import type { RecordIdRemapper, UnresolvedLookup } from './RecordIdRemapper.js';
 import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -453,6 +461,13 @@ export interface AutopilotRunOptions {
    * is refused without them; no other one reads them.
    */
   sourceDescribes?: SourceDescribes;
+  /**
+   * The smaller calls the run may make once the target's automation refuses
+   * a call for a Salesforce limit (`splitAllowanceAnswerOf`): half of what
+   * the target's daily API requests leave past what its gate counted. Absent
+   * when the gate could not read them: the most a run allows itself.
+   */
+  splitAllowance?: number;
 }
 
 export interface ExecutionResult {
@@ -474,6 +489,12 @@ export interface ExecutionResult {
   totalLinked?: number;
   /** Total elapsed time in milliseconds */
   elapsedMs: number;
+  /**
+   * The API requests of the run as its objects count them: the pages read, the
+   * reads that settle a record against the target, and every call that wrote,
+   * those sent again smaller among them, the updates after the waves too.
+   */
+  apiCallsUsed?: number;
   /** Objects that completed successfully */
   completedObjects: string[];
   /** Objects that failed */
@@ -517,6 +538,12 @@ export interface ExecutionResult {
    * makes it partial. Absent when it held no name and missed none.
    */
   namesInTexts?: NamesInTexts;
+  /**
+   * Per object and kind of write, what a Salesforce limit of the target's
+   * automation cost the run in smaller calls, in the order it first refused
+   * one. Absent when no limit refused a call.
+   */
+  smallerCalls?: FrozenSmallerCalls[];
   /** The statuses applied once the children were in, per object born a draft. */
   statuses?: Record<string, StatusOutcome>;
   /** The lookups filled once the records they point at were in, per object. */
@@ -670,13 +697,6 @@ export interface AutopilotExecutorDeps {
    */
   update?: UpdateFn;
 }
-
-/** Standing in for a record the platform gave no result for. */
-const NO_RESULT_DETAIL: SaveErrorDetail = {
-  statusCode: NO_STATUS_CODE,
-  message: 'No result returned for the record',
-  fields: [],
-};
 
 /** Standing in for a refusal the platform gave no reason for. */
 const NO_REASON_DETAIL: SaveErrorDetail = {
@@ -878,6 +898,8 @@ interface ObjectState {
   defaulted: Map<string, number>;
   /** Records the stop kept from the target, once the run was stopped. */
   notSent?: number;
+  /** And those of a batch the stop cut between two of its calls. */
+  notSentOfABatch: number;
   /** Records that stayed out with a record the fit cut. */
   cutSinceFit: number;
   /**
@@ -928,6 +950,7 @@ function emptyObjectState(): ObjectState {
     refusals: new RefusalTally(),
     apiCallsUsed: 0,
     defaulted: new Map(),
+    notSentOfABatch: 0,
     cutSinceFit: 0,
     heldForRecordType: new Map(),
     sentAgainForALock: { rows: 0, written: 0, stillLocked: 0 },
@@ -1074,6 +1097,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private signal: AbortSignal | undefined;
   /** Whether an insert call lost its answer once it was out (`ExecutionResult.mayHaveWritten`). */
   private lostAnInsert = false;
+  /** What sends the run's writes, in smaller calls where a limit of the target asks for them. */
+  private calls = new AutopilotCalls();
+  /** The updates sent after the waves' inserts, which no object's own count holds. */
+  private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
   /** What reads the run's texts of one line; absent unless it anonymizes every personal field. */
@@ -1787,6 +1814,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       options.keepContactPoints === true ? undefined : new ContactPointNeutralizer();
     this.oneLineTexts = undefined;
     this.lease = options.lease;
+    this.calls = new AutopilotCalls(options.splitAllowance);
+    this.updateCalls = 0;
     this.fit = options.fit ? fitHeldToOf(options.fit) : undefined;
     const startTime = Date.now();
     this.signal = signal;
@@ -1862,6 +1891,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         result.totalSuccess += objResult.success;
         result.totalFailure += objResult.failure;
         result.totalLinked = (result.totalLinked ?? 0) + objResult.linked;
+        result.apiCallsUsed = (result.apiCallsUsed ?? 0) + objResult.apiCallsUsed;
         if (objResult.cutSinceFit > 0) {
           result.cutSinceFit = (result.cutSinceFit ?? 0) + objResult.cutSinceFit;
         }
@@ -2040,6 +2070,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         // record types the target gave them read back.
         await this.afterTheWrites(objectOutcomes);
         this.reportAnonymized(result);
+        this.reportCalls(result);
         result.elapsedMs = Date.now() - startTime;
         return result;
       }
@@ -2072,6 +2103,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
 
       this.reportAnonymized(result);
+      this.reportCalls(result);
       result.elapsedMs = Date.now() - startTime;
       if (this.lostAnInsert) result.mayHaveWritten = true;
       this.emit(
@@ -2237,6 +2269,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           const outcome = results[index];
           if (outcome?.success) {
             filled++;
+            return;
+          }
+          if (outcome === NEVER_SENT) {
+            this.noteLeftByStop(objectApiName, 'lookups', [String(patch['Id'])]);
             return;
           }
           const lookups = Object.keys(patch).filter((field) => field !== 'Id');
@@ -2495,6 +2531,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // Each record type said with the records it held, the first of the
       // node's errors when it held them all.
       const held = [...state.heldForRecordType.values()];
+      const notSent = (state.notSent ?? 0) + state.notSentOfABatch;
       return {
         success: state.written,
         linked: state.linked,
@@ -2506,7 +2543,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         apiCallsUsed: state.apiCallsUsed,
         elapsedMs: Date.now() - objStart,
         leftToDefault: [...state.defaulted].map(([field, count]) => ({ field, count })),
-        ...(state.notSent !== undefined ? { notSent: state.notSent } : {}),
+        ...(state.notSent !== undefined || notSent > 0 ? { notSent } : {}),
         cutSinceFit: state.cutSinceFit,
         sentAgainForALock: state.sentAgainForALock,
       };
@@ -2981,6 +3018,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         this.refuse(objectApiName, sourceId, state, undefined);
         return;
       }
+      // The stop came between two calls of the batch, before this one's.
+      if (outcome === NEVER_SENT) {
+        state.notSentOfABatch++;
+        return;
+      }
       if (outcome.success) {
         state.written++;
         const withoutWhy = givenRule ? withoutType.get(record) : undefined;
@@ -3063,6 +3105,55 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
+   * Insert records in calls no limit of the target's automation refuses, as
+   * {@link AutopilotCalls.send} sends them, each call counted into `state`.
+   */
+  private insertInCalls(
+    objectApiName: string,
+    records: Record<string, unknown>[],
+    state: ObjectState,
+  ): Promise<SaveOutcome[]> {
+    return this.calls.send({
+      op: 'insert',
+      objectApiName,
+      records,
+      maxSize: this.batchSize,
+      send: (name, part) => {
+        state.apiCallsUsed++;
+        return this.insertRows(name, part);
+      },
+      stopped: () => this.checkPause(),
+    });
+  }
+
+  /** Update records of the target the same way, each call told to `sent`. */
+  private updateInCalls(
+    update: UpdateFn,
+    objectApiName: string,
+    records: Record<string, unknown>[],
+    sent: () => void,
+  ): Promise<SaveOutcome[]> {
+    return this.calls.send({
+      op: 'update',
+      objectApiName,
+      records,
+      maxSize: this.batchSize,
+      send: (name, part) => {
+        sent();
+        return update(name, part);
+      },
+      stopped: () => this.checkPause(),
+    });
+  }
+
+  /** What the run's calls came to, and what a limit of the target's automation cost it. */
+  private reportCalls(result: ExecutionResult): void {
+    result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls;
+    const smallerCalls = this.calls.smallerCalls();
+    if (smallerCalls.length > 0) result.smallerCalls = smallerCalls;
+  }
+
+  /**
    * Insert a batch, then send again the records the target refused because
    * it could not lock a record their write needed: those alone, after a wait
    * that doubles each time, three times at most (`sendLockedRowsAgain`), a
@@ -3081,11 +3172,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     payload: Record<string, unknown>[],
     state: ObjectState,
   ): Promise<SaveOutcome[]> {
-    const insert = async (records: Record<string, unknown>[]): Promise<SaveOutcome[]> => {
-      state.apiCallsUsed++;
-      return this.insertRows(objectApiName, records);
-    };
-    const outcomes = await insert(payload);
+    const insert = (name: string, records: Record<string, unknown>[]): Promise<SaveOutcome[]> =>
+      this.insertInCalls(name, records, state);
+    const outcomes = await insert(objectApiName, payload);
     const again = await sendLockedRowsAgain<SaveOutcome>({
       outcomes: outcomes.slice(0, payload.length),
       locked: (outcome) =>
@@ -3094,11 +3183,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // A call sent again that throws leaves its records refused with what it
       // threw, as an update's does: thrown on, it took with it the answers of
       // the first call, whose records are in the target, uncounted and unmapped.
-      send: (at) =>
-        updateEach(
-          (_objectApiName, records) => insert(records),
-          objectApiName,
-          at.map((i) => payload[i]),
+      send: async (at) =>
+        untilTheStop(
+          await refusedWhenItThrows(
+            insert,
+            objectApiName,
+            at.map((i) => payload[i]),
+          ),
         ),
       note: stillLocked,
       wait: async (ms) => {
@@ -3171,15 +3262,15 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         at.push(index);
       });
       if (at.length === 0) break;
-      state.apiCallsUsed++;
-      const answers = await updateEach(
-        (_object, records) => this.insertRows(objectApiName, records),
+      const answers = await refusedWhenItThrows(
+        (name, records) => this.insertInCalls(name, records, state),
         objectApiName,
         at.map((index) => payload[index]),
       );
       at.forEach((index, position) => {
         const answer = answers[position];
-        if (answer) merged[index] = answer;
+        // One the stop came before keeps the rule's refusal: it went once.
+        if (answer && answer !== NEVER_SENT) merged[index] = answer;
       });
     }
     merged.forEach((outcome, index) => {
@@ -3209,18 +3300,22 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     records: Record<string, unknown>[],
     what: string,
   ): Promise<SaveOutcome[]> {
+    const send: UpdateFn = (name, part) =>
+      this.updateInCalls(update, name, part, () => this.updateCalls++);
     // A call that threw answers under no code, and is never taken for a lock.
-    const outcomes = await updateEach(update, objectApiName, records);
+    const outcomes = await refusedWhenItThrows(send, objectApiName, records);
     const again = await sendLockedRowsAgain<SaveOutcome>({
       outcomes: outcomes.slice(0, records.length),
       locked: (outcome) =>
         !outcome.success && refusedForALock(outcome.errors, outcome.errorDetails),
       written: (outcome) => outcome.success,
-      send: (at) =>
-        updateEach(
-          update,
-          objectApiName,
-          at.map((i) => records[i]),
+      send: async (at) =>
+        untilTheStop(
+          await refusedWhenItThrows(
+            send,
+            objectApiName,
+            at.map((i) => records[i]),
+          ),
         ),
       note: stillLocked,
       wait: async (ms) => {
@@ -3257,10 +3352,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       objectApiName,
       linked,
       (field) => !fixed?.has(field),
-      async (records) => {
-        state.apiCallsUsed++;
-        return update(objectApiName, records);
-      },
+      async (records) =>
+        // Those the stop came before are not answered for: said as the stop's.
+        untilTheStop(
+          await this.updateInCalls(update, objectApiName, records, () => state.apiCallsUsed++),
+        ),
       () => this.stopped(),
     );
     if (flagsNotKept) {
@@ -3367,6 +3463,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         state,
       );
     }
+    this.emailsHeldAndNotSent += state.notSentOfABatch;
+    result.apiCallsUsed = (result.apiCallsUsed ?? 0) + state.apiCallsUsed;
     result.totalSuccess += state.written;
     result.totalFailure += state.failed;
     result.totalLinked = (result.totalLinked ?? 0) + state.linked;
@@ -4122,10 +4220,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           part.map((entry) => ({ Id: entry.id, Status: entry.status })),
           'status update(s)',
         );
-        part.forEach((_, index) => {
+        part.forEach((entry, index) => {
           const outcome = results[index];
           if (outcome?.success) {
             applied++;
+            return;
+          }
+          if (outcome === NEVER_SENT) {
+            this.noteLeftByStop(objectApiName, 'statuses', [entry.id]);
             return;
           }
           leftDraft++;
@@ -4308,28 +4410,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   /** Create a timestamped event, overriding the timestamp field. */
   private makeEvent<T extends AutopilotEvent>(event: T): T {
     return { ...event, timestamp: new Date().toISOString() };
-  }
-}
-
-/**
- * Update records of the target, one outcome per record: a call that throws
- * is every record of it refused, with the message it threw.
- */
-async function updateEach(
-  update: UpdateFn,
-  objectApiName: string,
-  records: Record<string, unknown>[],
-): Promise<SaveOutcome[]> {
-  try {
-    return await update(objectApiName, records);
-  } catch (err) {
-    const message = extractErrorMessage(err);
-    return records.map(() => ({
-      id: '',
-      success: false,
-      errors: [message],
-      errorDetails: [saveErrorDetail(message)],
-    }));
   }
 }
 

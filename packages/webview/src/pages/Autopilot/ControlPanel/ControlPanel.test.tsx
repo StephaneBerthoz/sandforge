@@ -377,6 +377,30 @@ describe('ControlPanel', () => {
     });
   });
 
+  describe('the calls a limit of the target refused', () => {
+    it('says per object what they cost, and nothing when no limit refused one', () => {
+      mockStoreState.executionStatus = 'completed';
+      const note =
+        'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 7 calls more.';
+      const { rerender } = render(
+        <ControlPanel
+          runStatus="success"
+          smallerCalls={[{ objectApiName: 'Account', write: 'insert', notes: [note] }]}
+        />,
+      );
+
+      expect(screen.getByTestId('control-smaller-calls').textContent).toContain(
+        en.runResults.smallerCalls.title,
+      );
+      expect(screen.getByTestId('control-smaller-calls-insert-Account').textContent).toBe(
+        `Account ${en.runResults.smallerCalls.write.insert} ${note}`,
+      );
+
+      rerender(<ControlPanel runStatus="success" />);
+      expect(screen.queryByTestId('control-smaller-calls')).toBeNull();
+    });
+  });
+
   describe('how the run ended', () => {
     it('says a run that ended partial, which no node said on the stats tab', () => {
       mockStoreState.executionStatus = 'completed';

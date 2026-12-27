@@ -240,6 +240,8 @@ describe('autopilot:execute, the record type the target gave', () => {
     expect(executePlan.mock.calls[0]?.[7]).toEqual({
       keepContactPoints: true,
       connections: { source: expect.anything(), target: expect.anything() },
+      // What its gate lets it send again smaller, out of what the day leaves.
+      splitAllowance: 2_000,
     });
   });
 

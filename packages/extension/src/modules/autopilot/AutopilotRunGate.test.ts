@@ -208,6 +208,27 @@ describe('gateAutopilotWrite', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
+  it('lets a run send its calls again smaller out of half of what the day leaves past it, 2,000 at most', async () => {
+    const allowed = async (dailyApiRequests?: { max: number; remaining: number }) => {
+      const outcome = await gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]])),
+        storage: { ...roomy, ...(dailyApiRequests ? { dailyApiRequests } : {}) },
+        readApiBudget: requestsReadApart,
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development',
+        confirm: async () => 'confirmed',
+      });
+      return outcome.go ? outcome.splitAllowance : 'stopped';
+    };
+
+    expect(await allowed({ max: 15_000, remaining: 14_000 })).toBe(2_000);
+    // Five calls of 200, half of the 100 the target has left past them.
+    expect(await allowed({ max: 200, remaining: 105 })).toBe(50);
+    // The target did not say: the run keeps its own bound.
+    expect(await allowed()).toBeUndefined();
+  });
+
   it('refuses a plan past the API requests the target has left today, asking nothing', async () => {
     // Only Forge's Review compared them: a run into an org whose
     // integrations had used the day's requests stopped part way through.

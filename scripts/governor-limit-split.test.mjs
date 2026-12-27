@@ -163,19 +163,8 @@ export const WRITERS = [
   },
   {
     module: 'Autopilot',
-    file: 'packages/extension/src/composition/autopilotComposition.ts',
-    writes: 'the records and updates of an Autopilot run from the panel',
-    exempt:
-      'Autopilot’s writes are to move into Forge, whose writer splits already: a second way ' +
-      'of splitting is not built in a module on its way out.',
-  },
-  {
-    module: 'Autopilot',
-    file: 'packages/extension/cli/sandforge-autopilot.ts',
-    writes: 'the records and updates of an Autopilot run from the command line',
-    exempt:
-      'Autopilot’s writes are to move into Forge, whose writer splits already: a second way ' +
-      'of splitting is not built in a module on its way out.',
+    file: 'packages/extension/src/modules/autopilot/autopilotWrites.ts',
+    writes: 'the records and updates of an Autopilot run, the panel’s and the command line’s',
   },
 ];
 

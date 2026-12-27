@@ -61,6 +61,7 @@ import {
   EMAILS_NOT_ACCEPTED,
 } from '../forge/ForgeRunGate.js';
 import { runEmailsSaidOf, type RunEmailsSaid } from '../forge/runEmailsSaid.js';
+import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import type { RunEmails } from '../forge/targetDeliverability.js';
@@ -337,6 +338,12 @@ export type AutopilotGateOutcome =
       asked: boolean;
       checkpoint?: RunCheckpointTaken;
       emails?: RunEmailsSaid;
+      /**
+       * The smaller calls the run may make when a Salesforce limit of the
+       * target's automation refuses one of its calls: absent when the target
+       * did not say what it has left of its daily API requests.
+       */
+      splitAllowance?: number;
     }
   | {
       go: false;
@@ -546,11 +553,12 @@ export async function gateAutopilotWrite(
   const go = async (asked: boolean): Promise<AutopilotCheckpointGateOutcome> => {
     const emails = runEmailsSaidOf(emailsGate, asked && delivered);
     const first = input.checkpointFirst;
-    if (first === undefined) return { go: true, check, asked, ...emails };
+    const allowed = splitAllowanceAnswerOf(api);
+    if (first === undefined) return { go: true, check, asked, ...emails, ...allowed };
     const took = await takeCheckpointFirst(() => first.take(first.estimate));
     return 'stop' in took
       ? { go: false, ...took.stop, check, ...emails }
-      : { go: true, check, asked, checkpoint: took.checkpoint, ...emails };
+      : { go: true, check, asked, checkpoint: took.checkpoint, ...emails, ...allowed };
   };
   if (
     aboveRecords === undefined &&

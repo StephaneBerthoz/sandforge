@@ -483,6 +483,41 @@ describe('AutopilotHandler — what each node came to', () => {
     });
   });
 
+  it('ends the run on what a Salesforce limit of the target cost it, and on the API calls it took', async () => {
+    const smallerCalls = [
+      {
+        objectApiName: 'Account',
+        write: 'insert' as const,
+        notes: ['Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time.'],
+      },
+    ];
+    const executePlan = vi.fn().mockResolvedValue({
+      totalSuccess: 5,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Account'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: { Account: { written: 5, linked: 0, failed: 0, refusals: [] } },
+      apiCallsUsed: 9,
+      smallerCalls,
+    });
+
+    await execute(executePlan);
+
+    const completed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message)
+      .find((message) => message.type === 'autopilot:completed');
+    // The page's figure went back to 0 as the run ended.
+    expect((completed as { payload?: unknown } | undefined)?.payload).toMatchObject({
+      status: 'success',
+      totalApiCalls: 9,
+      smallerCalls,
+    });
+  });
+
   it('ends a node on the records it left to the platform, which it neither wrote nor failed', async () => {
     const tracked = { field: 'Type', value: 'TrackedChange', noun: 'tracked change' };
     const executePlan = vi.fn().mockResolvedValue({

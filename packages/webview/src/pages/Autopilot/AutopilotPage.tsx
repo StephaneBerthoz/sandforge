@@ -385,6 +385,7 @@ export const AutopilotPage: React.FC = () => {
               runStatus={outcome?.status}
               lookupsNotFilled={outcome?.lookupsNotFilled}
               statusesNotApplied={outcome?.statusesNotApplied}
+              smallerCalls={outcome?.smallerCalls}
             />
           </div>
         </div>

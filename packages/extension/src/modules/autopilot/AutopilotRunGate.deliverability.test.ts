@@ -207,6 +207,7 @@ describe('gateAutopilotWrite, on its emails and its reads back', () => {
       check: expect.anything(),
       asked: false,
       emails: { accepted: false, deliverability: 'withheld' },
+      splitAllowance: 2_000,
     });
   });
 });

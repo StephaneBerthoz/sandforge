@@ -31,6 +31,7 @@ import type {
   ComplianceFrameworkType,
   ExecutionPlan,
   ForgeTargetAutomation,
+  FrozenSmallerCalls,
   RecordTypeGiven,
   RunCheckpointEstimate,
   RunCheckpointInfo,
@@ -42,7 +43,6 @@ import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_RECORDS_PER_OBJECT_BOUND,
-  recordWriteHeaders,
   stillRunningOf,
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
@@ -89,8 +89,8 @@ import {
 } from '../src/modules/autopilot/AutopilotExecutor.js';
 import { AutopilotGrappeAdapter } from '../src/modules/autopilot/AutopilotGrappeAdapter.js';
 import { autopilotRunStatus } from '../src/modules/autopilot/autopilotRunStatus.js';
+import { autopilotWrites } from '../src/modules/autopilot/autopilotWrites.js';
 import type { FieldInfo } from '../src/modules/forge/ForgeExecutor.js';
-import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import {
   parseRecordTypeCountsWithMaster,
   parseRecordTypeInfos,
@@ -104,6 +104,7 @@ import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/r
 import { describeSettledPrices } from '../src/modules/forge/stages/PriceCurrencies.js';
 import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
@@ -693,11 +694,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     : undefined;
   /** Whether the target took a write of the run: what keeps the checkpoint it took first. */
   let wroteToTarget = false;
-  /** A write call that threw, its answer lost once it was out: the target may have taken it. */
-  const lostOrRefused = (err: unknown): never => {
-    if (whatTheWriteLeft(err) === 'may-have-written') wroteToTarget = true;
-    throw err;
-  };
   /** Ids of the records this run created, per object. */
   const created = new Map<string, string[]>();
 
@@ -762,42 +758,21 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       );
       return result.records;
     },
-    insert: async (objectApiName, records) => {
-      // The same stripping the panel does: Salesforce refuses a create
-      // carrying a source Id or jsforce's own envelope.
-      const cleaned = records.map((r) => {
-        const copy = { ...r };
-        delete copy['Id'];
-        delete copy['attributes'];
-        return copy;
-      });
-      const outcomes = toSaveOutcomes(
-        await targetConn
-          .sobject(objectApiName)
-          .create(cleaned, { headers: recordWriteHeaders() })
-          .catch(lostOrRefused),
-        objectApiName,
-      );
-      if (outcomes.some((o) => o.success)) wroteToTarget = true;
-      // Every id a run creates is reported, so the run can be undone to
-      // the record: nothing else tells its records from anyone else's.
-      const ids = outcomes.filter((o) => o.success && o.id).map((o) => o.id);
-      created.set(objectApiName, [...(created.get(objectApiName) ?? []), ...ids]);
-      return outcomes;
-    },
-    update: async (objectApiName, records) => {
-      const outcomes = toSaveOutcomes(
-        await targetConn
-          .sobject(objectApiName)
-          .update(records as Array<Record<string, unknown> & { Id: string }>, {
-            headers: recordWriteHeaders(),
-          })
-          .catch(lostOrRefused),
-        objectApiName,
-      );
-      if (outcomes.some((o) => o.success)) wroteToTarget = true;
-      return outcomes;
-    },
+    ...autopilotWrites(targetConn, {
+      answered: (op, objectApiName, outcomes) => {
+        if (outcomes.some((o) => o.success)) wroteToTarget = true;
+        if (op !== 'insert') return;
+        // Every id a run creates is reported, so the run can be undone to
+        // the record: nothing else tells its records from anyone else's.
+        const ids = outcomes.filter((o) => o.success && o.id).map((o) => o.id);
+        created.set(objectApiName, [...(created.get(objectApiName) ?? []), ...ids]);
+      },
+      // A call that threw, its answer lost once it was out: the target may
+      // have taken it.
+      threw: (err) => {
+        if (whatTheWriteLeft(err) === 'may-have-written') wroteToTarget = true;
+      },
+    }),
     // Each read of the source is bounded, as it is for the panel; the
     // target is read to its last page.
     querySource: async (soql) => (await sourceConn.query<Record<string, unknown>>(soql)).records,
@@ -1587,6 +1562,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           : {}),
         // What a record read must not have come to name since the fit.
         ...(fit?.fitted ? { fit: fit.fitted.run } : {}),
+        // The calls it may send again smaller, out of what the day leaves.
+        ...splitAllowanceAnswerOf(api),
       })
       .finally(async () => {
         if (held) mutedAutomation = await held.release();
@@ -2308,10 +2285,28 @@ export function outcomeLines(
     );
     reasons(statuses.refusals);
   }
+  lines.push(...smallerCallsLines(result.smallerCalls ?? []));
   // The record types the target gave the records created without one, read
   // back once the last write was through, as a clone says them.
   lines.push(...recordTypeGivenOfObjectsLines(Object.values(result.objectOutcomes ?? {}), false));
   return lines;
+}
+
+/**
+ * What a limit of the target's automation cost the run, per object and kind of
+ * write, under a line naming it, as a Frozen load says it: nothing when no
+ * limit refused a call. The line holds when nothing went smaller, the day's
+ * requests spent or the records refused on their own too.
+ */
+function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
+  if (entries.length === 0) return [];
+  return [
+    "  large calls refused for a Salesforce limit of the target's automation, tried again in " +
+      "smaller calls within what the day's API requests allow:",
+    ...entries.map(
+      ({ objectApiName, write, notes }) => `    ${objectApiName}, ${write}s: ${notes.join(' ')}`,
+    ),
+  ];
 }
 
 // `tsx` runs this file directly; the check keeps it silent under test.

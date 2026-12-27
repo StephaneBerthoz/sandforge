@@ -163,6 +163,7 @@ describe('gateAutopilotWrite, with a checkpoint taken first', () => {
       check: expect.objectContaining({ verdict: 'fits' }),
       asked: true,
       checkpoint: TAKEN,
+      splitAllowance: 2_000,
     });
     expect(confirm.mock.calls[0][0].checkpoint).toEqual(estimateOf(9));
     expect(first.take).toHaveBeenCalledWith(estimateOf(9));

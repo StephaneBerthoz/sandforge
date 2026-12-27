@@ -1,8 +1,7 @@
 import type { Connection } from 'jsforce';
-import { recordWriteHeaders, sanitizeSoqlObjectName } from '@sandforge/shared';
+import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { sanitizeSoqlValue } from '../core/common/soqlValidator';
 import { queryAll, queryWithFieldsFallback } from '../core/common/soqlQueryHelper';
-import { toSaveOutcomes } from '../core/common/existingRecordMatch';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
 import type { GrappeConfig } from '@sandforge/shared';
 import type { GrappeEventEnvelope } from '../bridge/handlers/HandlerTypes';
@@ -37,7 +36,7 @@ export interface AutopilotCompositionDeps {
  * Wire up the Autopilot orchestrator via dynamic imports, then inject
  * it into the handlers through the late setter (`setAutopilotOrchestrator`).
  *
- * Fire-and-forget by design: the 9 dynamic imports stay OFF the activation hot
+ * Fire-and-forget by design: the dynamic imports stay OFF the activation hot
  * path. The injection therefore lands AFTER `handlers.registerAll(router)` —
  * see the late-injection contract in `./lateServices.ts`. Until then the
  * AutopilotHandler guard answers "Autopilot module is not initialized.".
@@ -60,6 +59,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
     import('../modules/autopilot/AutopilotExecutor.js'),
     import('../modules/autopilot/AutopilotGrappeAdapter.js'),
     import('../modules/autopilot/AutopilotOrchestrator.js'),
+    import('../modules/autopilot/autopilotWrites.js'),
   ])
     .then(
       ([
@@ -72,6 +72,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
         { AutopilotExecutor, pageSoql },
         { AutopilotGrappeAdapter },
         { AutopilotOrchestrator },
+        { autopilotWrites },
       ]) => {
         /**
          * One describe of the target per object: the fields the run may send,
@@ -181,42 +182,9 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
                 const soql = `SELECT FIELDS(ALL) FROM ${safeObj} WHERE Id IN (${idList(ids)}) LIMIT ${ids.length}`;
                 return queryWithFieldsFallback<Record<string, unknown>>(source, safeObj, soql);
               },
-              insert: async (objectApiName, records) => {
-                const safeObj = sanitizeSoqlObjectName(objectApiName);
-                // Strip source Id + jsforce attributes: Salesforce rejects
-                // create calls carrying them. The outcomes come back in the
-                // order of `records`, which is how the executor pairs each
-                // one with the source Id it maps.
-                const cleaned = records.map((r) => {
-                  const copy = { ...r };
-                  delete copy['Id'];
-                  delete copy['attributes'];
-                  return copy;
-                });
-                // A copy writes rows that look like rows the target has,
-                // which is what a duplicate rule exists to stop. The fourth
-                // module to need this header; see `duplicate-rules.ts`.
-                const results = await target
-                  .sobject(safeObj)
-                  .create(cleaned, { headers: recordWriteHeaders() });
-                // Each refusal with its status code, its fields and the
-                // records a duplicate rule matched. Only the message used to
-                // be kept: a French org's "valeur en double trouvée" reached
-                // the run with nothing that said it was a duplicate, and
-                // nothing that said which record.
-                return toSaveOutcomes(results, safeObj);
-              },
-              // The statuses a record could not be born with, written back
-              // once its children are in.
-              update: async (objectApiName, records) => {
-                const safeObj = sanitizeSoqlObjectName(objectApiName);
-                const results = await target
-                  .sobject(safeObj)
-                  .update(records as Array<Record<string, unknown> & { Id: string }>, {
-                    headers: recordWriteHeaders(),
-                  });
-                return toSaveOutcomes(results, safeObj);
-              },
+              // The records, and what is written back once they are in: a lookup
+              // of a cycle, the status a record could not be born with.
+              ...autopilotWrites(target),
               // The standard price book on each side, the relations the
               // platform made, the statuses a lifecycle starts with, and a
               // duplicate a refusal does not name. Each is a bounded read but

@@ -1737,6 +1737,8 @@ export class AutopilotHandler implements DomainHandler {
             : {}),
           // A record read that came to name one the fit cut stays out with it.
           ...(fit ? { fit: fit.run } : {}),
+          // The calls it may send again smaller, out of what the day leaves.
+          ...(gate.splitAllowance !== undefined ? { splitAllowance: gate.splitAllowance } : {}),
         },
       );
       const result = await ran.finally(async () => {
@@ -1930,12 +1932,13 @@ export class AutopilotHandler implements DomainHandler {
         totalSuccessCount: result.totalSuccess,
         totalFailureCount: result.totalFailure,
         totalElapsedMs: result.elapsedMs,
-        totalApiCalls: 0,
+        totalApiCalls: result.apiCallsUsed ?? 0,
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(checkpoint ? { checkpoint } : {}),
         ...(result.cutSinceFit !== undefined ? { cutSinceFit: result.cutSinceFit } : {}),
         ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
         ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
+        ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...(result.stopped

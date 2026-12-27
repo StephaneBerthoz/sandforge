@@ -6,6 +6,7 @@ import type {
   AutopilotStatusesNotApplied,
   AutopilotStopLeftover,
   ForgeFieldsAnonymized,
+  FrozenSmallerCalls,
   MutedAutomation,
   NamesInTexts,
 } from '@sandforge/shared';
@@ -22,6 +23,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { SmallerCallsList } from '../../shared/SmallerCallsList';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
@@ -72,6 +74,8 @@ export interface ControlPanelProps {
   lookupsNotFilled?: readonly AutopilotLookupsNotFilled[];
   /** Once the run ended, per object, the records it wrote that stay drafts, and why. */
   statusesNotApplied?: readonly AutopilotStatusesNotApplied[];
+  /** Once the run ended, what a Salesforce limit of the target cost it in smaller calls. */
+  smallerCalls?: readonly FrozenSmallerCalls[];
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -88,6 +92,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   namesInTexts,
   lookupsNotFilled = [],
   statusesNotApplied = [],
+  smallerCalls = [],
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -334,6 +339,13 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               )),
             )}
           </ul>
+        </div>
+      )}
+
+      {/* Written, but at a cost: the calls a limit of the target refused. */}
+      {smallerCalls.length > 0 && (
+        <div className="px-4 py-2 border-b border-(--sf-border)">
+          <SmallerCallsList entries={smallerCalls} testId="control-smaller-calls" />
         </div>
       )}
 
