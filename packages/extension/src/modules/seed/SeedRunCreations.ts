@@ -65,6 +65,7 @@ import {
   type SyncRunRemovalState,
 } from '../sync/SyncRunCreations.js';
 import type { CallLine } from '../../core/engine/callLines.js';
+import type { ReadClock } from '../sync/clockReadings.js';
 import type { SyncRemovalStateStore } from '../sync/SyncRunRemoval.js';
 import { nodeSeedRunsDropped, type SeedRunsDropped } from './seedRunsDropped.js';
 import type { SeedRunLink } from './seedRunLinks.js';
@@ -268,6 +269,8 @@ export interface SeedRunRecorder {
    * file, and one read after it ended goes nowhere.
    */
   runUser?(userId: string): void;
+  /** How the target's clock is read, for the file to say it (`SyncCreationRecorder.orgClock`). */
+  orgClock?(read: ReadClock): void;
   /**
    * The run ended as its result says: an id the result holds that no insert
    * noted is kept too, then how it ended. A run that created nothing leaves
@@ -408,6 +411,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
       runUser: (userId) => {
         if (!forgotten) recorder.runUser?.(userId);
       },
+      orgClock: (read) => recorder.orgClock?.(read, () => !forgotten),
       end: async (run) => {
         // Dated when the run ended, as its result says: what a removal reads
         // the org's dates against, a record modified after it being changed since.

@@ -146,6 +146,7 @@ import {
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
+import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser, RUN_USER_REQUESTS } from '../src/modules/sync/runUser.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
@@ -2530,6 +2531,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     () => targetConn.identity(),
     'sandforge sync',
   );
+  keepOrgClock(runFile, () => targetConn, 'sandforge sync');
   // Where what the run creates is kept as it writes it, however the run
   // ends: said once, as its gate lets it write and before its first write,
   // on stderr with --json. A run refused at its gate begins no file, and

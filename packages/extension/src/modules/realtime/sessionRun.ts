@@ -18,6 +18,7 @@ import type { RealTimeSyncMetrics, SyncOperation } from '@sandforge/shared';
 import { createdIds, syncWriterCalls, type WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
+import { keepOrgClock, type ClockedConnection } from '../sync/clockReadings.js';
 import { keepRunUser, type RunIdentity } from '../sync/runUser.js';
 import type { SyncRunCreations } from '../sync/SyncRunCreations.js';
 import {
@@ -66,6 +67,12 @@ export interface SessionRunDeps {
    * sweep of its removal. Absent, the sweep reads it from the session's records.
    */
   identity?: RunIdentity;
+  /**
+   * The target, to read its time through as the session begins to write and
+   * as it stops: how far its clock stands from this machine's, kept in the
+   * session's file. Absent, its removal reads the target's time as it runs.
+   */
+  clocked?: () => Promise<ClockedConnection>;
   log: (message: string) => void;
 }
 
@@ -121,6 +128,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
   });
   // Asked as the session opens, and waited for by nothing.
   if (deps.identity) keepRunUser(recorder, deps.identity, `realtime ${deps.sessionId}`);
+  if (deps.clocked) keepOrgClock(recorder, deps.clocked, `realtime ${deps.sessionId}`);
   const backup = deps.backups
     ? storeOverwriteBackup({
         runId: deps.sessionId,

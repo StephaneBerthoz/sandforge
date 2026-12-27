@@ -42,6 +42,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
+import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
@@ -1507,6 +1508,7 @@ export class SeedCloneHandler implements DomainHandler {
       // the user it writes as is asked of the target, waited for by nothing.
       if (taken) kept?.checkpoint?.(taken);
       keepRunUser(kept, () => targetConn.identity(), `seed:clone:execute ${operationId}`);
+      keepOrgClock(kept, () => targetConn, `seed:clone:execute ${operationId}`);
       if (kept) this.runningRuns.add(operationId);
       const writer = new BulkDataWriter({
         ...(kept

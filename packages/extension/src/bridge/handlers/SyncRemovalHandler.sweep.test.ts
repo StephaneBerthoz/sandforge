@@ -20,6 +20,7 @@ import {
   type WritePathStep,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { compositeOver } from '../../test/compositeOver.js';
@@ -641,6 +642,58 @@ describe('a sweep asked with the removal of a Sync run', () => {
       ]);
       // What the target runs on the object it wrote over is read: its update flows.
       expect(read).toHaveBeenCalledWith(TARGET_ORG, ['Account']);
+    });
+
+    it('looks in that window by the clocks as the run wrote, the machine’s five minutes behind then and right since', async () => {
+      // The dates of the run's two lines are this machine's: moved by the gap
+      // of the removal, none, the window closed four minutes before the flow
+      // opened its task, and the sweep found nothing.
+      const behind = 5 * 60_000;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const runs = nodeSyncRunCreations(storage);
+        handler.setRunCreations(runs);
+        vi.setSystemTime(new Date(Date.parse(WROTE_AT) - behind));
+        const recorder = runs.recorder({
+          runId: 'run-machine-behind',
+          configId: 'cfg-1',
+          configName: 'Accounts',
+          sourceOrgId: 'org-source',
+          targetOrgId: TARGET_ORG,
+        });
+        keepOrgClock(
+          recorder,
+          () => ({
+            soap: {
+              getServerTimestamp: async () => ({
+                timestamp: new Date(Date.now() + behind).toISOString(),
+              }),
+            },
+          }),
+          'run',
+        );
+        recorder.overwriting?.('Account', BACKUP, [ACCOUNT]);
+        await recorder.flush();
+        vi.setSystemTime(new Date(Date.parse(ANSWERED_AT) - behind));
+        recorder.overwrote?.('Account', []);
+        await recorder.end({ status: 'success' });
+      } finally {
+        vi.useRealTimers();
+      }
+
+      await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-machine-behind' }));
+
+      const [response] = posted<BaseMessage & { payload: { listing: ForgeSweepListing } }>(
+        'sync:remove:sweep:response',
+      );
+      expect(response.payload.listing.refusal).toBeUndefined();
+      expect(response.payload.listing.window).toEqual({
+        from: '2026-09-20T10:59:59Z',
+        to: '2026-09-20T11:01:05Z',
+      });
+      expect(response.payload.listing.found).toEqual([
+        expect.objectContaining({ objectApiName: 'Task', count: 1, names: ['Account updated'] }),
+      ]);
     });
 
     it('sweeps that task as its removal gives the account its values back, its user read before', async () => {

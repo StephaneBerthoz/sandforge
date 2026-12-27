@@ -112,6 +112,7 @@ import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOp
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { InsertResult, SeedProgressEvent } from '../../modules/seed/SeedOrchestrator.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
+import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import {
   personRecordTypes,
@@ -2724,6 +2725,7 @@ export class SeedOpsHandler implements DomainHandler {
       // The user it writes as, kept in its file for the sweep of its removal:
       // asked as the run begins, and waited for by nothing.
       keepRunUser(kept, () => conn.identity(), `seed:execute ${operationId}`);
+      keepOrgClock(kept, () => conn, `seed:execute ${operationId}`);
       // Records written before the insert now running, and the run's total,
       // from the orchestrator's report before each object and each partition.
       // The bulk paths count within one insert call; offsetting them keeps the

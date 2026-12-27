@@ -267,6 +267,7 @@ import {
   removalStatusWithSweep,
 } from '../src/modules/forge/removalOutcome.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
+import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
 import {
   SWEEP_CLASS_FLAGS,
@@ -2597,6 +2598,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     () => conn.identity(),
     'sandforge seed',
   );
+  keepOrgClock(kept, () => conn, 'sandforge seed');
   const runFilePath = runs?.pathOf(runId);
 
   // Ctrl-C stops the run as the panel's Cancel does: before the next call, or

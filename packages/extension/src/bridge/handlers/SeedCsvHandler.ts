@@ -84,6 +84,7 @@ import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/a
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { SeedRunCreations, SeedRunRecorder } from '../../modules/seed/SeedRunCreations.js';
+import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { seedWriterCalls } from '../../modules/seed/seedRunCalls.js';
 import {
@@ -849,6 +850,7 @@ export class SeedCsvHandler implements DomainHandler {
       // the user it writes as is asked of the org, waited for by nothing.
       if (taken) kept?.checkpoint?.(taken);
       keepRunUser(kept, () => conn.identity(), `seed:csv:execute ${operationId}`);
+      keepOrgClock(kept, () => conn, `seed:csv:execute ${operationId}`);
       if (kept) this.runningRuns.add(operationId);
       const writer = new BulkDataWriter({
         connection: conn,

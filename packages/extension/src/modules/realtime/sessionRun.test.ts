@@ -11,6 +11,7 @@ import {
   type SyncRunCreationsDeps,
 } from '../sync/SyncRunCreations';
 import { overwriteBackupIdOf } from '../sync/syncOverwrites';
+import type { ClockedConnection } from '../sync/clockReadings';
 import type { RunIdentity } from '../sync/runUser';
 import type { OrgReader, TargetWrite } from './RealtimeApplier';
 import { openSessionRun, sessionStatusOf } from './sessionRun';
@@ -162,6 +163,7 @@ function session(
     rows?: Array<Record<string, unknown>>;
     withBackups?: boolean;
     identity?: RunIdentity;
+    clocked?: () => Promise<ClockedConnection>;
   } = {},
 ) {
   const disk = memoryDisk();
@@ -176,6 +178,7 @@ function session(
     meta,
     target: target(options.rows ?? [{ Id: HELD, Ext__c: 'K1', Title: 'Before' }]),
     ...(options.identity ? { identity: options.identity } : {}),
+    ...(options.clocked ? { clocked: options.clocked } : {}),
     log: vi.fn(),
   });
   const writer = writerOver(run.calls);
@@ -203,6 +206,27 @@ describe('openSessionRun — the user a session writes as', () => {
     const kept = await store.get(SESSION);
     expect(kept?.created).toEqual([{ objectApiName: 'Lead', ids: [MADE] }]);
     expect(kept).not.toHaveProperty('runUserId');
+  });
+});
+
+describe('openSessionRun — how far the target’s clock stands', () => {
+  it('is kept in the session’s file, for its removal to date its writes by', async () => {
+    const { store, run, write } = session({
+      clocked: async () => ({
+        soap: {
+          getServerTimestamp: async () => ({
+            timestamp: new Date(Date.now() + 5 * 60_000).toISOString(),
+          }),
+        },
+      }),
+    });
+
+    await write(LEAD, [{ Ext__c: 'K1', Title: 'After' }]);
+    await run.end({ status: 'success' });
+
+    const clock = (await store.get(SESSION))?.clock ?? [];
+    expect(clock).toHaveLength(2);
+    for (const { ahead } of clock) expect(Math.abs(ahead - 5 * 60_000)).toBeLessThan(5_000);
   });
 });
 

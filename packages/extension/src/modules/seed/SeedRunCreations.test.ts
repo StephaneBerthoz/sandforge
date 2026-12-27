@@ -570,6 +570,27 @@ describe('SeedRunCreations', () => {
       expect((await runs.get('op-2'))?.runUserId).toBe(fakeId('005', 1));
     });
 
+    it('keeps how far the org’s clock stood, and writes no file back for a reading that comes once a run that created nothing has ended', async () => {
+      const runs = nodeSeedRunCreations(dir);
+      const reading = { at: '2026-09-20T10:00:00.000Z', ahead: 300_000 };
+      const wrote = runs.recorder({ runId: 'op-1', targetOrgId: 'org-target' });
+      wrote.orgClock?.(async () => reading);
+      wrote.note('Account', [fakeId('001', 1)]);
+      await wrote.end(ENDED);
+      expect((await runs.get('op-1'))?.clock).toEqual([reading, reading]);
+
+      const idle = runs.recorder({ runId: 'op-2', targetOrgId: 'org-target' });
+      let answer: (value: typeof reading) => void = () => undefined;
+      idle.orgClock?.(() => new Promise((resolve) => (answer = resolve)));
+      idle.sending('Account', 2);
+      idle.answered('Account', []);
+      await idle.end(ENDED);
+      answer(reading);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(readdirSync(join(dir, SEED_RUNS_DIR))).toEqual(['op-1.ndjson']);
+    });
+
     it('writes no file back for a user read once a run that created nothing has ended', async () => {
       // A call went and created nothing: the run's file was begun, then
       // forgotten. A line after it would begin a file with no run in it.

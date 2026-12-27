@@ -67,6 +67,7 @@ import {
 } from './HandlerTypes.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
+import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
@@ -2865,6 +2866,7 @@ export class SyncOpsHandler implements DomainHandler {
       // The user it writes as, kept in its file for the sweep of its removal:
       // asked as the run begins, and waited for by nothing.
       keepRunUser(creations, () => targetConn.identity(), `sync ${operationId}`);
+      keepOrgClock(creations, () => targetConn, `sync ${operationId}`);
       const targetRows = readers.queryTargetRows;
       const keeper =
         creations && overwrites

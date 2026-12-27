@@ -11,6 +11,9 @@
  * settles each once a sweep, or its listing, finds nothing of it left
  * (`callAfterSweep`). Only of the file of that same run, under its own name;
  * of any other file, or one that cannot be read, nothing.
+ *
+ * With them, how far the org's clock stood from this machine's as the run
+ * wrote (`SyncRunKept.clock`), which the summary does not say either.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -32,22 +35,25 @@ function dateOf(a: string | undefined, b: string | undefined, later: boolean): s
  * `run`, built from its summary, with the calls that broke once out its file
  * names, and dated by the file's writes too: such a call may have written
  * past the last record the summary names. The file's store comes with them,
- * which settles a call (`SyncRunCreations.settleInFlight`).
+ * which settles a call (`SyncRunCreations.settleInFlight`). And with the
+ * readings of the org's clock its file keeps, whether a call broke or not.
  *
  * @param file - The run's file, as the summary names it.
  */
 export function withBrokenCallsOfRunFile(
-  run: SyncRunKept,
+  summary: SyncRunKept,
   file: string | undefined,
 ): { run: SyncRunKept; callStore?: Pick<SyncRunCreations, 'settleInFlight'> } {
-  if (file === undefined || !existsSync(file)) return { run };
+  if (file === undefined || !existsSync(file)) return { run: summary };
   let read: ReturnType<typeof readRunFile>;
   try {
     read = readRunFile(readFileSync(file, 'utf8'));
   } catch {
-    return { run };
+    return { run: summary };
   }
-  if (!read || read.runId !== run.runId || (read.brokenCalls ?? []).length === 0) return { run };
+  if (!read || read.runId !== summary.runId) return { run: summary };
+  const run: SyncRunKept = { ...summary, ...(read.clock ? { clock: read.clock } : {}) };
+  if ((read.brokenCalls ?? []).length === 0) return { run };
   const store = nodeSyncRunCreations(dirname(resolve(file)), '');
   if (store.pathOf(run.runId) !== resolve(file)) return { run };
   const firstWrittenAt = dateOf(run.firstWrittenAt, read.firstWrittenAt, false);

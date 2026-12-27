@@ -64,6 +64,30 @@ describe('withBrokenCallsOfRunFile', () => {
     expect(callStore).toBeDefined();
   });
 
+  it('reads how far the org’s clock stood as the run wrote, of a run no call of which broke', () => {
+    const clock = [{ at: AT, ahead: 300_000 }];
+    const file = join(dir, 'runs', 'run-1.ndjson');
+    writeFileSync(
+      file,
+      [
+        { run: { ...fromSummary('run-1'), created: undefined } },
+        { writing: { object: 'Contact', rows: 3, at: AT } },
+        { clock: clock[0] },
+        { end: { at: '2026-12-01T10:00:03.000Z', status: 'success' } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+
+    expect(withBrokenCallsOfRunFile(fromSummary('run-1'), file)).toEqual({
+      run: { ...fromSummary('run-1'), clock },
+    });
+    // The file of another run says nothing of this one's.
+    expect(withBrokenCallsOfRunFile(fromSummary('run-2'), file)).toEqual({
+      run: fromSummary('run-2'),
+    });
+  });
+
   it('reads nothing, and gives no store to write with, of the run’s file under another name', () => {
     // Settled there, the mark would land in a copy the run's removals never read.
     const file = fileOf(join(dir, 'runs', 'copy.ndjson'), 'run-1');

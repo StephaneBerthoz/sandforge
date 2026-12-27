@@ -767,6 +767,71 @@ describe('writtenSince', () => {
     ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:00:00.000Z' });
   });
 
+  it('moves each date by how far the clocks stood as the run wrote, whatever they say at the removal', async () => {
+    // The machine stood five minutes behind the org as the run wrote, and has
+    // been set right since: moved by the gap of the removal, none, the window
+    // was 9:55 to 9:57, and what the target's automation made at 10:00 out of it.
+    const right = async () => now().toISOString();
+    const clock = [{ at: '2026-09-20T09:55:00.200Z', ahead: 5 * 60_000 }];
+    const writes = {
+      at: '2026-09-20T09:55:00.000Z',
+      lastAt: '2026-09-20T09:57:00.000Z',
+      serverTime: right,
+      now,
+    };
+    expect(await writesWindow({ ...writes, clock })).toEqual({
+      first: '2026-09-20T10:00:00.000Z',
+      last: '2026-09-20T10:02:00.000Z',
+    });
+    expect(
+      await writtenSince(WRITTEN, { ...writes, lastAt: '2026-09-20T10:09:00.000Z', clock }),
+    ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:14:00.000Z' });
+
+    // A file kept before runs did, which says none: by the gap now, as it was.
+    for (const none of [{}, { clock: [] }]) {
+      expect(await writesWindow({ ...writes, ...none })).toEqual({
+        first: writes.at,
+        last: writes.lastAt,
+      });
+    }
+  });
+
+  it('asks the org nothing of its clock once the run’s file says it', async () => {
+    const serverTime = vi.fn(orgClock);
+    const clock = [{ at: '2026-09-20T09:55:00.200Z', ahead: 5 * 60_000 }];
+
+    await writesWindow({ at: '2026-09-20T09:55:00.000Z', serverTime, now, clock }, true);
+
+    expect(serverTime).not.toHaveBeenCalled();
+  });
+
+  it('moves the first write and the last each by the reading nearest to it, a machine’s clock set during the run', async () => {
+    // Five minutes behind as the run began, set right before it ended.
+    const clock = [
+      { at: '2026-09-20T09:55:00.200Z', ahead: 5 * 60_000 },
+      { at: '2026-09-20T10:20:00.200Z', ahead: 0 },
+    ];
+    expect(
+      await writesWindow({
+        at: '2026-09-20T09:55:00.000Z',
+        lastAt: '2026-09-20T10:20:00.000Z',
+        serverTime: orgClock,
+        now,
+        clock,
+      }),
+    ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:20:00.000Z' });
+    // Set back by more than the run took: never a window that ends before it begins.
+    expect(
+      await writesWindow({
+        at: '2026-09-20T09:55:00.000Z',
+        lastAt: '2026-09-20T09:56:00.000Z',
+        serverTime: orgClock,
+        now,
+        clock: [clock[0], { at: '2026-09-20T09:56:00.200Z', ahead: 0 }],
+      }),
+    ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:00:00.000Z' });
+  });
+
   it('dates no run that created nothing whose writes are not dated, or whose org’s clock cannot be read', async () => {
     const unread = async (): Promise<string> => {
       throw new Error('INVALID_SESSION_ID');

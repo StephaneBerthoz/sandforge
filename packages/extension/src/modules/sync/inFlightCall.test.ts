@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
-import { orgClock, settleCoveredCall, sweepInputOfRun } from './inFlightCall.js';
+import {
+  callWrites,
+  orgClock,
+  runWrites,
+  settleCoveredCall,
+  sweepInputOfRun,
+} from './inFlightCall.js';
 
 const AT = '2026-09-20T10:02:05.000Z';
 
@@ -140,6 +146,63 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
 
     expect(settled.settled).toBe(true);
     expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
+  });
+});
+
+describe('settleCoveredCall, of a run that created nothing', () => {
+  const run = { runId: 'run-1', created: [] };
+  /** The call as a machine five minutes behind the org dated it: 10:02:05 by the org's clock. */
+  const call = { objectApiName: 'Contact', rows: 2, at: '2026-09-20T09:57:05.000Z' };
+  const clock = [{ at: '2026-09-20T09:56:59.000Z', ahead: 5 * 60_000 }];
+  const settle = async (from: Pick<SyncRunKept, 'clock'>, at = call.at) => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const settled = await settleCoveredCall({
+      store,
+      run: { ...run, ...from },
+      call: { ...call, at },
+      listing: listing(0),
+      // The machine set right since: the two clocks agree at the removal.
+      clock: await clockReadNow(),
+      by: 'sweep-list',
+    });
+    return { settled, store };
+  };
+
+  it('sets the call in its window by how far the clocks stood as the run wrote, whatever they say since', async () => {
+    const { settled, store } = await settle({ clock });
+
+    expect(settled.settled).toBe(true);
+    expect(store.settleInFlight).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles no call the window does not reach by that clock, though it does by the one of the removal', async () => {
+    // 10:02:05 by this machine's clock then is 10:07:05 by the org's.
+    const { settled, store } = await settle({ clock }, AT);
+
+    expect(settled).toEqual({
+      settled: false,
+      line:
+        '  the call of 2 Contact row(s) the run stopped during stays named: ' +
+        "the sweep's window does not reach a minute past the call",
+    });
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
+  it('sets it by the clock of the removal when the run’s file says none', async () => {
+    expect((await settle({}, AT)).settled.settled).toBe(true);
+    expect((await settle({})).settled.settled).toBe(false);
+  });
+});
+
+describe('runWrites and callWrites', () => {
+  it('hand the sweep how far the clocks stood as the run wrote, when its file says it', () => {
+    const serverTime = async () => AT;
+    const clock = [{ at: AT, ahead: 300_000 }];
+    const run = { firstWrittenAt: AT, lastWriteAt: AT };
+
+    expect(runWrites({ ...run, clock }, serverTime)?.clock).toEqual(clock);
+    expect(callWrites({ ...run, clock }, serverTime)?.clock).toEqual(clock);
+    expect(runWrites(run, serverTime)).not.toHaveProperty('clock');
   });
 });
 

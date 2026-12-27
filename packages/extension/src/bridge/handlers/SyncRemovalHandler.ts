@@ -851,6 +851,7 @@ export class SyncRemovalHandler implements DomainHandler {
             at: run.firstWrittenAt,
             ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
             serverTime: serverTime ?? (() => org.serverTime()),
+            ...(run.clock ? { clock: run.clock } : {}),
           }
         : undefined,
       run.overwritten ?? [],

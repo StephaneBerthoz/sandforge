@@ -57,6 +57,7 @@ import {
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
+import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
@@ -631,6 +632,19 @@ const deletedSchema = z.object({
 const runUserSchema = z.object({ runUser: idSchema });
 
 /**
+ * A line that says how far the target's clock stood ahead of this machine's
+ * as the run wrote (`ClockReading`): one read once the file has begun, one
+ * more after the line of the run's end. Never waited for by a write; none for
+ * a target that did not say its time.
+ */
+const clockSchema = z.object({
+  clock: z.object({
+    at: dateSchema.refine((at) => Number.isFinite(Date.parse(at))),
+    ahead: z.number(),
+  }),
+});
+
+/**
  * A line once a write of an insert or an upsert answered: of the records it
  * wrote, each source record's id and its copy's in the target — what tells
  * the verification of the run which source record each of its records was
@@ -961,6 +975,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   notAsRead?: Record<string, FieldsNotAsRead>;
   /**
+   * How far the target's clock stood ahead of this machine's as it wrote,
+   * each time it was read (`clockReadings`): what the dates of its writes are
+   * moved onto the target's clock by. Absent from a file that says none —
+   * kept before files did, or of a target that did not say its time.
+   */
+  clock?: ClockReading[];
+  /**
    * The checkpoint it took of what it writes before its first write, when it
    * was asked to (Checkpoint first): where a rewind to before the run goes.
    * Absent when it took none.
@@ -1069,6 +1090,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const heldBefore = new Map<string, { at: string; by?: string }>();
   /** Each source record's copy in the target, by the source record's id. */
   const copies = new Map<string, string>();
+  /** How far the target's clock stood from this machine's, as it was read. */
+  const clock: ClockReading[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     const value = parseLine(line);
@@ -1220,6 +1243,11 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       runUser = user.data.runUser;
       continue;
     }
+    const clocked = clockSchema.safeParse(value);
+    if (clocked.success) {
+      clock.push(clocked.data.clock);
+      continue;
+    }
     const copied = copiesSchema.safeParse(value);
     if (copied.success) {
       for (const [source, target] of copied.data.copies.pairs) {
@@ -1282,6 +1310,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
           })),
         }
       : {}),
+    ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
 }
@@ -1678,6 +1707,16 @@ export interface SyncCreationRecorder {
    * the line of its end. A run that writes nothing leaves no file for it.
    */
   runUser?(userId: string): void;
+  /**
+   * How the target's clock is read (`keepOrgClock`): read once the file has
+   * begun, and once more as the run ends, each a line of its own
+   * (`SyncRunKept.clock`). No write waits for it, and a run that writes
+   * nothing reads none.
+   *
+   * @param wanted - Whether the file still takes a reading as it comes: a
+   *   line after its file was forgotten would begin one with no run in it.
+   */
+  orgClock?(read: ReadClock, wanted?: () => boolean): void;
   /** How many records the run has written over so far, as its lines name them. */
   overwrittenCount?(): number;
   /**
@@ -1878,6 +1917,17 @@ export class SyncRunCreations {
      * the fields it writes otherwise than it read them, until the file begins.
      */
     let saidBefore: unknown[] = [];
+    /** How the target's clock is read, once told, and the reading under way. */
+    let readClock: ReadClock | undefined;
+    let clockWanted = (): boolean => true;
+    let clockRead: Promise<void> = Promise.resolve();
+    /** Read the target's clock now, its line added once it answers. */
+    const noteClock = (): Promise<void> => {
+      clockRead = (readClock?.() ?? Promise.resolve(undefined)).then((reading) => {
+        if (reading && clockWanted()) append({ clock: reading });
+      });
+      return clockRead;
+    };
     /**
      * Put `line` in the file's queue, after every line before it: settled once
      * the file has it, refused (`RunFileLineError`) once it could not take it
@@ -1885,7 +1935,10 @@ export class SyncRunCreations {
      * for is left to the queue: refused, it ends no process (`heldLine`).
      */
     const append = (line: unknown): CallLine => {
-      queued = true;
+      if (!queued) {
+        queued = true;
+        void noteClock();
+      }
       const before = held;
       held = undefined;
       const said = saidBefore;
@@ -2142,6 +2195,11 @@ export class SyncRunCreations {
         if (queued) append({ runUser: userId });
         else head.runUserId = userId;
       },
+      orgClock: (read, wanted) => {
+        readClock = read;
+        if (wanted) clockWanted = wanted;
+        if (queued) void noteClock();
+      },
       overwrittenCount: () => overwrites.count,
       flush: async () => {
         await writes;
@@ -2157,6 +2215,9 @@ export class SyncRunCreations {
             ...(ending.cancelled ? { cancelled: true } : {}),
           },
         });
+        await writes;
+        // The end is on the disk: a window that closes now loses a reading alone.
+        await Promise.all([clockRead, noteClock()]);
         await writes;
       },
     };

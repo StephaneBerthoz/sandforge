@@ -20,9 +20,10 @@
  * a listing that found 150 accounts tied to nothing settled the call, and the
  * accounts left every list of what the run left. The call's date is this
  * machine's, the window the org's: the two are set side by side by how far
- * the org's clock stood when the sweep read it ({@link orgClock}), checked
- * against how the org dated the run's own records, and a call that cannot be
- * placed so settles nothing.
+ * the org's clock stood as the run wrote, by the reading its file keeps
+ * (`clockReadings`), or, of a file that keeps none, when the sweep read it
+ * ({@link orgClock}), checked against how the org dated the run's own
+ * records, and a call that cannot be placed so settles nothing.
  *
  * Kept here, beside the runs it settles, for the Sync page's removal as for
  * the command lines: settled by the command line alone, a call a closed
@@ -35,6 +36,7 @@ import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
+import { aheadAt } from './clockReadings.js';
 import type { CallSettledBy, SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 
 /**
@@ -341,12 +343,17 @@ export function orgClock(now: () => number = () => Date.now()): OrgClock {
  * Undefined for a run whose file dates no write.
  */
 export function runWrites(
-  run: Pick<SyncRunKept, 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt'>,
+  run: Pick<SyncRunKept, 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt' | 'clock'>,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
   if (run.firstWrittenAt === undefined) return undefined;
   const lastAt = run.lastOwnWriteAt ?? run.lastWriteAt;
-  return { at: run.firstWrittenAt, ...(lastAt !== undefined ? { lastAt } : {}), serverTime };
+  return {
+    at: run.firstWrittenAt,
+    ...(lastAt !== undefined ? { lastAt } : {}),
+    serverTime,
+    ...(run.clock ? { clock: run.clock } : {}),
+  };
 }
 
 /**
@@ -360,7 +367,7 @@ export function runWrites(
 export function callWrites(
   run: Pick<
     SyncRunKept,
-    'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt' | 'brokenCalls'
+    'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt' | 'brokenCalls' | 'clock'
   >,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
@@ -434,8 +441,9 @@ function holds(names: readonly string[] | undefined, name: string): boolean {
  * object, or undefined when it did: from before the call went to a minute
  * after, the trail a sweep gives a run's last write, on the org's clock.
  *
- * @param ahead - How far the org's clock stood ahead of this machine's when
- *   the sweep read it ({@link OrgClock.ahead}).
+ * @param ahead - How far the org's clock stood ahead of this machine's as
+ *   the call went, by the run's file; when the sweep read it, of a file that
+ *   does not say ({@link OrgClock.ahead}).
  */
 export function callUncovered(
   listing: ForgeSweepListing | undefined,
@@ -466,14 +474,16 @@ export function callUncovered(
 const CLOCK_LEEWAY_MS = 2_000;
 
 /**
- * Why the org's clock now cannot set the call in the window, or undefined
- * when it can: of a run that created records, how far the clock stood as the
- * run wrote, read from their `CreatedDate` against the dates its file gave
- * its writes — never before its first call went, never after it noted the
- * last — must hold how far it stands now. A machine woken from sleep, or a
- * removal run from another machine, sets the call somewhere else in the
- * window than where the org dated what it wrote. A run that created nothing
- * has nothing to check it by.
+ * Why the org's clock cannot set the call in the window, or undefined when it
+ * can: of a run that created records, how far the clock stood as the run
+ * wrote, read from their `CreatedDate` against the dates its file gave its
+ * writes — never before its first call went, never after it noted the last —
+ * must hold how far it is said to stand (`ahead`). Read now, for a file that
+ * keeps no reading of its own, a machine woken from sleep, or a removal run
+ * from another machine, sets the call somewhere else in the window than where
+ * the org dated what it wrote. A run that created nothing has no record to
+ * check it by: the reading its file keeps sets its call, and one kept before
+ * files did is set by the clock now.
  */
 async function clockApart(
   run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'>,
@@ -608,7 +618,7 @@ export async function settleCoveredCall(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'>;
   run: Pick<
     SyncRunKept,
-    'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId' | 'jobs'
+    'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId' | 'jobs' | 'clock'
   >;
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
@@ -671,7 +681,8 @@ export async function settleCoveredCall(input: {
       unchecked: 'userUnknown',
     };
   }
-  const ahead = input.clock.ahead();
+  // As the call went, by the run's file: the clock now may have been set since.
+  const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) return stays(uncovered);
   if (!listing || ahead === undefined) return stays('the sweep read nothing');
@@ -765,6 +776,7 @@ export async function callAfterSweep(input: {
     | 'brokenCalls'
     | 'runUserId'
     | 'jobs'
+    | 'clock'
   >;
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;

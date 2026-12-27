@@ -1530,6 +1530,95 @@ describe('SyncRunCreations — the checkpoint a run took before its first write'
   });
 });
 
+describe('SyncRunCreations — how far the target’s clock stood as a run wrote', () => {
+  const BACKUP = 'sync-before-run-1';
+  const linesOf = (files: Map<string, string>): string[] =>
+    (files.get(path.join(DIR, 'run-1.ndjson')) ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => Object.keys(JSON.parse(line) as object)[0]);
+
+  it('is read once the file has begun and again as the run ends, each a line of its own', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const readings = [
+      { at: '2026-09-20T10:00:00.000Z', ahead: 300_000 },
+      { at: '2026-09-20T10:30:00.000Z', ahead: 299_000 },
+    ];
+    const read = vi.fn(async () => readings[read.mock.calls.length - 1]);
+
+    recorder.orgClock?.(read);
+    expect(read).not.toHaveBeenCalled();
+    // A run that only writes over records: no date of the target's in its file.
+    recorder.overwriting?.('Account', BACKUP, [fakeId('001', 1)]);
+    recorder.overwrote?.('Account', []);
+    await vi.waitFor(() => expect(linesOf(files)).toContain('clock'));
+    expect(read).toHaveBeenCalledTimes(1);
+    recorder.overwriting?.('Account', BACKUP, [fakeId('001', 2)]);
+    recorder.overwrote?.('Account', []);
+    await recorder.end({ status: 'success' });
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(linesOf(files).filter((line) => line === 'clock')).toHaveLength(2);
+    // After the end's own line, which a window closed under the read keeps.
+    expect(linesOf(files).slice(-2)).toEqual(['end', 'clock']);
+    expect((await store.get('run-1'))?.clock).toEqual(readings);
+  });
+
+  it('holds no write back, and goes in the file when it comes late', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    let answer: (reading: { at: string; ahead: number }) => void = () => undefined;
+    recorder.orgClock?.(() => new Promise((resolve) => (answer = resolve)));
+
+    await recorder.sending?.('Contact', 1);
+    recorder.answered?.('Contact', [fakeId('003', 1)]);
+    expect(await recorder.flush()).toBeUndefined();
+    expect(await store.get('run-1')).not.toHaveProperty('clock');
+
+    answer({ at: '2026-09-20T10:00:00.000Z', ahead: -2_000 });
+    await vi.waitFor(async () =>
+      expect((await store.get('run-1'))?.clock).toEqual([
+        { at: '2026-09-20T10:00:00.000Z', ahead: -2_000 },
+      ]),
+    );
+  });
+
+  it('is asked of no target by a run that writes nothing, and says nothing of one that does not tell its time', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const idle = store.recorder(start('run-1'));
+    const read = vi.fn(async () => undefined);
+    idle.orgClock?.(read);
+    await idle.end({ status: 'success' });
+    expect(read).not.toHaveBeenCalled();
+    expect(files.size).toBe(0);
+
+    const recorder = store.recorder(start('run-1'));
+    recorder.orgClock?.(read);
+    recorder.note('Contact', [fakeId('003', 1)]);
+    await recorder.end({ status: 'success' });
+
+    expect(linesOf(files)).toEqual(['run', 'object', 'end']);
+    expect(await store.get('run-1')).not.toHaveProperty('clock');
+  });
+
+  it('leaves out a line of it that says no date or no gap', () => {
+    const head = { run: { ...start('run-1'), startedAt: '2026-09-20T10:00:00.000Z' } };
+    const file = [
+      head,
+      { object: 'Contact', created: [fakeId('003', 1)] },
+      { clock: { at: 'soon', ahead: 1 } },
+      { clock: { at: '2026-09-20T10:00:00.000Z', ahead: '1' } },
+    ];
+    expect(readRunFile(file.map((line) => JSON.stringify(line)).join('\n'))).not.toHaveProperty(
+      'clock',
+    );
+  });
+});
+
 describe('SyncRunCreations — the user a run writes as', () => {
   const USER = fakeId('005', 1);
 

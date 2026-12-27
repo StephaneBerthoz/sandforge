@@ -36,6 +36,7 @@ import { extractErrorCode, extractErrorMessage } from '../../core/common/extract
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { queryAllPages } from '../../modules/forge/queryAllPages.js';
 import { BulkDataWriter, type WriterCalls } from '../../modules/sync/BulkDataWriter.js';
+import type { ClockedConnection } from '../../modules/sync/clockReadings.js';
 import { DataSync } from '../../modules/sync/DataSync.js';
 import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPointNeutralizer.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
@@ -95,6 +96,8 @@ export interface RealtimeOrgAccess {
   reader(orgId: string): OrgReader;
   /** Who the session is on an org, as its identity service says it. */
   identity?(orgId: string): Promise<{ user_id?: unknown }>;
+  /** An org as its time is read, for the session's file to say how far its clock stands. */
+  clocked?(orgId: string): Promise<ClockedConnection>;
   /**
    * Sync's write path into an org, each write announced as SandForge's
    * real-time client. A write is never stopped halfway: a session that stops
@@ -139,6 +142,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
     async identity(orgId) {
       return (await connect(orgId)).identity();
     },
+    clocked: connect,
     reader(orgId) {
       return {
         async query(soql, options) {
@@ -645,6 +649,9 @@ export class RealtimeHandler implements DomainHandler {
               meta: this.deps.configStore,
               target,
               identity: async () => (await this.access.identity?.(parsed.targetOrgId)) ?? {},
+              ...(this.access.clocked
+                ? { clocked: this.access.clocked.bind(this.access, parsed.targetOrgId) }
+                : {}),
               log: (message) => this.deps.log(message),
             })
           : undefined;

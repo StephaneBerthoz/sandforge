@@ -57,6 +57,7 @@ import {
   type RemovalPreviewObject,
 } from '../forge/ForgeRunRemoval.js';
 import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
+import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 import {
   SWEEP_LEAD_MS,
   SWEEP_TRAIL_MS,
@@ -553,6 +554,13 @@ export interface RunWrites {
   lastAt?: string;
   /** The org's clock now. */
   serverTime: () => Promise<string>;
+  /**
+   * How far the org's clock stood from this machine's as the run wrote, each
+   * time its file says it was read (`SyncRunKept.clock`): each date is moved
+   * by the reading nearest to it, and the org's clock now is not asked.
+   * Absent, by how far the two stand apart now.
+   */
+  clock?: readonly ClockReading[];
   /** This machine's clock; now unless a test says. */
   now?: () => Date;
 }
@@ -561,8 +569,8 @@ export interface RunWrites {
  * A run's window, `written` from its records, begun at its first write when
  * that came earlier and ended at its last write when that came later: the
  * dates this machine's clock gave the run's calls, moved onto the org's clock
- * by how far the two stand apart now. The first, written before its call
- * went, is never after the org dated what the call wrote; the last, written
+ * by how far the two stood apart as it wrote, or stand apart now
+ * ({@link RunWrites.clock}). The first, written before its call went, is never after the org dated what the call wrote; the last, written
  * as a call went or answered, is never before the org dated what the calls
  * before it wrote. As it was, when the run says neither, or the org's clock
  * cannot be read: this machine's clock may stand minutes away from the org's.
@@ -578,10 +586,10 @@ export async function writtenSince(
   const last = Date.parse(written.last);
   if (!Number.isFinite(first) || !Number.isFinite(last)) return written;
   if (!Number.isFinite(at) && !Number.isFinite(lastAt)) return written;
-  const ahead = await orgAheadOf(writes);
+  const ahead = await aheadOf(writes);
   if (ahead === undefined) return written;
-  const began = Number.isFinite(at) ? Math.min(first, at + ahead) : first;
-  const ended = Number.isFinite(lastAt) ? Math.max(last, lastAt + ahead) : last;
+  const began = Number.isFinite(at) ? Math.min(first, at + ahead(at)) : first;
+  const ended = Number.isFinite(lastAt) ? Math.max(last, lastAt + ahead(lastAt)) : last;
   if (began === first && ended === last) return written;
   return {
     first: began === first ? written.first : new Date(began).toISOString(),
@@ -614,6 +622,22 @@ export async function orgAheadOf(writes: RunWrites, strict = false): Promise<num
 }
 
 /**
+ * How far the org's clock stood ahead of this machine's at a date of the
+ * run's writes: by the reading of its file nearest to the date, or, of a file
+ * that says none, as the two stand apart now. Undefined when that could not
+ * be read.
+ */
+async function aheadOf(
+  writes: RunWrites,
+  strict = false,
+): Promise<((at: number) => number) | undefined> {
+  const { clock } = writes;
+  if (aheadAt(clock, 0) !== undefined) return (at) => aheadAt(clock, at) ?? 0;
+  const now = await orgAheadOf(writes, strict);
+  return now === undefined ? undefined : () => now;
+}
+
+/**
  * The window of a run that created nothing, from the dates its file gave its
  * writes alone: its first write to its last, moved onto the org's clock as
  * {@link writtenSince} moves them. Undefined when it names no first write, or
@@ -627,10 +651,15 @@ export async function writesWindow(
   const at = Date.parse(writes.at);
   if (!Number.isFinite(at)) return undefined;
   const lastAt = Date.parse(writes.lastAt ?? '');
-  const ahead = await orgAheadOf(writes, strict);
+  const ahead = await aheadOf(writes, strict);
   if (ahead === undefined) return undefined;
-  const last = Number.isFinite(lastAt) ? Math.max(at, lastAt) : at;
-  return { first: new Date(at + ahead).toISOString(), last: new Date(last + ahead).toISOString() };
+  const first = at + ahead(at);
+  const last = Number.isFinite(lastAt) && lastAt > at ? lastAt + ahead(lastAt) : first;
+  return {
+    first: new Date(first).toISOString(),
+    // The clock set back between two readings: never a window that ends before it begins.
+    last: new Date(Math.max(first, last)).toISOString(),
+  };
 }
 
 /** Records read per object, and objects read, to tell who wrote over them. */
