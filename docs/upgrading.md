@@ -2,6 +2,28 @@
 
 What a script, a CI job or an agent that runs SandForge may have to change, version by version. The [changelog](../changelog.md) says the rest.
 
+## To 1.96.0
+
+### Exit codes and refusals
+
+| Before (1.95.0)                                                                                                                                                      | From 1.96.0                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `env plan --quick --fail-on-drift`: exit 0, with nothing read of the org                                                                                             | exit 2: a quick plan compares nothing with the org. Leave `--quick` out; `--quick --fail-on-change` stays            |
+| `env plan` and `env apply` of a `mask` resource its masking would refuse: blocked under `RESOURCE_BLOCKED`                                                           | blocked under the code of the masking: `MASKING_FIELDS_UNSEEN`, `COUNT_FAILED`, `CRUD_FLS_DENIED`. Exit 1, as before |
+| `env plan` of a masking in slices, of more slices than a set holds or whose snapshots the disk has no room for: said it would go, and the apply was refused          | blocked, `SLICES_EXCEEDED` or `SLICE_DISK_SHORT`, exit 1                                                             |
+| `users remove --run`, and `users plan` or `apply` with `--replaces`, of a run still writing on this machine: went on, and left in the org the accesses it gave after | `USERS_RUN_AT_WORK`, exit 1, nothing written: run it again once that run has ended                                   |
+| `checkpoint rewind --accept-erased`: refused all the same, `REWIND_PREDATES_ERASURE`, exit 1                                                                         | goes                                                                                                                 |
+
+### Names, output and files
+
+| Change                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `env apply` with nothing to write names what drifted and the flag that replaces it, where it said `nothing to do: the org holds the environment as the file describes it`. Exit 0 still                |
+| `env plan` and `env apply` say under a `forge` resource the links its records go without, and under a `frozen` one whose dataset has moved since, `not fully checked`. The resource stays applied      |
+| `clone --json` names under `errors` every lookup its records went without, where it named three an object                                                                                              |
+| the run file of `sandforge users` says `partial` or `failure`, with `endedAt`, of a run that failed part way: it stayed `running`                                                                      |
+| a home folder kept in git that would commit `~/.sandforge` is said on stderr, with the line to add to its `.gitignore`, and under `notes` in the `--json` of `sandforge env`, `users` and `checkpoint` |
+
 ## To 1.95.0
 
 Two things move. Several runs that ended in success with something left now say so, exit `3` or `1`. And **Anonymize everything** (`--anonymize-everything`, `SANDFORGE_ANONYMIZATION=everything`) replaces more, in more places. The exit codes mean what they did: `1` a run or an org refused it, `2` the command line is to correct, `3` it ended with something to look at.
