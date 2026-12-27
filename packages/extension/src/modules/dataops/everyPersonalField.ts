@@ -238,7 +238,10 @@ export function isCustomAddressPart(fieldName: string): boolean {
 const ADDRESS_WORDS =
   /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
 
-/** The words before a state or a country that say someone's: alone, a state is a status, a country a market. */
+/**
+ * The words before a state or a country that say someone's: alone, a state is
+ * a status, a country a market. See {@link STATE_OF_AN_ORDER} for a delivery's.
+ */
 const WHOSE_PLACE =
   '(?:home|billing|shipping|mailing|postal|delivery|residence|residential|permanent|address|domicile)';
 
@@ -255,6 +258,9 @@ const ADDRESS_LAST_WORD = new RegExp(
     String.raw`(?:_?\d+)?$`,
   'i',
 );
+
+/** A list so named says where an order stands, pending or shipped, as often as a place. */
+const STATE_OF_AN_ORDER = /(?:^|_)(?:delivery|shipping)_state(?:_?\d+)?$/i;
 
 /** Someone's birth, in a name, in English or in French; read on its words, `patient_dob`, too. */
 const BIRTH = /birth|(?:^|_)(?:dob|born|nee?_le)(?:_|$)|naissance|date_naiss(?:_|$)/i;
@@ -358,10 +364,9 @@ export function isAddressPartNamed(name: string, type = 'string'): boolean {
   if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
   if (!/__c$/i.test(name)) return false;
   const words = name.replace(/__c$/i, '');
-  return (
-    ADDRESS_LAST_WORD.test(words) ||
-    (TEXT_TYPES.has(type.toLowerCase()) && ADDRESS_WORDS.test(words))
-  );
+  const isText = TEXT_TYPES.has(type.toLowerCase());
+  if (!isText && STATE_OF_AN_ORDER.test(words)) return false;
+  return ADDRESS_LAST_WORD.test(words) || (isText && ADDRESS_WORDS.test(words));
 }
 
 /**

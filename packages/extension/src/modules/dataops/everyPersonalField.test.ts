@@ -509,6 +509,11 @@ describe('isAddressPartNamed', () => {
       ['City_Name__c', 'picklist'],
       ['MailingState', 'picklist'],
       ['Home__Latitude__s', 'double'],
+      ['Billing_State__c', 'picklist'],
+      ['Shipping_Country__c', 'picklist'],
+      ['Delivery_Country_Code__c', 'picklist'],
+      ['Shipping_State_Code__c', 'picklist'],
+      ['Delivery_State__c', 'string'],
       // A text is given to one by any word of its name, as it was.
       ['Address_Type__c', 'string'],
       ['Street_Count__c', 'textarea'],
@@ -524,6 +529,10 @@ describe('isAddressPartNamed', () => {
       // A status, a market, a dialling code.
       ['Order_State__c', 'picklist'],
       ['State__c', 'picklist'],
+      // Pending, shipped, delivered.
+      ['Delivery_State__c', 'picklist'],
+      ['Shipping_State__c', 'picklist'],
+      ['Delivery_State_2__c', 'combobox'],
       ['Country__c', 'picklist'],
       ['Country_of_Origin__c', 'picklist'],
       ['Home_Phone_Country_Code__c', 'picklist'],

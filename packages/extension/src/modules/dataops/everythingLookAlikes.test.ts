@@ -121,6 +121,7 @@ const THINGS = `
   Delivery__c: Address_Type__c:picklist Address_Status__c:picklist Address_Verified__c:picklist
     Order_State__c:picklist Current_State__c:picklist Sales_Country__c:picklist
     Phone_Country_Code__c:picklist Country_Count__c:double
+    Delivery_State__c:picklist Shipping_State__c:picklist
 `;
 
 /**
@@ -146,7 +147,8 @@ const PEOPLE = `
     DOB__c:date Spouse_DOB__c:date Child_Birthday__c:date Date_of_Death__c:date Home__Street__s
     Home__CountryCode__s:picklist Home__Latitude__s:double Home_Address_Line_1__c
     Address_Line_2__c Home_City__c Billing_City__c:picklist Home_Country__c:picklist
-    Home_Country__c Geo_Latitude__c:double Geo_Longitude__c:double Postal_Code__c:double
+    Home_Country__c Billing_State__c:picklist Shipping_Country__c:picklist
+    Delivery_Country__c:picklist Geo_Latitude__c:double Geo_Longitude__c:double Postal_Code__c:double
     Zip_Code__c:double Street_Number__c:double Home_State__c:picklist Ville__c:picklist
     Mailing_Country_Code__c:picklist Residence_City_2__c:combobox Nom_complet__c Nom_du_conjoint__c Nom_de_jeune_fille__c
     Nom_d_usage__c Nom_marital__c Nom_Prenom__c Date_de_naissance__c:date Adresse_domicile__c
