@@ -82,6 +82,7 @@ import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoi
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
+import { withoutRecordIds } from './relayedLines.js';
 import { relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 import { SWEEP_CLASS_FLAGS, sweepClassArgsOf } from './sandforge-clone.js';
@@ -882,11 +883,14 @@ function changedSinceLines({ changedSince }: FrozenReplayInfo): string[] {
 // ─── A replay's refusals, in its words ───────────────────────────────────────
 
 /**
- * The codes a replay is refused under before it reads or writes — its
- * checkpoint, the other org, the data it holds, what DataOps masked or
- * erased of it since, its owners — and those a
+ * The codes a replay is refused under before it writes — its checkpoint, the
+ * other org, the data it holds, what DataOps masked or erased of it since,
+ * its owners, the replays before it that would leave records, the folder it
+ * would keep its files in — and those a
  * verification of it cannot run for: each said on its `refused (CODE)` line,
- * and answered as the step's refusal.
+ * and answered as the step's refusal. A code left out reached stderr alone:
+ * `--json` ended on exit 1 with nothing of why, and an environment's plan
+ * said that the replay never came to say what it would create.
  */
 const REPLAY_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'REPLAY_SAME_ORG',
@@ -896,6 +900,9 @@ const REPLAY_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'REPLAY_NOTHING',
   'REPLAY_CHECKPOINT_UNUSABLE',
   'REPLAY_NO_PILOT',
+  'REPLAY_STAGING_UNCONFIRMED',
+  'REPLACE_LEAVES_RECORDS',
+  'SAS_PATH_REFUSED',
   'REWIND_PREDATES_ERASURE',
   'CHECKPOINT_NOT_FOUND',
   'OWNER_MAP_INACTIVE',
@@ -1557,6 +1564,20 @@ const FROZEN_ANSWER_OWN: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Why a dry run came to no plan while nothing refused it: a read of the other
+ * org that failed, or did not end in time, by the handler's code, each record
+ * id in it said as a count.
+ */
+function failureOf(posted: FrozenAnswer['posted']): RunRefusal | undefined {
+  const payload = lastOf(posted, 'frozen:load:preview:error');
+  if (payload === undefined) return undefined;
+  return {
+    code: String(payload.code ?? 'PREVIEW_ERROR'),
+    message: withoutRecordIds(String(payload.message || 'a read of the other org failed')),
+  };
+}
+
+/**
  * What `replay --json` prints: the replay's own answer — its checkpoint, the
  * other org, its choices, what its dry run read and what it did — with the
  * load's counts, verdict and refusals as the Frozen step gives them, and
@@ -1581,6 +1602,12 @@ function replayAnswer(
     Object.entries(answer).filter(([key]) => !FROZEN_ANSWER_OWN.has(key)),
   );
   const first = answer.checkpoint;
+  const failure =
+    asked.action === 'dryRun' &&
+    ending.refused === undefined &&
+    (answer.refusals ?? []).length === 0
+      ? failureOf(answer.posted)
+      : undefined;
   const organizationId = info?.target.organizationId ?? ending.targetOrgId;
   return {
     command: 'replay',
@@ -1626,6 +1653,7 @@ function replayAnswer(
     ...(first ? { checkpointFirst: first } : {}),
     removeWith: `${again} --remove`,
     ...(ending.refused ? { refused: ending.refused } : {}),
+    ...(failure ? { error: failure } : {}),
     ...(ending.ended ? { ended: ending.ended } : {}),
     exit: ending.exit,
   };

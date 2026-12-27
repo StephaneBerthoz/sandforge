@@ -782,6 +782,8 @@ export const replayDryRunAnswerSchema = z.object({
     .optional(),
   plan: z.record(z.string(), z.unknown()).optional(),
   replay: replaySummarySchema.optional(),
+  /** Why it came to no plan while nothing refused it: a read of the org that failed. */
+  error: refusedSchema.optional(),
 });
 
 /** What `sandforge checkpoint replay --yes --json` prints of a replay that ran. */
@@ -1010,10 +1012,11 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
   const total = objects.reduce((sum, object) => sum + object.toInsert, 0);
   const refusal =
     said.length > 0
-      ? said.join(' ')
+      ? // A refusal of the replay's own is under `refused` and among `refusals`: said once.
+        [...new Set(said)].join(' ')
       : answer.objects === undefined
         ? 'the replay never came to say what it would create, and a run held to no count is ' +
-          'held to nothing'
+          `held to nothing${answer.error !== undefined ? `: ${answer.error.message}` : ''}`
         : total === 0
           ? 'it would create nothing: every record of the checkpoint is one the org holds ' +
             'already, linked, or one the replay leaves out'
@@ -1028,6 +1031,9 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
             : refusals.map(() => '')),
         ])
       : [];
+  if (said.length === 0 && answer.objects === undefined && answer.error !== undefined) {
+    codes.push(answer.error.code);
+  }
   const summary = answer.replay;
   const notes = [
     ...(summary !== undefined && summary.filesLeft.length > 0

@@ -701,6 +701,24 @@ describe('what the replay answers', () => {
       refusal: 'it goes across masked only Account: a flow runs',
       refusalCodes: ['REPLAY_REAL_DATA', 'AUTOMATION_NOT_ACCEPTED'],
     });
+    // Its own refusal is among its refusals too: said once, its code once.
+    expect(
+      read({
+        refused: { code: 'REPLACE_LEAVES_RECORDS', message: 'take the environment back first' },
+        refusals: ['take the environment back first'],
+        refusalCodes: ['REPLACE_LEAVES_RECORDS'],
+      }),
+    ).toMatchObject({
+      refusal: 'take the environment back first',
+      refusalCodes: ['REPLACE_LEAVES_RECORDS'],
+    });
+    // Refused nothing, but a read of the org failed: why it came to no count.
+    expect(read({ error: { code: 'TIMEOUT', message: 'the org did not answer' } })).toMatchObject({
+      refusal:
+        'the replay never came to say what it would create, and a run held to no count is held ' +
+        'to nothing: the org did not answer',
+      refusalCodes: ['TIMEOUT'],
+    });
     expect(() => readReplayDryRun(JSON.stringify({ ...base, action: 'replay' }))).toThrow(
       StepAnswerError,
     );

@@ -1,5 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
@@ -61,8 +69,10 @@ import {
   REPLAY_AUDIT_FILE,
   replayFileCommandOf,
   replayFlagsOf,
+  replayRefusalOf,
   replayWords,
 } from './checkpointReplay.js';
+import { readReplayDryRun, replayDryRunCount } from './env/kinds/replay.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
   keepReplayValues,
@@ -662,6 +672,61 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(answer.refusalCodes).toEqual(['REPLAY_SAME_ORG']);
     expect(answer.refusals?.[0]).toContain('rewind that org to the checkpoint instead');
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('refuses to replay again over records someone changed since, its code and its way out under --json as on the terminal, the way out played', async () => {
+    const world = await made();
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    const [contact] = world.target.org.all('Contact');
+    world.target.org.edit('Contact', String(contact.Id), { LastName: 'Changed since' });
+    world.target.org.touch('Contact', String(contact.Id), '2099-01-01T00:00:00.000+0000');
+
+    expect(await run(world, ...of(world, '--again', '--dry-run', '--json'))).toBe(1);
+
+    const answer = JSON.parse(stdout) as {
+      refused?: { code: string; message: string };
+      refusals?: string[];
+      refusalCodes?: string[];
+      error?: unknown;
+    };
+    expect(answer.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
+    expect(answer.refused?.message).toContain('Take the replay back first (--remove;');
+    expect(answer.refusals).toEqual([answer.refused?.message]);
+    expect(answer.refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
+    expect(answer).not.toHaveProperty('error');
+    // What an environment's plan says of it: that reason, once, and its code.
+    const planned = replayDryRunCount(readReplayDryRun(stdout));
+    expect(planned.refusal).toBe(answer.refused?.message);
+    expect(planned.refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
+    // On the terminal, its line; and the replay itself, refused before it writes.
+    expect(await run(world, ...of(world, '--again', '--dry-run'))).toBe(1);
+    expect(stdout + stderr).toContain('refused (REPLACE_LEAVES_RECORDS): Taking back what the');
+    expect(await run(world, ...of(world, '--again', '--yes', '--json'))).toBe(1);
+    expect((JSON.parse(stdout) as typeof answer).refused?.code).toBe('REPLACE_LEAVES_RECORDS');
+    expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+
+    // The way out it names: taken back with what was changed, then replayed.
+    expect(await run(world, ...of(world, '--remove', '--include-changed', '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+  });
+
+  it('says under --json why a dry run came to no count when a read of the other org failed, which an environment’s plan says too', async () => {
+    const world = await made();
+    vi.spyOn(world.target.org, 'query').mockRejectedValue(
+      new Error('UNKNOWN_EXCEPTION: the org did not answer'),
+    );
+
+    expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(1);
+
+    const answer = JSON.parse(stdout) as { error?: { code: string; message: string } };
+    expect(answer.error?.code).toBe('PREVIEW_ERROR');
+    expect(answer.error?.message).toContain('the org did not answer');
+    expect(answer).not.toHaveProperty('refused');
+    const planned = replayDryRunCount(readReplayDryRun(stdout));
+    expect(planned.refusal).toContain('the org did not answer');
+    expect(planned.refusalCodes).toEqual([answer.error?.code]);
   });
 
   it('refuses a sandbox’s checkpoint taken before 1.81 unless masked or declared to hold no real data, and keeps the declaration in the audit trail', async () => {
@@ -1582,6 +1647,109 @@ describe('sandforge checkpoint replay --file', () => {
     };
     expect(answer.checkpoint.annex).toBe(false);
     expect(answer.replay.degraded).toEqual(['recordTypes', 'users', 'queues', 'standardPricebook']);
+  });
+});
+
+describe('replayRefusalOf', () => {
+  /** What `path`, under the extension's `src/`, says. */
+  const source = (path: string): string =>
+    readFileSync(fileURLToPath(new URL(`../src/${path}`, import.meta.url)), 'utf8');
+
+  /** What a preview of a replay answers that is no refusal of it, each with where it is said. */
+  const NOT_REFUSALS: Readonly<Record<string, string>> = {
+    LOAD_CONFIG: 'its configuration’s gaps: read among the refusals by the dry run itself',
+    TIMEOUT: 'a read that did not end: a failure, under error',
+    INVALID_PAYLOAD: 'a request of another shape: a failure, under error',
+    RULES_MISSING: 'an extraction’s alone: a replay reads no rules',
+    SALT_MISSING: 'an extraction’s alone: a replay reads no salt',
+    BUDGET_EXCEEDED: 'a selection’s alone: a replay selects nothing',
+    MAX_RECORDS: 'a load’s alone: a dry run reads it from its plan, among its refusals',
+  };
+
+  /** The codes the handler answers a replay's preview with, as its own source names them. */
+  const answered = (): string[] => {
+    const handler = source('bridge/handlers/FrozenDatasetHandler.ts');
+    const coded = handler.slice(
+      handler.indexOf('private errorCodeFor('),
+      handler.indexOf('private errorDetailOf('),
+    );
+    const literals = (text: string, pattern: RegExp): string[] =>
+      [...text.matchAll(pattern)].map((match) => match[1]);
+    const codes = [
+      ...literals(coded, /return '([A-Z_]+)'/g),
+      ...literals(coded, /return ([A-Z][A-Z_]+);/g),
+      ...literals(handler, /new ReplayRefused\(\s*'([A-Z_]+)'/g),
+      // What refuses a replay from its checkpoint, its owners and its erasures.
+      ...literals(
+        source('modules/checkpoint/replay/replaySourceGuard.ts'),
+        /^\s*\|?\s*'((?:REPLAY|CHECKPOINT)_[A-Z_]+)'/gm,
+      ),
+      ...literals(source('modules/checkpoint/replay/checkpointToDataset.ts'), /code: '([A-Z_]+)'/g),
+      ...literals(source('modules/checkpoint/replay/replayPredates.ts'), /code: '([A-Z_]+)'/g),
+    ];
+    return [...new Set(codes)].sort();
+  };
+
+  it('knows each error of the handler that answers under its own code', () => {
+    const handler = source('bridge/handlers/FrozenDatasetHandler.ts');
+    const coded = handler.slice(
+      handler.indexOf('private errorCodeFor('),
+      handler.indexOf('private errorDetailOf('),
+    );
+    const own = [...coded.matchAll(/if \(([^{};]*?)\)\s*\{?\s*return err\.code;/g)].flatMap(
+      (match) => [...match[1].matchAll(/err instanceof (\w+)/g)].map((named) => named[1]),
+    );
+
+    expect(own).toEqual([
+      // Of a selection, and of a dataset read from its folder: a replay does neither.
+      'SelectionRefusedError',
+      'DatasetIncompleteError',
+      // A load's before it writes, which `refusedFirstOf` reads: no preview answers it.
+      'FrozenEarlierLoadOpenError',
+      // The replay's own, each of its codes read below.
+      'ReplayRefused',
+    ]);
+  });
+
+  it('reads as a refusal every code a replay’s preview is refused under, none left for its line alone', () => {
+    const codes = answered();
+    // The list is read whole: a refusal of each of its sources is in it.
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        'GUARD_REFUSED',
+        'REPLACE_LEAVES_RECORDS',
+        'REPLAY_NO_PILOT',
+        'REPLAY_STAGING_UNCONFIRMED',
+        'REPLAY_TOO_MANY',
+        'OWNER_MAP_INACTIVE',
+        'REWIND_PREDATES_ERASURE',
+      ]),
+    );
+
+    const unread = codes.filter(
+      (code) =>
+        !(code in NOT_REFUSALS) &&
+        replayRefusalOf({
+          type: 'frozen:load:preview:error',
+          payload: { code, message: 'why' },
+        })?.code !== code,
+    );
+
+    expect(unread).toEqual([]);
+    for (const code of Object.keys(NOT_REFUSALS)) {
+      expect(codes, `${code} is answered no more`).toContain(code);
+      expect(
+        replayRefusalOf({ type: 'frozen:load:preview:error', payload: { code, message: 'why' } }),
+      ).toBeUndefined();
+    }
+  });
+
+  it('reads no refusal in an answer that is no error, nor in an error of no code', () => {
+    const payload = { code: 'REPLACE_LEAVES_RECORDS', message: 'why' };
+    expect(replayRefusalOf({ type: 'frozen:load:preview:response', payload })).toBeUndefined();
+    expect(
+      replayRefusalOf({ type: 'frozen:load:preview:error', payload: { message: 'why' } }),
+    ).toBeUndefined();
   });
 });
 
