@@ -952,6 +952,38 @@ describe('initForgeComposition', () => {
     });
   });
 
+  it('upserts a contact whose External ID is the number 0 by that 0, with the others of its call', async () => {
+    const upserted: unknown[] = [];
+    vi.mocked(getJsforceConnection).mockImplementation(
+      async (orgId: string) =>
+        ({
+          ...fakeConnection(orgId),
+          sobject: (objectApiName: string) => ({
+            // As jsforce does: a falsy key is taken for none, and the call never leaves.
+            upsert: vi.fn(async (records: Array<Record<string, unknown>>, key: string) => {
+              if (records.some((record) => !record[key])) {
+                throw new Error('External ID is not found in record.');
+              }
+              upserted.push(...(JSON.parse(JSON.stringify(records)) as unknown[]));
+              return records.map((_, i) => ({ id: sfId(objectApiName, 800 + i), success: true }));
+            }),
+          }),
+        }) as unknown as Connection,
+    );
+    const { orchestrator } = await compose();
+    const { executor } = (orchestrator as unknown as { deps: { executor: ForgeExecutor } }).deps;
+    const deps = (executor as unknown as { deps: ForgeExecutorDeps }).deps;
+    const contacts = [
+      { LastName: 'Doe', Rank__c: 0 },
+      { LastName: 'Roe', Rank__c: 1 },
+    ];
+
+    const outcomes = await deps.upsertRecords?.('tgt', 'Contact', 'Rank__c', contacts);
+
+    expect(outcomes?.map((outcome) => outcome.success)).toEqual([true, true]);
+    expect(upserted).toEqual(contacts);
+  });
+
   it('hands a simulation the digits a number field holds, as the describe gives them, and writes nothing', async () => {
     const created = new Map<string, Array<Record<string, unknown>>>();
     vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {

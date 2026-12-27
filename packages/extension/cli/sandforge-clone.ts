@@ -230,6 +230,7 @@ import {
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
+import { withZeroKeysTaken } from '../src/core/common/zeroKeys.js';
 import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
 import { allowanceAnswerOf, objectsARuleMayBlock } from '../src/modules/forge/ruledRows.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
@@ -6966,7 +6967,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     upsertRecords: async (orgId, name, externalIdField, records) => {
       if (args.dryRun) return records.map(() => ({ id: '', success: true, errors: [] }));
       const c = connOf(conns, orgId);
-      const r = await c.sobject(name).upsert(records, externalIdField, {
+      const rows = withZeroKeysTaken(records, externalIdField);
+      const r = await c.sobject(name).upsert(rows, externalIdField, {
         headers: forgeWriteHeaders({ applyAssignmentRules: args.applyAssignmentRules }),
       });
       return noting(toSaveOutcomes(r, name));

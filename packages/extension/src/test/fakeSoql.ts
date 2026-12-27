@@ -18,7 +18,7 @@
  */
 
 /** A row of the fake org, field by field. */
-export type FakeRow = Record<string, string | boolean | null>;
+export type FakeRow = Record<string, string | number | boolean | null>;
 
 /** Whether a row matches. */
 type RowTest = (row: FakeRow) => boolean;

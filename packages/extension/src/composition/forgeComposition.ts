@@ -27,6 +27,7 @@ import {
   toSaveOutcomes,
 } from '../core/common/existingRecordMatch.js';
 import { insertAlone } from '../core/common/insertAlone.js';
+import { withZeroKeysTaken } from '../core/common/zeroKeys.js';
 import {
   parseRecordTypeInfos,
   type RecordTypeAvailability,
@@ -635,7 +636,7 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             countExecutorRequest(orgId, Math.ceil(records.length / RECORDS_PER_WRITE_CALL));
             const results = await conn
               .sobject(objectName)
-              .upsert(records as unknown as Record<string, unknown>[], externalIdField, {
+              .upsert(withZeroKeysTaken(records, externalIdField), externalIdField, {
                 allowRecursive: true,
                 headers: forgeWriteHeaders(runWrites),
               });

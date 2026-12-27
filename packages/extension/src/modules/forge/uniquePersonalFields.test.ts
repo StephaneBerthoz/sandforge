@@ -204,10 +204,11 @@ describe('upsertKeyOfRows', () => {
     });
   });
 
-  it('takes no 0, which the client throws the call on as a row without its key', () => {
-    expect(upsertKeyOfRows(['N__c'], [{ N__c: 0 }, { N__c: 1 }])).toEqual({ why: 'none-unique' });
-    expect([0, null, '', true, Number.NaN].map(upsertKeyValue)).toEqual(Array(5).fill(undefined));
-    expect(upsertKeyValue('0')).toBe('0');
+  it('takes a 0 as any number, each value once, and no key from an empty value or one of another kind', () => {
+    expect(upsertKeyOfRows(['N__c'], [{ N__c: 0 }, { N__c: 1 }])).toEqual({ key: 'N__c' });
+    expect(upsertKeyOfRows(['N__c'], [{ N__c: 0 }, { N__c: 0 }])).toEqual({ why: 'none-unique' });
+    expect([null, '', true, Number.NaN].map(upsertKeyValue)).toEqual(Array(4).fill(undefined));
+    expect([0, '0'].map(upsertKeyValue)).toEqual(['0', '0']);
   });
 });
 

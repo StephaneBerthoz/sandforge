@@ -80,6 +80,10 @@ function fakeOrg(
           };
         }),
       upsert: async (records: Array<Record<string, unknown>>, field: string) => {
+        // As jsforce does: a falsy key is taken for none, and the call never leaves.
+        if (records.some((record) => !record[field])) {
+          throw new Error('External ID is not found in record.');
+        }
         upserted.push({ field, records: records.map((r) => ({ ...r })) });
         return records.map((_, i) => ({
           id: `${describes[name]?.keyPrefix}00000000080${i}AAA`,
@@ -274,6 +278,18 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
     expect(document).not.toHaveProperty('keysAsRead');
     expect(document.anonymizedFields?.Contact).toContain('Customer_SSN__c');
     expect(printed.some((line) => line.startsWith('written as read:'))).toBe(false);
+  });
+
+  it('upserts a row whose External ID is the number 0 by that 0', async () => {
+    withOrgs([{ name: 'Rank__c', type: 'double', externalId: true, unique: true }], {
+      Rank__c: 0,
+    });
+
+    expect(await run('--json')).toBeUndefined();
+
+    expect(orgs.TGT.upserted[0]?.field).toBe('Rank__c');
+    const sent = JSON.parse(JSON.stringify(orgs.TGT.upserted[0]?.records)) as FakeRow[];
+    expect(sent[0]).toMatchObject({ Rank__c: 0 });
   });
 
   it('prices the read of the rows the target holds that comes before the upsert', async () => {
