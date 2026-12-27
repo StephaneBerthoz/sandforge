@@ -1981,6 +1981,13 @@ describe('ForgeResults', () => {
       ],
     };
 
+    /** The clone of the records the query chooses, as the form sends it: a run that can fetch parents. */
+    const OF_RECORDS: ForgeConfig = { ...RUN_CONFIG, queryScope: 'records' };
+
+    beforeEach(() => {
+      mockConfig = OF_RECORDS;
+    });
+
     it('retries with Auto-fetch parents on, for a run refused for a required field left empty', () => {
       mockResult = Object.assign(makeMockResult(), {
         forgeId: 'forge-orphans',
@@ -1995,7 +2002,7 @@ describe('ForgeResults', () => {
       expect(hint.textContent).toContain('with Auto-fetch parents on');
       fireEvent.click(button);
 
-      const fixed = { ...RUN_CONFIG, expandOrphanParents: true };
+      const fixed = { ...OF_RECORDS, expandOrphanParents: true };
       expect(sent<Record<string, unknown>>('forge:execute')).toEqual([
         expect.objectContaining({ config: fixed, retryOf: 'forge-orphans' }),
       ]);
@@ -2014,17 +2021,30 @@ describe('ForgeResults', () => {
 
       fireEvent.click(screen.getByTestId('forge-retry-failed'));
 
-      expect(sent<Record<string, unknown>>('forge:execute')[0].config).toEqual(RUN_CONFIG);
+      expect(sent<Record<string, unknown>>('forge:execute')[0].config).toEqual(OF_RECORDS);
       expect(mockSetState).not.toHaveBeenCalled();
     });
 
     it('is not offered to a run that fetched the parents already', () => {
-      mockConfig = { ...RUN_CONFIG, expandOrphanParents: true };
+      mockConfig = { ...OF_RECORDS, expandOrphanParents: true };
       mockResult = Object.assign(makeMockResult(), { errors: [requiredMissing] });
       render(<ForgeResults />);
 
       expect(screen.getByTestId('forge-retry-failed')).toBeDefined();
       expect(screen.queryByTestId('forge-retry-parents')).toBeNull();
+    });
+
+    it.each<[string, ForgeConfig]>([
+      ['the whole org', { ...RUN_CONFIG, inputMode: 'org', soqlQuery: undefined, depth: 'all' }],
+      ['whole tables', RUN_CONFIG],
+    ])('is not offered to a clone of %s, which fetches none whatever it is told', (_of, config) => {
+      mockConfig = config;
+      mockResult = Object.assign(makeMockResult(), { errors: [requiredMissing] });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-retry-failed')).toBeDefined();
+      expect(screen.queryByTestId('forge-retry-parents')).toBeNull();
+      expect(screen.queryByTestId('forge-retry-parents-hint')).toBeNull();
     });
 
     it('is not offered for a refusal fetching the parents does not fix', () => {

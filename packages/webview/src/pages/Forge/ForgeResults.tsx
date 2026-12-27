@@ -34,6 +34,7 @@ import {
   forgeRunCreatedRecords,
   idMapCsv,
   idMapRows,
+  isRecordScoped,
   leftOutAsEmptyTable,
   objectsBeyondTheGraph,
   orgDisplayName,
@@ -602,12 +603,14 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * A row refused for a required field left empty is the refusal the run's
    * "Auto-fetch parents" fixes when the field is a lookup, as the hint under
    * the refusal says: offered as a retry of its own, with the setting on, for
-   * a run that ran without it.
+   * a run that ran without it. Never to a clone of whole tables or of the
+   * whole org, which fetches no parent: the retry it was offered wrote the
+   * same rows for the same refusals.
    */
   const missingParents =
     retryOffered &&
-    !!config &&
-    config.expandOrphanParents !== true &&
+    isRecordScoped(config) &&
+    config?.expandOrphanParents !== true &&
     failures.some(namesARequiredFieldMissing);
 
   /** Sorted and filtered rows for the results table. */
