@@ -292,6 +292,59 @@ describe('stillHanging', () => {
   });
 });
 
+describe('the lookups a dry run finds set later', () => {
+  const links = (copies: Record<string, string>, refused: readonly string[] = []) => ({
+    targetOf: (id: string) => copies[id],
+    refusedObjectOf: (id: string) => (refused.includes(id) ? 'Account' : undefined),
+  });
+  /** A contact written without its account, which the run sets once the accounts are in. */
+  const contact = (parent: string, asRead = true) => {
+    const simulated = new DeletionsSimulated();
+    const row: Row = { Ext_Id__c: 'C' };
+    const later = [{ row, field: 'AccountId', parent, asRead }];
+    simulated.writes('Contact', 'Ext_Id__c', [{ key: 'C', row }], false, later);
+    return { simulated, row };
+  };
+  const ask = (held: readonly string[]) => ({
+    describe: async (name: string) => targetWriteFieldsOf(DESCRIBES[name]),
+    query: async (soql: string) =>
+      held.filter((id) => soql.includes(`'${id}'`)).map((Id) => ({ Id })),
+  });
+
+  it('go at the copy of the record they name', async () => {
+    const { simulated, row } = contact(A);
+
+    await simulated.setLater(links({ [A]: B }), ask([]));
+
+    expect(row.AccountId).toBe(B);
+    expect(simulated.without.size).toBe(0);
+  });
+
+  it('go as read when the target holds the record named, and stay unset when it does not', async () => {
+    const [held, absent] = [contact(A), contact(A)];
+
+    await held.simulated.setLater(links({}), ask([A]));
+    await absent.simulated.setLater(links({}), ask([]));
+
+    expect(held.row.AccountId).toBe(A);
+    expect(held.simulated.without.size).toBe(0);
+    expect(absent.row).not.toHaveProperty('AccountId');
+    expect([...(absent.simulated.without.get('Contact') ?? [])]).toEqual(['AccountId']);
+  });
+
+  it('stay unset at a record refused, or at one of the same write with no copy', async () => {
+    const [refused, own] = [contact(A), contact(A, false)];
+
+    await refused.simulated.setLater(links({}, [A]), ask([A]));
+    await own.simulated.setLater(links({}), ask([A]));
+
+    for (const { simulated, row } of [refused, own]) {
+      expect(row).not.toHaveProperty('AccountId');
+      expect([...(simulated.without.get('Contact') ?? [])]).toEqual(['AccountId']);
+    }
+  });
+});
+
 describe('deletionOrder', () => {
   const describeOf = async (name: string) => targetWriteFieldsOf(DESCRIBES[name]);
 

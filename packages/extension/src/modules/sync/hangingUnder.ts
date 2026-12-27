@@ -17,7 +17,9 @@ import { fieldsOfMadeWithItsParent, madeWithItsParent } from '../../core/common/
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { FORGE_QUERY_MAX_RECORDS } from '../forge/queryAllPages.js';
+import { lookupsNotHeld } from './lookupsNotHeld.js';
 import { simulationKey } from './SyncSimulation.js';
+import type { SyncRunLinks } from './syncRowPreparation.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 /** Parents asked about in one statement. */
@@ -37,9 +39,23 @@ export interface SettledBeforeDeletions {
   /** Whether that field tells two keys apart by their case. */
   byCase: boolean;
   /** The row the run writes of each record, by its key (`simulationKey`) or its id. */
-  writes: Map<string, Readonly<Record<string, unknown>>>;
+  writes: Map<string, Record<string, unknown>>;
   /** The records of the target it deletes, by id. */
   deletes: Set<string>;
+}
+
+/**
+ * A lookup of a row the run sends without it, and sets by an update once the
+ * record it names is written (`DataSync.setLookups`): one at a row of the same
+ * write, or at an object a cycle of lookups has written after.
+ */
+export interface LookupSetLater {
+  row: Record<string, unknown>;
+  field: string;
+  /** The record of the source it names. */
+  parent: string;
+  /** Whether it goes as read when the run has no copy of that record: one of another object. */
+  asRead: boolean;
 }
 
 /** A key of {@link SettledBeforeDeletions.writes}: a value of the field, or an id. */
@@ -61,7 +77,9 @@ export class DeletionsSimulated {
   /** The objects whose read stopped at a bound, by whether a higher one reads more. */
   readonly cut = new Map<string, 'cut' | 'cutAtMost'>();
   /** Per object, the lookups some of its records would go without. */
-  readonly without = new Map<string, ReadonlySet<string>>();
+  readonly without = new Map<string, Set<string>>();
+  /** Per object, the lookups set once the records they name are written. */
+  private readonly later = new Map<string, readonly LookupSetLater[]>();
 
   /** Note the records of the target the run would delete of an object. */
   names(objectApiName: string, ids: readonly string[]): void {
@@ -71,7 +89,7 @@ export class DeletionsSimulated {
 
   /**
    * Note the records the run would write of an object, each with the row it
-   * sends.
+   * sends, and the lookups of those rows it sets later.
    *
    * @param keyField - The field they match on; null when `key` is the
    *   target's id.
@@ -80,15 +98,64 @@ export class DeletionsSimulated {
   writes(
     objectApiName: string,
     keyField: string | null,
-    rows: ReadonlyArray<{ key: unknown; row: Readonly<Record<string, unknown>> }>,
+    rows: ReadonlyArray<{ key: unknown; row: Record<string, unknown> }>,
     byCase = false,
+    later: readonly LookupSetLater[] = [],
   ): void {
+    this.later.set(objectApiName, later);
     const settled = this.of(objectApiName);
     settled.keyField = keyField;
     settled.byCase = byCase;
     for (const { key, row } of rows) {
       const as = settledKey(settled, key);
       if (as !== null) settled.writes.set(as, row);
+    }
+  }
+
+  /** Note the lookups some records of an object would go without. */
+  goesWithout(objectApiName: string, fields: Iterable<string>): void {
+    const without = this.without.get(objectApiName) ?? new Set<string>();
+    for (const field of fields) without.add(field);
+    this.without.set(objectApiName, without);
+  }
+
+  /**
+   * Give the rows noted the lookups the run sets later, as its update sets
+   * them, once every object is read: at the copy of the record named, or as
+   * read where the run has none and the target holds that record. The others
+   * stay unset, noted among those their object goes without.
+   */
+  async setLater(
+    links: Pick<SyncRunLinks, 'targetOf' | 'refusedObjectOf'>,
+    { describe, query, signal }: Pick<HangingInput, 'describe' | 'query' | 'signal'>,
+  ): Promise<void> {
+    for (const [objectApiName, lookups] of this.later) {
+      /** By row, those sent as read: the target refuses them together. */
+      const read = new Map<Record<string, unknown>, Record<string, unknown>>();
+      for (const { row, field, parent, asRead } of lookups) {
+        const copy = links.targetOf(parent);
+        if (copy !== undefined) row[field] = copy;
+        else if (asRead && links.refusedObjectOf(parent) === undefined) {
+          read.set(row, { ...read.get(row), [field]: parent });
+        } else this.goesWithout(objectApiName, [field]);
+      }
+      if (read.size === 0) continue;
+      const rows = [...read];
+      const target = (await describe?.(objectApiName).catch(() => null)) ?? null;
+      const { lacking } = query
+        ? await lookupsNotHeld({
+            writes: rows.map((_, at) => at),
+            payloads: rows.map(([, sent]) => sent),
+            settled: [],
+            target,
+            query,
+            ...(signal ? { signal } : {}),
+          })
+        : { lacking: new Map<number, string[]>() };
+      rows.forEach(([row, sent], at) => {
+        if (lacking.has(at)) this.goesWithout(objectApiName, Object.keys(sent));
+        else Object.assign(row, sent);
+      });
     }
   }
 

@@ -4022,7 +4022,7 @@ export class SyncOrchestrator {
     }
     // The deletions the run would keep, for what hangs from them there.
     try {
-      if (run.deletions) await this.simulateKept(objects, ordered, run.deletions);
+      if (run.deletions) await this.simulateKept(objects, ordered, run.deletions, run.links);
     } catch (err: unknown) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
       return answer({ error: err instanceof Error ? err.message : String(err) });
@@ -4576,23 +4576,32 @@ export class SyncOrchestrator {
     if (!plan) return withHeld;
 
     // What the run would have done with these records before it deletes any.
-    run.deletions?.writes(
-      objectConfig.objectApiName,
-      keyField,
-      kept.map((k) => {
-        const found = keyRows?.[k];
-        const without = new Set(lacking.get(k));
-        return {
-          key: found ? ('found' in found ? found.found : null) : rows.payloads[k][keyField ?? 'Id'],
-          row: Object.fromEntries(
-            Object.entries(rows.payloads[k]).filter(([field]) => !without.has(field)),
-          ),
-        };
-      }),
-      byCase,
-    );
-    if (lacking.size > 0) {
-      run.deletions?.without.set(objectConfig.objectApiName, new Set([...lacking.values()].flat()));
+    if (run.deletions) {
+      const written = new Map(
+        kept.map((k) => {
+          const without = new Set(lacking.get(k));
+          const sent = Object.entries(rows.payloads[k]).filter(([field]) => !without.has(field));
+          return [k, Object.fromEntries(sent)] as const;
+        }),
+      );
+      const placeOf = new Map(rows.sentAt.map((at, k) => [at, k]));
+      const later = (lookups: typeof rows.deferred, asRead: boolean) =>
+        lookups.flatMap(({ index, field, parent }) => {
+          const row = written.get(placeOf.get(index) ?? -1);
+          return row ? [{ row, field, parent, asRead }] : [];
+        });
+      run.deletions.writes(
+        objectConfig.objectApiName,
+        keyField,
+        [...written].map(([k, row]) => {
+          const found = keyRows?.[k];
+          const key = found && ('found' in found ? found.found : null);
+          return { key: found ? key : rows.payloads[k][keyField ?? 'Id'], row };
+        }),
+        byCase,
+        [...later(rows.deferred, false), ...later(rows.deferredAcross, true)],
+      );
+      run.deletions.goesWithout(objectConfig.objectApiName, [...lacking.values()].flat());
     }
     if (read.cut) {
       run.deletions?.cut.set(objectConfig.objectApiName, read.raisable ? 'cut' : 'cutAtMost');
@@ -4637,17 +4646,23 @@ export class SyncOrchestrator {
     objects: SyncObjectSimulation[],
     ordered: readonly SyncObjectConfig[],
     simulated: DeletionsSimulated,
+    links: SyncRunLinks,
   ): Promise<void> {
+    const { describeTargetFields: describe, queryTargetRows: query, signal } = this.deps;
+    // With no deletion to judge, nothing is asked of the target.
+    if ([...simulated.named.values()].every((ids) => ids.length === 0)) return;
+    await simulated.setLater(links, {
+      ...(describe ? { describe } : {}),
+      ...(query ? { query } : {}),
+      ...(signal ? { signal } : {}),
+    });
     const kept = new Map<string, ReadonlySet<string>>();
     const results = objects.map(({ objectApiName, refused }) => ({
       objectApiName,
       failed: refused,
       lookupsLeftOut: [{ fields: [...(simulated.without.get(objectApiName) ?? [])] }],
     }));
-    const inOrder = await deletionOrder(
-      [...simulated.named.keys()],
-      this.deps.describeTargetFields,
-    );
+    const inOrder = await deletionOrder([...simulated.named.keys()], describe);
     for (const name of inOrder) {
       const ids = simulated.named.get(name) ?? [];
       if (ids.length === 0) continue;

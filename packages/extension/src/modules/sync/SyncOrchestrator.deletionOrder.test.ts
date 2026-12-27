@@ -133,6 +133,8 @@ function orgs(
     describes?: boolean;
     /** Whether an account names its key contact too. */
     cycle?: boolean;
+    /** Whether the live account carries no key, for which a run holds it back. */
+    keyless?: boolean;
     /** Whether the target refuses the reads of its contacts. */
     refuseReads?: boolean;
     /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
@@ -140,7 +142,7 @@ function orgs(
   } = {},
 ) {
   const source: Record<Name, Row[]> = {
-    Account: [{ Id: B, Ext_Id__c: 'B', Name: 'B' }],
+    Account: [{ Id: B, Ext_Id__c: given.keyless ? null : 'B', Name: 'B' }],
     Contact: [{ Id: C, Ext_Id__c: 'C', LastName: 'C', AccountId: B }],
   };
   const deleted: Record<Name, Row[]> = {
@@ -200,6 +202,9 @@ function orgs(
     update: async (name, rows) => {
       calls.push(`update ${name}`);
       return rows.map((row) => {
+        if (typeof row.AccountId === 'string' && !target.has(row.AccountId)) {
+          return { success: false, errors: ['INVALID_CROSS_REFERENCE_KEY: invalid id'] };
+        }
         Object.assign(target.get(String(row.Id)) ?? {}, row);
         return { id: String(row.Id), success: true, errors: [] };
       });
@@ -587,6 +592,48 @@ describe('the deletions of a delta run', () => {
         deleted: 1,
         deletionError: accounts.delta?.deletionError,
       });
+    });
+  });
+
+  describe('under contacts written before their accounts, which a cycle of lookups allows', () => {
+    const written = { cycle: true, run: { objects: CONTACTS_FIRST } };
+
+    it('are counted by a dry run as the run carries them, the account of each contact set last', async () => {
+      const pair = orgs(written);
+
+      const foreseen = (await pair.simulate()).objects;
+      const result = await pair.run();
+
+      expect(pair.writes()).toEqual([
+        'upsert Contact',
+        'upsert Account',
+        'update Contact',
+        'delete Account',
+      ]);
+      expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([0, 1]);
+      expect(result.status).toBe('success');
+      // It took the contact for one still under the account the source deleted.
+      expect(foreseen.map((o) => o.delete)).toEqual([0, 1]);
+      expect(foreseen[1].delta?.deletionError).toBeUndefined();
+    });
+
+    it.each([
+      ['the target holds no such account', false],
+      ['that account is refused', true],
+    ])('are kept, by a dry run as by the run, when %s', async (_why, refused) => {
+      const pair = orgs({ ...written, ...(refused ? { keyless: true } : {}) });
+      if (!refused) Object.assign(pair.source.Contact[0], { AccountId: fakeId('001', 77) });
+
+      const [, foreseen] = (await pair.simulate()).objects;
+      const result = await pair.run();
+      const [, accounts] = result.objectResults;
+
+      expect(result.status).toBe('partial');
+      expect(pair.target.get(CT)).toMatchObject({ AccountId: AT, Kept__c: 'by hand' });
+      expect(pair.target.has(AT)).toBe(true);
+      expect(foreseen).toMatchObject({ delete: 0, delta: { deleted: 0 } });
+      expect(accounts.delta?.deletionError).toContain('records of Contact went without a lookup');
+      expect(foreseen.delta?.deletionError).toBe(accounts.delta?.deletionError);
     });
   });
 
