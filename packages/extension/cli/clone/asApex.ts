@@ -78,6 +78,19 @@ const ON_THIS_LINE: Partial<Record<ApexTestClassRefused['code'], string>> = {
   APEX_NOT_ANONYMIZED: '--depth direct, or --record <id> with the Id of another record',
 };
 
+/** The flags that do what `refused` says to, on a line that asked for `depth`. */
+export function onThisLineOf(
+  { code, noDepthHelps }: ApexTestClassRefused,
+  depth: ForgeTraversalDepth,
+): string | undefined {
+  // No deeper clone creates such a record: a smaller one may go without what names it.
+  if (noDepthHelps) {
+    const another = '--record <id> with the Id of another record';
+    return depth === 'direct' ? another : `${another}, or --depth direct`;
+  }
+  return ON_THIS_LINE[code];
+}
+
 /** The most fields named on a line of the terminal: the class and --json name them all. */
 const FIELDS_NAMED = 10;
 
@@ -182,7 +195,10 @@ export function asApexLines(
   const records = written.objects.reduce((sum, o) => sum + o.records, 0);
   const { leftOut, textsReplaced, textsAsRead, valuesAsRead, judgedByName, moreObjects } = written;
   const more = valuesAsRead.length - FIELDS_NAMED;
-  const notCreated = new Set(written.notCreated.map((o) => o.objectApiName));
+  const setup = written.notCreated.filter((o) => o.why === 'setupRecord');
+  const notCreated = new Set(
+    written.notCreated.filter((o) => o.why !== 'setupRecord').map((o) => o.objectApiName),
+  );
   return [
     `wrote ${clsPath} and its -meta.xml: ${records} record(s) of ${written.objects.length} object(s)`,
     ...(leftOut.length > 0
@@ -194,6 +210,11 @@ export function asApexLines(
             'of the class',
         ]
       : []),
+    ...setup.map(
+      ({ objectApiName, records, names }) =>
+        `not created: ${records} ${objectApiName}: each must name a ${names} of the org's setup, ` +
+        'which no class creates',
+    ),
     ...(moreObjects
       ? ['the clone stopped looking for related objects: records of others may be missing']
       : []),
@@ -355,7 +376,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
   );
   if (!result.ok) {
     process.stderr.write(`${refusedLine(result)}\n`);
-    const onThisLine = ON_THIS_LINE[result.code];
+    const onThisLine = onThisLineOf(result, args.depth);
     if (onThisLine !== undefined) process.stderr.write(`On this line: ${onThisLine}.\n`);
     return end(result.code === 'APEX_TOO_MANY_RECORDS' ? 2 : 1, result);
   }

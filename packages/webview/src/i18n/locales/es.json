@@ -6670,6 +6670,7 @@
     "leftOut_one": "{{count}} campo queda fuera: el principio de la clase lo nombra y dice por qué.",
     "leftOut_other": "{{count}} campos quedan fuera: el principio de la clase los nombra y dice por qué.",
     "notCreated": "No creados, o no todos: {{objects}}. El principio de la clase dice por qué.",
+    "setupRecords": "Dejados aparte: {{object}}. Cada uno de estos registros debe nombrar un {{names}} de la configuración de la org, que ninguna clase crea. La clase crea los demás sin ellos.",
     "moreObjects": "El clon se detuvo antes de recorrer todos los objetos relacionados: pueden faltar registros de otros objetos, y la clase no los nombra.",
     "asRead": "Estos campos llevan el texto de la org tal cual. Léalos antes de hacer commit de la clase: {{fields}}.",
     "valuesAsRead": "Estas listas de selección, números, fechas y casillas llevan el valor de la org tal cual, que aún puede decir algo de una persona, como un diagnóstico o un salario. Léalos también antes de hacer commit de la clase: {{fields}}.",

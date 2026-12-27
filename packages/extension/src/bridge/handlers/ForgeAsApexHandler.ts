@@ -261,6 +261,7 @@ export class ForgeAsApexHandler implements DomainHandler {
     await this.openInEditor(cls).catch((err: unknown) => {
       this.deps.log(`The class was written and not opened: ${extractErrorMessage(err)}`);
     });
+    const ofSetup = made.notCreated.filter((o) => o.why === 'setupRecord');
     return {
       status: 'saved',
       className: made.className,
@@ -268,7 +269,19 @@ export class ForgeAsApexHandler implements DomainHandler {
       records: made.objects.reduce((sum, o) => sum + o.records, 0),
       objects: made.objects.length,
       leftOut: made.leftOut.length,
-      notCreated: [...new Set(made.notCreated.map((o) => o.objectApiName))],
+      notCreated: [
+        ...new Set(
+          made.notCreated.filter((o) => o.why !== 'setupRecord').map((o) => o.objectApiName),
+        ),
+      ],
+      ...(ofSetup.length > 0
+        ? {
+            setupRecords: ofSetup.map(({ objectApiName, names = '' }) => ({
+              objectApiName,
+              names,
+            })),
+          }
+        : {}),
       ...(made.moreObjects ? { moreObjects: true as const } : {}),
       judgedByName: made.judgedByName,
       textsAsRead: made.textsAsRead,

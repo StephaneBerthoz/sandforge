@@ -62,6 +62,11 @@ const SavedClass: React.FC<{
           {t('forgeAsApex.notCreated', { objects: saved.notCreated.join(', ') })}
         </p>
       )}
+      {saved.setupRecords?.map(({ objectApiName, names }) => (
+        <p key={objectApiName} className="break-words" data-testid="forge-as-apex-setup-records">
+          {t('forgeAsApex.setupRecords', { object: objectApiName, names })}
+        </p>
+      ))}
       {saved.moreObjects === true && (
         <p data-testid="forge-as-apex-more-objects">{t('forgeAsApex.moreObjects')}</p>
       )}

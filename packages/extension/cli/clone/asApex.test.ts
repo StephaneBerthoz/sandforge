@@ -21,7 +21,7 @@ import { loadOrg, makeConn } from '../sfSession.js';
 import { ROWS, rootsSource, sourceConn, sourceId } from '../testing/cloneRootsWorld.js';
 import { endingAs, ranToItsExit, recordWrites } from '../testing/refusalContract.js';
 import { HELP } from './args.js';
-import { asApexArgsOf, asApexLines } from './asApex.js';
+import { asApexArgsOf, asApexLines, onThisLineOf } from './asApex.js';
 
 let root: string;
 let writes: string[];
@@ -179,25 +179,35 @@ describe('clone --as-apex', () => {
     expect(existsSync(classes())).toBe(false);
   });
 
-  it('names the depth its own line takes when a lookup must name a record it does not create', async () => {
-    // The case must name hours of the org, which no clone creates.
+  it.each([
+    [
+      'the depth its own line takes when a lookup must name a record it does not create',
+      'Campaign',
+      '--depth full, or --record <id> with the Id of the record it names.',
+    ],
+    [
+      'another record, and no depth, when a lookup must name hours, which no clone creates',
+      'BusinessHours',
+      '--record <id> with the Id of another record.',
+    ],
+  ])('names %s', async (_what, object, onThisLine) => {
     const conn = recordWrites(sourceConn(rootsSource()), writes) as Connection;
     const describeOf = conn.sobject.bind(conn);
     conn.sobject = ((name: string) => ({
       describe: async () => {
         const answer = await describeOf(name).describe();
         if (name !== 'Case') return answer;
-        const hours = { referenceTo: ['BusinessHours'], nillable: false };
+        const required = { referenceTo: [object], nillable: false };
         return {
           ...answer,
-          fields: answer.fields.map((f) => (f.name === 'AccountId' ? { ...f, ...hours } : f)),
+          fields: answer.fields.map((f) => (f.name === 'AccountId' ? { ...f, ...required } : f)),
         };
       },
     })) as unknown as Connection['sobject'];
     vi.mocked(makeConn).mockReturnValue(conn);
     const run = await play(lineFor(ROWS.caseOfRetail));
     expect(run.stderr).toMatch(/refused \(APEX_REQUIRED_RECORD\): Case\.AccountId must name/);
-    expect(run.stderr).toContain('On this line: --depth full, or --record <id>');
+    expect(run.stderr).toContain(`On this line: ${onThisLine}`);
     expect(run.code).toBe(1);
     expect(existsSync(classes())).toBe(false);
   });
@@ -207,6 +217,17 @@ describe('clone --as-apex', () => {
     expect(run.code).toBe(2);
     expect(run.stderr).toContain('--upsert');
     expect(loadOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe('the flags that do what a refusal says to', () => {
+  const refused = { ok: false, code: 'APEX_REQUIRED_RECORD', message: '' } as const;
+
+  it('name the smaller depth only on a line that asked for a deeper one', () => {
+    const none = { ...refused, noDepthHelps: true } as const;
+    expect(onThisLineOf(none, 'direct')).not.toContain('--depth');
+    expect(onThisLineOf(none, 'full')).toMatch(/another record, or --depth direct$/);
+    expect(onThisLineOf(refused, 'direct')).toMatch(/^--depth full, or --record <id>/);
   });
 });
 
@@ -235,6 +256,42 @@ describe('the lines a class written ends on', () => {
     expect(lines).toContain(
       'picklists, numbers, dates, times and checkboxes as the org holds them, to read too: ' +
         `${valuesAsRead.slice(0, 10).join(', ')} and 4 more, all named at the top of the class`,
+    );
+  });
+
+  it('says the rows left aside for a record of the setup, apart from the objects not read whole', () => {
+    const lines = asApexLines(
+      {
+        ok: true,
+        className: 'CaseTestSetup',
+        cls: '',
+        meta: '',
+        objects: [{ objectApiName: 'Case', records: 1 }],
+        leftOut: [],
+        textsReplaced: [],
+        textsAsRead: [],
+        valuesAsRead: [],
+        judgedByName: [],
+        notCreated: [
+          { objectApiName: 'Contact', why: 'capped', most: 1 },
+          {
+            objectApiName: 'CaseTeamMember',
+            records: 2,
+            why: 'setupRecord',
+            names: 'CaseTeamRole',
+          },
+        ],
+        moreObjects: false,
+        updates: 0,
+      },
+      'CaseTestSetup.cls',
+      'DEV',
+    );
+    expect(lines).toContain(
+      "not created: 2 CaseTeamMember: each must name a CaseTeamRole of the org's setup, which no class creates",
+    );
+    expect(lines).toContain(
+      'not created, or not all of them: Contact, with why at the top of the class',
     );
   });
 

@@ -105,6 +105,21 @@ describe('ForgeRecordAsApex', () => {
     });
   });
 
+  it('names the records left aside, and what of the setup each must name', () => {
+    render(draw());
+    fireEvent.click(button());
+    answer('forge:record-as-apex:response', {
+      ...SAVED,
+      notCreated: [],
+      setupRecords: [{ objectApiName: 'CaseTeamMember', names: 'CaseTeamRole' }],
+    });
+    expect(screen.getByTestId('forge-as-apex-setup-records').textContent).toBe(
+      'Left aside: CaseTeamMember. Each of these records must name a CaseTeamRole of the ' +
+        "org's setup, which no class creates. The class creates the others without them.",
+    );
+    expect(screen.getByTestId('forge-as-apex-saved').textContent).not.toContain('Not created');
+  });
+
   it('says where the class is, what it leaves, and the line that checks it', () => {
     render(draw());
     fireEvent.click(button());
@@ -118,6 +133,7 @@ describe('ForgeRecordAsApex', () => {
     expect(saved).toContain(
       'Not created, or not all of them: Task. The top of the class says why.',
     );
+    expect(screen.queryByTestId('forge-as-apex-setup-records')).toBeNull();
     expect(screen.queryByTestId('forge-as-apex-more-objects')).toBeNull();
     expect(screen.getByTestId('forge-as-apex-as-read').textContent).toContain('Case.Subject');
     expect(screen.getByTestId('forge-as-apex-values-as-read').textContent).toMatch(

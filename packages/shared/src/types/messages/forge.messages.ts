@@ -840,6 +840,11 @@ export interface ForgeRecordAsApexResponse extends BaseMessage {
         leftOut: number;
         /** The objects of the clone the class creates none or not all of, each with why at its top. */
         notCreated: string[];
+        /**
+         * The objects whose records are left aside, apart from `notCreated`: each
+         * must name one of the org's setup, `names`, which no class creates.
+         */
+        setupRecords?: Array<{ objectApiName: string; names: string }>;
         /** Set when the clone stopped with related objects still to look at, none of them named. */
         moreObjects?: true;
         /**

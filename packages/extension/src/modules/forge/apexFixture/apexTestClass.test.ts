@@ -529,6 +529,122 @@ describe('the Apex test class of a clone of one record', () => {
     );
   });
 
+  /** A case and the two members of its team, or an opportunity and its split. */
+  const withSetup = new Map(FIELDS)
+    .set('CaseTeamMember', [
+      lookup('ParentId', 'Case', { nillable: false }),
+      lookup('MemberId', 'Contact', { nillable: false }),
+      lookup('TeamRoleId', 'CaseTeamRole', { nillable: false }),
+    ])
+    .set('OpportunitySplit', [
+      lookup('OpportunityId', 'Opportunity', { nillable: false }),
+      lookup('SplitOwnerId', 'User', { nillable: false }),
+      lookup('SplitTypeId', 'OpportunitySplitType', { nillable: false }),
+      f('SplitPercentage', { type: 'percent' }),
+    ]);
+  const ROLE = '0B7000000000001AAA';
+  const SPLIT_TYPE = '149000000000001AAA';
+
+  it('writes the class of a case without the members of its team, whose role no class creates, and says them', () => {
+    const rows = rowsOf(
+      ['Contact', { LastName: 'Doe' }],
+      ['Case', { Subject: 'S' }],
+      ['CaseTeamMember', { TeamRoleId: ROLE }],
+      ['CaseTeamMember', { TeamRoleId: ROLE }],
+    );
+    rows[1].fields['ContactId'] = rows[0].placeholderId;
+    for (const member of rows.slice(2)) {
+      member.fields['ParentId'] = rows[1].placeholderId;
+      member.fields['MemberId'] = rows[0].placeholderId;
+    }
+    const result = written(
+      apexTestClassOf(
+        input(rows, {
+          fieldsOf: withSetup,
+          leftOutOfRows: [
+            { objectApiName: 'CaseTeamMember', field: 'TeamRoleId', why: 'orgRecord' },
+          ],
+        }),
+      ),
+    );
+    expect(result.objects).toEqual([
+      { objectApiName: 'Contact', records: 1 },
+      { objectApiName: 'Case', records: 1 },
+    ]);
+    expect(result.notCreated).toEqual([
+      { objectApiName: 'CaseTeamMember', records: 2, why: 'setupRecord', names: 'CaseTeamRole' },
+    ]);
+    expect(result.cls).toContain(
+      "// Not created: 2 CaseTeamMember: each must name a CaseTeamRole of the org's setup, which no class creates.",
+    );
+    expect(result.cls).not.toContain('new CaseTeamMember');
+    expect(result.cls).not.toContain('TeamRoleId');
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('writes the class of an opportunity without its split, whose type no class creates', () => {
+    const rows = rowsOf(
+      ['Opportunity', { Name: 'A', StageName: 'Prospecting', CloseDate: '2027-01-31' }],
+      ['OpportunitySplit', { SplitOwnerId: ORG_USER, SplitPercentage: 100 }],
+    );
+    rows[1].fields['OpportunityId'] = rows[0].placeholderId;
+    rows[1].fields['SplitTypeId'] = SPLIT_TYPE;
+    const result = written(apexTestClassOf(input(rows, { fieldsOf: withSetup })));
+    expect(result.cls).toContain('new Opportunity(');
+    expect(result.cls).not.toContain('OpportunitySplit(');
+    expect(result.notCreated).toEqual([
+      {
+        objectApiName: 'OpportunitySplit',
+        records: 1,
+        why: 'setupRecord',
+        names: 'OpportunitySplitType',
+      },
+    ]);
+  });
+
+  it('refuses a class that would lose a record another one names, or all of its records', () => {
+    const fieldsOf = new Map(withSetup).set('Note__c', [
+      f('Name'),
+      lookup('Member__c', 'CaseTeamMember'),
+    ]);
+    const member = rowsOf(['CaseTeamMember', { TeamRoleId: ROLE }], ['Note__c', { Name: 'N' }]);
+    member[1].fields['Member__c'] = member[0].placeholderId;
+    for (const rows of [member, member.slice(0, 1)]) {
+      const refused = apexTestClassOf(input(rows, { fieldsOf }));
+      expect(refused).toMatchObject({
+        ok: false,
+        code: 'APEX_REQUIRED_RECORD',
+        noDepthHelps: true,
+        message: expect.stringMatching(
+          /^CaseTeamMember\.TeamRoleId must name a record of CaseTeamRole, which no clone creates.*Start from another record, such as the one it belongs to/,
+        ),
+      });
+      expect(!refused.ok && refused.message).not.toContain('Deep');
+    }
+  });
+
+  it('does not advise a deeper clone for hours, which none creates, and does for the other record', () => {
+    const fieldsOf = new Map(FIELDS).set('Case', [
+      f('Subject'),
+      lookup('BusinessHoursId', 'BusinessHours', { nillable: false }),
+      lookup('AccountId', 'Account', { nillable: false }),
+    ]);
+    const hours = { Subject: 'S', BusinessHoursId: '01m000000000001AAA' };
+    const alone = rowsOf(['Account', { Name: 'A' }], ['Case', hours]);
+    alone[1].fields['AccountId'] = alone[0].placeholderId;
+    const refused = apexTestClassOf(input(alone, { fieldsOf }));
+    expect(refused).toMatchObject({ code: 'APEX_REQUIRED_RECORD', noDepthHelps: true });
+    expect(!refused.ok && refused.message).not.toContain('Deep');
+
+    const both = apexTestClassOf(
+      input(rowsOf(['Case', { ...hours, AccountId: '001000000000001AAA' }]), { fieldsOf }),
+    );
+    expect(both).not.toHaveProperty('noDepthHelps');
+    expect(!both.ok && both.message).toMatch(
+      /^Case\.AccountId must name a record,.*the depth Deep\. Case\.BusinessHoursId must name a record of BusinessHours/,
+    );
+  });
+
   it('refuses a class whose clone itself emptied a lookup that must be filled', () => {
     const fields = new Map(FIELDS);
     fields.set('Contact', [

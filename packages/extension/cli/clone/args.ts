@@ -938,9 +938,12 @@ Write an Apex test class of a record, in place of --target:
                          is written (APEX_NOT_ANONYMIZED), exit 1. A lookup to
                          a record the class does not create is left out and
                          named at the top of the class, as are the records left
-                         out or not read; a field that must name one, no class
-                         is written (APEX_REQUIRED_RECORD), exit 1, nor past
-                         200 records (APEX_TOO_MANY_RECORDS), exit 2. --depth
+                         out or not read. A member of a case team and a split of
+                         an opportunity are left out too: each must name a role
+                         or a type of the org's setup, which no class creates.
+                         Another field that must name a record not created, no
+                         class is written (APEX_REQUIRED_RECORD), exit 1, nor
+                         past 200 records (APEX_TOO_MANY_RECORDS), exit 2. --depth
                          is direct by default, and custom with --custom-depth
                          <n>, 10 at most. No file is written over. Prints the
                          sf line that checks the class in the org, nothing

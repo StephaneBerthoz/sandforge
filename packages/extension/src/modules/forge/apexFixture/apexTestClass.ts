@@ -19,6 +19,7 @@ import {
 } from '../../../core/common/platformRecords.js';
 import { holdsRecordId } from '../../../core/common/salesforceId.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
+import { isNeverCopiedWhenPicked } from '../excludedObjects.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
 import type { RehearsedRow, RehearsedUpdate } from '../rehearsal/RehearsalWriter.js';
@@ -114,6 +115,11 @@ export type ApexNotCreatedWhy =
    * every user, and the org keeps one of them per user and per record.
    */
   | 'sameUser'
+  /**
+   * Each must name a record of the org's setup, which no class of a clone
+   * creates and no test sees: a case team's role, a split's type.
+   */
+  | 'setupRecord'
   /** Past the records asked for of each object: never read, so never counted. */
   | 'capped'
   /** Past the most one read of an org brings back. */
@@ -127,6 +133,8 @@ export interface ApexNotCreated {
   why: ApexNotCreatedWhy;
   /** With `capped`, the records asked for of each object. */
   most?: number;
+  /** With `setupRecord`, the object of the setup each must name a record of. */
+  names?: string;
 }
 
 /** Why a field of the rows is not in the class. */
@@ -199,6 +207,12 @@ export interface ApexTestClassRefused {
     // The clone itself refused, as any clone of the record would be: `NO_ROOTS`.
     | ForgeRunGateErrorCode;
   message: string;
+  /**
+   * With `APEX_REQUIRED_RECORD`, set when every field it names must name a
+   * record no clone creates, whatever its depth: one of the org's setup, or
+   * its hours.
+   */
+  noDepthHelps?: true;
 }
 
 export type ApexTestClass = ApexTestClassWritten | ApexTestClassRefused;
@@ -329,6 +343,31 @@ export function isRequired(facts: ApexFieldFacts | undefined): boolean {
   );
 }
 
+/**
+ * The objects of the setup a record of a clone may have to name: a clone
+ * creates none of them, and a test sees none of the org's.
+ */
+const SETUP_OBJECTS: ReadonlySet<string> = new Set(['CaseTeamRole', 'OpportunitySplitType']);
+
+/** The object of the setup a field must name a record of, when it is all it may name. */
+function setupObjectOf(facts: ApexFieldFacts | undefined): string | undefined {
+  const to = facts?.referenceTo ?? [];
+  return isRequired(facts) && to.length > 0 && to.every((object) => SETUP_OBJECTS.has(object))
+    ? to[0]
+    : undefined;
+}
+
+/** What a clone matches in the org it writes to and never creates: its hours. */
+const MATCHED_OBJECTS: ReadonlySet<string> = new Set(['BusinessHours', 'OperatingHours']);
+
+/** The object a field names a record of, when no clone creates one of any object it may name. */
+function neverCreatedObjectOf(facts: ApexFieldFacts | undefined): string | undefined {
+  const to = facts?.referenceTo ?? [];
+  const never = (object: string): boolean =>
+    SETUP_OBJECTS.has(object) || MATCHED_OBJECTS.has(object) || isNeverCopiedWhenPicked(object);
+  return to.length > 0 && to.every(never) ? to[0] : undefined;
+}
+
 /** Whether a field names a user, a queue or a group: who owns a record, who it is assigned to. */
 export function namesAUser(field: string, facts: ApexFieldFacts | undefined): boolean {
   const to = facts?.referenceTo ?? [];
@@ -405,6 +444,37 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     return fields.get(field.toLowerCase());
   };
 
+  // A member of a case team must name its role, a split of an opportunity its
+  // type: records of the org's setup, which refused the whole class of the case
+  // or of the opportunity. Such a row is left aside and said, unless another
+  // row of the class names it, or it is all the clone creates.
+  const setAside = new Map<RehearsedRow, string>();
+  for (const row of input.rows) {
+    const needs = (input.fieldsOf.get(row.objectApiName) ?? []).find(
+      (f) => setupObjectOf(f) !== undefined && rowOf(row.fields[f.name]) === undefined,
+    );
+    const names = setupObjectOf(needs);
+    if (names !== undefined) setAside.set(row, names);
+  }
+  if (setAside.size === input.rows.length) setAside.clear();
+  /** The rows another names, or an update of one, which it cannot go without. */
+  const namedBy = (fields: Readonly<Record<string, unknown>>): RehearsedRow[] =>
+    Object.values(fields).flatMap((value) => rowOf(value) ?? []);
+  for (let kept = true; kept;) {
+    kept = false;
+    const named = [
+      ...input.rows.filter((row) => !setAside.has(row)).map((row) => row.fields),
+      ...input.updated
+        .filter(({ recordId }) => !setAside.has(rowOf(recordId) as RehearsedRow))
+        .map((update) => update.fields),
+    ].flatMap(namedBy);
+    for (const row of named) kept = setAside.delete(row) || kept;
+  }
+  const setAsideIds = new Set([...setAside.keys()].map((row) => row.placeholderId.slice(0, 15)));
+  for (const id of setAsideIds) byId.delete(id);
+  const taken = input.rows.filter((row) => !setAside.has(row));
+  const takenObjects = new Set(taken.map((row) => row.objectApiName));
+
   // What the org writes itself with a record the class inserts: a contact's
   // relation with its own account, a task's or an event's with its who and its
   // what. Inserted as well, the first was refused as a duplicate, and the
@@ -414,7 +484,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     return row !== undefined && row === rowOf(b);
   };
   const madeByTheOrg = new Set(
-    input.rows.filter(({ objectApiName, fields }) => {
+    taken.filter(({ objectApiName, fields }) => {
       if (objectApiName === ACCOUNT_CONTACT_RELATION) {
         return oneRow(fields['AccountId'], rowOf(fields['ContactId'])?.fields['AccountId']);
       }
@@ -431,7 +501,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   // object of the org's own holds to no such rule, and keeps all of its records.
   const repeated = new Set<RehearsedRow>();
   const members = new Map<string, RehearsedRow>();
-  for (const row of input.rows) {
+  for (const row of taken) {
     if (row.objectApiName.endsWith('__c') || madeByTheOrg.has(row)) continue;
     let ofTheTester = false;
     const under = [row.objectApiName];
@@ -450,8 +520,15 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       byId.set(row.placeholderId.slice(0, 15), first);
     } else members.set(key, row);
   }
-  const rows = input.rows.filter((row) => !repeated.has(row) && !madeByTheOrg.has(row));
+  const rows = taken.filter((row) => !repeated.has(row) && !madeByTheOrg.has(row));
   const notCreated = [...(input.notCreated ?? [])];
+  for (const [{ objectApiName }, names] of setAside) {
+    const said = notCreated.find(
+      (o) => o.objectApiName === objectApiName && o.why === 'setupRecord' && o.names === names,
+    );
+    if (said) said.records = (said.records ?? 0) + 1;
+    else notCreated.push({ objectApiName, records: 1, why: 'setupRecord', names });
+  }
   for (const { objectApiName } of repeated) {
     const said = notCreated.find((o) => o.objectApiName === objectApiName && o.why === 'sameUser');
     if (said) said.records = (said.records ?? 0) + 1;
@@ -641,6 +718,8 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (text !== undefined) saidIn[text].add(`${objectApiName}.${field}`);
   };
   for (const { objectApiName, field, why } of input.leftOutOfRows ?? []) {
+    // Of rows left aside, which the class says it does not create.
+    if (setAside.size > 0 && !takenObjects.has(objectApiName)) continue;
     if (why === 'orgRecord' && isRequired(factsOf(objectApiName, field))) {
       required.add(`${objectApiName}.${field}`);
     }
@@ -683,6 +762,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     namesOf.set(row.seq, names);
   }
   for (const update of input.updated) {
+    if (setAsideIds.has(update.recordId.slice(0, 15))) continue;
     const row = rowOf(update.recordId);
     if (row && row.placeholderId.slice(0, 15) !== update.recordId.slice(0, 15)) continue;
     if (!row) {
@@ -705,16 +785,10 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     }
   }
   if (required.size > 0) {
-    const fields = [...required].sort();
-    return {
-      ok: false,
-      code: 'APEX_REQUIRED_RECORD',
-      message:
-        `${fields.join(', ')} must name a record, and the one ${fields.length === 1 ? 'it names' : 'they name'} ` +
-        'is not created by the class: the org already holds it, and a test does not see the ' +
-        "org's records. Start from that record instead, or choose the depth Deep. No class was " +
-        'written.',
-    };
+    return requiredRecordRefusal([...required].sort(), (name) => {
+      const dot = name.indexOf('.');
+      return neverCreatedObjectOf(factsOf(name.slice(0, dot), name.slice(dot + 1)));
+    });
   }
 
   // Inserts: the rows in order, those of one object together until one names
@@ -838,6 +912,47 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   };
 }
 
+/**
+ * Why no class is written over fields that must name a record it does not
+ * create, and what to do: a deeper clone creates a record of the org's data,
+ * and never one of its setup or its hours.
+ *
+ * @param fields - The fields, as `Object.Field`.
+ * @param neverCreated - The object a field must name a record of, when no clone creates one.
+ */
+function requiredRecordRefusal(
+  fields: readonly string[],
+  neverCreated: (field: string) => string | undefined,
+): ApexTestClassRefused {
+  const never = fields.filter((field) => neverCreated(field) !== undefined);
+  const others = fields.filter((field) => neverCreated(field) === undefined);
+  const objects = [...new Set(never.flatMap((field) => neverCreated(field) ?? []))];
+  const said = [
+    ...(others.length > 0
+      ? [
+          `${others.join(', ')} must name a record, and the one ` +
+            `${others.length === 1 ? 'it names' : 'they name'} is not created by the class: the ` +
+            "org already holds it, and a test does not see the org's records. Start from that " +
+            'record instead, or choose the depth Deep.',
+        ]
+      : []),
+    ...(never.length > 0
+      ? [
+          `${never.join(', ')} must name a record of ${objects.join(', ')}, which no clone ` +
+            "creates, whatever its depth, and a test does not see the org's own. Start from " +
+            'another record, such as the one it belongs to, or choose the depth Direct when ' +
+            'the one set is deeper.',
+        ]
+      : []),
+  ];
+  return {
+    ok: false,
+    code: 'APEX_REQUIRED_RECORD',
+    message: `${said.join(' ')} No class was written.`,
+    ...(others.length === 0 ? { noDepthHelps: true as const } : {}),
+  };
+}
+
 /** Per object, the field a flow test finds its records by: a unique one, else its name or subject. */
 function keysOf(
   rows: readonly RehearsedRow[],
@@ -892,7 +1007,7 @@ function countedByObject(
 }
 
 /** The line that names records the class does not create, with why. */
-function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): string {
+function notCreatedLine({ objectApiName, records, why, most, names }: ApexNotCreated): string {
   const which = records === undefined ? objectApiName : `${records} ${objectApiName}`;
   switch (why) {
     case 'heldBack':
@@ -904,6 +1019,8 @@ function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): 
         `// Not created: ${which}, which names another user: the one who runs the test stands ` +
         'for every user.'
       );
+    case 'setupRecord':
+      return `// Not created: ${which}: each must name a ${names} of the org's setup, which no class creates.`;
     case 'capped':
       return (
         `// Not all created: ${which}, read up to the ${most} record(s) asked for of each ` +

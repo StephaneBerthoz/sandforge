@@ -7,7 +7,17 @@ import { SaveDialogAdapter, type SaveDialogHost } from '../../adapters/fs/SaveDi
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
-import { CASE, CASE_GRAPH, PERSONAL, caseOrg, detect } from '../../test/caseOrg.js';
+import {
+  CASE,
+  CASE_GRAPH,
+  CONTACT,
+  PERSONAL,
+  caseOrg,
+  detect,
+  field,
+  id,
+  lookup,
+} from '../../test/caseOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { ForgeAsApexHandler } from './ForgeAsApexHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -156,6 +166,51 @@ describe('ForgeAsApexHandler', () => {
     await ask();
     expect(posted(RESPONSE)).toEqual([
       expect.objectContaining({ notCreated: ['Contact'], moreObjects: true }),
+    ]);
+  });
+
+  it('writes the class of a case without the members of its team, and names the role each must name', async () => {
+    const team = 'CaseTeamMember';
+    graph = {
+      ...CASE_GRAPH,
+      nodes: [
+        ...CASE_GRAPH.nodes,
+        { ...CASE_GRAPH.nodes[0], objectApiName: team, piiFields: [], anonymizeFields: [] },
+      ],
+      edges: [
+        ...CASE_GRAPH.edges,
+        { sourceObject: 'Case', targetObject: team, relationshipName: 'Team', type: 'lookup' },
+      ],
+    };
+    const { queryRecords, describeFields } = reads;
+    reads.describeFields = async (org, object) =>
+      object === team
+        ? [
+            field('Id', { type: 'id' }),
+            lookup('ParentId', 'Case', { nillable: false }),
+            lookup('MemberId', 'Contact', { nillable: false }),
+            lookup('TeamRoleId', 'CaseTeamRole', { nillable: false }),
+          ]
+        : describeFields(org, object);
+    reads.queryRecords = async (org, soql, onTruncated) =>
+      /\bFROM CaseTeamMember\b/.test(soql)
+        ? [
+            {
+              Id: id('0B6', 1),
+              ParentId: CASE,
+              MemberId: CONTACT,
+              TeamRoleId: id('0B7', 1),
+            },
+          ]
+        : queryRecords(org, soql, onTruncated);
+    await ask();
+    expect(posted(ERROR)).toEqual([]);
+    expect(posted(RESPONSE)).toEqual([
+      expect.objectContaining({
+        records: 3,
+        notCreated: [],
+        setupRecords: [{ objectApiName: team, names: 'CaseTeamRole' }],
+      }),
     ]);
   });
 
