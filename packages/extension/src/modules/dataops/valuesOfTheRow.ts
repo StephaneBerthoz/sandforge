@@ -10,6 +10,7 @@
 
 import type { ForgeAnonymizationCategory } from '@sandforge/shared';
 
+import { composedNameOf } from './composedName.js';
 import { redactShortText } from './shortTextRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
 
@@ -55,7 +56,8 @@ export function valuesOfTheRow<F extends { name: string }>(row: MaskedRow<F>): V
     [...new Set(of.map((field) => field.name))]
       .filter((name) => !texts.has(name))
       .flatMap((name) => {
-        const now = written[name];
+        // A person account's name, which the org composes, is on no row the run writes.
+        const now = written[name] ?? composedNameOf(name, written, fields);
         const values = new Set([...(asRead?.(name) ?? []), original[name]]);
         return [...values]
           .filter((held): held is string => typeof held === 'string' && held.trim() !== '')

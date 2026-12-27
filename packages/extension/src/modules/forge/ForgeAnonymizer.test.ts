@@ -697,6 +697,66 @@ describe('ForgeAnonymizer', () => {
       });
     });
 
+    describe('the name of a person account, which the org composes and the run does not write', () => {
+      /** An account of a person: its row holds no `Name`, which the source does. */
+      const noted = (fields: Array<{ name: string; type: string }>, row = {}) =>
+        new ForgeAnonymizer(undefined, 'run-key').anonymize({
+          objectApiName: 'Account',
+          records: [
+            {
+              FirstName: 'Ottoline',
+              LastName: 'Quenneville',
+              Description: 'Called Ottoline Quenneville on Monday.',
+              Site: 'Ottoline Quenneville',
+              ...row,
+            },
+          ],
+          asRead: (_row, field) => (field === 'Name' ? ['Ottoline Quenneville'] : []),
+          sourceIds: ['001000000000001AAA'],
+          fields,
+          texts: [{ name: 'Site', type: 'string', length: 80 }],
+          methods: {},
+          everything: true,
+        })[0];
+      const string = (name: string) => ({ name, type: 'string' });
+      const note = { name: 'Description', type: 'textarea' };
+
+      it('takes in its texts the first and the last name the run writes on it', () => {
+        const row = noted([string('Name'), string('FirstName'), string('LastName'), note]);
+
+        expect(row.FirstName).not.toBe('Ottoline');
+        expect(row.LastName).not.toBe('Quenneville');
+        const name = `${String(row.FirstName)} ${String(row.LastName)}`;
+        expect(row.Description).toBe(`Called ${name} on Monday.`);
+        expect(row.Site).toBe(name);
+        expect(row).not.toHaveProperty('Name');
+      });
+
+      it('takes the one of the two the row holds', () => {
+        const row = noted([string('Name'), string('FirstName'), string('LastName'), note], {
+          FirstName: null,
+        });
+
+        expect(row.Description).toBe(`Called ${String(row.LastName)} on Monday.`);
+      });
+
+      it('is [REDACTED] where the run was asked for the whole name alone, the two written as read', () => {
+        const row = noted([string('Name'), note]);
+
+        expect(row).toMatchObject({ FirstName: 'Ottoline', LastName: 'Quenneville' });
+        expect(row.Description).toBe('Called [REDACTED] on Monday.');
+      });
+
+      it('is [REDACTED] where the row holds neither of the two', () => {
+        const row = noted([string('Name'), string('FirstName'), string('LastName'), note], {
+          FirstName: null,
+          LastName: null,
+        });
+
+        expect(row.Description).toBe('Called [REDACTED] on Monday.');
+      });
+    });
+
     it('empties no field a row does not hold: a target without person accounts refused every account for the birthdate written back into it', () => {
       // The fields are those of the source; the row has lost the ones the
       // target lacks, and those the user excluded.
