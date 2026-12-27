@@ -1477,6 +1477,21 @@ test('the smoke suite starts VS Code on the three systems, under a display on Li
   );
 });
 
+test('the smoke suite finds a Salesforce CLI on the three systems, installed before it starts', () => {
+  // Started by the editor, `sf` was only ever a stand-in: none was on the PATH
+  // of these runners, `sf.cmd` of Windows included.
+  const steps = stepsOf(jobOf(workflow('smoke.yml'), 'smoke'));
+  const installs = steps.findIndex((step) =>
+    /\bnpm install --global @salesforce\/cli\b/.test(step.body),
+  );
+  assert.ok(installs >= 0, 'no step of the smoke job installs the Salesforce CLI');
+  assert.equal(conditionOf(steps[installs]), undefined, 'one system alone installs it');
+  assert.ok(
+    installs < steps.findIndex((step) => /\btest:smoke\b/.test(step.body)),
+    'the Salesforce CLI is installed after the suite that asks for it',
+  );
+});
+
 /** The E2E spec files of the webview, by name. */
 const E2E_DIR = join(root, 'packages', 'webview', 'e2e');
 const e2eSpecs = () => readdirSync(E2E_DIR).filter((file) => file.endsWith('.spec.ts'));

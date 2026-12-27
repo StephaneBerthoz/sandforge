@@ -37,6 +37,8 @@ jobs:
     # The suite builds the extension and the webview first, which takes the
     # Windows runner three to four times as long as ubuntu's (ci.yml).
     timeout-minutes: 30
+    env:
+      SF_DISABLE_TELEMETRY: 'true'
     strategy:
       # Each system reports its own result: a failure on one does not cancel
       # the others.
@@ -57,6 +59,13 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # The suite asks it its version and its orgs from the editor, by the PATH
+      # the editor is started with: `sf.cmd` on Windows. No org is signed in
+      # here, and none is needed. Its first start is the slowest, so it is made
+      # before the suite counts one against the extension's limits.
+      - name: Install the Salesforce CLI
+        run: npm install --global @salesforce/cli && sf --version
 
       # VS Code is an Electron app: on a headless Linux runner it needs a
       # display, and xvfb-run gives it one. Everything else the suite needs, it

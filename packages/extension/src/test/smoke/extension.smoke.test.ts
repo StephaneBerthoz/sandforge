@@ -15,6 +15,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 
+import { SfdxBridge } from '../../core/connection/SfdxBridge.js';
+import { locateSf } from '../../core/connection/sfEnvironment.js';
+import { askSf } from '../../core/connection/sfRun.js';
 import { repositoryAbove, SasPathGuard } from '../../modules/frozendataset/SasPathGuard.js';
 
 /** The identifier the manifest publishes under. */
@@ -75,6 +78,42 @@ suite('SandForge in a real VS Code', () => {
     }
     const sas = join(homedir(), '.sandforge-sas');
     assert.equal(new SasPathGuard().assertOutsideRepo(sas), sas);
+  });
+
+  test('the Salesforce CLI of the PATH answers the extension host, and lists no org', async function () {
+    // On a runner alone, where the job installs the CLI and signs no org in:
+    // on a person's machine this would read their own orgs.
+    if (!process.env.RUNNER_TEMP) this.skip();
+    // A start of the CLI can take ten seconds and more on Windows.
+    this.timeout(240_000);
+
+    const found = await locateSf();
+    assert.ok(
+      found.runs,
+      `the editor was started with a PATH that holds no sf: ${found.failure ?? 'none is on it'}`,
+    );
+    // npm puts there a script cmd.exe cannot start, and `sf.cmd` beside it.
+    if (process.platform === 'win32') assert.match(found.runs, /[\\/]sf\.cmd$/i);
+
+    const bridge = new SfdxBridge();
+    assert.equal(
+      await bridge.isCliAvailable(),
+      true,
+      bridge.cliTimedOut() ? 'sf --version ran past its limit' : 'sf --version did not start',
+    );
+    assert.match(bridge.cliVersionLine() ?? '', /^@salesforce\/cli\/\d+\.\d+\.\d+/);
+
+    // As sf says it, then as an import of its orgs reads it: that one takes an
+    // answer that is an error for a list that is empty.
+    const listed = await askSf(['org', 'list', '--json'], 120_000);
+    assert.equal(listed.failure, undefined, listed.failure?.message);
+    const { status, result } = JSON.parse(listed.stdout) as {
+      status: number;
+      result: Record<string, unknown[]>;
+    };
+    assert.equal(status, 0);
+    assert.deepEqual(Object.values(result).flat(), [], 'an org is signed in on this runner');
+    assert.deepEqual(await bridge.listOrgs(), []);
   });
 
   test('the panel opens on the page a command names', async () => {
