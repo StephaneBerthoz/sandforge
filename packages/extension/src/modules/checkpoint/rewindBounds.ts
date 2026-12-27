@@ -39,6 +39,7 @@
 import {
   blindedBy,
   firedOnRemovalStepsOf,
+  remadeRequiredWithin,
   type CheckpointEmails,
   type CheckpointRefusal,
   type ForgeFiredOnRemovalStep,
@@ -175,6 +176,7 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
               : {}),
           },
           toRecreate: act?.toRecreate ?? 0,
+          toRecreateRequired: remadeRequiredWithin(o.toRecreateRequired, act?.toRecreate ?? 0),
           cannotUndo: own ? o.cannotUndo : [],
           unexplained: own ? o.unexplained : 0,
         };

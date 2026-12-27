@@ -371,6 +371,7 @@ import {
   type RewindJournal,
   type RewindJournalRead,
 } from './rewindJournal.js';
+import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
 import {
   heldInPlaceReason,
@@ -1356,10 +1357,7 @@ function addRecreated(into: RewindRecreatedObject, from: RewindRecreatedObject):
   into.refused += from.refused;
   if (from.notReached) into.notReached = (into.notReached ?? 0) + from.notReached;
   for (const reason of from.reasons) addReason(into.reasons, reason);
-  if (from.without) into.without = [...new Set([...(into.without ?? []), ...from.without])];
-  if (from.withoutMasked) {
-    into.withoutMasked = [...new Set([...(into.withoutMasked ?? []), ...from.withoutMasked])];
-  }
+  addMadeWithout(into, from);
 }
 
 function addDeleted(into: ForgeUndoObjectResult, from: ForgeUndoObjectResult): void {
@@ -3770,6 +3768,10 @@ class Rewind {
           const records = batch.map((row, place) => {
             const written = rowToWriteBack(objectApiName, row, insert.fields);
             delete written.Id;
+            Object.assign(
+              written,
+              madeUpFor(objectApiName, row, insert.required, this.maskedAside),
+            );
             const draft =
               status !== undefined && lifecycle
                 ? draftStartOf(written[status], lifecycle)
@@ -3809,17 +3811,7 @@ class Rewind {
             const answer = answers[place];
             if (answer?.success === true && typeof answer.id === 'string') {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
-              const without = insert.aside.filter((field) => (row[field] ?? null) !== null);
-              if (without.length > 0) {
-                const masked = without.filter((field) =>
-                  this.maskedAside?.fields.includes(`${objectApiName}.${field}`),
-                );
-                addRecreated(result, {
-                  ...emptyRecreated(objectApiName),
-                  without,
-                  ...(masked.length > 0 ? { withoutMasked: masked } : {}),
-                });
-              }
+              addMadeWithout(result, madeWithout(objectApiName, row, insert, this.maskedAside));
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
               }

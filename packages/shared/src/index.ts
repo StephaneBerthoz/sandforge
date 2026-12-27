@@ -513,6 +513,7 @@ export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';
 export { encryptedViewWords } from './utils/encrypted-view.js';
+export { remadeRefused, remadeRequiredWithin, waysToWriteBack } from './utils/remade-required.js';
 export {
   LINK_TEMPLATE_PARAM,
   clickableLink,

@@ -588,6 +588,37 @@ describe('a rewind of some objects', () => {
     expect(outsideLines(counted)).toEqual([]);
   });
 
+  it('says of the records Salesforce refuses to make no more than the plan makes, of an object not picked too', () => {
+    const refusing = (objectApiName: string) =>
+      diffObject(objectApiName, {
+        toRecreate: 5,
+        toRecreateRequired: { refused: { count: 4, fields: ['Name'] } },
+      });
+    const making = (objectApiName: string, picked: boolean, toRecreate: number) => ({
+      objectApiName,
+      picked,
+      toDelete: 0,
+      toGiveBack: 0,
+      toBringBack: 0,
+      toRecreate,
+    });
+    const counted = selectionDiff(
+      previewDiff({ objects: [refusing('Contact'), refusing('Account'), refusing('Case')] }),
+      {
+        objects: ['Contact', 'Case'],
+        acts: [making('Contact', true, 2), making('Account', false, 1), making('Case', true, 0)],
+        left: [],
+        needs: [],
+        undoCannot: [],
+      },
+    );
+    expect(counted.objects.map((object) => object.toRecreateRequired?.refused?.count)).toEqual([
+      2,
+      1,
+      undefined,
+    ]);
+  });
+
   it('tells apart, of an object not picked, what goes with a record a rewind deletes from what it deletes again', () => {
     const relations = {
       objectApiName: 'AccountContactRelation',

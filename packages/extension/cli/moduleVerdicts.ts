@@ -196,6 +196,8 @@ export function frozenLoadVerdict(
  *   record among them, which no total counts.
  * @param unread - The objects the preview could not read, which are in neither:
  *   the rewind reads them again, and may write to them.
+ * @param remakesRefused - Of the records to make again, those Salesforce
+ *   refuses for a required field the rewind leaves out: left deleted.
  */
 export function rewindVerdict(
   words: readonly string[],
@@ -205,6 +207,7 @@ export function rewindVerdict(
   writes: boolean,
   unread: readonly string[],
   refusals: readonly RunRefusal[],
+  remakesRefused = 0,
 ): DryRunVerdict {
   const them = unread.length === 1 ? 'it' : 'them';
   const again = `Run the dry run again once ${unread.length === 1 ? 'it' : 'they'} can be read.`;
@@ -216,8 +219,11 @@ export function rewindVerdict(
     ...(totals.toBringBack > 0
       ? [`bring ${plural(totals.toBringBack, 'record')} back from the recycle bin`]
       : []),
-    ...(totals.toRecreate > 0
-      ? [`make ${plural(totals.toRecreate, 'record')} again, with new Ids`]
+    ...(totals.toRecreate > remakesRefused
+      ? [`make ${plural(totals.toRecreate - remakesRefused, 'record')} again, with new Ids`]
+      : []),
+    ...(remakesRefused > 0
+      ? [`leave deleted ${plural(remakesRefused, 'record')} Salesforce refuses, as said above`]
       : []),
   ];
   return {

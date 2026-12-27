@@ -1542,6 +1542,21 @@ export interface RewindDiffObject {
    * read before records were made again.
    */
   toRecreate?: number;
+  /**
+   * Of {@link toRecreate}, the records a field Salesforce requires is set
+   * aside of — a masking since wrote over it, or the owner of the checkpoint
+   * stopped comparing it. Absent when there is none.
+   *
+   * `madeUp`: made with a made-up value in `fields`, masked since; a rewind
+   * asked to unmask writes what the checkpoint holds instead. `refused`: the
+   * org refuses them for want of `fields`, which nothing can be made up for;
+   * of those, `masked` were masked since, and the others only stopped being
+   * compared.
+   */
+  toRecreateRequired?: {
+    madeUp?: { count: number; fields: string[] };
+    refused?: { count: number; fields: string[]; masked?: string[] };
+  };
   cannotUndo: Array<{ reason: RewindCannotUndoReason; count: number }>;
   /**
    * Records outside the checkpoint, created under records of this object the
@@ -1881,6 +1896,11 @@ export interface RewindRecreatedObject {
   without?: string[];
   /** Of {@link without}, those a masking since wrote over. Absent when there is none. */
   withoutMasked?: string[];
+  /**
+   * The fields a masking since wrote over that Salesforce requires, written
+   * with a made-up value: none of {@link without}. Absent when there is none.
+   */
+  madeUp?: string[];
 }
 
 /** What a rewind, or an undo of one, did, object by object. */

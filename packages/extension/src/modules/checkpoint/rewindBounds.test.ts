@@ -493,6 +493,37 @@ describe('the counts of a rewind of some objects', () => {
       toRecreate: 0,
     });
   });
+
+  it('says of the records Salesforce refuses to make no more than the plan makes, and nothing once it makes none', () => {
+    const diff = diffOf([
+      object({
+        objectApiName: 'Contact',
+        toRecreate: 5,
+        toRecreateRequired: { refused: { count: 4, fields: ['LastName'] } },
+      }),
+    ]);
+    const makes = (toRecreate: number): RewindSelectionPlan => ({
+      objects: ['Contact'],
+      acts: [
+        {
+          objectApiName: 'Contact',
+          picked: true,
+          toDelete: 0,
+          toGiveBack: 0,
+          toBringBack: 0,
+          toRecreate,
+        },
+      ],
+      left: [],
+      needs: [],
+      undoCannot: [],
+    });
+
+    expect(selectionDiff(diff, makes(2)).objects[0].toRecreateRequired).toEqual({
+      refused: { count: 2, fields: ['LastName'] },
+    });
+    expect(selectionDiff(diff, makes(0)).objects[0].toRecreateRequired).toBeUndefined();
+  });
 });
 
 describe('the refusals of a rewind nobody can be asked about', () => {

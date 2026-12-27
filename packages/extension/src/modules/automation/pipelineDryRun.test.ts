@@ -390,6 +390,27 @@ describe('applyDryRun', () => {
     );
   });
 
+  it('says of the records a rewind would make again those Salesforce will refuse', async () => {
+    const flows = runners({
+      previewRewind: vi.fn(async () => ({
+        checkpointId: CHECKPOINT_ID,
+        toDelete: 0,
+        toGiveBack: 0,
+        toBringBack: 0,
+        toRecreate: 3,
+        remakesRefused: 2,
+        estimate: { ...ESTIMATE, apiRequests: 12 },
+      })),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    expect(said(run)['Back']?.text).toContain(
+      ', 3 to make again with new Ids — 2 of them Salesforce will refuse for a required field the ' +
+        'rewind leaves out, which its preview in the Checkpoint panel names, ',
+    );
+  });
+
   it('says the mode a Sync would go in, when the editor asks for everything, a configuration that does not anonymize named', async () => {
     const copied = async (over: Partial<PipelineStepRunners>): Promise<string | undefined> =>
       said(

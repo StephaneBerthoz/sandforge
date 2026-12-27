@@ -8,6 +8,7 @@ import {
   mutedAutomationOf,
   mutePermissionsOf,
   mutePlanOf,
+  remadeRefused,
   removalStepsBypassesOf,
   removalStepsWrites,
   orgDisplayName,
@@ -52,6 +53,7 @@ import {
 import { roughSeconds, undoCannotReasonOf } from './checkpointFacts';
 import { CheckpointsLink } from './CheckpointsLink';
 import { DataChangedSince } from './DataChangedSince';
+import { RemadeRequired } from './RemadeRequired';
 import { RewindDeliverability, rewindEmailsAskOf } from './RewindDeliverability';
 import {
   DUPLICATE_SET_OBJECT,
@@ -1086,6 +1088,11 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
                     formatted: formatNumber(line.count),
                     object: line.objectApiName,
                   })}
+                  <RemadeRequired
+                    objectApiName={line.objectApiName}
+                    required={line.required}
+                    maskedSince={counted.maskedSince}
+                  />
                 </li>
               ))}
             </ul>
@@ -1384,7 +1391,8 @@ function confirmDescription(
     [totals.toDelete, 'checkpoint.preview.confirm.delete'],
     [totals.toGiveBack, 'checkpoint.preview.confirm.giveBack'],
     [totals.toBringBack, 'checkpoint.preview.confirm.bringBack'],
-    [totals.toRecreate, 'checkpoint.preview.confirm.recreate'],
+    // Those Salesforce will refuse are not made: said under the records to make again.
+    [totals.toRecreate - remadeRefused(diff.objects), 'checkpoint.preview.confirm.recreate'],
     [carriersTotal(diff), 'checkpoint.preview.confirm.carriers'],
     [linkWrites(diff), 'checkpoint.preview.confirm.links'],
   ];

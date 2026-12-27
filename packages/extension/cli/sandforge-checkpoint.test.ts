@@ -1209,6 +1209,33 @@ describe('previewLines', () => {
     );
   });
 
+  it('counts apart the records Salesforce will refuse for a required field the rewind leaves out: the preview said "1 to make again", and the org refused it', () => {
+    const diff = diffOf([
+      object({
+        objectApiName: 'Contact',
+        toRecreate: 3,
+        toRecreateRequired: {
+          madeUp: { count: 1, fields: ['LastName'] },
+          refused: { count: 2, fields: ['Level__c'], masked: ['Level__c'] },
+        },
+      }),
+    ]);
+    const lines = previewLines('DEV-SB', checkpoint, { diff, estimate });
+    expect(lines[1]).toBe(
+      '  0 to delete · 0 to give back · 0 to bring back · 3 to make again, 2 of them Salesforce ' +
+        'will refuse',
+    );
+    const at = lines.findIndex((line) => line.startsWith('  to make again, with new Ids: '));
+    expect(lines[at + 1]).toMatch(
+      /^ {2}of them, Contact 1 made with a made-up value in LastName: /,
+    );
+    expect(lines[at + 2]).toMatch(/^ {2}of them, Contact 2 Salesforce will refuse: .*Level__c/);
+    // What it asks to confirm names what it makes, not what the org refuses.
+    expect(rewindQuestion('DEV-SB', checkpoint, diff)).toContain(
+      'makes 1 record(s) the recycle bin no longer holds again',
+    );
+  });
+
   it('says an order or a contract it makes again is made as a draft, then given its status back, and what runs on that update: the dry run did not, the rewind did it (GC2)', () => {
     const automation: ForgeTargetAutomation = {
       objectsRead: ['Order'],
@@ -2844,6 +2871,24 @@ describe('rewindLines, undoLines and resultJson', () => {
       '  deleted 1 record(s) added since the checkpoint — created, or brought back from the recycle bin they were in when it was taken — (in the recycle bin for up to 15 days)',
     ]);
     expect(lines.join('\n')).not.toContain('created since the checkpoint');
+  });
+
+  it('names the field a record was made again with a made-up value in, and what writes what the checkpoint holds', () => {
+    const recreated = [
+      {
+        objectApiName: 'Contact',
+        planned: 1,
+        created: 1,
+        refused: 0,
+        reasons: [],
+        madeUp: ['LastName'],
+      },
+    ];
+    expect(rewindLines('DEV-SB', checkpoint, resultOf({ ...DID, recreated }))).toContain(
+      '  made again with a made-up value in Contact.LastName, which Salesforce requires and ' +
+        'DataOps masked since the checkpoint: to write what it held before the masking, rewind ' +
+        'again with --accept-unmask, which unmasks the org',
+    );
   });
 
   it('says what a rewind made again with new Ids, counts it in its JSON, and names an insert the org refused', () => {

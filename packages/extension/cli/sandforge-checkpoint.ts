@@ -159,15 +159,12 @@ import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { rewindVerdict } from './moduleVerdicts.js';
+import { madeUpLines, remadeRequiredLines } from './remadeRequiredLines.js';
 import { refusedLine } from './runRefused.js';
-import { removalStepsWrites } from '@sandforge/shared';
+import { removalStepsWrites, remadeRefused } from '@sandforge/shared';
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
 import { redatedMerged } from '../src/modules/forge/changedWhileWriting.js';
-import {
-  keptOnceChangedAgain,
-  namedIn,
-  redatedByAutomationLines,
-} from './removal/redatedByAutomation.js';
+import { keptOnceChangedAgain, namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
 import { ACCEPT_FLAGS } from './unreadCalls.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
@@ -518,6 +515,10 @@ named it name the new Id, and undo deletes it again. Salesforce still lists a re
 the bin as deleted, for minutes to hours, and says the bin no longer holds it only as the rewind
 asks it back: such a record, with what was to come back with it, is made again then, or left
 and named without --accept-recreate.
+Of a record made again, a field Salesforce requires that a masking wrote over since is written with
+a made-up value, unless --accept-unmask gives back what the checkpoint holds. Where none fits — a
+number, a picklist, a lookup — or the field is one you stopped comparing, Salesforce refuses the
+record: the dry run counts it, and says what has it made.
 A record the checkpoint does not hold that took records of it along when it was deleted since is
 brought back for a moment with them, then deleted again with what came back with it.
 A custom setting is kept only when --custom-setting names it. A rewind brings a row of one back
@@ -2362,11 +2363,13 @@ export function previewLines(
 ): string[] {
   const { diff } = answer;
   const totals = previewTotals(diff);
+  const refusedRemakes = remadeRefused(diff.objects);
   const lines = [
     `Rewind ${orgName} to '${checkpoint.name}' (${when(checkpoint.takenAt)}), read at ${whenExactly(diff.readAt)}:`,
     `  ${count(totals.toDelete)} to delete · ${count(totals.toGiveBack)} to give back · ` +
       `${count(totals.toBringBack)} to bring back` +
-      (totals.toRecreate > 0 ? ` · ${count(totals.toRecreate)} to make again` : ''),
+      (totals.toRecreate > 0 ? ` · ${count(totals.toRecreate)} to make again` : '') +
+      (refusedRemakes > 0 ? `, ${count(refusedRemakes)} of them Salesforce will refuse` : ''),
     ...(keptOutside ? [keptForOutsideLine(keptOutside)] : []),
     ...changedSinceLines(diff),
   ];
@@ -2477,6 +2480,7 @@ export function previewLines(
         'lookups it holds that named them naming the new Ids; anything outside Salesforce that ' +
         'names their old Ids no longer finds them',
     );
+    lines.push(...remadeRequiredLines(diff, checkpoint.name));
   }
   // What it leaves all the same: making it again runs what it does not ask about.
   const left =
@@ -3182,9 +3186,10 @@ export function rewindQuestion(
   const what =
     objects !== undefined && objects.length > 0 ? `${objects.join(', ')} of ${orgName}` : orgName;
   const totals = previewTotals(diff);
+  const remakes = totals.toRecreate - remadeRefused(diff.objects);
   const remade =
-    totals.toRecreate > 0
-      ? `, and makes ${count(totals.toRecreate)} record(s) the recycle bin no longer holds again, ` +
+    remakes > 0
+      ? `, and makes ${count(remakes)} record(s) the recycle bin no longer holds again, ` +
         'with new Ids'
       : '';
   const carriers = diff.objects.reduce((total, o) => total + carriersOf(o), 0);
@@ -3462,6 +3467,7 @@ export function rewindLines(
         'masking, which unmasks the org',
     );
   }
+  lines.push(...madeUpLines(result.recreated ?? [], checkpoint));
   // Stopped between their insert and their status: drafts, named by their new Ids.
   for (const drafts of result.draftsLeft ?? []) {
     lines.push(
@@ -4883,6 +4889,7 @@ async function rewind(
         writes,
         preview.diff.unread.map((each) => each.objectApiName),
         refused,
+        remadeRefused(preview.diff.objects),
       ),
       say,
     );

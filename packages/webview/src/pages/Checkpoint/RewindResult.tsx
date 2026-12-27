@@ -126,7 +126,8 @@ const UNDO_RESTORED: RestoredResultWords = {
  * What a rewind made again with new Ids, object by object: those the recycle
  * bin no longer gave back, and of them what the org refused, in its words, or
  * a stop left. A field they went without is said with what has it written:
- * compared again (`ignoredFields`), given back from before a masking, or both.
+ * compared again (`ignoredFields`), given back from before a masking, or both;
+ * so is one masked since that Salesforce requires, made up instead (`madeUp`).
  */
 const RecreatedResult: React.FC<{
   recreated: readonly RewindRecreatedObject[];
@@ -152,6 +153,7 @@ const RecreatedResult: React.FC<{
           const masked = maskedSince.filter((field) => !chosen(field));
           const both = maskedSince.filter(chosen);
           const notCompared = (object.without ?? []).filter((f) => !maskedSince.includes(f));
+          const madeUp = object.madeUp ?? [];
           return (
             <li
               key={object.objectApiName}
@@ -182,6 +184,16 @@ const RecreatedResult: React.FC<{
                   {t('checkpoint.result.recreated.withoutMaskedNotCompared', {
                     fields: listWords(both, t),
                   })}
+                </span>
+              )}
+              {madeUp.length > 0 && (
+                <span className="block">
+                  {t(
+                    madeUp.some(chosen)
+                      ? 'checkpoint.result.recreated.madeUpNotCompared'
+                      : 'checkpoint.result.recreated.madeUp',
+                    { fields: listWords(madeUp, t), untick: listWords(madeUp.filter(chosen), t) },
+                  )}
                 </span>
               )}
             </li>

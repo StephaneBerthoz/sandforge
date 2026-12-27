@@ -216,6 +216,33 @@ describe('RewindResult', () => {
     );
   });
 
+  it('names the field a record was made with a made-up value in, and what writes what the checkpoint holds', () => {
+    const recreated = [
+      {
+        objectApiName: 'Case',
+        planned: 1,
+        created: 1,
+        refused: 0,
+        reasons: [],
+        madeUp: ['Subject'],
+      },
+    ];
+    renderResult(rewindResult({ recreated }));
+    expect(screen.getByTestId('checkpoint-result-recreated-Case').textContent).toBe(
+      'Case: 1 of 1 made again' +
+        'Made with a made-up value in Subject, which Salesforce requires and DataOps masked since this checkpoint. To write what the checkpoint holds instead, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.',
+    );
+    cleanup();
+    renderResult(
+      rewindResult({ recreated }),
+      'rewind',
+      caseCheckpoint({ ignoredFields: ['case.subject'] }),
+    );
+    expect(screen.getByTestId('checkpoint-result-recreated-Case').textContent).toContain(
+      'untick Subject under More, Stop comparing fields…, then tick “Give back',
+    );
+  });
+
   it('says of a field both not compared and masked since the two things that have it written: neither is enough alone', () => {
     renderResult(
       rewindResult({

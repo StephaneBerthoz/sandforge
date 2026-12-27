@@ -824,6 +824,28 @@ describe('RewindPreview', () => {
     );
   });
 
+  it('says of the records to make again those Salesforce refuses, and leaves them out of what Rewind asks to confirm', () => {
+    renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        objects: [
+          diffObject('Case', {
+            toRecreate: 3,
+            toRecreateRequired: { refused: { count: 1, fields: ['Subject'] } },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByTestId('checkpoint-preview-remake-refused-Case').textContent).toBe(
+      'Refused by Salesforce: 1. It makes no such record without Subject, which you chose not to compare. To have them made, untick Subject under More, Stop comparing fields…, then preview the rewind again.',
+    );
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-recreate'));
+    fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'makes 2 records the recycle bin no longer holds again, with new Ids',
+    );
+  });
+
   it('says an order or a contract it makes again is made as a draft, then given its status back, an update: the page did not, and the rewind did it (GC2)', () => {
     renderPreview();
     answerPreview({

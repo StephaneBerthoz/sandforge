@@ -222,6 +222,17 @@ describe("what a rewind's dry run ends on", () => {
     expect(checkpointArgs(line(verdict))).toMatchObject({ command: 'rewind', dryRun: false });
   });
 
+  it('says of the records to make again those Salesforce refuses, which stay deleted', () => {
+    const totals = { ...none, toRecreate: 3 };
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, totals, true, [], [], 1))[1]).toBe(
+      'Would make 2 records again, with new Ids, leave deleted 1 record Salesforce refuses, as ' +
+        'said above.',
+    );
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, totals, true, [], [], 3))[1]).toBe(
+      'Would leave deleted 3 records Salesforce refuses, as said above.',
+    );
+  });
+
   it('gives no line when it is refused, or would change nothing', () => {
     expect(said(rewindVerdict(words, 'DEV', checkpoint, none, true, [], [REFUSED])).at(-1)).toMatch(
       /said above: AUTOMATION_NOT_ACCEPTED\.$/,

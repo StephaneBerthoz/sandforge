@@ -41,6 +41,7 @@ import {
   isDevelopmentOrg,
   pipelineCheckpointStepConfigSchema,
   pipelineRewindStepConfigSchema,
+  remadeRefused,
   removalStepsWrites,
   rewindGrantDigest,
   orgDisplayName,
@@ -445,6 +446,8 @@ export interface CheckpointPipelineRewindPreview {
   toGiveBack: number;
   toBringBack: number;
   toRecreate: number;
+  /** Of those to make again, the ones Salesforce refuses for a required field set aside: absent when none. */
+  remakesRefused?: number;
   /** What the preview prices the rewind at. */
   estimate: CheckpointEstimate;
 }
@@ -1846,6 +1849,7 @@ export class CheckpointHandler implements DomainHandler {
       if (refused !== undefined) throw this.refusalOf(refused, alsoRefused);
       const sum = (count: (object: RewindDiff['objects'][number]) => number): number =>
         acted.objects.reduce((total, object) => total + count(object), 0);
+      const remakesRefused = remadeRefused(acted.objects);
       return {
         checkpointId: checkpoint.checkpointId,
         toDelete: sum(
@@ -1858,6 +1862,7 @@ export class CheckpointHandler implements DomainHandler {
             toBringBack.inBin + toBringBack.withParent + toBringBack.deletedWhileTaken,
         ),
         toRecreate: sum(({ toRecreate }) => toRecreate ?? 0),
+        ...(remakesRefused > 0 ? { remakesRefused } : {}),
         estimate: preview.estimate,
       };
     } catch (err: unknown) {

@@ -589,6 +589,7 @@ describe('insertFieldsFrom', () => {
       lookups: ['AccountId'],
       updateable: ['LastName'],
       aside: ['Department'],
+      required: [],
     });
   });
 });

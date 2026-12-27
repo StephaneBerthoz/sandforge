@@ -43,6 +43,7 @@ import {
 import { alwaysRefused } from '../../core/removal/refusingCascades.js';
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { FILE_OBJECT } from './checkpointScope.js';
+import { requiredAsideOf, type RequiredAside } from './remadeRequired.js';
 
 /** A field as an object's describe gives it, as far as a checkpoint reads it. */
 export const checkpointFieldSchema = z
@@ -52,6 +53,9 @@ export const checkpointFieldSchema = z
     createable: z.boolean().optional(),
     updateable: z.boolean().optional(),
     nillable: z.boolean().optional(),
+    /** Whether the org fills it in when a new record leaves it out. */
+    defaultedOnCreate: z.boolean().optional(),
+    length: z.number().optional(),
     calculated: z.boolean().optional(),
     autoNumber: z.boolean().optional(),
     permissionable: z.boolean().optional(),
@@ -601,6 +605,8 @@ export interface InsertFields {
   updateable: string[];
   /** Of the snapshot's fields the user may set, those the rewind sets aside: made again without them. */
   aside: string[];
+  /** Of {@link aside}, those the org makes no record without (`remadeRequired.ts`). */
+  required: RequiredAside[];
 }
 
 /** The fields a record of `objectApiName` is made again with, `described` as the org describes it now. */
@@ -621,13 +627,15 @@ export function insertFieldsFrom(
     ...comparedFields(objectApiName, snapshotFields, ignoredFields).filter(settable),
     ...standIns.values(),
   ];
+  const aside = setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(
+    (field) => settable(field) && !standIns.has(field.toLowerCase()),
+  );
   return {
     fields: fields.map(assertSoqlIdentifier),
     lookups: fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference'),
     updateable: fields.filter((field) => byName.get(field.toLowerCase())?.updateable === true),
-    aside: setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(
-      (field) => settable(field) && !standIns.has(field.toLowerCase()),
-    ),
+    aside,
+    required: requiredAsideOf(objectApiName, aside, described),
   };
 }
 

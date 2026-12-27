@@ -1,3 +1,4 @@
+import { remadeRequiredWithin } from '@sandforge/shared';
 import type {
   CheckpointObject,
   ForgeRemovalSteps,
@@ -160,11 +161,17 @@ export function filesLeft(diff: Partial<Pick<RewindDiff, 'files'>>): number {
 }
 
 /** The records a rewind makes again with new Ids, object by object: those the recycle bin no longer gives back. */
-export function recreateLines(
-  diff: Pick<RewindDiff, 'objects'>,
-): Array<{ objectApiName: string; count: number }> {
+export function recreateLines(diff: Pick<RewindDiff, 'objects'>): Array<{
+  objectApiName: string;
+  count: number;
+  required?: RewindDiffObject['toRecreateRequired'];
+}> {
   return diff.objects
-    .map((object) => ({ objectApiName: object.objectApiName, count: object.toRecreate ?? 0 }))
+    .map(({ objectApiName, toRecreate, toRecreateRequired }) => ({
+      objectApiName,
+      count: toRecreate ?? 0,
+      ...(toRecreateRequired ? { required: toRecreateRequired } : {}),
+    }))
     .filter((line) => line.count > 0);
 }
 
@@ -460,6 +467,10 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
             toGiveBack: { records: gives, fields: 0, clearedLookups: 0 },
             toBringBack: { inBin: brings, withParent: 0, deletedWhileTaken: 0 },
             toRecreate: act?.toRecreate ?? 0,
+            toRecreateRequired: remadeRequiredWithin(
+              object.toRecreateRequired,
+              act?.toRecreate ?? 0,
+            ),
             cannotUndo: [],
             outside: [],
             touched: 0,
@@ -490,6 +501,7 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
                     : {}),
                 },
           toRecreate: act?.toRecreate ?? 0,
+          toRecreateRequired: remadeRequiredWithin(object.toRecreateRequired, act?.toRecreate ?? 0),
         };
       }),
     undoCannot: [...plan.undoCannot],

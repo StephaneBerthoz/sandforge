@@ -588,6 +588,7 @@ function dryRewind(runners: PipelineStepRunners) {
         },
         context.signal,
       );
+      const refused = preview.remakesRefused ?? 0;
       return wouldDo(
         step,
         startTime,
@@ -598,12 +599,17 @@ function dryRewind(runners: PipelineStepRunners) {
           toGiveBack: preview.toGiveBack,
           toBringBack: preview.toBringBack,
           toRecreate: preview.toRecreate,
+          ...(refused > 0 ? { remakesRefused: refused } : {}),
           estimate: preview.estimate,
         },
         `Would rewind ${org} to the checkpoint ${preview.checkpointId}: ${preview.toDelete} to ` +
           `delete, ${preview.toGiveBack} to give their values back, ${preview.toBringBack} to ` +
           'bring back from the recycle bin' +
           (preview.toRecreate > 0 ? `, ${preview.toRecreate} to make again with new Ids` : '') +
+          (refused > 0
+            ? ` — ${refused} of them Salesforce will refuse for a required field the rewind ` +
+              'leaves out, which its preview in the Checkpoint panel names'
+            : '') +
           `, ${costWords(preview.estimate)}. Nothing was written.`,
       );
     } catch (err: unknown) {

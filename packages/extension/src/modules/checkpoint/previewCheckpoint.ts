@@ -83,6 +83,7 @@ import {
   FILE_VERSION_OBJECT,
   holdsCustomSettings,
 } from './checkpointScope.js';
+import { checkpointDescribeSchema, insertFieldsFrom, setAsideFields } from './checkpointFields.js';
 import { compositeReader, type CompositeReader } from './compositeQueries.js';
 import {
   changedSince,
@@ -101,10 +102,13 @@ import {
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
 import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
-import { rewindDiff } from './rewindDiff.js';
+import { classFileOf, rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { maskedAfterList } from './sinceAccepted.js';
+import { spooledRows } from './orgStreams.js';
+import { sayRequired, type RequiredAside } from './remadeRequired.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
+import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { muteOfSteps, type MuteOfWrites } from './rewindOrg.js';
 import {
   actDeliverability,
@@ -322,6 +326,43 @@ function automationUnread(objects: readonly string[], reason: string): ForgeTarg
 }
 
 /**
+ * The fields of an object the rewind sets aside that the org makes no record
+ * without. The object described in full, once, when it holds a field set
+ * aside: asked by the diff whether it changed since the take, the org answers
+ * that it did not, with no describe.
+ */
+async function requiredOf(
+  checkpoint: OrgCheckpoint,
+  objectApiName: string,
+  kept: { reader: CompositeReader; bodies: Map<string, unknown> },
+): Promise<RequiredAside[]> {
+  const { ignoredFields, objects } = checkpoint;
+  const fields = objects.find((object) => object.objectApiName === objectApiName)?.fields ?? [];
+  if (setAsideFields(objectApiName, fields, ignoredFields).length === 0) return [];
+  if (!kept.bodies.has(objectApiName)) await kept.reader.describe(objectApiName);
+  const parsed = checkpointDescribeSchema.safeParse(kept.bodies.get(objectApiName));
+  if (!parsed.success) throw new Error(`The org gave no describe of ${objectApiName}.`);
+  return insertFieldsFrom(objectApiName, fields, ignoredFields, parsed.data).required;
+}
+
+/** The records of an object the preview kept in `previewDir` counts to make again, as the checkpoint holds them. */
+async function* remadeRows(
+  checkpoint: OrgCheckpoint,
+  folder: CheckpointFolder,
+  previewDir: string,
+  objectApiName: string,
+): AsyncGenerator<Record<string, unknown>> {
+  const held = snapshotRowsOf(checkpoint, folder);
+  let ids: string[] = [];
+  for await (const row of spooledRows(classFileOf(previewDir, objectApiName, 'toRecreate'))) {
+    if (ids.push(String(row.Id)) < SNAPSHOT_CHUNK_IDS) continue;
+    yield* held(objectApiName, ids);
+    ids = [];
+  }
+  yield* held(objectApiName, ids);
+}
+
+/**
  * A reader that keeps every describe it is answered in full, by object, and
  * the org's global describe once read: the relationships the estimate counts.
  */
@@ -420,6 +461,20 @@ export async function previewCheckpoint(
   const maskedSince = maskedSinceSaid(changed.maskedSince, unmask);
   if (maskedSince) diff.maskedSince = maskedSince;
   if (changed.erasedSince) diff.erasedSince = changed.erasedSince;
+  // Of the records it counts to make again, those the org makes only with a
+  // field the rewind sets aside: announced as the others, they were refused.
+  await sayRequired({
+    diff,
+    masked: maskedAside,
+    requiredOf: (objectApiName) => requiredOf(checkpoint, objectApiName, kept),
+    rowsToRemake: (objectApiName) =>
+      remadeRows(
+        checkpoint,
+        request.folder,
+        previewDirOf(request.folder, previewId),
+        objectApiName,
+      ),
+  });
   const storage = budget.fileStorage;
   if (diff.files !== undefined && storage !== undefined) {
     diff.files.storage.remaining = storage.remaining * BYTES_PER_MB;
