@@ -790,6 +790,17 @@ export interface FrozenWrittenBeforeStop {
   deactivated: number;
 }
 
+/**
+ * A call of a load that creates records, sent, whose answer never came back:
+ * the org may hold up to `rows` records of the object, under ids nothing
+ * names (`mayHaveBeenWritten`, on a load's report and on the error of one a
+ * cancel stopped).
+ */
+export interface FrozenCallUnanswered {
+  objectApiName: string;
+  rows: number;
+}
+
 /** Final load report — every exclusion/adjustment is listed. */
 export interface FrozenLoadReportInfo {
   /**
@@ -863,6 +874,12 @@ export interface FrozenLoadReportInfo {
    * the lock, and from reports written before they were said.
    */
   sentAgainForALock?: FrozenSentAgainForALock[];
+  /**
+   * The calls no answer came for: their rows are counted refused, and the org
+   * may hold them. Absent when each call was answered, and from reports
+   * written before they were said.
+   */
+  mayHaveBeenWritten?: FrozenCallUnanswered[];
   /**
    * Per object and kind of write, what a limit of the target's automation
    * cost the load in smaller calls, in the order it first refused one. Absent

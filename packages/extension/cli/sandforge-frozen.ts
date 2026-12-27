@@ -3508,9 +3508,10 @@ export async function runFrozen(
       : args.step === 'load' && args.dryRun
         ? 'dry run'
         : args.step;
+    const left = frozenLoadLeft(posted);
     const wrote =
       args.step === 'load'
-        ? loadSent && frozenLoadWrote(posted)
+        ? loadSent && (left === 'perhaps' ? left : left === 'records')
         : args.step === 'remove'
           ? removing
           : true;
@@ -4863,26 +4864,38 @@ const LOAD_REFUSED_BEFORE_WRITING: ReadonlySet<string> = new Set([
  * it stopped or failed part way, whose error does not say. Taken for one
  * that wrote, a load its configuration refused, "Nothing was written", was
  * kept in the index, and another sas's sweep refused --sweep-untied for it.
- * Exported so it can be tested.
+ * One that names a call no answer came for (`mayHaveBeenWritten`) may have
+ * written its rows: taken for one that wrote. Exported so it can be tested.
  */
 export function frozenLoadWrote(posted: readonly Posted[]): boolean {
+  return frozenLoadLeft(posted) !== 'nothing';
+}
+
+/**
+ * What a load left in its target, as {@link frozenLoadWrote} reads it:
+ * records, `perhaps` those of a call no answer came for and no other, or
+ * nothing.
+ */
+function frozenLoadLeft(posted: readonly Posted[]): 'records' | 'perhaps' | 'nothing' {
   const last = (type: string): Record<string, unknown> | undefined =>
     posted.filter((message) => message.type === type).at(-1)?.payload;
+  const none = (said: Pick<FrozenLoadReportInfo, 'mayHaveBeenWritten'>) =>
+    (said.mayHaveBeenWritten ?? []).length > 0 ? 'perhaps' : 'nothing';
   const report = last('frozen:load:response')?.report as FrozenLoadReportInfo | undefined;
   if (report) {
     const counted = (by: Record<string, number> | undefined): number =>
       Object.values(by ?? {}).reduce((sum, count) => sum + count, 0);
-    return (
-      report.perObject.some((object) => object.inserted > 0) ||
+    return report.perObject.some((object) => object.inserted > 0) ||
       (report.placeholders ?? []).length > 0 ||
       counted(report.purge?.deleted) > 0 ||
       counted(report.purge?.deactivated) > 0
-    );
+      ? 'records'
+      : none(report);
   }
   const error = last('frozen:load:error');
   const code = error?.code;
-  if (typeof code === 'string' && LOAD_REFUSED_BEFORE_WRITING.has(code)) return false;
-  return error?.written !== 0;
+  if (typeof code === 'string' && LOAD_REFUSED_BEFORE_WRITING.has(code)) return 'nothing';
+  return error?.written === 0 ? none(error) : 'records';
 }
 
 /**
@@ -4936,20 +4949,28 @@ export function stoppedAtItsQuestionLine(step: string, words: FrozenWords = DATA
  * @param wrote - Of a load, whether it created or purged a record before it
  *   stopped: run on the trap org, a reload stopped in its sweep said "what it
  *   wrote is recorded … and `remove` takes it back" of a load that wrote
- *   nothing, its sas as it was. Of a removal, whether its question was
- *   answered, from where it deletes.
+ *   nothing, its sas as it was; `perhaps` when no answer came for a call of
+ *   its own, and no other record of it is known. Of a removal, whether its
+ *   question was answered, from where it deletes.
  * @param through - Of a load, whether it was through, its report given: the
  *   stop came as the command recorded it, and it said the load "stopped
  *   before it was through".
  */
 export function frozenInterruptedLine(
   step: string,
-  wrote = true,
+  wrote: boolean | 'perhaps' = true,
   words: FrozenWords = DATASET_WORDS,
   through = false,
 ): string {
   // The sas of a load; the folder of the checkpoint's replays, of a replay.
   const kept = words === DATASET_WORDS ? 'the sas' : 'the folder of its replays';
+  if (step === 'load' && wrote === 'perhaps') {
+    return (
+      `interrupted: no record of this ${words.run} is known to be in the target, which may hold ` +
+      `those of a call no answer came back for: the next ${words.run} is refused until that call ` +
+      'is settled, and says how'
+    );
+  }
   if (step === 'load' && through) {
     return wrote
       ? `interrupted once the ${words.run} was through: what it wrote is recorded in ${kept} and ` +

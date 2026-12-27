@@ -7810,6 +7810,8 @@
       "loadCancelled": {
         "explanation": "Detuvo la carga antes de que escribiera nada, y no se escribió nada.",
         "action": "Ejecute la carga de nuevo cuando esté listo.",
+        "unansweredExplanation": "Detuvo la carga. No consta ningún registro creado ni purgado, pero la org puede contener los de una llamada cuya respuesta nunca volvió: {{calls}}.",
+        "unansweredAction": "La próxima carga de este conjunto de datos en esta org se rechaza hasta que esa llamada quede resuelta, y dice cómo hacerlo.",
         "wroteExplanation": "Detuvo la carga a medias. Registros que había escrito hasta entonces, creados o purgados: {{records}}.",
         "wroteAction": "Lo que creó se guarda en el mapeo del sas: un retiro lo deshace, y una recarga lo purga o lo vuelve a encontrar."
       },
@@ -7931,6 +7933,7 @@
         "alreadyRemoved": "Los registros que creó esta reproducción ya se quitaron, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda esta máquina.",
         "nothingToRemove": "Esta reproducción no creó ningún registro que tome una eliminación, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda esta máquina.",
         "cancelled": "Detuvo la reproducción antes de que escribiera nada, y no se escribió nada.",
+        "cancelledUnanswered": "Detuvo la reproducción. No consta ningún registro creado, pero la org puede contener los de una llamada cuya respuesta nunca volvió: {{calls}}. La próxima reproducción de este punto de control en esta org se rechaza hasta que esa llamada quede resuelta, y dice cómo hacerlo.",
         "cancelledWrote": "Detuvo la reproducción a mitad de camino. Registros escritos hasta entonces: {{records}}. Lo que creó se guarda con las reproducciones de este punto de control: Quitar esta reproducción lo retira.",
         "checkpointRefused": "La reproducción se rechazó antes de escribir nada: el punto de control que debía tomar primero de los objetos que escribe se rechazó, o no se pudo tomar, como dice la salida de SandForge. No se escribió nada. Desmarque Primero un punto de control, o corrija lo que lo rechaza.",
         "alsoRefused": "Además de esos campos, la reproducción sería rechazada por:",

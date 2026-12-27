@@ -21,6 +21,7 @@ import type { ForgeWrittenBetween, FrozenExclusionCost } from '@sandforge/shared
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
 import type { RowsLeftOut } from '../../core/common/platformRecords.js';
+import type { JournalCall } from './loadOpenCalls.js';
 import type { OpenCalls } from './SasReferenceIdMappingStore.js';
 
 /** A raw record as extracted from the source org, keyed by referenceId. */
@@ -400,6 +401,8 @@ export interface LoadJournal {
    * part way is read back with it, as one that ended keeps it with its mapping.
    */
   writtenAs(userId: string): void;
+  /** The calls of the load no answer has come for so far, a Bulk API job among them: each may have written. */
+  unanswered(): JournalCall[];
   /** Waits for what was appended to be written; says why some could not be, once. */
   flush(): Promise<string | undefined>;
   /**

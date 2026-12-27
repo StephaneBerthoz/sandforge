@@ -42,7 +42,10 @@ vi.mock('../src/modules/forge/AutomationMuteLease.js', async (importOriginal) =>
 
 import { makeConn } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { FrozenDatasetLoader } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
+import {
+  FrozenDatasetLoader,
+  FrozenLoadCancelledError,
+} from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import type { FrozenLoadReport } from '../src/modules/frozendataset/loadTypes.js';
 import { FrozenDatasetHandler } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
@@ -418,6 +421,61 @@ describe('sandforge-frozen load --checkpoint-first', () => {
     expect(answer().checkpoint).toEqual({ state: 'deleted', deleted: 'nothingWritten' });
   });
 
+  describe('of a load whose only call got no answer', () => {
+    /** The two accounts it sent, which the org may hold. */
+    const UNANSWERED = [{ objectApiName: 'Account', rows: 2 }];
+
+    it('keeps it once the load ended', async () => {
+      const events: string[] = [];
+      checkpointsOf(events);
+      loadWrites(events, 0);
+      vi.spyOn(FrozenDatasetLoader.prototype, 'load').mockImplementation(async () => ({
+        ...reportOf(0),
+        mayHaveBeenWritten: UNANSWERED,
+      }));
+
+      await main(load('--checkpoint-first', '--json'));
+
+      expect(events).toEqual(['scope', 'take', 'settle true']);
+      expect(answer().checkpoint).toEqual(TAKEN);
+    });
+
+    it.each([
+      ['a cancel', false],
+      ['Ctrl-C', true],
+    ])('keeps it once %s stopped the load, which may have written', async (_what, ctrlC) => {
+      const events: string[] = [];
+      checkpointsOf(events);
+      loadWrites(events, 0);
+      vi.spyOn(FrozenDatasetLoader.prototype, 'load').mockImplementation(async () => {
+        if (ctrlC) process.emit('SIGINT');
+        throw new FrozenLoadCancelledError(
+          {
+            perObject: [],
+            placeholders: [],
+            purge: { deleted: {}, deactivated: {}, failures: [] },
+            mayHaveBeenWritten: UNANSWERED,
+          },
+          false,
+        );
+      });
+
+      await main(load('--checkpoint-first', '--json'));
+
+      expect(events).toEqual(['scope', 'take', 'settle true']);
+      expect(answer()).toMatchObject({ status: 'cancelled', checkpoint: TAKEN });
+      // Never that it stopped before it created a record, with nothing to take back.
+      expect(errored.join('')).toContain(
+        ctrlC
+          ? 'interrupted: no record of this load is known to be in the target, which may hold ' +
+              'those of a call no answer came back for: the next load is refused until that call ' +
+              'is settled, and says how'
+          : 'The load was cancelled: a call of 2 Account row(s) had no answer, and the target may ' +
+              'hold them.',
+      );
+    });
+  });
+
   it('sends no load when its scope is refused, in the command’s words, and exits 1', async () => {
     const events: string[] = [];
     checkpointsOf(events, {
@@ -728,6 +786,11 @@ describe('what a load writes, as its checkpoint is told it', () => {
       true,
     );
 
+    // A call that got no answer: the org may hold its rows.
+    expect(reported({ ...base, mayHaveBeenWritten: [{ objectApiName: 'Account', rows: 1 }] })).toBe(
+      true,
+    );
+
     const failed = (code: string) =>
       frozenLoadWrote([{ type: 'frozen:load:error', payload: { code } }]);
     expect(failed('REPLACE_LEAVES_RECORDS')).toBe(false);
@@ -746,5 +809,17 @@ describe('what a load writes, as its checkpoint is told it', () => {
     expect(saying('GUARD_REFUSED', 0)).toBe(false);
     expect(saying('LOAD_CANCELLED', 0)).toBe(false);
     expect(saying('LOAD_CANCELLED', 3)).toBe(true);
+    expect(
+      frozenLoadWrote([
+        {
+          type: 'frozen:load:error',
+          payload: {
+            code: 'LOAD_CANCELLED',
+            written: 0,
+            mayHaveBeenWritten: [{ objectApiName: 'Account', rows: 1 }],
+          },
+        },
+      ]),
+    ).toBe(true);
   });
 });

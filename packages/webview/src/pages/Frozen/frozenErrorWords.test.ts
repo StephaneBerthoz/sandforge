@@ -427,6 +427,27 @@ describe('frozenErrorWords', () => {
       );
     });
 
+    it('says of a load stopped with a call unanswered what the org may hold, not that it wrote nothing', () => {
+      const payload = {
+        code: 'LOAD_CANCELLED',
+        written: 0,
+        mayHaveBeenWritten: [
+          { objectApiName: 'Account', rows: 2 },
+          { objectApiName: 'Contact', rows: 200 },
+        ],
+      };
+      expect(frozenErrorWords(payload, t, aliasOf)).toBe(
+        'You stopped the load. No record is known to have been created or purged, but the org may ' +
+          'hold those of a call no answer came back for: Account: 2, Contact: 200. The next load ' +
+          'of this dataset into this org is refused until that call is settled, and says how.',
+      );
+      expect(frozenErrorWords(payload, t, aliasOf, 'replay')).toBe(
+        'You stopped the replay. No record is known to have been created, but the org may hold ' +
+          'those of a call no answer came back for: Account: 2, Contact: 200. The next replay of ' +
+          'this checkpoint into this org is refused until that call is settled, and says how.',
+      );
+    });
+
     it('names the sas a verification read and the one the load wrote to, each way it changed', () => {
       const sas = (sasMoved: boolean, contractThere: boolean): string | undefined =>
         frozenErrorWords(

@@ -7810,6 +7810,8 @@
       "loadCancelled": {
         "explanation": "Você parou a carga antes que ela gravasse qualquer coisa, e nada foi gravado.",
         "action": "Execute a carga de novo quando estiver pronto.",
+        "unansweredExplanation": "Você parou a carga. Nenhum registro criado ou expurgado é conhecido, mas a org pode conter os de uma chamada cuja resposta nunca voltou: {{calls}}.",
+        "unansweredAction": "A próxima carga deste conjunto de dados nesta org é recusada até que essa chamada seja resolvida, e diz como fazer.",
         "wroteExplanation": "Você parou a carga no meio. Registros que ela tinha gravado até então, criados ou expurgados: {{records}}.",
         "wroteAction": "O que ela criou fica no mapeamento do sas: uma remoção o desfaz, e uma recarga o expurga ou o encontra de novo."
       },
@@ -7931,6 +7933,7 @@
         "alreadyRemoved": "Os registros que esta reprodução criou já foram removidos, e nada foi excluído. A reprodução agora é mostrada como esta máquina a guarda.",
         "nothingToRemove": "Esta reprodução não criou nenhum registro que uma remoção pegue, e nada foi excluído. A reprodução agora é mostrada como esta máquina a guarda.",
         "cancelled": "Você parou a reprodução antes que ela gravasse algo, e nada foi gravado.",
+        "cancelledUnanswered": "Você parou a reprodução. Nenhum registro criado é conhecido, mas a org pode conter os de uma chamada cuja resposta nunca voltou: {{calls}}. A próxima reprodução deste ponto de verificação nesta org é recusada até que essa chamada seja resolvida, e diz como fazer.",
         "cancelledWrote": "Você parou a reprodução no meio do caminho. Registros gravados até lá: {{records}}. O que ela criou é guardado com as reproduções deste ponto de verificação: Remover esta reprodução o retira.",
         "checkpointRefused": "A reprodução foi recusada antes de gravar qualquer coisa: o ponto de verificação que ela devia tirar primeiro dos objetos que grava foi recusado, ou não pôde ser tirado, como diz a saída do SandForge. Nada foi gravado. Desmarque Primeiro um ponto de verificação, ou corrija o que o recusa.",
         "alsoRefused": "Além desses campos, a reprodução seria recusada por:",

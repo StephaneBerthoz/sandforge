@@ -35,6 +35,8 @@ export interface FrozenErrorPayload {
   left?: unknown;
   /** The records a load stopped had written, with `LOAD_CANCELLED`. */
   written?: unknown;
+  /** The calls of that load no answer came for: the org may hold their rows. */
+  mayHaveBeenWritten?: unknown;
   /** The sas a verification read, with `SAS_CHANGED`. */
   sasDir?: unknown;
   /** The sas the last load wrote to. */
@@ -87,6 +89,22 @@ export type FrozenRun = 'load' | 'replay';
 /** Whether a value is a list of words the host sent. */
 function isWords(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((word) => typeof word === 'string');
+}
+
+/**
+ * The rows of the calls no answer came for, by object, `Account: 2, Contact:
+ * 200`: what the org may hold of a load stopped that is known to have written
+ * nothing. Undefined when each call was answered.
+ */
+function unansweredCalls(payload: FrozenErrorPayload): string | undefined {
+  if (!Array.isArray(payload.mayHaveBeenWritten)) return undefined;
+  const calls = payload.mayHaveBeenWritten.flatMap((call: unknown): string[] => {
+    const { objectApiName, rows } = (call ?? {}) as Record<string, unknown>;
+    return typeof objectApiName === 'string' && typeof rows === 'number'
+      ? [`${objectApiName}: ${rows}`]
+      : [];
+  });
+  return calls.length > 0 ? calls.join(', ') : undefined;
 }
 
 /** A selection made in another org, or of another root object, than the step reads. */
@@ -446,9 +464,15 @@ function loadCancelledWords(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string | undefined {
   if (typeof payload.written !== 'number') return undefined;
-  return payload.written > 0
-    ? `${t('frozen.refusal.loadCancelled.wroteExplanation', { records: payload.written })} ${t(
-        'frozen.refusal.loadCancelled.wroteAction',
+  if (payload.written > 0) {
+    return `${t('frozen.refusal.loadCancelled.wroteExplanation', { records: payload.written })} ${t(
+      'frozen.refusal.loadCancelled.wroteAction',
+    )}`;
+  }
+  const calls = unansweredCalls(payload);
+  return calls !== undefined
+    ? `${t('frozen.refusal.loadCancelled.unansweredExplanation', { calls })} ${t(
+        'frozen.refusal.loadCancelled.unansweredAction',
       )}`
     : `${t('frozen.refusal.loadCancelled.explanation')} ${t('frozen.refusal.loadCancelled.action')}`;
 }
@@ -664,12 +688,16 @@ function replayErrorWords(
       return t('frozen.replay.refusal.alreadyRemoved');
     case 'NOTHING_TO_REMOVE':
       return t('frozen.replay.refusal.nothingToRemove');
-    case 'LOAD_CANCELLED':
-      return typeof payload.written !== 'number'
-        ? undefined
-        : payload.written > 0
-          ? t('frozen.replay.refusal.cancelledWrote', { records: payload.written })
-          : t('frozen.replay.refusal.cancelled');
+    case 'LOAD_CANCELLED': {
+      if (typeof payload.written !== 'number') return undefined;
+      if (payload.written > 0) {
+        return t('frozen.replay.refusal.cancelledWrote', { records: payload.written });
+      }
+      const calls = unansweredCalls(payload);
+      return calls !== undefined
+        ? t('frozen.replay.refusal.cancelledUnanswered', { calls })
+        : t('frozen.replay.refusal.cancelled');
+    }
     case 'CHECKPOINT_REFUSED':
       return t('frozen.replay.refusal.checkpointRefused');
     case 'LOAD_CONFIG':

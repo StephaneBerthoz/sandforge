@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { buildFrozenManifest } from '../../modules/frozendataset/index.js';
+import {
+  buildFrozenManifest,
+  FrozenLoadCancelledError,
+} from '../../modules/frozendataset/index.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -440,6 +443,57 @@ describe('frozen:load, the checkpoint taken first', () => {
     expect(port.settle).toHaveBeenCalledWith(TAKEN, false);
     expect(posted('frozen:load:response')[0]?.payload).toMatchObject({
       report: { checkpoint: { state: 'deleted', deleted: 'nothingWritten' } },
+    });
+  });
+
+  describe('of a load whose only call got no answer', () => {
+    /** The two accounts it sent, which the target may hold. */
+    const UNANSWERED = [{ objectApiName: 'Account', rows: 2 }];
+
+    it('keeps the checkpoint of one that ended, and says the rows in its report', async () => {
+      loaderLoad.mockImplementation(async () => ({
+        ...report(0),
+        mayHaveBeenWritten: UNANSWERED,
+      }));
+      const port = checkpointsAnswering();
+      target();
+
+      await load({ checkpointFirst: {} });
+
+      expect(port.settle).toHaveBeenCalledWith(TAKEN, true);
+      expect(posted('frozen:load:response')[0]?.payload).toMatchObject({
+        report: { checkpoint: TAKEN, mayHaveBeenWritten: UNANSWERED },
+      });
+    });
+
+    it('keeps the checkpoint of one a cancel stopped, which wrote no record for certain', async () => {
+      loaderLoad.mockImplementation(async () => {
+        throw new FrozenLoadCancelledError(
+          {
+            perObject: [],
+            placeholders: [],
+            purge: { deleted: {}, deactivated: {}, failures: [] },
+            mayHaveBeenWritten: UNANSWERED,
+          },
+          false,
+        );
+      });
+      const port = checkpointsAnswering();
+      target();
+
+      await load({ checkpointFirst: {} });
+
+      expect(port.settle).toHaveBeenCalledWith(TAKEN, true);
+      const [error] = posted('frozen:load:error');
+      expect(error?.payload).toMatchObject({
+        code: 'LOAD_CANCELLED',
+        written: 0,
+        mayHaveBeenWritten: UNANSWERED,
+        checkpoint: TAKEN,
+      });
+      expect(String(error?.payload.message)).toContain('a call of 2 Account row(s) had no answer');
+      // Never recorded as a load that stopped before its first write.
+      expect(loads()[0]).toMatchObject({ outcome: 'cancelled' });
     });
   });
 

@@ -363,6 +363,7 @@ import {
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { gateLoadTier } from '../../modules/frozendataset/loadTierGate.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
+import { recordsWritten, wroteOrMayHave } from '../../modules/frozendataset/loadWrote.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
 import { newDatasetDir, newSasDir, sasRefusalDetail } from './frozenSasPlace.js';
 import {
@@ -1317,6 +1318,7 @@ export function toLoadReportInfo(report: FrozenLoadReport): FrozenLoadReportInfo
     requiredDefaults: report.requiredDefaults,
     perObject: report.perObject,
     ...(report.sentAgainForALock ? { sentAgainForALock: report.sentAgainForALock } : {}),
+    ...(report.mayHaveBeenWritten ? { mayHaveBeenWritten: report.mayHaveBeenWritten } : {}),
     pass2: report.pass2,
     personContact: report.personContact,
     statuses: report.statuses,
@@ -1358,30 +1360,10 @@ function frozenOutcome(report: FrozenLoadReport): AuditOutcome {
  * and what the org refused by then: recorded as partial, or failed when the
  * org had refused all it was sent, it read as a load the org cut short.
  */
-function cancelledFrozenOutcome(
-  written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
-): AuditOutcome {
+function cancelledFrozenOutcome(written: LoadWritten): AuditOutcome {
   const refused =
     written.perObject.reduce((sum, o) => sum + o.failed.length, 0) + written.purge.failures.length;
-  return recordsWritten(written) === 0 && refused === 0 ? 'stopped' : 'cancelled';
-}
-
-/**
- * The records a load wrote to its target: those it inserted, the placeholders
- * it created for them, and those a reload purged or deactivated. A checkpoint
- * taken before a load that wrote none is deleted again.
- */
-function recordsWritten(
-  written: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
-): number {
-  const total = (counts: Record<string, number>): number =>
-    Object.values(counts).reduce((sum, n) => sum + n, 0);
-  return (
-    written.perObject.reduce((sum, o) => sum + o.inserted, 0) +
-    written.placeholders.length +
-    total(written.purge.deleted) +
-    total(written.purge.deactivated)
-  );
+  return !wroteOrMayHave(written) && refused === 0 ? 'stopped' : 'cancelled';
 }
 
 /**
@@ -4782,9 +4764,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       const swepts = await this.settleReloadSweeps(sweeps);
       /** Whether a sweep left what it was asked to take: the load then ends partial. */
       const sweepLeft = swepts.some((swept) => swept.result.status !== 'success');
-      // Kept once the load wrote a record, whatever it came to; deleted when
-      // it wrote none.
-      if (taken) checkpoint = await this.settleCheckpoint(taken, recordsWritten(report) > 0);
+      // Kept once the load wrote a record, or may have, whatever it came to;
+      // deleted when it wrote none.
+      if (taken) checkpoint = await this.settleCheckpoint(taken, wroteOrMayHave(report));
       lastWriteAt = lastWriteOfLoad(
         await mappingStore.recorded().catch(() => undefined),
         startedAt,
@@ -4885,7 +4867,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const sweptBefore = await this.settleReloadSweeps(sweeps).catch(() => []);
       const withSweeps = sweptBefore.length > 0 ? { sweeps: sweptBefore } : {};
       // The checkpoint taken first: kept once the load wrote a record before
-      // it stopped, deleted when it wrote none — its lease refused, a cancel
+      // it stopped, or may have, deleted when it wrote none — its lease refused, a cancel
       // before its first write. One whose load threw saying nothing of what
       // it wrote, once the loader had it, is kept: it may be what takes that
       // back.
@@ -4896,7 +4878,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             : undefined;
         checkpoint = await this.settleCheckpoint(
           taken,
-          said ? recordsWritten(said) > 0 : loadStarted && !isMuteRefusedError(err),
+          said ? wroteOrMayHave(said) : loadStarted && !isMuteRefusedError(err),
         );
       }
       const withCheckpoint = checkpoint ? { checkpoint } : {};
@@ -4953,6 +4935,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           code: 'LOAD_CANCELLED',
           extraPayload: {
             written: recordsWritten(err.written),
+            ...(err.written.mayHaveBeenWritten
+              ? { mayHaveBeenWritten: err.written.mayHaveBeenWritten }
+              : {}),
             ...withCheckpoint,
             ...withSweeps,
             ...withMute,

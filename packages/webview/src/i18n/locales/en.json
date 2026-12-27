@@ -7810,6 +7810,8 @@
       "loadCancelled": {
         "explanation": "You stopped the load before it wrote anything, and nothing was written.",
         "action": "Run the load again when you are ready.",
+        "unansweredExplanation": "You stopped the load. No record is known to have been created or purged, but the org may hold those of a call no answer came back for: {{calls}}.",
+        "unansweredAction": "The next load of this dataset into this org is refused until that call is settled, and says how.",
         "wroteExplanation": "You stopped the load part way. Records it had written by then, created or purged: {{records}}.",
         "wroteAction": "What it created is kept in the sas mapping: a removal takes it back, and a reload purges it or finds it again."
       },
@@ -7931,6 +7933,7 @@
         "alreadyRemoved": "The records this replay created were removed already, and nothing was deleted. The replay is now shown as this machine holds it.",
         "nothingToRemove": "This replay created no record a removal takes, and nothing was deleted. The replay is now shown as this machine holds it.",
         "cancelled": "You stopped the replay before it wrote anything, and nothing was written.",
+        "cancelledUnanswered": "You stopped the replay. No record is known to have been created, but the org may hold those of a call no answer came back for: {{calls}}. The next replay of this checkpoint into this org is refused until that call is settled, and says how.",
         "cancelledWrote": "You stopped the replay part way. Records it had written by then: {{records}}. What it created is kept with this checkpoint’s replays: Remove this replay takes it back.",
         "checkpointRefused": "The replay was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused, or could not be taken, which the SandForge output says. Nothing was written. Untick Checkpoint first, or fix what refuses it.",
         "alsoRefused": "Beside those fields, the replay would be refused for:",

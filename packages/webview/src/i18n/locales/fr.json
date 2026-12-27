@@ -7810,6 +7810,8 @@
       "loadCancelled": {
         "explanation": "Vous avez arrêté le chargement avant qu'il n'écrive quoi que ce soit, et rien n'a été écrit.",
         "action": "Relancez le chargement quand vous serez prêt.",
+        "unansweredExplanation": "Vous avez arrêté le chargement. Aucun enregistrement créé ou purgé n'est connu, mais l'org peut détenir ceux d'un appel dont la réponse n'est jamais revenue : {{calls}}.",
+        "unansweredAction": "Le prochain chargement de ce jeu de données dans cette org est refusé tant que cet appel n'est pas réglé, et dit comment faire.",
         "wroteExplanation": "Vous avez arrêté le chargement en route. Enregistrements qu'il avait écrits jusque-là, créés ou purgés : {{records}}.",
         "wroteAction": "Ce qu'il a créé est gardé dans le mapping du sas : un retrait le reprend, et un rechargement le purge ou le retrouve."
       },
@@ -7931,6 +7933,7 @@
         "alreadyRemoved": "Les enregistrements créés par ce rejeu ont déjà été retirés, et rien n'a été supprimé. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "nothingToRemove": "Ce rejeu n'a créé aucun enregistrement qu'un retrait prenne, et rien n'a été supprimé. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "cancelled": "Vous avez arrêté le rejeu avant qu'il n'écrive quoi que ce soit, et rien n'a été écrit.",
+        "cancelledUnanswered": "Vous avez arrêté le rejeu. Aucun enregistrement créé n'est connu, mais l'org peut détenir ceux d'un appel dont la réponse n'est jamais revenue : {{calls}}. Le prochain rejeu de ce point de contrôle dans cette org est refusé tant que cet appel n'est pas réglé, et dit comment faire.",
         "cancelledWrote": "Vous avez arrêté le rejeu en cours de route. Enregistrements écrits d'ici là : {{records}}. Ce qu'il a créé est gardé avec les rejeux de ce point de contrôle : Retirer ce rejeu le reprend.",
         "checkpointRefused": "Le rejeu a été refusé avant toute écriture : le point de contrôle qu'il devait prendre d'abord des objets qu'il écrit a été refusé, ou n'a pas pu être pris, ce que dit la sortie SandForge. Rien n'a été écrit. Décochez Point de contrôle d'abord, ou corrigez ce qui le refuse.",
         "alsoRefused": "En plus de ces champs, le rejeu serait refusé pour :",

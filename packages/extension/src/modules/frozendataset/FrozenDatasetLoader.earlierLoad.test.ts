@@ -10,7 +10,11 @@ import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
-import { FrozenDatasetLoader, type FrozenDatasetLoaderDeps } from './FrozenDatasetLoader.js';
+import {
+  FrozenDatasetLoader,
+  FrozenLoadCancelledError,
+  type FrozenDatasetLoaderDeps,
+} from './FrozenDatasetLoader.js';
 import { FROZEN_EARLIER_LOAD_OPEN, FrozenEarlierLoadOpenError } from './earlierLoadOpen.js';
 import type { FrozenDataset } from './types.js';
 import type { FrozenDmlWriter, TargetObjectDescribe } from './loadTypes.js';
@@ -82,9 +86,14 @@ type OrgTable = Map<string, Array<{ Id: string; name: string }>>;
 /**
  * The real adapter and batch writer, two rows a call, on an org that keeps
  * what each call creates; its `hangsAt`-th call creates its records and never
- * answers: the process killed then.
+ * answers: the process killed then. Each call `breaks` names creates them, and
+ * its connection is reset before its answer comes back.
  */
-function writerOver(table: OrgTable, hangsAt?: number): FrozenDmlWriter & { creates: number } {
+function writerOver(
+  table: OrgTable,
+  hangsAt?: number,
+  breaks: (call: number) => boolean = () => false,
+): FrozenDmlWriter & { creates: number } {
   let calls = 0;
   let made = 0;
   const counted = { creates: 0 };
@@ -102,6 +111,11 @@ function writerOver(table: OrgTable, hangsAt?: number): FrozenDmlWriter & { crea
             }));
             table.set(objectApiName, [...(table.get(objectApiName) ?? []), ...created]);
             if (calls === hangsAt) return new Promise(() => undefined);
+            if (breaks(calls)) {
+              return Promise.reject(
+                Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }),
+              );
+            }
             return Promise.resolve(created.map(({ Id }) => ({ success: true, id: Id })));
           },
           destroy: (ids: string[]) => {
@@ -319,5 +333,85 @@ describe('FrozenDatasetLoader — a load after one killed during a call', () => 
 
     expect(report.status).toBe('completed');
     expect(namesOf(table, 'Contact')).toEqual(['Doe 1', 'Doe 2', 'Doe 3', 'Doe 4']);
+  });
+});
+
+describe('FrozenDatasetLoader — a load whose only call got no answer', () => {
+  /** The account alone: one call, whose answer does not come back. */
+  const accountAlone = (): FrozenDataset => ({
+    ...dataset(),
+    objects: dataset().objects.slice(0, 1),
+  });
+  const newStore = (): { sasDir: string; store: SasReferenceIdMappingStore } => {
+    const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-earlier-load-'));
+    tmpDirs.push(sasDir);
+    return {
+      sasDir,
+      store: new SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) }),
+    };
+  };
+
+  it('names in its report, once ended, the rows the target may hold of that call', async () => {
+    const table: OrgTable = new Map();
+    const { sasDir, store } = newStore();
+
+    const report = await new FrozenDatasetLoader(
+      depsOf(
+        writerOver(table, undefined, () => true),
+        store,
+      ),
+    ).load({ orgId: '00D-target', orgTier: 'development', dataset: accountAlone(), sasDir });
+
+    expect(report.perObject).toMatchObject([{ objectApiName: 'Account', inserted: 0 }]);
+    expect(report.mayHaveBeenWritten).toEqual([{ objectApiName: 'Account', rows: 1 }]);
+    // It did: the account the report counts refused is in the org.
+    expect(namesOf(table, 'Account')).toEqual(['Anon Account']);
+  });
+
+  it('says so when a cancel stops it there, and not that it wrote nothing', async () => {
+    const table: OrgTable = new Map();
+    const { sasDir, store } = newStore();
+    const cancel = new AbortController();
+    const writer = writerOver(table, undefined, () => {
+      cancel.abort();
+      return true;
+    });
+
+    const error: unknown = await new FrozenDatasetLoader(depsOf(writer, store))
+      .load({
+        orgId: '00D-target',
+        orgTier: 'development',
+        dataset: dataset(),
+        sasDir,
+        signal: cancel.signal,
+      })
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(FrozenLoadCancelledError);
+    const stopped = error as FrozenLoadCancelledError;
+    expect(stopped.written.mayHaveBeenWritten).toEqual([{ objectApiName: 'Account', rows: 1 }]);
+    expect(stopped.message).toBe(
+      'The load was cancelled: a call of 1 Account row(s) had no answer, and the target may hold ' +
+        'them. No other record was created or purged, and the mapping is left as it was. The ' +
+        'next load is refused until that call is settled, and says how.',
+    );
+    expect(namesOf(table, 'Account')).toEqual(['Anon Account']);
+    // Nothing named, no mapping kept: the call alone, for a removal to settle.
+    await expect(store.stoppedCalls()).resolves.toMatchObject([
+      { call: { objectApiName: 'Account', rows: 1 } },
+    ]);
+  });
+
+  it('says nothing of a call when each of its calls answered', async () => {
+    const { sasDir, store } = newStore();
+
+    const report = await new FrozenDatasetLoader(depsOf(writerOver(new Map()), store)).load({
+      orgId: '00D-target',
+      orgTier: 'development',
+      dataset: accountAlone(),
+      sasDir,
+    });
+
+    expect(report).not.toHaveProperty('mayHaveBeenWritten');
   });
 });

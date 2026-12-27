@@ -171,6 +171,7 @@ import {
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
+import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import {
@@ -525,11 +526,11 @@ export function loadRecordsRefusal(
  * carries, no report following it: per object what it inserted, the
  * placeholders it created, what a reload's purge took, and what its writer
  * sent again for a lock past its inserts — those of the inserts are on each
- * object's result.
+ * object's result —, and the calls no answer came for, which may have written.
  */
 export type LoadWritten = Pick<
   FrozenLoadReport,
-  'perObject' | 'placeholders' | 'purge' | 'sentAgainForALock'
+  'perObject' | 'placeholders' | 'purge' | 'sentAgainForALock' | 'mayHaveBeenWritten'
 >;
 
 /**
@@ -552,7 +553,7 @@ export class FrozenLoadCancelledError extends Error {
     super(
       mappingKept
         ? `The load was cancelled ${whatTheLoadLeft(written, undefined)}`
-        : 'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+        : `The load was cancelled${cancelledBeforeItNamed(written.mayHaveBeenWritten)}`,
     );
     this.name = 'FrozenLoadCancelledError';
   }
@@ -2436,6 +2437,7 @@ export class FrozenDatasetLoader {
         placeholders,
         purge,
         ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
+        ...mayHaveBeenWrittenPart(this.journal),
       };
     };
 
@@ -3549,6 +3551,7 @@ export class FrozenDatasetLoader {
       requiredDefaults,
       perObject,
       ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
+      ...mayHaveBeenWrittenPart(this.journal),
       pass2,
       personContact,
       statuses,

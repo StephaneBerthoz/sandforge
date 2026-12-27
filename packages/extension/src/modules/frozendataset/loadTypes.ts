@@ -10,6 +10,7 @@
  */
 
 import type {
+  FrozenCallUnanswered,
   FrozenDefaultPerRecord,
   FrozenExcludedObject,
   FrozenKeysLeftEmpty,
@@ -569,6 +570,11 @@ export interface FrozenLoadReport {
    * Those of the inserts are on `perObject`. Absent when none met the lock.
    */
   sentAgainForALock?: FrozenSentAgainForALock[];
+  /**
+   * The calls that create records no answer came for, whose rows are counted
+   * refused: the target may hold them. Absent when each was answered.
+   */
+  mayHaveBeenWritten?: FrozenCallUnanswered[];
   /** Cycle-FK pass 2: resolved vs unresolved targeted updates. `referenceId`
    *  carries the child referenceId, or the real ID when the update failed. */
   pass2: {

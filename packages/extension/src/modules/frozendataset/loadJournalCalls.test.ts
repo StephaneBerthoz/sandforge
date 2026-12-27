@@ -14,6 +14,7 @@ function journalTold(): LoadJournal & { told: unknown[] } {
     broken: (objectApiName, rows) => void told.push(['broken', objectApiName, rows]),
     created: (objectApiName, records) => told.push(['created', objectApiName, records]),
     writtenAs: () => undefined,
+    unanswered: () => [],
     flush: async () => undefined,
     close: async () => undefined,
   };

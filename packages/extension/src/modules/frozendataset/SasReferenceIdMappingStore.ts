@@ -1125,6 +1125,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           });
         }
       },
+      unanswered: () => calls.ofAnEndedLoad().unanswered ?? [],
       flush: async () => {
         await writes;
         return failure;

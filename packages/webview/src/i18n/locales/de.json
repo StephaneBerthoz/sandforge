@@ -7810,6 +7810,8 @@
       "loadCancelled": {
         "explanation": "Sie haben den Ladevorgang angehalten, bevor er etwas schrieb, und nichts wurde geschrieben.",
         "action": "Starten Sie den Ladevorgang erneut, wenn Sie bereit sind.",
+        "unansweredExplanation": "Sie haben den Ladevorgang angehalten. Kein Datensatz ist als erstellt oder bereinigt bekannt, aber die Org enthält möglicherweise die eines Aufrufs, dessen Antwort nie zurückkam: {{calls}}.",
+        "unansweredAction": "Der nächste Ladevorgang dieses Datasets in diese Org wird abgelehnt, bis dieser Aufruf erledigt ist, und sagt, wie das geht.",
         "wroteExplanation": "Sie haben den Ladevorgang mittendrin angehalten. Bis dahin geschriebene Datensätze, erstellt oder bereinigt: {{records}}.",
         "wroteAction": "Was er erstellt hat, bleibt im Mapping des sas: Eine Entfernung nimmt es zurück, und ein Neuladen bereinigt es oder findet es wieder."
       },
@@ -7931,6 +7933,7 @@
         "alreadyRemoved": "Die von dieser Wiedergabe angelegten Datensätze wurden bereits entfernt, und nichts wurde gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "nothingToRemove": "Diese Wiedergabe hat keinen Datensatz angelegt, den ein Entfernen nimmt, und nichts wurde gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "cancelled": "Sie haben die Wiedergabe angehalten, bevor sie etwas geschrieben hat, und nichts wurde geschrieben.",
+        "cancelledUnanswered": "Sie haben die Wiedergabe angehalten. Kein Datensatz ist als angelegt bekannt, aber die Org enthält möglicherweise die eines Aufrufs, dessen Antwort nie zurückkam: {{calls}}. Die nächste Wiedergabe dieses Prüfpunkts in diese Org wird abgelehnt, bis dieser Aufruf erledigt ist, und sagt, wie das geht.",
         "cancelledWrote": "Sie haben die Wiedergabe mittendrin angehalten. Bis dahin geschriebene Datensätze: {{records}}. Was sie angelegt hat, wird mit den Wiedergaben dieses Prüfpunkts aufbewahrt: Diese Wiedergabe entfernen nimmt es zurück.",
         "checkpointRefused": "Die Wiedergabe wurde vor jedem Schreiben abgelehnt: Der Prüfpunkt, den sie zuerst von den geschriebenen Objekten erstellen sollte, wurde abgelehnt oder konnte nicht erstellt werden, was die SandForge-Ausgabe sagt. Nichts wurde geschrieben. Deaktivieren Sie „Zuerst ein Prüfpunkt“ oder beheben Sie, was ihn ablehnt.",
         "alsoRefused": "Neben diesen Feldern würde die Wiedergabe auch aus diesen Gründen abgelehnt:",
