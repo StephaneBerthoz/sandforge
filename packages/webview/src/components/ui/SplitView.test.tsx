@@ -1,3 +1,4 @@
+import type React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import i18n from '../../i18n';
@@ -101,6 +102,31 @@ describe('SplitView', () => {
     fireEvent.click(toggle);
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('Lyon');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('unfolds the right panel once another item is chosen on the left, and for no other reason', () => {
+    // Folded, the panel stayed so: the row clicked seemed to do nothing.
+    const view = (selected: string | null): React.ReactElement => (
+      <SplitView left={<div>Left</div>} right={<div>{selected}</div>} selected={selected} />
+    );
+    const { rerender } = render(view(null));
+    const right = screen.getByTestId('splitview-right');
+    const toggle = screen.getByTestId('splitview-toggle');
+
+    fireEvent.click(toggle);
+    expect(right.hidden).toBe(true);
+    rerender(view('Account'));
+    expect(right.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    // Folded over an item, it stays so while that item is drawn again, or left.
+    fireEvent.click(toggle);
+    rerender(view('Account'));
+    expect(right.hidden).toBe(true);
+    rerender(view(null));
+    expect(right.hidden).toBe(true);
+    rerender(view('Contact'));
+    expect(right.hidden).toBe(false);
   });
 
   it('leaves the fold to a page that holds it', () => {

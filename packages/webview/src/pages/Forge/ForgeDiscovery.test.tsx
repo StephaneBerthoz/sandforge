@@ -146,16 +146,6 @@ vi.mock('../../components/graph/LiveGraph', () => ({
   ),
 }));
 
-// Mock SplitView to render children directly
-vi.mock('../../components/ui/SplitView', () => ({
-  SplitView: ({ left, right }: { left: React.ReactNode; right: React.ReactNode }) => (
-    <div data-testid="splitview">
-      <div data-testid="splitview-left">{left}</div>
-      <div data-testid="splitview-right">{right}</div>
-    </div>
-  ),
-}));
-
 /* ---- Tests ---- */
 
 describe('ForgeDiscovery', () => {
@@ -196,6 +186,16 @@ describe('ForgeDiscovery', () => {
     // The node name appears in the detail panel header (h3)
     const detail = screen.getByTestId('forge-node-detail');
     expect(detail.querySelector('h3')?.textContent).toBe('Account');
+  });
+
+  it('shows the object clicked once the panel beside the graph is folded', () => {
+    render(<ForgeDiscovery />);
+    fireEvent.click(screen.getByTestId('mock-node-Account'));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse right panel' }));
+    expect(screen.queryByRole('heading', { name: 'Account' })).toBeNull();
+
+    fireEvent.click(screen.getByTestId('mock-node-Contact'));
+    expect(screen.getByRole('heading', { name: 'Contact' })).toBeDefined();
   });
 
   it('previews the emails of the node as the run configured writes them', () => {

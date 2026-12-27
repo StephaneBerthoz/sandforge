@@ -17,6 +17,11 @@ export interface SplitViewProps {
   rightCollapsed?: boolean;
   /** Callback fired when the toggle button is clicked. */
   onToggleRight?: () => void;
+  /**
+   * The item of the left panel the right one shows, by its id or its name:
+   * another one chosen unfolds the panel the split view holds.
+   */
+  selected?: string | null;
   /** Additional CSS classes for the root container. */
   className?: string;
 }
@@ -38,7 +43,7 @@ const rightBasisClass: Record<string, string> = {
 /**
  * Master/detail split layout, whose right panel folds. Folded, the panel is
  * hidden and stays mounted: what was typed or chosen in it is there again
- * once it unfolds.
+ * once it unfolds, by its button or by another item chosen on the left.
  */
 export const SplitView: React.FC<SplitViewProps> = ({
   left,
@@ -46,10 +51,16 @@ export const SplitView: React.FC<SplitViewProps> = ({
   ratio = '60/40',
   rightCollapsed,
   onToggleRight,
+  selected = null,
   className,
 }) => {
   const { t } = useTranslation();
   const [ownCollapsed, setOwnCollapsed] = useState(false);
+  const [shown, setShown] = useState(selected);
+  if (selected !== shown) {
+    setShown(selected);
+    if (selected !== null) setOwnCollapsed(false);
+  }
   const collapsed = rightCollapsed ?? ownCollapsed;
   return (
     <div className={cn('flex h-full', className)} data-testid="splitview">

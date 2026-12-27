@@ -484,6 +484,7 @@ export const ForgeDiscovery: React.FC = () => {
       <m.div variants={slideUp} className="h-[60vh] min-h-[350px]">
         <SplitView
           ratio="60/40"
+          selected={selectedNode?.objectApiName}
           left={
             viewMode === 'graph' ? (
               <LiveGraph graph={graph} onNodeClick={handleNodeClick} className="h-full" />

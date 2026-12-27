@@ -179,6 +179,7 @@ const ConflictsSection: React.FC = () => {
       <p className="text-xs text-text-secondary">{t('sync.realtime.conflictsHint')}</p>
       <SplitView
         ratio="60/40"
+        selected={selectedConflict?.id}
         left={
           <PartBoundary data-testid="sync-conflicts-failed">
             <PartSuspense fallback={<SkeletonTable rows={3} columns={4} />}>

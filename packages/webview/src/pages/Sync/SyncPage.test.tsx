@@ -2119,6 +2119,31 @@ describe('SyncPage', () => {
     ).toBeDefined();
   });
 
+  it('opens the decision on the conflict clicked once its panel is folded', async () => {
+    const conflictOn = (recordId: string): UIConflict => ({
+      id: `Account:${recordId}:1`,
+      objectApiName: 'Account',
+      recordId,
+      conflictType: 'edit/edit',
+      sourceValues: { Name: 'Source' },
+      targetValues: { Name: 'Target' },
+      conflictFields: ['Name'],
+      timestamp: '2026-03-27T00:00:00Z',
+      resolved: false,
+    });
+    useConflictStore.setState({ conflicts: [conflictOn('001'), conflictOn('002')] });
+    useOrgStore.setState({ orgs: mockOrgs });
+    render(<SyncPage />);
+    fireEvent.click(screen.getByTestId('tab-realtime'));
+    const section = within(screen.getByTestId('sync-conflicts-section'));
+    fireEvent.click(section.getByRole('button', { name: 'Collapse right panel' }));
+    expect(section.getByTestId('splitview-right').hidden).toBe(true);
+
+    fireEvent.click(section.getByText('002'));
+    expect(section.getByTestId('splitview-right').hidden).toBe(false);
+    expect(await section.findByTestId('conflict-resolution-panel')).toBeDefined();
+  });
+
   it('announces a history export whose save is answered after the History tab is left', () => {
     // The export's content and the save dialog's answer both come back as host
     // messages. Subscribed from the History panel, they were lost as soon as
