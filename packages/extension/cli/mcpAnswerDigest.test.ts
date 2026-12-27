@@ -580,6 +580,36 @@ describe('a refusal past the first items of a list, or under a removal’s keys'
     ]);
   });
 
+  it.each(['failed', 'failedCount'])(
+    'keeps an object of the middle of a long list whose %s says records the org refused',
+    (key) => {
+      const items = Array.from({ length: 2_000 }, (_, i) => ({
+        objectApiName: `Object${i}__c`,
+        created: 10,
+        [key]: i === 1_000 ? 3 : 0,
+      }));
+
+      const { structuredContent } = digestAnswer(served({ items }, 'done', [], 3), KEPT);
+
+      const cut = at(structuredContent, 'answer', 'items') as Json;
+      expect((cut.first as unknown[]).length).toBeLessThan(1_000);
+      expect(cut.also).toEqual([{ at: 1_000, item: items[1_000] }]);
+    },
+  );
+
+  it('keeps the count of what failed among the entries of an object of more keys than a record holds', () => {
+    const answer = {
+      ...Object.fromEntries(
+        Array.from({ length: 400 }, (_, i) => [`Object${i}__c`, 'x'.repeat(50)]),
+      ),
+      failed: 3,
+    };
+    const { structuredContent } = digestAnswer(served({ answer }, 'done', [], 3), KEPT);
+    const cut = at(structuredContent, 'answer', 'answer') as Json;
+    expect(cut).toMatchObject({ count: 401, truncated: true });
+    expect(at(cut, 'first', 'failed')).toBe(3);
+  });
+
   it('keeps every refusal of a removal preview and its code whole, its 240 heavy objects cut', () => {
     const preview = removalPreview();
 

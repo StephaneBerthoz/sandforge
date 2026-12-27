@@ -155,7 +155,9 @@ const KEPT_WHOLE_ON_TOP: ReadonlySet<string> = new Set([
  * The keys of a refusal, whose value says one: words, a code, a list of
  * them, a flag set or a count past 0. With them `reasons`, the org's words
  * for what it refused: a pass of `empty_run` says a delete the org refused
- * as `refused: 1` and the reason it gave.
+ * as `refused: 1` and the reason it gave; and `failed`, `failedCount`, which
+ * a write counts the records the org refused under: an object with 3 of them,
+ * in the middle of 200, was left out of the answer cut.
  */
 const REFUSAL_KEYS: ReadonlySet<string> = new Set([
   'refused',
@@ -167,6 +169,8 @@ const REFUSAL_KEYS: ReadonlySet<string> = new Set([
   'wouldBeRefusedCodes',
   'emailsRefused',
   'reasons',
+  'failed',
+  'failedCount',
 ]);
 
 /** A key that reads as a total, kept among the entries of an object cut. */
@@ -225,12 +229,16 @@ function saysRefusal(value: unknown): boolean {
   return value === true || (typeof value === 'string' && value !== '');
 }
 
+/** Whether a refusal is said under `key`, one of {@link REFUSAL_KEYS}. */
+const saysOneUnder = (key: string, value: unknown): boolean =>
+  REFUSAL_KEYS.has(key) && saysRefusal(value);
+
 /** Whether a value holds a refusal anywhere in it, as {@link REFUSAL_KEYS} say one. */
 function holdsRefusal(value: unknown, depth = 0): boolean {
   if (depth > 16 || typeof value !== 'object' || value === null) return false;
   if (Array.isArray(value)) return value.some((each) => holdsRefusal(each, depth + 1));
   return Object.entries(value).some(
-    ([key, each]) => (REFUSAL_KEYS.has(key) && saysRefusal(each)) || holdsRefusal(each, depth + 1),
+    ([key, each]) => saysOneUnder(key, each) || holdsRefusal(each, depth + 1),
   );
 }
 
@@ -285,7 +293,11 @@ function cutValue(value: unknown, path: string, walk: Walk): unknown {
     }
     const shown = entries.filter(
       ([key, each], at) =>
-        at < walk.most || KEPT_WHOLE.has(key) || TOTAL_KEY.test(key) || holdsRefusal(each),
+        at < walk.most ||
+        KEPT_WHOLE.has(key) ||
+        TOTAL_KEY.test(key) ||
+        saysOneUnder(key, each) ||
+        holdsRefusal(each),
     );
     walk.cuts.push({ path, count: entries.length, shown: shown.length, of: 'entries' });
     return {
