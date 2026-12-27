@@ -156,6 +156,8 @@ export const seedConfigSchema = z.object({
   objects: z.array(seedObjectConfigSchema).min(1),
   relations: z.array(seedRelationSchema).max(100).optional(),
   aiPersona: z.string().optional(),
+  /** Write the addresses and numbers the template sets as it holds them. */
+  keepContactPoints: z.boolean().optional(),
   tags: z.array(z.string()).default([]),
 });
 

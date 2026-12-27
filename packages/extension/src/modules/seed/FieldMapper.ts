@@ -2,6 +2,18 @@ import type { SeedObjectConfig, FieldRule, SeedAiFallback, SeedRow } from '@sand
 import { phoneReplacement, reachNobody, type AIDataGenerator } from './AIDataGenerator';
 import type { FakerFallback } from './FakerFallback';
 import { fillDigitMask } from './LocaleData';
+import {
+  noteReplaced,
+  typedValueReachingNobody,
+  type TemplateContactPoints,
+} from './templateContactPoints';
+
+/** The contact points of an object nobody described: replaced, and told to no one. */
+const UNTOLD: TemplateContactPoints = {
+  fields: new Map(),
+  keep: false,
+  replaced: () => undefined,
+};
 
 /** Dependencies required by FieldMapper */
 export interface FieldMapperDependencies {
@@ -40,6 +52,9 @@ export class FieldMapper {
    * @param rowLengths - The most characters each field of the object takes,
    *   by the org's describe: what a row's text is cut to. A field it does not
    *   name is cut to its rule's `maxLength`, if one gives it.
+   * @param contactPoints - What the object's describe says of its fields,
+   *   whether the template keeps the addresses and numbers it sets itself, and
+   *   who is told of those replaced (`templateContactPoints`).
    */
   async mapFields(
     objectConfig: SeedObjectConfig,
@@ -47,6 +62,7 @@ export class FieldMapper {
     onAiFallback?: (fallback: SeedAiFallback) => void,
     from = 0,
     rowLengths?: ReadonlyMap<string, number>,
+    contactPoints: TemplateContactPoints = UNTOLD,
   ): Promise<Record<string, unknown>[]> {
     const { recordCount, fieldRules, rows } = objectConfig;
 
@@ -59,7 +75,11 @@ export class FieldMapper {
     const replacement = phoneReplacement();
     const otherRules = fieldRules
       .filter((r) => r.ruleType !== 'ai_generate' && r.ruleType !== 'faker')
-      .map((rule) => pickingValuesThatReachNobody(rule, replacement));
+      .map((rule) => pickingValuesThatReachNobody(rule, replacement, contactPoints))
+      .map((rule) => ({
+        rule,
+        reachingNobody: typedValueReachingNobody(rule, replacement, contactPoints),
+      }));
 
     const aiRecords =
       aiRules.length > 0 ? await this.deps.aiGenerator.generate(aiRules, recordCount) : [];
@@ -85,7 +105,7 @@ export class FieldMapper {
     const textRules = [...aiRules, ...fakerRules];
     const random = this.deps.random ?? Math.random;
     const datesTheStage = closeDateFollowsStage(objectConfig);
-    const fitRow = rows ? rowFitter(fieldRules, replacement, rowLengths) : undefined;
+    const fitRow = rows ? rowFitter(fieldRules, replacement, rowLengths, contactPoints) : undefined;
 
     // A record names one field at least: a Bulk API job of records that name
     // none has no column to send. Any but a checkbox, which takes no empty value.
@@ -99,9 +119,11 @@ export class FieldMapper {
     for (let i = 0; i < recordCount; i++) {
       const record: Record<string, unknown> = {};
 
-      for (const rule of otherRules) {
+      for (const { rule, reachingNobody } of otherRules) {
         if (leftToTheOrg(rule) && rule.fieldApiName !== named) continue;
-        record[rule.fieldApiName] = generateValue(rule, from + i, existingIds, random);
+        record[rule.fieldApiName] = reachingNobody(
+          generateValue(rule, from + i, existingIds, random),
+        );
       }
 
       if (aiRecords[i]) {
@@ -145,12 +167,14 @@ export class FieldMapper {
  * nobody (see {@link reachNobody}) — a scenario a model drafted holds its
  * addresses and numbers as much as an answer does — and a text cut to its
  * field's length. Numbers, booleans and nulls go as they are. A phone field
- * is known by its rule's type, as a pick's is, or by its name.
+ * is known by its rule's type, as a pick's is, or by its name. A template that
+ * keeps its contact points has the rows' written as they stand.
  */
 function rowFitter(
   fieldRules: readonly FieldRule[],
   replacement: (written: string) => string,
   lengths: ReadonlyMap<string, number> | undefined,
+  contactPoints: TemplateContactPoints,
 ): (row: SeedRow) => Record<string, unknown> {
   const phoneFields = new Set(
     fieldRules
@@ -165,7 +189,10 @@ function rowFitter(
     ),
   );
   return (row) => {
-    const safe = reachNobody(row.values, phoneFields, replacement);
+    const safe = contactPoints.keep
+      ? { ...row.values }
+      : reachNobody(row.values, phoneFields, replacement);
+    noteReplaced(row.values, safe, contactPoints);
     for (const [field, value] of Object.entries(safe)) {
       safe[field] = fitToLength(value, lengths?.get(field) ?? ruleLengths.get(field));
     }
@@ -204,20 +231,22 @@ function closeDateFollowsStage(objectConfig: SeedObjectConfig): boolean {
  * model's writing as an answer is: an AI-written persona can give a contact
  * field real-looking addresses and numbers to pick from, which were written
  * to the org as they stood. A picklist's own values are words, and none of
- * them is changed.
+ * them is changed, nor is any of a template that keeps its contact points.
  */
 function pickingValuesThatReachNobody(
   rule: FieldRule,
   replacement: (written: string) => string,
+  contactPoints: TemplateContactPoints,
 ): FieldRule {
   const values = rule.config.picklistValues;
-  if (rule.ruleType !== 'picklist_random' || !values) return rule;
+  if (rule.ruleType !== 'picklist_random' || !values || contactPoints.keep) return rule;
   const phoneFields = new Set(rule.fieldType?.toLowerCase() === 'phone' ? [rule.fieldApiName] : []);
   const safeValues = values.map((value) => {
-    const safe = reachNobody({ [rule.fieldApiName]: value }, phoneFields, replacement)[
-      rule.fieldApiName
-    ];
-    return typeof safe === 'string' ? safe : value;
+    const written = { [rule.fieldApiName]: value };
+    const safe = reachNobody(written, phoneFields, replacement);
+    noteReplaced(written, safe, contactPoints);
+    const picked = safe[rule.fieldApiName];
+    return typeof picked === 'string' ? picked : value;
   });
   return { ...rule, config: { ...rule.config, picklistValues: safeValues } };
 }

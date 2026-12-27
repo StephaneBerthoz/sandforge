@@ -84,7 +84,8 @@ function builtInOf(template: Readonly<SeedTemplate>): SeedTemplate | undefined {
   if (builtIn === undefined) return undefined;
   const same =
     JSON.stringify(builtIn.objects) === JSON.stringify(template.objects) &&
-    JSON.stringify(builtIn.relations ?? []) === JSON.stringify(template.relations ?? []);
+    JSON.stringify(builtIn.relations ?? []) === JSON.stringify(template.relations ?? []) &&
+    template.keepContactPoints !== true;
   return same ? builtIn : undefined;
 }
 
@@ -145,6 +146,8 @@ function relationOf(relation: Readonly<SeedRelation>): Record<string, unknown> |
 function inlineOf(template: Readonly<SeedTemplate>): Record<string, unknown> | undefined {
   // A template the AI draws, a CSV's or a clone's runs as that, never as Seed's draws.
   if (template.strategy !== 'faker' && template.strategy !== 'template') return undefined;
+  // A resource has no word for the addresses and numbers kept: the template's file says it.
+  if (template.keepContactPoints === true) return undefined;
   const ordered = [...template.objects].sort((a, b) => a.insertOrder - b.insertOrder);
   const objects = ordered.map(objectOf);
   const relations = (template.relations ?? []).map(relationOf);

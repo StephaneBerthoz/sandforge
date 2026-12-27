@@ -401,6 +401,13 @@ Options:
                          for a user who cannot assign permission sets, exit
                          1; with --dry-run, says what would be muted and
                          assigns nothing                   (default: off)
+  --keep-contact-points  write the email addresses and phone numbers the
+                         template sets itself -- a fixed value, a sequence, a
+                         pattern, a row -- as it holds them. Without it, one
+                         someone may be reached at is replaced by one that
+                         reaches nobody, and the summary names its field, a
+                         dry run's too; keepContactPoints: true in the
+                         template says the same        (default: replaced)
   --accept-emails        write although the target delivers every email of
                          what still runs as the records go in, or would not
                          say whether it does: EMAILS_NOT_ACCEPTED, exit 1,
@@ -784,6 +791,8 @@ interface CliArgs {
    * would not say whether it does (`--accept-emails`).
    */
   acceptEmails?: boolean;
+  /** Write the email addresses and phone numbers the template sets as it holds them. */
+  keepContactPoints?: boolean;
   templateId?: string;
   /** A seed template in a JSON file, read and checked before any org is reached. */
   templateFile?: string;
@@ -1042,6 +1051,7 @@ const RUN_FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    '--keep-contact-points',
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
   values: [
@@ -1324,6 +1334,7 @@ export function parseArgs(argv: string[]): CliArgs {
     failOnPartial: args.includes('--fail-on-partial'),
     muteAutomation: args.includes('--mute-automation'),
     acceptEmails: args.includes('--accept-emails'),
+    ...(args.includes('--keep-contact-points') ? { keepContactPoints: true } : {}),
     ...(seed !== undefined ? { seed } : {}),
     ...(locale !== undefined ? { locale } : {}),
     recordTypes,
@@ -1676,6 +1687,7 @@ export function seedOrchestrator(deps: {
   describeKeyPrefix?: SeedOrchestratorDependencies['describeKeyPrefix'];
   describePicklistValues?: SeedOrchestratorDependencies['describePicklistValues'];
   describeFieldLengths?: SeedOrchestratorDependencies['describeFieldLengths'];
+  describeFieldTypes?: SeedOrchestratorDependencies['describeFieldTypes'];
   describeAddressPicklists?: SeedOrchestratorDependencies['describeAddressPicklists'];
   describeRequiredFields?: SeedOrchestratorDependencies['describeRequiredFields'];
   objectAccess?: SeedOrchestratorDependencies['objectAccess'];
@@ -1704,6 +1716,7 @@ export function seedOrchestrator(deps: {
     ...(deps.describeComputedFields ? { describeComputedFields: deps.describeComputedFields } : {}),
     ...(deps.describePicklistValues ? { describePicklistValues: deps.describePicklistValues } : {}),
     ...(deps.describeFieldLengths ? { describeFieldLengths: deps.describeFieldLengths } : {}),
+    ...(deps.describeFieldTypes ? { describeFieldTypes: deps.describeFieldTypes } : {}),
     ...(deps.describeAddressPicklists
       ? { describeAddressPicklists: deps.describeAddressPicklists }
       : {}),
@@ -2228,6 +2241,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     };
   }
 
+  if (args.keepContactPoints) template = { ...template, keepContactPoints: true };
+
   // An object --fit-cap names is one the seed writes: a cap on another is a
   // bad line, as a --record-type is.
   for (const objectApiName of Object.keys(args.fit?.caps?.objects ?? {})) {
@@ -2595,6 +2610,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // The lookups it fills, as its template declares them: what --verify
     // checks each against, a seed having no source to read.
     links: seedRunLinksOf(template),
+    ...(template.keepContactPoints ? { keepContactPoints: true as const } : {}),
   });
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the org says, and nothing waits for it, not even the end of the
@@ -2737,6 +2753,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     describeComputedFields: described.computed,
     describePicklistValues: described.picklistValues,
     describeFieldLengths: described.lengths,
+    describeFieldTypes: described.types,
     // The addresses the org holds to state and country picklists, from the
     // same describe: a drawn address is written by the codes they list.
     describeAddressPicklists: described.addressPicklists,

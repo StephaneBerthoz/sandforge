@@ -78,6 +78,8 @@ export interface DescribedFields {
   keyPrefix(objectApiName: string): Promise<string | undefined>;
   /** The most characters each field that holds text takes, by field: what a row's text is cut to. */
   lengths(objectApiName: string): Promise<ReadonlyMap<string, number>>;
+  /** The type and the length of each field, by field: which of them hold an email or a phone. */
+  types(objectApiName: string): Promise<ReadonlyMap<string, { type: string; length?: number }>>;
   /**
    * The addresses whose state and country the org holds to its picklists,
    * each with the countries it lists and the states of each: none on an org
@@ -159,6 +161,24 @@ export function describedFieldsOf(
       return new Map(
         fields.flatMap((f) =>
           typeof f.length === 'number' && f.length > 0 ? [[f.name, f.length] as const] : [],
+        ),
+      );
+    },
+    async types(objectApiName) {
+      const { fields } = await describeOnce(objectApiName);
+      return new Map(
+        fields.flatMap((f) =>
+          f.type
+            ? [
+                [
+                  f.name,
+                  {
+                    type: f.type,
+                    ...(f.length !== undefined && f.length > 0 ? { length: f.length } : {}),
+                  },
+                ] as const,
+              ]
+            : [],
         ),
       );
     },

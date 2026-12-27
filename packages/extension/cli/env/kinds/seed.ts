@@ -175,7 +175,7 @@ function seedRunOf(
   if (typeof resource.template === 'object') {
     const read = templateFileOf(name, resource.template.file, folder);
     if ('refusal' in read) return read;
-    const { objects, relations, strategy, aiPersona } = read.template;
+    const { objects, relations, strategy, aiPersona, keepContactPoints } = read.template;
     template = {
       ...named,
       strategy,
@@ -186,6 +186,7 @@ function seedRunOf(
       })) as SeedTemplate['objects'],
       ...(relations !== undefined ? { relations: relations as SeedRelation[] } : {}),
       ...(aiPersona !== undefined ? { aiPersona } : {}),
+      ...(keepContactPoints === true ? { keepContactPoints } : {}),
     };
   } else if (resource.template !== undefined) {
     const builtIn = PREBUILT_SEED_TEMPLATES.find((t) => t.id === resource.template);

@@ -107,6 +107,14 @@ describe('seedAsCode', () => {
     expect(code.line).toBe(`npx sandforge seed --dry-run --target dev-1 --template ${builtIn.id}`);
   });
 
+  it('runs a built-in template that keeps its contact points from its file, which says so', () => {
+    const [builtIn] = PREBUILT_SEED_TEMPLATES;
+    if (!builtIn) throw new Error('no built-in template');
+    const code = seedAsCode({ ...builtIn, keepContactPoints: true }, 'dev-1');
+    expect(code.form).toBe('file');
+    expect(code.line).toContain('--template-file');
+  });
+
   it('takes a built-in template whose counts were changed for one of its own', () => {
     const [builtIn] = PREBUILT_SEED_TEMPLATES;
     if (builtIn === undefined) throw new Error('no built-in template');
@@ -188,6 +196,7 @@ describe('seedAsCode', () => {
         ],
       }),
       saved({ strategy: 'ai' }),
+      saved({ keepContactPoints: true }),
     ];
     for (const template of cases) {
       const code = seedAsCode(template, 'dev-1');

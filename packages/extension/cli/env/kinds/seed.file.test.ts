@@ -100,6 +100,23 @@ describe('a seed resource of a template file', () => {
     expect(converted.run.seed).toBe(7);
   });
 
+  it('keeps the addresses and numbers a template file says to keep', () => {
+    const runOf = (template: SeedTemplate) =>
+      seedRunOfResource(
+        'pool',
+        'accounts',
+        { kind: 'seed', template: { file: exported(template) } },
+        new Date(0),
+        dir,
+      );
+    expect(runOf(saved({ keepContactPoints: true }))).toMatchObject({
+      run: { template: { keepContactPoints: true } },
+    });
+    const without = runOf(saved());
+    if (!('run' in without)) throw new Error(JSON.stringify(without));
+    expect(without.run.template).not.toHaveProperty('keepContactPoints');
+  });
+
   it('refuses a file it cannot read, or that holds no template, naming where the file names it', () => {
     writeFileSync(join(dir, 'broken.json'), '{');
     writeFileSync(join(dir, 'other.json'), '{"name":"x"}');

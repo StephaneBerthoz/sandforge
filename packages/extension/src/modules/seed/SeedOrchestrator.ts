@@ -44,6 +44,12 @@ import { addressFittingOf, type AddressFitting, type AddressPicklist } from './a
 import { OPPORTUNITY, SeedPlatformRoles, type UpdateFn } from './seedPlatformRoles.js';
 import { OPPORTUNITY_CONTACT_ROLE, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { CoreServices } from '../../services.js';
+import {
+  pointsReplaced,
+  templateContactPointsNote,
+  type DescribedPointField,
+  type TemplateContactPoint,
+} from './templateContactPoints.js';
 
 export type { UpdateFn, UpdatedRow } from './seedPlatformRoles.js';
 
@@ -247,6 +253,14 @@ export interface SeedOrchestratorDependencies {
    * it cannot be read, a row's text goes as it is.
    */
   describeFieldLengths?: (objectApiName: string) => Promise<ReadonlyMap<string, number>>;
+  /**
+   * The type and the length of each field of an object, by field, as the
+   * org's describe gives them: what tells which of a template's own values
+   * fill an email or a phone field, and are replaced by ones that reach
+   * nobody (`templateContactPoints`). Optional: without it, or when it cannot
+   * be read, a field is told by its rule's type and its name.
+   */
+  describeFieldTypes?: (objectApiName: string) => Promise<ReadonlyMap<string, DescribedPointField>>;
   /**
    * The addresses of an object whose state and country the org holds to its
    * picklists, from its describe: an address the faker draws is written by
@@ -501,7 +515,7 @@ export class SeedOrchestrator {
           obj,
           withUnwritten(written, ready),
           saidOf(ready, sentAgain),
-          { ...fallback, ...drawnFormsOf(sentAgain) },
+          { ...fallback, ...drawnFormsOf(sentAgain), ...replacedOf(ready) },
           keys,
         );
       }
@@ -644,6 +658,8 @@ export class SeedOrchestrator {
         : usable,
       placed,
       ...(usable.rows ? { lengths: await this.fieldLengths(obj.objectApiName) } : {}),
+      fieldTypes: await this.fieldTypes(obj.objectApiName),
+      replaced: [],
       ...(addresses ? { addresses } : {}),
       notes: [
         ...why.map((reason) => `Written without ${reason}.`),
@@ -783,6 +799,13 @@ export class SeedOrchestrator {
             },
             from,
             ready.lengths,
+            {
+              fields: ready.fieldTypes,
+              keep: run.keepContactPoints,
+              replaced: (point) => {
+                ready.replaced = pointsReplaced(ready.replaced, point);
+              },
+            },
           );
       fillLookup(records, ready.relation, ready.placed, from);
       ready.addresses?.fit(records, ready.config.rows, from);
@@ -1012,6 +1035,17 @@ export class SeedOrchestrator {
     }
   }
 
+  /** The type of each field of an object, or none known when the describe cannot say. */
+  private async fieldTypes(
+    objectApiName: string,
+  ): Promise<ReadonlyMap<string, DescribedPointField>> {
+    try {
+      return (await this.deps.describeFieldTypes?.(objectApiName)) ?? new Map();
+    } catch {
+      return new Map();
+    }
+  }
+
   /** Grappe (partitioned) execution — splits work into partitions with progress tracking. */
   private async executeWithGrappe(
     template: SeedTemplate,
@@ -1166,7 +1200,7 @@ export class SeedOrchestrator {
             obj,
             withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
             saidOf(ready, objSentAgain),
-            { ...fallback, ...drawnFormsOf(objSentAgain) },
+            { ...fallback, ...drawnFormsOf(objSentAgain), ...replacedOf(ready) },
             keys,
           );
         }
@@ -1184,7 +1218,7 @@ export class SeedOrchestrator {
         obj,
         withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
         saidOf(ready, objSentAgain),
-        { ...fallback, ...drawnFormsOf(objSentAgain) },
+        { ...fallback, ...drawnFormsOf(objSentAgain), ...replacedOf(ready) },
         keys,
       );
     }
@@ -1284,6 +1318,8 @@ interface SeedRun {
    * sent again without a field said nothing.
    */
   limitNotes: Map<string, readonly string[]>;
+  /** Whether the template keeps the email addresses and phone numbers it sets itself. */
+  keepContactPoints: boolean;
   objectResults: SeedObjectResult[];
 }
 
@@ -1308,6 +1344,7 @@ function newRun(
     ...(onRowIds ? { onRowIds } : {}),
     platformRoles,
     limitNotes: new Map(),
+    keepContactPoints: template.keepContactPoints === true,
     objectResults: [],
   };
 }
@@ -1324,11 +1361,28 @@ interface ReadyObject {
   notes: string[];
   /** Its addresses, fitted to the org's state and country picklists slice by slice. */
   addresses?: AddressFitting;
+  /** The type and the length of each of its fields, from its describe. */
+  fieldTypes: ReadonlyMap<string, DescribedPointField>;
+  /** The template's own addresses and numbers its records did not get, slice by slice. */
+  replaced: TemplateContactPoint[];
 }
 
-/** What an object's result says besides the insert's own errors, its addresses' fitting with it. */
+/**
+ * What an object's result says besides the insert's own errors: its addresses'
+ * fitting, and the template's own contact points it replaced.
+ */
 function readyNotes(ready: ReadyObject): string[] {
-  return [...ready.notes, ...(ready.addresses?.notes() ?? [])];
+  const replaced = templateContactPointsNote(ready.replaced);
+  return [
+    ...ready.notes,
+    ...(ready.addresses?.notes() ?? []),
+    ...(replaced !== undefined ? [replaced] : []),
+  ];
+}
+
+/** The template's own addresses and numbers an object's records did not get, field by field. */
+function replacedOf(ready: ReadyObject): Pick<SeedObjectResult, 'contactPointsReplaced'> {
+  return ready.replaced.length > 0 ? { contactPointsReplaced: ready.replaced } : {};
 }
 
 /**
@@ -1400,7 +1454,7 @@ function recordWrite(
   obj: SeedTemplate['objects'][number],
   written: InsertResult,
   said: ObjectSaid,
-  fallback: Pick<SeedObjectResult, 'aiFallback' | 'contactPointForms'>,
+  fallback: Pick<SeedObjectResult, 'aiFallback' | 'contactPointForms' | 'contactPointsReplaced'>,
   keys?: ReadonlyMap<string, KeyedRow>,
 ): void {
   if (keys) {

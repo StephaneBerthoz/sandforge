@@ -213,6 +213,25 @@ describe('describedFieldsOf', () => {
     });
   });
 
+  it('reads the type of each field and the length of those that have one, off the same describe', async () => {
+    const describe = vi.fn(async () => ({
+      fields: [
+        { name: 'Email', type: 'email', length: 80 },
+        { name: 'Reach__c', type: 'phone', length: 40 },
+        { name: 'HasOptedOutOfEmail', type: 'boolean', length: 0 },
+        { name: 'Untyped__c' },
+      ],
+    }));
+    const fields = describedFieldsOf(describe);
+    await fields.lengths('Contact');
+    expect(Object.fromEntries(await fields.types('Contact'))).toEqual({
+      Email: { type: 'email', length: 80 },
+      Reach__c: { type: 'phone', length: 40 },
+      HasOptedOutOfEmail: { type: 'boolean' },
+    });
+    expect(describe).toHaveBeenCalledTimes(1);
+  });
+
   it('fails each read of an object its describe fails for', async () => {
     const fields = describedFieldsOf(async () => Promise.reject(new Error('NOT_FOUND')));
     await expect(fields.createable('Knowledge__kav')).rejects.toThrow('NOT_FOUND');

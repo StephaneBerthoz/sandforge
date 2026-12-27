@@ -1,6 +1,7 @@
 import type { MutedAutomation, MutePlan } from '../utils/automation-mute.js';
 import type { UUID, ISODateString, ApiName, StorageFitBudget } from './common.types.js';
 import type {
+  ForgeContactPointKind,
   ForgeContactPointRefusal,
   ForgeEmailLimit,
   ForgeSweepResult,
@@ -45,6 +46,13 @@ export interface SeedTemplate {
    */
   relations?: SeedRelation[];
   aiPersona?: string;
+  /**
+   * Whether the email addresses and phone numbers the template sets itself —
+   * a fixed value, a sequence, a pattern, a pick, a row — are written as it
+   * holds them. Absent, one someone may be reached at is replaced by one that
+   * reaches nobody, and the object's result names its field.
+   */
+  keepContactPoints?: boolean;
   tags: string[];
   createdAt: ISODateString;
   updatedAt: ISODateString;
@@ -350,6 +358,12 @@ export interface SeedObjectResult {
    * refused. Absent when the target refused none.
    */
   contactPointForms?: Array<Omit<ForgeContactPointRefusal, 'objectApiName'>>;
+  /**
+   * The fields whose email address or phone number, set by the template,
+   * someone may be reached at: the records got one that reaches nobody in its
+   * place (`SeedTemplate.keepContactPoints`). Absent when none was replaced.
+   */
+  contactPointsReplaced?: Array<{ field: string; kind: ForgeContactPointKind }>;
 }
 
 /**

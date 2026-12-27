@@ -2728,6 +2728,11 @@ export class SeedOpsHandler implements DomainHandler {
         // The lookups it fills, as its template declares them: what its
         // verification checks each against, a seed having no source to read.
         links: seedRunLinksOf(payload.template as unknown as SeedTemplate),
+        // Told to keep the addresses and numbers its template sets: its
+        // verification expects some someone can be reached at.
+        ...(payload.template.keepContactPoints === true
+          ? { keepContactPoints: true as const }
+          : {}),
       });
       // The user it writes as, kept in its file for the sweep of its removal:
       // asked as the run begins, and waited for by nothing.
@@ -2824,6 +2829,7 @@ export class SeedOpsHandler implements DomainHandler {
         describeComputedFields: describedFields.computed,
         describePicklistValues: describedFields.picklistValues,
         describeFieldLengths: describedFields.lengths,
+        describeFieldTypes: describedFields.types,
         // The addresses the org holds to state and country picklists, from the
         // same describe: a drawn address is written by the codes they list.
         describeAddressPicklists: describedFields.addressPicklists,
