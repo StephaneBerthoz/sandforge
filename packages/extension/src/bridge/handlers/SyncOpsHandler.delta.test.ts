@@ -210,10 +210,13 @@ function mockOrgs(source: SourceRow[]) {
       limitInfo: undefined,
     } as never;
   });
-  /** What the source was asked beside the counts the run's gate takes. */
+  /** What the source was asked beside the counts the run's gate takes, and which org it is. */
   const reads = (orgId: string): Array<{ soql: string; scanAll: boolean }> =>
     asked[orgId].filter(
-      (q) => !q.soql.startsWith('SELECT COUNT()') && !q.soql.includes('FROM UserPermissionAccess'),
+      (q) =>
+        !q.soql.startsWith('SELECT COUNT()') &&
+        !q.soql.includes('FROM UserPermissionAccess') &&
+        !q.soql.includes('FROM Organization'),
     );
   return { asked, reads, target, upsert, destroy };
 }
@@ -312,11 +315,13 @@ describe('sync:execute of a saved delta configuration', () => {
       changed: 3,
       recorded: '2026-10-13T09:00:00.000Z',
     });
-    // Counted before the first write, under the filter alone; the stamp
-    // asked before the read; the read carries the filter alone.
-    expect(orgs.asked['src-org'][0]?.soql).toBe(
+    // Which org answers, kept with the watermark; then the records counted
+    // before the first write, under the filter alone; the stamp asked before
+    // the read; the read carries the filter alone.
+    expect(orgs.asked['src-org'].slice(0, 2).map((q) => q.soql)).toEqual([
+      'SELECT Id FROM Organization',
       "SELECT COUNT() FROM Account WHERE Type = 'Customer'",
-    );
+    ]);
     const firstReads = orgs.reads('src-org').map((q) => q.soql);
     expect(firstReads[0]).toBe(
       'SELECT SystemModstamp FROM Account ORDER BY SystemModstamp DESC LIMIT 1',
@@ -337,9 +342,10 @@ describe('sync:execute of a saved delta configuration', () => {
 
     const second = lastResult(deps);
     // Counted from the watermark, as it is read.
-    expect(orgs.asked['src-org'][0]?.soql).toBe(
+    expect(orgs.asked['src-org'].slice(0, 2).map((q) => q.soql)).toEqual([
+      'SELECT Id FROM Organization',
       "SELECT COUNT() FROM Account WHERE SystemModstamp > 2026-10-13T08:55:00Z AND (Type = 'Customer')",
-    );
+    ]);
     expect(orgs.reads('src-org')).toEqual([
       {
         soql: 'SELECT SystemModstamp FROM Account ORDER BY SystemModstamp DESC LIMIT 1',

@@ -15,6 +15,7 @@ import {
   type SyncFileMapLoad,
   type SyncFileStore,
 } from './SyncFiles.js';
+import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { readOwnWrites, withOwnWrite, type SyncOwnWritesStore } from './ownWrites.js';
 
 /** Key prefix for sync config entries in the config store. */
@@ -98,6 +99,7 @@ export class SyncConfigStore {
       load: (configId) => (this.isSaved(configId) ? this.loadDelta(configId) : null),
       record: (configId, watermark) => this.recordWatermark(configId, watermark),
       awaitNames: (configId, awaited) => this.awaitNames(configId, awaited),
+      meetOrgs: (configId, orgs, now) => this.meetOrgs(configId, orgs, now),
       settleTexts: (configId, orgs, objectApiName) =>
         this.settleTexts(configId, orgs, objectApiName),
     };
@@ -315,6 +317,44 @@ export class SyncConfigStore {
   }
 
   /**
+   * Mark the watermarks of a configuration recorded between two orgs one of
+   * which another org answers for now, and forget what it wrote in a target
+   * replaced, once: see `replacedOrgs`. What the command line meets a refresh
+   * by, and the panel one it did not notice.
+   */
+  private meetOrgs(
+    id: string,
+    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
+    now: OrganizationIds,
+  ): void {
+    const current = this.loadDelta(id);
+    if (current.kind !== 'stored') return;
+    const met = withReplacedOrgs(current.state, orgs, now, new Date().toISOString());
+    if (met.state === current.state) return;
+    if (met.targetReplaced) this.forgetWrittenIn(id, orgs.targetOrgId);
+    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, met.state, SYNC_DELTA_CATEGORY);
+  }
+
+  /** Forget the copies of files a configuration made in an org replaced, and when it wrote there. */
+  private forgetWrittenIn(id: string, targetOrgId: string): void {
+    const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
+    const left = writes.filter((write) => write.targetOrgId !== targetOrgId);
+    if (left.length < writes.length) {
+      this.configStore.set(
+        `${SYNC_WRITES_PREFIX}${id}`,
+        { version: 1, entries: left },
+        SYNC_WRITES_CATEGORY,
+      );
+    }
+    const current = this.loadFiles(id);
+    if (current.kind !== 'stored') return;
+    const kept = current.map.entries.filter((entry) => entry.targetOrgId !== targetOrgId);
+    if (kept.length === current.map.entries.length) return;
+    const map: SyncFileMap = { version: 1, entries: kept };
+    this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
+  }
+
+  /**
    * Forget what the configurations wrote in an org a sandbox refresh
    * replaced: none of it is in the org that answers now. The copies of files:
    * a run asks the target for those it meets, and those it does not meet took
@@ -324,41 +364,30 @@ export class SyncConfigStore {
    * over every record its source had not changed since, none of which the new
    * org holds, and ended in success. Its next run reads each object whole, and
    * looks for what the source deleted since the watermark, which a sandbox
-   * refreshed from that source holds still.
+   * refreshed from that source holds still. Of a configuration that reads from
+   * the org, its next run reads each object whole too, the records being
+   * another org's, and looks for no deletion from a watermark of the org
+   * replaced.
    *
-   * @param targetOrgId - The registered org that was refreshed.
+   * @param orgId - The registered org that was refreshed.
    */
-  forgetTarget(targetOrgId: string): void {
+  forgetOrg(orgId: string): void {
     for (const { id } of this.list()) {
-      const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
-      const left = writes.filter((write) => write.targetOrgId !== targetOrgId);
-      if (left.length < writes.length) {
-        this.configStore.set(
-          `${SYNC_WRITES_PREFIX}${id}`,
-          { version: 1, entries: left },
-          SYNC_WRITES_CATEGORY,
-        );
-      }
+      this.forgetWrittenIn(id, orgId);
       const delta = this.loadDelta(id);
-      if (
-        delta.kind === 'stored' &&
-        delta.state.entries.some((entry) => entry.targetOrgId === targetOrgId)
-      ) {
-        const refreshedAt = new Date().toISOString();
-        const state: SyncDeltaState = {
-          ...delta.state,
-          entries: delta.state.entries.map((entry) =>
-            entry.targetOrgId === targetOrgId ? { ...entry, refreshedAt } : entry,
-          ),
-        };
-        this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
-      }
-      const current = this.loadFiles(id);
-      if (current.kind !== 'stored') continue;
-      const kept = current.map.entries.filter((entry) => entry.targetOrgId !== targetOrgId);
-      if (kept.length === current.map.entries.length) continue;
-      const map: SyncFileMap = { version: 1, entries: kept };
-      this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
+      if (delta.kind !== 'stored') continue;
+      const at = new Date().toISOString();
+      const marked = delta.state.entries.map((entry) => ({
+        ...entry,
+        ...(entry.targetOrgId === orgId ? { refreshedAt: at } : {}),
+        ...(entry.sourceOrgId === orgId ? { sourceRefreshedAt: at } : {}),
+      }));
+      const concerned = delta.state.entries.some(
+        (entry) => entry.targetOrgId === orgId || entry.sourceOrgId === orgId,
+      );
+      if (!concerned) continue;
+      const state: SyncDeltaState = { ...delta.state, entries: marked };
+      this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
     }
   }
 

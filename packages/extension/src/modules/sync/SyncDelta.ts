@@ -51,6 +51,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import { queryAllPages, type PagedQuerySource, type QueryPage } from '../forge/queryAllPages.js';
 import { keyBatches, simulationKey, soqlLiteral } from './SyncSimulation.js';
 import { notSentAsRead } from './FieldMapping.js';
+import { ORGANIZATION_ID, type OrganizationIds } from './replacedOrgs.js';
 
 /** How far before its watermark a delta read starts. */
 export const DELTA_OVERLAP_MS = 5 * 60_000;
@@ -91,6 +92,16 @@ export const syncWatermarkSchema = z.object({
    * it.
    */
   refreshedAt: z.iso.datetime().optional(),
+  /**
+   * When a sandbox refresh was noticed to have replaced the source: its
+   * records are another org's, stamped before the watermark among them, so the
+   * next run reads the object whole. What the source deleted is not looked for
+   * from the watermark, which dates from the org replaced.
+   */
+  sourceRefreshedAt: z.iso.datetime().optional(),
+  /** The Organization Ids of the two orgs, when they said them: see `replacedOrgs`. */
+  sourceOrganizationId: z.string().regex(ORGANIZATION_ID).optional(),
+  targetOrganizationId: z.string().regex(ORGANIZATION_ID).optional(),
   /**
    * The org's time, read before the watermark was: the next read starts five
    * minutes before it, or at the watermark when that is earlier. Absent from a
@@ -184,6 +195,16 @@ export interface SyncDeltaStore {
    * there is none. A run leaves no watermark where it was for them without it.
    */
   awaitNames?(configId: string, awaited: SyncDeltaState['namesAwaited']): void;
+  /**
+   * Mark the watermarks between two orgs one of which another org answers for
+   * now, and forget what the configuration wrote in a target replaced: see
+   * `replacedOrgs`.
+   */
+  meetOrgs?(
+    configId: string,
+    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
+    now: OrganizationIds,
+  ): void;
   /** The texts of an object that runs left out were written, by a run that keeps no watermark. */
   settleTexts?(
     configId: string,
@@ -355,6 +376,7 @@ export function planObjectRead(
   // or was taken back, is in the org that answers now.
   const reasons: SyncFullReadReason[] = [];
   if (entry.refreshedAt !== undefined) reasons.push('target_refreshed');
+  if (entry.sourceRefreshedAt !== undefined) reasons.push('source_refreshed');
   if (entry.fingerprint !== fingerprint) reasons.push('scope_changed');
   if (entry.anonymizedWith !== anonymizedWith) {
     const sameSalt =
@@ -371,10 +393,16 @@ export function planObjectRead(
       reason,
       ...(otherReasons.length > 0 ? { otherReasons } : {}),
       fingerprint,
-      had: {
-        watermark: entry.watermark,
-        ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
-      },
+      // Of a source refreshed, the watermark is another org's: what this one
+      // deleted since cannot be looked for from it.
+      ...(entry.sourceRefreshedAt === undefined
+        ? {
+            had: {
+              watermark: entry.watermark,
+              ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
+            },
+          }
+        : {}),
     };
   }
   return {
@@ -478,6 +506,11 @@ export interface SyncDeltaReads {
    */
   serverTime?(): Promise<string>;
   /**
+   * The Organization Ids of both orgs, read by a run before its watermarks:
+   * one that does not answer is left out, and nothing is told of it.
+   */
+  organizationIds?(): Promise<OrganizationIds>;
+  /**
    * The latest `SystemModstamp` of the object's records in the source, as an
    * ISO string, or `null` when it holds none. Asked before the object is read.
    */
@@ -542,8 +575,27 @@ export function orgDeltaReads(
     if (signal?.aborted) throw new Error('The run was cancelled.');
   };
 
+  const organizationIdOf = async (
+    org: PagedQuerySource<Record<string, unknown>>,
+  ): Promise<string | undefined> => {
+    try {
+      const id = (await org.query('SELECT Id FROM Organization')).records[0]?.Id;
+      return typeof id === 'string' && ORGANIZATION_ID.test(id) ? id : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   const serverTime = source.serverTime?.bind(source);
   return {
+    async organizationIds() {
+      const [from, to] = [await organizationIdOf(live), await organizationIdOf(target)];
+      return {
+        ...(from !== undefined ? { source: from } : {}),
+        ...(to !== undefined ? { target: to } : {}),
+      };
+    },
+
     ...(serverTime
       ? {
           async serverTime() {

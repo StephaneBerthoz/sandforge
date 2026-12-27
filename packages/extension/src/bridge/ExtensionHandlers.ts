@@ -588,7 +588,7 @@ export class ExtensionHandlers {
    * the pooled connection, the describes of every module, Forge's discovered
    * graphs, the Monitor's readings, the Smart Action recommendation, the
    * files Sync's configurations copied there and when they wrote. Their delta
-   * runs read each object whole the next time.
+   * runs, to it or from it, read each object whole the next time.
    *
    * @param orgId - The registered org.
    */
@@ -601,7 +601,7 @@ export class ExtensionHandlers {
     this.aiHandler.forgetOrg(orgId);
     this.smartActionHandler.forgetOrg(orgId);
     this.realtimeHandler.forgetOrg(orgId);
-    new SyncConfigStore(this.handlerDeps.configStore).forgetTarget(orgId);
+    new SyncConfigStore(this.handlerDeps.configStore).forgetOrg(orgId);
     this.handlerDeps.log(`[sandbox-refresh] dropped what was cached about ${orgId}`);
   }
 

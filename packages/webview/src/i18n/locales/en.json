@@ -2018,6 +2018,7 @@
         "not_saved": "Full read (not a saved configuration: no watermark is kept)",
         "removed": "Full read (a removal took back copies it had written)",
         "target_refreshed": "Full read (the target sandbox was refreshed)",
+        "source_refreshed": "Full read (the source sandbox was refreshed)",
         "anonymization_changed": "Full read (anonymization turned on or off, or another salt)",
         "anonymization_rule_changed": "Full read (anonymization rules updated by SandForge)"
       },
@@ -2025,6 +2026,7 @@
         "scope_changed": "also: filter, fields, key, mapping or files changed",
         "removed": "also: a removal took back copies it had written",
         "target_refreshed": "also: the target sandbox was refreshed",
+        "source_refreshed": "also: the source sandbox was refreshed",
         "anonymization_changed": "also: anonymization turned on or off, or another salt",
         "anonymization_rule_changed": "also: anonymization rules updated by SandForge"
       },

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { fakeId } from '../../test/sampleSource';
 import {
   DELTA_OVERLAP_MS,
   changedSinceLiteral,
@@ -237,6 +238,27 @@ describe('planObjectRead', () => {
     ]) {
       expect(plan).toMatchObject({ read: 'full', reason: 'target_refreshed' });
     }
+  });
+
+  it('reads whole an object whose source a sandbox refresh replaced, and looks for no deletion since', () => {
+    const sourceRefreshedAt = '2026-10-14T09:00:00.000Z';
+    const stored = (entry: SyncWatermark) => ({
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [entry] },
+    });
+
+    const plan = planObjectRead(CONFIG, account(), stored({ ...watermark(), sourceRefreshedAt }));
+    const both = planObjectRead(
+      CONFIG,
+      account(),
+      stored({ ...watermark(), sourceRefreshedAt, refreshedAt: sourceRefreshedAt }),
+    );
+
+    // The watermark is the replaced org's: from it, the new one's recycle bin says nothing.
+    expect(plan).toMatchObject({ read: 'full', reason: 'source_refreshed' });
+    expect(deletionsFrom(plan)).toBeUndefined();
+    expect(both).toMatchObject({ reason: 'target_refreshed', otherReasons: ['source_refreshed'] });
+    expect(deletionsFrom(both)).toBeUndefined();
   });
 
   it('says every reason that holds for the whole read beside the first, and none where one alone does', () => {
@@ -620,6 +642,25 @@ describe('orgDeltaReads', () => {
       connection(() => []).conn,
     );
     await expect(odd.serverTime?.()).rejects.toThrow(/not a date/);
+  });
+
+  it('reads the Organization Id of each org, and leaves out one that does not say', async () => {
+    const [from, to] = [fakeId('00D', 1), fakeId('00D', 2)];
+    const refusing = {
+      query: vi.fn(async () => {
+        throw new Error('INVALID_SESSION_ID');
+      }),
+      queryMore: vi.fn(),
+    };
+
+    const both = orgDeltaReads(
+      connection(() => [{ Id: from }]).conn,
+      connection(() => [{ Id: to }]).conn,
+    );
+    const one = orgDeltaReads(refusing, connection(() => [{ Id: 'none' }]).conn);
+
+    await expect(both.organizationIds?.()).resolves.toEqual({ source: from, target: to });
+    await expect(one.organizationIds?.()).resolves.toEqual({});
   });
 
   it('answers no watermark for an object without records, and refuses a stamp that is no date', async () => {

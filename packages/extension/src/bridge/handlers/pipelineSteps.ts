@@ -1050,6 +1050,7 @@ function givenAnswer(context: StepContext): GivenAnswer {
 /** Why an object that had a watermark is read whole, before the objects are named. */
 const WHOLE_READ_WORDS: Readonly<Record<Exclude<SyncFullReadReason, 'first_run'>, string>> = {
   target_refreshed: 'the target sandbox was refreshed since the last run',
+  source_refreshed: 'the source sandbox was refreshed since the last run',
   anonymization_rule_changed:
     'SandForge was updated with other anonymization rules since the last run',
   anonymization_changed:

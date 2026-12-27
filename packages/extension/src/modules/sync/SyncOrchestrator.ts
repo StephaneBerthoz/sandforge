@@ -85,6 +85,7 @@ import {
   type HangingInput,
   type StillHanging,
 } from './hangingUnder.js';
+import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
@@ -507,6 +508,8 @@ const NOT_WRITTEN: unique symbol = Symbol('not written');
 interface DeltaRun {
   stored: SyncDeltaLoad | null;
   anonymizedWith?: string;
+  /** The Organization Ids of its two orgs, recorded with each watermark (`replacedOrgs`). */
+  orgs?: OrganizationIds;
 }
 
 /**
@@ -1537,7 +1540,18 @@ export class SyncOrchestrator {
     // Made before the first read is planned: a delta object's watermark
     // recorded under another anonymization has it read whole.
     const anonymizer = await this.anonymizerOf(config, sortedObjects);
-    const deltaLoad = this.deltaLoadOf(config, anonymizer);
+    const deltaLoad = await this.deltaLoadOf(config, anonymizer);
+    // An org replaced since the last run is noted for the runs after this one
+    // too, and what the configuration wrote in the target replaced forgotten,
+    // before the first read that looks at it. A store that cannot be written
+    // leaves this run as it is: it says so of the watermark it cannot record.
+    if (deltaLoad?.orgs) {
+      try {
+        this.deps.deltaStore?.meetOrgs?.(config.id, config, deltaLoad.orgs);
+      } catch {
+        // Nothing noted: the next run compares the orgs again.
+      }
+    }
     // What becomes of the watermarks when the source does not give it all the
     // names its texts are read for: see `namesAwaited`.
     const awaited =
@@ -2590,6 +2604,8 @@ export class SyncOrchestrator {
             ...(textsOwed ? { textsOwed } : {}),
             ...(filesSeen !== undefined ? { filesSeen } : {}),
             ...(readAt !== undefined ? { readAt } : {}),
+            ...(deltaLoad?.orgs?.source ? { sourceOrganizationId: deltaLoad.orgs.source } : {}),
+            ...(deltaLoad?.orgs?.target ? { targetOrganizationId: deltaLoad.orgs.target } : {}),
             ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
           });
           return watermark;
@@ -3051,20 +3067,25 @@ export class SyncOrchestrator {
   /**
    * The watermarks of a delta configuration, `undefined` for a full one —
    * `null` when none can be kept: a configuration that is not saved, or a
-   * run given nowhere to keep them — with what the run anonymizes with, which
-   * they are read against.
+   * run given nowhere to keep them — with what the run anonymizes with and the
+   * orgs that answer now, which they are read against.
    *
    * @param anonymizer - What anonymizes the run's rows, when it anonymizes.
    */
-  private deltaLoadOf(
+  private async deltaLoadOf(
     config: SyncConfig,
     anonymizer: SyncRunAnonymizer | undefined,
-  ): DeltaRun | undefined {
+  ): Promise<DeltaRun | undefined> {
     if (config.mode !== 'delta') return undefined;
     const anonymizedWith = anonymizedWithOf(anonymizer);
     const run = anonymizedWith !== undefined ? { anonymizedWith } : {};
     if (!this.deps.deltaStore || !this.deps.deltaReads) return { stored: null, ...run };
-    return { stored: this.deps.deltaStore.load(config.id), ...run };
+    const stored = this.deps.deltaStore.load(config.id);
+    const orgs = stored ? await this.deps.deltaReads.organizationIds?.() : undefined;
+    if (!orgs) return { stored, ...run };
+    if (stored?.kind !== 'stored') return { stored, orgs, ...run };
+    const { state } = withReplacedOrgs(stored.state, config, orgs, new Date().toISOString());
+    return { stored: { kind: 'stored', state }, orgs, ...run };
   }
 
   /** How one object of a delta run is read, from what the store holds (`planObjectRead`). */
@@ -3111,7 +3132,10 @@ export class SyncOrchestrator {
     } catch {
       // What the object's watermark said still holds beside it.
       const besides =
-        plan.read === 'full' && plan.had ? [plan.reason, ...(plan.otherReasons ?? [])] : [];
+        plan.read === 'full' &&
+        (plan.had || plan.reason === 'source_refreshed' || plan.otherReasons)
+          ? [plan.reason, ...(plan.otherReasons ?? [])]
+          : [];
       return {
         plan: {
           read: 'full',
@@ -3787,7 +3811,7 @@ export class SyncOrchestrator {
     const matchKeys = this.matchKeysOfRun();
     // A simulation reads the watermarks a run would read, against what it
     // anonymizes with, and records none.
-    const deltaLoad = this.deltaLoadOf(config, anonymizer);
+    const deltaLoad = await this.deltaLoadOf(config, anonymizer);
     // And finds the files a run would copy, as the run finds them before its
     // first write; what refuses the run stops the simulation there.
     try {

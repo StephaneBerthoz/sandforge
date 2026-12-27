@@ -261,6 +261,9 @@ export interface SyncFilesStorage {
  *   for the object, so the copies its watermark counted on are gone;
  * - `target_refreshed`: a sandbox refresh replaced the target since its
  *   watermark was recorded, so nothing the runs wrote is there;
+ * - `source_refreshed`: a sandbox refresh replaced the source since its
+ *   watermark was recorded, so its records are another org's, those saved
+ *   before the watermark among them;
  * - `anonymization_changed`: the run anonymizes and its watermark was recorded
  *   by one that did not, or the reverse, or under another salt: the records a
  *   delta read would pass over hold in the target what the earlier run wrote;
@@ -281,6 +284,7 @@ export type SyncFullReadReason =
   | 'not_saved'
   | 'removed'
   | 'target_refreshed'
+  | 'source_refreshed'
   | 'anonymization_changed'
   | 'anonymization_rule_changed';
 

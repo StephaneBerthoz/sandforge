@@ -15,6 +15,8 @@ import { SyncConfigStore } from './SyncConfigStore';
 import { WriteCancelledError } from './WriteCancelledError';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import type { SyncDeltaReads, SyncDeltaStore } from './SyncDelta';
+import type { OrganizationIds } from './replacedOrgs';
+import { fakeId } from '../../test/sampleSource';
 import type { ConfigStore } from '../../core/storage/ConfigStore';
 
 type Row = Record<string, unknown>;
@@ -50,6 +52,8 @@ class OrgPair {
   noModstamp = false;
   /** Set when the recycle bin read fails. */
   recycleBinFails = false;
+  /** The Organization Id each org answers, asked by a run that reads watermarks. */
+  organizations: OrganizationIds = {};
   /** The source's time when asked, `refused` for a source that will not say it; unset, it is never asked. */
   serverNow?: string;
 
@@ -78,6 +82,7 @@ class OrgPair {
   });
 
   deltaReads: SyncDeltaReads = {
+    organizationIds: vi.fn(async () => this.organizations),
     serverTime: vi.fn(async () => {
       if (this.serverNow !== undefined) this.calls.push('time');
       if (this.serverNow === undefined || this.serverNow === 'refused') {
@@ -253,6 +258,7 @@ describe('SyncOrchestrator — delta runs', () => {
     return {
       load: (id) => (store.load(id) ? store.loadDelta(id) : null),
       record: (id, watermark) => store.recordWatermark(id, watermark),
+      meetOrgs: (id, between, now) => store.deltaStore().meetOrgs?.(id, between, now),
     };
   }
 
@@ -295,6 +301,76 @@ describe('SyncOrchestrator — delta runs', () => {
     // The org's time, not this machine's (2031).
     expect(storedWatermark()).toBe('2026-10-13T09:00:00.000Z');
     expect(orgs.target.size).toBe(3);
+  });
+
+  describe('an org replaced behind the same name', () => {
+    const [SOURCE, TARGET, NEW] = [fakeId('00D', 1), fakeId('00D', 2), fakeId('00D', 3)];
+
+    it('reads the object whole once another org answers for the target, and copies every record there', async () => {
+      orgs.organizations = { source: SOURCE, target: TARGET };
+      await orchestrator().execute(deltaConfig());
+      // The sandbox refreshed, the same alias answers from an org that holds none of them.
+      orgs.organizations = { source: SOURCE, target: NEW };
+      orgs.target.clear();
+
+      const dry = await orchestrator({ findInTarget: async () => new Map() }).simulate(
+        deltaConfig(),
+      );
+      const stored = store.loadDelta('cfg-delta');
+      const run = await orchestrator().execute(deltaConfig());
+      const next = await orchestrator().execute(deltaConfig());
+
+      // It read what changed since the watermark, wrote nothing, and ended in success.
+      expect(dry.objects[0].delta).toMatchObject({ read: 'full', reason: 'target_refreshed' });
+      expect(JSON.stringify(stored)).not.toContain('refreshedAt');
+      expect(run.objectResults[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'target_refreshed',
+        changed: 3,
+      });
+      expect(orgs.target.size).toBe(3);
+      expect(next.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+
+    it('reads it whole once another org answers for the source, and looks for no deletion', async () => {
+      const config = deltaConfig({ propagateDeletes: true });
+      store.save(config);
+      orgs.organizations = { source: SOURCE, target: TARGET };
+      await orchestrator().execute(config);
+      orgs.organizations = { source: NEW, target: TARGET };
+      orgs.calls.length = 0;
+
+      const run = await orchestrator().execute(config);
+
+      expect(run.objectResults[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'source_refreshed',
+        deletionsChecked: false,
+        deletionsNotLooked: 'noPoint',
+      });
+      expect(orgs.calls).not.toContain('recycle bin');
+
+      // And says so still when that source gives no stamp to read from.
+      orgs.organizations = { source: SOURCE, target: TARGET };
+      orgs.noModstamp = true;
+      const unstamped = await orchestrator().execute(config);
+      expect(unstamped.objectResults[0].delta).toMatchObject({
+        reason: 'no_modstamp',
+        otherReasons: ['source_refreshed'],
+      });
+    });
+
+    it('reads from a watermark recorded without ids as before, and records them with the next', async () => {
+      await orchestrator().execute(deltaConfig());
+      orgs.organizations = { source: SOURCE, target: TARGET };
+
+      const run = await orchestrator().execute(deltaConfig());
+
+      expect(run.objectResults[0].delta).toMatchObject({ read: 'delta' });
+      expect(store.loadDelta('cfg-delta')).toMatchObject({
+        state: { entries: [{ sourceOrganizationId: SOURCE, targetOrganizationId: TARGET }] },
+      });
+    });
   });
 
   it('reads the next run from the watermark less five minutes, and writes only what changed', async () => {
@@ -822,7 +898,7 @@ describe('SyncOrchestrator — delta runs', () => {
 
     it('says so beside a refresh of the target, or a source without a stamp, which is why the object is read whole first', async () => {
       await orchestrator().execute(deltaConfig());
-      store.forgetTarget('tgt-org');
+      store.forgetOrg('tgt-org');
       const simulating = orchestrator({ ...anonymizing, findInTarget: async () => new Map() });
 
       const refreshed = await simulating.simulate(deltaConfig());

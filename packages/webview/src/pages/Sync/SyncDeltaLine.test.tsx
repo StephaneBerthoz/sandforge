@@ -84,6 +84,16 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it.each<[Partial<SyncDeltaOutcome>, RegExp]>([
+    [{ reason: 'source_refreshed' }, /^Full read \(the source sandbox was refreshed\) · 3 changed/],
+    [
+      { reason: 'target_refreshed', otherReasons: ['source_refreshed'] },
+      /also: the source sandbox was refreshed · 3 changed/,
+    ],
+  ])('says a full read once the source sandbox was refreshed: %j', (why, said) => {
+    expect(lineText(outcome({ read: 'full', ...why }))).toMatch(said);
+  });
+
   it('says every other reason that holds beside the first', () => {
     expect(
       lineText(

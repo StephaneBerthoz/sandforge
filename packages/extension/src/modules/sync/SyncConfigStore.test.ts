@@ -328,7 +328,7 @@ describe('SyncConfigStore', () => {
       writes.record('cfg-1', own);
       writes.record('cfg-1', { ...own, targetOrgId: 'other-org' });
 
-      store.forgetTarget('tgt-org');
+      store.forgetOrg('tgt-org');
 
       expect(writes.load('cfg-1')).toEqual([{ ...own, targetOrgId: 'other-org' }]);
       const kept = store.loadFiles('cfg-1');
@@ -356,7 +356,7 @@ describe('SyncConfigStore', () => {
       store.recordWatermark('cfg-1', watermark());
       store.recordWatermark('cfg-1', watermark({ targetOrgId: 'other-org' }));
 
-      store.forgetTarget('tgt-org');
+      store.forgetOrg('tgt-org');
 
       const load = store.loadDelta('cfg-1');
       expect(load.kind === 'stored' ? load.state.entries : []).toEqual([
@@ -378,6 +378,46 @@ describe('SyncConfigStore', () => {
           ]),
         },
       });
+    });
+
+    it('marks the watermarks read from an org a sandbox refresh replaced, and keeps what was written elsewhere', () => {
+      store.save(createSyncConfig());
+      store.recordWatermark('cfg-1', watermark());
+      store.recordFile('cfg-1', copiedFile());
+
+      store.forgetOrg('src-org');
+
+      const load = store.loadDelta('cfg-1');
+      expect(load.kind === 'stored' ? load.state.entries : []).toEqual([
+        { ...watermark(), sourceRefreshedAt: expect.any(String) },
+      ]);
+      expect(store.loadFiles('cfg-1').kind === 'stored').toBe(true);
+    });
+
+    it('forgets what was written in a target another org answers for, once', () => {
+      const [was, is] = [fakeId('00D', 1), fakeId('00D', 2)];
+      const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+      const files = () => {
+        const kept = store.loadFiles('cfg-1');
+        return kept.kind === 'stored' ? kept.map.entries.length : 0;
+      };
+      store.save(createSyncConfig());
+      store.recordWatermark('cfg-1', watermark({ targetOrganizationId: was }));
+      store.recordFile('cfg-1', copiedFile());
+
+      store.deltaStore().meetOrgs?.('cfg-1', orgs, { target: was });
+      expect(files()).toBe(1);
+      store.deltaStore().meetOrgs?.('cfg-1', orgs, { target: is });
+      expect(files()).toBe(0);
+      expect(store.loadDelta('cfg-1')).toMatchObject({
+        state: { entries: [{ refreshedAt: expect.any(String), targetOrganizationId: is }] },
+      });
+
+      // Copied again by a run that then failed: its watermark still says refreshed,
+      // and the copy is in the org that answers.
+      store.recordFile('cfg-1', copiedFile());
+      store.deltaStore().meetOrgs?.('cfg-1', orgs, { target: is });
+      expect(files()).toBe(1);
     });
 
     it('reads a record that is not one as unreadable, and refuses to write over it', () => {

@@ -491,7 +491,7 @@ describe('the deletions of a delta run', () => {
     const pair = orgs({ deltaStore: store.deltaStore() });
     for (const mark of pair.marks.values()) store.recordWatermark(config().id, mark);
 
-    store.forgetTarget('tgt-org');
+    store.forgetOrg('tgt-org');
     const result = await pair.run();
 
     expect(result.objectResults.map((r) => r.delta)).toEqual([

@@ -2018,6 +2018,7 @@
         "not_saved": "Lectura completa (configuración no guardada: no se guarda ninguna marca)",
         "removed": "Lectura completa (una eliminación quitó copias escritas)",
         "target_refreshed": "Lectura completa (el sandbox de destino se actualizó)",
+        "source_refreshed": "Lectura completa (el sandbox de origen se actualizó)",
         "anonymization_changed": "Lectura completa (anonimización activada o desactivada, u otra sal)",
         "anonymization_rule_changed": "Lectura completa (reglas de anonimización actualizadas por SandForge)"
       },
@@ -2025,6 +2026,7 @@
         "scope_changed": "también: filtro, campos, clave, asignación o archivos modificados",
         "removed": "también: una eliminación quitó copias escritas",
         "target_refreshed": "también: el sandbox de destino se actualizó",
+        "source_refreshed": "también: el sandbox de origen se actualizó",
         "anonymization_changed": "también: anonimización activada o desactivada, u otra sal",
         "anonymization_rule_changed": "también: reglas de anonimización actualizadas por SandForge"
       },
