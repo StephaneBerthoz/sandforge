@@ -244,6 +244,33 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     expect(written[0][0].Email).toBe('qa@example.com');
   });
 
+  it('empties a country picklist the org requires, and keeps the value of its list a constant writes there', async () => {
+    const required = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+        { name: 'Home_Country__c', type: 'picklist', createable: true, nillable: false },
+        { name: 'Ext_Id__c', type: 'string', createable: true, length: 20 },
+      ],
+    });
+    const run = async (fieldMappings: SyncObjectConfig['fieldMappings']) => {
+      const { orchestratorDeps, written } = deps(inMode('everything'));
+      await new SyncOrchestrator({
+        ...orchestratorDeps,
+        querySource: vi.fn(async () => [
+          { Id: fakeId('003', 1), LastName: 'Roe', Home_Country__c: 'France', Ext_Id__c: 'C-1' },
+        ]),
+        describeTargetFields: vi.fn(async () => required),
+      }).execute(config({ objects: [objectConfig({ fieldMappings })] }));
+      return written[0][0].Home_Country__c;
+    };
+
+    expect(await run([])).toBeNull();
+    expect(
+      await run([{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }]),
+    ).toBe('Spain');
+  });
+
   it('finds no conflict in a bidirectional run whose target holds the pseudonyms of an earlier run', async () => {
     // Compared as read, every personal field differed from the target's on
     // every run, and the strategy settled a conflict nobody had made.
