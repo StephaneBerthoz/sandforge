@@ -832,8 +832,10 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          Useful when source records were authored by users
                          that don't exist on the target sandbox (ex-employees).
                          A target user the target holds inactive is refused
-                         before anything is read (OWNER_MAP_INACTIVE), and
-                         one it holds no user of (OWNER_MAP_UNKNOWN).
+                         before anything is read (OWNER_MAP_INACTIVE), unless
+                         the user the clone writes as has Update Records with
+                         Inactive Owners there; so is one it holds no user of
+                         (OWNER_MAP_UNKNOWN).
   --owners <same|me>     whose the records go in as, past --owner-map, which
                          comes first. same: each keeps its owner where the
                          target holds the same active user — by Id, else by

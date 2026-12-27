@@ -1049,7 +1049,8 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     severity: 'warning',
   },
   // A clone whose owner mapping gives records to a user the target holds
-  // inactive: refused before it read anything, the message naming the user.
+  // inactive, where the user it writes as may not: refused before it read
+  // anything, the message naming the user.
   OWNER_MAP_INACTIVE: {
     keys: ['errors.ownerMapInactive.explanation', 'errors.ownerMapInactive.action'],
     severity: 'warning',

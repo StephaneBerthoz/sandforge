@@ -31,6 +31,7 @@
  * names one (`writesInactiveOwnersOnce`).
  */
 
+import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { RECORDS_PER_CALL, idLists } from '../../dataops/RecordRemoval.js';
 import { isNeverCopied } from '../excludedObjects.js';
@@ -254,9 +255,16 @@ export function inactiveOwnersOf(
 /** Reads the target with SOQL: every row a statement returns. */
 export type TargetRowsQuery = (soql: string) => Promise<readonly Record<string, unknown>[]>;
 
-/** What {@link writesInactiveOwners} asks the target. */
+/** What {@link inactiveOwnersAnswer} asks the target. */
 export const INACTIVE_OWNER_PERMISSION_SOQL =
   'SELECT PermissionsUpdateWithInactiveOwner FROM UserPermissionAccess';
+
+/**
+ * Whether the user a connection runs as may give a record an inactive owner;
+ * when not, or when the target does not say, why, in words that follow the
+ * permission's name.
+ */
+export type InactiveOwnersAnswer = { may: true } | { may: false; why: string };
 
 /**
  * Whether the user a connection runs as may give a record an inactive owner:
@@ -266,18 +274,33 @@ export const INACTIVE_OWNER_PERMISSION_SOQL =
  * off the field does not exist, and the read is refused with INVALID_FIELD
  * (`No such column 'PermissionsUpdateWithInactiveOwner' on entity
  * 'UserPermissionAccess'`), which is how an org answers by default; a read
- * refused or lost says nothing either. Taken so, the row goes with the user
- * the run writes as for owner — a record given to another than its owner,
- * said among the run's notes — where taken the other way it was refused, and
- * the records under it with it.
+ * refused or lost says nothing either.
  */
-export async function writesInactiveOwners(query: TargetRowsQuery): Promise<boolean> {
+export async function inactiveOwnersAnswer(query: TargetRowsQuery): Promise<InactiveOwnersAnswer> {
   try {
     const [row] = await query(INACTIVE_OWNER_PERMISSION_SOQL);
-    return row?.['PermissionsUpdateWithInactiveOwner'] === true;
-  } catch {
-    return false;
+    return row?.['PermissionsUpdateWithInactiveOwner'] === true
+      ? { may: true }
+      : { may: false, why: 'that user does not have it' };
+  } catch (err: unknown) {
+    const said = extractErrorMessage(err);
+    return {
+      may: false,
+      why: /INVALID_FIELD|No such column/.test(said)
+        ? 'its setting that offers it, under User Interface in Setup, is off'
+        : `the target did not say whether that user has it (${said})`,
+    };
   }
+}
+
+/**
+ * {@link inactiveOwnersAnswer}, yes or no. Taken for no, the row goes with
+ * the user the run writes as for owner — a record given to another than its
+ * owner, said among the run's notes — where taken the other way it was
+ * refused, and the records under it with it.
+ */
+export async function writesInactiveOwners(query: TargetRowsQuery): Promise<boolean> {
+  return (await inactiveOwnersAnswer(query)).may;
 }
 
 /**
@@ -327,7 +350,8 @@ export interface MappedOwnersRefused {
  * it holds no user of: asked of the target before the run reads anything,
  * `Id, Name, IsActive` of each, in statements of a bounded number of ids. A
  * mapping is the user's own choice of an owner. One the target holds inactive
- * has every record it gives refused (`INACTIVE_OWNER_OR_USER`) — or, left out
+ * has every record it gives refused (`INACTIVE_OWNER_OR_USER`), unless the
+ * user the run writes as may give one ({@link inactiveOwnersAnswer}) — or, left out
  * to have the record go in, written with the user the run writes as for
  * owner, which is not what the mapping said. One the target holds no user of
  * — a template made for another org, an id mistyped — has every record it

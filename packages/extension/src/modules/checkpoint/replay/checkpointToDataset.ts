@@ -89,6 +89,7 @@ import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassi
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
+import { inactiveOwnersAnswer } from '../../forge/stages/TargetHolds.js';
 import type {
   TargetFieldDescribe,
   TargetObjectDescribe,
@@ -444,6 +445,12 @@ export interface ReplayTarget {
   usersById: ReadonlyMap<string, ReplayTargetUser>;
   /** By the key of a user of the checkpoint, the user of the other org under the same username. */
   usersByUsername: ReadonlyMap<string, ReplayTargetUser>;
+  /**
+   * Of a replay whose owner map names a user it holds inactive, why it would
+   * refuse a record such a user owns (`inactiveOwnersAnswer`). Absent when
+   * the map names none, or when the user who replays may give one.
+   */
+  inactiveOwnersRefused?: string;
   recordTypes: readonly ReplayTargetRecordType[];
   queues: readonly OrgQueue[];
   /** Its active currencies; undefined for an org of one currency, whose objects have no currency field. */
@@ -555,6 +562,9 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
       if (user) usersById.set(keyOf(user.id), user);
     }
   }
+  const ownersChosen = Object.values(source.choices.ownerMap ?? {}).map(keyOf);
+  const mapsToInactive = ownersChosen.some((key) => usersById.get(key)?.isActive === false);
+  const inactiveOwners = mapsToInactive ? await inactiveOwnersAnswer(query) : undefined;
   const usersByUsername = new Map<string, ReplayTargetUser>();
   if (annexHas(source.annex, 'users')) {
     const suffix = read.tier === 'sandbox' ? sandboxSuffixOf(read.username) : undefined;
@@ -763,6 +773,7 @@ export async function readReplayTarget(read: ReplayTargetRead): Promise<ReplayTa
     missing,
     usersById,
     usersByUsername,
+    ...(inactiveOwners?.may === false ? { inactiveOwnersRefused: inactiveOwners.why } : {}),
     recordTypes,
     queues,
     ...(currencies !== undefined ? { currencies } : {}),
@@ -797,11 +808,12 @@ export interface ReplayOwnerMapRefusal {
  * The refusal of an owner mapping that gives records to users the other org
  * holds inactive, or does not hold as standard users: the target refuses
  * every record either would own, and the replay never gives them to the user
- * who replays instead of the one chosen.
+ * who replays instead of the one chosen. Inactive ones are refused only when
+ * the target would refuse them ({@link ReplayTarget.inactiveOwnersRefused}).
  */
 export function ownerMapRefusalOf(
   choices: Pick<CheckpointReplayChoices, 'ownerMap'>,
-  target: Pick<ReplayTarget, 'usersById'>,
+  target: Pick<ReplayTarget, 'usersById' | 'inactiveOwnersRefused'>,
   targetName: string,
 ): ReplayOwnerMapRefusal | undefined {
   const chosen = [...new Set(Object.values(choices.ownerMap ?? {}).map(keyOf))].sort();
@@ -820,14 +832,16 @@ export function ownerMapRefusalOf(
     };
   }
   const inactive = chosen.filter((key) => target.usersById.get(key)?.isActive !== true);
-  if (inactive.length > 0) {
+  if (inactive.length > 0 && target.inactiveOwnersRefused !== undefined) {
     return {
       code: 'OWNER_MAP_INACTIVE',
       users: inactive.map(eighteen),
       message:
         `The owners chosen give records to users ${targetName} holds inactive: ` +
-        `${inactive.map(eighteen).join(', ')}. It refuses a record owned by an inactive user: ` +
-        'choose an active user, or reactivate them there. Nothing was written.',
+        `${inactive.map(eighteen).join(', ')}. It refuses a record owned by an inactive user, ` +
+        'unless the user who replays has the Update Records with Inactive Owners permission: ' +
+        `${target.inactiveOwnersRefused}. Choose an active user, reactivate them there, or give ` +
+        'the user who replays that permission. Nothing was written.',
     };
   }
   return undefined;

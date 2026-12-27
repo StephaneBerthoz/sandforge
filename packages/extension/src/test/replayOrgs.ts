@@ -18,7 +18,8 @@
  * - an insert of an object it does not let anyone create, `INVALID_TYPE_FOR_OPERATION`;
  * - an owner it holds no user or queue of, and a lookup to a record it does
  *   not hold, `INVALID_CROSS_REFERENCE_KEY`;
- * - an owner it holds inactive, `INACTIVE_OWNER_OR_USER`;
+ * - an owner it holds inactive, `INACTIVE_OWNER_OR_USER`, unless its
+ *   `UserPermissionAccess` row says the user may give one, as an org was seen to;
  * - a record type it does not have for the object, or does not let the user
  *   create records of, `INVALID_CROSS_REFERENCE_KEY`;
  * - a currency it has not activated (the code the org answers is read at the
@@ -711,7 +712,12 @@ export class ReplayTargetOrg {
           fields: ['OwnerId'],
         };
       }
-      if (user !== undefined && user.IsActive !== true) {
+      const [may] = this.org.all('UserPermissionAccess');
+      if (
+        user !== undefined &&
+        user.IsActive !== true &&
+        may?.PermissionsUpdateWithInactiveOwner !== true
+      ) {
         return {
           statusCode: 'INACTIVE_OWNER_OR_USER',
           message: `operation performed with inactive user [${owner}] as owner of ${objectApiName}`,

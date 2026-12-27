@@ -20,6 +20,7 @@ import {
   OWNER_MAP_INACTIVE,
   OWNER_MAP_UNKNOWN,
 } from '../../modules/forge/ForgeRunGate.js';
+import { INACTIVE_OWNER_PERMISSION_SOQL } from '../../modules/forge/stages/TargetHolds.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import type { ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
@@ -670,13 +671,16 @@ describe('ForgeHandler stops and discoveries, with two panels', () => {
         message:
           'Owners given to users the target holds inactive: Former Admin (005000000000002AAA), ' +
           'given the records of 005000000000001AAA. The target refuses a record owned by an ' +
-          'inactive user, and the run will not give it to the user it writes as instead of the ' +
-          'one chosen. Give those records to an active user under Owners (Review → Controls, or ' +
-          '--owner-map on the command line), or reactivate the user in the target. Nothing was ' +
-          'read or written.',
+          'inactive user, unless the user the run writes as has the Update Records with Inactive ' +
+          'Owners permission: that user does not have it. The run will not give those records to ' +
+          'the user it writes as instead of the one chosen. Give them to an active user under ' +
+          'Owners (Review → Controls, or --owner-map on the command line), reactivate the user in ' +
+          'the target, or give the user the run writes as that permission. Nothing was read or ' +
+          'written.',
       });
       expect(asked).toEqual([
         "SELECT Id, Name, IsActive FROM User WHERE Id IN ('005000000000002AAA')",
+        INACTIVE_OWNER_PERMISSION_SOQL,
       ]);
       expect(orchestrator.execute).not.toHaveBeenCalled();
       expect(deps.infraServices?.productionGuard?.check).not.toHaveBeenCalled();

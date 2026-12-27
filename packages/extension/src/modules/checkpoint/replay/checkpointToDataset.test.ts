@@ -706,8 +706,7 @@ describe('the choices of a replay', () => {
     expect(mapped.conversion.summary.owners.reasons.notInTarget).toBe(0);
 
     const made = await fabricateCheckpoint(storeIn(), sandboxCheckpoint());
-    const target = scratchTarget();
-    const ask = async (ownerMap: Record<string, string>) =>
+    const ask = async (ownerMap: Record<string, string>, target = scratchTarget()) =>
       convertCheckpoint({
         folder: made.folder,
         checkpoint: made.checkpoint,
@@ -721,8 +720,23 @@ describe('the choices of a replay', () => {
         targetName: 'UAT',
       });
     expect(await ask({ [KEPT]: INACTIVE })).toMatchObject({
-      refusal: { code: 'OWNER_MAP_INACTIVE', users: [INACTIVE] },
+      refusal: {
+        code: 'OWNER_MAP_INACTIVE',
+        users: [INACTIVE],
+        message: expect.stringContaining(
+          'unless the user who replays has the Update Records with Inactive Owners permission: ',
+        ),
+      },
     });
+    // An org takes such an owner from a user who has that permission.
+    const takes = scratchTarget();
+    takes.org.add('UserPermissionAccess', {
+      Id: idOf('0PA', 1),
+      PermissionsUpdateWithInactiveOwner: true,
+    });
+    const given = await ask({ [KEPT]: INACTIVE }, takes);
+    if (!('conversion' in given)) throw new Error('refused');
+    expect(recordOf(given.conversion.dataset, 'Account', A1)?.fields.OwnerId).toBe(INACTIVE);
     expect(await ask({ [KEPT]: idOf('005', 55) })).toMatchObject({
       refusal: { code: 'OWNER_MAP_UNKNOWN', users: [idOf('005', 55)] },
     });

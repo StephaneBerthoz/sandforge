@@ -8979,7 +8979,7 @@
       "explanation": "Salesforce refused the record because it would be owned by, or assigned to, a user who is inactive in the org.",
       "action": "Point the assignment rule or Flow that picks that user at an active user or a queue, or reactivate the user, then run again.",
       "forge": {
-        "explanation": "Salesforce refused the record because it would be owned by, or assigned to, a user who is inactive in the target org. A clone of a record leaves each record it creates to the user it writes as; any other clone keeps an owner the target holds active, and gives that user a record whose owner the target holds inactive, unless that user has Update Records with Inactive Owners. Owners given in Review → Controls come first, and one given to a user inactive in the target stops the run before it reads anything. What is still refused comes from an assignment rule or a Flow of the target that sets the owner or assigns a task, from an audit field, such as Created By, that names an inactive user, or from an owner given in Review → Controls whom the target holds inactive since the run began.",
+        "explanation": "Salesforce refused the record because it would be owned by, or assigned to, a user who is inactive in the target org. A clone of a record leaves each record it creates to the user it writes as; any other clone keeps an owner the target holds active, and gives that user a record whose owner the target holds inactive, unless that user has Update Records with Inactive Owners. Owners given in Review → Controls come first, and, without that permission, one given to a user inactive in the target stops the run before it reads anything. What is still refused comes from an assignment rule or a Flow of the target that sets the owner or assigns a task, from an audit field, such as Created By, that names an inactive user, or from an owner given in Review → Controls whom the target holds inactive since the run began.",
         "action": "In the target org, point that rule or Flow at an active user or a queue, or reactivate the user; or, in Review → Controls, give the records to an active user under Owners given to the target's users. Then retry the failed objects."
       }
     },
@@ -9300,8 +9300,8 @@
       "action": "Accept that the files are copied as they are, on Forge's Review or under Sync's Options, or turn the copy off, then run again."
     },
     "ownerMapInactive": {
-      "explanation": "Owners given in Review → Controls give records to a user the target org holds inactive, named in the message. The target refuses a record owned by an inactive user, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",
-      "action": "In Review → Controls, give those records to an active user under Owners given to the target's users, or reactivate the user in the target org, then run again."
+      "explanation": "Owners given in Review → Controls give records to a user the target org holds inactive, named in the message. The target refuses a record owned by an inactive user, unless the user the clone writes as has the Update Records with Inactive Owners permission, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",
+      "action": "In Review → Controls, give those records to an active user under Owners given to the target's users, reactivate the user in the target org, or give the user the clone writes as the Update Records with Inactive Owners permission there, then run again."
     },
     "ownerMapUnknown": {
       "explanation": "Owners given in Review → Controls give records to a user the target org does not hold, named in the message: a template made for another org, or an id mistyped. The target refuses a record owned by a user it does not hold, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",

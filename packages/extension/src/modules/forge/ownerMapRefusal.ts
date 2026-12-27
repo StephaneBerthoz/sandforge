@@ -3,7 +3,10 @@
  * target refuses as owners: those it holds inactive (`OWNER_MAP_INACTIVE`),
  * and those it holds no user of (`OWNER_MAP_UNKNOWN`). A mapping is the
  * user's own choice of an owner, and the target refuses every record either
- * would own; the run never gives them to the user it writes as instead.
+ * would own; the run never gives them to the user it writes as instead. An
+ * inactive one is refused only where the target would refuse it: a user who
+ * has Update Records with Inactive Owners may give a record such an owner,
+ * and run for real as one, a clone was refused owners the org had just taken.
  *
  * Asked before anything else is read. The executor asks it as a run begins,
  * whoever calls it; the command line and the panel ask it before their own
@@ -14,6 +17,7 @@
 
 import { ForgeRunGateError, OWNER_MAP_INACTIVE, OWNER_MAP_UNKNOWN } from './ForgeRunGate.js';
 import {
+  inactiveOwnersAnswer,
   mappedOwnersTheTargetRefuses,
   type MappedOwnerInactive,
   type MappedOwnerUnknown,
@@ -38,9 +42,13 @@ export const NOTHING_WRITTEN = 'Nothing was written.';
  * Why a run whose owner mapping gives records to users the target holds
  * inactive is refused before it reads anything: each user by name and id,
  * with the source owners mapped to it, at most ten, the others counted.
+ *
+ * @param why - Why the user the run writes as may not give a record an
+ *   inactive owner, or that the target did not say (`inactiveOwnersAnswer`).
  */
-export function ownerMapInactiveRefusal(
+function ownerMapInactiveRefusal(
   inactive: readonly MappedOwnerInactive[],
+  why: string,
   done: string = NOTHING_DONE,
 ): string {
   const said = inactive
@@ -55,9 +63,11 @@ export function ownerMapInactiveRefusal(
   return (
     'Owners given to users the target holds inactive: ' +
     `${said}${more > 0 ? `; and ${more} more` : ''}. The target refuses a record owned by an ` +
-    'inactive user, and the run will not give it to the user it writes as instead of the one ' +
-    'chosen. Give those records to an active user under Owners (Review → Controls, or ' +
-    '--owner-map on the command line), or reactivate the user in the target. ' +
+    'inactive user, unless the user the run writes as has the Update Records with Inactive ' +
+    `Owners permission: ${why}. The run will not give those records to the user it writes as ` +
+    'instead of the one chosen. Give them to an active user under Owners (Review → Controls, or ' +
+    '--owner-map on the command line), reactivate the user in the target, or give the user the ' +
+    'run writes as that permission. ' +
     done
   );
 }
@@ -91,8 +101,10 @@ export function ownerMapUnknownRefusal(
  * refuses as owners, or none: asked of the target, `Id, Name, IsActive` of
  * each user mapped to, a simulation's as a run's. A user it lacks is said
  * under its own code, the inactive ones named after it; inactive ones alone,
- * under theirs. A read refused refuses nothing: the rows then go mapped, and
- * a refusal of one says so.
+ * under theirs. Asked, when the mapping names an inactive one, whether the
+ * user the run writes as may give a record such an owner: it is refused when
+ * not, or when the target does not say. A read of the users refused refuses
+ * nothing: the rows then go mapped, and a refusal of one says so.
  */
 export async function ownerMapRefusalOf(
   ownerMappings: Readonly<Record<string, string>>,
@@ -100,16 +112,14 @@ export async function ownerMapRefusalOf(
   done: string = NOTHING_DONE,
 ): Promise<ForgeRunGateError | undefined> {
   const { inactive, unknown } = await mappedOwnersTheTargetRefuses(ownerMappings, query);
+  const answer = inactive.length > 0 ? await inactiveOwnersAnswer(query) : undefined;
+  const refused = answer?.may === false ? ownerMapInactiveRefusal(inactive, answer.why, done) : '';
   if (unknown.length > 0) {
     const lacking = ownerMapUnknownRefusal(unknown, done);
     return new ForgeRunGateError(
       OWNER_MAP_UNKNOWN,
-      inactive.length > 0
-        ? `${lacking.slice(0, -done.length)}${ownerMapInactiveRefusal(inactive, done)}`
-        : lacking,
+      refused !== '' ? `${lacking.slice(0, -done.length)}${refused}` : lacking,
     );
   }
-  return inactive.length > 0
-    ? new ForgeRunGateError(OWNER_MAP_INACTIVE, ownerMapInactiveRefusal(inactive, done))
-    : undefined;
+  return refused !== '' ? new ForgeRunGateError(OWNER_MAP_INACTIVE, refused) : undefined;
 }

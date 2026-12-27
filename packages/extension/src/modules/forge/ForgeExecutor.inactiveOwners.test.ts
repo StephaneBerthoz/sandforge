@@ -506,17 +506,32 @@ describe('ForgeExecutor, an owner mapping to a user the target holds inactive', 
     expect(refused).toMatchObject({ code: OWNER_MAP_INACTIVE });
     expect((refused as Error).message).toBe(
       `Owners given to users the target holds inactive: Former Admin (${INACTIVE}), given the ` +
-        `records of ${MAPPED_FROM}. The target refuses a record owned by an inactive user, and ` +
-        'the run will not give it to the user it writes as instead of the one chosen. Give ' +
-        'those records to an active user under Owners (Review → Controls, or --owner-map on ' +
-        'the command line), or reactivate the user in the target. Nothing was written.',
+        `records of ${MAPPED_FROM}. The target refuses a record owned by an inactive user, ` +
+        'unless the user the run writes as has the Update Records with Inactive Owners ' +
+        'permission: its setting that offers it, under User Interface in Setup, is off. The ' +
+        'run will not give those records to the user it writes as instead of the one chosen. ' +
+        'Give them to an active user under Owners (Review → Controls, or --owner-map on ' +
+        'the command line), reactivate the user in the target, or give the user the run writes ' +
+        'as that permission. Nothing was written.',
     );
     expect(fake.read).toEqual([]);
     expect(fake.deps.describeFields).not.toHaveBeenCalled();
     expect(fake.deps.insertRecords).not.toHaveBeenCalled();
     expect(fake.asked).toEqual([
       `SELECT Id, Name, IsActive FROM User WHERE Id IN ('${INACTIVE}', '${ACTIVE}')`,
+      INACTIVE_OWNER_PERMISSION_SOQL,
     ]);
+  });
+
+  it('gives the records to the inactive user where the target takes that owner from the user the run writes as', async () => {
+    const { sent, summary } = await run(
+      ROWS,
+      { permission: true },
+      { ownerMappings: { [MAPPED_FROM]: INACTIVE } },
+    );
+
+    expect(summary.failedCount).toBe(0);
+    expect(sent.Station__c).toEqual([{ Name: 'North', OwnerId: INACTIVE }]);
   });
 
   it('refuses a mapping to a user the target holds no user of before it reads anything, naming the id', async () => {
