@@ -1011,6 +1011,16 @@ export function replayWords(
       break;
     }
     case 'GUARD_REFUSED':
+      // Said in a load's words, it sent to a selection a replay never makes.
+      if (payload.guard === 'empty-dataset') {
+        return (
+          `None of the checkpoint’s records can go into ${target}. It does not have the objects ` +
+          'they are of, or the user connected may not see or create them, or each record needs ' +
+          `what ${target} lacks, such as an active currency. Nothing was written. Give that ` +
+          `user Read and Create on these objects, or ${target} what the records need, or replay ` +
+          'into another org; then run the dry run again.'
+        );
+      }
       if (payload.guard === 'non-sandbox') {
         return (
           `A replay goes into a sandbox, a scratch org or a Developer Edition org, never into a ` +

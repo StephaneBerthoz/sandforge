@@ -712,6 +712,27 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
   });
 
+  it('says of an org that takes none of the checkpoint’s objects what to give its user, never to extract a dataset again', async () => {
+    const world = await made();
+    vi.spyOn(world.target, 'describeOf').mockImplementation(() => {
+      throw new Error('NOT_FOUND: The requested resource does not exist');
+    });
+
+    expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(1);
+
+    const { refused } = JSON.parse(stdout) as { refused: { code: string; message: string } };
+    expect(refused).toEqual({
+      code: 'GUARD_REFUSED',
+      message:
+        'None of the checkpoint’s records can go into DEV2. It does not have the objects they ' +
+        'are of, or the user connected may not see or create them, or each record needs what ' +
+        'DEV2 lacks, such as an active currency. Nothing was written. Give that user Read and ' +
+        'Create on these objects, or DEV2 what the records need, or replay into another org; ' +
+        'then run the dry run again.',
+    });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
   it('says under --json why a dry run came to no count when a read of the other org failed, which an environment’s plan says too', async () => {
     const world = await made();
     vi.spyOn(world.target.org, 'query').mockRejectedValue(
