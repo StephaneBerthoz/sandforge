@@ -1,4 +1,7 @@
+import type { AnonymizationMethod } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
+import { PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
+import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import {
   NamesHeld,
   fictionalNumberNote,
@@ -98,15 +101,51 @@ describe('NamesHeld', () => {
     expect(await verdictOf({ FirstName: 'Ann', LastName: 'Roe' }, noFirst)).toBe('other');
   });
 
-  it('takes the name the row was read with as well as the one it was sent with', async () => {
-    const anonymized = row(
-      { LastName: 'Pseudonym', Phone: NUMBER },
-      { read: { LastName: 'Roe', Phone: NUMBER }, source: { FirstName: 'Jane', LastName: 'Roe' } },
+  /** Jane as a run of its own anonymizes her, her number kept as read: each run draws its names anew. */
+  const anonymizedBy = (run: string, name: AnonymizationMethod = 'fake'): RowOfANumber => {
+    const jane = { FirstName: 'Jane', LastName: 'Martinez', Phone: NUMBER };
+    const [payload] = new ForgeAnonymizer(new PersonaRegistry(run)).anonymize({
+      objectApiName: 'Contact',
+      records: [jane],
+      sourceIds: ['003000000000001AAA'],
+      fields: ['FirstName', 'LastName'].map((field) => ({ name: field, type: 'string' })),
+      methods: { name },
+    });
+    return { payload, read: jane, source: jane };
+  };
+
+  it('cannot tell the copy a first clone made from a stranger’s when both anonymize the name, and says so', async () => {
+    const first = anonymizedBy('first run');
+    const second = anonymizedBy('second run');
+    expect(second.payload['LastName']).not.toBe(first.payload['LastName']);
+
+    expect(await verdictOf(first.payload, second)).toBe('replaced');
+    expect(await verdictOf({ FirstName: 'John', LastName: 'Doe' }, second)).toBe('replaced');
+    expect(await verdictOf(undefined, second)).toBe('replaced');
+    // A first clone that copied the name as read left it to tell by.
+    expect(await verdictOf({ FirstName: 'Jane', LastName: 'Martinez' }, second)).toBe('same');
+  });
+
+  it('tells no one by a name a redaction or a mask writes on everyone', async () => {
+    const redacted = anonymizedBy('second run', 'redact');
+    expect(redacted.payload['LastName']).toBe('[REDACTED]');
+    expect(await verdictOf(anonymizedBy('first run', 'redact').payload, redacted)).toBe('replaced');
+
+    // Read so from a source a run before redacted: that name is no one's.
+    const readSo = row({ FirstName: null, LastName: '[REDACTED]', Phone: NUMBER });
+    expect(await verdictOf({ FirstName: null, LastName: '[REDACTED]' }, readSo)).toBe('nameless');
+    const masked = row({ LastName: '***', Phone: NUMBER });
+    expect(await verdictOf({ FirstName: null, LastName: '***' }, masked)).toBe('nameless');
+  });
+
+  it('takes a name cut to the length of its field for the row’s own', async () => {
+    const cut = row(
+      { LastName: 'Marti', Phone: NUMBER },
+      { read: { LastName: 'Martinez', Phone: NUMBER } },
     );
 
-    expect(await verdictOf({ FirstName: null, LastName: 'Pseudonym' }, anonymized)).toBe('same');
-    expect(await verdictOf({ FirstName: 'Jane', LastName: 'Roe' }, anonymized)).toBe('same');
-    expect(await verdictOf({ FirstName: 'Jane', LastName: 'Poe' }, anonymized)).toBe('other');
+    expect(await verdictOf({ FirstName: null, LastName: 'Marti' }, cut)).toBe('same');
+    expect(await verdictOf({ FirstName: null, LastName: 'Marta' }, cut)).toBe('other');
   });
 
   it('links nothing it has no name for, and says why', async () => {
@@ -154,6 +193,9 @@ describe('fictionalNumberNote', () => {
     );
     expect(fictionalNumberNote(['Phone', 'MobilePhone'], 'nameless')).toContain(
       'Phone, MobilePhone hold phone numbers of the range',
+    );
+    expect(fictionalNumberNote(['Phone'], 'replaced')).toContain(
+      "this run replaces this one's name, so nothing tells whether that record is its copy.",
     );
     expect(fictionalNumberNote(['Phone'], { unread: 'No such column' })).toContain(
       'the name of that record could not be read (No such column)',

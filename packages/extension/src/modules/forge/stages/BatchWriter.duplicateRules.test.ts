@@ -505,6 +505,22 @@ describe('BatchWriter — a phone number kept for fiction the source held alread
     ]);
   });
 
+  it('says of a second clone that anonymizes the name that nothing tells the copy of the first, and what has the row written', async () => {
+    // The first clone gave Jane a name of its own; this one draws her another.
+    const { deps } = holding({ FirstName: 'Mackenzie', LastName: 'Larkford' });
+    const written = { ...JANE, FirstName: 'Emory', LastName: 'Brookford' };
+    const input = contact(written, JANE, {
+      writtenByTheRun: new Set(['FirstName', 'LastName']),
+    });
+
+    const result = await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    const said = result.errorSamples[0]?.messages.join(' ') ?? '';
+    expect(said).toContain(fictionalNumberNote(['Phone'], 'replaced'));
+    expect(said).toContain('To have it written as a new record, give it another number');
+  });
+
   it('asks nothing of a row refused on another number, which is linked as before', async () => {
     const { deps, asked } = holding({ LastName: 'Doe' });
     const real = { ...JANE, Phone: '+33 1 23 45 67 89' };

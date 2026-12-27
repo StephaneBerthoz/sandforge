@@ -10,13 +10,16 @@
  * the number alone, the row's children went under a stranger's record. The
  * number is not taken for one the run drew either, which would refuse, on a
  * second clone, every row the first had copied: the name of the record named
- * is read, and the row is linked when it is the row's own.
+ * is read, and the row is linked when it is the row's own. Of two clones that
+ * both replace the name, each with one of its own, nothing tells it: the row
+ * is refused, and says so.
  */
 
 import type { MatchedField } from '../../core/common/ruleMatchedFields.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { idLists } from '../dataops/RecordRemoval.js';
+import { REDACTED_VALUE_TOKEN } from '../dataops/textRedaction.js';
 import { namedFields } from './refusalWaysOut.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
 import { uniqueFieldsNamed } from './uniquePersonalFields.js';
@@ -91,8 +94,31 @@ function nameKey(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-/** How a record named compares with the row: its own, or why nothing says so. */
-export type NameVerdict = 'same' | 'other' | 'nameless' | { unread: string };
+/** Whether a value of a name says who someone is: `[REDACTED]`, or a mask with no letter left, is anyone's. */
+function namesSomeone(value: unknown): boolean {
+  const key = nameKey(value);
+  return key !== nameKey(REDACTED_VALUE_TOKEN) && /[\p{L}\p{N}]/u.test(key);
+}
+
+/**
+ * Whether the run writes a field of the row's name with another value than
+ * the one read, a pseudonym most often: drawn anew by each run, it is not
+ * what an earlier one gave the same person. One cut to its field still begins
+ * the name read.
+ */
+function replacesTheName({ payload, read }: RowOfANumber, fields: readonly string[]): boolean {
+  return fields.some(
+    (field) =>
+      !isEmpty(payload[field]) && !nameKey(read[field]).startsWith(nameKey(payload[field])),
+  );
+}
+
+/**
+ * How a record named compares with the row: its own, or why nothing says so,
+ * `replaced` when the run writes another name on the row than the one read,
+ * and the record carries neither.
+ */
+export type NameVerdict = 'same' | 'other' | 'replaced' | 'nameless' | { unread: string };
 
 /**
  * The names of the records refusals named, read from the target: a request
@@ -148,17 +174,21 @@ export class NamesHeld {
    */
   verdict(id: string, row: RowOfANumber): NameVerdict {
     const fields = nameFieldsOf(row);
-    if (fields.length === 0) return 'nameless';
-    const record = this.held.get(id);
-    if (!record) {
-      const why = this.unread.get(id) ?? (this.asked.has(id) ? undefined : 'it was not asked for');
-      return why === undefined ? 'other' : { unread: why };
-    }
-    const versions = [row.payload, row.read, ...(row.source ? [row.source] : [])];
-    const same = versions.some((version) =>
-      fields.every((field) => nameKey(version[field]) === nameKey(record[field])),
+    const versions = [row.payload, row.read, ...(row.source ? [row.source] : [])].filter(
+      (version) => fields.some((field) => namesSomeone(version[field])),
     );
-    return same ? 'same' : 'other';
+    if (versions.length === 0) return 'nameless';
+    const record = this.held.get(id);
+    if (!record && (this.unread.has(id) || !this.asked.has(id))) {
+      return { unread: this.unread.get(id) ?? 'it was not asked for' };
+    }
+    const same =
+      record !== undefined &&
+      versions.some((version) =>
+        fields.every((field) => nameKey(version[field]) === nameKey(record[field])),
+      );
+    if (same) return 'same';
+    return replacesTheName(row, fields) ? 'replaced' : 'other';
   }
 }
 
@@ -170,9 +200,11 @@ export function fictionalNumberNote(
   const held =
     verdict === 'other'
       ? "that record does not carry this one's name"
-      : verdict === 'nameless'
-        ? 'this one was written with no name to tell them apart by'
-        : `the name of that record could not be read (${verdict.unread})`;
+      : verdict === 'replaced'
+        ? "this run replaces this one's name, so nothing tells whether that record is its copy"
+        : verdict === 'nameless'
+          ? 'this one was written with no name to tell them apart by'
+          : `the name of that record could not be read (${verdict.unread})`;
   return (
     `Not linked to the record the target names: ${namedFields(fields)} ` +
     `${fields.length === 1 ? 'holds a phone number' : 'hold phone numbers'} of the range kept for ` +
