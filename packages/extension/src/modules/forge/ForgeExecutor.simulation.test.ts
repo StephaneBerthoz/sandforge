@@ -2125,6 +2125,9 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
         'Simulated Contact: 1 would be upserted on Ext__c (inserted, or updated where the ' +
           'target holds the value), 0 failed',
       );
+      // Of all it counts, the contact alone goes by a key.
+      expect(dry.summary.wouldUpsertCount).toBe(1);
+      expect(dry.summary.wouldInsertCount).toBeGreaterThan(1);
     },
   );
 

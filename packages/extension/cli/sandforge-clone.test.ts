@@ -717,14 +717,15 @@ describe('sandforge-clone summary', () => {
   it('says of the rows a dry run of --upsert counts that each goes in inserted or written over, under the same key of its JSON', () => {
     // It said "would be inserted" of rows the run then updated through their
     // external id: the dry run asks the target nothing of the values.
-    const dry = summary({ successCount: 0, wouldInsertCount: 7 });
+    const dry = summary({ successCount: 0, wouldInsertCount: 7, wouldUpsertCount: 7 });
 
-    expect(summaryLines(dry, true, undefined, false, true).slice(0, 2)).toEqual([
+    expect(summaryLines(dry, true).slice(0, 2)).toEqual([
       'success: 0',
       'would be upserted (inserted, or updated where the target holds the value): 7 (dry run, ' +
         'nothing written)',
     ]);
-    expect(jsonResult(dry)).toMatchObject({ wouldInsertCount: 7 });
+    expect(jsonResult(dry)).toMatchObject({ wouldInsertCount: 7, wouldUpsertCount: 7 });
+    expect(jsonResult(summary({ wouldInsertCount: 7 }))).not.toHaveProperty('wouldUpsertCount');
   });
 
   it('lists what a dry run found the target would refuse or change, a line a gap, never a record value', () => {
@@ -2796,10 +2797,10 @@ describe('sandforge-clone describes', () => {
           ]);
           expect(printed[at + 2] ?? '').not.toMatch(/^ {2}\S/);
           if (extra[0] === '--dry-run') {
-            // The summary of the dry run says the rows go in by the key, never "inserted" alone.
+            // The summary of the dry run says the contact goes in by the key, the account inserted.
             expect(printed).toContain(
-              'would be upserted (inserted, or updated where the target holds the value): 2 ' +
-                '(dry run, nothing written)',
+              'would be upserted (inserted, or updated where the target holds the value): 1, ' +
+                'would be inserted: 1 (dry run, nothing written)',
             );
             expect(printed.some((line) => line.startsWith('would be inserted:'))).toBe(false);
           }

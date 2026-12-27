@@ -55,6 +55,8 @@ export type SetAsideWhy = { excluded: true } | { renamedTo: string } | { notInTa
 
 /** The keys of the objects a run writes, those set aside, and the objects whose fields could not be read. */
 export interface UpsertKeys {
+  /** The objects whose keys were read, those with none too. */
+  objects: string[];
   keys: UpsertKey[];
   /** An external id the run does not match by, with why. */
   setAside: Array<{ objectApiName: string; field: string; why: SetAsideWhy }>;
@@ -115,7 +117,13 @@ export async function upsertKeysOf(
   const read = await Promise.all(
     objects.map((objectApiName) => fieldsRead(objectApiName, run.sourceFields)),
   );
-  const result: UpsertKeys = { keys: [], setAside: [], unread: [], targetUnread: [] };
+  const result: UpsertKeys = {
+    objects: [...objects],
+    keys: [],
+    setAside: [],
+    unread: [],
+    targetUnread: [],
+  };
   for (const each of read) {
     if ('reason' in each) {
       result.unread.push({ objectApiName: each.objectApiName, reason: each.reason });
@@ -183,6 +191,38 @@ export async function upsertKeysOf(
   return result;
 }
 
+/**
+ * Add to `keys`, read of the objects discovery reached, those of the objects
+ * the run writes besides — the prices its lines name, their products, the
+ * schedules of an opportunity's products —, which it adds as it starts: read
+ * as the first were, once its rows are read and before it writes one. Said
+ * nowhere, a clone whose products alone had an external id ended on every
+ * record inserted, and wrote over the products the target held.
+ *
+ * @param written - The objects the run is about to write, as its gate is handed them.
+ * @returns The lines that say them, none for a run that does not upsert or adds no object with an external id.
+ */
+export async function addKeysOf(
+  keys: UpsertKeys | undefined,
+  written: ReadonlyArray<{ objectApiName: string }>,
+  run: UpsertKeysRun,
+  { target, keepContactPoints }: { target: string; keepContactPoints: boolean },
+): Promise<string[]> {
+  if (keys === undefined) return [];
+  const known = new Set(keys.objects);
+  const added = [...new Set(written.map(({ objectApiName }) => objectApiName))].filter(
+    (objectApiName) => !known.has(objectApiName),
+  );
+  if (added.length === 0) return [];
+  const read = await upsertKeysOf(added, run);
+  keys.objects.push(...read.objects);
+  keys.keys.push(...read.keys);
+  keys.setAside.push(...read.setAside);
+  keys.unread.push(...read.unread);
+  keys.targetUnread.push(...read.targetUnread);
+  return upsertKeyLines(read, target, keepContactPoints, ' of the objects the clone adds');
+}
+
 /** Per object, the names of the keys the run matches by: what `gapLines` says of a duplicate rule that blocks. */
 export function keyNamesOf(keys: UpsertKeys | undefined): Map<string, string[]> {
   const names = new Map<string, string[]>();
@@ -219,15 +259,6 @@ export function neutralizedUpsertKeys(keys: UpsertKeys): NeutralizedUpsertKey[] 
   );
 }
 
-/**
- * Whether the run may match a record by an external id: a key it takes, or
- * an object whose keys could not be read. With neither, every record it
- * writes goes in inserted, and a dry run's summary says so.
- */
-export function upsertsBySome(keys: UpsertKeys | undefined): boolean {
-  return keys !== undefined && (keys.keys.length > 0 || keys.unread.length > 0);
-}
-
 /** Why a key set aside is no key, on its line. */
 function setAsideWords(why: SetAsideWhy, target: string): string {
   if ('excluded' in why) return 'left out of the records the run writes';
@@ -250,18 +281,20 @@ function setAsideWords(why: SetAsideWhy, target: string): string {
  * with an external id.
  *
  * @param keepContactPoints - `--keep-contact-points`: every key written as read.
+ * @param whose - Whose keys the lines are, said when they are not those of the objects discovered.
  */
 export function upsertKeyLines(
   keys: UpsertKeys | undefined,
   target: string,
   keepContactPoints: boolean,
+  whose = '',
 ): string[] {
   if (keys === undefined) return [];
   const neutralized = keepContactPoints ? [] : neutralizedUpsertKeys(keys);
   const lines: string[] = [];
   if (keys.keys.length > 0) {
     lines.push(
-      `upsert keys: --upsert matches the records of ${target} by these external ids, of each ` +
+      `upsert keys${whose}: --upsert matches the records of ${target} by these external ids, of each ` +
         'object one every row of a page holds a value of, each value once; a page none fits is ' +
         'inserted',
       ...keys.keys.map(({ objectApiName, field, kind, mappedFrom, notExternalIdInTarget }) => {
@@ -288,7 +321,8 @@ export function upsertKeyLines(
     }
   } else if (keys.setAside.length > 0) {
     lines.push(
-      `upsert keys: none --upsert can match the records of ${target} by: every record is inserted`,
+      `upsert keys${whose}: none --upsert can match the records of ${target} by: every record ` +
+        `${whose ? 'of theirs ' : ''}is inserted`,
     );
   }
   if (keys.setAside.length > 0) {
@@ -322,12 +356,20 @@ const INSERTED_OR_UPDATED = '(inserted, or updated where the target holds the va
 
 /**
  * The summary's line of the rows a dry run counts it would write: of a clone
- * that upserts, inserted or written over through their external id, which a
- * dry run cannot tell apart, asking the target nothing of the values. It said
- * "would be inserted" of rows the run then updated. The count is the same,
- * `wouldInsertCount` in the JSON.
+ * that upserts, those it matches by an external id inserted or written over,
+ * which a dry run cannot tell apart, asking the target nothing of the values,
+ * and the others inserted. It said "would be inserted" of rows the run then
+ * updated, then "would be upserted" of them all when one object alone had a
+ * key.
+ *
+ * @param count - The rows, `wouldInsertCount` in the JSON.
+ * @param upserted - Of them, those matched by a key, `wouldUpsertCount`.
  */
-export function wouldBeWrittenLine(count: number, upserts: boolean): string {
-  const written = upserts ? `would be upserted ${INSERTED_OR_UPDATED}` : 'would be inserted';
-  return `${written}: ${count} (dry run, nothing written)`;
+export function wouldBeWrittenLine(count: number, upserted = 0): string {
+  const inserted = count - upserted;
+  const parts = [
+    ...(upserted > 0 ? [`would be upserted ${INSERTED_OR_UPDATED}: ${upserted}`] : []),
+    ...(inserted > 0 ? [`would be inserted: ${inserted}`] : []),
+  ];
+  return `${parts.join(', ')} (dry run, nothing written)`;
 }

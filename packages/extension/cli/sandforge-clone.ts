@@ -528,10 +528,11 @@ import { textNamedBy } from './savedText.js';
 import {
   keyNamesOf,
   neutralizedUpsertKeys,
+  addKeysOf,
   objectsReadFirst,
   upsertKeyLines,
   upsertKeysOf,
-  upsertsBySome,
+  type UpsertKeysRun,
   wouldBeWrittenLine,
 } from './clone/upsertKeys.js';
 import {
@@ -1996,22 +1997,18 @@ export function orphanParentsCappedLine(capped: ForgeOrphanParentsCapped): strin
  *   (`--max-records-per-object`), for the objects a read was cut at.
  * @param muteAssigns - Whether a real run's mute would assign permission
  *   sets, which may open record types a dry run's describe does not show.
- * @param upserts - Whether the run may match a record by an external id
- *   (`--upsert`, a key taken): what a dry run counts goes in inserted or
- *   written over.
  */
 export function summaryLines(
   summary: ExecutionSummary,
   dryRun = false,
   readCeiling?: number,
   muteAssigns = false,
-  upserts = false,
 ): string[] {
   const lines = [
     `success: ${summary.successCount}`,
     // A dry run creates nothing: what it would have inserted, under its own name.
     ...(summary.wouldInsertCount > 0
-      ? [wouldBeWrittenLine(summary.wouldInsertCount, upserts)]
+      ? [wouldBeWrittenLine(summary.wouldInsertCount, summary.wouldUpsertCount)]
       : []),
     // Only an `--upsert` run updates: a row matched by its external id is a
     // record the target held, written over and not created.
@@ -2567,6 +2564,9 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.writtenByThePlatform ? { writtenByThePlatform: summary.writtenByThePlatform } : {}),
     // What a dry run would have inserted: it writes nothing.
     wouldInsertCount: summary.wouldInsertCount,
+    // Of them, those --upsert would match by an external id: inserted, or
+    // written over where the target holds the value.
+    ...(summary.wouldUpsertCount ? { wouldUpsertCount: summary.wouldUpsertCount } : {}),
     failedCount: summary.failedCount,
     skippedCount: summary.skippedCount,
     remapCount: summary.remapCount,
@@ -6621,19 +6621,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // the writer sets aside said apart, before anything is written; those the
   // run writes neutralized given to a CI job under `neutralizedUpsertKeys`: an
   // email key went out as `x@y.com.invalid` and matched no real address.
-  const keysOfUpsert = args.upsert
-    ? await upsertKeysOf(
-        graph.nodes.filter((node) => node.included).map((node) => node.objectApiName),
-        {
-          sourceFields: async (objectApiName) =>
-            (await describe(args.source, objectApiName)).fields,
-          targetFields: async (objectApiName) =>
-            (await describe(args.target, objectApiName)).fields,
-          excluded: args.fieldExclusions,
-          renamed: args.fieldMappings,
-        },
-      )
-    : undefined;
+  const upsertRun: UpsertKeysRun = {
+    sourceFields: async (objectApiName) => (await describe(args.source, objectApiName)).fields,
+    targetFields: async (objectApiName) => (await describe(args.target, objectApiName)).fields,
+    excluded: args.fieldExclusions,
+    renamed: args.fieldMappings,
+  };
+  const inTheGraph = graph.nodes.filter((node) => node.included).map((node) => node.objectApiName);
+  const keysOfUpsert = args.upsert ? await upsertKeysOf(inTheGraph, upsertRun) : undefined;
   say('');
   for (const line of gapLines(targetGaps, args.target, {
     decisions: gapDecisions,
@@ -6642,7 +6637,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   })) {
     say(line);
   }
-  const upsertKeys =
+  const neutralizedKeys = () =>
     keysOfUpsert && !args.keepContactPoints ? neutralizedUpsertKeys(keysOfUpsert) : [];
   for (const line of upsertKeyLines(keysOfUpsert, args.target, args.keepContactPoints)) say(line);
   // What fires as the clone inserts its records is no longer only said: the
@@ -7631,6 +7626,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const beforeWrite = async (boundary: ForgeWriteBoundary): Promise<void> => {
     for (const line of zeros.flush()) say(line);
     if (wholeOrg) return wholeOrgGate(boundary);
+    for (const line of await addKeysOf(keysOfUpsert, boundary.objects, upsertRun, args)) say(line);
     const plan = writePlanOf(boundary.objects);
     let storage: DataStorage | { unread: string };
     try {
@@ -7937,7 +7933,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // mute lifts.
     ...dryRunAdminChanges(args.dryRun, targetGaps, counted.gaps, liftedByMute),
     // The external ids --upsert may match by that the run writes neutralized.
-    ...(upsertKeys.length > 0 ? { neutralizedUpsertKeys: upsertKeys } : {}),
+    ...(neutralizedKeys().length > 0 ? { neutralizedUpsertKeys: neutralizedKeys() } : {}),
     result: {
       ...(ended ? { status: ended } : {}),
       ...jsonResult(counted, args.readCeiling),
@@ -8564,9 +8560,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
         console.log('');
-        const upserts = upsertsBySome(keysOfUpsert);
-        for (const line of summaryLines(partial, args.dryRun, args.readCeiling, false, upserts))
-          console.log(line);
+        for (const line of summaryLines(partial, args.dryRun, args.readCeiling)) console.log(line);
       }
       say(
         byTheUser ? interruptedLine(args.summary) : targetLostLine(err, args.target, keptJournal()),
@@ -8661,13 +8655,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     console.log('');
     console.log(`status:  ${status}`);
     const muteAssigns = (mute?.plan?.assign.length ?? 0) > 0;
-    for (const line of summaryLines(
-      summary,
-      args.dryRun,
-      args.readCeiling,
-      muteAssigns,
-      upsertsBySome(keysOfUpsert),
-    )) {
+    for (const line of summaryLines(summary, args.dryRun, args.readCeiling, muteAssigns)) {
       console.log(line);
     }
     if (summary.roots) {

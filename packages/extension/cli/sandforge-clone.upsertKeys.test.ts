@@ -31,41 +31,58 @@ const SSN = '123-45-6789';
 
 type Field = Record<string, unknown> & { name: string };
 
-/** Contact as a fake org describes it, every field createable and text unless told. */
-function contact(fields: Field[]): DescribeSObjectResult {
+/** An object as a fake org describes it, every field createable and text unless told. */
+function describedAs(
+  name: string,
+  keyPrefix: string,
+  fields: Field[],
+  childRelationships: Array<Record<string, unknown>> = [],
+): DescribeSObjectResult {
   return {
-    name: 'Contact',
-    keyPrefix: '003',
+    name,
+    keyPrefix,
     createable: true,
     recordTypeInfos: [],
-    childRelationships: [],
+    childRelationships,
     fields: [{ name: 'Id', type: 'id', createable: false, nillable: false }, ...fields]
       .map((f) => ({ type: 'string', createable: true, nillable: true, ...f }))
       .map((f) => ({ referenceTo: [], relationshipName: null, cascadeDelete: false, ...f })),
   } as unknown as DescribeSObjectResult;
 }
 
+/** Contact as a fake org describes it. */
+const contact = (fields: Field[]): DescribeSObjectResult => describedAs('Contact', '003', fields);
+
 /** The contact's social security number, an External ID the org holds unique. */
 const SSN_FIELD: Field = { name: 'Customer_SSN__c', length: 11, externalId: true, unique: true };
 
-/** A sandbox holding the contact above, running nothing; what it is sent to upsert or create is kept. */
-function fakeOrg(fields: Field[], row: FakeRow) {
+/** A sandbox of `describes` holding `rows`, running nothing; what it is sent to upsert or create is kept. */
+function fakeOrg(
+  describes: Record<string, DescribeSObjectResult>,
+  rows: Record<string, FakeRow[]>,
+) {
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
-  const rows: Record<string, FakeRow[]> = { Contact: [row] };
   const upserted: Array<{ field: string; records: Array<Record<string, unknown>> }> = [];
   const created: Array<Record<string, unknown>> = [];
   const conn = {
-    sobject: () => ({
-      describe: async () => contact(fields),
+    sobject: (name: string) => ({
+      describe: async () => {
+        if (!describes[name]) throw new Error(`INVALID_TYPE: ${name}`);
+        return describes[name];
+      },
       create: async (records: Array<Record<string, unknown>>) =>
         records.map((record, i) => {
           created.push({ ...record });
-          return { id: `00300000000090${i}AAA`, success: true, errors: [] };
+          return {
+            id: `${describes[name]?.keyPrefix}00000000090${i}AAA`,
+            success: true,
+            errors: [],
+          };
         }),
       upsert: async (records: Array<Record<string, unknown>>, field: string) => {
         upserted.push({ field, records: records.map((r) => ({ ...r })) });
         return records.map((_, i) => ({
-          id: `00300000000080${i}AAA`,
+          id: `${describes[name]?.keyPrefix}00000000080${i}AAA`,
           success: true,
           created: true,
           errors: [],
@@ -73,7 +90,9 @@ function fakeOrg(fields: Field[], row: FakeRow) {
       },
     }),
     identity: async () => ({ user_id: '005000000000001AAA' }),
-    describeGlobal: async () => ({ sobjects: [{ name: 'Contact', keyPrefix: '003' }] }),
+    describeGlobal: async () => ({
+      sobjects: Object.values(describes).map(({ name, keyPrefix }) => ({ name, keyPrefix })),
+    }),
     query: async (soql: string) => {
       if (soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1') {
         return page([{ Id: '00D000000000002AAA', IsSandbox: true }]);
@@ -101,17 +120,23 @@ function fakeOrg(fields: Field[], row: FakeRow) {
   return { conn: conn as unknown as Connection, upserted, created };
 }
 
-describe('sandforge-clone, a personal External ID under --anonymize --upsert', () => {
+describe('sandforge-clone, the keys --upsert matches by', () => {
   let printed: string[];
   let stdout: string;
   let orgs: Record<'SRC' | 'TGT', ReturnType<typeof fakeOrg>>;
 
   /** Both orgs with the contact's `fields`, the source's row holding `row`. */
   function withOrgs(fields: Field[], row: FakeRow): void {
-    orgs = {
-      SRC: fakeOrg(fields, { Id: CONTACT, ...row }),
-      TGT: fakeOrg(fields, { Id: '003000000000009AAA' }),
-    };
+    const describes = { Contact: contact(fields) };
+    signInTo(
+      fakeOrg(describes, { Contact: [{ Id: CONTACT, ...row }] }),
+      fakeOrg(describes, { Contact: [{ Id: '003000000000009AAA' }] }),
+    );
+  }
+
+  /** SRC and TGT, the orgs the command signs in to. */
+  function signInTo(SRC: ReturnType<typeof fakeOrg>, TGT: ReturnType<typeof fakeOrg>): void {
+    orgs = { SRC, TGT };
     vi.mocked(loadOrg).mockImplementation(async (alias) => ({
       alias,
       username: '',
@@ -121,20 +146,23 @@ describe('sandforge-clone, a personal External ID under --anonymize --upsert', (
     vi.mocked(makeConn).mockImplementation((org) => orgs[org.alias as 'SRC' | 'TGT'].conn);
   }
 
-  /** Run the command; the exit code it stopped on, if it stopped on one. */
-  async function run(...extra: string[]): Promise<number | undefined> {
+  /** Run the command on the contact; the exit code it stopped on, if it stopped on one. */
+  const run = (...extra: string[]): Promise<number | undefined> =>
+    clone(CONTACT, '--anonymize', ...extra);
+
+  /** Run the command on `record`; the exit code it stopped on, if it stopped on one. */
+  async function clone(record: string, ...extra: string[]): Promise<number | undefined> {
     try {
       await main([
         'node',
         'sandforge-clone.ts',
         '--record',
-        CONTACT,
+        record,
         '--source',
         'SRC',
         '--target',
         'TGT',
         '--skip-preflight',
-        '--anonymize',
         '--upsert',
         ...extra,
       ]);
@@ -267,5 +295,105 @@ describe('sandforge-clone, a personal External ID under --anonymize --upsert', (
     }
 
     expect(estimates[1]).toBe(estimates[0] + 1);
+  });
+
+  describe('of the objects a clone adds of itself', () => {
+    const DEAL = '006000000000001AAA';
+    const lookup = (name: string, to: string, more: Record<string, unknown> = {}): Field => ({
+      name,
+      type: 'reference',
+      referenceTo: [to],
+      ...more,
+    });
+    const DESCRIBES = {
+      Opportunity: describedAs(
+        'Opportunity',
+        '006',
+        [{ name: 'Name' }, lookup('Pricebook2Id', 'Pricebook2')],
+        [
+          {
+            childSObject: 'OpportunityLineItem',
+            field: 'OpportunityId',
+            relationshipName: 'OpportunityLineItems',
+            cascadeDelete: true,
+          },
+        ],
+      ),
+      OpportunityLineItem: describedAs('OpportunityLineItem', '00k', [
+        lookup('OpportunityId', 'Opportunity', { nillable: false }),
+        lookup('PricebookEntryId', 'PricebookEntry'),
+      ]),
+      PricebookEntry: describedAs('PricebookEntry', '01u', [
+        lookup('Pricebook2Id', 'Pricebook2', { nillable: false }),
+        lookup('Product2Id', 'Product2', { nillable: false }),
+      ]),
+      Product2: describedAs('Product2', '01t', [
+        { name: 'Name' },
+        { name: 'Legacy_Id__c', externalId: true, unique: true },
+      ]),
+      Pricebook2: describedAs('Pricebook2', '01s', [
+        { name: 'Name' },
+        { name: 'IsStandard', type: 'boolean', createable: false },
+      ]),
+    };
+    const rows: Record<string, FakeRow[]> = {
+      Opportunity: [{ Id: DEAL, Name: 'Deal', Pricebook2Id: '01s000000000001AAA' }],
+      OpportunityLineItem: [
+        {
+          Id: '00k000000000001AAA',
+          OpportunityId: DEAL,
+          PricebookEntryId: '01u000000000001AAA',
+        },
+      ],
+      PricebookEntry: [
+        {
+          Id: '01u000000000001AAA',
+          Pricebook2Id: '01s000000000001AAA',
+          Product2Id: '01t000000000001AAA',
+        },
+      ],
+      Product2: [{ Id: '01t000000000001AAA', Name: 'Product', Legacy_Id__c: 'P-1' }],
+      Pricebook2: [{ Id: '01s000000000001AAA', Name: 'Standard', IsStandard: true }],
+    };
+
+    it('names the key of the products a line brings, and counts them apart in a dry run’s summary', async () => {
+      signInTo(fakeOrg(DESCRIBES, rows), fakeOrg(DESCRIBES, { Pricebook2: rows.Pricebook2 }));
+
+      expect(await clone(DEAL, '--depth', 'direct', '--dry-run')).toBeUndefined();
+
+      const said = printed.findIndex((line) =>
+        line.startsWith('upsert keys of the objects the clone adds: --upsert matches'),
+      );
+      expect(printed[said + 1]).toBe('  Product2.Legacy_Id__c');
+      expect(said).toBeLessThan(printed.findIndex((line) => line.startsWith('write gate:')));
+      // It ended on the four of them inserted, and the run writes over the product the target holds.
+      expect(printed).toContain(
+        'would be upserted (inserted, or updated where the target holds the value): 1, ' +
+          'would be inserted: 3 (dry run, nothing written)',
+      );
+    });
+
+    it('names to a job the key of theirs written neutralized, and in its count those that go by a key', async () => {
+      const mailed = {
+        ...DESCRIBES,
+        Product2: describedAs('Product2', '01t', [
+          { name: 'Name' },
+          { name: 'Login_Email__c', type: 'email', externalId: true, unique: true },
+        ]),
+      };
+      const products = [{ Id: '01t000000000001AAA', Name: 'P', Login_Email__c: 'p@example.com' }];
+      signInTo(
+        fakeOrg(mailed, { ...rows, Product2: products }),
+        fakeOrg(mailed, { Pricebook2: rows.Pricebook2 }),
+      );
+
+      expect(await clone(DEAL, '--depth', 'direct', '--dry-run', '--json')).toBeUndefined();
+
+      const document = JSON.parse(stdout) as Record<string, unknown>;
+      expect(document.neutralizedUpsertKeys).toEqual([
+        { objectApiName: 'Product2', field: 'Login_Email__c', kind: 'email' },
+      ]);
+      expect(document.result).toMatchObject({ wouldInsertCount: 4, wouldUpsertCount: 1 });
+    });
   });
 });

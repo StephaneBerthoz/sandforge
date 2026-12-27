@@ -1766,6 +1766,8 @@ export interface ExecutionSummary {
    * never as created. Zero on a real run.
    */
   wouldInsertCount: number;
+  /** Of them, those an `--upsert` would match by an external id: inserted, or written over. Set when there are any. */
+  wouldUpsertCount?: number;
   /** Number of records that failed to insert. */
   failedCount: number;
   /** Number of skipped objects. */
@@ -3131,6 +3133,7 @@ interface ExecutionState {
   /** Of `linkedCount`, the rows linked to a record the run created itself. */
   linkedToCreatedCount: number;
   wouldInsertCount: number;
+  wouldUpsertCount?: number;
   failedCount: number;
   skippedCount: number;
 }
@@ -12176,6 +12179,7 @@ export class ForgeExecutor {
         ? { linkedToCreatedCount: state.linkedToCreatedCount }
         : {}),
       wouldInsertCount: state.wouldInsertCount,
+      ...(state.wouldUpsertCount ? { wouldUpsertCount: state.wouldUpsertCount } : {}),
       failedCount: state.failedCount,
       skippedCount: state.skippedCount,
       remapCount: Object.keys(remapTable).length,
@@ -20283,6 +20287,8 @@ export class ForgeExecutor {
         // takes them back — and out of what the run said it created, with
         // the rows they had refused out of what it said it lost.
         this.countWrites(state, node.objectApiName, writeResult);
+        if (upsertKey)
+          state.wouldUpsertCount = (state.wouldUpsertCount ?? 0) + writeResult.successCount;
       }
 
       const nodeSuccess = writeResult.successCount;
