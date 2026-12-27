@@ -211,6 +211,10 @@ describe('the command line', () => {
     [['plan', '--org', 'TGT', '--alias', 'uat'], '--alias wants <role>=<alias>'],
     [['plan', '--org', 'A', '--org', 'B'], '--org is given twice'],
     [['apply', '--org', 'TGT', '--quick'], '"--quick" is not a flag this command reads'],
+    [
+      ['plan', '--org', 'TGT', '--quick', '--fail-on-drift'],
+      '--fail-on-drift compares with the org, which a quick plan does not read: leave --quick out',
+    ],
   ])('refuses %j, exit 2, before any org is reached', async (args, said) => {
     const { code, answer } = await run(args);
 
@@ -285,6 +289,9 @@ describe('init', () => {
     const planned = await run(['plan', '--quick', '--org', 'SBX', '--file', named, '--json']);
     expect(planned.code).toBe(0);
     expect(envPlanSchema.parse(planned.answer).org.kind).toBe('sandbox');
+    // What an apply would write, the file and the state are enough to say.
+    const changes = ['plan', '--quick', '--fail-on-change', '--org', 'SBX', '--file', named];
+    expect((await run([...changes, '--json'])).code).toBe(3);
   });
 
   it('refuses a production org with no file left behind, and an org sf does not know', async () => {

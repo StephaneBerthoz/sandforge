@@ -1093,7 +1093,7 @@ $ echo $?
 0
 ```
 
-`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found. An `apply` with nothing else to write leaves what drifted as it is, exit `0`, and ends on what drifted and what replaces it.
+`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. Not with `--quick`, exit `2`: a quick plan reads nothing of the org, and could not say what drifted. `--fail-on-change` exits `3` when `apply` would write or delete anything, which `--quick` can say from the file and the state. Without them, a plan exits `0` whatever it found. An `apply` with nothing else to write leaves what drifted as it is, exit `0`, and ends on what drifted and what replaces it.
 
 A drifted resource whose runs could not be taken back now -- the org runs automation on what would be deleted, not accepted --, or those of a resource that depends on it and runs again with it, is offered no `--replace`. Its line says what would refuse it and the way out, the plan ends on `env apply with --replace contacts would be refused now (AUTOMATION_NOT_ACCEPTED)`, and its action holds the codes under `replaceRefusalCodes` with `--json`.
 
@@ -1966,9 +1966,10 @@ plan:
   --fail-on-change           exit 3 when apply would write or delete anything
   --fail-on-drift            exit 3 when the org no longer holds the environment as applied:
                              records deleted or changed since, or those of a resource
-                             applied that could not be read
+                             applied that could not be read; refused with --quick, which reads
+                             none of them
   --quick                    skip the dry runs and the removal previews: no counts, and no word
-                             on what the org holds
+                             on what the org holds, so --fail-on-drift does not go with it
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,
   --accept-user-emails, --accept-no-state
                              plan what apply would do with them; --out keeps them with the plan

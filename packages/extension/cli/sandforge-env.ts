@@ -337,9 +337,10 @@ plan:
   --fail-on-change           exit 3 when apply would write or delete anything
   --fail-on-drift            exit 3 when the org no longer holds the environment as applied:
                              records deleted or changed since, or those of a resource
-                             applied that could not be read
+                             applied that could not be read; refused with --quick, which reads
+                             none of them
   --quick                    skip the dry runs and the removal previews: no counts, and no word
-                             on what the org holds
+                             on what the org holds, so --fail-on-drift does not go with it
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,
   --accept-user-emails, --accept-no-state
                              plan what apply would do with them; --out keeps them with the plan
@@ -841,6 +842,12 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     refuseLine(
       '--out keeps a plan for apply --plan, which a quick plan cannot be: it counts nothing an ' +
         'apply is held to.',
+    );
+  }
+  // It exited 0 with nothing read of the org: a job read there that nothing had drifted.
+  if (args.includes('--fail-on-drift') && args.includes('--quick')) {
+    refuseLine(
+      '--fail-on-drift compares with the org, which a quick plan does not read: leave --quick out.',
     );
   }
   const handoff = single('--handoff');
