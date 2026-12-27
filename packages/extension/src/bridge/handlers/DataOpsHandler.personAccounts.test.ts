@@ -1,9 +1,10 @@
 import * as path from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, MaskingVerification } from '@sandforge/shared';
 
 import { DataOpsHandler } from './DataOpsHandler.js';
+import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -130,6 +131,26 @@ const OTHER_ADDRESS_AND_ASSISTANT = [
   'PersonAssistantPhone',
 ];
 
+/** A contact's own address, `Home__c`, as the account of a person holds its parts. */
+const HOME: FakeField[] = (
+  [
+    ['Home__Street__ps', 'Home (Street)', 'textarea'],
+    ['Home__City__ps', 'Home (City)', 'string'],
+    ['Home__PostalCode__ps', 'Home (Zip/Postal Code)', 'string'],
+    ['Home__StateCode__ps', 'Home (State/Province Code)', 'picklist'],
+    ['Home__CountryCode__ps', 'Home (Country Code)', 'picklist'],
+    ['Home__Latitude__ps', 'Home (Latitude)', 'double'],
+    ['Home__Longitude__ps', 'Home (Longitude)', 'double'],
+  ] as const
+).map(([name, label, type]) => ({
+  name,
+  label,
+  type,
+  updateable: true,
+  nillable: true,
+  personOnly: true,
+}));
+
 /** A business account and a person account, as the org holds them. */
 function accounts(): Array<Record<string, unknown>> {
   return [
@@ -180,12 +201,16 @@ function accounts(): Array<Record<string, unknown>> {
 function refusal(row: Record<string, unknown>, sent: Record<string, unknown>): string | undefined {
   const fields = Object.keys(sent).filter((k) => k !== 'Id' && k !== 'attributes');
   const person = row.IsPersonAccount === true;
-  const bad = fields.filter((f) => !person && PERSON_FIELDS.includes(f));
+  const bad = fields.filter(
+    (f) => !person && (PERSON_FIELDS.includes(f) || HOME.some((d) => d.name === f)),
+  );
   if (bad.length > 0) {
     return `INVALID_FIELD_FOR_INSERT_UPDATE: Account: bad field names on insert/update call: ${bad.join(', ')}`;
   }
   const fixed = fields.filter(
-    (f) => (person && f === 'Name') || DESCRIBED.find((d) => d.name === f)?.updateable !== true,
+    (f) =>
+      (person && f === 'Name') ||
+      [...DESCRIBED, ...HOME].find((d) => d.name === f)?.updateable !== true,
   );
   if (fixed.length > 0) {
     return `INVALID_FIELD_FOR_INSERT_UPDATE: Unable to create/update fields: ${fixed.join(', ')}.`;
@@ -193,8 +218,13 @@ function refusal(row: Record<string, unknown>, sent: Record<string, unknown>): s
   return undefined;
 }
 
-/** The org: its accounts, read by the fields a statement names, and written as Salesforce writes them. */
-function orgOf(rows: Array<Record<string, unknown>>) {
+/**
+ * The org: its accounts, read by the fields a statement names, and written as
+ * Salesforce writes them.
+ *
+ * @param described - The fields of the account its describe gives.
+ */
+function orgOf(rows: Array<Record<string, unknown>>, described: readonly FakeField[] = DESCRIBED) {
   const query = vi.fn(async (soql: string) => {
     if (soql === 'SELECT Id FROM Organization') {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
@@ -229,7 +259,7 @@ function orgOf(rows: Array<Record<string, unknown>>) {
       updateable: true,
       deletable: true,
       queryable: true,
-      fields: DESCRIBED.map((f) => ({
+      fields: described.map((f) => ({
         ...f,
         createable: f.updateable,
         permissionable: f.updateable,
@@ -467,6 +497,99 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
     expect(business.Phone).toBe('**************');
     expect(person.Phone).toBe('**************');
     expect(person.PersonEmail).not.toBe(before[1].PersonEmail);
+  });
+
+  describe("whose contacts hold an address of the org's own", () => {
+    const HELD = {
+      Home__Street__ps: '908 Juniper Bend',
+      Home__City__ps: 'Missoula',
+      Home__PostalCode__ps: '59801',
+      Home__StateCode__ps: 'MT',
+      Home__CountryCode__ps: 'US',
+      Home__Latitude__ps: 46.87,
+      Home__Longitude__ps: -113.99,
+    };
+
+    /** The two accounts, the person's with that address. */
+    function homes(): Array<Record<string, unknown>> {
+      const [business, person] = accounts();
+      return [
+        { ...business, ...Object.fromEntries(HOME.map((f) => [f.name, null])) },
+        { ...person, ...HELD },
+      ];
+    }
+
+    it('masks every part of it when everything is masked, and verifies it to no value left', async () => {
+      const rows = homes();
+      const { update } = orgOf(rows, [...DESCRIBED, ...HOME]);
+      const backups = memoryBackups();
+      handler.setBackupRecordStore(backups);
+      const verifier = new DataOpsVerifyHandler(deps);
+      verifier.setBackupRecordStore(backups);
+
+      await send('dataops:anonymize', {
+        orgId: 'org-1',
+        templateId: 'tpl-auto-personal',
+        objects: ['Account'],
+        snapshot: true,
+      });
+
+      expect(last('dataops:error')).toBeUndefined();
+      const [business, person] = rows;
+      // The platform computes it from the names it was given.
+      person.Name = [person.FirstName, person.LastName].filter(Boolean).join(' ');
+      for (const [field, held] of Object.entries(HELD)) {
+        expect(person[field], field).not.toEqual(held);
+      }
+      // A list, a coordinate: nothing made up fits, and nothing is left.
+      expect(person).toMatchObject({
+        Home__PostalCode__ps: '59',
+        Home__StateCode__ps: null,
+        Home__CountryCode__ps: null,
+        Home__Latitude__ps: null,
+        Home__Longitude__ps: null,
+      });
+      // A business account has none of them: sent one, the org refuses it whole.
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        recordsFailed: 0,
+      });
+      const ofBusiness = update.mock.calls
+        .flatMap(([batch]) => batch)
+        .filter((s) => s.Id === business.Id);
+      expect(ofBusiness.flatMap(Object.keys).filter((k) => k.endsWith('__ps'))).toEqual([]);
+
+      const { operationId } = last('dataops:anonymize:response')?.payload.snapshot as {
+        operationId: string;
+      };
+      await verifier.handle(
+        inboundRequest({
+          id: 'req-verify',
+          type: 'dataops:anonymize:verify',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', backupId: operationId },
+        } as BaseMessage),
+      );
+      const found = last('dataops:anonymize:verify:response')
+        ?.payload as unknown as MaskingVerification;
+      expect(found.verdict).toBe('clean');
+      const verified = found.objects[0]?.fields.map((f) => f.fieldApiName) ?? [];
+      expect(verified).toEqual(expect.arrayContaining(Object.keys(HELD)));
+    });
+
+    it('leaves it to a template that names no rule on it, as it leaves the address of a contact', async () => {
+      const rows = homes();
+      orgOf(rows, [...DESCRIBED, ...HOME]);
+
+      await send('dataops:anonymize', {
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-complete',
+        objects: ['Account'],
+      });
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(rows[1]).toMatchObject(HELD);
+    });
   });
 
   it("previews a person account's fields as Apply masks them, and a business account's as they stay", async () => {

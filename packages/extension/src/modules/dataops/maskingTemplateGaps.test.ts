@@ -217,6 +217,31 @@ describe('readTemplateGaps', () => {
     expect(account).toContain('BillingStreet');
   });
 
+  it("names the address of a contact's own on its person account, which the run leaves to the rules", async () => {
+    const known = describes(true);
+    (known.Account as { fields: unknown[] }).fields.push(
+      field('Home_Address__Street__ps', 'textarea', { label: 'Home Address (Street)' }),
+      field('Home_Address__StateCode__ps', 'picklist', { label: 'Home (State Code)' }),
+      field('Home_City__pc', 'string', { label: 'Home City' }),
+      field('Second_Address__pc', 'string', { label: 'Second Address' }),
+    );
+    const gaps = await readTemplateGaps(
+      { describe: vi.fn(async (name: string) => known[name]), query: org(true).query },
+      new PIIDetector(),
+      { orgId: 'org-1', template: CCPA, objects: ['Account'] },
+    );
+
+    expect(uncoveredOf(gaps).Account).toEqual(
+      expect.arrayContaining([
+        'Home_Address__Street__ps',
+        'Home_Address__StateCode__ps',
+        'Home_City__pc',
+      ]),
+    );
+    // Overwritten by the run's own detection, which reads its label.
+    expect(uncoveredOf(gaps).Account).not.toContain('Second_Address__pc');
+  });
+
   it('leaves Account out of a template of contacts in an org without person accounts', async () => {
     const gaps = await readTemplateGaps(org(false), new PIIDetector(), {
       orgId: 'org-1',

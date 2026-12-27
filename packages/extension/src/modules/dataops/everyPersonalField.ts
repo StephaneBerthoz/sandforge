@@ -201,20 +201,21 @@ const ADDRESS_PART = new RegExp(
 /**
  * A part of an address or of a location an admin added, `Home__Street__s`,
  * `Site__Latitude__s`: the suffix `__s` is given to those parts alone, and
- * the compound they belong to is named as the admin named it, `Home__c`.
+ * the compound they belong to is named as the admin named it, `Home__c`. A
+ * person account holds its contact's under `__ps`, `Home__Street__ps`.
  */
-const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__s$`, 'i');
+const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__p?s$`, 'i');
 
 /**
  * The parts of an address the org may hold to a list of its own, which
  * refuses a made-up one: a state, a country, their codes.
  */
-export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__s)?$/;
+export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__p?s)?$/;
 
 /** What tells the way to an address, on a location and an address: the street in other words. */
 const WAY_TO_ADDRESS = 'DrivingDirections';
 
-/** Whether a field is a part of an address or of a location an admin added. */
+/** Whether a field is a part of an address or of a location an admin added, a person account's too. */
 export function isCustomAddressPart(fieldName: string): boolean {
   return CUSTOM_ADDRESS_PART.test(fieldName);
 }
@@ -314,12 +315,13 @@ function isAddressPart(field: EverythingCandidate): boolean {
 /**
  * Whether a field's name gives it to an address, where no describe says
  * which compound it is a part of: a part of a standard address or of one an
- * admin added, or a custom field whose name says it. Read too by what a free text is redacted with
+ * admin added, or a custom field whose name says it, a person account's
+ * (`Home_City__pc`) as its contact's. Read too by what a free text is redacted with
  * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
  */
 export function isAddressPartNamed(name: string): boolean {
   if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
-  return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
+  return /__p?c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__p?c$/i, ''));
 }
 
 /**

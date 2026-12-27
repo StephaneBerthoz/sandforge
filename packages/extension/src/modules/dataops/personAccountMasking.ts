@@ -32,6 +32,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { DescribedField } from './DataQualityScanner.js';
+import { isCustomAddressPart } from './everyPersonalField.js';
 import { detectPersonalData, erasureMethodOf } from './personalDataFields.js';
 
 /** The flag of an account that tells a person account's row, read with the rows a run masks. */
@@ -56,7 +57,8 @@ const SAME_NAME_ON_THE_ACCOUNT: ReadonlySet<string> = new Set([
  * holds on its contact: the same name for the parts of the name, the phone
  * and the fax; `Person` before the name for the contact's other standard
  * fields — `Email` is `PersonEmail`, `MailingStreet` is `PersonMailingStreet`;
- * `__pc` for a custom field. A field the account does not have is not in its
+ * `__pc` for a custom field, and `__ps` for a part of a custom address,
+ * `Home__Street__s`. A field the account does not have is not in its
  * describe, and its rule masks nothing.
  *
  * @param field - A field of Contact, as a template names it.
@@ -64,6 +66,7 @@ const SAME_NAME_ON_THE_ACCOUNT: ReadonlySet<string> = new Set([
 export function personAccountFieldOf(field: string): string | undefined {
   if (SAME_NAME_ON_THE_ACCOUNT.has(field)) return field;
   if (field.endsWith('__c')) return `${field.slice(0, -'__c'.length)}__pc`;
+  if (field.endsWith('__s')) return `${field.slice(0, -'__s'.length)}__ps`;
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field)) return undefined;
   return `Person${field}`;
 }
@@ -183,10 +186,12 @@ export function personAccountMasking(input: {
   }
   // Put to the detector under the contact's names, so it names on a person
   // account what it names on a contact: its patterns read `MailingStreet`,
-  // and `PersonMailingStreet` runs the words together.
+  // and `PersonMailingStreet` runs the words together. A custom address is
+  // left to the rules: the detector would take it for one by its label alone.
   const candidates = input.fields.filter(
     (f) =>
       isPersonAccountField(f.name) &&
+      !isCustomAddressPart(f.name) &&
       f.updateable === true &&
       f.calculated !== true &&
       !taken.has(f.name.toLowerCase()),
@@ -245,6 +250,7 @@ export function personFieldsHidden(
  */
 function contactFieldOf(field: string): string {
   if (field.endsWith('__pc')) return `${field.slice(0, -'__pc'.length)}__c`;
+  if (field.endsWith('__ps')) return `${field.slice(0, -'__ps'.length)}__s`;
   if (field.startsWith('Person') && !field.includes('__')) return field.slice('Person'.length);
   return field;
 }

@@ -19,8 +19,9 @@ const PERSON_NAME_FIELDS: ReadonlySet<string> = new Set([
 
 /**
  * Whether only a person account holds a field of an account: its name parts,
- * the standard fields named `Person…`, and the custom fields of its contact
- * (`__pc`). "If the IsPersonAccount field has the value false, the following
+ * the standard fields named `Person…`, the custom fields of its contact
+ * (`__pc`), and the parts of an address its contact holds in one of those
+ * (`__ps`, `Home__Street__ps`). "If the IsPersonAccount field has the value false, the following
  * fields have a null value and can't be modified" (Object Reference for the
  * Salesforce Platform, Account, IsPersonAccount Fields): sent with a business
  * account, they were refused with it.
@@ -29,6 +30,7 @@ export function isPersonAccountField(name: string): boolean {
   return (
     PERSON_NAME_FIELDS.has(name) ||
     name.endsWith('__pc') ||
+    name.endsWith('__ps') ||
     (name.startsWith('Person') && !name.includes('__'))
   );
 }
