@@ -109,6 +109,21 @@ describe('MemoryRemovalOrg', () => {
       await expect(org.query('SELECT Account.Name FROM Contact')).rejects.toThrow();
     });
 
+    it('refuses a statement that names a column twice, in the org’s words, whichever way it is written', async () => {
+      const org = new MemoryRemovalOrg();
+      org.add('Account', { Id: ACCOUNT });
+
+      await expect(org.query('SELECT Id, CreatedDate, CreatedDate FROM Account')).rejects.toThrow(
+        expect.objectContaining({
+          errorCode: 'INVALID_FIELD',
+          message: 'duplicate field selected: CreatedDate',
+        }),
+      );
+      await expect(org.query('SELECT Id, id FROM Account')).rejects.toThrow(
+        'duplicate field selected: id',
+      );
+    });
+
     it('dates a row it takes in now, to the second, its system stamp with its modified date', async () => {
       const { org } = orgAt();
       org.add('Account', { Id: ACCOUNT });

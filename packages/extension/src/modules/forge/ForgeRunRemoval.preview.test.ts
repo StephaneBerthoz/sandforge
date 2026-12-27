@@ -622,6 +622,41 @@ describe('a removal asked for a preview of thousands of records, with what hangs
     });
   });
 
+  it('lets an account go under more posts of the run than a read takes, each read with who posted it and when, named once', async () => {
+    // A post is told the run's by its writer and its date, which every
+    // dependent is read with too. Named twice, the org refused the read of
+    // what is left by then, and the account was said kept, which the removal
+    // took.
+    const org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true }],
+    });
+    const at = minutesAgo(10);
+    org.add('Account', { Id: ACCOUNTS[0] }, at);
+    const posts = Array.from({ length: 2_000 }, (_, n) => fakeId('0D5', n));
+    for (const id of posts) {
+      org.add('FeedItem', { Id: id, ParentId: ACCOUNTS[0], Type: 'TextPost' }, at);
+    }
+    const plan: ForgeRunObjectRecords[] = [
+      { objectApiName: 'FeedItem', ids: posts },
+      { objectApiName: 'Account', ids: [ACCOUNTS[0]] },
+    ];
+
+    const preview = await removeRunRecords(org, plan, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+      previewHeld: true,
+    });
+
+    expect(byObject(preview.preview?.objects ?? []).Account).toMatchObject({ toDelete: 1 });
+    expect(byObject(preview.preview?.objects ?? []).Account).not.toHaveProperty('keptDependents');
+    const removal = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
+    expect(removal.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      deleted: 1,
+      keptDependents: 0,
+    });
+  });
+
   it('finds, past the first read, the one contact a colleague made among them', async () => {
     const { org, plan } = volume(2_000);
     org.add(

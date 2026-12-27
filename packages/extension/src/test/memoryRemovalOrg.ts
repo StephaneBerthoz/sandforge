@@ -84,11 +84,12 @@
  * parent is in the bin unless told, as the org was seen to refuse it.
  *
  * A statement it cannot read throws (`memorySoql.ts`), so one it cannot read
- * never passes for one that selects nothing. A semi-join, `Field IN (SELECT
- * Column FROM Object [WHERE …])`, is read as the list of what its inner
- * statement selects, from the rows the outer one sees. A read of a record's
- * feed by anything but its Id is refused, as the org refuses it, to a user
- * its `UserPermissionAccess` row says lacks View All Data
+ * never passes for one that selects nothing. One that names a column twice is
+ * refused, as the org refuses it. A semi-join, `Field IN (SELECT Column FROM
+ * Object [WHERE …])`, is read as the list of what its inner statement
+ * selects, from the rows the outer one sees. A read of a record's feed by
+ * anything but its Id is refused, as the org refuses it, to a user its
+ * `UserPermissionAccess` row says lacks View All Data
  * ({@link FEED_ITEM_REFUSAL}).
  *
  * What a subclass changes of what the org does — which rows a statement
@@ -338,6 +339,12 @@ export const FEED_ITEM_REFUSAL = {
 /** Whether `soql` filters by the record's own Id: `Id =` or `Id IN`, never a lookup ending in Id. */
 function filtersById(soql: string): boolean {
   return /\bWHERE\b[\s\S]*\bId\s*(?:=|IN\b)/i.test(soql);
+}
+
+/** The first of `columns` named before it, whatever its case: a read the org refuses whole. */
+function namedTwice(columns: readonly string[]): string | undefined {
+  const names = columns.map((column) => column.toLowerCase());
+  return columns.find((_, at) => names.indexOf(names[at]) !== at);
 }
 
 /** The key the org knows a record by: its id's first fifteen characters. */
@@ -809,6 +816,10 @@ export class MemoryRemovalOrg implements RemovalOrg {
   private run(soql: string, scanAll: boolean): MemoryQueryPage {
     const inners: Array<ReturnType<typeof parseSoql>> = [];
     const statement = parseSoql(this.withSemiJoinsRead(soql, scanAll, inners));
+    const twice = namedTwice(statement.columns ?? []);
+    if (twice !== undefined) {
+      throw orgError('INVALID_FIELD', `duplicate field selected: ${twice}`);
+    }
     const refusal = this.refuseRead.get(statement.object);
     if (refusal) throw orgError(refusal.errorCode, refusal.message);
     if (

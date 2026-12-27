@@ -5082,11 +5082,13 @@ class DependentsCheck {
     ]);
     let tried = this.datesKept.get(child) ?? DATES_KEPT_FROM.get(child) ?? 0;
     while (tried < DEPENDENT_DATE_COLUMNS.length) {
-      const dates = DEPENDENT_DATE_COLUMNS[tried];
+      // Each once, a post being told the run's by a date it is read with
+      // anyway: the org refuses a read that names a column twice.
+      const selected = [...new Set([...columns, ...DEPENDENT_DATE_COLUMNS[tried]])];
       let answer: { records: unknown[] };
       try {
         answer = await this.org.query(
-          `SELECT ${[...new Set([...columns, ...dates])].join(', ')} FROM ${child} ` +
+          `SELECT ${selected.join(', ')} FROM ${child} ` +
             `WHERE ${field} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
         );
       } catch (err: unknown) {
@@ -5114,7 +5116,7 @@ class DependentsCheck {
             await this.holdingIn(relationship, chunk.slice(half)),
           );
         }
-        const left = await this.leftByThen([...columns, ...dates], child, `${field} IN (${list})`);
+        const left = await this.leftByThen(selected, child, `${field} IN (${list})`);
         if (left) answer = { records: left };
       }
       if (answer.records.length >= DEPENDENTS_READ_LIMIT) {
