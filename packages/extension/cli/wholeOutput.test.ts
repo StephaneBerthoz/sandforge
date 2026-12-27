@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,6 +19,8 @@ const PROBE = join(__dirname, 'testing', 'bigOutput.ts');
 const SILENT_TARGET = join(__dirname, 'testing', 'silentRunUser.ts');
 /** Past the 64 KB a pipe takes at once: a checkpoint's estimate of an org of 200 objects is about 190 KB. */
 const SIZE = 300_000;
+/** Past what a pipe and the stream that reads it hold together, on any system: nothing reads it until its writer is gone. */
+const PAST_EVERY_BUFFER = 8_000_000;
 /** Long enough for tsx to start on a loaded Windows runner. */
 const STARTS_WITHIN = 120_000;
 
@@ -31,12 +35,30 @@ afterEach(() => {
   process.execArgv = inherited;
 });
 
-/** The probe's stdout, read through a pipe; `loose` leaves its output as Node gives it. */
-async function readThroughPipe(mode: 'whole' | 'loose'): Promise<string> {
+/** The probe's stdout, read through a pipe as it is written. */
+async function readThroughPipe(): Promise<string> {
   const run = spawnRunner({ scriptPath: () => PROBE });
-  const ran = await run('sandforge-seed', [mode, String(SIZE)], new AbortController().signal);
+  const ran = await run('sandforge-seed', ['whole', String(SIZE)], new AbortController().signal);
   expect(ran.code).toBe(0);
   return ran.stdout;
+}
+
+/**
+ * How much of the probe's stdout, its output left as Node gives it, is there
+ * to read once it has ended. Read as it was written, a reader quicker than
+ * the writer had it whole on a loaded machine.
+ */
+async function leftInThePipe(): Promise<number> {
+  const child = spawn(
+    process.execPath,
+    [...process.execArgv, PROBE, 'loose', String(PAST_EVERY_BUFFER)],
+    { cwd: __dirname, stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  const [code] = (await once(child, 'exit')) as [number | null];
+  expect(code).toBe(0);
+  let length = 0;
+  for await (const chunk of child.stdout) length += (chunk as Buffer).length;
+  return length;
 }
 
 /** How long a run's process stayed, in milliseconds, once its main returned, its target silent. */
@@ -84,7 +106,7 @@ describe('a script’s output read through a pipe', () => {
   it(
     'reaches the reader whole although the script ends at once with process.exit()',
     async () => {
-      expect((await readThroughPipe('whole')).length).toBe(SIZE);
+      expect((await readThroughPipe()).length).toBe(SIZE);
     },
     STARTS_WITHIN,
   );
@@ -94,7 +116,9 @@ describe('a script’s output read through a pipe', () => {
     async () => {
       // Positive control: what holdOutputWhole is there for. A Windows pipe
       // is written synchronously, and loses nothing either way.
-      expect((await readThroughPipe('loose')).length).toBeLessThan(SIZE);
+      const left = await leftInThePipe();
+      expect(left).toBeGreaterThan(0);
+      expect(left).toBeLessThan(PAST_EVERY_BUFFER);
     },
     STARTS_WITHIN,
   );
