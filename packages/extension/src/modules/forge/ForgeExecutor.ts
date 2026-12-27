@@ -30,12 +30,9 @@ import type {
   ForgeWrittenBetween,
   ForgeWrittenWithoutFields,
   RecordTypeGiven,
-  RecordTypeGivenBasis,
-  RecordTypeNamed,
   WholeOrgSample,
   WholeOrgSampleLimit,
   WholeOrgSampleResult,
-  WithoutRecordTypeWhy,
   ForgeSampleOptions,
   ForgeSamplingProgress,
 } from '@sandforge/shared';
@@ -189,6 +186,11 @@ import {
   type RecordTypeValues,
 } from './stages/RecordTypePicklists.js';
 import { requiredChoicesOf } from './stages/requiredPicklists.js';
+import {
+  recordTypeGivenOfTally,
+  withoutRecordTypeWhy,
+  type RecordTypeTally,
+} from './stages/recordTypeTally.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import {
   CurrencyReplacementTally,
@@ -5405,64 +5407,6 @@ function uniqueValueOf(row: Record<string, unknown>, field: string): string | un
   return typeof value === 'string' && value !== '' && !CONTROL_CHARACTER.test(value)
     ? value
     : undefined;
-}
-
-/**
- * The records of one object a run created without a record type, as it
- * counts them: how many and why, the type the target's describe says it gives
- * them, and, of a real run, the first of their ids, which the read after the
- * writes asks the target about.
- */
-interface RecordTypeTally {
-  rows: number;
-  why: Partial<Record<WithoutRecordTypeWhy, number>>;
-  predicted?: RecordTypeNamed & { basis: RecordTypeGivenBasis };
-  /** The object's record types in the target, named: what a type read back is said by. */
-  types: readonly RecordTypeAvailability[];
-  /** The first ids created, {@link RECORD_TYPE_READ_BACK_IDS} at most. */
-  ids: string[];
-  readBack?: RecordTypeGiven['readBack'];
-}
-
-/**
- * Why a row the run created went without a record type: the run writes no
- * `RecordTypeId` for its object — the source has none, or the user excluded
- * or renamed the field —; a decision sent its type to the target's default;
- * or the source holds it on Master. Read from the row as the source gave it.
- *
- * @param recordTypeWritten - Whether the write sends `RecordTypeId` for the object at all.
- */
-function withoutRecordTypeWhy(
-  built: CleanedRecord | undefined,
-  recordTypeWritten: boolean,
-  decisions: ForgeStageConfig['recordTypeDecisions'],
-): WithoutRecordTypeWhy {
-  if (!built || !recordTypeWritten) return 'notRead';
-  const read = built.source['RecordTypeId'];
-  if (typeof read === 'string' && read !== '' && decisions.get(read)?.to === null) {
-    return 'decidedDefault';
-  }
-  return 'RecordTypeId' in built.source && namesMasterRecordType(read)
-    ? 'masterInSource'
-    : 'notRead';
-}
-
-/** What a run's summary says of an object's records created without a record type, from its tally. */
-function recordTypeGivenOfTally(objectApiName: string, tally: RecordTypeTally): RecordTypeGiven {
-  return {
-    objectApiName,
-    rows: tally.rows,
-    why: { ...tally.why },
-    ...(tally.predicted ? { predicted: { ...tally.predicted } } : {}),
-    ...(tally.readBack
-      ? {
-          readBack: {
-            ...tally.readBack,
-            types: tally.readBack.types.map((type) => ({ ...type })),
-          },
-        }
-      : {}),
-  };
 }
 
 /**
