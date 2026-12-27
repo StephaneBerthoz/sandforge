@@ -188,6 +188,14 @@
       "cliTimedOut": "Die Salesforce CLI (sf) hat nicht innerhalb von 30 Sekunden geantwortet. Versuchen Sie es erneut: Ihr erster Start kann lange dauern.",
       "installCli": "Salesforce CLI installieren"
     },
+    "limitAlerts": {
+      "title": "Warnung",
+      "api": "Tägliche API-Anfragen: {{value}} % des Limits",
+      "dataStorage": "Datenspeicher: {{value}} % des Limits",
+      "fileStorage": "Dateispeicher: {{value}} % des Limits",
+      "asyncApex": "Tägliche asynchrone Apex-Ausführungen: {{value}} % des Limits",
+      "workflowEmails": "Tägliche Workflow-E-Mails: {{value}} % des Limits"
+    },
     "orgRibbon": {
       "label": "Die Orgs dieses Durchlaufs",
       "copiedFrom": "Kopiert aus",
@@ -391,6 +399,19 @@
       "high": "Hoch",
       "medium": "Mittel",
       "low": "Niedrig"
+    },
+    "anomalyFound": {
+      "outliers_one": "{{count}} Wert liegt mehr als 3 Standardabweichungen vom Mittelwert entfernt (Mittelwert: {{mean}}, Standardabweichung: {{deviation}}).",
+      "outliers_other": "{{count}} Werte liegen mehr als 3 Standardabweichungen vom Mittelwert entfernt (Mittelwert: {{mean}}, Standardabweichung: {{deviation}}).",
+      "dateBursts_one": "{{count}} Datum folgt weniger als eine Minute auf ein anderes, ein Zeichen für eine Massen- oder automatische Erstellung.",
+      "dateBursts_other": "{{count}} Datumswerte folgen weniger als eine Minute auf einen anderen, ein Zeichen für eine Massen- oder automatische Erstellung.",
+      "futureDates_one": "{{count}} Datensatz hat ein Datum in der Zukunft.",
+      "futureDates_other": "{{count}} Datensätze haben ein Datum in der Zukunft.",
+      "negativeValues_one": "{{count}} Datensatz hat einen negativen Wert, in einem Feld, das selten einen annimmt.",
+      "negativeValues_other": "{{count}} Datensätze haben einen negativen Wert, in einem Feld, das selten einen annimmt.",
+      "mostlyEmpty": "{{empty}} von {{total}} Datensätzen haben keinen Wert.",
+      "duplicates_one": "{{count}} Wert kommt mehrfach vor, auf {{records}} Datensätzen.",
+      "duplicates_other": "{{count}} Werte kommen mehrfach vor, auf {{records}} Datensätzen."
     },
     "governorLimits": "Governor-Limits",
     "noLimits": "Keine Limit-Daten verfügbar",

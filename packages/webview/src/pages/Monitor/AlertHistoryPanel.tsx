@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { alertWords } from '../../utils/limitAlerts';
 import { ALERT_SEVERITY_KEYS, ALERT_STATUS_KEYS } from './monitorUtils';
 
 /** Payload returned by monitor:alerts:result (includes history). */
@@ -236,7 +237,9 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                           </Badge>
                         </span>
                       </div>
-                      <p className="text-xs text-text-primary mt-1 leading-snug">{alert.message}</p>
+                      <p className="text-xs text-text-primary mt-1 leading-snug">
+                        {alertWords(t, alert)}
+                      </p>
                       <p className="text-[10px] text-text-secondary mt-0.5 font-mono">
                         {t('monitor.alertReading', {
                           value: alert.currentValue,

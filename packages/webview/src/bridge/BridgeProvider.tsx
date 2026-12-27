@@ -22,6 +22,7 @@ import { importLanguageFromSettings } from '../i18n';
 import { followLink } from './followLink';
 import { buildMessage } from './messageHelpers';
 import { scratchExpiredOn } from '../utils/orgFormatters';
+import { LIMIT_ALERT_KEYS } from '../utils/limitAlerts';
 import { isRequestFromHere } from './sendBridgeMessage';
 
 /**
@@ -80,6 +81,13 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?
   },
   SF_CLI_NOT_FOUND: { message: 'common.orgToasts.cliMissing' },
   SF_CLI_TIMED_OUT: { message: 'common.orgToasts.cliTimedOut' },
+  // The alert of a limit over its threshold, by the limit it watches.
+  ...Object.fromEntries(
+    Object.entries(LIMIT_ALERT_KEYS).map(([definition, message]) => [
+      definition,
+      { message, title: 'common.limitAlerts.title' },
+    ]),
+  ),
 };
 
 /** The buttons of a host notification, by the command each carries: their label is the host's English. */

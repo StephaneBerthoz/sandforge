@@ -188,6 +188,14 @@
       "cliTimedOut": "La Salesforce CLI (sf) n'a pas répondu en 30 secondes. Réessayez : son premier démarrage peut être lent.",
       "installCli": "Installer la Salesforce CLI"
     },
+    "limitAlerts": {
+      "title": "Alerte",
+      "api": "Requêtes API quotidiennes : {{value}} % de la limite",
+      "dataStorage": "Stockage de données : {{value}} % de la limite",
+      "fileStorage": "Stockage de fichiers : {{value}} % de la limite",
+      "asyncApex": "Exécutions Apex asynchrones quotidiennes : {{value}} % de la limite",
+      "workflowEmails": "E-mails de workflow quotidiens : {{value}} % de la limite"
+    },
     "orgRibbon": {
       "label": "Les orgs de cette exécution",
       "copiedFrom": "Copié depuis",
@@ -391,6 +399,19 @@
       "high": "Élevée",
       "medium": "Moyenne",
       "low": "Faible"
+    },
+    "anomalyFound": {
+      "outliers_one": "{{count}} valeur est à plus de 3 écarts-types de la moyenne (moyenne : {{mean}}, écart-type : {{deviation}}).",
+      "outliers_other": "{{count}} valeurs sont à plus de 3 écarts-types de la moyenne (moyenne : {{mean}}, écart-type : {{deviation}}).",
+      "dateBursts_one": "{{count}} date suit une autre de moins d’une minute, signe d’une création en masse ou automatisée.",
+      "dateBursts_other": "{{count}} dates en suivent une autre de moins d’une minute, signe d’une création en masse ou automatisée.",
+      "futureDates_one": "{{count}} enregistrement a une date dans le futur.",
+      "futureDates_other": "{{count}} enregistrements ont une date dans le futur.",
+      "negativeValues_one": "{{count}} enregistrement a une valeur négative, dans un champ qui en prend rarement.",
+      "negativeValues_other": "{{count}} enregistrements ont une valeur négative, dans un champ qui en prend rarement.",
+      "mostlyEmpty": "{{empty}} enregistrements sur {{total}} n’ont pas de valeur.",
+      "duplicates_one": "{{count}} valeur se répète, sur {{records}} enregistrements.",
+      "duplicates_other": "{{count}} valeurs se répètent, sur {{records}} enregistrements."
     },
     "governorLimits": "Limites governor",
     "noLimits": "Aucune donnée de limite disponible",

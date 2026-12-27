@@ -35,6 +35,11 @@ describe('AnomalyDetector', () => {
     expect(outlier).toBeDefined();
     expect(outlier?.affectedRecords).toBeGreaterThan(0);
     expect(outlier?.examples).toContain(10000);
+    // What the page says it with, in its own language.
+    expect(outlier).toMatchObject({
+      code: 'OUTLIERS',
+      params: { count: 1, mean: 580.48, deviation: 2106.28 },
+    });
   });
 
   it('should not flag outliers when all values are similar', () => {
@@ -59,6 +64,7 @@ describe('AnomalyDetector', () => {
     const pattern = report.anomalies.find((a) => a.type === 'pattern');
     expect(pattern).toBeDefined();
     expect(pattern?.description).toContain('1-minute');
+    expect(pattern).toMatchObject({ code: 'DATE_BURSTS', params: { count: 19 } });
   });
 
   it('should not flag patterns when records are spread over time', () => {
@@ -86,6 +92,7 @@ describe('AnomalyDetector', () => {
     );
     expect(inconsistency).toBeDefined();
     expect(inconsistency?.affectedRecords).toBe(1);
+    expect(inconsistency).toMatchObject({ code: 'FUTURE_DATES', params: { count: 1 } });
   });
 
   it('should detect negative amounts', () => {
@@ -98,6 +105,7 @@ describe('AnomalyDetector', () => {
     );
     expect(inconsistency).toBeDefined();
     expect(inconsistency?.description).toContain('negative');
+    expect(inconsistency).toMatchObject({ code: 'NEGATIVE_VALUES', params: { count: 1 } });
   });
 
   it('should not flag negative values on non-amount fields', () => {
@@ -133,6 +141,7 @@ describe('AnomalyDetector', () => {
     const empty = report.anomalies.find((a) => a.type === 'empty' && a.field === 'Industry');
     expect(empty).toBeDefined();
     expect(empty?.affectedRecords).toBe(10);
+    expect(empty).toMatchObject({ code: 'MOSTLY_EMPTY', params: { empty: 10, total: 11 } });
   });
 
   it('should not flag fields that are entirely empty', () => {
@@ -159,6 +168,7 @@ describe('AnomalyDetector', () => {
     const dup = report.anomalies.find((a) => a.type === 'duplicate' && a.field === 'Name');
     expect(dup).toBeDefined();
     expect(dup?.examples.some((e) => String(e).includes('john doe'))).toBe(true);
+    expect(dup).toMatchObject({ code: 'DUPLICATES', params: { count: 1, records: 2 } });
   });
 
   it('should detect duplicate email values', () => {

@@ -188,6 +188,14 @@
       "cliTimedOut": "A Salesforce CLI (sf) não respondeu em 30 segundos. Tente de novo: a primeira inicialização pode ser lenta.",
       "installCli": "Instalar a Salesforce CLI"
     },
+    "limitAlerts": {
+      "title": "Alerta",
+      "api": "Solicitações de API diárias: {{value}}% do limite",
+      "dataStorage": "Armazenamento de dados: {{value}}% do limite",
+      "fileStorage": "Armazenamento de arquivos: {{value}}% do limite",
+      "asyncApex": "Execuções assíncronas de Apex diárias: {{value}}% do limite",
+      "workflowEmails": "E-mails de workflow diários: {{value}}% do limite"
+    },
     "orgRibbon": {
       "label": "As orgs desta execução",
       "copiedFrom": "Copiado de",
@@ -391,6 +399,19 @@
       "high": "Alta",
       "medium": "Média",
       "low": "Baixa"
+    },
+    "anomalyFound": {
+      "outliers_one": "{{count}} valor está a mais de 3 desvios padrão da média (média: {{mean}}, desvio padrão: {{deviation}}).",
+      "outliers_other": "{{count}} valores estão a mais de 3 desvios padrão da média (média: {{mean}}, desvio padrão: {{deviation}}).",
+      "dateBursts_one": "{{count}} data vem menos de um minuto depois de outra, sinal de uma criação em massa ou automatizada.",
+      "dateBursts_other": "{{count}} datas vêm menos de um minuto depois de outra, sinal de uma criação em massa ou automatizada.",
+      "futureDates_one": "{{count}} registro tem uma data no futuro.",
+      "futureDates_other": "{{count}} registros têm uma data no futuro.",
+      "negativeValues_one": "{{count}} registro tem um valor negativo, em um campo que raramente o recebe.",
+      "negativeValues_other": "{{count}} registros têm um valor negativo, em um campo que raramente o recebe.",
+      "mostlyEmpty": "{{empty}} de {{total}} registros não têm valor.",
+      "duplicates_one": "{{count}} valor se repete, em {{records}} registros.",
+      "duplicates_other": "{{count}} valores se repetem, em {{records}} registros."
     },
     "governorLimits": "Limites de governor",
     "noLimits": "Nenhum dado de limites disponível",

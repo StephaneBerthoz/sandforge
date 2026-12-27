@@ -1,4 +1,10 @@
-import type { AlertSeverity, AlertStatus, AnomalySeverity, AnomalyType } from '@sandforge/shared';
+import type {
+  AlertSeverity,
+  AlertStatus,
+  AnomalyCode,
+  AnomalySeverity,
+  AnomalyType,
+} from '@sandforge/shared';
 import type { BadgeVariant } from '../../components/ui/Badge';
 
 /** Job info for display in the jobs DataTable. */
@@ -43,6 +49,16 @@ export const ANOMALY_TYPE_KEYS: Record<AnomalyType, string> = {
   inconsistency: 'monitor.anomalyType.inconsistency',
   empty: 'monitor.anomalyType.empty',
   duplicate: 'monitor.anomalyType.duplicate',
+};
+
+/** What a scan says of an anomaly, by its code. */
+export const ANOMALY_CODE_KEYS: Record<AnomalyCode, string> = {
+  OUTLIERS: 'monitor.anomalyFound.outliers',
+  DATE_BURSTS: 'monitor.anomalyFound.dateBursts',
+  FUTURE_DATES: 'monitor.anomalyFound.futureDates',
+  NEGATIVE_VALUES: 'monitor.anomalyFound.negativeValues',
+  MOSTLY_EMPTY: 'monitor.anomalyFound.mostlyEmpty',
+  DUPLICATES: 'monitor.anomalyFound.duplicates',
 };
 
 /** Returns progress bar variant based on usage. */

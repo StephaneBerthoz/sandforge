@@ -305,6 +305,15 @@ export type AnomalyType = 'outlier' | 'pattern' | 'inconsistency' | 'empty' | 'd
 /** How much an anomaly weighs on the records read. */
 export type AnomalySeverity = 'low' | 'medium' | 'high';
 
+/** What a scan found, for the page to say in its own language. */
+export type AnomalyCode =
+  | 'OUTLIERS'
+  | 'DATE_BURSTS'
+  | 'FUTURE_DATES'
+  | 'NEGATIVE_VALUES'
+  | 'MOSTLY_EMPTY'
+  | 'DUPLICATES';
+
 /** AI anomaly detection */
 export interface AIAnomalyScanRequest extends BaseMessage {
   type: 'ai:anomaly-scan';
@@ -321,6 +330,9 @@ export interface AIAnomalyScanResponse extends BaseMessage {
       type: AnomalyType;
       description: string;
       severity: AnomalySeverity;
+      /** What {@link description} says, in English, and the figures it says. */
+      code?: AnomalyCode;
+      params?: Record<string, number>;
     }>;
     /**
      * The records the scan judged: how many it read, and the most it reads.

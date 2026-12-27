@@ -492,7 +492,12 @@ export class MonitorOpsHandler implements DomainHandler {
     const ops = createMonitorOps({
       configStore: deps.configStore,
       log: (message) => deps.log(message),
-      notify: (level, message) => sendNotification(deps, level, 'Alert', message),
+      // The limit it watches is its code, for the page to say it in its own language.
+      notify: (level, alert) =>
+        sendNotification(deps, level, 'Alert', alert.message, {
+          code: alert.definitionId,
+          params: { value: alert.currentValue },
+        }),
       getConnection: async (orgId, options) => {
         // Asked again after a read met an expired session or a dropped
         // connection: what the pool holds is let go, so the connection is

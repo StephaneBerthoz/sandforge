@@ -1,5 +1,6 @@
 import type { Connection } from 'jsforce';
 import { SF_API_VERSION, DEFAULT_SOQL_LIMITS } from '@sandforge/shared';
+import type { AlertInstance } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { queryAll, queryAllBounded } from '../../core/common/soqlQueryHelper.js';
 import type { BoundedRecords } from '../../core/common/soqlQueryHelper.js';
@@ -109,7 +110,7 @@ export interface MonitorOpsFactoryDeps {
   /** Extension log sink. */
   log: (message: string) => void;
   /** User-facing notification sink for triggered alerts. */
-  notify: (level: 'error' | 'warning', message: string) => void;
+  notify: (level: 'error' | 'warning', alert: AlertInstance) => void;
   /**
    * Resolve an authenticated jsforce connection for an org. `again` asks once
    * more after a read met an expired session or a dropped connection: the
@@ -212,7 +213,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
   const alertEngine = new AlertEngine((alert) => {
     deps.log(`[ALERT] ${alert.severity}: ${alert.message}`);
     const level = alert.severity === 'critical' ? ('error' as const) : ('warning' as const);
-    deps.notify(level, alert.message);
+    deps.notify(level, alert);
     alertStateStore.saveAlerts(alertEngine.getActiveAlerts());
   });
 

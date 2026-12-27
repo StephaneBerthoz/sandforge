@@ -12,7 +12,13 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import type { useAnomalyScan } from '../../hooks/useAIFeatures';
 import { SectionHeader } from './SectionHeader';
 import { PanelOverlay } from './PanelOverlay';
-import { ANOMALY_SEVERITY_KEYS, ANOMALY_TYPE_KEYS, usageBadge, usageVariant } from './monitorUtils';
+import {
+  ANOMALY_CODE_KEYS,
+  ANOMALY_SEVERITY_KEYS,
+  ANOMALY_TYPE_KEYS,
+  usageBadge,
+  usageVariant,
+} from './monitorUtils';
 import { formatNumber } from '../../utils/formatters';
 
 /**
@@ -50,6 +56,16 @@ export interface MonitorLimitsSectionProps {
   isRefreshing: boolean;
   /** AI anomaly scan mutation (trigger + loading state). */
   anomalyScan: ReturnType<typeof useAnomalyScan>;
+}
+
+/** The figures of an anomaly's sentence: `count` chooses its plural, the others are only read. */
+function figuresOf(params: Record<string, number> = {}): Record<string, number | string> {
+  return Object.fromEntries(
+    Object.entries(params).map(([name, value]) => [
+      name,
+      name === 'count' ? value : formatNumber(value),
+    ]),
+  );
 }
 
 /**
@@ -300,7 +316,11 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                       <span className="text-xs text-text-secondary ml-1">
                         ({t(ANOMALY_TYPE_KEYS[anomaly.type])})
                       </span>
-                      <p className="text-xs text-text-secondary mt-0.5">{anomaly.description}</p>
+                      <p className="text-xs text-text-secondary mt-0.5">
+                        {anomaly.code
+                          ? t(ANOMALY_CODE_KEYS[anomaly.code], figuresOf(anomaly.params))
+                          : anomaly.description}
+                      </p>
                     </div>
                   </div>
                 ))}

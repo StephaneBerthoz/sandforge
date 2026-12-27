@@ -149,6 +149,20 @@ describe('AlertHistoryPanel', () => {
     );
   });
 
+  it('says which limit an alert is about rather than the words of the extension', () => {
+    mockData = {
+      alerts: [],
+      history: [
+        makeAlert({ id: 'lim', definitionId: 'alert-storage-critical', message: 'Host words' }),
+      ],
+    };
+    render(<AlertHistoryPanel />);
+
+    const said = screen.getByTestId('history-entry-lim').textContent ?? '';
+    expect(said).toContain('Data storage: 92% of the limit');
+    expect(said).not.toContain('Host words');
+  });
+
   it('sorts entries by triggeredAt descending (newest first)', () => {
     mockData = { alerts: [], history: historyAlerts };
     render(<AlertHistoryPanel />);

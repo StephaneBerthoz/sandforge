@@ -1,4 +1,4 @@
-import type { AnomalySeverity, AnomalyType } from '@sandforge/shared';
+import type { AnomalyCode, AnomalySeverity, AnomalyType } from '@sandforge/shared';
 
 /** A single detected data anomaly. */
 export interface Anomaly {
@@ -6,6 +6,9 @@ export interface Anomaly {
   field: string;
   description: string;
   severity: AnomalySeverity;
+  /** What {@link description} says, and its figures, for the page to say in its own language. */
+  code: AnomalyCode;
+  params: Record<string, number>;
   affectedRecords: number;
   examples: unknown[];
 }
@@ -156,6 +159,12 @@ export class AnomalyDetector {
         field,
         description: `${outlierRecords.length} value(s) are more than 3 standard deviations from the mean (avg: ${stats.avg.toFixed(2)}, stdDev: ${stats.stdDev.toFixed(2)}).`,
         severity: outlierRecords.length > sample.records.length * 0.1 ? 'high' : 'medium',
+        code: 'OUTLIERS',
+        params: {
+          count: outlierRecords.length,
+          mean: Number(stats.avg.toFixed(2)),
+          deviation: Number(stats.stdDev.toFixed(2)),
+        },
         affectedRecords: outlierRecords.length,
         examples: outlierRecords.slice(0, 5),
       },
@@ -195,6 +204,8 @@ export class AnomalyDetector {
           field,
           description: `${burstCount} records created within 1-minute intervals, indicating bulk or automated creation.`,
           severity: 'medium',
+          code: 'DATE_BURSTS',
+          params: { count: burstCount },
           affectedRecords: burstCount,
           examples: timestamps.slice(0, 3).map((ts) => new Date(ts).toISOString()),
         });
@@ -227,6 +238,8 @@ export class AnomalyDetector {
           field,
           description: `${futureRecords.length} record(s) have future dates in a field that typically contains past dates.`,
           severity: futureRecords.length > sample.records.length * 0.1 ? 'high' : 'low',
+          code: 'FUTURE_DATES',
+          params: { count: futureRecords.length },
           affectedRecords: futureRecords.length,
           examples: futureRecords.slice(0, 5),
         });
@@ -251,6 +264,8 @@ export class AnomalyDetector {
           field,
           description: `${negativeRecords.length} record(s) have negative values in "${field}" which typically should not be negative.`,
           severity: 'medium',
+          code: 'NEGATIVE_VALUES',
+          params: { count: negativeRecords.length },
           affectedRecords: negativeRecords.length,
           examples: negativeRecords.slice(0, 5),
         });
@@ -278,6 +293,8 @@ export class AnomalyDetector {
           field,
           description: `${emptyCount} of ${sample.records.length} records (${(emptyRatio * 100).toFixed(0)}%) have no value for "${field}".`,
           severity: 'low',
+          code: 'MOSTLY_EMPTY',
+          params: { empty: emptyCount, total: sample.records.length },
           affectedRecords: emptyCount,
           examples: [],
         },
@@ -318,6 +335,8 @@ export class AnomalyDetector {
           field,
           description: `${duplicateEntries.length} duplicate value(s) found in "${field}" affecting ${totalDuplicateRecords} records.`,
           severity: totalDuplicateRecords > sample.records.length * 0.2 ? 'high' : 'medium',
+          code: 'DUPLICATES',
+          params: { count: duplicateEntries.length, records: totalDuplicateRecords },
           affectedRecords: totalDuplicateRecords,
           examples: duplicateEntries.slice(0, 5).map((d) => `${d.value} (x${d.count})`),
         });

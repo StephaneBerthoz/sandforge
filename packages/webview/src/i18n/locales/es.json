@@ -188,6 +188,14 @@
       "cliTimedOut": "La Salesforce CLI (sf) no respondió en 30 segundos. Vuelva a intentarlo: su primer arranque puede ser lento.",
       "installCli": "Instalar la Salesforce CLI"
     },
+    "limitAlerts": {
+      "title": "Alerta",
+      "api": "Solicitudes de API diarias: {{value}} % del límite",
+      "dataStorage": "Almacenamiento de datos: {{value}} % del límite",
+      "fileStorage": "Almacenamiento de archivos: {{value}} % del límite",
+      "asyncApex": "Ejecuciones de Apex asíncronas diarias: {{value}} % del límite",
+      "workflowEmails": "Correos de workflow diarios: {{value}} % del límite"
+    },
     "orgRibbon": {
       "label": "Las orgs de esta ejecución",
       "copiedFrom": "Copiado desde",
@@ -391,6 +399,19 @@
       "high": "Alta",
       "medium": "Media",
       "low": "Baja"
+    },
+    "anomalyFound": {
+      "outliers_one": "{{count}} valor está a más de 3 desviaciones estándar de la media (media: {{mean}}, desviación estándar: {{deviation}}).",
+      "outliers_other": "{{count}} valores están a más de 3 desviaciones estándar de la media (media: {{mean}}, desviación estándar: {{deviation}}).",
+      "dateBursts_one": "{{count}} fecha sigue a otra en menos de un minuto, señal de una creación masiva o automatizada.",
+      "dateBursts_other": "{{count}} fechas siguen a otra en menos de un minuto, señal de una creación masiva o automatizada.",
+      "futureDates_one": "{{count}} registro tiene una fecha futura.",
+      "futureDates_other": "{{count}} registros tienen una fecha futura.",
+      "negativeValues_one": "{{count}} registro tiene un valor negativo, en un campo que rara vez lo lleva.",
+      "negativeValues_other": "{{count}} registros tienen un valor negativo, en un campo que rara vez lo lleva.",
+      "mostlyEmpty": "{{empty}} de {{total}} registros no tienen valor.",
+      "duplicates_one": "{{count}} valor se repite, en {{records}} registros.",
+      "duplicates_other": "{{count}} valores se repiten, en {{records}} registros."
     },
     "governorLimits": "Límites governor",
     "noLimits": "Sin datos de límites disponibles",

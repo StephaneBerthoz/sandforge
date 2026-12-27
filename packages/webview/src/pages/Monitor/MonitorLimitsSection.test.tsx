@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import type { AIAnomalyScanResponse, ApiLimit } from '@sandforge/shared';
+import type { AIAnomalyScanResponse, AnomalyCode, ApiLimit } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -62,7 +62,7 @@ function anomalyScanStub(
 function renderSection(state: ScanState = {}) {
   const mutate = vi.fn();
   const reset = vi.fn();
-  const { rerender } = render(
+  const { rerender, unmount } = render(
     <MonitorLimitsSection
       sortedLimits={LIMITS}
       criticalLimits={LIMITS}
@@ -73,6 +73,7 @@ function renderSection(state: ScanState = {}) {
   return {
     mutate,
     reset,
+    unmount,
     /** Re-render in place — the page never remounts this section on org change. */
     rerenderSection: () =>
       rerender(
@@ -435,6 +436,51 @@ describe('MonitorLimitsSection scan outcome', () => {
         'FaibleIndustry(Presque vide)',
         'MoyenneEmail(Doublons)',
       ]);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('says what each anomaly is in the language of the page, rather than the words of the scan', async () => {
+    const found = (code: AnomalyCode, params: Record<string, number>) =>
+      ({
+        field: 'Amount',
+        type: 'outlier',
+        description: 'Host words',
+        severity: 'low',
+        code,
+        params,
+      }) as const;
+    const anomalies = [
+      found('OUTLIERS', { count: 1, mean: 1234.5, deviation: 10 }),
+      found('DATE_BURSTS', { count: 12 }),
+      found('FUTURE_DATES', { count: 1 }),
+      found('NEGATIVE_VALUES', { count: 3 }),
+      found('MOSTLY_EMPTY', { empty: 95, total: 100 }),
+      found('DUPLICATES', { count: 2, records: 1500 }),
+      { field: 'Name', type: 'duplicate', description: 'Host words', severity: 'low' } as const,
+    ];
+    const said = () =>
+      screen.getAllByTestId('anomaly').map((row) => row.querySelector('p')?.textContent);
+
+    const { unmount } = renderSection({ data: { success: true, anomalies } });
+    expect(said()).toEqual([
+      '1 value is more than 3 standard deviations from the mean (mean: 1,234.5, standard deviation: 10).',
+      '12 dates come less than a minute after another, the sign of a bulk or automated creation.',
+      '1 record has a date in the future.',
+      '3 records have a negative value, in a field that seldom takes one.',
+      '95 of 100 records have no value.',
+      '2 values are found more than once, on 1,500 records.',
+      'Host words',
+    ]);
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderSection({ data: { success: true, anomalies } });
+      expect(said()[2]).toBe('1 enregistrement a une date dans le futur.');
+      expect(said()[4]).toBe('95 enregistrements sur 100 n’ont pas de valeur.');
     } finally {
       await i18n.changeLanguage('en');
     }

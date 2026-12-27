@@ -73,9 +73,13 @@ describe('AIAnalysisHandler', () => {
           anomalies: [
             {
               field: 'Name',
-              type: 'null',
+              type: 'empty',
               description: 'Many nulls',
               severity: 'medium',
+              code: 'MOSTLY_EMPTY',
+              params: { empty: 95, total: 100 },
+              affectedRecords: 95,
+              examples: ['kept from the page'],
             },
           ],
         }),
@@ -94,6 +98,16 @@ describe('AIAnalysisHandler', () => {
     const response = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(response.type).toBe('ai:anomaly-scan:response');
     expect(response.payload.success).toBe(true);
+    expect(response.payload.anomalies).toEqual([
+      {
+        field: 'Name',
+        type: 'empty',
+        description: 'Many nulls',
+        severity: 'medium',
+        code: 'MOSTLY_EMPTY',
+        params: { empty: 95, total: 100 },
+      },
+    ]);
     expect(response.correlationId).toBe('msg-1');
   });
 

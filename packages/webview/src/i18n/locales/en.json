@@ -188,6 +188,14 @@
       "cliTimedOut": "The Salesforce CLI (sf) did not answer within 30 seconds. Try again: its first start can be slow.",
       "installCli": "Install the Salesforce CLI"
     },
+    "limitAlerts": {
+      "title": "Alert",
+      "api": "Daily API requests: {{value}}% of the limit",
+      "dataStorage": "Data storage: {{value}}% of the limit",
+      "fileStorage": "File storage: {{value}}% of the limit",
+      "asyncApex": "Daily async Apex executions: {{value}}% of the limit",
+      "workflowEmails": "Daily workflow emails: {{value}}% of the limit"
+    },
     "orgRibbon": {
       "label": "The orgs of this run",
       "copiedFrom": "Copied from",
@@ -391,6 +399,19 @@
       "high": "High",
       "medium": "Medium",
       "low": "Low"
+    },
+    "anomalyFound": {
+      "outliers_one": "{{count}} value is more than 3 standard deviations from the mean (mean: {{mean}}, standard deviation: {{deviation}}).",
+      "outliers_other": "{{count}} values are more than 3 standard deviations from the mean (mean: {{mean}}, standard deviation: {{deviation}}).",
+      "dateBursts_one": "{{count}} date comes less than a minute after another, the sign of a bulk or automated creation.",
+      "dateBursts_other": "{{count}} dates come less than a minute after another, the sign of a bulk or automated creation.",
+      "futureDates_one": "{{count}} record has a date in the future.",
+      "futureDates_other": "{{count}} records have a date in the future.",
+      "negativeValues_one": "{{count}} record has a negative value, in a field that seldom takes one.",
+      "negativeValues_other": "{{count}} records have a negative value, in a field that seldom takes one.",
+      "mostlyEmpty": "{{empty}} of {{total}} records have no value.",
+      "duplicates_one": "{{count}} value is found more than once, on {{records}} records.",
+      "duplicates_other": "{{count}} values are found more than once, on {{records}} records."
     },
     "governorLimits": "Governor Limits",
     "noLimits": "No limits data available",

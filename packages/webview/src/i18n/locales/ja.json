@@ -177,6 +177,14 @@
       "cliTimedOut": "Salesforce CLI（sf）が 30 秒以内に応答しませんでした。初回の起動は遅いことがあります。もう一度お試しください。",
       "installCli": "Salesforce CLI をインストール"
     },
+    "limitAlerts": {
+      "title": "アラート",
+      "api": "1 日の API リクエスト: 上限の {{value}}%",
+      "dataStorage": "データストレージ: 上限の {{value}}%",
+      "fileStorage": "ファイルストレージ: 上限の {{value}}%",
+      "asyncApex": "1 日の非同期 Apex 実行: 上限の {{value}}%",
+      "workflowEmails": "1 日のワークフローメール: 上限の {{value}}%"
+    },
     "orgRibbon": {
       "label": "この実行の組織",
       "copiedFrom": "コピー元",
@@ -369,6 +377,14 @@
       "high": "高",
       "medium": "中",
       "low": "低"
+    },
+    "anomalyFound": {
+      "outliers_other": "{{count}} 件の値が平均から標準偏差の 3 倍を超えて離れています（平均: {{mean}}、標準偏差: {{deviation}}）。",
+      "dateBursts_other": "{{count}} 件の日時が、別の日時から 1 分未満の間隔で続いています。一括または自動で作成された可能性があります。",
+      "futureDates_other": "{{count}} 件のレコードに未来の日付が入っています。",
+      "negativeValues_other": "{{count}} 件のレコードに負の値が入っています。この項目に負の値が入ることはまれです。",
+      "mostlyEmpty": "{{total}} 件中 {{empty}} 件のレコードに値がありません。",
+      "duplicates_other": "{{count}} 件の値が重複しており、{{records}} 件のレコードにあります。"
     },
     "governorLimits": "ガバナ制限",
     "noLimits": "制限データがありません",

@@ -1273,6 +1273,14 @@ describe('MonitorOpsHandler', () => {
       expect(types).toContain('monitor:data');
       // Notification sent for the triggered critical alert
       expect(types).toContain('notification');
+      // Which limit, for the page to say it in its own language.
+      const alert = postToWebview.mock.calls
+        .map((c: unknown[]) => c[0] as BaseMessage & { payload: unknown })
+        .find(({ type }) => type === 'notification');
+      expect(alert?.payload).toMatchObject({
+        code: 'alert-api-critical',
+        params: { value: 95 },
+      });
     });
   });
 

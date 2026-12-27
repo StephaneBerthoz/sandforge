@@ -129,6 +129,26 @@ describe('AlertsPanel', () => {
     expect(screen.getByText(/Value: 92.*threshold: 90/)).toBeDefined();
   });
 
+  it('says which limit an alert is about, in the language of the page', async () => {
+    // It showed "API Requests Critical: DailyApiRequests is 92 (threshold:
+    // 90)", the extension's own words.
+    const limit = { ...mockAlerts[0], definitionId: 'alert-api-critical', message: 'Host words' };
+    const { unmount } = render(<AlertsPanel alerts={[limit]} />);
+    expect(screen.getByText('Daily API requests: 92% of the limit')).toBeDefined();
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<AlertsPanel alerts={[limit]} />);
+      const said = screen.getByTestId('alert-a1').textContent ?? '';
+      expect(said).toContain('Requêtes API quotidiennes : 92 % de la limite');
+      expect(said).not.toContain('Host words');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('should show severity badges', () => {
     render(<AlertsPanel alerts={mockAlerts} />);
     expect(screen.getByText('Critical')).toBeDefined();
@@ -146,6 +166,8 @@ describe('AlertsPanel', () => {
       const second = screen.getByTestId('alert-a2').textContent ?? '';
       expect(second).toContain('Avertissement');
       expect(second).toContain('Valeur : 75 (seuil : 70)');
+      // Of no limit SandForge watches: its own words stand.
+      expect(second).toContain('Storage usage above 70%');
     } finally {
       await i18n.changeLanguage('en');
     }

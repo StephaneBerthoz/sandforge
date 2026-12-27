@@ -394,6 +394,11 @@ describe('BridgeProvider', () => {
         { label: 'Install the CLI', command: 'sf-cli-install', url: 'https://example.com' },
       ])[2],
     ).toBe('Installer la Salesforce CLI');
+    // The alert of a limit over its threshold, by the limit it watches.
+    expect(toastOf('alert-api-critical', { value: 92 })).toEqual([
+      'Alerte',
+      'Requêtes API quotidiennes : 92 % de la limite',
+    ]);
     // What Salesforce or the CLI answered is theirs: the title alone is worded.
     expect(toastOf('ORG_IMPORT_FAILED')).toEqual(["Échec de l'import", 'Host words']);
     expect(toastOf('ORG_SIGN_IN_FAILED')).toEqual(['Échec de la connexion', 'Host words']);
