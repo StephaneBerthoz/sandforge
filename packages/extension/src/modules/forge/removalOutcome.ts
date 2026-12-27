@@ -183,6 +183,49 @@ export function removalMarkSettled(
   };
 }
 
+/**
+ * The mark of a part of a run once the removal of another part took `taken`
+ * of its records with the ones that locked them: they count as deleted, and
+ * no more among those its own last removal left. A part no removal was asked
+ * for is marked only once none of its records is left: marked before, it
+ * would read as removed, the rest with it.
+ *
+ * @param earlier - The mark of that part's own removals, when one ran.
+ * @param left - How many of its records are left.
+ * @param removedAt - When the removal that took them ended.
+ */
+export function removalMarkTakenAlong(
+  earlier: ForgeUndoMark | undefined,
+  taken: number,
+  left: number,
+  removedAt: string,
+): ForgeUndoMark | undefined {
+  if (!earlier) {
+    return left > 0
+      ? undefined
+      : { removedAt, deleted: taken, alreadyGone: 0, kept: 0, refused: 0 };
+  }
+  let rest = taken;
+  const less = (count = 0): number => {
+    const of = Math.min(count, rest);
+    rest -= of;
+    return count - of;
+  };
+  const kept = less(earlier.kept);
+  const refused = less(earlier.refused);
+  const notReached = less(earlier.notReached);
+  const notVisible = less(earlier.notVisible);
+  return {
+    removedAt,
+    deleted: earlier.deleted + taken,
+    alreadyGone: earlier.alreadyGone,
+    kept,
+    refused,
+    ...(notReached > 0 ? { notReached } : {}),
+    ...(notVisible > 0 ? { notVisible } : {}),
+  };
+}
+
 /** The removal spans of every list, each once, in the order they ran. */
 export function spansOf(
   ...lists: ReadonlyArray<readonly ForgeRemovalSpan[] | undefined>

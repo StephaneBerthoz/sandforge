@@ -6,6 +6,7 @@ import {
   removalAuditOutcome,
   removalMark,
   removalMarkSettled,
+  removalMarkTakenAlong,
   removalStatus,
   removalStatusWithSweep,
 } from './removalOutcome.js';
@@ -405,5 +406,46 @@ describe('removalMarkSettled', () => {
         earlier,
       ),
     ).toMatchObject({ deleted: 54, kept: 0, refused: 1 });
+  });
+});
+
+describe('removalMarkTakenAlong', () => {
+  const removedAt = '2026-11-14T09:00:00.000Z';
+  const earlier = {
+    removedAt: '2026-11-13T21:00:00.000Z',
+    deleted: 5,
+    alreadyGone: 1,
+    kept: 2,
+    refused: 1,
+    notReached: 3,
+  };
+
+  it('marks a part no removal was asked for once none of its records is left, and not before', () => {
+    expect(removalMarkTakenAlong(undefined, 2, 1, removedAt)).toBeUndefined();
+    expect(removalMarkTakenAlong(undefined, 2, 0, removedAt)).toEqual({
+      removedAt,
+      deleted: 2,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    });
+  });
+
+  it('counts them deleted, and no more among those the last removal of the part left', () => {
+    expect(removalMarkTakenAlong(earlier, 2, 4, removedAt)).toEqual({
+      removedAt,
+      deleted: 7,
+      alreadyGone: 1,
+      kept: 0,
+      refused: 1,
+      notReached: 3,
+    });
+    expect(removalMarkTakenAlong(earlier, 6, 0, removedAt)).toEqual({
+      removedAt,
+      deleted: 11,
+      alreadyGone: 1,
+      kept: 0,
+      refused: 0,
+    });
   });
 });

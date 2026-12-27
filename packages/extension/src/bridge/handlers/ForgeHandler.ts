@@ -248,6 +248,7 @@ import {
   forgeCarried,
 } from '../../modules/forge/forgeAudit.js';
 import { ForgeRunAudit, RecentTrials, forgeCaseKey } from '../../modules/forge/forgeRunAudit.js';
+import { leftOfOtherPart } from '../../modules/forge/leftOfOtherPart.js';
 import {
   NOTHING_REMOVED,
   isRunRecords,
@@ -1448,6 +1449,8 @@ type RunToRemove = Pick<
 /** Another part of the run a removal takes one part of, as {@link ForgeHandler} reads it. */
 interface OtherPart {
   forgeId: string;
+  /** The journal it was written through, when it kept one. */
+  journalId?: string;
   /** The part of the journal its ids are in, when its entry keeps none. */
   inJournal?: { journalId: string; part: number };
   /** Its records, its span, its stamps, and its later parts, as its own removal reads them. */
@@ -8083,7 +8086,7 @@ export class ForgeHandler implements DomainHandler {
       ).finally(async () => {
         if (held) mutedAutomation = await held.release();
       });
-      if (parts) await this.keepOtherPartStamps(parts.parts, outcome.otherPartStamps ?? []);
+      if (parts) await this.keepOnOtherParts(parts.parts, outcome);
       // What the sweep did, in all its parts: recorded beside the removal,
       // and what it found made for the run kept for the next one.
       const sweepResult = await sweeping?.settle();
@@ -8098,8 +8101,9 @@ export class ForgeHandler implements DomainHandler {
       // what it kept for the records of a part no removal was asked for yet,
       // which that part's removal takes first, and what an earlier removal
       // of another part left, which records of this one may have held. Each
-      // part is removed from its own entry, after its own confirmation: one
-      // removal takes no record another part's question counted.
+      // part is removed from its own entry, after its own confirmation. One
+      // takes of another only what a record of its own past Draft locks, which
+      // its question says: that part's then counts it no more.
       const heldByOtherParts = parts ? heldByOtherPartsOf(outcome.objects, parts.parts) : [];
       const otherPartsLeft = (parts?.parts ?? []).flatMap((part, at) => {
         // What went with a record of this part that locked it is there no more.
@@ -8210,27 +8214,7 @@ export class ForgeHandler implements DomainHandler {
           ...(ran ? { removalSpans: [...(e.removalSpans ?? []), ran] } : {}),
           ...(left ? { removalLeft: left } : {}),
         });
-        this.saveHistory(
-          this.loadHistory().map((e) =>
-            e.forgeId === forgeId
-              ? { ...marked(e), ...(leftCounts ? { removalLeftByObject: leftCounts } : {}) }
-              : e,
-          ),
-        );
-        // A plan with nothing left to remove is dropped: nothing would offer it.
-        await this.removalPlans
-          ?.update(forgeId, (kept) => {
-            const next: ForgeRemovalPlan = {
-              ...marked(kept),
-              ...(kept.inJournal && leftCounts
-                ? { inJournal: { ...kept.inJournal, left: leftCounts } }
-                : {}),
-            };
-            return forgeRemovalPlanCountsLeft(next).length > 0 ? next : undefined;
-          })
-          .catch((err: unknown) => {
-            logger.warn(`Forge removal plan not updated: ${extractErrorMessage(err)}`);
-          });
+        await this.keepRemoval(forgeId, marked, leftCounts);
       }
 
       // The names are for who reads the answer: the entry and the plan were kept without them.
@@ -8455,6 +8439,7 @@ export class ForgeHandler implements DomainHandler {
     return {
       part: {
         forgeId: other.forgeId,
+        ...(other.journalId !== undefined ? { journalId: other.journalId } : {}),
         ...(inJournal ? { inJournal } : {}),
         alongside: await this.alongside(
           plan,
@@ -8508,7 +8493,7 @@ export class ForgeHandler implements DomainHandler {
     return {
       part: {
         forgeId: kept.forgeId,
-        ...(inJournal ? { inJournal } : {}),
+        ...(inJournal ? { journalId: inJournal.journalId, inJournal } : {}),
         alongside: await this.alongside(
           plan,
           span,
@@ -8554,41 +8539,80 @@ export class ForgeHandler implements DomainHandler {
   }
 
   /**
-   * Keep on each of the run's other parts what a removal of one part left on
-   * its records (`RunRemovalOutcome.otherPartStamps`), as that part's own
-   * removal keeps what it stamps: beside its journal for a part whose ids are
-   * there, on its history entry and its kept plan otherwise. Its removal
-   * spans are not touched.
+   * Keep what a removal did to a run on its history entry and on the plan
+   * kept of it, as `marked` says it and, for a run whose ids are in its
+   * journal, with the counts of what is left.
    */
-  private async keepOtherPartStamps(
-    parts: readonly OtherPart[],
-    stampsByPart: ReadonlyArray<Record<string, string>>,
+  private async keepRemoval(
+    forgeId: string,
+    marked: <T extends RemovalState>(e: T) => T,
+    leftCounts: ForgeRemovalLeftCount[] | undefined,
   ): Promise<void> {
-    for (const [at, part] of parts.entries()) {
-      const stamps = stampsByPart[at] ?? {};
-      if (Object.keys(stamps).length === 0) continue;
-      if (part.inJournal) {
-        await this.runJournal
-          ?.keepStamps(part.inJournal.journalId, part.inJournal.part, stamps)
-          .catch((err: unknown) => {
-            logger.warn(
-              `Forge removal stamps of another part not kept: ${extractErrorMessage(err)}`,
-            );
-          });
-        continue;
-      }
-      const stamped = <T extends RemovalState>(e: T): T => ({
-        ...e,
-        removalStamps: { ...e.removalStamps, ...stamps },
+    this.saveHistory(
+      this.loadHistory().map((e) =>
+        e.forgeId === forgeId
+          ? { ...marked(e), ...(leftCounts ? { removalLeftByObject: leftCounts } : {}) }
+          : e,
+      ),
+    );
+    // A plan with nothing left to remove is dropped: nothing would offer it.
+    await this.removalPlans
+      ?.update(forgeId, (kept) => {
+        const next: ForgeRemovalPlan = {
+          ...marked(kept),
+          ...(kept.inJournal && leftCounts
+            ? { inJournal: { ...kept.inJournal, left: leftCounts } }
+            : {}),
+        };
+        return forgeRemovalPlanCountsLeft(next).length > 0 ? next : undefined;
+      })
+      .catch((err: unknown) => {
+        logger.warn(`Forge removal plan not updated: ${extractErrorMessage(err)}`);
       });
-      this.saveHistory(
-        this.loadHistory().map((e) => (e.forgeId === part.forgeId ? stamped(e) : e)),
+  }
+
+  /**
+   * Keep on each of the run's other parts what a removal of one part did to
+   * its records, as that part's own removal keeps it: what it left on them
+   * (`RunRemovalOutcome.otherPartStamps`), and which are left once some went
+   * with the records that locked them (`leftOfOtherPart`). Beside its journal
+   * for a part whose ids are there, on its history entry and its kept plan
+   * otherwise. Its removal spans are not touched.
+   */
+  private async keepOnOtherParts(
+    parts: readonly OtherPart[],
+    outcome: Pick<RunRemovalOutcome, 'otherPartStamps' | 'otherPartsTook'>,
+  ): Promise<void> {
+    const unkept = (what: string) => (err: unknown) => {
+      logger.warn(`Forge removal ${what} of another part not kept: ${extractErrorMessage(err)}`);
+    };
+    for (const [at, part] of parts.entries()) {
+      const { inJournal } = part;
+      const stamps = outcome.otherPartStamps?.[at] ?? {};
+      const stamped = Object.keys(stamps).length > 0;
+      if (stamped && inJournal) {
+        await this.runJournal
+          ?.keepStamps(inJournal.journalId, inJournal.part, stamps)
+          .catch(unkept('stamps'));
+      }
+      const left = await leftOfOtherPart(
+        { ...part, plan: part.alongside.plan },
+        outcome.otherPartsTook?.[at] ?? [],
+        new Date(),
+        this.runJournal,
+        unkept('left'),
       );
-      await this.removalPlans
-        ?.update(part.forgeId, (kept) => stamped(kept))
-        .catch((err: unknown) => {
-          logger.warn(`Forge removal plan not updated: ${extractErrorMessage(err)}`);
-        });
+      if (!left && (!stamped || inJournal)) continue;
+      await this.keepRemoval(
+        part.forgeId,
+        (e) => ({
+          ...e,
+          ...(stamped && !inJournal ? { removalStamps: { ...e.removalStamps, ...stamps } } : {}),
+          ...(left?.mark ? { undo: left.mark } : {}),
+          ...(left?.ids ? { removalLeft: left.ids } : {}),
+        }),
+        left?.counts,
+      );
     }
   }
 

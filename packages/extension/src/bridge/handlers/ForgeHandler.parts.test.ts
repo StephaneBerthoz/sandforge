@@ -2,14 +2,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  BaseMessage,
-  ForgeConfig,
-  ForgeExecutionResult,
-  ForgeGraph,
-  ForgeUndoObjectResult,
-  ForgeSweepListing,
-  ForgeUndoResult,
+import {
+  forgeRemovalPlanCountsLeft,
+  forgeRemovalPlanOf,
+  forgeRunCountsLeft,
+  type BaseMessage,
+  type ForgeConfig,
+  type ForgeExecutionResult,
+  type ForgeGraph,
+  type ForgeUndoObjectResult,
+  type ForgeSweepListing,
+  type ForgeUndoResult,
 } from '@sandforge/shared';
 
 vi.mock('../../logger.js', () => ({
@@ -39,6 +42,7 @@ import {
   leftAfterLine,
   stampsKeptLine,
 } from '../../modules/forge/changedAtResume.js';
+import { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore.js';
 import { removalOrg, type RemovalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import {
   HISTORY_IDS_BOUND,
@@ -432,16 +436,21 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     store.set('forge:history', [resumed, cut], 'forge');
   }
 
-  /** Remove the part `forgeId` at `time`, and say what the removal answered. */
-  async function remove(forgeId: string, time: string): Promise<ForgeUndoResult | undefined> {
+  /** Ask at `time` for the removal of the part `forgeId`, and say what refused it. */
+  async function refused(forgeId: string, time: string): Promise<Array<string | undefined>> {
     setClock(time);
     vi.mocked(deps.broker.postToWebview).mockClear();
     await handler.handle(buildMsg('forge:undo', { forgeId }));
-    const errors = vi
+    return vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([m]) => m as BaseMessage & { payload: { message?: string } })
-      .filter((m) => m.type === 'forge:undo:error');
-    expect(errors.map((e) => e.payload.message)).toEqual([]);
+      .filter((m) => m.type === 'forge:undo:error')
+      .map((m) => m.payload.message);
+  }
+
+  /** Remove the part `forgeId` at `time`, and say what the removal answered. */
+  async function remove(forgeId: string, time: string): Promise<ForgeUndoResult | undefined> {
+    expect(await refused(forgeId, time)).toEqual([]);
     return vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([m]) => m as BaseMessage & { payload: { result: ForgeUndoResult } })
@@ -863,7 +872,10 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       store.set('forge:history', [resumed, cut], 'forge');
     });
 
-    it('goes with the cut part, the resume’s records under it with it, counted; the resume’s removal finds them gone', async () => {
+    /** What the history says is left of the resume, which its line, Reports and `audit --left` count. */
+    const leftOfTheResume = () => forgeRunCountsLeft(history()[0]);
+
+    it('goes with the cut part, the resume’s records under it with it, counted, and left to the resume’s removal no more', async () => {
       const cut = await remove('run-cut', at('10:05:00'));
 
       expect(cut?.status).toBe('success');
@@ -874,12 +886,16 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       });
       expect(cut?.objects[0]).not.toHaveProperty('cameAlong');
       expect(there()).toEqual([0, 0, 0]);
-
-      const resumed = await remove('run-resumed', at('10:08:00'));
-
-      expect(resumed?.status).toBe('success');
-      expect(resumed?.objects).toEqual([
-        expect.objectContaining({ objectApiName: locked.child, planned: 2, alreadyGone: 2 }),
+      expect(leftOfTheResume()).toEqual([]);
+      expect(history()[0]?.undo).toEqual({
+        removedAt: at('10:05:00'),
+        deleted: 2,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      });
+      expect(await refused('run-resumed', at('10:08:00'))).toEqual([
+        `The records this run created were already removed, on ${at('10:05:00')}.`,
       ]);
     });
 
@@ -893,7 +909,89 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       expect(cut?.status).toBe('success');
       expect(cut).not.toHaveProperty('otherPartsLeft');
       expect(there()).toEqual([0, 0, 0]);
-      expect((await remove('run-resumed', at('10:10:00')))?.status).toBe('success');
+      expect(leftOfTheResume()).toEqual([]);
+      expect(history()[0]?.undo).toMatchObject({ deleted: 2, kept: 0 });
+    });
+
+    describe('the ids of the resume in its journal, which wrote a second account', () => {
+      const OTHER = { source: SRC('001', 2), target: TGT('001', 2) };
+      let dir: string;
+      let journal: ForgeRunJournal;
+      let plans: ForgeRemovalPlanStore;
+
+      beforeEach(async () => {
+        dir = mkdtempSync(path.join(tmpdir(), 'sandforge-parts-locked-'));
+        journal = nodeRunJournal(dir);
+        let kept = '';
+        plans = new ForgeRemovalPlanStore({
+          storagePath: dir,
+          readFile: async () => kept,
+          writeFile: async (_file, content) => void (kept = content),
+          rename: async () => {},
+          mkdir: async () => {},
+        });
+        handler.setForgeOrchestrator(
+          { on: vi.fn() } as never,
+          { runJournal: journal, removalPlans: plans } as never,
+        );
+        await journal.begin('run-cut', TARGET_ORG, new Date(), undefined, MEMORY_ORG_USER);
+        const run = journal.open('run-cut');
+        run.beginPart(new Date(at('10:00:00')));
+        run.setMapping('created', ACCOUNT.source, ACCOUNT.target, 'Account');
+        run.setMapping('created', PARENT.source, PARENT.target, locked.parent);
+        run.beginPart(new Date(at('10:02:00')));
+        for (const { source, target } of ROWS) {
+          run.setMapping('created', source, target, locked.child);
+        }
+        run.setMapping('created', OTHER.source, OTHER.target, 'Account');
+        run.gaveStatus(locked.parent, PARENT.target);
+        run.close();
+        await journal.stop('run-cut', 'success', 'run-resumed');
+        org.add('Account', { Id: OTHER.target, Name: 'B', ...byTheRun(at('10:02:02')) });
+        const [resumed, cut] = history();
+        const inJournal: ForgeExecutionResult = {
+          ...resumed,
+          idRemapTable: {},
+          idRemapExisting: [],
+          idRemapCreated: [],
+          idRemapByObject: [
+            { objectApiName: 'Account', created: 1, linked: 0 },
+            { objectApiName: locked.child, created: 2, linked: 0 },
+          ],
+          remapInJournal: true,
+          createdCount: 3,
+          journalId: 'run-cut',
+          journalPart: 1,
+        };
+        store.set('forge:history', [inJournal, cut], 'forge');
+        const plan = forgeRemovalPlanOf(inJournal);
+        if (plan) await plans.put(plan);
+      });
+
+      afterEach(() => {
+        rmSync(dir, { recursive: true, force: true });
+      });
+
+      it('leaves that account alone to the resume’s removal, in the history and in the plan kept of it', async () => {
+        const cut = await remove('run-cut', at('10:05:00'));
+
+        expect(cut?.objects[0]?.tookOfOtherParts).toEqual({ count: 2, objects: [locked.child] });
+        expect(there()).toEqual([1, 0, 0]);
+        const account = [{ objectApiName: 'Account', count: 1 }];
+        expect(leftOfTheResume()).toEqual(account);
+        expect(history()[0]).not.toHaveProperty('undo');
+        const plan = await plans.get('run-resumed');
+        expect(plan && forgeRemovalPlanCountsLeft(plan)).toEqual(account);
+
+        const resumed = await remove('run-resumed', at('10:08:00'));
+
+        expect(resumed?.status).toBe('success');
+        expect(resumed?.objects).toEqual([
+          expect.objectContaining({ objectApiName: 'Account', planned: 1, deleted: 1 }),
+        ]);
+        expect(leftOfTheResume()).toEqual([]);
+        expect(await plans.get('run-resumed')).toBeUndefined();
+      });
     });
 
     it('stays, as it was, for one of them a colleague changed after the resume, until what changed is asked for too', async () => {
