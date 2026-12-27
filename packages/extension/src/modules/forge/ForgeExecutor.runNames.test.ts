@@ -151,7 +151,9 @@ function graphOf(
       (described) =>
         described
           .map(({ name }) => name)
-          .filter((name) => /^(?:(?:First|Last|Supplied)Name|SuppliedEmail)$/.test(name)),
+          .filter((name) =>
+            /^(?:(?:First|Last|Supplied)Name|SuppliedEmail|Preferred_First_Name__c)$/.test(name),
+          ),
       objectApiName,
       fields.map((field) => ({ ...field, type: field.type ?? '' })),
       mode,
@@ -534,6 +536,42 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(left.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([
         expect.objectContaining({ fieldApiName: 'Subject', as: 'name', records: 1 }),
       ]);
+    },
+  );
+
+  it.each(WAYS)(
+    'writes in a text the first name a contact prefers as it writes it on the record, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      source.Contact.fields.push(text('Preferred_First_Name__c', 'string', 40));
+      source.Contact.rows = source.Contact.rows.map((row) => ({
+        ...row,
+        Preferred_First_Name__c: row['Id'] === MARIE ? 'Manon' : null,
+      }));
+      const [first] = source.Case.rows;
+      source.Case.rows = [
+        { ...first, Subject: 'Rappeler Manon demain', Description: 'DUPONT Manon, puis Marie' },
+      ];
+      source.CaseComment.rows[0] = {
+        ...source.CaseComment.rows[0],
+        CommentBody: 'Vu avec Manon Dupont',
+      };
+      const ran = await clone('everything', how, { source });
+
+      const copy = ran.copies.get(MARIE)!;
+      const [marie, last, manon] = ['FirstName', 'LastName', 'Preferred_First_Name__c'].map(
+        (name) => String(copy[name]),
+      );
+      expect(manon).not.toBe('Manon');
+      expect(ran.copies.get(CASE)!['Subject']).toBe(`Rappeler ${manon} demain`);
+      expect(ran.copies.get(CASE)!['Description']).toBe(`${last} ${manon}, puis ${marie}`);
+      expect(ran.copies.get(id('00a', 1))!['CommentBody']).toBe(`Vu avec ${manon} ${last}`);
+
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, {
+        [id('00a', 1)]: { CommentBody: 'Vu avec Manon Dupont' },
+      });
+      expect(left.objects.flatMap(({ elsewhere }) => elsewhere)).toHaveLength(1);
     },
   );
 

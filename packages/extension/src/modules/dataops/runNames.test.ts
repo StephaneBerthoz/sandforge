@@ -233,6 +233,19 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
+  it('looks for another first name of someone it holds, beside their last name and alone, and counts them once', () => {
+    const names = naming('Elisabeth', 'Dupont');
+    names.addPerson({ id: CONTACT, first: 'Lise', last: 'Dupont', other: true }, () => ({
+      first: 'Sam',
+      last: 'Ashbury',
+    }));
+    expect(names.size).toBe(1);
+    const task = { WhoId: CONTACT };
+    expect(read(names, 'Lise Dupont, DUPONT Elisabeth')).toBe('Sam Ashbury, Ashbury Alex');
+    expect(read(names, 'Rappeler Lise, puis Elisabeth', task)).toBe('Rappeler Sam, puis Alex');
+    expect(read(names, 'Rappeler Lise')).toBe('Rappeler Lise');
+  });
+
   it('looks for the first name alone of whoever wrote in, where their address says the name is theirs', () => {
     const names = new RunNames();
     const written = (): string => 'Alex Ashbury';

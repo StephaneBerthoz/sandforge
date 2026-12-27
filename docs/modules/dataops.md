@@ -739,8 +739,10 @@ mask:
   too, it stays there. The record's first name -- a value of one word, of a
   field whose name says a first name, a given name, a prénom, a Vorname or a voornaam,
   its plural's letter ending it, `Prenoms`, and, besides, only a role, an
-  ordinal or a number, `Customer_First_Name__c`, never a letter alone,
-  `Prenom_N__c`; any other value, a whole name or the value of a
+  ordinal or a number, `Customer_First_Name__c`, or, since 1.96.0, which of
+  the person's first names it is, `Preferred_First_Name__c`,
+  `Legal_First_Name__c`, `Prenom_usuel__c` or `Prenom_d_usage__c`, never a
+  letter alone, `Prenom_N__c`; any other value, a whole name or the value of a
   field whose name says another word, `Nom_Prenom__c` or
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is
   a common word takes "Dean of Students" for the record's, as in 1.90.0 --
@@ -766,7 +768,8 @@ mask:
   field a clone's target holds unique or as an External ID, a picklist, a
   field the org computes, and a field you took out of a clone's selection.
   In a clone and in a Sync, every text is read too for the first and last
-  names together of the people of the run's other records, and for the
+  names together of the people of the run's other records, by their first name
+  or by another the record holds, the one they prefer, use or bear by law, and for the
   companies its record is tied to, itself among them, each replaced by what
   the run writes on their own record. A company is found by its whole name,
   or, with its capitals, without the legal form at its end: "Lumiere Fictive"

@@ -137,6 +137,8 @@ export interface PersonOfTheRun {
   first: unknown;
   last: unknown;
   middle?: unknown;
+  /** Whether the first name is another one of someone taken already, the one they prefer: they are counted once. */
+  other?: true;
 }
 
 /** A person kept: what the run writes, and the next one who holds the same name. */
@@ -156,6 +158,8 @@ interface Called {
   /** Its words, folded. */
   words: readonly string[];
   written: string | null;
+  /** Another first name of the same person. */
+  next?: Called;
 }
 
 /** The people looked for, and the words their names begin with. */
@@ -325,6 +329,9 @@ export class RunNames {
 
   private kept = 0;
 
+  /** Of these, the other first names of someone it holds. */
+  private others = 0;
+
   /** What a bound left out: people or companies past it, or records whose companies are not kept. */
   readonly past: { people?: true; companies?: true } = {};
 
@@ -342,7 +349,7 @@ export class RunNames {
 
   /** How many people it holds. */
   get size(): number {
-    return this.kept;
+    return this.kept - this.others;
   }
 
   /** How many companies it holds. */
@@ -372,7 +379,15 @@ export class RunNames {
       const names = written();
       if (names.first === first && names.last === last) return undefined;
       const words = wordsOfAFirstName(first);
-      if (words) this.called.set(idKey(person.id), { words, written: names.first });
+      if (words) {
+        const next = this.called.get(idKey(person.id));
+        this.called.set(idKey(person.id), {
+          words,
+          written: names.first,
+          ...(next ? { next } : {}),
+        });
+      }
+      if (person.other) this.others++;
       const middle =
         typeof person.middle === 'string' ? wordsOfName(person.middle).join(' ') : undefined;
       return { id: person.id, ...names, ...(middle ? { middle } : {}) };
@@ -479,8 +494,7 @@ export class RunNames {
   private calledAbout(about: ReadonlySet<string>): Called[] {
     const called: Called[] = [];
     for (const id of about) {
-      const person = this.called.get(id);
-      if (person) called.push(person);
+      for (let one = this.called.get(id); one !== undefined; one = one.next) called.push(one);
       for (const { theirs, firsts, kept } of this.wroteIn.get(id) ?? []) {
         if (theirs && firsts.join('').length >= ALONE_FEWEST) {
           called.push({ words: firsts, written: firstOfWhole(kept.whole) });

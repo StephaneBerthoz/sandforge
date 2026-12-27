@@ -45,6 +45,7 @@ import { mayBeAnId, RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import {
   addressesBeside,
+  columnsOf,
   nameFieldsOf,
   namesStatement,
   type NameFields,
@@ -239,16 +240,23 @@ export class SyncNames {
         continue;
       }
       if (person) {
-        const { first, last, middle } = person;
-        this.names.addPerson(
-          {
-            id,
-            first: readFor(source, first),
-            last: readFor(source, last),
-            ...(middle ? { middle: readFor(source, middle) } : {}),
-          },
-          () => ({ first: writtenFor(source, first), last: writtenFor(source, last) }),
-        );
+        const { first, last, middle, others = [] } = person;
+        const held = {
+          id,
+          first: readFor(source, first),
+          last: readFor(source, last),
+          ...(middle ? { middle: readFor(source, middle) } : {}),
+        };
+        this.names.addPerson(held, () => ({
+          first: writtenFor(source, first),
+          last: writtenFor(source, last),
+        }));
+        for (const other of others) {
+          this.names.addPerson({ ...held, first: readFor(source, other), other: true }, () => ({
+            first: writtenFor(source, other),
+            last: writtenFor(source, last),
+          }));
+        }
       }
       // A person account's `Name` is the person's, which the org composes.
       if (company && !(config.objectApiName === 'Account' && source['LastName'])) {
@@ -330,7 +338,7 @@ export class SyncNames {
           ...new Set(
             [
               'Id',
-              ...(both ? pair : []),
+              ...(both ? columnsOf(person).map(from) : []),
               ofCompany,
               ...whole.map(from),
               ...gave,

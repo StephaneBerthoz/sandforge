@@ -89,6 +89,45 @@ describe('nameFieldsOf', () => {
       ['First_Name__c', 'Last_Name__c'],
       { person: { first: 'First_Name__c', last: 'Last_Name__c' }, whole: [] },
     ],
+    // The other first names of the same person, beside the plain one or for want of it.
+    [
+      'Contact',
+      ['FirstName', 'LastName', 'Preferred_First_Name__c', 'Prenom_d_usage__c'],
+      {
+        person: {
+          first: 'FirstName',
+          last: 'LastName',
+          others: ['Preferred_First_Name__c', 'Prenom_d_usage__c'],
+        },
+        whole: [],
+      },
+    ],
+    [
+      'Contact',
+      ['LastName', 'Legal_First_Name__c'],
+      {
+        person: { first: 'FirstName', last: 'LastName', others: ['Legal_First_Name__c'] },
+        whole: [],
+      },
+      ['FirstName'],
+    ],
+    [
+      'Member__c',
+      ['First_Name__c', 'Preferred_First_Name__c', 'Last_Name__c'],
+      {
+        person: {
+          first: 'First_Name__c',
+          last: 'Last_Name__c',
+          others: ['Preferred_First_Name__c'],
+        },
+        whole: [],
+      },
+    ],
+    [
+      'Member__c',
+      ['Usual_First_Name__c', 'Last_Name__c'],
+      { person: { first: 'Usual_First_Name__c', last: 'Last_Name__c' }, whole: [] },
+    ],
     // Two people on one record: which last name goes with which first name is unsaid.
     [
       'Couple__c',
@@ -130,6 +169,20 @@ describe('NamesOfTheRun', () => {
     expect(found(names, 'Marie Dupont')).toEqual([
       'Given__c-003000000000001AAA LastName-003000000000001AAA',
     ]);
+  });
+
+  it('finds a person by the first name they prefer as by their own, each as the run writes it', () => {
+    const names = new NamesOfTheRun(anonymize);
+    names.take(of('Contact', ['FirstName', 'LastName', 'Preferred_First_Name__c']), [
+      { ...MARIE, Preferred_First_Name__c: 'Manon' },
+    ]);
+
+    const id = MARIE.Id;
+    expect(found(names, 'Manon Dupont')).toEqual([`Preferred_First_Name__c-${id} LastName-${id}`]);
+    expect(found(names, 'Call Manon', { Id: '00T000000000001AAA', WhoId: id })).toEqual([
+      `Preferred_First_Name__c-${id}`,
+    ]);
+    expect(names.report().namesInTexts).toMatchObject({ people: 1 });
   });
 
   it('asks the anonymizer once for each person, however often their rows come', () => {

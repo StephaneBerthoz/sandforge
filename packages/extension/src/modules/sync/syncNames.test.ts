@@ -191,6 +191,32 @@ describe('SyncNames', () => {
     expect(read(names, 'Rappeler Marie demain')).toBe('Rappeler Marie demain');
   });
 
+  it('reads ahead the first name a person prefers with their own, and finds them by either', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName', 'Preferred_First_Name__c'],
+        pages: [[person(1, 'Marie', 'Dupont', { Preferred_First_Name__c: 'Manon' })]],
+      },
+    });
+    const names = new SyncNames(written);
+    const preferred: SyncAnonymizedField = {
+      name: 'Preferred_First_Name__c',
+      treatment: { generator: 'firstName' },
+    };
+    await names.readAhead(
+      [{ config: object('Contact'), fields: async () => [FIRST, LAST, preferred] }],
+      source,
+      () => false,
+    );
+
+    expect(asked).toEqual([
+      'SELECT Id, FirstName, LastName, Preferred_First_Name__c FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
+    expect(read(names, 'Manon Dupont called')).toBe('<Manon> <Dupont> called');
+    expect(read(names, 'Marie Dupont called')).toBe('<Marie> <Dupont> called');
+    expect(names.report()).toMatchObject({ namesInTexts: { people: 1 } });
+  });
+
   it('takes the name a case was opened under as its record is read, for the texts after it', () => {
     const names = new SyncNames(written);
     const opened = fakeId('500', 1);

@@ -37,7 +37,7 @@ import {
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
-import { isFirstNameField } from '../dataops/shortTextRedaction.js';
+import { isFirstNameField, isOtherFirstNameField } from '../dataops/shortTextRedaction.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -113,8 +113,11 @@ export function anonymizedAs(
 
 /** The fields of an object that hold the names looked for, by their source names. */
 export interface NameFields {
-  /** A person's first and last name, one at least anonymized, their middle name with them. */
-  person?: { first: string; last: string; middle?: string };
+  /**
+   * A person's first and last name, one at least anonymized, their middle name
+   * with them, and the other first names they go by, the one they prefer.
+   */
+  person?: { first: string; last: string; middle?: string; others?: readonly string[] };
   /** The name of a company. */
   company?: string;
   /** A person's name whole. */
@@ -134,16 +137,22 @@ function only(names: readonly string[]): string | undefined {
   return names.length === 1 ? names[0] : undefined;
 }
 
-/** The fields of a list that hold a first name, and those that hold a last name. */
+/**
+ * The fields of a list that hold a first name, and those that hold a last
+ * name. Another first name of the person counts as theirs where no field
+ * holds a plain one.
+ */
 function partsOfNames(
   objectApiName: string,
   fields: readonly string[],
 ): { firsts: string[]; lasts: string[] } {
-  const firsts = fields.filter((name) => isFirstNameField(name));
+  const all = fields.filter((name) => isFirstNameField(name));
+  const plain = all.filter((name) => !isOtherFirstNameField(name));
+  const firsts = plain.length > 0 ? plain : all;
   const lasts = fields.filter(
     (name) =>
       !MIDDLE_NAME.test(name) &&
-      !firsts.includes(name) &&
+      !all.includes(name) &&
       !namesSomeoneWhole(objectApiName, name) &&
       name !== 'Suffix' &&
       isPersonNameField(name),
@@ -162,8 +171,11 @@ function pairOf(
   unselected: readonly string[],
 ): { first: string; last: string } | undefined {
   const { firsts, lasts } = partsOfNames(objectApiName, selected);
-  const first = selected.includes('FirstName') ? 'FirstName' : only(firsts);
   const last = selected.includes('LastName') ? 'LastName' : only(lasts);
+  // Their plain first name written as read, one they prefer is not the pair's.
+  const plainAsRead = last === 'LastName' && unselected.includes('FirstName');
+  const custom = plainAsRead && only(firsts) && isOtherFirstNameField(firsts[0]) ? [] : firsts;
+  const first = selected.includes('FirstName') ? 'FirstName' : only(custom);
   if (first && last) return { first, last };
   if (first === 'FirstName' || last === 'LastName') {
     const other = first ? 'LastName' : 'FirstName';
@@ -174,9 +186,9 @@ function pairOf(
     objectApiName,
     unselected.filter((name) => name !== 'FirstName' && name !== 'LastName'),
   );
-  const custom = { first: first ?? only(rest.firsts), last: last ?? only(rest.lasts) };
+  const pair = { first: first ?? only(rest.firsts), last: last ?? only(rest.lasts) };
   if (firsts.length > 1 || lasts.length > 1 || !(first || last)) return undefined;
-  return custom.first && custom.last ? { first: custom.first, last: custom.last } : undefined;
+  return pair.first && pair.last ? { first: pair.first, last: pair.last } : undefined;
 }
 
 /**
@@ -193,15 +205,28 @@ export function nameFieldsOf({
 }: Omit<AnonymizedAs, 'methods'>): NameFields {
   const typeOf = (name: string): string => fields[selected.indexOf(name)]?.type || 'string';
   const middle = [...selected, ...unselected].find((name) => MIDDLE_NAME.test(name));
-  const whole = selected.filter((name) => namesSomeoneWhole(objectApiName, name));
+  const whole = selected.filter(
+    (name) => namesSomeoneWhole(objectApiName, name) && !isFirstNameField(name),
+  );
   const person = pairOf(objectApiName, selected, unselected);
+  const others = person
+    ? selected.filter((name) => name !== person.first && isOtherFirstNameField(name))
+    : [];
   const companies = selected.filter(
     (name) => everythingKindOf(objectApiName, { name, type: typeOf(name) }) === 'company_name',
   );
   // An account's own name, before the one it trades under.
   const company = companies.find((name) => name === 'Name') ?? companies[0];
   return {
-    ...(person ? { person: { ...person, ...(middle ? { middle } : {}) } } : {}),
+    ...(person
+      ? {
+          person: {
+            ...person,
+            ...(middle ? { middle } : {}),
+            ...(others.length > 0 ? { others } : {}),
+          },
+        }
+      : {}),
     ...(company ? { company } : {}),
     whole,
   };
@@ -308,10 +333,15 @@ function readAheadOf(object: Known): string[] | undefined {
   const shown = shownOf(fields);
   const addresses = addressesBeside(whole).filter((name) => shown.has(name));
   if (!holdsPeople(object) && addresses.length === 0) return undefined;
-  const columns = [person?.first, person?.middle, person?.last, company, ...whole, ...addresses];
+  const columns = [...columnsOf(person), company, ...whole, ...addresses];
   if (as.objectApiName === 'Contact') columns.push('IsPersonAccount');
   if (addresses.length > 0) columns.push(...ABOUT_A_MESSAGE);
   return ['Id', ...new Set(columns.flatMap((name) => (name && shown.has(name) ? [name] : [])))];
+}
+
+/** The fields a person's names are read from. */
+export function columnsOf(person: NameFields['person']): Array<string | undefined> {
+  return person ? [person.first, person.middle, person.last, ...(person.others ?? [])] : [];
 }
 
 /** An object the run copies, as its names are told; undefined for any other. */
@@ -339,14 +369,9 @@ function parentColumnsOf(
   const { person, company, whole } = ahead && holdsPeople(object) ? NO_NAME : names;
   const shown = shownOf(fields);
   const columns = [
-    ...[
-      person?.first,
-      person?.middle,
-      person?.last,
-      company,
-      ...whole,
-      ...addressesBeside(whole),
-    ].flatMap((name) => (name && shown.has(name) ? [name] : [])),
+    ...[...columnsOf(person), company, ...whole, ...addressesBeside(whole)].flatMap((name) =>
+      name && shown.has(name) ? [name] : [],
+    ),
     ...lookupsAt(fields, (name) => objects.get(name)?.names.company !== undefined).map(
       ({ field }) => field,
     ),
@@ -386,7 +411,9 @@ export class NamesOfTheRun {
     if (!person && !company && whole.length === 0) return;
     const { objectApiName, selected, fields, methods } = as;
     const wanted = new Set(
-      [person?.first, person?.last, company, ...whole].filter((name) => name !== undefined),
+      [person?.first, person?.last, ...(person?.others ?? []), company, ...whole].filter(
+        (name) => name !== undefined,
+      ),
     );
     const asked = selected.flatMap((name, at) => (wanted.has(name) ? [{ name, at }] : []));
     /** What the run writes for a field of a row, under the name it is written by: as read, unless anonymized. */
@@ -424,6 +451,12 @@ export class NamesOfTheRun {
           const written = writtenOf(source);
           return { first: written(first), last: written(last) };
         });
+        for (const other of person.others ?? []) {
+          this.names.addPerson({ ...held, first: source[other], other: true }, () => {
+            const written = writtenOf(source);
+            return { first: written(other), last: written(last) };
+          });
+        }
       }
       // A person account's `Name` is the person's, which the org composes.
       if (company && !(objectApiName === 'Account' && source['LastName'])) {

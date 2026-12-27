@@ -230,10 +230,28 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The words that say which first name of the same person a field holds, in
+ * lower case: `Preferred_First_Name__c`, `Prenom_d_usage__c`,
+ * `Legal_First_Name__c`, `FirstNameLocal`. The person may be named by any of them.
+ */
+const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
+  'preferred',
+  'legal',
+  'usual',
+  'usuel',
+  'usuels',
+  'usage',
+  'd',
+  'given',
+  'local',
+  'informal',
+]);
+
+/**
  * Whether a field holds a first name, by its API name: one of the words of a
  * first name ({@link FIRST_NAME_WORDS}), and, those taken out with the
  * field's namespace and suffix, only words known to say no name
- * ({@link NO_NAME_WORDS}). In doubt, no: a value of such a field is looked
+ * ({@link NO_NAME_WORDS}, {@link WHICH_FIRST_NAME}). In doubt, no: a value of such a field is looked
  * for alone in a short text, as in 1.90.0, and a first name of it that is a
  * common word takes "Dean of Students" for the record's again. Sync draws a
  * first name for a person's name in a field that is one, a last name for any
@@ -260,19 +278,36 @@ export function saysFirstName(apiName: string): boolean {
   return apiName.search(FIRST_NAME_WORDS) >= 0;
 }
 
+/** Whether a first name field holds another first name of its person than their plain one ({@link WHICH_FIRST_NAME}). */
+export function isOtherFirstNameField(apiName: string): boolean {
+  return (
+    isFirstNameField(apiName) &&
+    wordsBeside(apiName, FIRST_NAME_WORDS)?.some((word) => WHICH_FIRST_NAME.has(word)) === true
+  );
+}
+
 /** Whether a field's API name says, by one of `words`, what it holds, and no other name beside ({@link NO_NAME_WORDS}). */
 function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<string>): boolean {
+  return (
+    wordsBeside(apiName, words)?.every(
+      (word) =>
+        NO_NAME_WORDS.has(word) || WHICH_FIRST_NAME.has(word) || alsoNoName?.has(word) === true,
+    ) === true
+  );
+}
+
+/** What a field's API name says beside one of `words`, word by word in lower case; undefined where it says none of them. */
+function wordsBeside(apiName: string, words: RegExp): string[] | undefined {
   const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
   const rest = bare.replace(words, (all: string, word: string, letter: string, at: number) =>
     pluralOf(word, letter, bare.slice(at + all.length)) ? ' ' : ` ${letter}`,
   );
-  if (rest === bare) return false;
+  if (rest === bare) return undefined;
   return rest
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
     .split(/[^\p{L}]+/u)
     .filter((word) => word !== '')
-    .map((word) => word.toLowerCase())
-    .every((word) => NO_NAME_WORDS.has(word) || alsoNoName?.has(word) === true);
+    .map((word) => word.toLowerCase());
 }
 
 /**

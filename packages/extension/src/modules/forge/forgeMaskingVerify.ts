@@ -83,6 +83,7 @@ import {
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
 import { mayBeWhatIsMadeUp, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
+import { isFirstNameField, isOtherFirstNameField } from '../dataops/shortTextRedaction.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { aloneKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
@@ -682,22 +683,31 @@ export async function verifyCloneMasking(
   // first fifteen characters: the masking verification looks for that one.
   const names = new PeopleOfTheRun(clone.mode === 'everything');
   const ownName = new Map<string, string>();
-  /** The columns a plan's names are read from: a first and a last name, and whole names. */
-  const nameColumnsOf = (plan: ObjectPlan): { pair: string[]; whole: string[] } => {
+  /**
+   * The columns a plan's names are read from: a first and a last name, the
+   * other first names their person goes by, and whole names.
+   */
+  const nameColumnsOf = (
+    plan: ObjectPlan,
+  ): { pair: string[]; others: string[]; whole: string[] } => {
     const first = plan.columns.find((c) => c.source.toLowerCase() === 'firstname');
     const last = plan.columns.find((c) => c.source.toLowerCase() === 'lastname');
     return {
       pair: first && last ? [first.source, last.source] : [],
+      others:
+        first && last && clone.mode === 'everything'
+          ? plan.columns.map((c) => c.source).filter(isOtherFirstNameField)
+          : [],
       whole: plan.columns
-        .filter((c) => namesSomeoneWhole(plan.objectApiName, c.source))
-        .map((c) => c.source),
+        .map((c) => c.source)
+        .filter((name) => namesSomeoneWhole(plan.objectApiName, name) && !isFirstNameField(name)),
     };
   };
   /** Per plan, the copy of each source record, by their first fifteen characters. */
   const copies = new Map<ObjectPlan, Map<string, string>>();
   /** Take the names of source rows of a plan, read by the comparison or before it. */
   const takeNames = (plan: ObjectPlan, rows: Iterable<Record<string, unknown>>): void => {
-    const { pair, whole } = nameColumnsOf(plan);
+    const { pair, others, whole } = nameColumnsOf(plan);
     let copyOf = copies.get(plan);
     if (!copyOf) {
       copyOf = new Map(
@@ -709,6 +719,7 @@ export async function verifyCloneMasking(
       if (typeof row.Id !== 'string') continue;
       const target = copyOf.get(keyOf(row.Id));
       const own = pair.length > 0 ? names.addPerson(row.Id, row[pair[0]], row[pair[1]]) : undefined;
+      for (const field of others) names.addPerson(row.Id, row[field], row[pair[1]]);
       for (const field of whole) names.addWholeOf(row, field);
       if (own !== undefined && target !== undefined) ownName.set(keyOf(target), own);
     }
@@ -729,7 +740,7 @@ export async function verifyCloneMasking(
   const companies = new CompaniesOfTheRun(keyOf);
   for (const plan of plans.values()) {
     if (plan.refused !== undefined) continue;
-    const { pair, whole } = nameColumnsOf(plan);
+    const { pair, others, whole } = nameColumnsOf(plan);
     const company = plan.company !== undefined && !inOneBatch(plan) ? [plan.company] : [];
     // The records a message is about, with the name and the address it was sent under.
     const about = holdsASender(plan)
@@ -738,7 +749,7 @@ export async function verifyCloneMasking(
           ...plan.lookups.map(({ name }) => name).filter((name) => ABOUT_A_MESSAGE.includes(name)),
         ]
       : [];
-    const wanted = [...(late ? [...pair, ...whole, ...about] : []), ...company];
+    const wanted = [...(late ? [...pair, ...others, ...whole, ...about] : []), ...company];
     if (wanted.length === 0) continue;
     const ids = plan.pairs.flatMap((p) =>
       p.source !== undefined && isRecordId(p.source) ? [p.source] : [],

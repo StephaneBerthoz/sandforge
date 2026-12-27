@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { isFirstNameField, redactShortText, saysFirstName } from './shortTextRedaction.js';
+import { isFirstNameField, isOtherFirstNameField, redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
 const digest = (input: string): string => createHmac('sha256', 'k').update(input).digest('hex');
@@ -914,6 +915,46 @@ describe('redactShortText', () => {
         'Dean of Students',
       );
       expect(isFirstNameField(field), field).toBe(true);
+    }
+  });
+
+  it('reads the first name a person prefers, uses or bears by law as a first name of theirs', () => {
+    for (const field of [
+      'Preferred_First_Name__c',
+      'PreferredFirstName__c',
+      'Legal_First_Name__c',
+      'Usual_First_Name__c',
+      'Given_First_Name__c',
+      'Prenom_usuel__c',
+      'Prenom_d_usage__c',
+      'PrenomUsage__c',
+      'FirstNameLocal',
+      'Contact_Preferred_First_Name__c',
+    ]) {
+      expect(isFirstNameField(field), field).toBe(true);
+      expect(isOtherFirstNameField(field), field).toBe(true);
+      const known: KnownValue[] = [
+        { original: 'Dean', masked: 'Jordan', field },
+        { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+      ];
+      const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+      expect(redact('Dean of Students'), field).toBe('Dean of Students');
+      expect(redact('Dean Martinez'), field).toBe('Jordan Lane');
+    }
+    // Their plain first name, someone else's, and a last name: none of them.
+    for (const field of [
+      'FirstName',
+      'Given_Name__c',
+      'Prenom__c',
+      'Customer_First_Name__c',
+      'Prenom_Conjoint__c',
+      'Spouse_First_Name__c',
+      'Preferred_Last_Name__c',
+      'Legal_Name__c',
+      'Prenom_Nom_d_usage__c',
+      'Prenom_usage_Patronyme__c',
+    ]) {
+      expect(isOtherFirstNameField(field), field).toBe(false);
     }
   });
 
