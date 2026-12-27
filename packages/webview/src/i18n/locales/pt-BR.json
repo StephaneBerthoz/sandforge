@@ -6772,9 +6772,12 @@
       "exportTemplate": "Exportar modelo…",
       "exportChoices": "Exportar escolhas…",
       "templateNote": "A linha e o recurso leem o modelo da execução, {{file}}, com suas decisões, exclusões, filtros, mapeamentos e anonimização: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
+      "templateLineNote": "A linha lê o modelo da execução, {{file}}, com suas decisões, exclusões, filtros, mapeamentos e anonimização: exporte-o com Exportar modelo… para a pasta de onde você executa a linha.",
       "choicesNote": "A linha lê as escolhas da execução em {{file}}: os objetos e campos deixados de fora, os filtros, os proprietários e campos mapeados, e as decisões tomadas sobre suas divergências. Grave-o com Exportar escolhas… na pasta de onde você executa a linha.",
       "wholeOrgNote": "Um clone da org inteira não usa modelo: a linha e o recurso dizem sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "Um clone da org inteira não usa modelo: a linha diz sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. Um recurso forge do sandforge.yaml não consegue dizer tudo o que esta execução fez (as escolhas da Review, as regras de atribuição, ou os pais, filhos, objetos copiados inteiros e mínimo de uma amostra), então nenhum é oferecido.",
+      "wholeOrgLineNote": "Um clone da org inteira não usa modelo: a linha diz sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra.",
+      "noKeyNote": "Um recurso forge do sandforge.yaml não consegue dizer tudo o que esta execução fez (as escolhas da Review, as regras de atribuição, ou os pais, filhos, objetos copiados inteiros e mínimo de uma amostra), então nenhum é oferecido.",
+      "pastResourceNote": "Esta execução levou mais registros do que um recurso forge do sandforge.yaml permite gravar ({{most}}), então só a linha é fornecida.",
       "lineOnlyNote": "A linha usa também {{flags}}, como a execução: um recurso forge não tem chave para isso. Um ambiente não copia arquivos nem silencia nada, e seu ponto de verificação é o do próprio arquivo ({{key}}).",
       "filesAsIsNote": "Com --files-as-is, os arquivos são copiados como estão: o conteúdo deles não é anonimizado.",
       "sampleFilesNote": "Uma amostra da org inteira não copia arquivos, e a linha de comando recusa --files com --fit: a linha não o traz."
@@ -11105,7 +11108,8 @@
     "copyLine": "Copiar a linha de comando",
     "copyYaml": "Copiar como recurso do sandforge.yaml",
     "copied": "Copiado",
-    "hint": "A linha começa como simulação: não grava nada até você remover --dry-run. O recurso vai em resources: do seu sandforge.yaml; o SandForge nunca grava esse arquivo.",
+    "hint": "A linha começa como simulação: não grava nada até você remover --dry-run.",
+    "yamlHint": "O recurso vai em resources: do seu sandforge.yaml; o SandForge nunca grava esse arquivo.",
     "noAlias": "{{org}} não tem alias próprio, então a linha a nomeia <alias>: dê um a ela com sf alias set <alias>=<username> e digite-o no lugar de <alias>."
   },
   "adminCopy": {

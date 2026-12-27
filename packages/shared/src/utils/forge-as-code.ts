@@ -79,7 +79,13 @@ export interface ForgeAsCode {
   resource?: { name: string; keys: Record<string, unknown> };
   /** The org role and the resource, under `orgs:` and `resources:`, as YAML; absent with the resource. */
   yaml?: string;
-  /** Whether the line and the resource read the run's template, which is to be exported first. */
+  /**
+   * Why no resource is given, absent beside one: the run took more records
+   * than a resource lets one write (`records`), whatever else it did, or did
+   * what a resource has no key for (`settings`).
+   */
+  noResource?: 'records' | 'settings';
+  /** Whether the line, and the resource when there is one, read the run's template, which is to be exported first. */
   readsTemplate: boolean;
   /**
    * Of a clone of the whole org that made choices in Review: the file the
@@ -269,9 +275,14 @@ function flagsOf(words: readonly string[]): string[] {
   return words.filter((word) => word.startsWith('--'));
 }
 
-/** Whether a run takes more records than a resource lets one write, whatever its file says. */
-function pastTheResource(maxTotal: number | undefined): boolean {
-  return maxTotal !== undefined && maxTotal > FORGE_RESOURCE_MAX_TOTAL;
+/** Whether a run took more records than a resource lets one write, whatever its file says. */
+function pastTheResource(recordCount: number | undefined): boolean {
+  return recordCount !== undefined && recordCount > FORGE_RESOURCE_MAX_TOTAL;
+}
+
+/** The key that lets a resource write `maxTotal` records, the most it takes at most; nothing while its default holds it. */
+function maxTotalKey(maxTotal: number | undefined): { maxTotal?: number } {
+  return maxTotal !== undefined ? { maxTotal: Math.min(maxTotal, FORGE_RESOURCE_MAX_TOTAL) } : {};
 }
 
 /** The word `--fit-window` and a resource's `fit.window` name each field of a window by. */
@@ -357,9 +368,10 @@ function wholeOrgAsCode(
   config: ForgeConfig,
   name: string,
   orgWords: readonly string[],
-  maxTotal: number | undefined,
+  recordCount: number | undefined,
   settingsWords: readonly string[],
 ): ForgeAsCode {
+  const maxTotal = maxTotalOf(recordCount);
   const everything = anonymizesEverything(config);
   const choices = wholeOrgChoicesOf(config);
   const sample = config.sample;
@@ -397,13 +409,15 @@ function wholeOrgAsCode(
   // A resource of the whole org has no key for the choices of Review, the
   // assignment rules or a sample's other options: given, it would clone more
   // than the run did. Nor does it take a run past its most records.
-  if (
-    choices !== undefined ||
-    pastTheResource(maxTotal) ||
-    config.applyAssignmentRules === true ||
-    (sample !== undefined && fit === undefined)
-  ) {
-    return { line, readsTemplate: false, ...choicesFile, lineOnly };
+  const noResource = pastTheResource(recordCount)
+    ? 'records'
+    : choices !== undefined ||
+        config.applyAssignmentRules === true ||
+        (sample !== undefined && fit === undefined)
+      ? 'settings'
+      : undefined;
+  if (noResource !== undefined) {
+    return { line, noResource, readsTemplate: false, ...choicesFile, lineOnly };
   }
   const keys: Record<string, unknown> = {
     kind: 'forge',
@@ -419,7 +433,7 @@ function wholeOrgAsCode(
     ...(config.keepContactPoints === true ? { keepContactPoints: true } : {}),
     ...(config.owners !== undefined ? { owners: config.owners } : {}),
     ...(fit !== undefined ? { fit } : {}),
-    ...(maxTotal !== undefined ? { maxTotal } : {}),
+    ...maxTotalKey(maxTotal),
   };
   return {
     line,
@@ -440,7 +454,9 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
   const orgWords = ['--source', run.source, '--target', run.target];
   const maxTotal = maxTotalOf(run.recordCount);
   const settingsWords = runSettingsWords(run);
-  if (wholeOrg(config)) return wholeOrgAsCode(config, name, orgWords, maxTotal, settingsWords);
+  if (wholeOrg(config)) {
+    return wholeOrgAsCode(config, name, orgWords, run.recordCount, settingsWords);
+  }
   const input = inputOf(config);
   if (input === undefined) return undefined;
   const keys: Record<string, unknown> = {
@@ -448,7 +464,7 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
     source: FORGE_SOURCE_ROLE,
     ...input.keys,
     template: { file: run.template.fileName, id: run.template.id },
-    ...(maxTotal !== undefined ? { maxTotal } : {}),
+    ...maxTotalKey(maxTotal),
   };
   return {
     // The template holds the mode, which the command line reads from it; the
@@ -465,8 +481,8 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
         ...settingsWords,
       ],
     ),
-    ...(pastTheResource(maxTotal)
-      ? {}
+    ...(pastTheResource(run.recordCount)
+      ? { noResource: 'records' as const }
       : {
           resource: { name, keys },
           yaml: yamlOf({ orgs: ORGS, resources: { [name]: keys } }),

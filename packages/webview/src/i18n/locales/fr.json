@@ -6772,9 +6772,12 @@
       "exportTemplate": "Exporter le modèle…",
       "exportChoices": "Exporter les choix…",
       "templateNote": "La ligne et la ressource lisent le modèle du run, {{file}}, qui garde ses décisions, exclusions, filtres, correspondances et son anonymisation : exportez-le avec Exporter le modèle… dans le dossier de votre sandforge.yaml. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
+      "templateLineNote": "La ligne lit le modèle du run, {{file}}, qui garde ses décisions, exclusions, filtres, correspondances et son anonymisation : exportez-le avec Exporter le modèle… dans le dossier d'où vous lancez la ligne.",
       "choicesNote": "La ligne lit les choix du run dans {{file}} : les objets et champs laissés de côté, les filtres, les propriétaires et champs mis en correspondance, et les décisions prises sur ses écarts. Écrivez-le avec Exporter les choix… dans le dossier d'où vous lancez la ligne.",
       "wholeOrgNote": "Un clone de toute l'org ne prend aucun modèle : la ligne et la ressource disent son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "Un clone de toute l'org ne prend aucun modèle : la ligne dit son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. Une ressource forge de sandforge.yaml ne peut pas dire tout ce que ce run a fait (les choix de Review, les règles d'attribution, ou les parents, enfants, objets copiés en entier et plancher d'un échantillon) : aucune n'est proposée.",
+      "wholeOrgLineNote": "Un clone de toute l'org ne prend aucun modèle : la ligne dit son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon.",
+      "noKeyNote": "Une ressource forge de sandforge.yaml ne peut pas dire tout ce que ce run a fait (les choix de Review, les règles d'attribution, ou les parents, enfants, objets copiés en entier et plancher d'un échantillon) : aucune n'est proposée.",
+      "pastResourceNote": "Ce run a pris plus d'enregistrements qu'une ressource forge de sandforge.yaml ne permet d'en écrire ({{most}}) : seule la ligne est donnée.",
       "lineOnlyNote": "La ligne prend aussi {{flags}}, comme le run : une ressource forge n'a pas de clé pour cela. Un environnement ne copie aucun fichier et ne met rien en sourdine, et son point de contrôle est celui de son propre fichier ({{key}}).",
       "filesAsIsNote": "Avec --files-as-is, les fichiers sont copiés tels quels : leur contenu n'est pas anonymisé.",
       "sampleFilesNote": "Un échantillon de toute l'org ne copie aucun fichier, et la ligne de commande refuse --files avec --fit : la ligne ne le contient donc pas."
@@ -11105,7 +11108,8 @@
     "copyLine": "Copier la ligne de commande",
     "copyYaml": "Copier comme ressource sandforge.yaml",
     "copied": "Copié",
-    "hint": "La ligne commence en simulation : elle n'écrit rien tant que vous n'avez pas retiré --dry-run. La ressource va sous resources: de votre sandforge.yaml ; SandForge n'écrit jamais ce fichier.",
+    "hint": "La ligne commence en simulation : elle n'écrit rien tant que vous n'avez pas retiré --dry-run.",
+    "yamlHint": "La ressource va sous resources: de votre sandforge.yaml ; SandForge n'écrit jamais ce fichier.",
     "noAlias": "{{org}} n'a pas d'alias propre, la ligne la nomme donc <alias> : donnez-lui-en un avec sf alias set <alias>=<username>, puis tapez-le à la place de <alias>."
   },
   "adminCopy": {

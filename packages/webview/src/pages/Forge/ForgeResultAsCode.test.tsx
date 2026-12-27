@@ -201,6 +201,44 @@ describe('ForgeResultAsCode', () => {
     );
   });
 
+  it('says a run past 1,000,000 records is given as a line alone for its records, and speaks of no resource it does not show', () => {
+    useForgeStore.setState({ muteAutomation: true });
+    const why =
+      'This run took more records than a forge resource of sandforge.yaml lets one write (1,000,000), so only the line is given.';
+    for (const [over, reads] of [
+      [
+        {
+          inputMode: 'soql',
+          recordId: undefined,
+          soqlQuery: 'SELECT Id FROM Account',
+          queryScope: 'tables',
+        },
+        "The line reads the run's template, forge-template-account-clone.json",
+      ],
+      [
+        { inputMode: 'org', depth: 'all', picklistValueMappings: undefined },
+        'A clone of the whole org takes no template: the line says its anonymization',
+      ],
+      [
+        { inputMode: 'org', depth: 'all', excludedObjects: ['Task'] },
+        "The line reads the run's choices from forge-choices-whole-org.json",
+      ],
+    ] as const) {
+      useForgeStore.setState({ config: config(over as Partial<ForgeConfig>) });
+      const { unmount } = render(<ForgeResultAsCode recordCount={1_250_000} />);
+      expect(screen.getByTestId('forge-result-code-text').textContent).toContain(
+        '--max-total 1251000 --mute-automation',
+      );
+      expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
+      const hint = screen.getByTestId('forge-result-code-hint').textContent ?? '';
+      expect(hint).toContain(reads);
+      expect(hint).toContain(why);
+      // The reason above is the one mention of a resource.
+      expect(hint.split(why).join('')).not.toMatch(/resource/i);
+      unmount();
+    }
+  });
+
   it('exports the choices Review made on the whole org, the objects left out on the graph among them, and copies no resource', () => {
     useForgeStore.setState({
       config: config({ inputMode: 'org', depth: 'all', excludedObjects: ['Task'] }),

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ALIAS_PLACEHOLDER,
   FORGE_FILE_CHECKPOINT_KEY,
+  FORGE_RESOURCE_MAX_TOTAL,
   aliasWordOf,
   forgeAsCode,
   orgDisplayName,
@@ -12,6 +13,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useFileSave } from '../../hooks/useFileSave';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
 import { Button } from '../../components/ui/Button';
+import { formatNumber } from '../../utils/formatters';
 import { clonesWholeOrg, excludedOn, templateFromRun } from './forgeRunConfig';
 import { templateFileContent, templateFileName } from './forgeTemplateFile';
 
@@ -28,9 +30,11 @@ import { templateFileContent, templateFileName } from './forgeTemplateFile';
  * points, owners and sample, and reads the choices Review made, the objects
  * left out on the graph among them, from the file Export choices… writes
  * (`--config`). Its resource is copied only where it says all the run did.
+ * A run given no resource says why: what it did that no key holds, or more
+ * records than a resource lets one write, whatever it cloned from.
  *
  * The files, the mute and the checkpoint Review chose are on the line alone,
- * whichever run it was: the note says an environment takes none of them.
+ * whichever run it was: the note says so beside a resource.
  */
 export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCount }) => {
   const { t } = useTranslation();
@@ -99,11 +103,22 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
   const note = [
     ...(choices ? [t('forgeRun.asCode.choicesNote', { file: choices.fileName })] : []),
     code.readsTemplate
-      ? t('forgeRun.asCode.templateNote', { file: fileName })
-      : code.yaml !== undefined
+      ? code.noResource === undefined
+        ? t('forgeRun.asCode.templateNote', { file: fileName })
+        : t('forgeRun.asCode.templateLineNote', { file: fileName })
+      : code.noResource === undefined
         ? t('forgeRun.asCode.wholeOrgNote')
         : t('forgeRun.asCode.wholeOrgLineNote'),
-    ...(code.lineOnly.length > 0
+    ...(code.noResource === 'records'
+      ? [
+          t('forgeRun.asCode.pastResourceNote', {
+            most: formatNumber(FORGE_RESOURCE_MAX_TOTAL),
+          }),
+        ]
+      : []),
+    ...(code.noResource === 'settings' ? [t('forgeRun.asCode.noKeyNote')] : []),
+    // What a resource leaves out is said beside one alone.
+    ...(code.lineOnly.length > 0 && code.noResource === undefined
       ? [
           t('forgeRun.asCode.lineOnlyNote', {
             flags: code.lineOnly.join(', '),

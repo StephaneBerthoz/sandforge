@@ -61,6 +61,7 @@ export const AsCodeCopy: React.FC<AsCodeCopyProps> = ({ line, yaml, testId, note
       </div>
       <p className="text-text-secondary" data-testid={`${testId}-hint`}>
         {t('asCode.hint')}
+        {yaml !== undefined ? ` ${t('asCode.yamlHint')}` : ''}
         {note ? ` ${note}` : ''}
       </p>
       {unaliased && unaliased.length > 0 && (

@@ -6772,9 +6772,12 @@
       "exportTemplate": "Export template…",
       "exportChoices": "Export choices…",
       "templateNote": "The line and the resource read the run's template, {{file}}, which holds its decisions, exclusions, filters, mappings and anonymization: export it with Export template… into the folder of your sandforge.yaml. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
+      "templateLineNote": "The line reads the run's template, {{file}}, which holds its decisions, exclusions, filters, mappings and anonymization: export it with Export template… into the folder you run the line from.",
       "choicesNote": "The line reads the run's choices from {{file}}: the objects and fields left out, the filters, the owners and fields mapped, and the decisions taken on its gaps. Write it with Export choices… into the folder you run the line from.",
       "wholeOrgNote": "A clone of the whole org takes no template: the line and the resource say its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. A forge resource of sandforge.yaml cannot say all this run did (the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered.",
+      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample.",
+      "noKeyNote": "A forge resource of sandforge.yaml cannot say all this run did (the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered.",
+      "pastResourceNote": "This run took more records than a forge resource of sandforge.yaml lets one write ({{most}}), so only the line is given.",
       "lineOnlyNote": "The line also takes {{flags}}, as the run did: a forge resource has no key for them. An environment copies no files and mutes nothing, and its checkpoint is its file's own ({{key}}).",
       "filesAsIsNote": "With --files-as-is the files are copied as they are: their content is not anonymized.",
       "sampleFilesNote": "A sample of the whole org copies no files, and the command line refuses --files with --fit: the line has none."
@@ -11105,7 +11108,8 @@
     "copyLine": "Copy the command line",
     "copyYaml": "Copy as a sandforge.yaml resource",
     "copied": "Copied",
-    "hint": "The line starts as a dry run: it writes nothing until you remove --dry-run. The resource goes under resources: in your sandforge.yaml; SandForge never writes that file.",
+    "hint": "The line starts as a dry run: it writes nothing until you remove --dry-run.",
+    "yamlHint": "The resource goes under resources: in your sandforge.yaml; SandForge never writes that file.",
     "noAlias": "{{org}} has no alias of its own, so the line names it <alias>: give it one with sf alias set <alias>=<username>, then type it in place of <alias>."
   },
   "adminCopy": {

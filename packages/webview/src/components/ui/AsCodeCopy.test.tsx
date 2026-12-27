@@ -49,4 +49,15 @@ describe('AsCodeCopy', () => {
     expect(screen.getByTestId('code-hint').textContent).toContain('--dry-run');
     expect(screen.getByTestId('code-hint').textContent).toContain('It reads a.json.');
   });
+
+  it('says where the resource goes beside one alone', () => {
+    const { rerender } = render(
+      <AsCodeCopy line="npx sandforge x --dry-run" yaml={'resources: {}\n'} testId="code" />,
+    );
+    expect(screen.getByTestId('code-hint').textContent).toContain(
+      'The resource goes under resources: in your sandforge.yaml',
+    );
+    rerender(<AsCodeCopy line="npx sandforge x --dry-run" testId="code" />);
+    expect(screen.getByTestId('code-hint').textContent).not.toMatch(/resource/i);
+  });
 });

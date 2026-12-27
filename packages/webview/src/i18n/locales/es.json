@@ -6772,9 +6772,12 @@
       "exportTemplate": "Exportar plantilla…",
       "exportChoices": "Exportar elecciones…",
       "templateNote": "La línea y el recurso leen la plantilla de la ejecución, {{file}}, con sus decisiones, exclusiones, filtros, asignaciones y anonimización: expórtela con Exportar plantilla… a la carpeta de su sandforge.yaml. El recurso nombra la org de origen por su rol, y su alias se lee de SANDFORGE_SOURCE_ALIAS.",
+      "templateLineNote": "La línea lee la plantilla de la ejecución, {{file}}, con sus decisiones, exclusiones, filtros, asignaciones y anonimización: expórtela con Exportar plantilla… a la carpeta desde la que ejecuta la línea.",
       "choicesNote": "La línea lee las elecciones de la ejecución en {{file}}: los objetos y campos dejados fuera, los filtros, los propietarios y campos asignados, y las decisiones tomadas sobre sus discrepancias. Escríbalo con Exportar elecciones… en la carpeta desde la que ejecuta la línea.",
       "wholeOrgNote": "Un clon de toda la org no toma ninguna plantilla: la línea y el recurso dicen su anonimización, cada categoría con su método predeterminado, sus correos electrónicos y números de teléfono, sus propietarios y su muestra. El recurso nombra la org de origen por su rol, y su alias se lee de SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "Un clon de toda la org no toma ninguna plantilla: la línea dice su anonimización, cada categoría con su método predeterminado, sus correos electrónicos y números de teléfono, sus propietarios y su muestra. Un recurso forge de sandforge.yaml no puede decir todo lo que hizo esta ejecución (las elecciones de Review, las reglas de asignación, o los padres, hijos, objetos copiados enteros y mínimo de una muestra), así que no se ofrece ninguno.",
+      "wholeOrgLineNote": "Un clon de toda la org no toma ninguna plantilla: la línea dice su anonimización, cada categoría con su método predeterminado, sus correos electrónicos y números de teléfono, sus propietarios y su muestra.",
+      "noKeyNote": "Un recurso forge de sandforge.yaml no puede decir todo lo que hizo esta ejecución (las elecciones de Review, las reglas de asignación, o los padres, hijos, objetos copiados enteros y mínimo de una muestra), así que no se ofrece ninguno.",
+      "pastResourceNote": "Esta ejecución tomó más registros de los que un recurso forge de sandforge.yaml permite escribir ({{most}}), así que solo se da la línea.",
       "lineOnlyNote": "La línea toma además {{flags}}, como la ejecución: un recurso forge no tiene clave para ello. Un entorno no copia archivos ni silencia nada, y su punto de control es el de su propio archivo ({{key}}).",
       "filesAsIsNote": "Con --files-as-is, los archivos se copian tal como están: su contenido no se anonimiza.",
       "sampleFilesNote": "Una muestra de toda la org no copia archivos, y la línea de comandos rechaza --files con --fit: la línea no lo lleva."
@@ -11105,7 +11108,8 @@
     "copyLine": "Copiar la línea de comandos",
     "copyYaml": "Copiar como recurso de sandforge.yaml",
     "copied": "Copiado",
-    "hint": "La línea empieza como simulación: no escribe nada hasta que quite --dry-run. El recurso va bajo resources: de su sandforge.yaml; SandForge nunca escribe ese archivo.",
+    "hint": "La línea empieza como simulación: no escribe nada hasta que quite --dry-run.",
+    "yamlHint": "El recurso va bajo resources: de su sandforge.yaml; SandForge nunca escribe ese archivo.",
     "noAlias": "{{org}} no tiene alias propio, así que la línea la nombra <alias>: asígnele uno con sf alias set <alias>=<username> y escríbalo en lugar de <alias>."
   },
   "adminCopy": {

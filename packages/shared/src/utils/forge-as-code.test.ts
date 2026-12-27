@@ -330,13 +330,42 @@ describe('forgeAsCode', () => {
     expect(code?.lineOnly).toEqual(['--mute-automation']);
   });
 
-  it('gives the line alone for a run past the most records a resource takes', () => {
-    const code = forgeAsCode({
-      ...run({ inputMode: 'org', depth: 'all' }),
-      recordCount: FORGE_RESOURCE_MAX_TOTAL + 1,
-    });
-    expect(code?.line).toContain('--max-total 1001000');
-    expect(code?.resource).toBeUndefined();
+  it('gives the line alone for a run past the most records a resource takes, and says it is why', () => {
+    const table = {
+      inputMode: 'soql',
+      recordId: undefined,
+      soqlQuery: 'SELECT Id FROM Case',
+      queryScope: 'tables',
+    } as const;
+    const org = { inputMode: 'org', depth: 'all' } as const;
+    for (const config of [run(org), run(table), run({ ...org, excludedObjects: ['Task'] })]) {
+      const code = forgeAsCode({ ...config, recordCount: FORGE_RESOURCE_MAX_TOTAL + 1 });
+      expect(code?.line).toContain('--max-total 1001000');
+      expect(code?.resource).toBeUndefined();
+      expect(code?.yaml).toBeUndefined();
+      expect(code?.noResource).toBe('records');
+    }
+    // The most a resource takes is still one it takes.
+    for (const config of [run(org), run(table)]) {
+      const code = forgeAsCode({ ...config, recordCount: FORGE_RESOURCE_MAX_TOTAL });
+      expect(code?.noResource).toBeUndefined();
+      expect(code?.resource?.keys['maxTotal']).toBe(FORGE_RESOURCE_MAX_TOTAL);
+      expect(envForgeResourceSchema.safeParse(code?.resource?.keys).error).toBeUndefined();
+    }
+  });
+
+  it('says a whole org is given no resource for what the run did, and nothing where it is given one', () => {
+    const org = { inputMode: 'org', depth: 'all' } as const;
+    for (const did of [
+      { excludedObjects: ['Task'] },
+      { applyAssignmentRules: true },
+      { sample: { floor: 0 } },
+    ]) {
+      expect(forgeAsCode(run({ ...org, ...did }))?.noResource).toBe('settings');
+    }
+    for (const config of [run(org), run()]) {
+      expect(forgeAsCode(config)).not.toHaveProperty('noResource');
+    }
   });
 
   it('gives the choices Review made on the whole org in the file --config reads, and no resource', () => {
