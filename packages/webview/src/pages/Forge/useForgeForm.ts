@@ -1256,9 +1256,11 @@ export function useForgeForm(): ForgeFormState {
       offToTheSource(template.config);
       setCarried(carriedChoices(template.config));
       setCarriedFiles(template.files ?? null);
+      const { fields, presetId } = template.anonymization ?? {};
       setAnonymizeFieldChoices(
-        template.anonymization?.fields ?? null,
+        fields ?? null,
         template.anonymization ? templateModeOf(template) : null,
+        fields?.length || presetId ? template.name : null,
       );
       if (template.anonymization) {
         setAnonymizationRules(template.anonymization.rules);

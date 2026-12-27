@@ -424,6 +424,8 @@ const INITIAL_STATE = {
   anonymizationPresetId: '',
   anonymizeFieldChoices: null as ForgeAnonymizeFieldChoice[] | null,
   anonymizeChoicesOf: null as RunAnonymizationMode | null,
+  anonymizeChoicesFrom: null as string | null,
+  templateSetAside: null as string | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
   checkpointFirst: false,
@@ -516,10 +518,23 @@ export interface ForgeState {
    * by a run in the mode `everything` (`adoptDiscoveredGraph`).
    */
   anonymizeChoicesOf: RunAnonymizationMode | null;
-  /** Keep the personal fields a template anonymized, with the mode it was saved in, or none (null). */
+  /** The name of that template, null when it brought neither a preset nor fields. */
+  anonymizeChoicesFrom: string | null;
+  /**
+   * The name of the template whose preset and fields the run of this graph
+   * set aside (`adoptDiscoveredGraph`), null when it set none: Review and a
+   * Clone directly's screen say it. The mode is known at Discover alone when
+   * the setting is `ask`, once the template was applied.
+   */
+  templateSetAside: string | null;
+  /**
+   * Keep the personal fields a template anonymized, with the mode it was
+   * saved in and its name, or none (null).
+   */
   setAnonymizeFieldChoices: (
     choices: ForgeAnonymizeFieldChoice[] | null,
     savedIn?: RunAnonymizationMode | null,
+    template?: string | null,
   ) => void;
   /**
    * Whether the run copies the files of the records it clones, how large a
@@ -1096,7 +1111,10 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   },
 
   setGraph(graph: ForgeGraph): void {
-    set((state) => ({ graph: withExcludedLeftOut(graph, state.config?.excludedObjects) }));
+    set((state) => ({
+      graph: withExcludedLeftOut(graph, state.config?.excludedObjects),
+      templateSetAside: null,
+    }));
   },
 
   setPhase(phase: ForgePhase): void {
@@ -1703,8 +1721,9 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   setAnonymizeFieldChoices(
     anonymizeFieldChoices: ForgeAnonymizeFieldChoice[] | null,
     anonymizeChoicesOf: RunAnonymizationMode | null = null,
+    anonymizeChoicesFrom: string | null = null,
   ): void {
-    set({ anonymizeFieldChoices, anonymizeChoicesOf });
+    set({ anonymizeFieldChoices, anonymizeChoicesOf, anonymizeChoicesFrom });
   },
 
   addLog(entry: ForgeLogEntry): void {

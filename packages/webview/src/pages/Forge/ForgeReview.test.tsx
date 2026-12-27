@@ -100,6 +100,8 @@ const NO_FILES = { enabled: false, maxFileSizeMB: 10, acceptedAsIs: false };
 let mockFileCopy = { ...NO_FILES };
 /** Why the plan could not be made, as the store holds it. */
 let mockPlanError: string | null = null;
+/** The template whose fields the run set aside, as the store names it. */
+let mockTemplateSetAside: string | null = null;
 /** Review's box that mutes the target's automation, as the store holds it. */
 let mockMuteAutomation = false;
 const mockSetMuteAutomation = vi.fn((mute: boolean) => {
@@ -159,6 +161,9 @@ vi.mock('../../stores/useForgeStore', () => {
     setAnonymizationRule: vi.fn(),
     setAnonymizePII: (...args: unknown[]) => mockSetAnonymizePII(...args),
     applyOrgClassification: vi.fn(),
+    get templateSetAside() {
+      return mockTemplateSetAside;
+    },
     anonymizationPresetId: '',
     setAnonymizationPresetId: vi.fn(),
     applyAnonymizationPreset: vi.fn(),
@@ -214,6 +219,7 @@ describe('ForgeReview', () => {
     mockSendBridgeMessage.mockReset();
     mockSetGaps.mockClear();
     mockPlanError = null;
+    mockTemplateSetAside = null;
     mockMarkSimulation.mockClear();
     mockSetMetadataDiffs.mockClear();
     mockSetAnonymizePII.mockClear();
@@ -418,6 +424,16 @@ describe('ForgeReview', () => {
       expect(screen.getByTestId('review-sentence').textContent).toBe(
         'Copy one record and what it reaches in 2 objects, from DevSandbox into QASandbox.',
       );
+    });
+
+    it('names the template whose fields the run set aside, when it set some', () => {
+      const { unmount } = render(<ForgeReview />);
+      expect(screen.queryByTestId('forge-template-set-aside')).toBeNull();
+      unmount();
+
+      mockTemplateSetAside = 'Open cases';
+      render(<ForgeReview />);
+      expect(screen.getByTestId('forge-template-set-aside').textContent).toContain('“Open cases”');
     });
 
     it('says what is left, and that nothing is written before Execute', () => {

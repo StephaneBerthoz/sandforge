@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type {
   BaseMessage,
@@ -1161,6 +1161,38 @@ describe('applying a saved template', () => {
       applyThen(saved, () => undefined);
 
       expect(useForgeStore.getState().anonymizeChoicesOf).toBe('everything');
+    });
+
+    it('keeps its name for Review once the question it meets is answered “everything”, which sets its fields aside', async () => {
+      // Applied while the setting is still "ask", it said nothing, and its
+      // list of fields then went without a word.
+      useAnonymizationModeStore.setState({ setting: 'ask' });
+      onTestFinished(() => useAnonymizationModeStore.setState({ setting: undefined }));
+      const answer = async (
+        type: string,
+        asked: string,
+        payload: Record<string, unknown>,
+      ): Promise<void> => {
+        const messages = mockPostMessage.mock.calls.map(
+          ([sent]) => (sent as { payload: BaseMessage }).payload,
+        );
+        const { id } = messages.filter((message) => message.type === asked).at(-1)!;
+        const data = { id: `ext-${type}`, type, timestamp: 0, correlationId: id, payload };
+        await act(async () => {
+          window.dispatchEvent(new MessageEvent('message', { data }));
+        });
+      };
+      const setAside = (): string | null => useForgeStore.getState().templateSetAside;
+
+      applyThen({ ...DECIDED, name: 'Open cases' }, (form) => form.handleDiscover());
+      await answer('anonymization:mode:ask:response', 'anonymization:mode:ask', {
+        mode: 'everything',
+        setting: 'everything',
+      });
+      expect(setAside()).toBeNull();
+      await answer('forge:discover:response', 'forge:discover', { graph: GRAPH });
+
+      expect(setAside()).toBe('Open cases');
     });
 
     it('sends a past run’s decisions with its replay, and drops a template’s fields and files', () => {

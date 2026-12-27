@@ -5897,6 +5897,7 @@
         "decisions_other": "Restam {{count}} decisões."
       },
       "nothingWritten": "Nada é gravado até você pressionar {{action}}.",
+      "templateSetAside": "Esta execução anonimiza tudo, e “{{name}}” foi salvo a partir de uma que não fazia isso: a predefinição e a lista de campos pessoais dele são deixadas de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
       "state": {
         "decide": "Requer decisão",
         "ready": "Pronto",

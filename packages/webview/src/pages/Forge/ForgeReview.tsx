@@ -60,6 +60,7 @@ import {
   runSentence,
   type ComplianceRowStatus,
 } from './reviewSummaries';
+import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 import { gapsToShow, objectsLeftOut } from '../../utils/forgeGapDecisions';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { Button } from '../../components/ui/Button';
@@ -597,6 +598,7 @@ export const ForgeReview: React.FC = () => {
           })}{' '}
           {t('forgeRun.review.nothingWritten', { action: executeLabel })}
         </p>
+        <TemplateSetAsideNote />
         {/* What discovery cost each org, a step of its own no gate counts. */}
         {graph && <ReviewDiscoveryCost graph={graph} source={sourceName} target={targetName} />}
         {/* Read by a user without View All Data, the source gives what that

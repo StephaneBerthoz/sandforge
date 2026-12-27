@@ -5488,6 +5488,7 @@
         "decisions_other": "決定が {{count}} 件残っています。"
       },
       "nothingWritten": "{{action}} を押すまで何も書き込まれません。",
+      "templateSetAside": "この実行はすべてを匿名化します。「{{name}}」はそうでない実行から保存されたテンプレートのため、そのプリセットと個人データの項目リストは使わず、各オブジェクトで SandForge が認識した項目を匿名化します。",
       "state": {
         "decide": "要対応",
         "ready": "準備完了",

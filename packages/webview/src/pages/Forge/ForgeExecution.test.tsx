@@ -189,6 +189,7 @@ vi.mock('../../stores/useForgeStore', async (importOriginal) => {
     stopRequestedAt: mockStopRequestedAt,
     apiCallsSoFar: mockApiCallsSoFar,
     reviewSkipped: mockReviewSkipped,
+    templateSetAside: 'Open cases',
     simulation: mockSimulation,
     executionRequestId: mockExecutionRequestId,
     setPhase: mockSetPhase,
@@ -277,11 +278,14 @@ describe('ForgeExecution', () => {
       expect(screen.getByTestId('forge-execution-review-skipped').textContent).toBe(
         'Review skipped: this run started as soon as discovery answered, with the objects it included, and the metadata diff between the two orgs was not run. The flows and Apex triggers the target org runs as the records are inserted were read before it, and any that fires was put to you first.',
       );
+      // And what Review would have said of the template it was started from.
+      expect(screen.getByTestId('forge-template-set-aside').textContent).toContain('“Open cases”');
     });
 
     it('says nothing of it for a run started from Review', () => {
       render(<ForgeExecution />);
       expect(screen.queryByTestId('forge-execution-review-skipped')).toBeNull();
+      expect(screen.queryByTestId('forge-template-set-aside')).toBeNull();
     });
   });
 

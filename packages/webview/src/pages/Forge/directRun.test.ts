@@ -95,6 +95,27 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(useForgeStore.getState().anonymizationPresetId).toBe('');
   });
 
+  it('keeps the name of the template it set aside for Review to say, until another graph lands', () => {
+    const store = useForgeStore.getState();
+    const choices = [{ objectApiName: 'Contact', fieldNames: ['Email'] }];
+    const setAside = (): string | null => useForgeStore.getState().templateSetAside;
+    store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(setAside()).toBe('Open cases');
+
+    // Applied as it stands: nothing to say.
+    store.setConfig(CONFIG);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(setAside()).toBeNull();
+
+    // A graph no discovery answered with takes nothing of the template's.
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    store.setGraph(DISCOVERED);
+    expect(setAside()).toBeNull();
+  });
+
   it('keeps those of a template saved in the mode, and those of any in a standard run', () => {
     const store = useForgeStore.getState();
     const choices = [{ objectApiName: 'Contact', fieldNames: ['Email', 'Title'] }];

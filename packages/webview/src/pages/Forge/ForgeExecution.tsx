@@ -43,6 +43,7 @@ import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { stoppedRunWords } from './stoppedRunWords';
+import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 
 /**
  * What the top bar says: that the run is forging, or held paused; that it is
@@ -351,6 +352,8 @@ export const ForgeExecution: React.FC = () => {
           {t('forgeRun.direct.reviewSkipped')}
         </p>
       )}
+      {/* What Review would have said of the template it was started from. */}
+      {reviewSkipped && <TemplateSetAsideNote />}
 
       {/* A simulation goes through every stage a real run does and writes
           nothing: said before a single count, which is otherwise a real run's. */}
