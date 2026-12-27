@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ORG_NAME_SETTING } from '@sandforge/shared';
 
 import { cn } from '../../theme';
 import { Badge } from '../../components/ui/Badge';
@@ -106,12 +107,15 @@ export const SettingsDrift: React.FC<SettingsDriftProps> = ({
   };
 
   /* Counted off the rows on screen, so the score and the table can never tell
-     two different stories about the same comparison. */
-  const modified = drift.items.filter((i) => i.status === 'drift').length;
-  const added = drift.items.filter((i) => i.status === 'missing_source').length;
-  const removed = drift.items.filter((i) => i.status === 'missing_target').length;
-  const unchanged = drift.items.filter((i) => i.status === 'match').length;
-  const score = Math.round(((modified + added + removed) / drift.items.length) * 100);
+     two different stories about the same comparison. The org's name is each
+     org's own: its row stays, and says it is not counted. */
+  const counted = drift.items.filter((i) => i.setting !== ORG_NAME_SETTING);
+  const modified = counted.filter((i) => i.status === 'drift').length;
+  const added = counted.filter((i) => i.status === 'missing_source').length;
+  const removed = counted.filter((i) => i.status === 'missing_target').length;
+  const unchanged = counted.filter((i) => i.status === 'match').length;
+  const score =
+    counted.length === 0 ? 0 : Math.round(((modified + added + removed) / counted.length) * 100);
 
   /* When the two orgs were read, in the panel's language: the raw ISO stamp
      the extension sends was printed as it came. None for one that is not a
@@ -141,7 +145,7 @@ export const SettingsDrift: React.FC<SettingsDriftProps> = ({
             </div>
           </div>
 
-          {/* Same shape as the comparison summary bar above: every compared
+          {/* Same shape as the comparison summary bar above: every counted
               setting lands in exactly one of these four counts, so the
               denominator behind the score is on screen. */}
           <div className="flex gap-(--sf-space-4) text-xs" data-testid="drift-summary">
@@ -178,17 +182,26 @@ export const SettingsDrift: React.FC<SettingsDriftProps> = ({
             <tbody>
               {drift.items.map((item) => {
                 const status = statusOf(item.status);
+                const isOrgName = item.setting === ORG_NAME_SETTING;
                 return (
                   <tr
                     key={item.setting}
                     className={cn(
                       'border-b border-(--sf-border) last:border-0',
-                      item.status !== 'match' && 'bg-[rgba(245,158,11,0.05)]',
+                      item.status !== 'match' && !isOrgName && 'bg-[rgba(245,158,11,0.05)]',
                     )}
                     data-testid={`drift-setting-${item.setting}`}
                   >
                     <td className="max-w-[160px] truncate py-1 pr-3 font-mono text-(--sf-text-primary)">
                       {item.setting}
+                      {isOrgName && (
+                        <span
+                          className="block whitespace-normal font-sans"
+                          data-testid="drift-not-counted"
+                        >
+                          {t('compare.driftNotCounted')}
+                        </span>
+                      )}
                     </td>
                     <td
                       className="max-w-[120px] truncate py-1 pr-3 text-(--sf-text-primary)"

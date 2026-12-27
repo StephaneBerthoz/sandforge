@@ -216,6 +216,8 @@ them that differ:
 
 - Name, language, default locale, time zone, and the month the fiscal year
   starts
+- The name is listed and not counted in the share, nor in the counts under it:
+  each org has a name of its own
 - One query per org, on request — nothing runs on a schedule and nothing is
   stored between visits
 - No metadata is read, so a difference in security settings, sharing rules or

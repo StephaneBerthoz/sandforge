@@ -41,6 +41,7 @@ import {
   DEPLOY_TEST_NAME_PATTERN,
   DEPLOY_WAIT_MINUTES,
   guardTierOf,
+  ORG_NAME_SETTING,
 } from '@sandforge/shared';
 import type {
   CompareDataComparison,
@@ -927,12 +928,6 @@ export function describeAnswer(
     ),
   ];
 }
-
-/**
- * The setting that names the org itself: two orgs that are not sandboxes of
- * one production never hold it alike, and a gate that counted it never passed.
- */
-const ORG_NAME_SETTING = 'Organization.Name';
 
 /**
  * The exit code of a run, from its answers: 1 when a request was not answered

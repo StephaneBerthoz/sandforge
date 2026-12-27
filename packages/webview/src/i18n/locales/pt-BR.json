@@ -556,6 +556,7 @@
       "leftOut": "Um componente não comparado não é uma alteração nem uma correspondência: a pontuação de risco o deixa de fora."
     },
     "driftScore": "Configurações que diferem",
+    "driftNotCounted": "Não contado: cada org tem seu próprio nome",
     "riskScore": "Pontuação de risco",
     "category": "Categoria",
     "group": "Grupo",

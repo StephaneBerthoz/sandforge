@@ -41,6 +41,58 @@ describe('SettingsDrift', () => {
     expect(screen.queryByTestId('drift-detected-at')).toBeNull();
   });
 
+  it('leaves the name of each org out of the share and of its counts, keeps its row, and says it is not counted', () => {
+    // Two orgs that are not sandboxes of one production never share a name:
+    // counted, two orgs set alike read as 20 % apart.
+    const alike = ['LanguageLocaleKey', 'DefaultLocaleSidKey', 'TimeZoneSidKey'].map((field) => ({
+      setting: `Organization.${field}`,
+      sourceValue: 'x',
+      targetValue: 'x',
+      status: 'match' as const,
+    }));
+    const name = {
+      setting: 'Organization.Name',
+      sourceValue: 'Acme',
+      targetValue: 'Acme UAT',
+      status: 'drift' as const,
+    };
+    const { rerender } = render(
+      <SettingsDrift
+        drift={{ ...DRIFT, items: [name, ...alike] }}
+        sourceLabel="Dev"
+        targetLabel="QA"
+      />,
+    );
+
+    const share = () =>
+      screen
+        .getByRole('progressbar', { name: 'Settings that differ' })
+        .getAttribute('aria-valuenow');
+    expect(share()).toBe('0');
+    expect(screen.getByTestId('drift-modified').textContent).toBe('~0 modified');
+    expect(screen.getByTestId('drift-unchanged').textContent).toBe('=3 unchanged');
+    expect(screen.getByTestId('drift-target-Organization.Name').textContent).toBe('Acme UAT');
+    expect(screen.getByTestId('drift-setting-Organization.Name').textContent).toContain(
+      'Not counted: each org has a name of its own',
+    );
+
+    // Out of the denominator too: one setting of three differs.
+    rerender(
+      <SettingsDrift
+        drift={{ ...DRIFT, items: [name, { ...alike[0], status: 'drift' }, ...alike.slice(1)] }}
+        sourceLabel="Dev"
+        targetLabel="QA"
+      />,
+    );
+    expect(share()).toBe('33');
+
+    // The name alone, read on its own: nothing is counted, and nothing differs.
+    rerender(
+      <SettingsDrift drift={{ ...DRIFT, items: [name] }} sourceLabel="Dev" targetLabel="QA" />,
+    );
+    expect(share()).toBe('0');
+  });
+
   it('draws a setting only the source holds as an addition, and one only the target holds as a removal', () => {
     // As the rest of the page reads them since `removed` means only the source
     // holds it: the tab called it "Removed", in red.

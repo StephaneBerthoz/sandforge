@@ -18,6 +18,14 @@ export type CompareMode = 'metadata';
  */
 export type DiffStatus = 'added' | 'removed' | 'modified' | 'unchanged' | 'not_compared';
 
+/**
+ * The Organization setting that names the org itself: two orgs that are not
+ * sandboxes of one production never hold it alike. It is read and shown, and
+ * counted neither in the share of the settings that differ nor by a gate on
+ * drift, which never passed.
+ */
+export const ORG_NAME_SETTING = 'Organization.Name';
+
 /** Why a component both orgs hold was not compared by content. */
 export type NotComparedReason =
   /** Its content cannot be read: a managed package hides its Apex source. */
