@@ -14,6 +14,7 @@ import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import {
   account,
   changedSince,
+  CHILDREN,
   clock,
   COLLEAGUE,
   contact,
@@ -26,7 +27,7 @@ import {
   T0,
   taken,
   undone,
-  type RewindTestOrg,
+  RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { readRewindJournal } from './rewindJournal.js';
@@ -57,35 +58,40 @@ async function rewindOf(t: Taken): Promise<string> {
   return rewindId;
 }
 
+/** The users who changed the records, as the org names them. */
+function users(org: RewindTestOrg): void {
+  for (const [Id, Name] of [
+    [MEMORY_ORG_USER, 'Rewind'],
+    [COLLEAGUE, 'Colleague'],
+    [INTEGRATION, 'Integration'],
+  ]) {
+    if (!org.all('User').some((user) => user.Id === Id)) {
+      org.add('User', { Id, UserType: 'Standard', Name });
+    }
+  }
+}
+
+/** Twenty-four accounts the integration brought in long before the checkpoint. */
+const MANY = Array.from({ length: 24 }, (_, n) => account(n + 1));
+const manyAccounts = (org: RewindTestOrg): void => {
+  for (const Id of MANY) {
+    org.add('Account', { Id, CreatedById: INTEGRATION, Name: Id, Industry: 'Energy' });
+  }
+};
+
 describe('the undo of a rewind whose records someone changed while it wrote', () => {
   beforeEach(() => {
     clock.now = T0;
   });
   afterEach(removeTaken);
 
-  /** Twenty-four accounts of the checkpoint, deleted since. */
-  const MANY = Array.from({ length: 24 }, (_, n) => account(n + 1));
+  /** A rewind that brought back the accounts, deleted since the checkpoint. */
   async function manyBroughtBack(): Promise<{ t: Taken; rewindId: string }> {
-    const t = await taken((org) => {
-      // Brought in by the integration, as the accounts of many orgs are.
-      const CreatedById = INTEGRATION;
-      for (const Id of MANY) org.add('Account', { Id, CreatedById, Name: Id, Industry: 'Energy' });
-    });
+    const t = await taken(manyAccounts);
     clock.now = SINCE;
     for (const Id of MANY) t.org.trash('Account', Id, COLLEAGUE);
     return { t, rewindId: await rewindOf(t) };
   }
-  const users = (org: RewindTestOrg): void => {
-    for (const [Id, Name] of [
-      [MEMORY_ORG_USER, 'Rewind'],
-      [COLLEAGUE, 'Colleague'],
-      [INTEGRATION, 'Integration'],
-    ]) {
-      if (!org.all('User').some((user) => user.Id === Id)) {
-        org.add('User', { Id, UserType: 'Standard', Name });
-      }
-    }
-  };
 
   it('keeps the account a colleague changed as it came back, twice, and sends the others back', async () => {
     const { t, rewindId } = await manyBroughtBack();
@@ -168,5 +174,147 @@ describe('the undo of a rewind whose records someone changed while it wrote', ()
 
     expect(last.status).toBe('success');
     expect(t.org.all('Account')).toEqual([]);
+  });
+});
+
+describe('the undo of a rewind that wrote over records someone changed while it wrote', () => {
+  beforeEach(() => {
+    clock.now = T0;
+  });
+  afterEach(removeTaken);
+
+  /** A rewind that gave the accounts their industry back, changed since the checkpoint. */
+  async function manyGivenBack(
+    since: (org: RewindTestOrg) => void = () => undefined,
+  ): Promise<{ t: Taken; rewindId: string }> {
+    const t = await taken(manyAccounts);
+    clock.now = SINCE;
+    for (const Id of MANY) t.org.edit('Account', Id, { Industry: 'Since' }, COLLEAGUE);
+    since(t.org);
+    const rewindId = await rewindOf(t);
+    users(t.org);
+    return { t, rewindId };
+  }
+  const industry = (org: RewindTestOrg, id: string): unknown =>
+    org.all('Account').find((row) => row.Id === id)?.Industry;
+
+  it('leaves the account a colleague changed as they made it, twice, and gives the others back', async () => {
+    const { t, rewindId } = await manyGivenBack();
+    changedMeanwhile(t.org, 'Account', MANY[0], { Industry: 'Theirs' }, COLLEAGUE);
+
+    const first = await undone(t, rewindId);
+
+    expect(first.status).toBe('partial');
+    expect(first.restored).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        planned: 24,
+        restored: 23,
+        keptChanged: 1,
+        keptChangedDuring: 1,
+      }),
+    ]);
+    expect(industry(t.org, MANY[0])).toBe('Theirs');
+    expect(industry(t.org, MANY[1])).toBe('Since');
+
+    // Alone among what is left, it is still theirs: counted by the first undo.
+    const second = await undone(t, rewindId);
+    expect(second.restored).toEqual([
+      expect.objectContaining({ planned: 1, restored: 0, keptChanged: 1, keptChangedDuring: 1 }),
+    ]);
+    expect(industry(t.org, MANY[0])).toBe('Theirs');
+  });
+
+  it('gives back everything an integration dated anew, and names it', async () => {
+    const { t, rewindId } = await manyGivenBack();
+    for (const id of MANY) changedMeanwhile(t.org, 'Account', id, { Synced: true }, INTEGRATION);
+
+    const outcome = await undone(t, rewindId);
+
+    expect(outcome.status).toBe('success');
+    expect(outcome.restored).toEqual([
+      expect.objectContaining({
+        restored: 24,
+        keptChanged: 0,
+        redatedByAutomation: { count: 24, users: [INTEGRATION] },
+      }),
+    ]);
+    expect(outcome.userNames).toEqual({ [INTEGRATION]: 'Integration' });
+    expect(MANY.map((id) => industry(t.org, id))).toEqual(MANY.map(() => 'Since'));
+  });
+
+  it('gives back at the next undo what an integration dated anew of one that left most of them', async () => {
+    const { t, rewindId } = await manyGivenBack();
+    for (const id of MANY) changedMeanwhile(t.org, 'Account', id, { Synced: true }, INTEGRATION);
+    for (const id of MANY.slice(2)) {
+      t.org.refuseUpdate.set(id, { statusCode: 'ENTITY_IS_LOCKED', message: 'approval pending' });
+    }
+    expect((await undone(t, rewindId)).restored).toEqual([
+      expect.objectContaining({ restored: 2, refused: 22 }),
+    ]);
+
+    // What the first counted is kept, though it sent nothing to the bin.
+    const { undo } = await readRewindJournal(t.folder, rewindId);
+    expect(undo.removalSpans?.[0]?.counted).toMatchObject({
+      parts: [rewindId],
+      lastModified: [{ objectApiName: 'Account', records: 24 }],
+    });
+
+    // Left to themselves, the last of them would read as somebody's.
+    t.org.refuseUpdate.clear();
+    for (const id of MANY.slice(0, 2)) t.org.trash('Account', id, COLLEAGUE);
+    const last = await undone(t, rewindId);
+    expect(last.status).toBe('success');
+    expect(last.restored).toEqual([expect.objectContaining({ restored: 22, keptChanged: 0 })]);
+  });
+
+  it('counts for the next undo what it wrote over with what it brought back', async () => {
+    const { t, rewindId } = await manyGivenBack((org) => {
+      org.trash('Account', MANY[23], COLLEAGUE);
+    });
+    changedMeanwhile(t.org, 'Account', MANY[23], { Industry: 'Theirs' }, COLLEAGUE);
+
+    const outcome = await undone(t, rewindId);
+
+    expect(outcome.deleted).toEqual([expect.objectContaining({ deleted: 0, keptChanged: 1 })]);
+    const { undo } = await readRewindJournal(t.folder, rewindId);
+    expect(undo.removalSpans?.[0]?.counted).toEqual({
+      parts: [rewindId],
+      lastModified: [
+        { objectApiName: 'Account', records: 1, by: [expect.objectContaining({ records: 1 })] },
+        {
+          objectApiName: 'Account',
+          records: 23,
+          by: [expect.objectContaining({ userId: MEMORY_ORG_USER, records: 23 })],
+        },
+      ],
+    });
+  });
+
+  it('knows the colleague’s contact though its own undelete dates it anew as the undo’s user', async () => {
+    const boss = contact(9);
+    const org = new RewindTestOrg({
+      children: { ...CHILDREN, Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }] },
+    });
+    const t = await taken(undefined, org);
+    clock.now = SINCE;
+    org.add('Contact', { Id: boss, LastName: 'Boss', LastModifiedById: COLLEAGUE });
+    // The rewind deletes the boss and gives the contact its name back; the
+    // lookup, which the checkpoint does not compare, comes back with the boss.
+    org.edit('Contact', contact(1), { LastName: 'Since', ReportsToId: boss }, COLLEAGUE);
+    const rewindId = await rewindOf(t);
+    users(org);
+    changedMeanwhile(org, 'Contact', contact(1), { LastName: 'Theirs' }, COLLEAGUE);
+    const theirs = (): unknown => org.all('Contact').find((row) => row.Id === contact(1));
+
+    const first = await undone(t, rewindId);
+
+    expect(first.undeleted).toEqual([expect.objectContaining({ undeleted: 1 })]);
+    expect(theirs()).toMatchObject({ LastModifiedById: MEMORY_ORG_USER, ReportsToId: boss });
+    expect(first.restored).toEqual([expect.objectContaining({ keptChangedDuring: 1 })]);
+
+    // Nor does the next one take that date for an undo's own doing alone.
+    await undone(t, rewindId);
+    expect(theirs()).toMatchObject({ LastName: 'Theirs' });
   });
 });

@@ -12,6 +12,7 @@ import type {
 } from './common.types.js';
 import type {
   ForgeContactPointsReport,
+  ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepResult,
   ForgeUndoMark,
@@ -791,6 +792,11 @@ export interface SyncRemovalResult {
   includeChanged: boolean;
   /** Per object, in the order they were removed: files first, children before their parents. */
   objects: ForgeUndoObjectResult[];
+  /**
+   * The names of the users `redatedByAutomation` names, by Id: a user the org
+   * did not name is left out. Absent when none is named.
+   */
+  userNames?: Record<string, string>;
   /** When the removal ended, ISO 8601. */
   finishedAt: ISODateString;
   /** Set on a removal of what an earlier one left: when that one ended, ISO 8601. */
@@ -850,8 +856,22 @@ export interface SyncRestoreObjectResult {
   planned: number;
   /** Records that hold their values from before the run again: written back, or holding them already. */
   restored: number;
-  /** Records changed since the run, left as they are: the change stays unless included. */
+  /**
+   * Records changed since the run, or by someone else while it was still
+   * writing, left as they are: the change stays unless included.
+   */
   keptChanged: number;
+  /**
+   * Of `keptChanged`, those someone else than the run's user changed while
+   * the run was still writing. Absent when there were none.
+   */
+  keptChangedDuring?: number;
+  /**
+   * Records given back though someone else than the run's user was the last
+   * to modify them as it wrote, that user read as the target's automation.
+   * Absent when there were none.
+   */
+  redatedByAutomation?: ForgeRedatedByAutomation;
   /** Records no longer in the target. */
   alreadyGone: number;
   /** Records whose write back the target refused. */

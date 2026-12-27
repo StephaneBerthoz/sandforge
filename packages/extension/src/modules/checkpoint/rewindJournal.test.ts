@@ -972,6 +972,10 @@ describe('the undo’s plans, kept on disk', () => {
         remade: plans.remade.objects,
         carriedAlone: plans.carriedAlone.objects,
         compensated: plans.compensated,
+        wrote: {
+          broughtBack: await plans.broughtBack(),
+          ...(plans.wroteOver ? { over: await idsOf(await plans.wroteOver()) } : {}),
+        },
         plans: {
           remove: await idsOf(plans.remove.spool),
           bringBack: await idsOf(plans.bringBack),
@@ -1291,6 +1295,40 @@ describe('the undo’s plans, kept on disk', () => {
       { objectApiName: 'Contact', deleted: 1, broughtBack: 0, givenBack: 0 },
       { objectApiName: 'Account', deleted: 0, broughtBack: 1, givenBack: 0 },
     ]);
+  });
+
+  it('says all the rewind wrote whatever the undos before took back of it, each record once, but what is in the bin again', async () => {
+    const { wrote } = await plansOf(
+      {
+        broughtBack: [{ objectApiName: 'Account', ids: [account(1), account(2), account(5)] }],
+        withParents: [{ objectApiName: 'Contact', ids: [contact(1)], parents: [account(1)] }],
+        deleted: [{ objectApiName: 'Account', ids: [account(5)] }],
+        // One it brought back on its own too, one it brought back and deleted
+        // again, and one that came back with its account.
+        givenBack: [
+          { objectApiName: 'Account', ids: [account(2), account(3), account(4), account(5)] },
+          { objectApiName: 'Contact', ids: [contact(1)] },
+          { objectApiName: 'Account', ids: [account(3)] },
+        ],
+      },
+      { removalLeft: [], restoreLeft: [account(4)] },
+    );
+
+    expect(wrote).toEqual({
+      broughtBack: [{ objectApiName: 'Account', count: 2 }],
+      over: [
+        { objectApiName: 'Account', ids: [account(3), account(4)] },
+        { objectApiName: 'Contact', ids: [contact(1)] },
+      ],
+    });
+  });
+
+  it('names nothing written over of a rewind that wrote over no record', async () => {
+    const { wrote } = await plansOf({
+      broughtBack: [{ objectApiName: 'Account', ids: [account(1)] }],
+    });
+
+    expect(wrote).toEqual({ broughtBack: [{ objectApiName: 'Account', count: 1 }] });
   });
 });
 

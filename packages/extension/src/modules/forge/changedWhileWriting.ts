@@ -370,7 +370,28 @@ export interface RunPartNamed {
    * left of it is not counted.
    */
   created?: ReadonlyArray<{ readonly objectApiName: string; readonly count: number }>;
+  /** Of one that wrote over records it had not created, what tells of those: {@link WroteOver}. */
+  wroteOver?: WroteOver;
 }
+
+/**
+ * What tells of the records a run wrote over, for the removal of those it
+ * created: who changed nearly everything it wrote is told by both, and the
+ * few records it created prove nobody the org's automation
+ * (`WrittenOverChanges`).
+ */
+export interface WroteOver {
+  /** Be handed who had last modified what the run created. */
+  createdBy(counted: readonly ForgeLastModified[]): void;
+  /** Who had last modified everything it wrote, read from the org the first time it is asked. */
+  counted(): Promise<readonly ForgeLastModified[]>;
+}
+
+/**
+ * The name the count of what a part created alone is kept by, where it wrote
+ * over others too: no later removal reads it for a count of the whole part.
+ */
+export const createdAlone = (part: string): string => `${part} (created)`;
 
 /**
  * What the counts the removals of a run made tell of the records of `parts`:
@@ -590,6 +611,20 @@ export function redatedAlso(
   return {
     count: count + 1,
     users: users.includes(user) ? users : [...users, user],
+    ...(after > 0 ? { afterRun: after } : {}),
+  };
+}
+
+/** What two calls told of the same object's records an automation dated anew, as one. */
+export function redatedMerged(
+  into: ForgeRedatedByAutomation | undefined,
+  from: ForgeRedatedByAutomation,
+): ForgeRedatedByAutomation {
+  if (!into) return from;
+  const after = (into.afterRun ?? 0) + (from.afterRun ?? 0);
+  return {
+    count: into.count + from.count,
+    users: [...new Set([...into.users, ...from.users])],
     ...(after > 0 ? { afterRun: after } : {}),
   };
 }

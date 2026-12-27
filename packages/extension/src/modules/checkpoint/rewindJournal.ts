@@ -2080,6 +2080,13 @@ export interface SpooledUndoPlans {
    * colleague (`RunPartNamed.created`). Read from the journal when asked.
    */
   broughtBack(): Promise<Array<{ objectApiName: string; count: number }>>;
+  /**
+   * Every other record the rewind wrote over, whatever the undos before gave
+   * back of them, but those in the bin again: with {@link broughtBack}, all
+   * its undos are told by. Written to a file of its own when asked. Absent
+   * when the rewind wrote over none.
+   */
+  wroteOver?: () => Promise<IdSpool>;
   /** Remove the plans' files. Once is enough. */
   dispose(): Promise<void>;
 }
@@ -2502,7 +2509,10 @@ export async function spoolUndoPlans(
      * object how many, whatever the undos before sent back to the bin: read
      * again from the journal, as the plans hold what they left alone.
      */
-    const broughtBack = async (): Promise<{ keys: RecordKeySet; counts: Map<string, number> }> => {
+    const readBroughtBack = async (): Promise<{
+      keys: RecordKeySet;
+      counts: Map<string, number>;
+    }> => {
       const withTheirParent =
         facts.undo.removalLeft === undefined ? along : await alongOf(cameToStay);
       const keys = new RecordKeySet();
@@ -2517,6 +2527,19 @@ export async function spoolUndoPlans(
         }
       });
       return { keys, counts };
+    };
+    let read: ReturnType<typeof readBroughtBack> | undefined;
+    const broughtBack = (): ReturnType<typeof readBroughtBack> => (read ??= readBroughtBack());
+    const wroteOver = async (): Promise<IdSpool> => {
+      const { keys } = await broughtBack();
+      const over = new IdSpoolWriter(join(dir, 'wroteOver'));
+      await eachLine(journalFile, async (line) => {
+        if (line.kind !== 'givingBack') return;
+        for (const id of line.ids) {
+          if (!keys.has(id) && !gone(recordKey(id))) await over.add(line.objectApiName, id);
+        }
+      });
+      return over.finish();
     };
     const links = await spoolLinkPlans(journalFile, dir);
     const held = new RecordKeySet();
@@ -2564,6 +2587,7 @@ export async function spoolUndoPlans(
           objectApiName,
           count,
         })),
+      ...(givenKeys.size > 0 ? { wroteOver } : {}),
       dispose,
     };
   } catch (err: unknown) {

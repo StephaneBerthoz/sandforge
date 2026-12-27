@@ -81,6 +81,7 @@ import {
   ChangesWhileWriting,
   countedRecords,
   countsTelling,
+  createdAlone,
   LAST_CHANGE_COLUMNS,
   LastModifiedCount,
   lastChangeOf,
@@ -1978,6 +1979,7 @@ export async function removeRunRecords(
           0,
         byParts: options.countedByParts,
         alongside: options.otherParts ?? [],
+        takesChanged: options.includeChanged,
       })
     : {};
   const changed = new Set<string>();
@@ -2664,7 +2666,7 @@ async function articlesReadOf(
 }
 
 /** Why a record someone changed as the run wrote may go with the others, of an object that does not say who did. */
-function whoChangedUnread(reason: string): string {
+export function whoChangedUnread(reason: string): string {
   return (
     'Who last modified them could not be read, and one someone changed while the run was still ' +
     `writing goes with the others: ${reason}`
@@ -3613,8 +3615,8 @@ async function removalUserOf(org: RemovalOrg): Promise<string | undefined> {
  *
  * @param from - The run's user, or what reads it; its earlier removals, with
  *   what each counted, and whether there was none; what its parts counted,
- *   where all are known; and its parts not taken, whose own counts tell of
- *   the same org.
+ *   where all are known; its parts not taken, whose own counts tell of the
+ *   same org; and whether the removal takes what changed all the same.
  * @returns With what tells them, what was counted now, for the next removal.
  */
 async function changesWhileWriting(
@@ -3630,6 +3632,7 @@ async function changesWhileWriting(
     untouched: boolean;
     byParts: CountedByParts | undefined;
     alongside: readonly RunPartAlongside[];
+    takesChanged: boolean;
   },
 ): Promise<{ changes: ChangesWhileWriting; counted?: ForgeRemovalCount }> {
   /** Each record of the parts taken, or of those `among` holds, with who last modified it. */
@@ -3649,10 +3652,16 @@ async function changesWhileWriting(
     }
   };
   const nameOf = ({ ofPart }: PartRead): string => ofPart?.part ?? '';
+  // One that wrote over records too is not told whole by those it created.
+  const countOf = (part: PartRead): string =>
+    part.ofPart?.wroteOver ? createdAlone(nameOf(part)) : nameOf(part);
   const earlier = from.removals.flatMap(({ counted }) => (counted ? [counted] : []));
   const told = new Set(earlier.flatMap((count) => count.parts));
   const untold = parts.filter(
-    (part) => !told.has(nameOf(part)) && (from.untouched || part.ofPart?.created !== undefined),
+    (part) =>
+      !told.has(nameOf(part)) &&
+      !told.has(countOf(part)) &&
+      (from.untouched || part.ofPart?.created !== undefined),
   );
   const now = new LastModifiedCount(from.runUsers);
   for (const { records, ofPart } of untold) {
@@ -3667,7 +3676,7 @@ async function changesWhileWriting(
   for (const [change, objectApiName, { start, end }] of read(untold)) {
     now.since(objectApiName, change, { start, end });
   }
-  const names = untold.map(nameOf);
+  const names = untold.map(countOf);
   const ofParts = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
   const kept = from.byParts?.lastModified ?? ofParts;
   const created =
@@ -3705,6 +3714,24 @@ async function changesWhileWriting(
       }
     })(),
   );
+  const ofPart = parts.length === 1 ? parts[0].ofPart : undefined;
+  if (ofPart?.wroteOver && !told.has(ofPart.part)) {
+    const { part, wroteOver } = ofPart;
+    const alone = earlier.find((count) => count.parts.includes(createdAlone(part)));
+    wroteOver.createdBy(alone?.lastModified ?? now.counted);
+    // Everything it wrote is read once someone else shows, for what is kept.
+    const shows = (): boolean => {
+      for (const [change, objectApiName, span] of read()) {
+        if (changes.whose(change, objectApiName, span) === 'someone') return true;
+      }
+      return false;
+    };
+    if (!from.takesChanged && shows()) {
+      const lastModified = [...(await wroteOver.counted())];
+      changes.count(lastModified, true);
+      return { changes, counted: { parts: [part], lastModified } };
+    }
+  }
   const { lastModified } = now.kept;
   return {
     changes,

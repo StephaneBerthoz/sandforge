@@ -73,6 +73,7 @@
 
 import type {
   CheckpointObject,
+  ForgeRemovalSpan,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
   RewindFilesResult,
@@ -90,6 +91,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
+import { automationNames, redatedMerged } from '../forge/changedWhileWriting.js';
 import { removalStatus } from '../forge/removalOutcome.js';
 import type { SyncRunRemovalState } from '../sync/SyncRunCreations.js';
 import { withRestore, withUndelete } from '../sync/SyncRunRemoval.js';
@@ -108,6 +110,7 @@ import {
   type SyncUndeleteOutcome,
   type UndeleteCall,
 } from '../sync/SyncRunUndelete.js';
+import { WHO_CHANGED_COLUMNS, WrittenOverChanges } from '../sync/writtenOverChanges.js';
 import {
   addWritten,
   insertFileLinks,
@@ -240,6 +243,11 @@ export interface UndoRewindOutcome {
   residual: UndoResidual[];
   /** How many records each part set out to take back. */
   planned: { remove: number; bringBack: number; giveBack: number };
+  /**
+   * The names of the users its counts name as the org's automation
+   * (`redatedByAutomation`), by user Id. Absent when they name none.
+   */
+  userNames?: Record<string, string>;
   /** Why something could not be kept or read, said, never thrown. */
   notes: string[];
   /** Set when it stopped before its first write, as asked of objects the user may not delete. */
@@ -346,6 +354,10 @@ function addTally(into: SyncRestoreObjectResult, from: SyncRestoreObjectResult |
   if (from.notReached) into.notReached = (into.notReached ?? 0) + from.notReached;
   if (from.restoredWithout)
     into.restoredWithout = (into.restoredWithout ?? 0) + from.restoredWithout;
+  if (from.keptChangedDuring)
+    into.keptChangedDuring = (into.keptChangedDuring ?? 0) + from.keptChangedDuring;
+  if (from.redatedByAutomation)
+    into.redatedByAutomation = redatedMerged(into.redatedByAutomation, from.redatedByAutomation);
   for (const reason of from.reasons) {
     if (into.reasons.length < 5 && !into.reasons.includes(reason)) into.reasons.push(reason);
   }
@@ -695,6 +707,9 @@ async function stillDiffering(
  * later than the rewind's end on its clock, or than what the rewind's
  * removals and the undos before left on them: unchanged since the rewind. A
  * read that fails leaves its records out, taken for changed.
+ *
+ * @param meanwhile - Leaves out those someone else changed as the rewind still
+ *   wrote, read before the undeletes date them as the undo's user.
  */
 async function unchangedSince(
   org: Pick<RemovalOrg, 'query'>,
@@ -702,31 +717,40 @@ async function unchangedSince(
   rewindEnd: number,
   stampsBefore: Readonly<Record<string, string>>,
   signal: AbortSignal | undefined,
+  meanwhile: Pick<WrittenOverChanges, 'judge' | 'whose'> | undefined,
 ): Promise<RecordKeySet> {
   const stamped = new Map(
     Object.entries(stampsBefore).map(([id, at]) => [recordKey(id), Date.parse(at)]),
   );
   const unchanged = new RecordKeySet();
+  const datedOf = (row: Record<string, unknown>): number =>
+    Date.parse(String(row.LastModifiedDate ?? ''));
+  const isStamped = (row: Record<string, unknown>): boolean =>
+    datedOf(row) <= (stamped.get(recordKey(String(row.Id))) ?? Number.NaN);
   for (const { objectApiName } of giveBack.objects) {
     const object = assertSoqlIdentifier(objectApiName);
     for await (const page of giveBack.pages(objectApiName)) {
       for (const list of idLists(page, RECORDS_PER_CALL)) {
         if (signal?.aborted) return unchanged;
+        const read = async (columns: readonly string[]): Promise<Array<Record<string, unknown>>> =>
+          (await org.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
+            .records as Array<Record<string, unknown>>;
         let rows: Array<Record<string, unknown>>;
         try {
-          rows = (
-            await org.query(`SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`)
-          ).records as Array<Record<string, unknown>>;
+          // Of an object that does not say who changed its records, when they were alone.
+          rows = meanwhile
+            ? await read(WHO_CHANGED_COLUMNS).catch(() => read(['LastModifiedDate']))
+            : await read(['LastModifiedDate']);
+          await meanwhile?.judge(
+            objectApiName,
+            rows.filter((row) => !isStamped(row)),
+          );
         } catch {
           continue;
         }
         for (const row of rows) {
-          if (typeof row.Id !== 'string') continue;
-          const key = recordKey(row.Id);
-          const modified = Date.parse(String(row.LastModifiedDate ?? ''));
-          if (modified <= rewindEnd || modified <= (stamped.get(key) ?? Number.NaN)) {
-            unchanged.add(row.Id);
-          }
+          if (typeof row.Id !== 'string' || meanwhile?.whose(row.Id)?.by === 'someone') continue;
+          if (datedOf(row) <= rewindEnd || isStamped(row)) unchanged.add(row.Id);
         }
       }
     }
@@ -808,6 +832,31 @@ async function undoFrom(
   /** Of what it gives back, the records unchanged since the rewind when its undeletes began. */
   let untouched = new RecordKeySet();
   const restamped: Record<string, string> = {};
+  // What someone changed while the rewind was still writing stays theirs,
+  // told by all it brought back and all it wrote over, whatever the undos
+  // before took back of either.
+  const began = Date.now();
+  const broughtBack = planned.remove + planned.giveBack > 0 ? await plans.broughtBack() : [];
+  const overwritten = plans.wroteOver;
+  const wroteOver = overwritten
+    ? new WrittenOverChanges(org, {
+        part: input.rewindId,
+        created: broughtBack,
+        over: async function* () {
+          const over = await overwritten();
+          for (const { objectApiName } of over.objects) {
+            for await (const ids of over.pages(objectApiName)) yield { objectApiName, ids };
+          }
+        },
+        wrote: async () => ({
+          start: Date.parse(read.head.startedAt),
+          end: await runEndOnOrgClock(org, lastWriteAt, orgAheadMs),
+        }),
+        users: writersOf(read),
+        writer: writerOf,
+        spans: spansBefore,
+      })
+    : undefined;
 
   // A custom setting's rows are brought back and given back once the
   // removal has sent back to the bin the rows the rewind brought back, which
@@ -926,6 +975,7 @@ async function undoFrom(
           ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
           ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
           includeChanged: false,
+          ...(wroteOver ? { meanwhile: wroteOver } : {}),
           ...(Object.keys(held).length > 0 ? { stamps: held } : {}),
           ...(signal ? { signal } : {}),
         });
@@ -944,7 +994,14 @@ async function undoFrom(
       const ahead = await orgAheadOf(org);
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;
       const rewindEnd = await runEndOnOrgClock(org, lastWriteAt, orgAheadMs ?? ahead);
-      untouched = await unchangedSince(org, plans.giveBack, rewindEnd, stampsBefore, signal);
+      untouched = await unchangedSince(
+        org,
+        plans.giveBack,
+        rewindEnd,
+        stampsBefore,
+        signal,
+        wroteOver,
+      );
     }
     // What it deleted first, parents first: a record it wrote over may name
     // one of them. But values the records it deleted held in place go back
@@ -1045,11 +1102,13 @@ async function undoFrom(
       ...(stamps ? { removalStamps: stamps } : {}),
       ...(spansBefore.length > 0 ? { removalSpans: spansBefore } : {}),
       includeChanged: false,
-      // What someone changed while the rewind was still writing stays theirs,
-      // told by all it brought back, whatever the undos before took of it.
       readWhoChanged: true,
       wroteAs: writersOf(read),
-      ofPart: { part: input.rewindId, created: await plans.broughtBack() },
+      ofPart: {
+        part: input.rewindId,
+        created: broughtBack,
+        ...(wroteOver ? { wroteOver } : {}),
+      },
       // Read below as the removal reads what came with its records: what
       // someone hung under them since does not go with them.
       ...(along.count > 0 ? { goesWithParent, goesWithParentReadBelow: true as const } : {}),
@@ -1252,9 +1311,16 @@ async function undoFrom(
     true;
   // What this undo's undeletes restamped is its own, for the next undo too.
   const undoStamps = { ...restamped, ...outcome.stamps };
+  // One that sent nothing to the bin keeps what it counted with when it ran,
+  // as a removal does: what it gave back tells the next undo nothing.
+  const wrote = undeleted?.wrote === true || restored?.wrote === true;
+  const ran =
+    outcome.span ??
+    (wrote && wroteOver?.hasCounted === true ? await spanSince(org, began, writerOf) : undefined);
+  const span = wroteOver ? wroteOver.keptIn(ran) : ran;
   const change: SyncRunRemovalState = {
     ...(Object.keys(undoStamps).length > 0 ? { removalStamps: undoStamps } : {}),
-    ...(outcome.span ? { removalSpans: [outcome.span] } : {}),
+    ...(span ? { removalSpans: [span] } : {}),
     ...(removalRan ? { removalLeft } : {}),
     ...(restored ? { restoreLeft: restored.left } : {}),
     ...(gaveBack ? { restoredAt: finishedAt } : {}),
@@ -1271,6 +1337,9 @@ async function undoFrom(
   }
   const takenBackWhole =
     status === 'success' && readAgain && read.undos.every((before) => before.readAgain === true);
+  const named = signal?.aborted
+    ? {}
+    : await automationNames(org, [...removed, ...(restored?.objects ?? [])]);
   return {
     rewindId: input.rewindId,
     status,
@@ -1292,8 +1361,29 @@ async function undoFrom(
     ...(files ? { files } : {}),
     residual,
     planned,
+    ...named,
     notes,
     finishedAt,
+  };
+}
+
+/**
+ * When an undo that began at `began`, by this machine's clock, ran, on the
+ * org's: from its start's second to now, give or take the drift, and as whom.
+ * Undefined when the org does not tell its user.
+ */
+async function spanSince(
+  org: Pick<RemovalOrg, 'serverTime'>,
+  began: number,
+  writerOf: () => Promise<string | undefined>,
+): Promise<ForgeRemovalSpan | undefined> {
+  const userId = await writerOf();
+  if (userId === undefined) return undefined;
+  const ahead = await orgAheadOf(org);
+  return {
+    first: new Date(Math.floor((began + ahead) / 1_000) * 1_000).toISOString(),
+    last: new Date(Date.now() + ahead + CLOCK_LEEWAY_MS).toISOString(),
+    userId,
   };
 }
 

@@ -46,9 +46,11 @@ import { onOneLine } from '../../core/common/onOneLine.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
-import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { redatedAlso } from '../forge/changedWhileWriting.js';
+import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
+import type { WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The backups a restore reads the values from before of: the DataOps store (`BackupRecordStore`). */
 export interface BackupReader {
@@ -122,6 +124,14 @@ export interface SyncRestoreInput {
   keep?: OverwriteBackup['keep'];
   /** Put back the records changed since the run too. */
   includeChanged: boolean;
+  /**
+   * Tells whose the last change of each record was as the run still wrote:
+   * one someone else made then is left as they made it, as one made since is,
+   * and one the target's automation made is given back, said so
+   * (`WrittenOverChanges`). Absent, whoever changed a record before the run's
+   * end, it is given back.
+   */
+  meanwhile?: Pick<WrittenOverChanges, 'judge' | 'whose'>;
   /**
    * What earlier removals — the run's own, and those of runs after it that
    * wrote the same records — left on its records, by id: a record modified
@@ -417,6 +427,16 @@ class ObjectRestore {
     };
   }
 
+  /** A record left as someone changed it while the run was still writing. */
+  changedDuring(): void {
+    this.result.keptChangedDuring = (this.result.keptChangedDuring ?? 0) + 1;
+  }
+
+  /** A record given back though `user`, read as the target's automation, modified it last. */
+  redated(user: string): void {
+    this.result.redatedByAutomation = redatedAlso(this.result.redatedByAutomation, user, false);
+  }
+
   /** Records given back their values but for fields the org no longer takes. */
   without(): void {
     this.result.restoredWithout = (this.result.restoredWithout ?? 0) + 1;
@@ -457,6 +477,8 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       : undefined;
   const stampsFor = input.stampsFor;
   const writerOf = writerOnce(org);
+  // Told to take what changed, it gives those back too: whose they are is not asked.
+  const meanwhile = input.includeChanged ? undefined : input.meanwhile;
 
   for (const { objectApiName, backup, ids } of plan) {
     const tally = new ObjectRestore(objectApiName, ids.length);
@@ -537,15 +559,16 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     for (const values of before.values()) {
       for (const field of Object.keys(values)) named.add(assertSoqlIdentifier(field));
     }
-    const columns = ['Id', 'LastModifiedDate', ...(owners ? ['LastModifiedById'] : []), ...named];
-    const perQuery = columns.length > WIDE_COLUMNS ? RECORDS_PER_CALL / 4 : RECORDS_PER_CALL;
     const now = new Map<string, Record<string, unknown>>();
     const read = async (statement: string): Promise<Array<Record<string, unknown>>> => {
       if (input.signal?.aborted) throw new RestoreStopped();
       const answer = await org.query(statement);
       return answer.records as Array<Record<string, unknown>>;
     };
-    try {
+    const readNow = async (withWho: boolean): Promise<void> => {
+      const who = withWho ? ['LastModifiedById'] : [];
+      const columns = ['Id', 'LastModifiedDate', ...who, ...named];
+      const perQuery = columns.length > WIDE_COLUMNS ? RECORDS_PER_CALL / 4 : RECORDS_PER_CALL;
       for (const list of idLists([...wanted.values()], perQuery)) {
         const rows = await readColumnsApart(
           `SELECT ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`,
@@ -556,6 +579,25 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
           if (typeof row.Id === 'string') now.set(recordKey(row.Id), row);
         }
       }
+    };
+    const stampedSince = (key: string, modified: number): boolean =>
+      modified <= (stampedBefore.get(key) ?? Number.NaN);
+    try {
+      try {
+        await readNow(owners !== undefined || meanwhile !== undefined);
+      } catch (err: unknown) {
+        // An object that does not say who changed its records is read without.
+        const words = extractErrorMessage(err);
+        if (owners || !meanwhile || !words.includes('LastModifiedById')) throw err;
+        await readNow(false);
+        tally.reason(whoChangedUnread(words));
+      }
+      await meanwhile?.judge(
+        objectApiName,
+        [...now].flatMap(([key, row]) =>
+          stampedSince(key, Date.parse(String(row.LastModifiedDate ?? ''))) ? [] : [row],
+        ),
+      );
     } catch (err: unknown) {
       if (err instanceof RestoreStopped) {
         cancelled = true;
@@ -587,15 +629,19 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       // Changed since the run: modified after it, and after what a removal
       // that took back a later run's write of it left on it, by someone
       // other than the restore's own writers.
+      const change = meanwhile?.whose(id);
       const unchanged =
-        modified <= runEnd ||
-        modified <= (stampedBefore.get(key) ?? Number.NaN) ||
-        (owners !== undefined && typeof lastBy === 'string' && owners.has(recordKey(lastBy)));
+        change?.by !== 'someone' &&
+        (modified <= runEnd ||
+          stampedSince(key, modified) ||
+          (owners !== undefined && typeof lastBy === 'string' && owners.has(recordKey(lastBy))));
       if (!unchanged && !input.includeChanged) {
         tally.result.keptChanged++;
+        if (change?.by === 'someone') tally.changedDuring();
         left.push(id);
         continue;
       }
+      if (change?.by === 'automation') tally.redated(change.userId);
       const values = before.get(key) ?? {};
       const back: Record<string, unknown> & { Id: string } = { Id: current.Id as string };
       for (const [field, value] of Object.entries(values)) {

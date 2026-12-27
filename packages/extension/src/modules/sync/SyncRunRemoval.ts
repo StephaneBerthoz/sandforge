@@ -34,6 +34,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
+import { automationNames } from '../forge/changedWhileWriting.js';
 import { removalMark, removalStatus } from '../forge/removalOutcome.js';
 import type { SyncCopiedFile } from './SyncFiles.js';
 import type { SyncLinkForgetter } from './SyncIdMap.js';
@@ -65,6 +66,11 @@ import {
   type SyncUndeleteOutcome,
   type UndeleteCall,
 } from './SyncRunUndelete.js';
+import {
+  changesOfOverwritten,
+  WHO_CHANGED_COLUMNS,
+  type WrittenOverChanges,
+} from './writtenOverChanges.js';
 
 /** Where what the removals of a run did is kept: see `SyncRunCreations.updateRemoval`. */
 export interface SyncRemovalStateStore {
@@ -218,32 +224,47 @@ export interface SyncRunRemovalOutcome {
  * characters, those the org dates modified no later than the run's end on
  * its clock, or than what an earlier removal left on them: unchanged since
  * the run. A read that fails leaves its records out, taken for changed.
+ *
+ * @param meanwhile - Leaves out those someone else changed as the run still
+ *   wrote, read before the undeletes date them as the removal's user.
  */
 async function unchangedSinceTheRun(
   org: Pick<RemovalOrg, 'query'>,
   back: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
   runEnd: number,
   stampsBefore: Readonly<Record<string, string>>,
+  meanwhile: Pick<WrittenOverChanges, 'judge' | 'whose'> | undefined,
 ): Promise<Set<string>> {
   const stamped = new Map(
     Object.entries(stampsBefore).map(([id, at]) => [id.slice(0, 15), Date.parse(at)]),
   );
   const unchanged = new Set<string>();
+  const datedOf = (row: Record<string, unknown>): number =>
+    Date.parse(String(row.LastModifiedDate ?? ''));
+  const isStamped = (row: Record<string, unknown>): boolean =>
+    datedOf(row) <= (stamped.get(String(row.Id).slice(0, 15)) ?? Number.NaN);
   for (const { objectApiName, ids } of back) {
     const object = assertSoqlIdentifier(objectApiName);
     for (const list of idLists(ids)) {
+      const read = async (columns: readonly string[]): Promise<Array<Record<string, unknown>>> =>
+        (await org.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
+          .records as Array<Record<string, unknown>>;
       let rows: Array<Record<string, unknown>>;
       try {
-        rows = (await org.query(`SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`))
-          .records as Array<Record<string, unknown>>;
+        // Of an object that does not say who changed its records, when they were alone.
+        rows = meanwhile
+          ? await read(WHO_CHANGED_COLUMNS).catch(() => read(['LastModifiedDate']))
+          : await read(['LastModifiedDate']);
+        await meanwhile?.judge(
+          objectApiName,
+          rows.filter((row) => !isStamped(row)),
+        );
       } catch {
         continue;
       }
       for (const row of rows) {
-        if (typeof row.Id !== 'string') continue;
-        const key = row.Id.slice(0, 15);
-        const modified = Date.parse(String(row.LastModifiedDate ?? ''));
-        if (modified <= runEnd || modified <= (stamped.get(key) ?? Number.NaN)) unchanged.add(key);
+        if (typeof row.Id !== 'string' || meanwhile?.whose(row.Id)?.by === 'someone') continue;
+        if (datedOf(row) <= runEnd || isStamped(row)) unchanged.add(row.Id.slice(0, 15));
       }
     }
   }
@@ -269,14 +290,28 @@ function runTimes(run: SyncRunKept): { runRecordedAt?: Date; runDurationMs?: num
  * What has a removal of the run, and its preview, keep a record someone else
  * changed while the run was still writing (`changedWhileWriting`), told by all
  * the run created, whatever its removals took since: the first of them keeps
- * what it counted for the next, by the run's id.
+ * what it counted for the next, by the run's id. And what tells it of the
+ * records the run wrote over (`WrittenOverChanges`), when it did.
  */
-function whoChanged(run: SyncRunKept): Pick<RunRemovalOptions, 'readWhoChanged' | 'ofPart'> {
+function whoChanged(
+  run: SyncRunKept,
+  org: RemovalOrg,
+  runUserId = run.runUserId,
+): {
+  options: Pick<RunRemovalOptions, 'readWhoChanged' | 'ofPart'>;
+  wroteOver?: WrittenOverChanges;
+} {
   const created = syncRemovalPlan(run, true).map(({ objectApiName, ids }) => ({
     objectApiName,
     count: ids.length,
   }));
-  return { readWhoChanged: true, ofPart: { part: run.runId, created } };
+  const wroteOver = changesOfOverwritten(org, run, {
+    created,
+    lastWriteAt: writtenUntil(run),
+    ...(runUserId ? { runUserId } : {}),
+  });
+  const ofPart = { part: run.runId, created, ...(wroteOver ? { wroteOver } : {}) };
+  return { options: { readWhoChanged: true, ofPart }, ...(wroteOver ? { wroteOver } : {}) };
 }
 
 /** The objects whose records or files the removal took, deleted or found gone. */
@@ -322,6 +357,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // and a roll-up a delete recalculates would date it as changed since.
   let restored: SyncRestoreOutcome | undefined;
   let undeleted: SyncUndeleteOutcome | undefined;
+  const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
   /**
    * What the removal's undeletes dated anew of the records it gives back, by
    * id: its own writes, which neither this give-back nor the next removal
@@ -359,6 +395,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
                     back,
                     await runEndOnOrgClock(input.org, writtenUntil(run)),
                     run.removal?.removalStamps ?? {},
+                    includeChanged ? undefined : wroteOver,
                   )
                 : undefined;
             const undeletesFrom = unchanged
@@ -391,6 +428,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               backups,
               ...(writtenUntil(run) !== undefined ? { lastWriteAt: writtenUntil(run) } : {}),
               includeChanged,
+              ...(wroteOver ? { meanwhile: wroteOver } : {}),
               ...(Object.keys(stamps).length > 0 ? { stamps } : {}),
               ...(run.unkept ? { unkept: run.unkept } : {}),
               ...(run.encryptedUnread !== undefined
@@ -408,7 +446,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       : undefined;
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
-    ...whoChanged(run),
+    ...readingWho,
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged,
@@ -433,6 +471,11 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       stoppedForUndeletable: true,
     };
   }
+  // With who had changed what the run wrote, counted before its first write.
+  const span = wroteOver ? wroteOver.keptIn(outcome.span) : outcome.span;
+  const named = input.signal?.aborted
+    ? {}
+    : await automationNames(input.org, [...outcome.objects, ...(restored?.objects ?? [])]);
   // One taking every record again picks up after no removal: it read them all.
   const leftBy = again ? undefined : run.removal?.undo?.removedAt;
   let result: SyncRemovalResult = {
@@ -445,6 +488,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     ),
     includeChanged,
     objects: outcome.objects,
+    ...named,
     finishedAt,
     ...(leftBy ? { leftBy } : {}),
     ...(restored && restored.objects.length > 0 ? { restored: restored.objects } : {}),
@@ -474,13 +518,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // What it went through of what the run deleted is no longer offered,
   // brought back or gone for good, once it was not stopped part way.
   const wentThrough = undeleted !== undefined && !undeleted.cancelled;
-  if (mark || stamped || outcome.span || left || restored || undeleted) {
+  if (mark || stamped || span || left || restored || undeleted) {
     try {
       await input.store.updateRemoval(run.runId, (state) => ({
         ...state,
         ...(mark ? { undo: mark } : {}),
         ...(stamped ? { removalStamps: { ...state.removalStamps, ...ownStamps } } : {}),
-        ...(outcome.span ? { removalSpans: [...(state.removalSpans ?? []), outcome.span] } : {}),
+        ...(span ? { removalSpans: [...(state.removalSpans ?? []), span] } : {}),
         ...(left ? { removalLeft: left } : {}),
         ...(restored ? { restoreLeft: restored.left } : {}),
         ...(gaveBack ? { restoredAt: finishedAt } : {}),
@@ -661,7 +705,7 @@ export async function previewSyncRun(
   const plan = syncRemovalPlan(run);
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
-    ...whoChanged(run),
+    ...whoChanged(run, input.org, input.runUserId).options,
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged: input.includeChanged,

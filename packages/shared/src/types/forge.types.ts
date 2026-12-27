@@ -1681,8 +1681,7 @@ export interface ForgeUndoObjectResult {
   /**
    * Of `keptChanged`, those someone else than the run's user changed while
    * the run was still writing: deleted with the rest, unsaid, by a version
-   * before. Absent when there were none, and from a removal of anything but a
-   * Forge run.
+   * before. Absent when there were none.
    */
   keptChangedDuring?: number;
   /**

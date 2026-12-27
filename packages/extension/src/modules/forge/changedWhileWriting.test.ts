@@ -11,6 +11,7 @@ import {
   lastModifiedOf,
   PlaceChanges,
   redatedAlso,
+  redatedMerged,
   removalCountSchema,
   type LastChange,
 } from './changedWhileWriting.js';
@@ -389,6 +390,17 @@ describe('what a removal says of the records it takes for the target’s automat
       users: [INTEGRATION, PLATFORM],
       afterRun: 1,
     });
+  });
+
+  it('adds what two calls told of an object, each user once', () => {
+    const one = { count: 3, users: [INTEGRATION], afterRun: 1 };
+    expect(redatedMerged(undefined, one)).toEqual(one);
+    expect(redatedMerged(one, { count: 2, users: [PLATFORM, INTEGRATION] })).toEqual({
+      count: 5,
+      users: [INTEGRATION, PLATFORM],
+      afterRun: 1,
+    });
+    expect(redatedMerged({ count: 1, users: [PLATFORM] }, one)).toMatchObject({ afterRun: 1 });
   });
 
   it('names those users, of the objects and of the sweep, and asks the org nothing where there is none', async () => {
