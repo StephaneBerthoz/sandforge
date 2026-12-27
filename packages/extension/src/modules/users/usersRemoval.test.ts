@@ -411,8 +411,12 @@ describe('a removal', () => {
     const { org, store } = await applied();
     const done = await store.read(ACME.organizationId, 1);
     if (!done) throw new Error('no run');
-    const { version: _version, organizationId: _id, run: _run, endedAt: _at, ...begun } = done;
-    const { run } = await store.begin(ACME.organizationId, { ...begun, status: 'running' });
+    const { run } = await store.begin(ACME.organizationId, {
+      status: 'running',
+      startedAt: done.startedAt,
+      emailsToPeople: done.emailsToPeople,
+      users: done.users,
+    });
     org.queries.splice(0);
 
     const answer = await remove(org, store, { run });

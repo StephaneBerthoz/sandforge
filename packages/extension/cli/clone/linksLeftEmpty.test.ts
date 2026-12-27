@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linksLeftEmptyNotes, type CloneReports } from './linksLeftEmpty.js';
 
@@ -88,7 +89,7 @@ describe('the links a clone wrote its records without', () => {
 
   it('reads the words the executor writes them in', () => {
     const executor = readFileSync(
-      new URL('../../src/modules/forge/ForgeExecutor.ts', import.meta.url),
+      join(__dirname, '../../src/modules/forge/ForgeExecutor.ts'),
       'utf8',
     ).replace(/['`] \+\n\s*['`]/g, '');
 
