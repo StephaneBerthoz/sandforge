@@ -10,13 +10,18 @@ import type {
 } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { lookupsThePlatformFills } from '../../core/common/platformRecords.js';
+import {
+  lookupsThePlatformFills,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT_FIELD,
+} from '../../core/common/platformRecords.js';
 import {
   assertSoqlIdentifier,
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
+import { ACCOUNT_FIELD, directRelationsOf } from '../sync/directRelations.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
@@ -271,6 +276,12 @@ function keyOf(value: unknown): string {
  * `target_wins` keeps the edit, and so does `newest_wins`, since the target's
  * edit is by definition the newer one; `merge` writes only what the source did
  * not clear; `manual` holds the change for a decision.
+ *
+ * The direct relation of a contact with its account is each org's own, made by
+ * the platform as it takes the contact, under no common Id and with no key: a
+ * change of one its key finds no record for goes, by an update, to the one the
+ * target holds of the same contact and account, as a Sync run gives it. Sent
+ * as a record of its own, the target refused it as a second one.
  */
 export class RealtimeApplier {
   private readonly mapping = new FieldMappingService();
@@ -439,7 +450,12 @@ export class RealtimeApplier {
           : { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Delete refused.' };
       }
       const record = await this.coerced({ ...values, [this.plan.keyField]: keyValue });
-      const outcome = await this.writeOne(this.objectConfig.operation, record);
+      // A relation held was found by its contact and account, or by its key:
+      // by its own Id in either case.
+      const outcome =
+        this.plan.objectApiName === ACCOUNT_CONTACT_RELATION
+          ? await this.writeOne('update', { ...record, Id: change.targetId })
+          : await this.writeOne(this.objectConfig.operation, record);
       if (!outcome.success) {
         return { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Write refused.' };
       }
@@ -543,7 +559,12 @@ export class RealtimeApplier {
     record: Record<string, unknown>,
   ): Promise<OperationOutcome> {
     const { outcomes } = await this.deps.write(
-      { ...this.objectConfig, operation, batchSize: 1 },
+      {
+        ...this.objectConfig,
+        operation,
+        ...(operation === 'update' ? { externalIdField: 'Id' } : {}),
+        batchSize: 1,
+      },
       [record],
       this.contactPoints,
     );
@@ -584,8 +605,19 @@ export class RealtimeApplier {
       this.writtenFieldsOf(pending, keys),
     );
 
-    const toWrite: Array<{ change: Change; record: Record<string, unknown>; targetId?: string }> =
-      [];
+    const direct = await this.directRelationsMet(
+      pending.filter((change) => !targetRows.has(keyOf(keys.get(change.recordId)))),
+      fields,
+      keys,
+    );
+
+    const toWrite: Array<{
+      change: Change;
+      record: Record<string, unknown>;
+      targetId?: string;
+      /** Set for a relation found by its contact and account, written by its own Id. */
+      direct?: true;
+    }> = [];
     const incomplete: Change[] = [];
     for (const change of pending) {
       const key = keys.get(change.recordId);
@@ -597,7 +629,8 @@ export class RealtimeApplier {
         });
         continue;
       }
-      const row = rows[0];
+      const relation = direct.get(change.recordId);
+      const row = rows[0] ?? relation;
       if (!row) {
         if (this.plan.keyField === 'Id') {
           report(change, {
@@ -621,24 +654,30 @@ export class RealtimeApplier {
       const targetId = String(row['Id']);
       const record = this.recordFor(change, key, fields, true);
       const edited = parseSalesforceDate(row['LastModifiedDate']);
+      // The platform made such a relation as the target took the contact,
+      // after the change at times: no one's edit until someone changes it.
+      const asMade = relation !== undefined && edited === parseSalesforceDate(row['CreatedDate']);
       const collides =
         edited !== null &&
         edited > change.commitTimestamp &&
+        !asMade &&
         !this.deps.ownWrites.wrote(targetId, edited);
+      const byItsId = relation !== undefined ? { direct: true as const } : {};
       if (!collides) {
-        toWrite.push({ change, record, targetId });
+        toWrite.push({ change, record, targetId, ...byItsId });
         continue;
       }
       switch (this.deps.conflictStrategy) {
         case 'source_wins':
-          toWrite.push({ change, record, targetId });
+          toWrite.push({ change, record, targetId, ...byItsId });
           break;
         case 'merge': {
           const kept = Object.fromEntries(
             Object.entries(record).filter(([f, v]) => v !== null || f === this.plan.keyField),
           );
-          if (Object.keys(kept).length > 1) toWrite.push({ change, record: kept, targetId });
-          else report(change, { outcome: 'kept-target' });
+          if (Object.keys(kept).length > 1) {
+            toWrite.push({ change, record: kept, targetId, ...byItsId });
+          } else report(change, { outcome: 'kept-target' });
           break;
         }
         case 'manual':
@@ -663,15 +702,8 @@ export class RealtimeApplier {
       }
     }
 
-    if (toWrite.length === 0) return;
-    const { outcomes } = await this.deps.write(
-      this.objectConfig,
-      toWrite.map((w) => w.record),
-      this.contactPoints,
-    );
     const writtenIds: string[] = [];
-    toWrite.forEach((w, i) => {
-      const outcome = outcomes[i];
+    const settle = (w: (typeof toWrite)[number], outcome: OperationOutcome | undefined): void => {
       if (outcome?.success) {
         const result = this.writtenOf(w.record, outcome, w.targetId === undefined);
         report(w.change, result);
@@ -688,8 +720,69 @@ export class RealtimeApplier {
           error: outcome?.errors[0] ?? 'The target answered nothing for this record.',
         });
       }
-    });
+    };
+    const byKey = toWrite.filter((w) => w.direct !== true);
+    if (byKey.length > 0) {
+      const { outcomes } = await this.deps.write(
+        this.objectConfig,
+        byKey.map((w) => w.record),
+        this.contactPoints,
+      );
+      byKey.forEach((w, i) => settle(w, outcomes[i]));
+    }
+    const relations = toWrite.filter((w) => w.direct === true);
+    if (relations.length > 0) {
+      const { outcomes } = await this.deps.write(
+        { ...this.objectConfig, operation: 'update', externalIdField: 'Id' },
+        relations.map((w) => ({ ...w.record, Id: w.targetId })),
+        this.contactPoints,
+      );
+      relations.forEach((w, i) => settle(w, outcomes[i]));
+    }
     await this.rememberWrites(writtenIds);
+  }
+
+  /**
+   * Of the changes of relations the plan's key finds no record for, the
+   * direct relation the target holds of the same contact and account, by the
+   * source record's id, with what the change would write and its dates. The
+   * two are told by the change, or read back from the source, where an update
+   * names neither.
+   */
+  private async directRelationsMet(
+    changes: Change[],
+    fields: ReadonlyMap<string, DescribedField>,
+    keys: Map<string, unknown>,
+  ): Promise<Map<string, Readonly<Record<string, unknown>>>> {
+    const met = new Map<string, Readonly<Record<string, unknown>>>();
+    if (this.plan.objectApiName !== ACCOUNT_CONTACT_RELATION || changes.length === 0) return met;
+    const pairs = [CONTACT_FIELD, ACCOUNT_FIELD];
+    const unsaid = changes.filter((change) => pairs.some((name) => isBlank(change.values[name])));
+    const read =
+      unsaid.length > 0
+        ? await this.readSource(
+            unsaid.map((change) => change.recordId),
+            ['Id', ...pairs].join(', '),
+            false,
+          )
+        : new Map<string, Record<string, unknown>>();
+    const found = await directRelationsOf({
+      config: { operation: 'insert' },
+      rows: changes.map((change, at) => {
+        const values = { ...change.values };
+        for (const name of pairs) values[name] ??= read.get(change.recordId)?.[name];
+        return { at, payload: this.mapped({ ...change, values }) };
+      }),
+      fields: [
+        ...this.writtenFieldsOf(changes, keys).filter((name) => fields.has(name)),
+        'CreatedDate',
+        'LastModifiedDate',
+      ],
+      links: { contactWritten: () => undefined },
+      query: (soql) => this.deps.target.query(soql),
+    });
+    for (const [at, { held }] of found) if (held) met.set(changes[at].recordId, held);
+    return met;
   }
 
   /** Deletions, when the plan applies them. */

@@ -344,6 +344,13 @@ Before execution, the Review step shows:
   the record. A session
   that writes asks the Production Guard first, a deletion counting as
   destructive.
+- **The relation of a contact with its own account** -- in an org with Contacts
+  to Multiple Accounts, each org makes the direct relation of a contact and its
+  account (`AccountContactRelation`) itself, under an Id of its own. A change of
+  one that no record of the target answers by its key goes to the relation the
+  target holds of the same contact and account, so that a role set in the source
+  reaches it. One that someone edited in the target since the platform made it
+  is a collision, as any other record.
 - **Taken back as a run** -- A session that writes keeps what it writes as a
   Sync run does, from its first write to its stop, as the Auto-Sync box says:
   the records it creates, the values of the fields it writes over -- kept
