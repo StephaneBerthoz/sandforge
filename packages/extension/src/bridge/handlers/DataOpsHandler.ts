@@ -7082,7 +7082,7 @@ export class DataOpsHandler implements DomainHandler {
       const { AnonymizationEngine } = await import('../../modules/dataops/AnonymizationEngine.js');
       // The window's key, not a fresh random one: see `maskingKey`; a set's
       // own, for a run in slices resumed.
-      const engine = new AnonymizationEngine(undefined, runKey);
+      const engine = new AnonymizationEngine(undefined, runKey, isAutomaticTemplate(template));
       drawing = engine;
       // A resume carries on from the names the run it resumes made up: one
       // starting with none given handed out again, to the rows it masked, the
@@ -8595,7 +8595,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       const { AnonymizationEngine } = await import('../../modules/dataops/AnonymizationEngine.js');
       // The window's key, as Apply's engine is given: see `maskingKey`.
-      const engine = new AnonymizationEngine(undefined, this.maskingKey);
+      const engine = new AnonymizationEngine(undefined, this.maskingKey, automatic !== undefined);
       const objects: AnonymizePreviewObject[] = [];
       const fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }> = [];
       // Its fields and the user's access to them read from one describe, as a run reads them.

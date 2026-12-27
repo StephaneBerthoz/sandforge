@@ -799,6 +799,12 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
    * phone. Absent, the value is a token.
    */
   readonly fieldType?: string;
+  /**
+   * The part of the person's made-up address `fake` writes: set on a field of
+   * a custom address of theirs, in a run that anonymizes everything. Absent,
+   * the field's name alone says what it takes.
+   */
+  readonly addressPart?: 'address' | 'city' | 'postalCode';
   /** The most characters the field takes, when the describe says: a written value is held to it. */
   readonly fieldLength?: number;
   /** Set when the org requires the field: it takes a made-up value where the method empties it. */

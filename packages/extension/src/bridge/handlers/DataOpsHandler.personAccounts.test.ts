@@ -515,7 +515,7 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
       const [business, person] = accounts();
       return [
         { ...business, ...Object.fromEntries(HOME.map((f) => [f.name, null])) },
-        { ...person, ...HELD },
+        { ...person, ...HELD, Description: 'Can be found at 908 Juniper Bend, Missoula.' },
       ];
     }
 
@@ -541,6 +541,11 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
       for (const [field, held] of Object.entries(HELD)) {
         expect(person[field], field).not.toEqual(held);
       }
+      // The made-up address of the person, in its fields and in the text that gave it.
+      expect(person.Home__Street__ps).toBe(person.PersonMailingStreet);
+      expect(person.Description).toBe(
+        `Can be found at ${String(person.Home__Street__ps)}, ${String(person.Home__City__ps)}.`,
+      );
       // A list, a coordinate: nothing made up fits, and nothing is left.
       expect(person).toMatchObject({
         Home__PostalCode__ps: '59',
@@ -575,6 +580,23 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
       expect(found.verdict).toBe('clean');
       const verified = found.objects[0]?.fields.map((f) => f.fieldApiName) ?? [];
       expect(verified).toEqual(expect.arrayContaining(Object.keys(HELD)));
+    });
+
+    it('previews the made-up address Apply writes there', async () => {
+      orgOf(homes(), [...DESCRIBED, ...HOME]);
+
+      await send('dataops:anonymize:preview', {
+        orgId: 'org-1',
+        templateId: 'tpl-auto-personal',
+        objects: ['Account'],
+      });
+
+      const [object] = last('dataops:anonymize:preview:response')?.payload.objects as Array<{
+        rows: Array<{ after: Record<string, unknown> }>;
+      }>;
+      const { after } = object.rows[1];
+      expect(after.Home__Street__ps).toBe(after.PersonMailingStreet);
+      expect(after.Description).toContain(String(after.Home__Street__ps));
     });
 
     it('leaves it to a template that names no rule on it, as it leaves the address of a contact', async () => {

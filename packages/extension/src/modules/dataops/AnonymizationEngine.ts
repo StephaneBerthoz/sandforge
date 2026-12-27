@@ -15,6 +15,7 @@ import {
 } from '../autopilot/SmartAnonymizer.js';
 import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
+import { partOfAPersonsAddress } from './personAddress.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
 
@@ -35,6 +36,17 @@ function personaFieldOf(objectApiName: string, fieldApiName: string): PersonaPar
   return undefined;
 }
 
+/** The part of a persona a rule writes: its field's, or a part of a custom address of the person. */
+function personaPartIn(
+  { objectApiName, fieldApiName }: DataOpsAnonymizationRule,
+  everything: boolean,
+): PersonaPart | undefined {
+  return (
+    personaFieldOf(objectApiName, fieldApiName) ??
+    (everything ? partOfAPersonsAddress(objectApiName, fieldApiName) : undefined)
+  );
+}
+
 /**
  * The values of a record that its text may name it by, and that the run masks
  * in their own fields: its names, in parts or whole, addresses, emails and
@@ -43,11 +55,14 @@ function personaFieldOf(objectApiName: string, fieldApiName: string): PersonaPar
  *
  * @param original - The record as it was read.
  * @param masked - The record once the rules other than redact were applied.
+ * @param everything - Whether the run masks everything: a custom address of
+ *   the person is then one of these values.
  */
 function knownValuesOf(
   original: Record<string, unknown>,
   masked: Record<string, unknown>,
   rules: readonly DataOpsAnonymizationRule[],
+  everything: boolean,
 ): KnownValue[] {
   return rules.flatMap((rule) => {
     if (rule.method === 'redact') return [];
@@ -58,7 +73,7 @@ function knownValuesOf(
       !isPersonNameField(field) &&
       !namesSomeoneWhole(rule.objectApiName, field) &&
       !namesAParty(field) &&
-      personaFieldOf(rule.objectApiName, field) === undefined &&
+      personaPartIn(rule, everything) === undefined &&
       !isContactPointValue(value)
     ) {
       return [];
@@ -154,8 +169,16 @@ export class AnonymizationEngine {
    *   installation's permutations identical and therefore invertible by anyone.
    *   `hash` is excluded: it throws instead, because a digest that silently
    *   changes between runs breaks the foreign keys it is meant to preserve.
+   * @param everything - Whether the run masks everything it recognizes, as the
+   *   automatic template does: a custom address of a person takes their
+   *   made-up one, and is looked for in their texts. A template of rules
+   *   writes there what it wrote.
    */
-  constructor(personaRegistry?: PersonaRegistry, fallbackKey?: string) {
+  constructor(
+    personaRegistry?: PersonaRegistry,
+    fallbackKey?: string,
+    private readonly everything = false,
+  ) {
     this.fallbackKey = fallbackKey ?? randomBytes(32).toString('hex');
     this.personaRegistry = personaRegistry ?? new PersonaRegistry(this.fallbackKey);
   }
@@ -262,7 +285,7 @@ export class AnonymizationEngine {
         }
       }
       if (redacted.length > 0) {
-        const known = knownValuesOf(record, copy, rules);
+        const known = knownValuesOf(record, copy, rules, this.everything);
         for (const rule of redacted) {
           copy[rule.fieldApiName] = this.applyRedact(
             record[rule.fieldApiName],
@@ -449,7 +472,7 @@ export class AnonymizationEngine {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
     const registry = this.registryFor(rule);
     const persona = registry.getPersona(personaKey, names);
-    const personaField = personaFieldOf(rule.objectApiName, rule.fieldApiName);
+    const personaField = personaPartIn(rule, this.everything);
     if (personaField === 'email') {
       return undeliverable(persona.email);
     }

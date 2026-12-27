@@ -81,6 +81,7 @@ export const anonymizationRuleSchema = z.object({
   aiConfidence: z.number().min(0).max(1),
   userOverridden: z.boolean(),
   fieldType: z.string().min(1).optional(),
+  addressPart: z.enum(['address', 'city', 'postalCode']).optional(),
   fieldLength: z.number().int().positive().optional(),
   required: z.literal(true).optional(),
   unique: z.literal(true).optional(),

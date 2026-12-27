@@ -854,7 +854,8 @@ mask:
   of its Contact rules applies to the field the person account holds it in
   -- `FirstName`, `LastName`, `Salutation` and `Phone` under their own names,
   `PersonEmail` for `Email`, `PersonMailingStreet` for `MailingStreet`, a
-  custom field as `__pc` -- and the fields only a person account holds that
+  custom field as `__pc`, a part of a custom address as `__ps`
+  (`Home__City__ps`) -- and the fields only a person account holds that
   the personal data detector names and no rule covers (a mobile or home
   phone, a birthdate) are overwritten as an erasure overwrites them. Field-level
   security on a contact's field hides the person account's too, and such a
@@ -900,7 +901,9 @@ mask:
   gives a personal field, the one a template drawn from the org gives it: a
   name, an email or an address made up, a postal code kept to its first two
   characters, a state, a country, a date or a number emptied, an identifier
-  hashed, a long text redacted. The Id, the lookups, the checkboxes, the
+  hashed, a long text redacted. An address an admin added to a contact, a
+  lead or a person account, `Home__c`, takes the made-up address of that
+  person as their mailing one does, and is looked for in their texts. The Id, the lookups, the checkboxes, the
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
   method, and what they leave: a field field-level security hides from you

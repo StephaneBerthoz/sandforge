@@ -640,7 +640,8 @@ export class SmartAnonymizer {
   }
 
   /**
-   * Fake: use PersonaRegistry, match field name to persona property.
+   * Fake: use PersonaRegistry, match field name to persona property, or the
+   * part of the address the rule says the field is.
    * Falls back to a token if the field is not mapped — one its type takes:
    * under a domain no address is delivered to for an email field, in the
    * range kept for fiction for a phone field.
@@ -663,13 +664,13 @@ export class SmartAnonymizer {
    * records.
    */
   private applyFake(
-    { objectApiName, fieldApiName, fieldType, fieldLength, unique }: AnonymizationRule,
+    { objectApiName, fieldApiName, fieldType, fieldLength, unique, addressPart }: AnonymizationRule,
     value: string,
     recordId: string,
     names: HeldNames,
   ): string {
     const persona = this.personaRegistry.getPersona(recordId, names);
-    const part = personaPartOf(objectApiName, fieldApiName);
+    const part = addressPart ?? personaPartOf(objectApiName, fieldApiName);
     if (part) {
       return this.personaRegistry.valueOver(persona, part, value);
     }
