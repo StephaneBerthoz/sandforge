@@ -19,8 +19,13 @@
  * file takes the call's mark, `by: "accepted"`; the command's `--json` gives
  * the call with `settled`, `by` and `unchecked: "runGone"`, and no removal
  * names it again. Nothing is deleted.
+ *
+ * Refused alike as a user without View All Data, whose reads leave out what
+ * sharing hides from it: a record of the run it cannot see read as gone, and
+ * the word settled the call of a run whose records were in the org.
  */
 
+import { unseenIn } from '../src/core/metadata/readAs.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { seedWrittenBetween, writerOf, writesWindow } from '../src/modules/seed/seedRunSweep.js';
 import {
@@ -173,12 +178,18 @@ export function refuseUnnamed(
   refuseCallsNotNamed(args.acceptUnreadCalls, run, fromFile);
 }
 
+/** Whether `objects` name a record. */
+function namesRecords(objects: ReadonlyArray<{ ids: readonly string[] }>): boolean {
+  return objects.some(({ ids }) => ids.length > 0);
+}
+
 /**
  * Settle the calls the person accepted, before anything is deleted: each
  * marked in the run's file, `by: "accepted"`, once the org was read and
  * holds nothing the run created, in it or its recycle bin. While it holds a
- * record of it, the removal is refused whole (`refuse`,
- * `UNREAD_CALL_READABLE`), nothing written.
+ * record of it, or is read as a user who may not see them all (`unseenIn`),
+ * the removal is refused whole (`refuse`, `UNREAD_CALL_READABLE`), nothing
+ * written.
  *
  * @returns The run as its file reads now, and the calls settled.
  */
@@ -195,13 +206,15 @@ export async function acceptUnreadCalls(input: {
 }): Promise<{ run: SyncRunKept; settled: InFlightCall[] }> {
   const { accepted, run, say, refuse } = input;
   if (!accepted?.length) return { run, settled: [] };
-  const created = run.created.some(({ ids }) => ids.length > 0);
+  const created = namesRecords(run.created);
   /** Whether a sweep can check the call's window: why it can, or undefined when it cannot. */
   let checkable: string | undefined;
   /** What ends the refusal when the listing it names is refused too. */
   let wayOut = '';
   /** Why it cannot, said with the call settled. */
   let why: CallUnchecked;
+  /** Why finding no record of the run does not tell that none is left. */
+  let unseen: string | undefined;
   try {
     if (created) {
       // Read whole: a record of the run anywhere in it dates the window.
@@ -220,6 +233,11 @@ export async function acceptUnreadCalls(input: {
       }
       why = 'userUnknown';
     }
+    // Read of the org, and nothing found: what the user it is read as cannot
+    // see is no record gone. A run that names no record had none looked for.
+    if (checkable === undefined && [run.created, run.overwritten ?? []].some(namesRecords)) {
+      unseen = await unseenIn(input.removal, 'the org');
+    }
   } catch (err: unknown) {
     return refuse({
       code: UNREAD_CALL_READABLE,
@@ -234,6 +252,15 @@ export async function acceptUnreadCalls(input: {
       message:
         `${ACCEPT_UNREAD_CALL}: ${checkable} the call's window: --sweep-list looks through ` +
         `it, and settles the call once nothing of it is left there.${wayOut} Nothing was deleted.`,
+    });
+  }
+  if (unseen !== undefined) {
+    refuse({
+      code: UNREAD_CALL_READABLE,
+      message:
+        `${ACCEPT_UNREAD_CALL}: ${unseen}: a record of the run it cannot see may still be in ` +
+        "the org or its recycle bin, and date the call's window. Run the same command as a user " +
+        'who has View All Data. Nothing was deleted.',
     });
   }
   const unchecked =

@@ -771,6 +771,32 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         await expect(openCalls()).resolves.toEqual([]);
       });
 
+      it('refuses the word to a user without View All Data, who may not see a record of the load, and takes it from one who has it', async () => {
+        // The load's records deleted by hand, and out of the recycle bin: to
+        // a user the org's sharing hides them from, they would read the same.
+        killedJournal(dir, QUICK_LINES);
+        org.rows.set('Case', []);
+        org.rows.set('Account', []);
+        const permissions = { Id: '0PU000000000001AAA', PermissionsViewAllData: false };
+        org.shape('UserPermissionAccess', { fields: Object.keys(permissions) });
+        org.add('UserPermissionAccess', permissions);
+
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+
+        expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'UNREAD_CALL_READABLE' } });
+        expect(stderr).toContain(
+          '--accept-unread-call: the user TGT is read as has no View All Data: a record the load ' +
+            `of ${QUICK_AT} created that it cannot see may still be in TGT or its recycle bin, ` +
+            `and date the window of its call of Contact@${QUICK_AT}. Run the same command as a ` +
+            'user who has View All Data. Nothing was deleted.',
+        );
+        await expect(openCalls()).resolves.toHaveLength(1);
+
+        permissions.PermissionsViewAllData = true;
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(0);
+        await expect(openCalls()).resolves.toEqual([]);
+      });
+
       it('settles the call of a load stopped before it named a record', async () => {
         const first = { at: '2026-10-02T09:00:01.000Z', object: 'Account', sending: 1 };
         killedJournal(dir, [first], '2026-10-02T09:00:00.000Z');

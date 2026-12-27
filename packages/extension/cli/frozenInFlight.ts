@@ -17,6 +17,7 @@
  */
 
 import type { ForgeSweepListing } from '@sandforge/shared';
+import { unseenIn } from '../src/core/metadata/readAs.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   earlierLoadOpenRefusal,
@@ -474,7 +475,8 @@ export interface AcceptedLoadCalls {
  * record, which no removal and no sweep reads. Each marked `by: "accepted"`,
  * nothing deleted. Refused, nothing written (`UNREAD_CALL_READABLE`), while a
  * record the load created is still there to date the window, which
- * `--sweep-list` then looks through; or when that could not be read.
+ * `--sweep-list` then looks through; when that could not be read; or as a
+ * user without View All Data, who may not see such a record (`unseenIn`).
  *
  * @param open - The calls the store names open (`stoppedCalls`).
  * @param createdOf - The records the load of a call created, by object, as its mapping names them.
@@ -488,7 +490,7 @@ export async function acceptLoadCalls(input: {
     stopped: StoppedCall,
   ) => ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | undefined;
   store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
-  removal: Pick<RemovalOrg, 'queryDeleted'>;
+  removal: Pick<RemovalOrg, 'queryDeleted' | 'query'>;
   target: string;
   /** The removal, as its line names it (`removalLineOf`). */
   removalLine?: string;
@@ -557,6 +559,22 @@ export async function acceptLoadCalls(input: {
                 'settles the call once nothing of it is left there; ' +
                 pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')) +
             '. Nothing was deleted.',
+        },
+      };
+    }
+    const unseen = await unseenIn(input.removal, target);
+    if (unseen !== undefined) {
+      return {
+        settled: [],
+        lines: [],
+        refused: {
+          code: UNREAD_CALL_READABLE,
+          message:
+            `${ACCEPT_UNREAD_CALL}: ${unseen}: a record the load of ` +
+            `${stopped.loadedAt ?? stopped.startedAt} created that it cannot see may still be ` +
+            `in ${target} or its recycle bin, and date the window of its call of ` +
+            `${callWord(stopped.call)}. Run the same command as a user who has View All Data. ` +
+            'Nothing was deleted.',
         },
       };
     }

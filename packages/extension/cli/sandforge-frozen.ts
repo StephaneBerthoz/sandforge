@@ -465,7 +465,8 @@ ${checkpointFirstHelp({
                          or its recycle bin to set the call in its window by — taken
                          back whole, or killed before it named a record. Refused while
                          its records still date it (UNREAD_CALL_READABLE, exit 1),
-                         --sweep-list then looking through it. The step ends there
+                         --sweep-list then looking through it, or to a user without
+                         View All Data. The step ends there
   --preview              with remove: say what the removal would do, per object — the
                          records it would delete, those it would keep as changed since
                          the load and who changed them, those gone already, those it

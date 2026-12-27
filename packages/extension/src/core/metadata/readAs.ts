@@ -49,6 +49,23 @@ export async function readAsOf(conn: ReadAsConnection): Promise<ReadAs> {
   }
 }
 
+/**
+ * Why a read of `conn` that found nothing does not tell that nothing is
+ * there: a SOQL read leaves out what sharing hides from the user it is made
+ * as, live or in the recycle bin, without a word. Undefined for a user who
+ * sees every record; a user whose permissions could not be read is not taken
+ * for one.
+ *
+ * @param org - The org, as the words name it.
+ */
+export async function unseenIn(conn: ReadAsConnection, org: string): Promise<string | undefined> {
+  const readAs = await readAsOf(conn);
+  if ('unread' in readAs) {
+    return `whether the user ${org} is read as has View All Data could not be read (${readAs.unread})`;
+  }
+  return readAs.viewAllData ? undefined : `the user ${org} is read as has no View All Data`;
+}
+
 /** The read of `conn`, made the first time it is asked for and answered the same after. */
 export function readAsOnce(conn: ReadAsConnection): () => Promise<ReadAs> {
   let read: Promise<ReadAs> | undefined;

@@ -734,6 +734,18 @@ export class MemoryRemovalOrg implements RemovalOrg {
     return this.all('UserPermissionAccess').at(0)?.PermissionsViewAllData !== false;
   }
 
+  /**
+   * The rows a statement reads: `rowsFor`'s, and, of an org that holds no
+   * `UserPermissionAccess` row, the one that says what {@link viewsAllData}
+   * does — the real org always answers one, the session's user's.
+   */
+  private sessionRows(objectApiName: string, scanAll: boolean, soql: string): readonly MemoryRow[] {
+    const rows = this.rowsFor(objectApiName, scanAll, soql);
+    return objectApiName === 'UserPermissionAccess' && rows.length === 0
+      ? [{ Id: '', PermissionsViewAllData: this.viewsAllData() } as MemoryRow]
+      : rows;
+  }
+
   /** Called with each record a delete sends to the recycle bin, what cascades included, once it is there. */
   protected removed(_objectApiName: string, _row: MemoryRow): void {}
 
@@ -796,7 +808,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
       const real = this.realReadRefusal(asked);
       if (real) throw real;
     }
-    const selected = selectFrom(this.rowsFor(statement.object, scanAll, soql), statement);
+    const selected = selectFrom(this.sessionRows(statement.object, scanAll, soql), statement);
     const columns = statement.columns;
     if (columns === null) return { totalSize: selected.length, done: true, records: [] };
     const rows = selected.map(

@@ -149,6 +149,13 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
       return Number(/exit (\d+)/.exec(String(err))?.[1] ?? -1);
     }
   };
+  /** The run's accounts deleted by hand, then emptied from the recycle bin. */
+  const emptied = (): void => {
+    for (const id of [A1, A2]) {
+      org.trash('Account', id);
+      org.purge(id);
+    }
+  };
   /** Why the next run of the configuration is refused, or undefined when it is not. */
   const refused = async (): Promise<string | undefined> =>
     (
@@ -191,6 +198,59 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
     ).toBe(0);
     expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
     expect(await refused()).toBeUndefined();
+  });
+
+  it('is refused to a user without View All Data, who may not see a record of the run, and settles the call for one who has it', async () => {
+    // Both accounts are in the org, hidden from the user by its sharing: a
+    // read answers none of them, live or in the recycle bin, as if gone.
+    const seen = MemoryRemovalOrg.prototype.queryDeleted;
+    const accounts = org.all('Account').length;
+    vi.spyOn(org, 'queryDeleted').mockImplementation(async function (soql: string) {
+      return / FROM Account /.test(soql) ? { records: [] } : seen.call(org, soql);
+    });
+    const permissions = { Id: fakeId('0', 1), PermissionsViewAllData: false };
+    org.add('UserPermissionAccess', permissions, at);
+    const accept = ['--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'];
+
+    expect(await exitOf(...accept)).toBe(1);
+    expect(stderr + stdout).toContain(
+      '--accept-unread-call: the user the org is read as has no View All Data: a record of the ' +
+        "run it cannot see may still be in the org or its recycle bin, and date the call's " +
+        'window. Run the same command as a user who has View All Data. Nothing was deleted.',
+    );
+    expect(org.deletes).toEqual([]);
+    expect(org.all('Account')).toHaveLength(accounts);
+    // The call is named still, and the next run of the configuration refused for it.
+    expect(await refused()).toContain('that broke once it was out');
+
+    // The same command as a user who has it: the accounts are there to see, and date the window.
+    vi.mocked(org.queryDeleted).mockRestore();
+    org.edit('UserPermissionAccess', permissions.Id, { PermissionsViewAllData: true });
+    expect(await exitOf(...accept)).toBe(1);
+    expect(stderr + stdout).toContain('records the run created are still in the org');
+    // Gone from the org for good, the word settles the call.
+    emptied();
+    // The removal it rides on finds no account to take, and says so (exit 3).
+    expect(await exitOf(...accept)).toBe(3);
+    expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
+    expect(await refused()).toBeUndefined();
+  });
+
+  it('is refused while the permissions of the user cannot be read, saying why', async () => {
+    emptied();
+    org.refuseRead.set('UserPermissionAccess', {
+      errorCode: 'INVALID_TYPE',
+      message: "sObject type 'UserPermissionAccess' is not supported.",
+    });
+
+    expect(
+      await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
+    ).toBe(1);
+    expect(stderr + stdout).toContain(
+      'whether the user the org is read as has View All Data could not be read (INVALID_TYPE: ' +
+        "sObject type 'UserPermissionAccess' is not supported.)",
+    );
+    expect(await refused()).toContain('that broke once it was out');
   });
 
   it('names no such way out of a run that created nothing, whose user its writes tell', async () => {

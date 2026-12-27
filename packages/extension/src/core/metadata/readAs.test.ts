@@ -11,6 +11,7 @@ import {
   readAsListed,
   readAsReader,
   readAsSentence,
+  unseenIn,
 } from './readAs.js';
 
 describe('readAsOf', () => {
@@ -178,5 +179,21 @@ describe('readAsListed', () => {
     );
     expect(readAsListed({ viewAllData: true })).toBeUndefined();
     expect(readAsListed(undefined)).toBeUndefined();
+  });
+});
+
+describe('unseenIn', () => {
+  it('says why finding nothing tells nothing, of a user who may not see every record', async () => {
+    expect(await unseenIn(new MemoryEmptyOrg([], { viewAllData: false }), 'TGT')).toBe(
+      'the user TGT is read as has no View All Data',
+    );
+    expect(await unseenIn({ query: async () => ({ records: [] }) }, 'TGT')).toBe(
+      'whether the user TGT is read as has View All Data could not be read (the org answered no ' +
+        'View All Data for its user)',
+    );
+  });
+
+  it('is undefined of a user who sees every record', async () => {
+    expect(await unseenIn(new MemoryEmptyOrg([], { viewAllData: true }), 'TGT')).toBeUndefined();
   });
 });

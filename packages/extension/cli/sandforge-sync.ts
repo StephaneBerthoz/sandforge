@@ -698,7 +698,8 @@ Remove what a run created:
                          whose window nothing it created, left in the org or
                          its recycle bin, dates, as its removal's line names
                          it; refused (UNREAD_CALL_READABLE, exit 1) while a
-                         record of the run is still there. Repeated per call.
+                         record of the run is still there, or to a user without
+                         View All Data. Repeated per call.
   --json                 print the removal as JSON; refused before its first
                          write, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
