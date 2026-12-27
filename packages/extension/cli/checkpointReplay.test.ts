@@ -7,7 +7,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
@@ -1695,7 +1694,7 @@ describe('sandforge checkpoint replay --file', () => {
 describe('replayRefusalOf', () => {
   /** What `path`, under the extension's `src/`, says. */
   const source = (path: string): string =>
-    readFileSync(fileURLToPath(new URL(`../src/${path}`, import.meta.url)), 'utf8');
+    readFileSync(join(__dirname, '..', 'src', ...path.split('/')), 'utf8');
 
   /** What a preview of a replay answers that is no refusal of it, each with where it is said. */
   const NOT_REFUSALS: Readonly<Record<string, string>> = {
