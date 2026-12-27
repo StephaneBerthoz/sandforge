@@ -1383,7 +1383,8 @@ function noteSourcesRefused(
  * and did not — held back with its product, or refused by the target. Linked
  * to nothing, a price whose stand was held back was neither, and a line naming
  * it went with the source's id of it, which the target refused, where the
- * gate had counted it held back; the dry run counted it written.
+ * gate had counted it held back; the dry run counted it written. A line
+ * naming it is priced in the currency of the one it stands for.
  *
  * @returns The prices refused with the one they are left out for: held back
  *   with it, which the object's result counts (`pricesHeldWithTheirs`).
@@ -1396,6 +1397,7 @@ function linkWhatStoodIn(
   const heldWith: string[] = [];
   for (const [left, stand] of standsFor) {
     const copy = links.targetOf(stand);
+    links.noteCurrency(left, links.currencyOf(stand));
     if (copy !== undefined) links.noteMatched(left, copy);
     else if (createsRecords(objectConfig.operation) && links.refusedObjectOf(stand) !== undefined) {
       links.noteRefused(left, objectConfig.objectApiName);

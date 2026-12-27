@@ -58,6 +58,7 @@ import {
   type MatchKeyField,
   type TargetWriteFields,
 } from './targetWriteFields.js';
+import { isPricedByCurrency, linesPricedApart } from './syncLineCurrencies.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import {
   CURRENCY_FIELD,
@@ -106,6 +107,22 @@ export class SyncRunLinks {
    * characters: the platform wrote a role of that contact with it.
    */
   private readonly contactsSentWith = new Map<string, string>();
+  /**
+   * The currency each opportunity and each price of the run goes in, by the
+   * first fifteen characters of its source id: what a line's are held against
+   * (`linesPricedApart`). An earlier run's are not known, and stand for nothing.
+   */
+  private readonly currencies = new Map<string, string>();
+
+  /** The currency a source record goes in with in this run, when it carries one. */
+  noteCurrency(sourceId: string, code: unknown): void {
+    if (typeof code === 'string' && code !== '') this.currencies.set(idKey(sourceId), code);
+  }
+
+  /** The currency a source record went in with in this run, if the run wrote it with one. */
+  currencyOf(sourceId: unknown): string | undefined {
+    return typeof sourceId === 'string' ? this.currencies.get(idKey(sourceId)) : undefined;
+  }
 
   /**
    * An opportunity the run created, and the contact it went in with: the
@@ -931,11 +948,24 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
       const sourceId = source?.['Id'];
       if (change && typeof sourceId === 'string') run?.currencyChangesById?.set(sourceId, change);
     }
+    const sourceId = run?.sources[index]?.['Id'];
+    if (typeof sourceId === 'string' && isPricedByCurrency(objectApiName)) {
+      run?.links.noteCurrency(sourceId, payload[CURRENCY_FIELD]);
+    }
     prepared.payloads.push(payload);
     prepared.sentAt.push(index);
     prepared.settled.push(settled);
   }
   prepared.notes = [...groups.values()].map(({ count, say }) => say(count));
+  if (run && creates) {
+    prepared.notes.push(
+      ...linesPricedApart(
+        objectApiName,
+        prepared.sentAt.map((at) => run.sources[at]),
+        (id) => run.links.currencyOf(id),
+      ),
+    );
+  }
   prepared.currencies = replaced.list();
   return prepared;
 }

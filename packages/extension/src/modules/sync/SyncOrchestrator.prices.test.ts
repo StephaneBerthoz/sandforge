@@ -196,7 +196,11 @@ const CONFIG: SyncConfig = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function orchestrator(target: ReturnType<typeof targetOrg>, matched = true) {
+function orchestrator(
+  target: ReturnType<typeof targetOrg>,
+  matched = true,
+  currencies: RunCurrencies = CURRENCIES,
+) {
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
@@ -214,7 +218,7 @@ function orchestrator(target: ReturnType<typeof targetOrg>, matched = true) {
     queryTarget: async () => [],
     findInTarget: async () => new Map(),
     describeTargetFields,
-    currencies: async () => CURRENCIES,
+    currencies: async () => currencies,
     ...(matched
       ? {
           standardPricebooks: async () => ({ source: SOURCE_STANDARD, target: TARGET_STANDARD }),
@@ -304,6 +308,70 @@ describe('SyncOrchestrator — a catalog and the lines priced from it', () => {
     const result = await orchestrator(target, false).execute(CONFIG);
 
     expect(result.objectResults.find((r) => r.objectApiName === 'PricebookEntry')?.success).toBe(0);
+  });
+});
+
+describe('SyncOrchestrator — a line priced in another currency than its opportunity', () => {
+  /** A target that holds EUR too, which the source holds no price in. */
+  const WITH_EUR: RunCurrencies = {
+    source: CURRENCIES.source,
+    target: orgCurrenciesOf([
+      { IsoCode: 'USD', ConversionRate: 1, IsActive: true, IsCorporate: true },
+      { IsoCode: 'EUR', ConversionRate: 0.9, IsActive: true },
+    ])!,
+  };
+  const inEuros = {
+    type: 'map_value' as const,
+    field: 'CurrencyIsoCode',
+    config: { valueMap: { GBP: 'EUR' } },
+  };
+  /** The configuration, the currency of `objects` set to EUR by a transformation. */
+  const settingEuros = (...objects: string[]): SyncConfig => ({
+    ...CONFIG,
+    objects: CONFIG.objects.map((o) =>
+      objects.includes(o.objectApiName) ? { ...o, transformRules: [inEuros] } : o,
+    ),
+  });
+  const SAID =
+    '1 OpportunityLineItem record: its price goes in USD and its opportunity in EUR, and the ' +
+    'target org refuses a line priced in another currency than its opportunity. Set ' +
+    'CurrencyIsoCode by no mapping, transformation or add-on of Opportunity or PricebookEntry: ' +
+    'both then go in one currency.';
+
+  it('is said by the simulation, before the target refuses it', async () => {
+    const config = settingEuros('Opportunity');
+
+    const simulated = await orchestrator(targetOrg(), true, WITH_EUR).simulate(config);
+    const result = await orchestrator(targetOrg(), true, WITH_EUR).execute(config);
+
+    expect(simulated.error).toBeUndefined();
+    expect(simulated.objects[4].notes).toContain(SAID);
+    // What it says is what the run meets.
+    expect([result.objectResults[4].success, result.objectResults[4].failed]).toEqual([0, 1]);
+    expect(result.objectResults[4].errors.join(' ')).toContain('pricebook entry currency code');
+    expect(result.objectResults[4].errors).toContain(SAID);
+  });
+
+  it('is written once no rule sets the currency of either, as the simulation says', async () => {
+    const simulated = await orchestrator(targetOrg(), true, WITH_EUR).simulate(CONFIG);
+    const result = await orchestrator(targetOrg(), true, WITH_EUR).execute(CONFIG);
+
+    expect(simulated.objects[4].notes.join(' ')).not.toContain('priced in another currency');
+    expect([result.objectResults[4].success, result.objectResults[4].failed]).toEqual([1, 0]);
+  });
+
+  it('is not said of a line whose opportunity the run does not write', async () => {
+    // The price goes in the currency an add-on names; the opportunity, an
+    // earlier run's, in one this run does not know.
+    const config = settingEuros('PricebookEntry');
+    const simulated = await orchestrator(targetOrg(), true, WITH_EUR).simulate({
+      ...config,
+      objects: config.objects.filter((o) => o.objectApiName !== 'Opportunity'),
+    });
+
+    expect(simulated.objects.flatMap((o) => o.notes).join(' ')).not.toContain(
+      'priced in another currency',
+    );
   });
 });
 
