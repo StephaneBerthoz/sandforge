@@ -384,4 +384,4 @@ Most of these refuse, before anything is written, what used to run wrong or half
 | the line of an object `--upsert` wrote over has other words                                                                                                                                                          |
 | `frozen load --json` and a replay's gain `smallerCalls`                                                                                                                                                              |
 | the text preview of `seed --remove` has one more line before `done in`; `audit --left` one more under a `--preview` line                                                                                             |
-| the last line of `env plan` before a first apply reads `an apply now asks you to type <alias> first; with --yes, it would be refused (NO_STATE)`; `--yes`, `--json` and a job with no terminal are refused as before |
+| before a first apply, `env plan` says `the first one asks you to type <alias> before it writes`, then the line to type and what a CI job adds; `--yes`, `--json` and a job with no terminal are refused as they were |
