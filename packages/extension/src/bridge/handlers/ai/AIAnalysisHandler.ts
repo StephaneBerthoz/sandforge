@@ -70,14 +70,12 @@ export class AIAnalysisHandler implements DomainHandler {
       const report = this.ruleModules.anomalyDetector.detectAnomalies(sample, objectName);
       const response = buildResponse(this.deps, msg, 'ai:anomaly-scan:response', {
         success: true,
-        anomalies: report.anomalies.map(
-          (a: { field: string; type: string; description: string; severity: string }) => ({
-            field: a.field,
-            type: a.type,
-            description: a.description,
-            severity: a.severity,
-          }),
-        ),
+        anomalies: report.anomalies.map(({ field, type, description, severity }) => ({
+          field,
+          type,
+          description,
+          severity,
+        })),
         // The scan judges a sample, and said nothing of it: "no anomalies"
         // read as a verdict on the object, over the first 500 rows it read.
         // The bound is the one the statement went out with, and the count is

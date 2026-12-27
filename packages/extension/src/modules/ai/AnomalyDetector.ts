@@ -1,8 +1,4 @@
-/** Anomaly type classification. */
-export type AnomalyType = 'outlier' | 'pattern' | 'inconsistency' | 'empty' | 'duplicate';
-
-/** Anomaly severity level. */
-export type AnomalySeverity = 'low' | 'medium' | 'high';
+import type { AnomalySeverity, AnomalyType } from '@sandforge/shared';
 
 /** A single detected data anomaly. */
 export interface Anomaly {

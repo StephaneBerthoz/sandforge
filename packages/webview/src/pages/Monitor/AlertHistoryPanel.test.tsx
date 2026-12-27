@@ -1,25 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { AlertInstance } from '@sandforge/shared';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { AlertHistoryPanel } from './AlertHistoryPanel';
-
-/* ------------------------------------------------------------------ */
-/* Mock i18n                                                           */
-/* ------------------------------------------------------------------ */
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, valOrDefault?: string | Record<string, unknown>) => {
-      if (typeof valOrDefault === 'string') return valOrDefault;
-      if (valOrDefault && typeof valOrDefault === 'object' && 'defaultValue' in valOrDefault) {
-        return String(valOrDefault.defaultValue).replace(
-          '{{count}}',
-          String(valOrDefault.count ?? ''),
-        );
-      }
-      return key;
-    },
-  }),
-}));
 
 /* ------------------------------------------------------------------ */
 /* Mock bridge hooks                                                   */
@@ -121,14 +105,35 @@ describe('AlertHistoryPanel', () => {
 
     // Status badges
     expect(screen.getByTestId('status-badge-h1')).toBeDefined();
-    expect(screen.getByTestId('status-badge-h1').textContent).toBe('active');
-    expect(screen.getByTestId('status-badge-h2').textContent).toBe('acknowledged');
-    expect(screen.getByTestId('status-badge-h3').textContent).toBe('resolved');
-    expect(screen.getByTestId('status-badge-h4').textContent).toBe('dismissed');
+    expect(screen.getByTestId('status-badge-h1').textContent).toBe('Active');
+    expect(screen.getByTestId('status-badge-h2').textContent).toBe('Acknowledged');
+    expect(screen.getByTestId('status-badge-h3').textContent).toBe('Resolved');
+    expect(screen.getByTestId('status-badge-h4').textContent).toBe('Dismissed');
 
     // Severity badges
-    expect(screen.getByTestId('severity-badge-h1').textContent).toBe('critical');
-    expect(screen.getByTestId('severity-badge-h2').textContent).toBe('warning');
+    expect(screen.getByTestId('severity-badge-h1').textContent).toBe('Critical');
+    expect(screen.getByTestId('severity-badge-h2').textContent).toBe('Warning');
+  });
+
+  it('says the status, the severity and the value of each alert in French in a French panel', async () => {
+    // The badges showed the host's own words, "active" or "critical", in
+    // every language.
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      mockData = { alerts: [], history: historyAlerts };
+      render(<AlertHistoryPanel />);
+
+      const badges = (kind: 'status' | 'severity') =>
+        ['h1', 'h2', 'h3', 'h4'].map((id) => screen.getByTestId(`${kind}-badge-${id}`).textContent);
+      expect(badges('status')).toEqual(['Active', 'Acquittée', 'Résolue', 'Ignorée']);
+      expect(badges('severity')).toEqual(['Critique', 'Avertissement', 'Info', 'Avertissement']);
+      expect(screen.getByTestId('history-entry-h1').textContent).toContain(
+        'Valeur : 92 (seuil : 90)',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says of an alert nobody dismissed, whose end was not seen, that it is no longer open', () => {
@@ -181,10 +186,10 @@ describe('AlertHistoryPanel', () => {
     };
     render(<AlertHistoryPanel />);
 
-    expect(screen.getByTestId('triggered-time-bad').textContent).toBe('common.dateUnknown');
-    expect(screen.getByTestId('acknowledged-time-bad').textContent).toContain('common.dateUnknown');
-    expect(screen.getByTestId('resolved-time-bad').textContent).toContain('common.dateUnknown');
-    expect(screen.getAllByTestId(/^date-group-/)[0].textContent).toContain('common.dateUnknown');
+    expect(screen.getByTestId('triggered-time-bad').textContent).toBe('unknown');
+    expect(screen.getByTestId('acknowledged-time-bad').textContent).toContain('unknown');
+    expect(screen.getByTestId('resolved-time-bad').textContent).toContain('unknown');
+    expect(screen.getAllByTestId(/^date-group-/)[0].textContent).toContain('unknown');
   });
 
   it('shows acknowledged timestamp when present', () => {

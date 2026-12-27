@@ -358,6 +358,18 @@
     "noAnomalies": "{{object}} に異常は見つかりませんでした",
     "anomalyScanSample_other": "{{count}} 件のレコードをスキャンしました。1 回のスキャンで読み込むのは最大 {{limit}} 件です。",
     "anomalyScanFailed": "異常スキャンに失敗しました",
+    "anomalyType": {
+      "outlier": "極端な値",
+      "pattern": "近接した日時",
+      "inconsistency": "想定外の値",
+      "empty": "ほぼ空",
+      "duplicate": "重複"
+    },
+    "anomalySeverity": {
+      "high": "高",
+      "medium": "中",
+      "low": "低"
+    },
     "governorLimits": "ガバナ制限",
     "noLimits": "制限データがありません",
     "exportCsv": "CSV にエクスポート",
@@ -421,8 +433,18 @@
     "noAlertHistory": "アラート履歴はまだありません",
     "alertNoLongerOpen": "すでに終了",
     "alertEndUnknown": "履歴が更新されていない間に、閉じられたか解決されました。どちらかは分かりません。",
-    "alertValue": "値",
-    "alertThreshold": "しきい値",
+    "alertReading": "値: {{value}}（しきい値: {{threshold}}）",
+    "alertStatus": {
+      "active": "アクティブ",
+      "acknowledged": "確認済み",
+      "resolved": "解決済み",
+      "dismissed": "非表示"
+    },
+    "alertSeverity": {
+      "critical": "重大",
+      "warning": "警告",
+      "info": "情報"
+    },
     "ack": "確認",
     "resolved": "解決済み",
     "showMore": "さらに表示",

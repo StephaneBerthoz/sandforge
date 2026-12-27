@@ -9,6 +9,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { ALERT_SEVERITY_KEYS } from './monitorUtils';
 
 /** Payload returned by monitor:alerts:result. */
 interface AlertsPayload {
@@ -146,7 +147,9 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = React.memo(
                 <span className="text-sm shrink-0">{severityIcon[alert.severity]}</span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <Badge variant={severityVariant[alert.severity]}>{alert.severity}</Badge>
+                    <Badge variant={severityVariant[alert.severity]}>
+                      {t(ALERT_SEVERITY_KEYS[alert.severity])}
+                    </Badge>
                     <span className="text-xs text-text-secondary">
                       {formatStoredDate(
                         alert.triggeredAt,
@@ -157,7 +160,10 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = React.memo(
                   </div>
                   <p className="text-xs text-text-primary mt-1">{alert.message}</p>
                   <p className="text-[10px] text-text-secondary mt-0.5 font-mono">
-                    Value: {alert.currentValue} (threshold: {alert.threshold})
+                    {t('monitor.alertReading', {
+                      value: alert.currentValue,
+                      threshold: alert.threshold,
+                    })}
                   </p>
                   <div className="flex gap-2 mt-1.5">
                     {alert.status === 'active' && (

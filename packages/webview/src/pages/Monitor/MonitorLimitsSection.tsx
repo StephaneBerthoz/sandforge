@@ -12,7 +12,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import type { useAnomalyScan } from '../../hooks/useAIFeatures';
 import { SectionHeader } from './SectionHeader';
 import { PanelOverlay } from './PanelOverlay';
-import { usageVariant, usageBadge } from './monitorUtils';
+import { ANOMALY_SEVERITY_KEYS, ANOMALY_TYPE_KEYS, usageBadge, usageVariant } from './monitorUtils';
 import { formatNumber } from '../../utils/formatters';
 
 /**
@@ -280,6 +280,7 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                   <div
                     key={`${anomaly.field}-${idx}`}
                     className="flex items-start gap-2 p-2 rounded-sm bg-surface-2"
+                    data-testid="anomaly"
                   >
                     <Badge
                       variant={
@@ -290,13 +291,15 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
                             : 'info'
                       }
                     >
-                      {anomaly.severity}
+                      {t(ANOMALY_SEVERITY_KEYS[anomaly.severity])}
                     </Badge>
                     <div className="flex-1 min-w-0">
                       <span className="text-xs font-semibold text-text-primary">
                         {anomaly.field}
                       </span>
-                      <span className="text-xs text-text-secondary ml-1">({anomaly.type})</span>
+                      <span className="text-xs text-text-secondary ml-1">
+                        ({t(ANOMALY_TYPE_KEYS[anomaly.type])})
+                      </span>
                       <p className="text-xs text-text-secondary mt-0.5">{anomaly.description}</p>
                     </div>
                   </div>

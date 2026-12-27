@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '../../i18n';
 import type { AlertInstance } from '@sandforge/shared';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { AlertsPanel } from './AlertsPanel';
 
 /* ------------------------------------------------------------------ */
@@ -130,8 +131,24 @@ describe('AlertsPanel', () => {
 
   it('should show severity badges', () => {
     render(<AlertsPanel alerts={mockAlerts} />);
-    expect(screen.getByText('critical')).toBeDefined();
-    expect(screen.getByText('warning')).toBeDefined();
+    expect(screen.getByText('Critical')).toBeDefined();
+    expect(screen.getByText('Warning')).toBeDefined();
+  });
+
+  it('says the severity and the value of each alert in French in a French panel', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<AlertsPanel alerts={mockAlerts} />);
+      const first = screen.getByTestId('alert-a1').textContent ?? '';
+      expect(first).toContain('Critique');
+      expect(first).toContain('Valeur : 92 (seuil : 90)');
+      const second = screen.getByTestId('alert-a2').textContent ?? '';
+      expect(second).toContain('Avertissement');
+      expect(second).toContain('Valeur : 75 (seuil : 70)');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('should call onAcknowledge prop for active alerts when provided', () => {

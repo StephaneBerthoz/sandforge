@@ -380,6 +380,18 @@
     "anomalyScanSample_one": "{{count}} Datensatz gescannt; ein Scan liest höchstens {{limit}}.",
     "anomalyScanSample_other": "{{count}} Datensätze gescannt; ein Scan liest höchstens {{limit}}.",
     "anomalyScanFailed": "Anomalie-Scan fehlgeschlagen",
+    "anomalyType": {
+      "outlier": "Extremwerte",
+      "pattern": "Eng beieinanderliegende Zeitpunkte",
+      "inconsistency": "Unerwartete Werte",
+      "empty": "Fast leer",
+      "duplicate": "Duplikate"
+    },
+    "anomalySeverity": {
+      "high": "Hoch",
+      "medium": "Mittel",
+      "low": "Niedrig"
+    },
     "governorLimits": "Governor-Limits",
     "noLimits": "Keine Limit-Daten verfügbar",
     "exportCsv": "Als CSV exportieren",
@@ -447,8 +459,18 @@
     "noAlertHistory": "Noch kein Warnungsverlauf",
     "alertNoLongerOpen": "Nicht mehr offen",
     "alertEndUnknown": "Sie wurde verworfen oder behoben, während ihr Verlauf nicht gepflegt wurde: welches von beidem, ist nicht bekannt.",
-    "alertValue": "Wert",
-    "alertThreshold": "Schwellenwert",
+    "alertReading": "Wert: {{value}} (Schwellenwert: {{threshold}})",
+    "alertStatus": {
+      "active": "Aktiv",
+      "acknowledged": "Bestätigt",
+      "resolved": "Behoben",
+      "dismissed": "Verworfen"
+    },
+    "alertSeverity": {
+      "critical": "Kritisch",
+      "warning": "Warnung",
+      "info": "Info"
+    },
     "ack": "Bestätigen",
     "resolved": "Behoben",
     "showMore": "Mehr anzeigen",

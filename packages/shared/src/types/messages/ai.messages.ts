@@ -299,6 +299,12 @@ export interface AIForgePlanResponse extends BaseMessage {
   };
 }
 
+/** The kinds of anomaly a scan looks for. */
+export type AnomalyType = 'outlier' | 'pattern' | 'inconsistency' | 'empty' | 'duplicate';
+
+/** How much an anomaly weighs on the records read. */
+export type AnomalySeverity = 'low' | 'medium' | 'high';
+
 /** AI anomaly detection */
 export interface AIAnomalyScanRequest extends BaseMessage {
   type: 'ai:anomaly-scan';
@@ -310,7 +316,12 @@ export interface AIAnomalyScanResponse extends BaseMessage {
   type: 'ai:anomaly-scan:response';
   payload: {
     success: boolean;
-    anomalies?: Array<{ field: string; type: string; description: string; severity: string }>;
+    anomalies?: Array<{
+      field: string;
+      type: AnomalyType;
+      description: string;
+      severity: AnomalySeverity;
+    }>;
     /**
      * The records the scan judged: how many it read, and the most it reads.
      * The findings are about this sample, not the whole object. Absent from

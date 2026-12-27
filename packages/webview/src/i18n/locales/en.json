@@ -380,6 +380,18 @@
     "anomalyScanSample_one": "Scanned {{count}} record; a scan reads at most {{limit}}.",
     "anomalyScanSample_other": "Scanned {{count}} records; a scan reads at most {{limit}}.",
     "anomalyScanFailed": "Anomaly scan failed",
+    "anomalyType": {
+      "outlier": "Extreme values",
+      "pattern": "Dates close together",
+      "inconsistency": "Unexpected values",
+      "empty": "Almost empty",
+      "duplicate": "Duplicates"
+    },
+    "anomalySeverity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
     "governorLimits": "Governor Limits",
     "noLimits": "No limits data available",
     "exportCsv": "Export as CSV",
@@ -447,8 +459,18 @@
     "noAlertHistory": "No alert history yet",
     "alertNoLongerOpen": "No longer open",
     "alertEndUnknown": "It was dismissed or resolved while its history was not kept up: which of the two is not known.",
-    "alertValue": "Value",
-    "alertThreshold": "threshold",
+    "alertReading": "Value: {{value}} (threshold: {{threshold}})",
+    "alertStatus": {
+      "active": "Active",
+      "acknowledged": "Acknowledged",
+      "resolved": "Resolved",
+      "dismissed": "Dismissed"
+    },
+    "alertSeverity": {
+      "critical": "Critical",
+      "warning": "Warning",
+      "info": "Info"
+    },
     "ack": "Ack",
     "resolved": "Resolved",
     "showMore": "Show more",

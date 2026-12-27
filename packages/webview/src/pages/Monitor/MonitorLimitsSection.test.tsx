@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import type { ApiLimit } from '@sandforge/shared';
-import '../../i18n';
+import type { AIAnomalyScanResponse, ApiLimit } from '@sandforge/shared';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { MonitorLimitsSection } from './MonitorLimitsSection';
 
@@ -39,12 +40,7 @@ const LIMITS: ApiLimit[] = [{ name: 'DailyApiRequests', max: 100, remaining: 20,
 
 /** The scan outcome a test puts on screen, if any. */
 type ScanState = {
-  data?: {
-    success: boolean;
-    anomalies?: Array<{ field: string; type: string; description: string; severity: string }>;
-    sample?: { read: number; limit: number };
-    error?: string;
-  } | null;
+  data?: AIAnomalyScanResponse['payload'] | null;
   error?: string | null;
 };
 
@@ -411,6 +407,37 @@ describe('MonitorLimitsSection scan outcome', () => {
       screen.getByTestId('anomaly-scan-btn').compareDocumentPosition(results) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('says the kind and the severity of each anomaly in French in a French panel', async () => {
+    // Both were the scan's own words, "outlier" or "high", in every language.
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderSection({
+        data: {
+          success: true,
+          anomalies: [
+            { field: 'Amount', type: 'outlier', description: '-', severity: 'high' },
+            { field: 'CreatedDate', type: 'pattern', description: '-', severity: 'medium' },
+            { field: 'CloseDate', type: 'inconsistency', description: '-', severity: 'low' },
+            { field: 'Industry', type: 'empty', description: '-', severity: 'low' },
+            { field: 'Email', type: 'duplicate', description: '-', severity: 'medium' },
+          ],
+        },
+      });
+      expect(
+        screen.getAllByTestId('anomaly').map((found) => found.textContent?.replace(/-$/, '')),
+      ).toEqual([
+        'ÉlevéeAmount(Valeurs extrêmes)',
+        'MoyenneCreatedDate(Dates rapprochées)',
+        'FaibleCloseDate(Valeurs inattendues)',
+        'FaibleIndustry(Presque vide)',
+        'MoyenneEmail(Doublons)',
+      ]);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });
 

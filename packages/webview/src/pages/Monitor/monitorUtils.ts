@@ -1,3 +1,4 @@
+import type { AlertSeverity, AlertStatus, AnomalySeverity, AnomalyType } from '@sandforge/shared';
 import type { BadgeVariant } from '../../components/ui/Badge';
 
 /** Job info for display in the jobs DataTable. */
@@ -12,6 +13,37 @@ export interface JobDisplayInfo {
   processedRecords?: number;
   failedRecords?: number;
 }
+
+/** The name of each status an alert goes through. */
+export const ALERT_STATUS_KEYS: Record<AlertStatus, string> = {
+  active: 'monitor.alertStatus.active',
+  acknowledged: 'monitor.alertStatus.acknowledged',
+  resolved: 'monitor.alertStatus.resolved',
+  dismissed: 'monitor.alertStatus.dismissed',
+};
+
+/** The name of each severity of an alert. */
+export const ALERT_SEVERITY_KEYS: Record<AlertSeverity, string> = {
+  critical: 'monitor.alertSeverity.critical',
+  warning: 'monitor.alertSeverity.warning',
+  info: 'monitor.alertSeverity.info',
+};
+
+/** The name of each severity of an anomaly. */
+export const ANOMALY_SEVERITY_KEYS: Record<AnomalySeverity, string> = {
+  high: 'monitor.anomalySeverity.high',
+  medium: 'monitor.anomalySeverity.medium',
+  low: 'monitor.anomalySeverity.low',
+};
+
+/** What a scan found, by the kind of anomaly. */
+export const ANOMALY_TYPE_KEYS: Record<AnomalyType, string> = {
+  outlier: 'monitor.anomalyType.outlier',
+  pattern: 'monitor.anomalyType.pattern',
+  inconsistency: 'monitor.anomalyType.inconsistency',
+  empty: 'monitor.anomalyType.empty',
+  duplicate: 'monitor.anomalyType.duplicate',
+};
 
 /** Returns progress bar variant based on usage. */
 export function usageVariant(pct: number): 'default' | 'warning' | 'error' {

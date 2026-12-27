@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { ALERT_SEVERITY_KEYS, ALERT_STATUS_KEYS } from './monitorUtils';
 
 /** Payload returned by monitor:alerts:result (includes history). */
 interface AlertsWithHistoryPayload {
@@ -226,19 +227,21 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                           <Badge variant={statusBadgeVariant(alert.status)}>
                             {alert.endUnknown
                               ? t('monitor.alertNoLongerOpen', 'No longer open')
-                              : alert.status}
+                              : t(ALERT_STATUS_KEYS[alert.status])}
                           </Badge>
                         </span>
                         <span data-testid={`severity-badge-${alert.id}`}>
                           <Badge variant={severityBadgeVariant(alert.severity)}>
-                            {alert.severity}
+                            {t(ALERT_SEVERITY_KEYS[alert.severity])}
                           </Badge>
                         </span>
                       </div>
                       <p className="text-xs text-text-primary mt-1 leading-snug">{alert.message}</p>
                       <p className="text-[10px] text-text-secondary mt-0.5 font-mono">
-                        {t('monitor.alertValue', 'Value')}: {alert.currentValue} (
-                        {t('monitor.alertThreshold', 'threshold')}: {alert.threshold})
+                        {t('monitor.alertReading', {
+                          value: alert.currentValue,
+                          threshold: alert.threshold,
+                        })}
                       </p>
                     </div>
 

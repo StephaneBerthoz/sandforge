@@ -380,6 +380,18 @@
     "anomalyScanSample_one": "Se analizó {{count}} registro; un análisis lee como máximo {{limit}}.",
     "anomalyScanSample_other": "Se analizaron {{count}} registros; un análisis lee como máximo {{limit}}.",
     "anomalyScanFailed": "El análisis de anomalías ha fallado",
+    "anomalyType": {
+      "outlier": "Valores extremos",
+      "pattern": "Fechas muy próximas",
+      "inconsistency": "Valores inesperados",
+      "empty": "Casi vacío",
+      "duplicate": "Duplicados"
+    },
+    "anomalySeverity": {
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja"
+    },
     "governorLimits": "Límites governor",
     "noLimits": "Sin datos de límites disponibles",
     "exportCsv": "Exportar a CSV",
@@ -447,8 +459,18 @@
     "noAlertHistory": "Aún no hay historial de alertas",
     "alertNoLongerOpen": "Ya no está abierta",
     "alertEndUnknown": "Se descartó o se resolvió mientras su historial no se mantenía al día: no se sabe cuál de las dos cosas.",
-    "alertValue": "Valor",
-    "alertThreshold": "umbral",
+    "alertReading": "Valor: {{value}} (umbral: {{threshold}})",
+    "alertStatus": {
+      "active": "Activa",
+      "acknowledged": "Confirmada",
+      "resolved": "Resuelta",
+      "dismissed": "Descartada"
+    },
+    "alertSeverity": {
+      "critical": "Crítica",
+      "warning": "Advertencia",
+      "info": "Info"
+    },
     "ack": "Confirmar",
     "resolved": "Resuelta",
     "showMore": "Mostrar más",
