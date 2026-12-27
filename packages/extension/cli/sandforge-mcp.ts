@@ -3483,8 +3483,9 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       "Take back org's last rewind to a checkpoint: bring back what it deleted, give back what " +
       'it wrote over, send back to the recycle bin what it brought back; what anyone changed ' +
-      'since the rewind, or someone else while it was still writing, stays, and is said. Needs ' +
-      'confirm, the alias of org. acceptAutomation and acceptEmails as for checkpoint_rewind. ' +
+      'since the rewind, or someone else while it was still writing, stays, and is said, but for a ' +
+      'change made in the second before an update. Needs confirm, the alias of org. ' +
+      'acceptAutomation and acceptEmails as for checkpoint_rewind. ' +
       'Refused when DataOps masked or erased since the rewind what it would bring back, without ' +
       'acceptUnmask or acceptErased.',
     readOnly: false,

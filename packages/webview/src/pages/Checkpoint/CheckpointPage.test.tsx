@@ -509,6 +509,10 @@ describe('CheckpointPage', () => {
       expect(screen.getByTestId('danger-title').textContent).toBe(
         'Undo the last rewind of DEV-SB?',
       );
+      // What it keeps of others' changes, and the second in which it does not.
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        'What anyone changed in DEV-SB since the rewind, or someone else while it was still writing, stays as it is: each record given its values back is checked again right before it is written. A change made in the second between the two is written over, and nothing names it: ask people to stop first.',
+      );
       expect(
         within(screen.getByTestId('checkpoint-undo-cannot'))
           .getAllByRole('listitem')

@@ -2191,7 +2191,8 @@ describe('rewindLines, undoLines and resultJson', () => {
         'the recycle bin, deleting again the 2 record(s) it made again — of them, 1 order(s) set ' +
         'back to Draft first if past it, the one way Salesforce deletes one: an update, which ' +
         "what runs on an order's update fires on; what anyone changed since the rewind, or " +
-        'someone else while it was still writing, stays',
+        'someone else while it was still writing, stays, but for a change made in the second ' +
+        'before an update, written over and not named: ask people to stop first',
     );
     expect(
       undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', {

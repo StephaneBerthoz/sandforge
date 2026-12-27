@@ -164,7 +164,11 @@ import { refusedLine } from './runRefused.js';
 import { removalStepsWrites, remadeRefused } from '@sandforge/shared';
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
 import { redatedMerged } from '../src/modules/forge/changedWhileWriting.js';
-import { keptOnceChangedAgain, namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
+import {
+  keptOnceChangedAgain,
+  namedIn,
+  redatedByAutomationLines,
+} from './removal/redatedByAutomation.js';
 import { ACCEPT_FLAGS } from './unreadCalls.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
@@ -5062,7 +5066,9 @@ export function undoLine(
             "the one way Salesforce deletes one: an update, which what runs on an order's " +
             'update fires on'
           : '') +
-        '; what anyone changed since the rewind, or someone else while it was still writing, stays'
+        '; what anyone changed since the rewind, or someone else while it was still writing, stays, ' +
+        'but for a change made in the second before an update, written over and not named: ask ' +
+        'people to stop first'
       : '')
   );
 }
