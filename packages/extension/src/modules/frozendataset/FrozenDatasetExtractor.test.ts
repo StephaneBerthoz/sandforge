@@ -1038,14 +1038,14 @@ describe('FrozenDatasetExtractor — an object reached two ways', () => {
         Opportunity: [{ Id: OPPORTUNITY }],
         FeedItem: [{ Id: FEED_ITEM, ParentId: OPPORTUNITY }],
         Order: [
-          { Id: FIRST_ORDER, OpportunityId: OPPORTUNITY },
-          { Id: SECOND_ORDER, OpportunityId: OPPORTUNITY },
-          { Id: OTHER_ORDER, OpportunityId: to18('006A00000000oth') },
+          { Id: FIRST_ORDER, Opportunity__c: OPPORTUNITY },
+          { Id: SECOND_ORDER, Opportunity__c: OPPORTUNITY },
+          { Id: OTHER_ORDER, Opportunity__c: to18('006A00000000oth') },
         ],
       },
       {
         FeedItem: [id, lookup('ParentId', ['Opportunity', 'Order'], false)],
-        Order: [id, lookup('OpportunityId', ['Opportunity'])],
+        Order: [id, lookup('Opportunity__c', ['Opportunity'])],
       },
     );
 
@@ -1474,8 +1474,8 @@ describe('FrozenDatasetExtractor — the catalog a dossier draws on', () => {
           sold({ Id: OTHER_QUOTE, OpportunityId: OTHER_OPPORTUNITY }),
         ],
         Order: [
-          sold({ Id: OWN_ORDER, OpportunityId: OPPORTUNITY }),
-          sold({ Id: OTHER_ORDER, OpportunityId: OTHER_OPPORTUNITY }),
+          sold({ Id: OWN_ORDER, Opportunity__c: OPPORTUNITY }),
+          sold({ Id: OTHER_ORDER, Opportunity__c: OTHER_OPPORTUNITY }),
         ],
       },
       {
@@ -1487,7 +1487,7 @@ describe('FrozenDatasetExtractor — the catalog a dossier draws on', () => {
         ],
         Order: [
           id,
-          lookup('OpportunityId', ['Opportunity']),
+          lookup('Opportunity__c', ['Opportunity']),
           lookup('Pricebook2Id', ['Pricebook2']),
         ],
       },
@@ -2116,8 +2116,8 @@ describe('FrozenDatasetExtractor — the items an order past Draft needs', () =>
     return {
       Opportunity: [{ Id: OPPORTUNITY, Pricebook2Id: BOOK }],
       Order: [
-        { Id: ACTIVATED, OpportunityId: OPPORTUNITY, Status: firstStatus },
-        { Id: DRAFT, OpportunityId: OPPORTUNITY, Status: 'Open' },
+        { Id: ACTIVATED, Opportunity__c: OPPORTUNITY, Status: firstStatus },
+        { Id: DRAFT, Opportunity__c: OPPORTUNITY, Status: 'Open' },
       ],
       OrderItem: [
         { Id: ACTIVATED_ITEM, OrderId: ACTIVATED, PricebookEntryId: PRICE },
@@ -2139,7 +2139,7 @@ describe('FrozenDatasetExtractor — the items an order past Draft needs', () =>
     Case: [id, lookup('Order__c', ['Order'])],
     Order: [
       id,
-      lookup('OpportunityId', ['Opportunity']),
+      lookup('Opportunity__c', ['Opportunity']),
       { name: 'Status', type: 'picklist', referenceTo: [] },
     ],
     OrderItem: [

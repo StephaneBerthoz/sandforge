@@ -26,12 +26,15 @@
  * - a split held to 100 % of another member is taken from the owner's: 40 %
  *   written, the owner's goes to 60 %.
  *
- * Queries are read by `selectRows`: what it cannot read throws.
+ * Queries are read by `selectRows`: what it cannot read throws. Past its own
+ * rules, a record is refused a field the real org's describes let nobody
+ * write (`realDescribes.ts`), unless the org is told to survey.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
 
 import { selectRows, type FakeRow } from './fakeSoql.js';
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 
 /** One record's answer to an insert, as the executor's deps give it. */
 export interface TeamSellingInsertResult {
@@ -61,6 +64,8 @@ export interface TeamSellingOrgOptions {
    * with a default value.
    */
   readonly memberDefaults?: Readonly<Record<string, string>>;
+  /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
+  readonly describes?: RealDescribesOptions;
 }
 
 const NOT_ON_THE_TEAM =
@@ -72,6 +77,9 @@ const SPLIT_CURRENCY =
   'INVALID_FIELD_FOR_INSERT_UPDATE: Unable to create/update fields: CurrencyIsoCode. Please ' +
   'check the security settings of this field and verify that it is read/write for your ' +
   'profile or permission set. [CurrencyIsoCode]';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'teamSelling' };
 
 /** The text of a field, or nothing. */
 const text = (row: Record<string, unknown>, field: string): string | undefined => {
@@ -110,7 +118,7 @@ export class TeamSellingOrg {
 
   /** The rows a statement selects, as `selectRows` reads it. */
   query(soql: string): FakeRow[] {
-    return selectRows(this.tables, soql);
+    return selectRows(this.tables, soql, this.options.describes);
   }
 
   /** Whether the org holds rows of `objectApiName`. */
@@ -127,6 +135,17 @@ export class TeamSellingOrg {
     if (objectApiName === 'OpportunityTeamMember') return rows.map((row) => this.member(row));
     if (objectApiName === 'OpportunitySplit') return this.splits(rows);
     return rows.map((row) => {
+      const refusal = writeAsTheOrg(
+        objectApiName,
+        'create',
+        row,
+        this.options.describes ?? {},
+        ASKED_BY,
+      );
+      if (refusal) {
+        const said = `${refusal.statusCode}: ${refusal.message} [${refusal.fields.join(', ')}]`;
+        return { id: '', success: false, errors: [said] };
+      }
       const id = this.idFor(objectApiName);
       const record: FakeRow = { Id: id };
       for (const [field, value] of Object.entries(row)) {

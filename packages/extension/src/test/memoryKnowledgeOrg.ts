@@ -309,6 +309,10 @@ export class MemoryKnowledgeOrg extends MemoryRemovalOrg {
     if (objectApiName === ARTICLE) {
       return refused('INVALID_TYPE', `entity type ${ARTICLE} does not support insert`);
     }
+    // Of an article's version and its link to a case, answered above, the
+    // catalogue says nothing: its org had no Knowledge.
+    const unwritable = this.realWriteRefusal(objectApiName, 'create', record);
+    if (unwritable) return { success: false, errors: [unwritable] };
     const id = this.nextId(objectApiName);
     this.add(objectApiName, { ...record, Id: id, CreatedById: MEMORY_ORG_USER });
     return { id, success: true, errors: [] };

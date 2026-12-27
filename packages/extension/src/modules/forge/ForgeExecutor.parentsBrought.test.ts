@@ -49,17 +49,17 @@ const FIELDS: Record<string, FieldInfo[]> = {
   Opportunity: [idField, text('Name'), lookup('AccountId', 'Account')],
   OpportunityContactRole: [
     idField,
-    text('Name'),
+    text('Role'),
     lookup('OpportunityId', 'Opportunity', true),
     lookup('ContactId', 'Contact', true),
   ],
   AccountContactRelation: [
     idField,
-    text('Name'),
+    text('Roles'),
     lookup('AccountId', 'Account', true),
     lookup('ContactId', 'Contact', true),
   ],
-  Case: [idField, text('Name'), lookup('ContactId', 'Contact')],
+  Case: [idField, text('Subject'), lookup('ContactId', 'Contact')],
   Project__c: [idField, text('Name')],
   Assignment__c: [
     idField,
@@ -88,16 +88,16 @@ function sourceRows(): Record<string, FakeRow[]> {
       { Id: OTHER_DEAL, Name: 'other deal', AccountId: ACCOUNT_B },
     ],
     OpportunityContactRole: [
-      { Id: '00K000000000001AAA', Name: 'role own', OpportunityId: DEAL, ContactId: OWN },
-      { Id: '00K000000000002AAA', Name: 'role partner', OpportunityId: DEAL, ContactId: PARTNER },
-      { Id: '00K000000000003AAA', Name: 'role else', OpportunityId: OTHER_DEAL, ContactId: OWN },
+      { Id: '00K000000000001AAA', Role: 'role own', OpportunityId: DEAL, ContactId: OWN },
+      { Id: '00K000000000002AAA', Role: 'role partner', OpportunityId: DEAL, ContactId: PARTNER },
+      { Id: '00K000000000003AAA', Role: 'role else', OpportunityId: OTHER_DEAL, ContactId: OWN },
     ],
     AccountContactRelation: [
-      { Id: '07k000000000001AAA', Name: 'R1', AccountId: ACCOUNT_A, ContactId: OWN },
-      { Id: '07k000000000002AAA', Name: 'R2', AccountId: ACCOUNT_B, ContactId: OWN },
-      { Id: '07k000000000003AAA', Name: 'R3', AccountId: ACCOUNT_A, ContactId: PARTNER },
+      { Id: '07k000000000001AAA', Roles: 'R1', AccountId: ACCOUNT_A, ContactId: OWN },
+      { Id: '07k000000000002AAA', Roles: 'R2', AccountId: ACCOUNT_B, ContactId: OWN },
+      { Id: '07k000000000003AAA', Roles: 'R3', AccountId: ACCOUNT_A, ContactId: PARTNER },
     ],
-    Case: [{ Id: '500000000000001AAA', Name: 'case of the partner', ContactId: PARTNER }],
+    Case: [{ Id: '500000000000001AAA', Subject: 'case of the partner', ContactId: PARTNER }],
     Project__c: [
       { Id: PROJECT_1, Name: 'P1' },
       { Id: PROJECT_2, Name: 'P2' },
@@ -200,7 +200,8 @@ async function clone(
     (event) => said.push(event.message ?? ''),
     options,
   );
-  const names = (object: string): unknown[] => (inserted[object] ?? []).map((r) => r['Name']);
+  const names = (object: string): unknown[] =>
+    (inserted[object] ?? []).map((r) => r['Name'] ?? r['Role'] ?? r['Roles'] ?? r['Subject']);
   const notes = (object: string): string[] =>
     summary.errors
       .filter((e) => e.objectApiName === object)
@@ -281,7 +282,7 @@ describe('ForgeExecutor, a record under the root whose other required parent the
         (soql) => soql.includes('FROM OpportunityContactRole') && !soql.includes('COUNT'),
       ),
     ).toEqual([
-      `SELECT Id, Name, OpportunityId, ContactId FROM OpportunityContactRole WHERE OpportunityId IN ('${DEAL}')`,
+      `SELECT Id, Role, OpportunityId, ContactId FROM OpportunityContactRole WHERE OpportunityId IN ('${DEAL}')`,
     ]);
   });
 
@@ -396,7 +397,7 @@ describe('ForgeExecutor, the records a clone leaves out for a parent outside it'
   it('counts within the filter on the object: a record the filter keeps out was not left out', async () => {
     const { notes } = await clone(graphOf('Account', 'Contact', 'AccountContactRelation'), {
       ...FROM_THE_ACCOUNT,
-      objectSoqlFilters: { AccountContactRelation: "Name = 'R2'" },
+      objectSoqlFilters: { AccountContactRelation: "Roles = 'R2'" },
     });
 
     expect(notes('AccountContactRelation')[0]).toMatch(/^1 AccountContactRelation record /);

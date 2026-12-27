@@ -24,7 +24,10 @@
  *   as the list of what it selects; a third one in a statement, or one beside
  *   an OR, is refused, as Salesforce documents its limits;
  * - an object not given, or given as one the user may not see, is refused
- *   its describe, `NOT_FOUND`.
+ *   its describe, `NOT_FOUND`;
+ * - past those, a statement the real org's describes refuse
+ *   (`realDescribes.ts`): a column the object does not have, one it will not
+ *   filter by. A path is judged by the fixture's own describes alone.
  *
  * The statements themselves are read as the memory org reads them
  * (`memorySoql.ts`), each path standing as one field. It writes nothing:
@@ -42,6 +45,11 @@
 import type { GlobalObject } from '../modules/checkpoint/checkpointScope.js';
 import type { EmptyPreviewOrg } from '../modules/dataops/empty/emptyPreview.js';
 import { parseSoql, selectFrom, type SoqlRow } from './memorySoql.js';
+import type { RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'emptyFixture' };
 
 /** A field as the fixture's describe lists it. */
 export interface FixtureField {
@@ -107,7 +115,14 @@ export class EmptyFixtureOrg implements EmptyPreviewOrg {
   /** Objects the user may not see: their describe is refused. */
   readonly hidden = new Set<string>();
 
-  constructor(objects: readonly FixtureObject[]) {
+  /**
+   * @param describes - What it does with what the real org's describes refuse: refuses it too,
+   *   unless told to survey.
+   */
+  constructor(
+    objects: readonly FixtureObject[],
+    private readonly describes: RealDescribesOptions = {},
+  ) {
     for (const object of objects) this.objects.set(object.name.toLowerCase(), object);
   }
 
@@ -296,6 +311,8 @@ export class EmptyFixtureOrg implements EmptyPreviewOrg {
     }
     const refusal = this.refusals.get(object.name);
     if (refusal) throw new Error(refusal);
+    const real = readAsTheOrg(soql, this.describes, ASKED_BY);
+    if (real) throw real;
     const rows = (object.rows ?? []).filter(
       (row) => all || (row['IsDeleted'] !== true && row['IsArchived'] !== true),
     );

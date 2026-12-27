@@ -788,51 +788,12 @@ describe('the survey', () => {
 });
 
 /**
- * The fake orgs whose reads do not consult the catalogue yet. What this
- * measures is the read: a fake that imports the catalogue, or extends or
- * holds a fake org that does, reads through it. Whether each of its writes
- * does is the next list's. Those that do not yet are listed, until there are
- * none; the switch from survey to refusal goes through each.
+ * The fakes of an org the modules send no statement to, whose reads have
+ * nothing to ask of the catalogue: `sampleSource.ts` stands for the reader a
+ * sample is drawn through (`SampleReader`), above the statements; those are
+ * read by `sampleSourceOrg.ts`, which asks. Any other fake org asks.
  */
-const READS_NOT_YET_CONSULTING = [
-  'compositeOrg.ts',
-  'deliverabilityOrg.ts',
-  'duplicateRuleOrg.ts',
-  'emptyFixtureOrg.ts',
-  'fakeSoql.ts',
-  'fitOrg.ts',
-  'largeOrg.ts',
-  'lockedParentOrg.ts',
-  'memoryPermissionOrg.ts',
-  'queryRootsOrg.ts',
-  'sampleSource.ts',
-  'sampleSourceOrg.ts',
-  'slicedOrg.ts',
-  'teamSellingOrg.ts',
-];
-
-/**
- * The write paths of the fake orgs that do not consult the catalogue yet,
- * judged path by path rather than by import: a fake that reads through the
- * catalogue may still write past it. A write path is a method, or a property
- * of an object a connection hands out, named for a write that carries fields
- * (`create`, `update`, `upsert`, `insert`): `file: Class.method` for a
- * method of a class, `file: name` for the property.
- */
-const WRITES_NOT_YET_CONSULTING = [
-  'duplicateRuleOrg.ts: create',
-  'duplicateRuleOrg.ts: update',
-  'duplicateRuleOrg.ts: upsert',
-  'lockedParentOrg.ts: create',
-  'lockedParentOrg.ts: update',
-  'lockedParentOrg.ts: upsert',
-  'memoryKnowledgeOrg.ts: MemoryKnowledgeOrg.create',
-  'memoryKnowledgeOrg.ts: create',
-  'memoryPermissionOrg.ts: create',
-  'slicedOrg.ts: update',
-  'slicedOrg.ts: upsert',
-  'teamSellingOrg.ts: TeamSellingOrg.insert',
-];
+const READS_NO_STATEMENT = ['sampleSource.ts'];
 
 /** Paths named for a write that no module sends: a test's own row, added as another session adds one. */
 const NOT_A_MODULE_WRITE: ReadonlySet<string> = new Set(['slicedOrg.ts: SlicedOrg.insert']);
@@ -854,7 +815,7 @@ interface WritePath {
   readonly body: string;
 }
 
-describe('the fake orgs that do not consult the catalogue yet', () => {
+describe('the fake orgs, and the catalogue', () => {
   const folder = __dirname;
   const source = (name: string): string => readFileSync(join(folder, name), 'utf8');
   /**
@@ -871,8 +832,9 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
   /** Whether each fake consults the catalogue, as worked out once. */
   const known = new Map<string, boolean>();
   /**
-   * Whether a fake consults the catalogue: it imports it, or it extends or
-   * holds a fake org that does — a class it extends or makes, or a fake org
+   * Whether a fake consults the catalogue: it imports it, or the reader of
+   * the fields a statement names (`realReads.ts`), or it extends or holds a
+   * fake org that does — a class it extends or makes, or a fake org
    * its factory function makes.
    */
   const consults = (name: string): boolean => {
@@ -881,7 +843,7 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
     known.set(name, false);
     const text = source(name);
     const answer =
-      /from '\.\/realDescribes\.js'/.test(text) ||
+      /from '\.\/real(?:Describes|Reads)(?:\.js)?'/.test(text) ||
       fakes.some((other) => {
         if (other === name) return false;
         const base = other.replace(/\.ts$/, '');
@@ -982,26 +944,15 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
     return targets.length > 0 && targets.every((target) => consultsWrite(target, along));
   };
 
-  it('lists those whose reads do not, so that the list shrinks to none as each starts to', () => {
+  it('every fake org that reads a statement asks it whether the org would', () => {
     const consulting = fakes.filter((name) => consults(name));
 
-    expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NOT_YET_CONSULTING);
-    expect([...consulting].sort()).toEqual([
-      'caseOrg.ts',
-      'keptTargetOrg.ts',
-      'limitTriggerOrg.ts',
-      'memoryEmptyOrg.ts',
-      'memoryFileOrg.ts',
-      'memoryKnowledgeOrg.ts',
-      'memoryRemovalOrg.ts',
-      'memoryRestoreOrg.ts',
-      'replayOrgs.ts',
-      'rewindTestOrg.ts',
-      'tiedTargetOrg.ts',
-    ]);
+    expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NO_STATEMENT);
+    // The folder was read, and each fake told apart.
+    expect(consulting.length).toBeGreaterThan(20);
   });
 
-  it('lists the write paths that do not, path by path: a fake that reads through the catalogue may write past it', () => {
+  it('every write path asks it of each record, judged path by path: a fake that reads through the catalogue may write past it', () => {
     const judged = new Map<string, boolean>();
     for (const path of fakes.flatMap(writePaths)) {
       const label = `${path.file}: ${path.method ? `${path.owner}.` : ''}${path.name}`;
@@ -1014,22 +965,16 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
         .map(([label]) => label)
         .sort();
 
-    expect(labels(false)).toEqual(WRITES_NOT_YET_CONSULTING);
-    expect(labels(true)).toEqual([
-      'limitTriggerOrg.ts: create',
-      'limitTriggerOrg.ts: update',
-      'limitTriggerOrg.ts: upsert',
-      'memoryEmptyOrg.ts: MemoryEmptyOrg.update',
-      'memoryFileOrg.ts: MemoryFileOrg.create',
-      'memoryFileOrg.ts: MemoryFileOrg.update',
-      'memoryRemovalOrg.ts: MemoryRemovalOrg.update',
-      'memoryRestoreOrg.ts: MemoryRestoreOrg.create',
-      'memoryRestoreOrg.ts: MemoryRestoreOrg.update',
-      'replayOrgs.ts: insert',
-      'replayOrgs.ts: update',
-      'rewindTestOrg.ts: PersonAccountTestOrg.update',
-      'rewindTestOrg.ts: RewindTestOrg.update',
-      'tiedTargetOrg.ts: update',
-    ]);
+    expect(labels(false)).toEqual([]);
+    // Those of a class, and those of an object a connection hands out.
+    expect(labels(true)).toEqual(
+      expect.arrayContaining([
+        'lockedParentOrg.ts: upsert',
+        'memoryKnowledgeOrg.ts: create',
+        'memoryRestoreOrg.ts: MemoryRestoreOrg.create',
+        'slicedOrg.ts: update',
+        'teamSellingOrg.ts: TeamSellingOrg.insert',
+      ]),
+    );
   });
 });

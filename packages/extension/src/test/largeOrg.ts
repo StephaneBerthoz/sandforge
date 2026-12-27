@@ -22,9 +22,17 @@
  * statement longer than a query URI holds is refused as the org refuses it,
  * with a 414: an Account of eight hundred custom fields (`wideAccount`) is
  * what an Unlimited Edition org can have, and no single query names them all.
+ * A statement the real org's describes refuse (`realDescribes.ts`) is refused
+ * in the org's words, unless the org is told to survey.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
+
+import { realColumns, type RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'large' };
 
 /** A field of the fake org, as a describe gives it. */
 export interface LargeOrgField {
@@ -157,7 +165,7 @@ function lookup(name: string, targets: string[], required = false): LargeOrgFiel
   });
 }
 
-/** The fields every object carries: its id, name and audit stamps. */
+/** The fields every object carries where the real one does: its id, name, owner and audit stamps. */
 function base(nameField = true): LargeOrgField[] {
   return [
     field('Id', 'id', { nillable: false, createable: false, updateable: false }),
@@ -190,6 +198,7 @@ export function largeOrg(options: LargeOrgOptions = {}): LargeOrg {
   const rowsPerCase = options.rowsPerCase ?? 2;
   const leadCount = options.leads ?? 30;
   const objects = new Map<string, LargeOrgObject>();
+  const byDefault = new Set(base().map((one) => one.name));
   const add = (name: string, custom: boolean, fields: LargeOrgField[], keyPrefix?: string) => {
     objects.set(name, {
       name,
@@ -198,7 +207,7 @@ export function largeOrg(options: LargeOrgOptions = {}): LargeOrg {
       keyPrefix: keyPrefix ?? STANDARD_PREFIXES[name] ?? 'zzz',
       queryable: true,
       createable: true,
-      fields,
+      fields: fields.filter((one) => !byDefault.has(one.name) || realColumns(name, [one.name])[0]),
     });
   };
 
@@ -564,14 +573,20 @@ interface FakeQueryResult {
   done: true;
 }
 
-/** Answer one statement against the fake org. */
-export function answerQuery(org: LargeOrg, soql: string): FakeQueryResult {
+/** Answer one statement against the fake org, or refuse it where the real org's describes do. */
+export function answerQuery(
+  org: LargeOrg,
+  soql: string,
+  describes: RealDescribesOptions = {},
+): FakeQueryResult {
   const statement =
     /^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+?))?(?:\s+GROUP BY\s+(\w+))?(?:\s+ORDER BY\s+[\w\s,]+?)?(?:\s+LIMIT\s+(\d+))?(?:\s+OFFSET\s+(\d+))?$/is.exec(
       soql.trim(),
     );
   if (!statement) throw new Error(`Not a statement the fake org reads: ${soql}`);
   const [, select, object, where, groupBy, limit, offset] = statement;
+  const refused = readAsTheOrg(soql, describes, ASKED_BY);
+  if (refused) throw refused;
   const listed = org.rows[object];
   const test = whereTest(where ?? '');
   if (/^COUNT\(\)$/i.test(select.trim())) {
@@ -654,8 +669,10 @@ export function describeOf(org: LargeOrg, name: string) {
  * A connection to the fake org that counts what it is asked: the methods of a
  * jsforce connection the scanners, the discovery, the extraction and the
  * selection call.
+ *
+ * @param describes - What it does with what the real org's describes refuse: refuses it when absent.
  */
-export function countingConnection(org: LargeOrg) {
+export function countingConnection(org: LargeOrg, describes: RealDescribesOptions = {}) {
   const calls: LargeOrgCalls = { describes: [], describeGlobals: 0, queries: [], limits: 0 };
   const describe = async (name: string) => {
     calls.describes.push(name);
@@ -689,7 +706,7 @@ export function countingConnection(org: LargeOrg) {
           errorCode: 'ERROR_HTTP_431',
         });
       }
-      return answerQuery(org, soql);
+      return answerQuery(org, soql, describes);
     },
     queryMore: async () => ({ records: [], totalSize: 0, done: true as const }),
     request: async () => {

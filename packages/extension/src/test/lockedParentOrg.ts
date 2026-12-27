@@ -17,8 +17,20 @@
  * Every call is kept, and every record written with the row it came from, so
  * that a row written twice shows. Ids are made in order, unique to the org.
  *
+ * What it lets through it asks of the real org's describes (`realDescribes.ts`),
+ * and refuses as the org does unless told to survey: a field the
+ * object does not have, one no user may write so.
+ *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
+
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'lockedParent' };
+
+/** What the org refuses one row for, as a REST call names it. */
+type RowRefusal = ReturnType<typeof writeAsTheOrg>;
 
 /** A row the org was sent, as its cells. */
 export type SentRow = Record<string, unknown>;
@@ -101,11 +113,13 @@ function rowsOfCsv(csv: string): Array<Record<string, string>> {
  * @param options.parent - The record held: a row naming it in any field is refused while it is.
  * @param options.heldFor - Calls — REST or job — the record is held for, from the first; `Infinity` never lets it go.
  * @param options.trigger - Whether the refusal comes as a trigger's that met the lock.
+ * @param options.describes - What it does with a field the real org would refuse: refuses it when absent.
  */
 export function lockedParentOrg(options: {
   parent: string;
   heldFor: number;
   trigger?: boolean;
+  describes?: RealDescribesOptions;
 }): LockedParentOrg {
   const rest: LockedParentOrg['rest'] = [];
   const jobs: LockedParentOrg['jobs'] = [];
@@ -128,16 +142,20 @@ export function lockedParentOrg(options: {
     written.push({ object, id, row });
     return id;
   };
+  /** What the real org's describes refuse of a row the lock lets through. */
+  const realWriteRefusal = (object: string, kind: 'create' | 'update', row: SentRow): RowRefusal =>
+    writeAsTheOrg(object, kind, row, options.describes ?? {}, ASKED_BY);
   const restCall =
-    (object: string) =>
+    (object: string, unwritable: (row: SentRow) => RowRefusal = () => undefined) =>
     async (rows: SentRow[]): Promise<RestAnswer[]> => {
       rest.push({ object, rows });
       const locked = held();
-      return rows.map((row) =>
-        locked && names(row)
-          ? { success: false, errors: [{ ...refusal, fields: [] }] }
-          : { success: true, id: save(object, row), created: true, errors: [] },
-      );
+      return rows.map((row) => {
+        if (locked && names(row)) return { success: false, errors: [{ ...refusal, fields: [] }] };
+        const refused = unwritable(row);
+        if (refused) return { success: false, errors: [refused] };
+        return { success: true, id: save(object, row), created: true, errors: [] };
+      });
     };
   return {
     rest,
@@ -146,14 +164,14 @@ export function lockedParentOrg(options: {
     callsUnderTheLock: () => Math.min(calls, options.heldFor),
     connection: {
       sobject: (object) => ({
-        create: (rows) => restCall(object)(rows),
-        upsert: (rows) => restCall(object)(rows),
-        update: (rows) => restCall(object)(rows),
+        create: (rows) => restCall(object, (row) => realWriteRefusal(object, 'create', row))(rows),
+        upsert: (rows) => restCall(object, (row) => realWriteRefusal(object, 'create', row))(rows),
+        update: (rows) => restCall(object, (row) => realWriteRefusal(object, 'update', row))(rows),
         destroy: (ids) => restCall(object)(ids.map((Id) => ({ Id }))),
       }),
       query: async () => ({ records: [] }),
       bulk2: {
-        createJob: ({ object }) => {
+        createJob: ({ operation, object }) => {
           const job = { object, rows: [] as SentRow[] };
           jobs.push(job);
           const id = `750${String(jobs.length).padStart(12, '0')}AAA`;
@@ -174,10 +192,20 @@ export function lockedParentOrg(options: {
                 unprocessedRecords: [],
               };
               for (const cells of uploaded) {
-                if (locked && names(cells)) {
+                const refused: RowRefusal =
+                  locked && names(cells)
+                    ? { ...refusal, fields: [] }
+                    : operation === 'delete' || operation === 'hardDelete'
+                      ? undefined
+                      : realWriteRefusal(
+                          object,
+                          operation === 'update' ? 'update' : 'create',
+                          cells,
+                        );
+                if (refused) {
                   answer.failedResults.push({
                     sf__Id: '',
-                    sf__Error: `${refusal.statusCode}:${refusal.message}:--`,
+                    sf__Error: `${refused.statusCode}:${refused.message}:${refused.fields.join(',')}--`,
                     ...cells,
                   });
                 } else {

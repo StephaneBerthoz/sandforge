@@ -9,6 +9,7 @@
  * reads leniently: a read naming a column the object lacks is refused, as the
  * org refuses it. A fixture that answered any column let a read of
  * `LastModifiedById` on FeedItem through, and the org refused the real run.
+ * Its cases and tasks have no `Name`, as the real ones have none.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
@@ -21,6 +22,7 @@ import {
   type LargeOrgObject,
   type LargeOrgRow,
 } from './largeOrg';
+import { realColumns } from './realDescribes';
 
 /** A field of the fake org. */
 function field(name: string, type: string, extra: Partial<LargeOrgField> = {}): LargeOrgField {
@@ -50,7 +52,7 @@ export function lookupField(name: string, targets: string[], required = false): 
   });
 }
 
-/** An object of the fake org, with an id and a text field. */
+/** An object of the fake org, with an id and, where the real one has it, a name. */
 function objectOf(name: string, keyPrefix: string, fields: LargeOrgField[]): LargeOrgObject {
   return {
     name,
@@ -61,7 +63,7 @@ function objectOf(name: string, keyPrefix: string, fields: LargeOrgField[]): Lar
     createable: true,
     fields: [
       field('Id', 'id', { nillable: false, createable: false, updateable: false }),
-      field('Name', 'string'),
+      ...realColumns(name, ['Name']).map((column) => field(column, 'string')),
       ...fields,
     ],
   };

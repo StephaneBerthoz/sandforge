@@ -123,7 +123,11 @@ const AUDIT_FIELDS: ReadonlySet<string> = new Set([
  * an org with those has; the rest of each list comes with the same function.
  * A Developer Edition compared on 2026-12-06 added the columns of its own
  * functions: the source of a case, the service appointment of an event, the
- * routing of a queue, priority records, product classes.
+ * routing of a queue, priority records, product classes. The relations of an
+ * event come with shared activities as its counts do, and the classification
+ * of a product and the selling model of a price or a quote line with the
+ * product catalog of Revenue Cloud, which none of the orgs read had: those
+ * are named here from Salesforce's documentation.
  */
 export const CONFIGURATION_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   '*': ['RecordTypeId'],
@@ -131,10 +135,13 @@ export const CONFIGURATION_COLUMNS: Readonly<Record<string, readonly string[]>> 
   Case: ['SourceId'],
   Contact: ['IsPriorityRecord'],
   Event: ['WhoCount', 'WhatCount', 'ServiceAppointmentId'],
+  EventRelation: ['IsParent', 'IsWhat', 'IsInvitee'],
   Group: ['QueueRoutingConfigId'],
   Lead: ['PartnerAccountId', 'IsPriorityRecord'],
   Opportunity: ['Territory2Id', 'IsExcludedFromTerritory2Filter', 'PartnerAccountId'],
-  Product2: ['ProductClass', 'Type'],
+  PricebookEntry: ['ProductSellingModelId'],
+  Product2: ['ProductClass', 'Type', 'BasedOnId'],
+  QuoteLineItem: ['ProductSellingModelId'],
   Task: ['WhoCount', 'WhatCount'],
 };
 
@@ -210,7 +217,7 @@ export interface RealRefusal {
 export interface SurveyedRefusal {
   /** The test file it served, from the package's folder, with `/`. */
   readonly testFile: string;
-  /** The fake org that let it pass: `memory` (`memoryRemovalOrg.ts` and those built on it) or `tied`. */
+  /** The fake org that let it pass, as it names itself: `memory` for `memoryRemovalOrg.ts` and those built on it. */
   readonly fake: string;
   readonly object: string;
   readonly fields: readonly string[];
@@ -533,6 +540,22 @@ export function realColumns(
   return columns.filter(
     (column) => !judged(found, column) || fieldOf(found, column, org) !== undefined,
   );
+}
+
+/**
+ * Whether the real org says a user may write `field` so — what its describe
+ * calls `createable` or `updateable` —, or nothing of a field the catalogue
+ * does not judge: what a fake org's describe says of a field a test gave it.
+ */
+export function realFieldTakes(
+  object: string,
+  field: string,
+  kind: 'create' | 'update',
+  functions: Partial<OrgFunctions> = {},
+): boolean | undefined {
+  const found = heldObject(object);
+  if (!found || !judged(found, field)) return undefined;
+  return fieldOf(found, field, { ...DEFAULT_FUNCTIONS, ...functions })?.flags.has(kind) === true;
 }
 
 /** The test file running now, from the package's folder, with `/`; `unknown` outside a test. */

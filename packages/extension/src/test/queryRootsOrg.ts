@@ -10,7 +10,9 @@
  * them (14/11), the few the clone reads; so is whether a lookup may be left
  * empty. The deps count a request for each statement and page of the
  * source, each describe and each call to the target, as the extension's
- * count each call (`requestsSent`).
+ * count each call (`requestsSent`). The target refuses a field the real org's
+ * describes let nobody write (`realDescribes.ts`), as the source refuses a
+ * read of one the object does not have.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -24,6 +26,7 @@ import type {
 } from '../modules/forge/GraphDiscoveryService.js';
 import { cursorPages } from '../modules/forge/queryAllPages.js';
 import type { SoqlRow } from './memorySoql.js';
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
 
 /** A row as the source holds it and the target is sent it. */
@@ -203,7 +206,7 @@ function describeOf(name: string): ObjectDescribe {
 /** The source and target of a clone from records, and the deps a run reads and writes them through. */
 export class QueryRootsOrg {
   /** The source, answering as `SampleSourceOrg` answers. */
-  readonly source = new SampleSourceOrg();
+  readonly source: SampleSourceOrg;
   /** What the target was sent and created, by object. */
   readonly inserted = new Map<string, Row[]>();
   /** Requests the deps sent: each statement and page of the source, each describe, each call to the target. */
@@ -214,7 +217,12 @@ export class QueryRootsOrg {
   readonly counted: string[] = [];
   private created = 0;
 
-  constructor() {
+  /**
+   * @param describes - What both orgs do with what the real org's describes refuse: refuse it too,
+   *   unless told to survey.
+   */
+  constructor(private readonly describes: RealDescribesOptions = {}) {
+    this.source = new SampleSourceOrg(describes);
     for (const [object, columns] of Object.entries(QUERY_ROOTS_COLUMNS)) {
       this.source.columns.set(object, columns);
     }
@@ -232,6 +240,12 @@ export class QueryRootsOrg {
 
   /** The ids of `object` the source answered, to any statement. */
   readonly answered = new Map<string, Set<string>>();
+
+  /** What the real org's describes refuse of a row the target is sent, as the deps say an error. */
+  private refusedFor(object: string, kind: 'create' | 'update', row: Row): string | undefined {
+    const refusal = writeAsTheOrg(object, kind, row, this.describes, { fake: 'queryRoots' });
+    return refusal && `${refusal.statusCode}: ${refusal.message}`;
+  }
 
   /** The deps discovery describes and counts the source through. */
   discoveryDeps(): GraphDiscoveryDeps {
@@ -296,13 +310,22 @@ export class QueryRootsOrg {
         const held = this.inserted.get(object) ?? [];
         this.inserted.set(object, held);
         return rows.map((row) => {
+          const refused = this.refusedFor(object, 'create', row);
+          if (refused !== undefined) return { id: '', success: false, errors: [refused] };
           held.push({ ...row });
           return { id: fakeId(object, 'T', ++this.created), success: true, errors: [] };
         });
       },
-      updateRecords: async (_org, _object, rows) => {
+      updateRecords: async (_org, object, rows) => {
         this.requests++;
-        return rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] }));
+        return rows.map((row) => {
+          const refused = this.refusedFor(object, 'update', row);
+          return {
+            id: String(row['Id']),
+            success: refused === undefined,
+            errors: refused === undefined ? [] : [refused],
+          };
+        });
       },
       isObjectCreatable: async () => true,
       requestsSent: () => this.requests,

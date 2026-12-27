@@ -25,6 +25,10 @@
  * terms under `AND`, then an optional `ORDER BY SystemModstamp DESC` and
  * `LIMIT`. Anything else is refused as the org refuses a malformed query.
  *
+ * What it lets through it asks of the real org's describes (`realDescribes.ts`),
+ * and refuses as the org does unless told to survey: a column the object
+ * does not have, one it will not filter or sort by.
+ *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
 
@@ -33,6 +37,11 @@ import type {
   CountedPage,
   OrgRow,
 } from '../modules/checkpoint/compositeQueries.js';
+import type { RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'composite' };
 
 /** A record of the fake org: live, in the recycle bin (`IsDeleted`), or archived. */
 export interface FakeOrgRow {
@@ -72,6 +81,8 @@ export interface CompositeOrgOptions {
   describedAt?: Record<string, string>;
   /** The API version it speaks: `66.0`. */
   version?: string;
+  /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
+  describes?: RealDescribesOptions;
 }
 
 /** A call the fake org was sent. */
@@ -134,12 +145,13 @@ function holds(row: FakeOrgRow, field: string, operator: string, value: boolean 
 
 /**
  * The rows `soql` selects from `tables`, projected, with how many it selects
- * in all.
+ * in all; refused where the real org's describes refuse it.
  */
 function select(
   tables: Readonly<Record<string, FakeOrgRow[]>>,
   soql: string,
   scanAll: boolean,
+  describes: RealDescribesOptions,
 ): { rows: OrgRow[]; totalSize: number } {
   const statement = STATEMENT.exec(soql);
   if (!statement) throw orgError('MALFORMED_QUERY', `Not a statement the fake org reads: ${soql}`);
@@ -154,6 +166,8 @@ function select(
       if (!parsed) throw orgError('MALFORMED_QUERY', `Not a term the fake org reads: ${term}`);
       return { field: parsed[1], operator: parsed[2], value: literal(parsed[3], soql) };
     });
+  const refused = readAsTheOrg(soql, describes, ASKED_BY);
+  if (refused) throw refused;
   let rows = table.filter(
     (row) =>
       (scanAll || (row.IsDeleted !== true && row.IsArchived !== true)) &&
@@ -211,7 +225,7 @@ export function compositeOrg(options: CompositeOrgOptions = {}): CompositeOrg {
   };
 
   const firstPage = (soql: string, scanAll: boolean): CountedPage => {
-    const { rows, totalSize } = select(tables, soql, scanAll);
+    const { rows, totalSize } = select(tables, soql, scanAll, options.describes ?? {});
     const id = `01gFAKE${++opened}`;
     const cursor: Cursor = { id, rows, offset: 0, page: 0, totalSize };
     const broken = options.brokenCursor?.(soql);

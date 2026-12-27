@@ -64,7 +64,7 @@ const PRIOR_POLICY = 'a0P000000000009AAA';
 const FIELDS: Record<string, FieldInfo[]> = {
   Case: [
     idField,
-    text('Name'),
+    text('Subject'),
     lookup('AccountId', 'Account'),
     lookup('Broker__c', 'Account'),
     lookup('Policy__c', 'Policy__c'),
@@ -83,7 +83,9 @@ const FIELDS: Record<string, FieldInfo[]> = {
 /** The case, its customer and broker, the policy it names, insured by a third account, and the policy's coverages. */
 function sourceRows(): Record<string, FakeRow[]> {
   return {
-    Case: [{ Id: CASE, Name: 'Claim', AccountId: CUSTOMER, Broker__c: BROKER, Policy__c: POLICY }],
+    Case: [
+      { Id: CASE, Subject: 'Claim', AccountId: CUSTOMER, Broker__c: BROKER, Policy__c: POLICY },
+    ],
     Account: [
       { Id: CUSTOMER, Name: 'Customer' },
       { Id: BROKER, Name: 'Broker' },
@@ -211,7 +213,7 @@ function orgs(
           };
         }
         return {
-          id: `${object}:${String(row['Name'] ?? row['LastName'])}`,
+          id: `${object}:${String(row['Name'] ?? row['LastName'] ?? row['Subject'])}`,
           success: true,
           errors: [],
         };

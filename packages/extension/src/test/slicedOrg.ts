@@ -26,6 +26,9 @@
  *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
  *   update of a row in `refuse` is refused with its words.
+ * - Past those, what the real org's describes refuse (`realDescribes.ts`) is
+ *   refused too, unless the org is told to survey: a column the object does
+ *   not have, a field no user may change.
  * - `/limits` answers its daily API requests, `/limits/recordCount` its own
  *   figure of the rows, `getServerTimestamp` its clock.
  *
@@ -35,6 +38,11 @@
  */
 
 import { VERSION_FILTER_REFUSAL } from './memoryKnowledgeOrg.js';
+import { realFieldTakes, writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'sliced' };
 
 /** A row of the org. */
 export type SlicedRow = Record<string, unknown> & { Id: string; CreatedDate?: string };
@@ -68,6 +76,8 @@ export interface SlicedOrgOptions {
   beforeQuery?: (soql: string) => void;
   /** Called after each update answered, with the ids it sent. */
   afterUpdate?: (ids: readonly string[]) => void;
+  /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
+  describes?: RealDescribesOptions;
 }
 
 /** An error as jsforce throws the org's refusal: its code, and its words. */
@@ -179,16 +189,19 @@ export class SlicedOrg {
                 : name === 'CreatedDate'
                   ? 'datetime'
                   : 'string'),
-          createable: name !== 'Id' && name !== 'CreatedDate',
-          updateable: name !== 'Id' && name !== 'CreatedDate',
-          permissionable: name !== 'Id' && name !== 'CreatedDate',
+          createable: this.takes(name, 'create'),
+          updateable: this.takes(name, 'update'),
+          // What an administrator may not write either, no permission opens.
+          permissionable: this.takes(name, 'create') || this.takes(name, 'update'),
         })),
         recordTypeInfos: [],
         childRelationships: [],
       }),
       sobject: () => ({
-        update: async (batch: Array<Record<string, unknown>>) => this.write('update', batch),
-        upsert: async (batch: Array<Record<string, unknown>>) => this.write('upsert', batch),
+        update: async (batch: Array<Record<string, unknown>>) =>
+          this.write('update', batch, (sent) => this.realWriteRefusal(sent)),
+        upsert: async (batch: Array<Record<string, unknown>>) =>
+          this.write('upsert', batch, (sent) => this.realWriteRefusal(sent)),
       }),
       soap: {
         getServerTimestamp: async () => {
@@ -249,6 +262,7 @@ export class SlicedOrg {
       if (this.options.countTimesOut) {
         throw refusal('QUERY_TIMEOUT', 'Your query request was running for too long.');
       }
+      this.refuseAsTheOrg(soql);
       return { records: [], done: true, totalSize: kept.length };
     }
     const fields = selectedFields(soql);
@@ -259,6 +273,7 @@ export class SlicedOrg {
         `No such column '${unknown}' on entity '${this.objectApiName}'.`,
       );
     }
+    this.refuseAsTheOrg(soql);
     if (/ ORDER BY Id\b/.test(soql)) kept.sort((a, b) => (a.Id < b.Id ? -1 : a.Id > b.Id ? 1 : 0));
     const limit = /\bLIMIT (\d+)/.exec(soql);
     const selected = limit ? kept.slice(0, Number(limit[1])) : kept;
@@ -275,6 +290,12 @@ export class SlicedOrg {
       ]),
     ) as SlicedRow[];
     return this.page(rows, size, selected.length, 0);
+  }
+
+  /** Refuse a statement the real org's describes refuse. */
+  private refuseAsTheOrg(soql: string): void {
+    const refused = readAsTheOrg(soql, this.options.describes ?? {}, ASKED_BY);
+    if (refused) throw refused;
   }
 
   /** The rows a statement is asked of: the live ones a plain query sees, or the recycle bin's too. */
@@ -317,9 +338,29 @@ export class SlicedOrg {
     return this.page(cursor.rows, cursor.size, cursor.total, from);
   }
 
+  /** Whether its describe says a user may write a field so: as the real one says, where it keeps the field. */
+  private takes(field: string, kind: 'create' | 'update'): boolean {
+    return (
+      realFieldTakes(this.objectApiName, field, kind, this.options.describes?.functions) ??
+      (field !== 'Id' && field !== 'CreatedDate')
+    );
+  }
+
+  /** What the real org's describes refuse of a record sent: an upsert names a row the org holds, by its id. */
+  private realWriteRefusal(sent: Record<string, unknown>): ReturnType<typeof writeAsTheOrg> {
+    return writeAsTheOrg(
+      this.objectApiName,
+      'update',
+      sent,
+      this.options.describes ?? {},
+      ASKED_BY,
+    );
+  }
+
   private write(
     kind: 'update' | 'upsert',
     batch: Array<Record<string, unknown>>,
+    unwritable: (sent: Record<string, unknown>) => ReturnType<typeof writeAsTheOrg>,
   ): Array<Record<string, unknown>> {
     const ids = batch.map((sent) => String(sent.Id));
     this.journal.push({ kind, ids });
@@ -339,6 +380,8 @@ export class SlicedOrg {
           errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] }],
         };
       }
+      const real = unwritable(sent);
+      if (real) return { success: false, errors: [real] };
       Object.assign(row, sent);
       return { success: true, id };
     });

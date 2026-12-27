@@ -20,8 +20,17 @@
  * Every call is kept: the jobs with the rows each was sent, the REST calls
  * with theirs and their headers. Ids are made in order, unique to the org.
  *
+ * What it lets through it asks of the real org's describes (`realDescribes.ts`),
+ * and refuses as the org does unless told to survey: a field the
+ * object does not have, one no user may write so.
+ *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
+
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'duplicateRule' };
 
 /** A row the org was sent, as its cells. */
 export type SentRow = Record<string, unknown>;
@@ -99,6 +108,7 @@ export const MATCHING_RULE = 'Twin_Name_Match';
  * @param options.compares - The fields its matching rule compares; its name field by default.
  * @param options.differs - Of those, the ones the record it matches holds another value of:
  *   `Different` in the answer, the others `Same`.
+ * @param options.describes - What it does with a field the real org would refuse: refuses it when absent.
  */
 export function duplicateRuleOrg(
   options: {
@@ -107,6 +117,7 @@ export function duplicateRuleOrg(
     matchesItsOwn?: boolean;
     compares?: readonly string[];
     differs?: readonly string[];
+    describes?: RealDescribesOptions;
   } = {},
 ): DuplicateRuleOrg {
   const jobs: DuplicateRuleOrg['jobs'] = [];
@@ -152,28 +163,33 @@ export function duplicateRuleOrg(
       },
     ],
   });
+  /** What the real org's describes refuse of a row its rule lets through. */
+  const realWriteRefusal = (object: string, kind: 'create' | 'update', row: SentRow) =>
+    writeAsTheOrg(object, kind, row, options.describes ?? {}, ASKED_BY);
   const saved = (row: SentRow) => ({
     success: true,
     id: typeof row['Id'] === 'string' ? row['Id'] : newId(),
     created: true,
   });
   const restCall =
-    (object: string) =>
+    (object: string, unwritable: (row: SentRow) => ReturnType<typeof writeAsTheOrg>) =>
     async (rows: SentRow[], headers: Record<string, string> | undefined): Promise<unknown[]> => {
       rest.push({ object, rows, headers });
-      const answers = rows.map((row) =>
-        refused(row, headers)
-          ? {
-              success: false as const,
-              errors: [
-                { statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] },
-              ],
-            }
-          : saved(row),
-      );
+      const answers = rows.map((row) => {
+        if (refused(row, headers)) {
+          return {
+            success: false as const,
+            errors: [
+              { statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] },
+            ],
+          };
+        }
+        const refusal = unwritable(row);
+        return refusal ? { success: false as const, errors: [refusal] } : saved(row);
+      });
       // Seen by the calls after this one.
       answers.forEach((answer, i) => {
-        if (answer.success && !held.has(nameOf(rows[i]))) held.set(nameOf(rows[i]), answer.id);
+        if ('id' in answer && !held.has(nameOf(rows[i]))) held.set(nameOf(rows[i]), answer.id);
       });
       return answers;
     };
@@ -184,7 +200,13 @@ export function duplicateRuleOrg(
     headers: Record<string, string> | undefined,
   ): Promise<unknown> => {
     rest.push({ object, rows: [row], headers, alone: true });
-    if (!refused(row, headers)) return { id: newId(), success: true, errors: [] };
+    if (!refused(row, headers)) {
+      const refusal = realWriteRefusal(object, 'create', row);
+      if (!refusal) return { id: newId(), success: true, errors: [] };
+      const { statusCode: errorCode, message, fields } = refusal;
+      const said = { name: errorCode, errorCode, data: { errorCode, message, fields } };
+      throw Object.assign(new Error(message), said);
+    }
     const details = headerPairs(headers).includes('includeRecordDetails=true');
     const data = {
       // Spelled so in the answer to a record created on its own.
@@ -205,13 +227,18 @@ export function duplicateRuleOrg(
       sobject: (object) => ({
         create: (sent: SentRow | SentRow[], call?: Parameters<Create>[1]) =>
           Array.isArray(sent)
-            ? restCall(object)(sent, call?.headers)
+            ? restCall(object, (row) => realWriteRefusal(object, 'create', row))(
+                sent,
+                call?.headers,
+              )
             : (createdAlone(object, sent, call?.headers) as Promise<unknown[]>),
-        upsert: (rows, _key, call) => restCall(object)(rows, call?.headers),
-        update: (rows, call) => restCall(object)(rows, call?.headers),
+        upsert: (rows, _key, call) =>
+          restCall(object, (row) => realWriteRefusal(object, 'create', row))(rows, call?.headers),
+        update: (rows, call) =>
+          restCall(object, (row) => realWriteRefusal(object, 'update', row))(rows, call?.headers),
       }),
       bulk2: {
-        createJob: ({ object }) => {
+        createJob: ({ operation, object }) => {
           const job = { object, rows: [] as SentRow[] };
           jobs.push(job);
           return {
@@ -224,11 +251,23 @@ export function duplicateRuleOrg(
             abort: async () => {},
             check: async () => ({ state: 'JobComplete', numberRecordsProcessed: job.rows.length }),
             getAllResults: async () =>
-              job.rows.map((row) =>
-                isTwin(row)
-                  ? { success: false, errors: [`DUPLICATES_DETECTED:${DUPLICATE_RULE_MESSAGE}:--`] }
-                  : { success: true, id: newId() },
-              ),
+              job.rows.map((row) => {
+                if (isTwin(row)) {
+                  const said = `DUPLICATES_DETECTED:${DUPLICATE_RULE_MESSAGE}:--`;
+                  return { success: false, errors: [said] };
+                }
+                const refusal = realWriteRefusal(
+                  object,
+                  operation === 'update' ? 'update' : 'create',
+                  row,
+                );
+                if (!refusal) return { success: true, id: newId() };
+                const { statusCode, message, fields } = refusal;
+                return {
+                  success: false,
+                  errors: [`${statusCode}:${message}:${fields.join(',')}--`],
+                };
+              }),
           };
         },
       },

@@ -29,11 +29,19 @@
  * - `CustomPermission` answers by `DeveloperName` or by `Id`, its
  *   `NamespacePrefix` null for one of the org's own.
  *
+ * What it lets through it asks of the real org's describes (`realDescribes.ts`),
+ * and refuses as the org does unless told to survey.
+ *
  * Every write is logged in the order it was made, so a test can hold the
  * lease to the order it journals and assigns in.
  */
 
 import type { Connection } from 'jsforce';
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'permission' };
 
 /** A permission set of the org. */
 export interface MemoryPermissionSet {
@@ -86,6 +94,8 @@ export interface MemoryPermissionOrgSetup {
   refuseAssigning?: Readonly<Record<string, string>>;
   /** Assignments whose delete the org refuses, by id, with this code. */
   refuseDeleting?: Readonly<Record<string, string>>;
+  /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
+  describes?: RealDescribesOptions;
 }
 
 /** One write the org was sent. */
@@ -281,6 +291,8 @@ export function memoryPermissionOrg(setup: MemoryPermissionOrgSetup = {}): Memor
       }
       throw new OrgRefusal('MALFORMED_QUERY', `The memory org does not answer: ${soql}`);
     })();
+    const refused = readAsTheOrg(soql, setup.describes ?? {}, ASKED_BY);
+    if (refused) throw refused;
     return { records, totalSize: records.length, done: true };
   };
 
@@ -297,6 +309,8 @@ export function memoryPermissionOrg(setup: MemoryPermissionOrgSetup = {}): Memor
         };
         await setup.beforeWrite?.(write);
         writes.push(write);
+        const refused = writeAsTheOrg(name, 'create', record, setup.describes ?? {}, ASKED_BY);
+        if (refused) throw new OrgRefusal(refused.statusCode, refused.message);
         const id = insert(record.AssigneeId, record.PermissionSetId);
         return { id, success: true, errors: [] };
       },

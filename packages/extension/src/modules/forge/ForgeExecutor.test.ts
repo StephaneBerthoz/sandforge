@@ -2020,7 +2020,7 @@ describe('ForgeExecutor', () => {
         insertRecords: async (_org, object, rows) => {
           (inserted[object] ??= []).push(...rows);
           return rows.map((row) => ({
-            id: `${object}:${String(row['Name'] ?? row['LastName'] ?? ++unnamed)}`,
+            id: `${object}:${String(row['Name'] ?? row['LastName'] ?? row['Subject'] ?? row['Description'] ?? ++unnamed)}`,
             success: true,
             errors: [],
           }));
@@ -2423,14 +2423,14 @@ describe('ForgeExecutor', () => {
           AccountContactRelation: [
             ...contacts.map((ContactId, i) => ({
               Id: `07k${String(i).padStart(15, '0')}`,
-              Name: `R${i}`,
+              Roles: `R${i}`,
               AccountId: ACCOUNT,
               ContactId,
             })),
             // A relation of the account's first contact to another account.
             {
               Id: '07k999999999999999',
-              Name: 'Elsewhere',
+              Roles: 'Elsewhere',
               AccountId: ELSEWHERE_ACCOUNT,
               ContactId: contacts[0],
             },
@@ -2441,7 +2441,7 @@ describe('ForgeExecutor', () => {
           Contact: [idField, text('LastName'), lookup('AccountId', 'Account')],
           AccountContactRelation: [
             idField,
-            text('Name'),
+            text('Roles'),
             lookup('AccountId', 'Account', true),
             lookup('ContactId', 'Contact', true),
           ],
@@ -2463,7 +2463,9 @@ describe('ForgeExecutor', () => {
 
       expect(summary.errors).toEqual([]);
       expect(inserted['AccountContactRelation']).toHaveLength(1300);
-      expect(inserted['AccountContactRelation'].some((r) => r['Name'] === 'Elsewhere')).toBe(false);
+      expect(inserted['AccountContactRelation'].some((r) => r['Roles'] === 'Elsewhere')).toBe(
+        false,
+      );
     });
 
     it('keeps what a node wrote before one of its calls threw, and fills in the lookups those rows owe', async () => {
@@ -2480,7 +2482,7 @@ describe('ForgeExecutor', () => {
             { Id: OTHER_CONTACT, LastName: 'Second', AccountId: ACCOUNT, Last_Case__c: null },
             { Id: '003000000000003AAA', LastName: 'Third', AccountId: ACCOUNT, Last_Case__c: null },
           ],
-          Case: [{ Id: CASE, Name: 'Help', ContactId: KEY_CONTACT }],
+          Case: [{ Id: CASE, Subject: 'Help', ContactId: KEY_CONTACT }],
         },
         {
           Account: [idField, text('Name')],
@@ -2490,7 +2492,7 @@ describe('ForgeExecutor', () => {
             lookup('AccountId', 'Account', true),
             lookup('Last_Case__c', 'Case'),
           ],
-          Case: [idField, text('Name'), lookup('ContactId', 'Contact', true)],
+          Case: [idField, text('Subject'), lookup('ContactId', 'Contact', true)],
         },
       );
       orgDeps.batchStrategy = oneRecordPerCall;
@@ -2713,7 +2715,7 @@ describe('ForgeExecutor', () => {
           {
             Account: [{ Id: ACCOUNT, Name: 'Acme' }],
             Order: [{ Id: ORDER, Name: 'First', AccountId: ACCOUNT, Status: 'Live' }],
-            OrderItem: [{ Id: ITEM, Name: 'Item', OrderId: ORDER }],
+            OrderItem: [{ Id: ITEM, Description: 'Item', OrderId: ORDER }],
             ...rows,
           },
           {
@@ -2725,7 +2727,7 @@ describe('ForgeExecutor', () => {
               text('Status'),
               ...orderFields,
             ],
-            OrderItem: [idField, text('Name'), lookup('OrderId', 'Order', true)],
+            OrderItem: [idField, text('Description'), lookup('OrderId', 'Order', true)],
             ...fields,
           },
         );
@@ -2780,7 +2782,7 @@ describe('ForgeExecutor', () => {
         expect(inserted['Order']).toEqual([
           { Name: 'First', AccountId: 'Account:Acme', Status: 'Open' },
         ]);
-        expect(inserted['OrderItem']).toEqual([{ Name: 'Item', OrderId: 'Order:First' }]);
+        expect(inserted['OrderItem']).toEqual([{ Description: 'Item', OrderId: 'Order:First' }]);
         expect(updated).toEqual([
           { object: 'Order', rows: [{ Id: 'Order:First', Status: 'Live' }] },
         ]);
@@ -2898,8 +2900,8 @@ describe('ForgeExecutor', () => {
       it('says which orders a run cancelled while writing their items left as drafts, and writes nothing more', async () => {
         const { orgDeps, inserted, updated, graph } = activatedOrder({
           OrderItem: [
-            { Id: ITEM, Name: 'Item', OrderId: ORDER },
-            { Id: '802000000000002AAA', Name: 'Other item', OrderId: ORDER },
+            { Id: ITEM, Description: 'Item', OrderId: ORDER },
+            { Id: '802000000000002AAA', Description: 'Other item', OrderId: ORDER },
           ],
         });
         orgDeps.batchStrategy = oneRecordPerCall;
@@ -2919,7 +2921,7 @@ describe('ForgeExecutor', () => {
           .catch((err: unknown) => err);
 
         expect(error).toBeInstanceOf(ForgeAbortedError);
-        expect(inserted['OrderItem']).toEqual([{ Name: 'Item', OrderId: 'Order:First' }]);
+        expect(inserted['OrderItem']).toEqual([{ Description: 'Item', OrderId: 'Order:First' }]);
         // A cancel writes nothing more: the order stays the draft it went in as.
         expect(updated).toEqual([]);
         expect(partialSummaryOf(error)?.errors).toEqual([
@@ -3006,8 +3008,8 @@ describe('ForgeExecutor', () => {
               { Id: DRAFT_ORDER, Name: 'Pending', AccountId: ACCOUNT, Status: 'Open' },
             ],
             OrderItem: [
-              { Id: ITEM, Name: 'Item', OrderId: ORDER },
-              { Id: DRAFT_ITEM, Name: 'Pending item', OrderId: DRAFT_ORDER },
+              { Id: ITEM, Description: 'Item', OrderId: ORDER },
+              { Id: DRAFT_ITEM, Description: 'Pending item', OrderId: DRAFT_ORDER },
             ],
           });
           const { orgDeps, inserted } = run;
@@ -3043,7 +3045,7 @@ describe('ForgeExecutor', () => {
             rooted,
           );
 
-          expect(inserted['OrderItem']).toEqual([{ Name: 'Item', OrderId: 'Order:First' }]);
+          expect(inserted['OrderItem']).toEqual([{ Description: 'Item', OrderId: 'Order:First' }]);
           expect(updated).toEqual([
             { object: 'Order', rows: [{ Id: 'Order:First', Status: 'Live' }] },
           ]);
@@ -3206,29 +3208,29 @@ describe('ForgeExecutor', () => {
                 {
                   Id: ORDER,
                   Name: 'First',
-                  OpportunityId: OPPORTUNITY,
-                  QuoteId: QUOTE,
+                  Opportunity__c: OPPORTUNITY,
+                  Quote__c: QUOTE,
                   Status: 'Live',
                 },
                 {
                   Id: DRAFT_ORDER,
                   Name: 'Pending',
-                  OpportunityId: null,
-                  QuoteId: QUOTE,
+                  Opportunity__c: null,
+                  Quote__c: QUOTE,
                   Status: 'Open',
                 },
                 {
                   Id: LATE_ORDER,
                   Name: 'Late',
-                  OpportunityId: null,
-                  QuoteId: QUOTE,
+                  Opportunity__c: null,
+                  Quote__c: QUOTE,
                   Status: 'Live',
                 },
               ],
               OrderItem: [
-                { Id: ITEM, Name: 'Item', OrderId: ORDER },
-                { Id: DRAFT_ITEM, Name: 'Pending item', OrderId: DRAFT_ORDER },
-                { Id: '802000000000005AAA', Name: 'Late item', OrderId: LATE_ORDER },
+                { Id: ITEM, Description: 'Item', OrderId: ORDER },
+                { Id: DRAFT_ITEM, Description: 'Pending item', OrderId: DRAFT_ORDER },
+                { Id: '802000000000005AAA', Description: 'Late item', OrderId: LATE_ORDER },
               ],
             },
             {
@@ -3237,11 +3239,11 @@ describe('ForgeExecutor', () => {
               Order: [
                 idField,
                 text('Name'),
-                lookup('OpportunityId', 'Opportunity'),
-                lookup('QuoteId', 'Quote'),
+                lookup('Opportunity__c', 'Opportunity'),
+                lookup('Quote__c', 'Quote'),
                 text('Status'),
               ],
-              OrderItem: [idField, text('Name'), lookup('OrderId', 'Order', true)],
+              OrderItem: [idField, text('Description'), lookup('OrderId', 'Order', true)],
             },
           );
           const query = orgDeps.queryRecords;
@@ -3269,8 +3271,8 @@ describe('ForgeExecutor', () => {
 
           expect(inserted['Order'].map((r) => r['Name'])).toEqual(['First', 'Pending', 'Late']);
           expect(inserted['OrderItem']).toEqual([
-            { Name: 'Item', OrderId: 'Order:First' },
-            { Name: 'Late item', OrderId: 'Order:Late' },
+            { Description: 'Item', OrderId: 'Order:First' },
+            { Description: 'Late item', OrderId: 'Order:Late' },
           ]);
           expect(summary.readByObject).toContainEqual({ objectApiName: 'OrderItem', read: 2 });
           expect(updated).toContainEqual({
@@ -3384,7 +3386,7 @@ describe('ForgeExecutor', () => {
           Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', AccountId: ACCOUNT }],
           Account: [{ Id: ACCOUNT, Name: 'Acme' }],
           OpportunityContactRole: [
-            { Id: '00K000000000001AAA', Name: 'Buyer', OpportunityId: OPPORTUNITY },
+            { Id: '00K000000000001AAA', Role: 'Buyer', OpportunityId: OPPORTUNITY },
           ],
         },
         {
@@ -3392,7 +3394,7 @@ describe('ForgeExecutor', () => {
           Account: [idField, text('Name')],
           OpportunityContactRole: [
             idField,
-            text('Name'),
+            text('Role'),
             lookup('OpportunityId', 'Opportunity', true),
           ],
         },
@@ -3436,7 +3438,7 @@ describe('ForgeExecutor', () => {
             { Id: '00k000000000001AAA', Name: 'Line', OpportunityId: OPPORTUNITY },
           ],
           OpportunityContactRole: [
-            { Id: '00K000000000001AAA', Name: 'Buyer', OpportunityId: OPPORTUNITY },
+            { Id: '00K000000000001AAA', Role: 'Buyer', OpportunityId: OPPORTUNITY },
           ],
         },
         {
@@ -3455,7 +3457,7 @@ describe('ForgeExecutor', () => {
           ],
           OpportunityContactRole: [
             idField,
-            text('Name'),
+            text('Role'),
             lookup('OpportunityId', 'Opportunity', true),
           ],
         },
@@ -3616,9 +3618,9 @@ describe('ForgeExecutor', () => {
           {
             Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', Last_Order__c: FIRST_ORDER }],
             Order: [
-              { Id: FIRST_ORDER, Name: 'First', OpportunityId: OPPORTUNITY },
-              { Id: SECOND_ORDER, Name: 'Second', OpportunityId: OPPORTUNITY },
-              { Id: ELSEWHERE_ORDER, Name: 'Elsewhere', OpportunityId: '006000000000009AAA' },
+              { Id: FIRST_ORDER, Name: 'First', Opportunity__c: OPPORTUNITY },
+              { Id: SECOND_ORDER, Name: 'Second', Opportunity__c: OPPORTUNITY },
+              { Id: ELSEWHERE_ORDER, Name: 'Elsewhere', Opportunity__c: '006000000000009AAA' },
             ],
             OrderAction: [
               { Id: '8OA000000000001AAA', Name: 'Add first', OrderId: FIRST_ORDER },
@@ -3628,7 +3630,7 @@ describe('ForgeExecutor', () => {
           },
           {
             Opportunity: [idField, text('Name'), lookup('Last_Order__c', 'Order')],
-            Order: [idField, text('Name'), lookup('OpportunityId', 'Opportunity')],
+            Order: [idField, text('Name'), lookup('Opportunity__c', 'Opportunity')],
             OrderAction: [idField, text('Name'), lookup('OrderId', 'Order', true)],
           },
         );
@@ -3760,9 +3762,9 @@ describe('ForgeExecutor', () => {
             {
               Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', Last_Order__c: FIRST_ORDER }],
               Order: [
-                { Id: FIRST_ORDER, Name: 'First', OpportunityId: OPPORTUNITY },
-                { Id: SECOND_ORDER, Name: 'Second', OpportunityId: OPPORTUNITY },
-                { Id: ELSEWHERE_ORDER, Name: 'Elsewhere', OpportunityId: '006000000000009AAA' },
+                { Id: FIRST_ORDER, Name: 'First', Opportunity__c: OPPORTUNITY },
+                { Id: SECOND_ORDER, Name: 'Second', Opportunity__c: OPPORTUNITY },
+                { Id: ELSEWHERE_ORDER, Name: 'Elsewhere', Opportunity__c: '006000000000009AAA' },
               ],
               OrderAction: [
                 { Id: '8OA000000000001AAA', Name: 'Add first', OrderId: FIRST_ORDER },
@@ -3792,7 +3794,7 @@ describe('ForgeExecutor', () => {
             },
             {
               Opportunity: [idField, text('Name'), lookup('Last_Order__c', 'Order')],
-              Order: [idField, text('Name'), lookup('OpportunityId', 'Opportunity')],
+              Order: [idField, text('Name'), lookup('Opportunity__c', 'Opportunity')],
               OrderAction: [idField, text('Name'), lookup('OrderId', 'Order', true)],
               Order_Note__c: [
                 idField,
@@ -4379,7 +4381,9 @@ describe('ForgeExecutor', () => {
         function notedQuote(levels: 1 | 3 | 4) {
           const tables: Record<string, FakeRow[]> = {
             Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', Primary_Quote__c: null }],
-            Order: [{ Id: FIRST_ORDER, Name: 'First', OpportunityId: OPPORTUNITY, QuoteId: QUOTE }],
+            Order: [
+              { Id: FIRST_ORDER, Name: 'First', Opportunity__c: OPPORTUNITY, Quote__c: QUOTE },
+            ],
             Quote: [
               { Id: QUOTE, Name: 'Offer', Last_Order__c: null },
               { Id: ELSEWHERE_QUOTE, Name: 'Elsewhere', Last_Order__c: null },
@@ -4395,8 +4399,8 @@ describe('ForgeExecutor', () => {
             Order: [
               idField,
               text('Name'),
-              lookup('OpportunityId', 'Opportunity'),
-              lookup('QuoteId', 'Quote'),
+              lookup('Opportunity__c', 'Opportunity'),
+              lookup('Quote__c', 'Quote'),
             ],
             Quote: [idField, text('Name'), lookup('Last_Order__c', 'Order')],
             Note__c: [
@@ -5302,7 +5306,7 @@ describe('ForgeExecutor', () => {
                   {
                     Id: '801000000000001AAA',
                     Name: 'Order',
-                    OpportunityId: OPPORTUNITY,
+                    Opportunity__c: OPPORTUNITY,
                     Pricebook2Id: CUSTOM_BOOK,
                     CurrencyIsoCode: 'GBP',
                   },
@@ -5414,7 +5418,7 @@ describe('ForgeExecutor', () => {
             Order: [
               idField,
               text('Name'),
-              lookup('OpportunityId', 'Opportunity'),
+              lookup('Opportunity__c', 'Opportunity'),
               lookup('Pricebook2Id', 'Pricebook2'),
               currency,
             ],
@@ -9177,11 +9181,11 @@ describe('ForgeExecutor', () => {
           const { orgDeps, inserted, updated } = fakeOrgs(
             {
               ...tables(),
-              Order: [{ Id: ORDER, Name: 'Order', OpportunityId: OPPORTUNITY, Status: 'Live' }],
+              Order: [{ Id: ORDER, Name: 'Order', Opportunity__c: OPPORTUNITY, Status: 'Live' }],
               OrderItem: [
                 {
                   Id: '802000000000001AAA',
-                  Name: 'Item',
+                  Description: 'Item',
                   OrderId: ORDER,
                   PricebookEntryId: price('custom', 'once', 4),
                   Product2Id: product(4),
@@ -9193,12 +9197,12 @@ describe('ForgeExecutor', () => {
               Order: [
                 idField,
                 text('Name'),
-                lookup('OpportunityId', 'Opportunity'),
+                lookup('Opportunity__c', 'Opportunity'),
                 text('Status'),
               ],
               OrderItem: [
                 idField,
-                text('Name'),
+                text('Description'),
                 lookup('OrderId', 'Order', true),
                 lookup('PricebookEntryId', 'PricebookEntry', true),
                 lookup('Product2Id', 'Product2'),
@@ -9236,7 +9240,7 @@ describe('ForgeExecutor', () => {
           ]);
           expect(inserted['OrderItem']).toEqual([
             {
-              Name: 'Item',
+              Description: 'Item',
               OrderId: 'Order:Order',
               PricebookEntryId: 'PricebookEntry:Widget 4 custom once',
               Product2Id: 'Product2:Widget 4',
@@ -9256,11 +9260,11 @@ describe('ForgeExecutor', () => {
             const orgs = fakeOrgs(
               {
                 ...tables(),
-                Order: [{ Id: ORDER, Name: 'Order', OpportunityId: OPPORTUNITY, Status: 'Live' }],
+                Order: [{ Id: ORDER, Name: 'Order', Opportunity__c: OPPORTUNITY, Status: 'Live' }],
                 OrderItem: [
                   {
                     Id: '802000000000001AAA',
-                    Name: 'Item',
+                    Description: 'Item',
                     OrderId: ORDER,
                     PricebookEntryId: price('custom', 'once', 4),
                     Product2Id: product(4),
@@ -9272,12 +9276,12 @@ describe('ForgeExecutor', () => {
                 Order: [
                   idField,
                   text('Name'),
-                  lookup('OpportunityId', 'Opportunity'),
+                  lookup('Opportunity__c', 'Opportunity'),
                   text('Status'),
                 ],
                 OrderItem: [
                   idField,
-                  text('Name'),
+                  text('Description'),
                   lookup('OrderId', 'Order', true),
                   lookup('PricebookEntryId', 'PricebookEntry', true),
                   lookup('Product2Id', 'Product2'),
@@ -9332,7 +9336,7 @@ describe('ForgeExecutor', () => {
             expect(refused).toEqual([]);
             expect(inserted['OrderItem']).toBeUndefined();
             expect(inserted['Order']).toEqual([
-              { Name: 'Order', OpportunityId: 'Opportunity:Deal', Status: 'Open' },
+              { Name: 'Order', Opportunity__c: 'Opportunity:Deal', Status: 'Open' },
             ]);
             expect(updated).toEqual([]);
             // Besides the opportunity's price book, which no price brings.
@@ -10696,7 +10700,7 @@ describe('ForgeExecutor', () => {
 
         expect(Object.keys(run.inserted)).toEqual(['Case', 'Task', 'EmailMessage']);
         expect(run.inserted['EmailMessage']).toEqual([
-          { Subject: 'It is broken', ParentId: 'Case:1', ActivityId: 'Task:2' },
+          { Subject: 'It is broken', ParentId: 'Case:Broken', ActivityId: 'Task:Unread email' },
         ]);
         expect(summary.errors).toEqual([]);
       });
@@ -10842,12 +10846,12 @@ describe('ForgeExecutor', () => {
             {
               Subject: 'It is broken',
               ParentId: '500NEW000000001AAA',
-              ActivityId: 'Task:2',
+              ActivityId: 'Task:Unread email',
             },
             {
               Subject: 'Still broken',
               RelatedToId: '500NEW000000001AAA',
-              ActivityId: 'Task:3',
+              ActivityId: 'Task:Second email',
             },
           ]);
           expect(summary.remapTable[OFFER_TASK]).toBe(PLATFORM_TASK);
@@ -10992,7 +10996,11 @@ describe('ForgeExecutor', () => {
           ]);
           expect(inserted['EmailMessage']).toEqual([
             { Subject: 'Offer', RelatedToId: 'Account:Acme' },
-            { Subject: 'It is broken', ParentId: '500NEW000000001AAA', ActivityId: 'Task:2' },
+            {
+              Subject: 'It is broken',
+              ParentId: '500NEW000000001AAA',
+              ActivityId: 'Task:Unread email',
+            },
           ]);
           expect(summary.remapTable[OFFER_TASK]).toBe(PLATFORM_TASK);
           expect(summary.failedCount).toBe(0);
@@ -12176,7 +12184,7 @@ describe('ForgeExecutor', () => {
                 { name: 'Id', queryable: true, createable: false, isReference: false },
                 { name: 'Name', queryable: true, createable: true, isReference: false },
                 {
-                  name: 'PrimaryContactId',
+                  name: 'Primary_Contact__c',
                   queryable: true,
                   createable: true,
                   isReference: true,
@@ -12198,7 +12206,7 @@ describe('ForgeExecutor', () => {
         queryRecords: vi.fn(async (_org: string, soql: string) =>
           selectRows(
             {
-              Account: [{ Id: ROOT_ID, Name: 'Acme', PrimaryContactId: CONTACT_ID }],
+              Account: [{ Id: ROOT_ID, Name: 'Acme', Primary_Contact__c: CONTACT_ID }],
               Contact: [
                 { Id: CONTACT_ID, LastName: 'Key', AccountId: ROOT_ID },
                 { Id: '003000000000002AAA', LastName: 'Other', AccountId: ROOT_ID },
@@ -12244,7 +12252,7 @@ describe('ForgeExecutor', () => {
       const pass2 = summary.errors.find((e) => e.objectApiName === '__pass2__');
       expect(pass2?.failedCount).toBe(1);
       expect(pass2?.samples[0].messages[0]).toContain(
-        `Cycle FK 'PrimaryContactId' could not be resolved — referenced parent (source ${CONTACT_ID}) was not cloned`,
+        `Cycle FK 'Primary_Contact__c' could not be resolved — referenced parent (source ${CONTACT_ID}) was not cloned`,
       );
       expect(summary.errors.some((e) => e.stage === 'scope' && e.objectApiName === 'Account')).toBe(
         false,
@@ -13788,6 +13796,8 @@ describe('ForgeExecutor', () => {
         createable: true,
         isReference: false,
       };
+      const subject: FieldInfo = { ...name, name: 'Subject' };
+      const body: FieldInfo = { ...name, name: 'CommentBody' };
       const lookup = (field: string, target: string): FieldInfo => ({
         name: field,
         queryable: true,
@@ -13798,8 +13808,8 @@ describe('ForgeExecutor', () => {
       });
       const FIELDS: Record<string, FieldInfo[]> = {
         Account: [idField, name],
-        Case: [idField, name, lookup('AccountId', 'Account')],
-        CaseComment: [idField, name, lookup('ParentId', 'Case')],
+        Case: [idField, subject, lookup('AccountId', 'Account')],
+        CaseComment: [idField, body, lookup('ParentId', 'Case')],
       };
       /** An account, the cases under it and a comment under the first case. */
       const GRAPH = makeGraph(
@@ -13848,7 +13858,7 @@ describe('ForgeExecutor', () => {
         const tables: Record<string, FakeRow[]> = {
           Account: [{ Id: ACCOUNT, Name: 'Root' }],
           Case: cases,
-          CaseComment: [{ Id: '00a000000000001AAA', Name: 'Note', ParentId: FIRST_CASE }],
+          CaseComment: [{ Id: '00a000000000001AAA', CommentBody: 'Note', ParentId: FIRST_CASE }],
         };
         deps.describeFields = vi.fn<ForgeExecutorDeps['describeFields']>(
           async (_orgId, objectName) => {
@@ -13908,13 +13918,13 @@ describe('ForgeExecutor', () => {
 
       it('reports an object the target refuses when the clone holds records of it, from one row and nothing under it', async () => {
         const { summary, reads, inserted } = await cloneRefusingCases([
-          { Id: FIRST_CASE, Name: 'First', AccountId: ACCOUNT },
-          { Id: SECOND_CASE, Name: 'Second', AccountId: ACCOUNT },
+          { Id: FIRST_CASE, Subject: 'First', AccountId: ACCOUNT },
+          { Id: SECOND_CASE, Subject: 'Second', AccountId: ACCOUNT },
         ]);
 
         expect(summary.errors).toEqual([NOT_CREATEABLE]);
         expect(reads.filter((soql) => soql.includes('FROM Case '))).toEqual([
-          `SELECT Id, Name, AccountId FROM Case WHERE AccountId IN ('${ACCOUNT}') LIMIT 2`,
+          `SELECT Id, Subject, AccountId FROM Case WHERE AccountId IN ('${ACCOUNT}') LIMIT 2`,
         ]);
         // Never written, the cases bring nothing under them into the clone:
         // the comment is not read, as when the object was not read at all.
@@ -13924,8 +13934,8 @@ describe('ForgeExecutor', () => {
 
       it('says in a dry run what a real run would refuse, and counts none of it as to be inserted', async () => {
         const cases = [
-          { Id: FIRST_CASE, Name: 'First', AccountId: ACCOUNT },
-          { Id: SECOND_CASE, Name: 'Second', AccountId: ACCOUNT },
+          { Id: FIRST_CASE, Subject: 'First', AccountId: ACCOUNT },
+          { Id: SECOND_CASE, Subject: 'Second', AccountId: ACCOUNT },
         ];
         const real = await cloneRefusingCases(cases);
         progressEvents = [];
@@ -13941,7 +13951,7 @@ describe('ForgeExecutor', () => {
         expect(dry.summary.wouldInsertCount).toBe(1);
         expect(progressEvents.some((e) => e.message.startsWith('[dry-run] Case'))).toBe(false);
         expect(dry.reads.filter((soql) => soql.includes('FROM Case '))).toEqual([
-          `SELECT Id, Name, AccountId FROM Case WHERE AccountId IN ('${ACCOUNT}') LIMIT 2`,
+          `SELECT Id, Subject, AccountId FROM Case WHERE AccountId IN ('${ACCOUNT}') LIMIT 2`,
         ]);
         expect(dry.reads.some((soql) => soql.includes('FROM CaseComment'))).toBe(false);
         expect(dry.inserted).toEqual([]);
@@ -13951,7 +13961,7 @@ describe('ForgeExecutor', () => {
         'reports an object the target refuses, failing none of its records, when its %s fails',
         async (fails) => {
           const { summary } = await cloneRefusingCases(
-            [{ Id: FIRST_CASE, Name: 'First', AccountId: ACCOUNT }],
+            [{ Id: FIRST_CASE, Subject: 'First', AccountId: ACCOUNT }],
             fails,
           );
 

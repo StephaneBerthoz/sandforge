@@ -5,10 +5,12 @@
  * Deliverability's three levels gave its one line of anonymous Apex, and the
  * Send Email of the user it reads as, which the read asks only after a
  * refusal. Every other request goes on to the fake's own answer, and each
- * read is counted.
+ * read is counted. The query of the user's Send Email is refused where the
+ * real org's describes refuse it (`realDescribes.ts`).
  */
 
 import { DELIVERABILITY_APEX, EMAIL_NOT_PERMITTED } from '../modules/forge/targetDeliverability.js';
+import { readAsTheOrg } from './realReads.js';
 
 /** A level of Setup > Deliverability as the read tells it: All email, or System email only and No access. */
 export type DeliverabilityLevel = 'all' | 'withheld';
@@ -62,6 +64,9 @@ export function answeringDeliverability(
     }
     if (url.startsWith('/query') && url.includes('UserPermissionAccess')) {
       asked.push('sendEmail');
+      const soql = new URLSearchParams(url.slice(url.indexOf('?') + 1)).get('q') ?? '';
+      const refused = readAsTheOrg(soql, {}, { fake: 'deliverability' });
+      if (refused) throw refused;
       return { totalSize: 1, done: true, records: [{ PermissionsEmailSingle: true }] };
     }
     return otherwise(req);

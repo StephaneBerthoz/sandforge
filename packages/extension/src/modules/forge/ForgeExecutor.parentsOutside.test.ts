@@ -57,7 +57,7 @@ const BILLING = 'a0B000000000001AAA';
 
 /** The source's fields of each object: the invoice's object is in no node of the graph. */
 const FIELDS: Record<string, FieldInfo[]> = {
-  Case: [idField, text('Name'), lookup('AccountId', 'Account')],
+  Case: [idField, text('Subject'), lookup('AccountId', 'Account')],
   Account: [idField, text('Name')],
   Contact: [idField, text('Name'), lookup('AccountId', 'Account')],
   InvoiceLink__c: [
@@ -85,8 +85,8 @@ const FIELDS: Record<string, FieldInfo[]> = {
 function sourceRows(): Record<string, FakeRow[]> {
   return {
     Case: [
-      { Id: CASE, Name: 'Claim', AccountId: CUSTOMER },
-      { Id: OTHER_CASE, Name: 'Other claim', AccountId: OTHER_CUSTOMER },
+      { Id: CASE, Subject: 'Claim', AccountId: CUSTOMER },
+      { Id: OTHER_CASE, Subject: 'Other claim', AccountId: OTHER_CUSTOMER },
     ],
     Account: [
       { Id: CUSTOMER, Name: 'Customer' },
@@ -214,7 +214,11 @@ function orgs(
             ],
           };
         }
-        return { id: `${object}:${String(row['Name'])}`, success: true, errors: [] };
+        return {
+          id: `${object}:${String(row['Name'] ?? row['Subject'])}`,
+          success: true,
+          errors: [],
+        };
       });
     }),
     updateRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>

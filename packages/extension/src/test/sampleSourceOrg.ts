@@ -40,6 +40,11 @@
  *   it is told is slow on it, a statement that compares `LastModifiedDate`,
  *   which no index serves either.
  *
+ * - and past those, what the real org's describes refuse of a standard object
+ *   (`realDescribes.ts`), unless told to survey: a column a test's rows or
+ *   describe gave it and the real one lacks, one it will not filter, sort or
+ *   group by.
+ *
  * An object is read whatever the case its name is typed in, and a record by
  * the 15 characters of its id as by the 18, as SOQL does.
  *
@@ -53,6 +58,8 @@
 import { cursorPages, type QueryPage } from '../modules/forge/queryAllPages.js';
 import type { SampleSource } from '../modules/forge/sample/sampleReader.js';
 import { parseSoql, selectFrom, type SoqlRow } from './memorySoql.js';
+import type { RealDescribesOptions } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
 
 /**
  * The longest request line of a query, path and statement as they go on the
@@ -188,6 +195,12 @@ export class SampleSourceOrg {
   private readonly cursors = new Map<string, { rows: SoqlRow[]; total: number }>();
   private opened = 0;
 
+  /**
+   * @param describes - What it does with what the real org's describes refuse: refuses it too,
+   *   unless told to survey.
+   */
+  constructor(private readonly describes: RealDescribesOptions = {}) {}
+
   add(object: string, ...rows: SoqlRow[]): void {
     this.rows.set(object, [...(this.rows.get(object) ?? []), ...rows]);
   }
@@ -263,6 +276,8 @@ export class SampleSourceOrg {
       if (refused) throw orgError(refused.errorCode, refused.message);
       const spelled = this.withIdsWhole(this.asSpelled(soql));
       const rows = this.read(this.withSemiJoinsRead(spelled, all), all);
+      const real = readAsTheOrg(spelled, this.describes, { fake: 'sampleSource' });
+      if (real) throw real;
       if (rows === 'count') return { records: [], done: true, totalSize: this.counted };
       const locator = `/query/c${++this.opened}`;
       const cursor = { rows, total: rows.length };
