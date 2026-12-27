@@ -120,6 +120,9 @@ export interface ObjectResultRow {
 /** What the copied report calls the records written and left drafts. */
 const LEFT_DRAFTS_WORDS = 'Records written, and left as drafts';
 
+/** What it calls those the target org never said of: a draft each, or given its status. */
+const PERHAPS_DRAFTS_WORDS = 'Records written, perhaps still drafts: the target org did not say';
+
 /**
  * The words the copied report and the results file give the lookups the
  * second pass left empty.
@@ -386,9 +389,25 @@ export function isDraftsReport(report: ForgeExecutionError): boolean {
   return report.leftDraft === true || report.leftDraftAsAsked === true;
 }
 
-/** The records the run wrote and left drafts, across its reports. */
+/**
+ * The records the run wrote that are still drafts, across its reports: those
+ * that may have their status are counted apart ({@link perhapsDraftsOf}).
+ */
 export function draftsLeftOf(reports: readonly ForgeExecutionError[]): number {
-  return reports.filter(isDraftsReport).reduce((sum, report) => sum + report.failedCount, 0);
+  return reports
+    .filter(isDraftsReport)
+    .reduce((sum, { failedCount, perhapsDraft = 0 }) => sum + failedCount - perhapsDraft, 0);
+}
+
+/**
+ * The records the run wrote as drafts and never learned the status of, across
+ * its reports: the call that gave it had no answer. Counted with those left
+ * drafts, records given their status all the same were said to be drafts.
+ */
+export function perhapsDraftsOf(reports: readonly ForgeExecutionError[]): number {
+  return reports
+    .filter(isDraftsReport)
+    .reduce((sum, { perhapsDraft = 0 }) => sum + perhapsDraft, 0);
 }
 
 /**
@@ -495,6 +514,8 @@ export interface RunFailure {
   skipped: boolean;
   /** Whether they are in the target, left drafts: not one of them failed. */
   drafts: boolean;
+  /** Of those left drafts, how many may have their status: the target never said. */
+  perhapsDrafts?: number;
   /** The codes its samples open with, each once, in the order first seen. */
   codes: string[];
 }
@@ -517,6 +538,7 @@ export function runFailuresOf(
       failed: report.failedCount,
       skipped: report.skipped === true,
       drafts: isDraftsReport(report),
+      ...(perhapsDraftsOf([report]) > 0 ? { perhapsDrafts: perhapsDraftsOf([report]) } : {}),
       codes: codesInSamples(report).map(({ code }) => code),
     }));
 }
@@ -533,9 +555,16 @@ export function runFailureCell(
   reports: readonly ForgeExecutionError[],
 ): string {
   return runFailuresOf(objectApiName, reports)
-    .map(({ stage, failed, skipped, drafts, codes }) => {
+    .map(({ stage, failed, skipped, drafts, perhapsDrafts = 0, codes }) => {
       const named = codes.length > 0 ? `: ${codes.join(', ')}` : '';
-      if (drafts) return `${String(failed)} left as drafts${named}`;
+      if (drafts) {
+        const still = failed - perhapsDrafts;
+        const said = [
+          ...(still > 0 ? [`${String(still)} left as drafts`] : []),
+          ...(perhapsDrafts > 0 ? [`${String(perhapsDrafts)} perhaps still drafts`] : []),
+        ].join(', ');
+        return `${said}${named}`;
+      }
       // An object skipped before its read counts none of its rows: "0 failed"
       // would say it lost nothing.
       if (skipped && failed === 0) return `skipped whole${named}`;
@@ -580,6 +609,8 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
   }
   const drafts = draftsLeftOf(failures);
   if (drafts > 0) lines.push(`- ${LEFT_DRAFTS_WORDS}: ${String(drafts)}`);
+  const perhapsDrafts = perhapsDraftsOf(failures);
+  if (perhapsDrafts > 0) lines.push(`- ${PERHAPS_DRAFTS_WORDS}: ${String(perhapsDrafts)}`);
   if (leftEmpty > 0) {
     lines.push(`- ${LEFT_EMPTY_WORDS}: ${String(leftEmpty)}`);
   }
@@ -605,7 +636,9 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
       report.skipped === true
         ? 'skipped whole'
         : isDraftsReport(report)
-          ? 'left as drafts'
+          ? draftsLeftOf([report]) > 0
+            ? 'left as drafts'
+            : 'perhaps still drafts'
           : report.stage,
       String(report.failedCount),
       String(report.attemptedCount),

@@ -13,7 +13,7 @@ import {
   userLookupsGivenUpOf,
   type ForgeOutcomeSentenceInput,
 } from './forgeOutcome';
-import { draftsLeftOf } from './forgeResultsExport';
+import { draftsLeftOf, perhapsDraftsOf } from './forgeResultsExport';
 
 const t = i18n.t.bind(i18n);
 
@@ -140,6 +140,25 @@ describe('failedRecordsOf', () => {
     ];
     expect(failedRecordsOf(reports)).toBe(2);
     expect(draftsLeftOf(reports)).toBe(404);
+    expect(perhapsDraftsOf(reports)).toBe(0);
+  });
+
+  it('counts apart the records written as drafts whose status the org never said', () => {
+    const reports = [
+      report({ objectApiName: 'Order', failedCount: 5, leftDraft: true, perhapsDraft: 3 }),
+      report({ objectApiName: 'Contract', failedCount: 2, leftDraft: true, perhapsDraft: 2 }),
+      report({ failedCount: 2 }),
+    ];
+    expect(draftsLeftOf(reports)).toBe(2);
+    expect(perhapsDraftsOf(reports)).toBe(5);
+    expect(failedRecordsOf(reports)).toBe(2);
+    expect(forgeOutcomeSentence(t, { ...COPIED, drafts: 2, perhapsDrafts: 5 })).toBe(
+      'Copied 8 records into QASandbox. 2 records stayed drafts. 5 records may still be drafts: ' +
+        'the target org did not say.',
+    );
+    expect(forgeOutcomeSentence(t, { ...COPIED, perhapsDrafts: 1 })).toBe(
+      'Copied 8 records into QASandbox. 1 record may still be a draft: the target org did not say.',
+    );
   });
 });
 

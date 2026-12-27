@@ -5237,7 +5237,8 @@
       "insert": "Inserción",
       "query": "Consulta",
       "scope": "Alcance",
-      "leftDraft": "Estado no devuelto"
+      "leftDraft": "Estado no devuelto",
+      "mayBeDraft": "Estado desconocido"
     },
     "anonCategory": {
       "email": "Correo electrónico",
@@ -5486,7 +5487,9 @@
       "parentsNotCopied_one": "{{count}} padre obtenido fuera del clon no se copió",
       "parentsNotCopied_other": "{{count}} padres obtenidos fuera del clon no se copiaron",
       "leftDrafts_one": "{{count}} registro quedó como borrador",
-      "leftDrafts_other": "{{count}} registros quedaron como borradores"
+      "leftDrafts_other": "{{count}} registros quedaron como borradores",
+      "mayBeDrafts_one": "{{count}} registro quizá siga como borrador: la org de destino no lo dijo",
+      "mayBeDrafts_other": "{{count}} registros quizá sigan como borradores: la org de destino no lo dijo"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} registro fallido",
@@ -6634,7 +6637,9 @@
       "linked_one": "{{formatted}} registro ya estaba allí y se vinculó.",
       "linked_other": "{{formatted}} registros ya estaban allí y se vincularon.",
       "leftDrafts_one": "{{formatted}} registro quedó como borrador.",
-      "leftDrafts_other": "{{formatted}} registros quedaron como borradores."
+      "leftDrafts_other": "{{formatted}} registros quedaron como borradores.",
+      "mayBeDrafts_one": "Quizá {{formatted}} registro siga como borrador: la org de destino no lo dijo.",
+      "mayBeDrafts_other": "Quizá {{formatted}} registros sigan como borradores: la org de destino no lo dijo."
     }
   },
   "forgeAsApex": {

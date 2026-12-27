@@ -3819,6 +3819,31 @@ describe('ForgeResults', () => {
       expect(rows[1].textContent).not.toContain(i18n.t('forgeRun.stage.insert'));
     });
 
+    it('says apart the records left drafts and those that may have their status', () => {
+      const drafts = { ...refused, objectApiName: 'Order', failedCount: 3, leftDraft: true };
+      const panel = (perhapsDraft?: number) => {
+        mockResult = Object.assign(makeMockResult(), {
+          errors: [{ ...drafts, ...(perhapsDraft !== undefined ? { perhapsDraft } : {}) }],
+        });
+        const { unmount } = render(<ForgeResults />);
+        const said = screen.getByTestId('forge-errors-panel').textContent;
+        unmount();
+        return said;
+      };
+      const still = (count: number) => i18n.t('forgeRun.errorsPanel.leftDrafts', { count });
+      const perhaps = (count: number) => i18n.t('forgeRun.errorsPanel.mayBeDrafts', { count });
+
+      expect(panel()).toContain(still(3));
+      expect(panel()).not.toContain('did not say');
+      expect(panel(1)).toContain(`${still(2)} · ${perhaps(1)}`);
+      expect(panel(1)).toContain(i18n.t('forgeRun.stage.leftDraft'));
+      // None known to be a draft: neither the total nor the row says one was left so.
+      expect(panel(3)).toContain(perhaps(3));
+      expect(panel(3)).not.toContain('left as drafts');
+      expect(panel(3)).toContain(i18n.t('forgeRun.stage.mayBeDraft'));
+      expect(panel(3)).not.toContain(i18n.t('forgeRun.stage.leftDraft'));
+    });
+
     it('lists reference data the target holds no match for among the notes, never with the failed records', () => {
       // Never meant to be written: the run counts its rows neither written
       // nor failed, and the panel added them to its failed records.

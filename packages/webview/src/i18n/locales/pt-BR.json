@@ -5237,7 +5237,8 @@
       "insert": "Inserção",
       "query": "Consulta",
       "scope": "Escopo",
-      "leftDraft": "Status não devolvido"
+      "leftDraft": "Status não devolvido",
+      "mayBeDraft": "Status desconhecido"
     },
     "anonCategory": {
       "email": "E-mail",
@@ -5486,7 +5487,9 @@
       "parentsNotCopied_one": "{{count}} pai buscado fora do clone não foi copiado",
       "parentsNotCopied_other": "{{count}} pais buscados fora do clone não foram copiados",
       "leftDrafts_one": "{{count}} registro permaneceu como rascunho",
-      "leftDrafts_other": "{{count}} registros permaneceram como rascunhos"
+      "leftDrafts_other": "{{count}} registros permaneceram como rascunhos",
+      "mayBeDrafts_one": "{{count}} registro talvez ainda como rascunho: a org de destino não informou",
+      "mayBeDrafts_other": "{{count}} registros talvez ainda como rascunhos: a org de destino não informou"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} registro com falha",
@@ -6634,7 +6637,9 @@
       "linked_one": "{{formatted}} registro já estava lá e foi vinculado.",
       "linked_other": "{{formatted}} registros já estavam lá e foram vinculados.",
       "leftDrafts_one": "{{formatted}} registro permaneceu como rascunho.",
-      "leftDrafts_other": "{{formatted}} registros permaneceram como rascunhos."
+      "leftDrafts_other": "{{formatted}} registros permaneceram como rascunhos.",
+      "mayBeDrafts_one": "{{formatted}} registro talvez ainda esteja como rascunho: a org de destino não informou.",
+      "mayBeDrafts_other": "{{formatted}} registros talvez ainda estejam como rascunhos: a org de destino não informou."
     }
   },
   "forgeAsApex": {

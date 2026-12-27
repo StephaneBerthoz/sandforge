@@ -279,7 +279,9 @@ gives the order its status back. A command line run that ends with drafts the
 target would not activate is taken up the same way, once what refused them is
 settled: its last line says how many of each object, with the `--resume` that
 gives them their status. One whose status went in a call the target never
-answered may have it: it is counted apart (`perhapsDraft`). A run taken up reads
+answered may have it: it is counted apart (`perhapsDraft`), and the results, the
+report copied from them and the step of `sandforge env` say "may still be a
+draft" of it, never "left as drafts". A run taken up reads
 in the target which of the records the run before it owed a status are still
 drafts, and gives it to those alone: what an update of an order fires never
 fires twice for it. A file whose call was never answered is said apart: the

@@ -5237,7 +5237,8 @@
       "insert": "Insert",
       "query": "Query",
       "scope": "Scope",
-      "leftDraft": "Status not given back"
+      "leftDraft": "Status not given back",
+      "mayBeDraft": "Status not known"
     },
     "anonCategory": {
       "email": "Email",
@@ -5486,7 +5487,9 @@
       "parentsNotCopied_one": "{{count}} parent fetched outside the clone was not copied",
       "parentsNotCopied_other": "{{count}} parents fetched outside the clone were not copied",
       "leftDrafts_one": "{{count}} record left a draft",
-      "leftDrafts_other": "{{count}} records left as drafts"
+      "leftDrafts_other": "{{count}} records left as drafts",
+      "mayBeDrafts_one": "{{count}} record perhaps still a draft: the target org did not say",
+      "mayBeDrafts_other": "{{count}} records perhaps still drafts: the target org did not say"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} record failed",
@@ -6634,7 +6637,9 @@
       "linked_one": "{{formatted}} record was already there and was linked.",
       "linked_other": "{{formatted}} records were already there and were linked.",
       "leftDrafts_one": "{{formatted}} record stayed a draft.",
-      "leftDrafts_other": "{{formatted}} records stayed drafts."
+      "leftDrafts_other": "{{formatted}} records stayed drafts.",
+      "mayBeDrafts_one": "{{formatted}} record may still be a draft: the target org did not say.",
+      "mayBeDrafts_other": "{{formatted}} records may still be drafts: the target org did not say."
     }
   },
   "forgeAsApex": {

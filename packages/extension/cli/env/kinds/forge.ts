@@ -1092,6 +1092,8 @@ export const forgeRunAnswerSchema = z.object({
         failedCount: countSchema,
         samples: z.array(z.unknown()).optional(),
         leftDraft: z.literal(true).optional(),
+        /** Of a `leftDraft` report, those that may have their status: the org did not say. */
+        perhapsDraft: countSchema.optional(),
       }),
     ),
     ...forgeFieldsLeftOut,
@@ -1294,6 +1296,26 @@ export function forgeDryRunCount(answer: ForgeDryRunAnswer): EnvDryRunCount {
   };
 }
 
+/**
+ * What a report of records left drafts says of them: those the org said are
+ * still drafts, apart from those it never said of, which may have their status.
+ */
+function draftsSaid({
+  failedCount,
+  perhapsDraft = 0,
+}: ForgeRunAnswer['result']['errors'][number]): string[] {
+  const still = failedCount - perhapsDraft;
+  return [
+    ...(still > 0 ? [`${still} written, and left as drafts: their status was not given back`] : []),
+    ...(perhapsDraft > 0
+      ? [
+          `${perhapsDraft} written, and may have their status, or still be drafts: the org did ` +
+            'not say',
+        ]
+      : []),
+  ];
+}
+
 /** What a forge run wrote, per object, from its summary: the records it created, and the refused. */
 export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
   // Past the bound, the ids are in the journal and the summary counts them.
@@ -1317,18 +1339,16 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
     if (error.failedCount === 0) continue;
     const at = objects.find((object) => object.object === error.objectApiName);
     const said =
-      error.leftDraft === true
-        ? `${error.failedCount} written, and left as drafts: their status was not given back`
-        : `${error.failedCount} refused by the org`;
+      error.leftDraft === true ? draftsSaid(error) : [`${error.failedCount} refused by the org`];
     if (at !== undefined) {
       at.refused += error.failedCount;
-      at.errors.push(said);
+      at.errors.push(...said);
     } else {
       objects.push({
         object: error.objectApiName,
         created: 0,
         refused: error.failedCount,
-        errors: [said],
+        errors: said,
       });
     }
   }

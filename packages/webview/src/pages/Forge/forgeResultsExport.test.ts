@@ -525,6 +525,20 @@ describe('what the run failed of an object, for its Errors cell', () => {
         },
       ]),
     ).toBe('4 left as drafts');
+    const drafts = (perhapsDraft: number) =>
+      report('Order', { failedCount: 4, leftDraft: true, perhapsDraft });
+    expect(runFailureCell('Order', [drafts(1)])).toBe('3 left as drafts, 1 perhaps still drafts');
+    expect(runFailureCell('Order', [drafts(4)])).toBe('4 perhaps still drafts');
+    // The copied report counts them apart too, and names each row by what is known of it.
+    const mixed = runErrorsReportLines([drafts(1)]).join('\n');
+    expect(mixed).toContain('- Records written, and left as drafts: 3');
+    expect(mixed).toContain(
+      '- Records written, perhaps still drafts: the target org did not say: 1',
+    );
+    expect(mixed).toContain('| Order | left as drafts |');
+    const unknown = runErrorsReportLines([drafts(4)]).join('\n');
+    expect(unknown).not.toContain('left as drafts');
+    expect(unknown).toContain('| Order | perhaps still drafts |');
     expect(
       runFailureCell('Invoice__c', [
         report('Invoice__c', { stage: 'scope', failedCount: 5, skipped: true }),

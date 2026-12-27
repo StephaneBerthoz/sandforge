@@ -135,6 +135,8 @@ export interface ForgeOutcomeSentenceInput {
   linked?: number;
   /** Of those it wrote, the records left drafts, the status of the source not given back. */
   drafts?: number;
+  /** Of those it wrote as drafts, the records that may have their status: the org never said. */
+  perhapsDrafts?: number;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
   org: string;
 }
@@ -156,6 +158,7 @@ export function forgeOutcomeSentence(
     failed,
     linked = 0,
     drafts = 0,
+    perhapsDrafts = 0,
     org,
   }: ForgeOutcomeSentenceInput,
 ): string {
@@ -185,6 +188,14 @@ export function forgeOutcomeSentence(
       : []),
     ...(drafts > 0
       ? [t('forgeRun.outcome.leftDrafts', { count: drafts, formatted: formatNumber(drafts) })]
+      : []),
+    ...(perhapsDrafts > 0
+      ? [
+          t('forgeRun.outcome.mayBeDrafts', {
+            count: perhapsDrafts,
+            formatted: formatNumber(perhapsDrafts),
+          }),
+        ]
       : []),
   ].join(' ');
 }

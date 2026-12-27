@@ -92,6 +92,7 @@ import {
   rootCopyOf,
   rootsCsv,
   runErrorsReportLines,
+  perhapsDraftsOf,
   runFailureCell,
   runFailuresOf,
   runNotesReportLines,
@@ -207,6 +208,17 @@ export interface ForgeResultsProps {
 }
 
 /**
+ * The records written as drafts, in the panel's language: those left drafts,
+ * then those that may have their status, which the target org never said.
+ */
+function draftsWords(t: TFunction, still: number, perhaps: number): string[] {
+  return [
+    ...(still > 0 ? [t('forgeRun.errorsPanel.leftDrafts', { count: still })] : []),
+    ...(perhaps > 0 ? [t('forgeRun.errorsPanel.mayBeDrafts', { count: perhaps })] : []),
+  ];
+}
+
+/**
  * A part of what the run failed of an object, in the panel's language, for
  * its line in the results table: the stage and how many failed there, or the
  * object skipped whole, then the codes its samples open with. The results
@@ -214,7 +226,7 @@ export interface ForgeResultsProps {
  */
 function runFailureWords(
   t: TFunction,
-  { stage, failed, skipped, drafts, codes }: RunFailure,
+  { stage, failed, skipped, drafts, perhapsDrafts = 0, codes }: RunFailure,
 ): string {
   const counts = {
     count: failed,
@@ -224,7 +236,7 @@ function runFailureWords(
   // An object skipped before its read counts none of its rows: "0 failed"
   // would say it lost nothing.
   const said = drafts
-    ? t('forgeRun.errorsPanel.leftDrafts', { count: failed })
+    ? draftsWords(t, failed - perhapsDrafts, perhapsDrafts).join(', ')
     : skipped && failed === 0
       ? t('forgeRun.errorsCell.skippedWhole')
       : skipped
@@ -1067,6 +1079,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     failed,
     linked,
     drafts: draftsLeftOf(failures),
+    perhapsDrafts: perhapsDraftsOf(failures),
     org: targetOrgName ?? '',
   });
 
@@ -2284,6 +2297,9 @@ const LEFT_DRAFT_STYLE = {
   cls: 'bg-status-warning/10 text-status-warning',
 };
 
+/** The same when the target org never said whether one of them is still a draft. */
+const PERHAPS_DRAFT_STYLE = { ...LEFT_DRAFT_STYLE, labelKey: 'forgeRun.stage.mayBeDraft' };
+
 /**
  * Structured errors panel — surfaces the failures of
  * `ForgeExecutionResult.errors` from the executor, and the objects it skipped
@@ -2314,7 +2330,6 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
     let failedRecords = 0;
     for (const e of ofObjects) failedRecords += e.failedCount;
     const objectCount = new Set(ofObjects.map((e) => e.objectApiName)).size;
-    const drafts = draftsLeftOf(errors);
     const leftEmpty = lookupsLeftEmptyOf(errors)?.leftEmpty ?? 0;
     const parentsNotCopied = parentsNotCopiedOf(errors);
     return [
@@ -2324,7 +2339,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
             t('common.recordCount', { count: failedRecords }),
           ]
         : []),
-      ...(drafts > 0 ? [t('forgeRun.errorsPanel.leftDrafts', { count: drafts })] : []),
+      ...draftsWords(t, draftsLeftOf(errors), perhapsDraftsOf(errors)),
       ...(leftEmpty > 0 ? [t('forgeRun.errorsPanel.lookupsLeftEmpty', { count: leftEmpty })] : []),
       ...(parentsNotCopied > 0
         ? [t('forgeRun.errorsPanel.parentsNotCopied', { count: parentsNotCopied })]
@@ -2362,7 +2377,11 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
           // The first reason is read without a click: the objects after it
           // often failed for it.
           const isOpen = toggled.get(key) ?? index === 0;
-          const stage = isDraftsReport(err) ? LEFT_DRAFT_STYLE : stageStyles[err.stage];
+          const stage = !isDraftsReport(err)
+            ? stageStyles[err.stage]
+            : draftsLeftOf([err]) > 0
+              ? LEFT_DRAFT_STYLE
+              : PERHAPS_DRAFT_STYLE;
           return (
             <li key={key} data-testid="forge-errors-row" className="px-4 py-2">
               <button

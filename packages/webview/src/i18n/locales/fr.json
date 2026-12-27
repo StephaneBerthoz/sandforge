@@ -5237,7 +5237,8 @@
       "insert": "Insertion",
       "query": "Requête",
       "scope": "Périmètre",
-      "leftDraft": "Statut non rendu"
+      "leftDraft": "Statut non rendu",
+      "mayBeDraft": "Statut inconnu"
     },
     "anonCategory": {
       "email": "E-mail",
@@ -5486,7 +5487,9 @@
       "parentsNotCopied_one": "{{count}} parent récupéré hors du clone n'a pas été copié",
       "parentsNotCopied_other": "{{count}} parents récupérés hors du clone n'ont pas été copiés",
       "leftDrafts_one": "{{count}} enregistrement resté en brouillon",
-      "leftDrafts_other": "{{count}} enregistrements restés en brouillon"
+      "leftDrafts_other": "{{count}} enregistrements restés en brouillon",
+      "mayBeDrafts_one": "{{count}} enregistrement peut-être encore en brouillon : l'org cible ne l'a pas dit",
+      "mayBeDrafts_other": "{{count}} enregistrements peut-être encore en brouillon : l'org cible ne l'a pas dit"
     },
     "errorsCell": {
       "failed_one": "{{stage}} : {{formatted}} enregistrement en échec",
@@ -6634,7 +6637,9 @@
       "linked_one": "{{formatted}} enregistrement y était déjà et a été lié.",
       "linked_other": "{{formatted}} enregistrements y étaient déjà et ont été liés.",
       "leftDrafts_one": "{{formatted}} enregistrement est resté en brouillon.",
-      "leftDrafts_other": "{{formatted}} enregistrements sont restés en brouillon."
+      "leftDrafts_other": "{{formatted}} enregistrements sont restés en brouillon.",
+      "mayBeDrafts_one": "{{formatted}} enregistrement est peut-être encore en brouillon : l'org cible ne l'a pas dit.",
+      "mayBeDrafts_other": "{{formatted}} enregistrements sont peut-être encore en brouillon : l'org cible ne l'a pas dit."
     }
   },
   "forgeAsApex": {

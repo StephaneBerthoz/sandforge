@@ -5237,7 +5237,8 @@
       "insert": "Einfügen",
       "query": "Abfrage",
       "scope": "Umfang",
-      "leftDraft": "Status nicht zurückgegeben"
+      "leftDraft": "Status nicht zurückgegeben",
+      "mayBeDraft": "Status unbekannt"
     },
     "anonCategory": {
       "email": "E-Mail",
@@ -5486,7 +5487,9 @@
       "parentsNotCopied_one": "{{count}} außerhalb des Klons abgerufener übergeordneter Datensatz wurde nicht kopiert",
       "parentsNotCopied_other": "{{count}} außerhalb des Klons abgerufene übergeordnete Datensätze wurden nicht kopiert",
       "leftDrafts_one": "{{count}} Datensatz als Entwurf geblieben",
-      "leftDrafts_other": "{{count}} Datensätze als Entwürfe geblieben"
+      "leftDrafts_other": "{{count}} Datensätze als Entwürfe geblieben",
+      "mayBeDrafts_one": "{{count}} Datensatz vielleicht noch ein Entwurf: Die Ziel-Org hat es nicht gesagt",
+      "mayBeDrafts_other": "{{count}} Datensätze vielleicht noch Entwürfe: Die Ziel-Org hat es nicht gesagt"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} Datensatz fehlgeschlagen",
@@ -6634,7 +6637,9 @@
       "linked_one": "{{formatted}} Datensatz war dort schon vorhanden und wurde verknüpft.",
       "linked_other": "{{formatted}} Datensätze waren dort schon vorhanden und wurden verknüpft.",
       "leftDrafts_one": "{{formatted}} Datensatz blieb ein Entwurf.",
-      "leftDrafts_other": "{{formatted}} Datensätze blieben Entwürfe."
+      "leftDrafts_other": "{{formatted}} Datensätze blieben Entwürfe.",
+      "mayBeDrafts_one": "{{formatted}} Datensatz ist vielleicht noch ein Entwurf: Die Ziel-Org hat es nicht gesagt.",
+      "mayBeDrafts_other": "{{formatted}} Datensätze sind vielleicht noch Entwürfe: Die Ziel-Org hat es nicht gesagt."
     }
   },
   "forgeAsApex": {

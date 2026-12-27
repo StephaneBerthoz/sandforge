@@ -936,21 +936,38 @@ describe('what a forge dry run counted, as the plan reads it', () => {
     });
   });
 
-  it('says of the records a run left drafts that they are written, never refused', () => {
-    const count = forgeRunCount({
-      tool: 'sandforge-clone',
-      version: 1,
-      dryRun: false,
-      result: {
-        successCount: 1,
-        failedCount: 0,
-        createdByObject: [{ objectApiName: 'Order', sourceIds: ['801000000000001AAA'] }],
-        errors: [{ objectApiName: 'Order', failedCount: 1, leftDraft: true }],
-      },
-    });
-    expect(count.objects[0]?.errors).toEqual([
-      '1 written, and left as drafts: their status was not given back',
-    ]);
+  it('says of the records a run left drafts that they are written, and apart those that may have their status', () => {
+    const said = (failedCount: number, perhapsDraft?: number) =>
+      forgeRunCount(
+        readForgeRun(
+          JSON.stringify({
+            tool: 'sandforge-clone',
+            version: 1,
+            dryRun: false,
+            result: {
+              successCount: 1,
+              failedCount: 0,
+              createdByObject: [{ objectApiName: 'Order', sourceIds: ['801000000000001AAA'] }],
+              errors: [
+                {
+                  objectApiName: 'Order',
+                  failedCount,
+                  leftDraft: true,
+                  ...(perhapsDraft !== undefined ? { perhapsDraft } : {}),
+                },
+              ],
+            },
+          }),
+        ),
+      ).objects[0]?.errors;
+
+    const still = (count: number) =>
+      `${count} written, and left as drafts: their status was not given back`;
+    const perhaps = (count: number) =>
+      `${count} written, and may have their status, or still be drafts: the org did not say`;
+    expect(said(1)).toEqual([still(1)]);
+    expect(said(5, 3)).toEqual([still(2), perhaps(3)]);
+    expect(said(3, 3)).toEqual([perhaps(3)]);
   });
 
   it('says what a verification found short, records not there and lookups that do not hold, or the readings that never agreed', () => {
