@@ -1702,6 +1702,14 @@ export interface RewindDiff {
    */
   parentsOutsideRequests?: number;
   /**
+   * The requests it sent to read, of the contacts under the accounts to
+   * delete, the relations to other accounts the checkpoint does not hold:
+   * Salesforce refuses those accounts while they are there. A read of the org
+   * since the checkpoint sends them again while there are accounts to delete.
+   * Absent when it sent none.
+   */
+  relationsRequests?: number;
+  /**
    * The requests it sent to tell the custom fields gone from a describe
    * deleted since from those hidden by field-level security
    * (`RewindSchemaDrift`): each read of the org since the checkpoint sends

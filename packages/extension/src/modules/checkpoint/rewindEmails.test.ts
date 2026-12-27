@@ -107,6 +107,19 @@ describe('what a rewind and an undo write, per object and write', () => {
     ]);
   });
 
+  it('counts what it deletes of an object the checkpoint does not hold, before the rest', () => {
+    expect(
+      writtenByDiff(
+        [diffObject('Account', { createdSince: 1 })],
+        [],
+        [{ objectApiName: 'AccountContactRelation', count: 2 }],
+      ),
+    ).toEqual([
+      { objectApiName: 'AccountContactRelation', write: 'delete', records: 2 },
+      { objectApiName: 'Account', write: 'delete', records: 1 },
+    ]);
+  });
+
   it('lists among the steps every object whose update its emails count: a flow on an update fires on what comes back from the bin', () => {
     const objects = [
       diffObject('Contact', { inBin: 2 }),

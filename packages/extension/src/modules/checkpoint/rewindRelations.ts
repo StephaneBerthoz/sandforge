@@ -18,6 +18,9 @@
  * the accounts wait for each other, or past {@link ROUNDS} rounds. The
  * relation of a contact the rewind sends on its own holds nothing: the
  * contact's delete takes all of its relations along.
+ *
+ * The relations are those the checkpoint holds, and, of contacts or relations
+ * it does not hold, those `relationsOutside.ts` reads.
  */
 
 /** How many of the accounts `waiting` go in each round ({@link IndirectRelations.waiting}), the first ones first. */

@@ -339,6 +339,9 @@ export function unseenChildren(diff: Partial<Pick<RewindDiff, 'unseen'>>): strin
  */
 const SET_TO_DRAFT_OBJECT = 'Order';
 
+/** The relation between a contact and an account, in an org with Contacts to Multiple Accounts. */
+const RELATION_OBJECT = 'AccountContactRelation';
+
 /**
  * The objects whose records a rewind makes again as drafts, then gives their
  * status back: the platform refuses an order or a contract made past Draft,
@@ -361,10 +364,14 @@ const MADE_AS_DRAFT_OBJECTS: ReadonlySet<string> = new Set(['Order', 'Contract']
  * them: a trigger on links — a file attached updates its case — runs on each.
  * What goes with a parent it deletes (`withParentDeleted`) runs nothing of
  * its own: Salesforce ran neither the trigger nor the flow of a task deleted
- * with its contact, nor of a contact deleted with its account.
+ * with its contact, nor of a contact deleted with its account. What it
+ * deletes of an object no other count names, the relations between contacts
+ * and accounts a checkpoint of accounts alone does not hold, is told by what
+ * Undo couldn't bring back (`undoCannot`).
  */
 export function rewindSteps(
-  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'withParentDeleted'>>,
+  diff: Pick<RewindDiff, 'objects'> &
+    Partial<Pick<RewindDiff, 'files' | 'withParentDeleted' | 'undoCannot'>>,
 ): ForgeRemovalSteps {
   const along = new Map(
     (diff.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
@@ -381,9 +388,15 @@ export function rewindSteps(
   const links = diff.files;
   const linked = (step: string[], writes: number): string[] =>
     writes > 0 ? [...step, FILE_LINK_OBJECT] : step;
-  const deleted = rows
-    .filter((row) => row.toDelete - (along.get(row.objectApiName) ?? 0) + row.carriers > 0)
-    .map((row) => row.objectApiName);
+  const told = new Set(rows.map((row) => row.objectApiName));
+  const deleted = [
+    ...new Set((diff.undoCannot ?? []).map(({ objectApiName }) => objectApiName)),
+  ].filter((objectApiName) => objectApiName === RELATION_OBJECT && !told.has(objectApiName));
+  deleted.push(
+    ...rows
+      .filter((row) => row.toDelete - (along.get(row.objectApiName) ?? 0) + row.carriers > 0)
+      .map((row) => row.objectApiName),
+  );
   // An order that goes with its account is set back to Draft all the same.
   const drafted = rows
     .filter((row) => row.objectApiName === SET_TO_DRAFT_OBJECT && row.toDelete > 0)

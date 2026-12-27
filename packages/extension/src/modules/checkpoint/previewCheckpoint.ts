@@ -101,6 +101,7 @@ import {
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
+import { deletedOutsideOf } from './relationsOutside.js';
 import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { classFileOf, rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
@@ -606,6 +607,8 @@ export async function previewCheckpoint(
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
             (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
           ),
+          accountsAfterOthers: plan.accountsAfterOthers ?? [],
+          undoCannot: plan.undoCannot,
         }
       : selected;
   // Of the objects it sends more than one read of records of on their own,
@@ -663,7 +666,7 @@ export async function previewCheckpoint(
       : {}),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
-  const records = writtenByDiff(acted.objects, acted.withParentDeleted);
+  const records = writtenByDiff(acted.objects, acted.withParentDeleted, deletedOutsideOf(acted));
   // What still runs: a rewind that mutes sends nothing of what its bypasses
   // keep quiet, which neither counts against the day's emails nor refuses it.
   const running = muted?.automation ?? automation;
@@ -691,7 +694,11 @@ export async function previewCheckpoint(
   const emailsKeepingOutside =
     keepingOutside && running
       ? checkpointEmails(
-          writtenByDiff(keepingOutside.objects, keepingOutside.withParentDeleted),
+          writtenByDiff(
+            keepingOutside.objects,
+            keepingOutside.withParentDeleted,
+            deletedOutsideOf(keepingOutside),
+          ),
           running,
           budget.emails,
         )

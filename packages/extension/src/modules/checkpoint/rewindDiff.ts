@@ -265,6 +265,7 @@ import {
   type PreCheck,
 } from './orgStreams.js';
 import { maskingEndOf, type MaskedAside } from './dataChangeMarks.js';
+import { relationsOutside, type OutsideRelation } from './relationsOutside.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
 import { IndirectRelations, accountsByRound, type ContactRelation } from './rewindRelations.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
@@ -319,6 +320,9 @@ import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snap
  *   checkpoint created since T1 hang from, which their deletion takes along.
  *   Not a class of its own either: a rewind of picked objects keeps them
  *   unless the deletion of what hangs from them is accepted;
+ * - `relationsOutside`: the relations between contacts and accounts that
+ *   hold an account to delete, and that the checkpoint does not hold
+ *   (`relationsOutside.ts`), each with the contact and the accounts it ties;
  *
  * and of a file (`ContentDocument`) of a checkpoint that holds files
  * (`fileLinksDiff.ts`):
@@ -352,6 +356,7 @@ export type RewindClass =
   | 'deletedBeforeMasking'
   | 'undoCannot'
   | 'outsideParents'
+  | 'relationsOutside'
   | 'outsideAdded'
   | 'outsideDeleted'
   | 'newFileVersion';
@@ -379,6 +384,7 @@ const REWIND_CLASSES: readonly RewindClass[] = [
   'deletedBeforeMasking',
   'undoCannot',
   'outsideParents',
+  'relationsOutside',
   'outsideAdded',
   'outsideDeleted',
   'newFileVersion',
@@ -2276,7 +2282,8 @@ const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
  * - the relation of a contact that goes with its account to another account,
  *   when that one stays, or no order of the accounts frees them: Salesforce
  *   refuses the contact's account while the relation is there
- *   (`rewindRelations.ts`).
+ *   (`rewindRelations.ts`). So is one of `outside`, which the checkpoint
+ *   does not hold: `relationsOutside.ts` read it.
  *
  * A line of the folder names its record, and why when it is not the first of
  * the reasons, `onlyWithParent`, as the diff's counts do.
@@ -2284,6 +2291,7 @@ const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
 async function withParentOf(
   previewDir: string,
   told: readonly Told[],
+  outside: readonly OutsideRelation[],
 ): Promise<
   Pick<RewindDiff, 'undoCannot'> &
     Required<Pick<RewindDiff, 'withParentDeleted' | 'accountsAfterOthers'>>
@@ -2293,6 +2301,7 @@ async function withParentOf(
       pending.flatMap(({ parents, restricts }) => [...parents, ...restricts]),
     ),
   );
+  for (const { account } of outside) wanted.add(account);
   const deleted = new Set<string>();
   if (wanted.size > 0) {
     for (const each of told) {
@@ -2304,8 +2313,19 @@ async function withParentOf(
       }
     }
   }
+  /** By key: a relation whose contacts the checkpoint does not hold is told by the read of it. */
+  const readOutside = new Map(outside.map((relation) => [relation.id.slice(0, 15), relation]));
   const records = new Map(
-    told.flatMap(({ pending }) => pending.map((record) => [record.id.slice(0, 15), record])),
+    told.flatMap(({ pending }) =>
+      pending.map((record): [string, PendingUndo] => {
+        const key = record.id.slice(0, 15);
+        const relation = record.relation ? undefined : readOutside.get(key);
+        return [
+          key,
+          relation ? { ...record, relation: { ...relation, unchanged: false } } : record,
+        ];
+      }),
+    ),
   );
   const accounts = new Map(told.flatMap(({ accounts: of }) => [...(of ?? [])]));
   /** Whether a record is the relation of a contact deleted to its own account, the direct one. */
@@ -2324,9 +2344,15 @@ async function withParentOf(
     return parent === undefined ? key : rootOf(parent, new Set([...seen, key]));
   };
   const stranded = new Map<string, boolean>();
+  /** The account of each contact of `outside` the checkpoint does not hold. */
+  const outsideOwn = new Map(
+    outside.flatMap(({ contact, own }) => (own === undefined ? [] : [[contact, own] as const])),
+  );
   // The relations of the contacts that go with their account, to others.
   const indirect = new IndirectRelations(
     (key) => {
+      const own = outsideOwn.get(key);
+      if (own !== undefined) return own;
       const contact = records.get(key);
       const along = contact !== undefined && goesWith(contact) !== undefined;
       return along && !strandedOf(key, contact) ? accounts.get(key) : undefined;
@@ -2357,8 +2383,23 @@ async function withParentOf(
   for (const { relation, goesAlong } of records.values()) {
     if (relation && goesAlong) indirect.note(relation);
   }
+  // Those the checkpoint holds are among the records above.
+  const unheld = [...readOutside].flatMap(([key, relation]) =>
+    records.has(key) ? [] : [relation],
+  );
+  for (const relation of unheld) indirect.note(relation);
   indirect.order();
-  const undoCannot: RewindDiff['undoCannot'] = [];
+  const outsideFirst = unheld.filter((relation) => indirect.sentFirst(relation)).length;
+  const undoCannot: RewindDiff['undoCannot'] =
+    outsideFirst > 0
+      ? [
+          {
+            objectApiName: ACCOUNT_CONTACT_RELATION,
+            count: outsideFirst,
+            reason: 'deletedBeforeParent',
+          },
+        ]
+      : [];
   const withParentDeleted: NonNullable<RewindDiff['withParentDeleted']> = [];
   for (const { diff, pending } of told) {
     const objectApiName = diff.objectApiName;
@@ -2918,6 +2959,50 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
       outcomes.set(objectApiName, { unread: extractErrorMessage(err) });
     }
   }
+  // The relations that hold the accounts it deletes, of contacts the
+  // checkpoint does not hold, or that it does not hold itself.
+  const relationsSince = reader.calls();
+  let relations: OutsideRelation[] = [];
+  const accountsTold = outcomes.get(ACCOUNT);
+  if (accountsTold && 'told' in accountsTold) {
+    const { told: accounts } = accountsTold;
+    const { createdSince, broughtBackSince } = accounts.diff.toDelete;
+    try {
+      if (createdSince + broughtBackSince > 0) {
+        relations = await relationsOutside({
+          reader,
+          access,
+          objects: ordered,
+          account: await relationsOf(ACCOUNT),
+          accounts: deletedFirst(previewDir, accounts),
+          goesAlong: {
+            createdFrom:
+              Math.ceil(Date.parse(checkpoint.takenAt) / ORG_DATE_GRAIN_MS) * ORG_DATE_GRAIN_MS,
+            changedBy: tr - ORG_DATE_GRAIN_MS,
+          },
+          ...(signal ? { signal } : {}),
+        });
+        // What hangs from them, as the estimate of their own delete asks it.
+        if (relations.length > 0) {
+          await relationsOf(ACCOUNT_CONTACT_RELATION).catch(() => undefined);
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof OrgReadStopped) throw err;
+      await discardClasses(previewDir, ACCOUNT);
+      outcomes.set(ACCOUNT, { unread: extractErrorMessage(err) });
+    }
+  }
+  const relationsRequests = reader.calls() - relationsSince;
+  if (relations.length > 0) {
+    const spool = new ClassSpool(
+      classFileOf(previewDir, ACCOUNT_CONTACT_RELATION, 'relationsOutside'),
+    );
+    for (const { id, contact, account, own } of relations) {
+      await spool.add({ Id: id, contact, account, ...(own !== undefined ? { own } : {}) });
+    }
+    await spool.flush();
+  }
   // And of the files it deletes, their links to anything else the
   // checkpoint does not hold: a library, a group, a record of another object.
   if (anchors !== undefined && fileObject !== undefined) {
@@ -2934,6 +3019,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
   const { undoCannot, withParentDeleted, accountsAfterOthers } = await withParentOf(
     previewDir,
     told,
+    relations,
   );
   // Of an object read whole: one whose files' reads failed since is not.
   const toldNames = new Set(told.map(({ diff }) => diff.objectApiName));
@@ -2960,6 +3046,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     ...(outsideOfCheckpoint.requests > 0
       ? { parentsOutsideRequests: outsideOfCheckpoint.requests }
       : {}),
+    ...(relationsRequests > 0 ? { relationsRequests } : {}),
     ...(fieldsRequests > 0 ? { fieldsRequests } : {}),
     described: { first: describedFirst.length, later: later.length },
     ...(fieldsNotChecked > 0 ? { fieldsNotChecked } : {}),

@@ -56,6 +56,7 @@ import {
 
 import { STATUS_LIFECYCLES } from '../../core/common/platformRecords.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
+import { deletedOutsideOf } from './relationsOutside.js';
 import {
   actEmailsGate,
   actSendersOf,
@@ -94,7 +95,7 @@ const carriersOf = (o: RewindDiffObject): number => o.toBringBack.carriers ?? 0;
  * a trigger on a link — a file attached updates its case — runs on each.
  */
 export function objectsWrittenBy(
-  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files'>>,
+  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'undoCannot'>>,
 ): string[] {
   const writes = (object: RewindDiffObject): boolean =>
     toDeleteOf(object) +
@@ -103,7 +104,10 @@ export function objectsWrittenBy(
       carriersOf(object) +
       toRecreateOf(object) >
     0;
-  const written = diff.objects.filter(writes).map((object) => object.objectApiName);
+  const written = [
+    ...deletedOutsideOf(diff).map(({ objectApiName }) => objectApiName),
+    ...diff.objects.filter(writes).map((object) => object.objectApiName),
+  ];
   const links = diff.files;
   if (links !== undefined && links.unlink + links.relink + links.updateLinks > 0) {
     written.push(FILE_LINK_OBJECT);
@@ -238,7 +242,8 @@ export function unpickedActsOf(diff: RewindDiff, plan: RewindSelectionPlan): Rew
  * moment, then deletes again.
  */
 export function rewindStepsOf(
-  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'withParentDeleted'>>,
+  diff: Pick<RewindDiff, 'objects'> &
+    Partial<Pick<RewindDiff, 'files' | 'withParentDeleted' | 'undoCannot'>>,
 ): ForgeRemovalSteps {
   // What comes back for a moment is brought back and deleted, as the rewind
   // itself lists it: its automation runs on both. What goes with a parent it
@@ -248,9 +253,12 @@ export function rewindStepsOf(
   const along = new Map(
     (diff.withParentDeleted ?? []).map(({ objectApiName, count }) => [objectApiName, count]),
   );
-  const deleted = diff.objects
-    .filter((o) => toDeleteOf(o) - (along.get(o.objectApiName) ?? 0) + carriersOf(o) > 0)
-    .map((o) => o.objectApiName);
+  const deleted = [
+    ...deletedOutsideOf(diff).map(({ objectApiName }) => objectApiName),
+    ...diff.objects
+      .filter((o) => toDeleteOf(o) - (along.get(o.objectApiName) ?? 0) + carriersOf(o) > 0)
+      .map((o) => o.objectApiName),
+  ];
   // A link between a file and a record removed is a delete, one put back an
   // insert, one given its sharing back an update, as the rewind lists them:
   // a trigger on links runs on each.

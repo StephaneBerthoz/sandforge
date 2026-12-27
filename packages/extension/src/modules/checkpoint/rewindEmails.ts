@@ -215,14 +215,20 @@ export function statusBackByPlan(
  * orders it sets back to Draft, then what it deletes. A carrier is brought
  * back and deleted again: the automation of either write fires on it. What
  * goes with a parent it deletes (`along`, the diff's `withParentDeleted`) is
- * not among what it deletes: Salesforce runs nothing of its own for it.
+ * not among what it deletes: Salesforce runs nothing of its own for it. What
+ * it deletes on its own of an object the checkpoint does not hold is
+ * (`outside`, the diff's `deletedOutsideOf`).
  */
 export function writtenByDiff(
   objects: readonly RewindDiffObject[],
   along: ReadonlyArray<{ objectApiName: string; count: number }> = [],
+  outside: ReadonlyArray<{ objectApiName: string; count: number }> = [],
 ): WrittenRecords[] {
   const alongOf = new Map(along.map(({ objectApiName, count }) => [objectApiName, count]));
-  return objects.flatMap((object) =>
+  const outsideWritten = outside.flatMap(({ objectApiName, count }) =>
+    written(objectApiName, { undelete: 0, insert: 0, update: 0, delete: count }),
+  );
+  const inside = objects.flatMap((object) =>
     written(object.objectApiName, {
       undelete:
         object.toBringBack.inBin +
@@ -234,6 +240,7 @@ export function writtenByDiff(
       delete: Math.max(0, deletedByDiff(object) - (alongOf.get(object.objectApiName) ?? 0)),
     }),
   );
+  return [...outsideWritten, ...inside];
 }
 
 /**

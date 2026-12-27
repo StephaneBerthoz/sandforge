@@ -321,6 +321,24 @@ describe('rewindPreviewFacts', () => {
     ).toBeUndefined();
   });
 
+  it('lists the delete of the relations to other accounts the checkpoint does not hold, told by what Undo couldn’t bring back alone', () => {
+    const undoCannot = [
+      {
+        objectApiName: 'AccountContactRelation',
+        count: 2,
+        reason: 'deletedBeforeParent' as const,
+      },
+    ];
+    const accounts = diffObject('Account', {
+      toDelete: { createdSince: 1, broughtBackSince: 0, comesBackWithParent: 0 },
+    });
+
+    expect(rewindSteps(previewDiff({ objects: [accounts], undoCannot })).delete).toEqual([
+      'AccountContactRelation',
+      'Account',
+    ]);
+  });
+
   it('lists no delete of what goes with a parent the rewind deletes, Salesforce running nothing of its own for it, an order among it set back to Draft all the same', () => {
     const deleting = (objectApiName: string, records: number) =>
       diffObject(objectApiName, {

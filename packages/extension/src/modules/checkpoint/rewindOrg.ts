@@ -2393,6 +2393,7 @@ class Rewind {
           withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
         ),
         accountsAfterOthers: accountsByRound(first.plan.sentLast),
+        undoCannot: first.plan.undoCannot,
       },
       ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
       automationRequests: 0,

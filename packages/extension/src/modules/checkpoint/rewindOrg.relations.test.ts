@@ -32,7 +32,7 @@ import {
 import { MEMORY_ORG_USER, relatedElsewhereWords } from '../../test/memoryRemovalOrg.js';
 import { previewDirOf, rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
-import { rewindStepsOf, selectionDiff } from './rewindBounds.js';
+import { objectsWrittenBy, rewindStepsOf, selectionDiff } from './rewindBounds.js';
 import { planSelection, snapshotRowsOf } from './rewindPlan.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -967,6 +967,186 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
     });
   });
 
+  describe('whose checkpoint does not hold those relations', () => {
+    /** The run's account and its two contacts, under a checkpoint of `objects` alone. */
+    async function heldWithout(
+      objects: string[],
+      more: (org: RewindTestOrg) => void,
+    ): Promise<Taken> {
+      const t = await taken(atCheckpoint, relationsOrg(), objects);
+      clock.now = SINCE;
+      accountMade(t.org, 4);
+      contactMade(t.org, 4, account(4));
+      contactMade(t.org, 5, account(4));
+      more(t.org);
+      return t;
+    }
+    /** The two contacts, each related to the account the checkpoint holds. */
+    const related = (org: RewindTestOrg): void => {
+      relatedTo(org, 14, 4, 1);
+      relatedTo(org, 15, 5, 1);
+    };
+
+    /**
+     * Why Undo couldn't bring them back: before the accounts their contacts go
+     * with, or, held by the checkpoint, on their own while the other stays.
+     */
+    const why = (objects: string[]): { reason?: 'deletedBeforeParent' } =>
+      objects.includes(RELATION) ? {} : { reason: 'deletedBeforeParent' };
+
+    it.each([[['Account']], [['Account', RELATION]]])(
+      'of %j says, before it runs, that they are deleted first and Undo couldn’t bring them back, in the preview and in the plan of a selection alike',
+      async (objects) => {
+        const t = await heldWithout(objects, related);
+
+        const diff = await previewed(t);
+
+        expect(diff.unread).toEqual([]);
+        expect(diff.undoCannot).toEqual([{ objectApiName: RELATION, count: 2, ...why(objects) }]);
+        expect(rewindStepsOf(diff).delete).toEqual([RELATION, 'Account']);
+        expect(objectsWrittenBy(diff)).toEqual([RELATION, 'Account']);
+        for (const picked of [undefined, ['Account']]) {
+          const plan = await planOf(t, diff.previewId, diff.readAt, picked, true);
+          expect(plan.undoCannot).toEqual(diff.undoCannot);
+          expect(plan.acts.filter((act) => act.objectApiName === RELATION)).toEqual([
+            expect.objectContaining({
+              picked: picked === undefined && objects.includes(RELATION),
+              // The two of the contacts to their own account go with them.
+              toDelete: objects.includes(RELATION) ? 4 : 2,
+            }),
+          ]);
+          expect(rewindStepsOf(selectionDiff(diff, plan)).delete).toEqual([RELATION, 'Account']);
+        }
+      },
+    );
+
+    it.each([[['Account']], [['Account', RELATION]]])(
+      'of %j is refused before anything is written when that was not accepted, never tried and refused by the org',
+      async (objects) => {
+        const t = await heldWithout(objects, related);
+        const diff = await previewed(t);
+
+        const outcome = await rewound(t, diff.previewId, { request: { acceptOutside: true } });
+
+        expect(outcome.rewound).toBe(false);
+        if (outcome.rewound) return;
+        expect(outcome.refusal.code).toBe('NO_UNDO');
+        expect(outcome.refusal.message).toContain(`2 ${RELATION} record(s)`);
+        expect(t.org.deletes).toEqual([]);
+      },
+    );
+
+    it.each([
+      [['Account'], undefined],
+      [['Account'], ['Account']],
+      [['Account', RELATION], undefined],
+      [['Account', RELATION], ['Account']],
+    ])(
+      'of %j deletes them, then the accounts, their contacts with them, limited to %j, and names them as what its undo cannot bring back',
+      async (objects, picked) => {
+        const t = await heldWithout(objects, related);
+        const diff = await previewed(t);
+
+        const result = resultOf(
+          await rewound(t, diff.previewId, {
+            request: {
+              acceptOutside: true,
+              acceptNoUndo: true,
+              ...(picked ? { objects: picked } : {}),
+            },
+          }),
+        );
+
+        expect(result.status, JSON.stringify(result.residual)).toBe('success');
+        expect(sent(t)).toEqual([[relation(14), relation(15)], [account(4)]]);
+        expect(liveIdsOf(t, 'Account')).toEqual([account(1)]);
+        expect(liveIdsOf(t, 'Contact')).toEqual([contact(1)]);
+        expect(liveIdsOf(t, RELATION)).toEqual([relation(1)]);
+        expect(result.deleted.flatMap(({ refused, reasons }) => [refused, ...reasons])).toEqual(
+          result.deleted.map(() => 0),
+        );
+        expect(result.undo?.cannot).toEqual([
+          { objectApiName: RELATION, count: 2, ...why(objects) },
+        ]);
+
+        const undo = await undone(t, result.rewindId);
+
+        expect(liveIdsOf(t, 'Account')).toEqual([account(1), account(4)]);
+        expect(liveIdsOf(t, 'Contact')).toEqual([contact(1), contact(4), contact(5)]);
+        expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4), relation(5)]);
+        expect(undo.status).toBe('partial');
+      },
+    );
+
+    it('deletes first the account they lead to when it goes too, nothing refused, nothing to accept', async () => {
+      const t = await heldWithout(['Account'], (org) => {
+        accountMade(org, 6);
+        relatedTo(org, 14, 4, 6);
+      });
+      const diff = await previewed(t);
+
+      expect(diff.undoCannot).toEqual([]);
+      expect(diff.accountsAfterOthers).toEqual([1]);
+      const result = resultOf(
+        await rewound(t, diff.previewId, { request: { acceptOutside: true } }),
+      );
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      expect(sent(t)).toEqual([[account(6)], [account(4)]]);
+      const undo = await undone(t, result.rewindId);
+      expect(undo.status).toBe('success');
+      expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4), relation(5), relation(14)]);
+    });
+
+    it('leaves them all on an account the rewind keeps, for a contact older than the checkpoint moved under it', async () => {
+      const t = await heldWithout(['Account'], (org) => {
+        related(org);
+        org.edit('Contact', contact(1), { AccountId: account(4) }, COLLEAGUE);
+      });
+      const diff = await previewed(t);
+
+      expect(diff.undoCannot).toEqual([]);
+      await rewound(t, diff.previewId, {
+        request: { acceptOutside: true, acceptNoUndo: true },
+      });
+
+      expect(liveIdsOf(t, 'Account')).toEqual([account(1), account(4)]);
+      expect(liveIdsOf(t, RELATION)).toContain(relation(14));
+      expect(liveIdsOf(t, RELATION)).toContain(relation(15));
+    });
+
+    it('leaves them on an account the rewind keeps, its contacts made since not accepted to go', async () => {
+      const t = await heldWithout(['Account'], related);
+      const diff = await previewed(t);
+
+      const plan = await planOf(t, diff.previewId, diff.readAt, undefined, false);
+      expect(plan.undoCannot).toEqual([]);
+      const result = resultOf(await rewound(t, diff.previewId));
+
+      expect(t.org.deletes).toEqual([]);
+      expect(result.undo?.cannot ?? []).toEqual([]);
+    });
+
+    it('leaves the accounts as they are when those relations could not be read, saying why', async () => {
+      const t = await heldWithout(['Account'], related);
+      t.org.unqueryable.add(RELATION);
+      t.org.refuseRead.set(RELATION, {
+        errorCode: 'SERVER_UNAVAILABLE',
+        message: '503 Service Unavailable',
+      });
+
+      const diff = await previewed(t);
+
+      expect(diff.undoCannot).toEqual([]);
+      expect(diff.unread).toEqual([
+        {
+          objectApiName: 'Account',
+          reason: expect.stringMatching(/relations .*503 Service Unavailable/s),
+        },
+      ]);
+    });
+  });
+
   it('sends back to the recycle bin, in its undo, two accounts the rewind brought back, a contact of one related to the other: the relation goes with the account that brings it back', async () => {
     const t = await taken(
       (org) => {
@@ -1083,21 +1263,34 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
       }
     });
 
-    it('counts a second try of the accounts when the checkpoint does not hold the relations that would tell which wait', async () => {
-      const t = await threeAccounts(
-        (org) => {
-          relatedTo(org, 14, 4, 6);
-          relatedTo(org, 15, 5, 7);
-        },
-        ['Account'],
-      );
+    it('holds what it sends when the checkpoint does not hold the relations: read with the accounts, they put them in order', async () => {
+      const waiting = (org: RewindTestOrg): void => {
+        relatedTo(org, 14, 4, 6);
+        relatedTo(org, 15, 5, 7);
+      };
+      const staying = (org: RewindTestOrg): void => {
+        relatedTo(org, 14, 4, 1);
+        relatedTo(org, 15, 5, 1);
+      };
 
-      const { sent: used, estimated, status } = await sentAndEstimated(t);
+      const whole = await threeAccounts(waiting, ['Account']);
+      const first = await sentAndEstimated(whole);
+      expect(sent(whole)).toEqual([[account(6), account(7)], [account(4)]]);
+      const limited = [];
+      for (const objects of [undefined, ['Account']]) {
+        removeTaken();
+        limited.push(
+          await sentAndEstimated(await threeAccounts(staying, ['Account']), {
+            ...(objects ? { objects } : {}),
+          }),
+        );
+      }
 
-      // Refused at its turn, the first account went in the second try.
-      expect(sent(t)).toEqual([[account(4), account(6), account(7)], [account(4)]]);
-      expect(status).toBe('success');
-      expect(estimated).toBeGreaterThanOrEqual(used);
+      for (const { sent: used, estimated, status } of [first, ...limited]) {
+        expect(status).toBe('success');
+        expect(estimated).toBeGreaterThanOrEqual(used);
+        expect(estimated - used).toBeLessThanOrEqual(8);
+      }
     });
   });
 
