@@ -1034,6 +1034,24 @@ describe('docs/modules/checkpoint.md', () => {
     expect(undoPredates).toContain("its undo ${may ? 'may' : 'would'} bring back");
   });
 
+  it('says how long after the rewind’s last write a change of its user is undone with it, on the page, in the help and here', () => {
+    // Anchor: the end of the rewind the undo holds each record to.
+    expect(source('packages/extension/src/modules/forge/ForgeRunRemoval.ts')).toContain(
+      'export const CLOCK_LEEWAY_MS = 10_000;',
+    );
+    expect(source('packages/extension/src/modules/sync/SyncRunRestore.ts')).toContain(
+      '? lastWrite + (orgAheadMs ?? (await orgAheadOf(org))) + CLOCK_LEEWAY_MS',
+    );
+    expect(source(`${MODULE_DIR}/undoRewind.ts`)).toContain(
+      'await runEndOnOrgClock(org, lastWriteAt, orgAheadMs)',
+    );
+
+    const said = "less than 10 seconds after the rewind's last write";
+    expect(label('checkpoint.undo.margin')).toContain(said);
+    expect(section(DOC, '## Undo')).toContain(said);
+    expect(CLI.replace(/\s+/g, ' ')).toContain(said);
+  });
+
   it('says Undo sends what came back with a record back to the bin with it, never on its own', () => {
     // Anchor: the journal names each record that came back with a parent
     // beside it, the undo's plans leave it out of what goes on its own, and

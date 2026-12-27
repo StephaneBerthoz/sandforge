@@ -396,6 +396,9 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       confirmText={orgName}
       {...(sinceWaits(undoSince, undoAcceptsSince) ? { held: t('checkpoint.undo.sinceHeld') } : {})}
     >
+      <p className="mb-2" data-testid="checkpoint-undo-margin">
+        {t('checkpoint.undo.margin')}
+      </p>
       {undoAsked.cannot.length > 0 && (
         <ul className="mb-2 ml-4 list-disc" data-testid="checkpoint-undo-cannot">
           {undoAsked.cannot.map((item) => {

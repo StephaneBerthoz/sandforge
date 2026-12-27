@@ -510,9 +510,12 @@ is left as they made it, and said. Just before its first write it asks the org w
 since, so what the user it writes as changed while it waited for the alias is left too, and
 listed as changed since the preview, exit 3; what that user changes after that first write is
 taken for the rewind's own, and rewound. undo says what it takes back and asks the same before it
-writes. A take, a rewind or an undo of the org under way on this machine, in the editor or in
-another command line, refuses a rewind and an undo; other runs writing to the org are not seen
-here, and what one of them changes after the preview read the org is left and said the same way.
+writes. It leaves what anyone changed since the rewind, but takes a change made less than 10
+seconds after the rewind's last write, by the user it wrote as, for the rewind's own, and undoes
+it with it: change the record again before undo to keep it. A take, a rewind or an undo of the
+org under way on this machine, in the editor or in another command line, refuses a rewind and an
+undo; other runs writing to the org are not seen here, and what one of them changes after the
+preview read the org is left and said the same way.
 Ctrl-C stops a take between two reads, and nothing of it is kept; a second Ctrl-C ends it at once,
 and leaves a checkpoint listed as never taken, which delete removes. Ctrl-C stops a rewind or an
 undo before its next call to the org, and leaves its journal: rewind again takes up from what still

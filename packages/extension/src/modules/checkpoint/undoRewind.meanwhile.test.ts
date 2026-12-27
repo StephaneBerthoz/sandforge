@@ -30,6 +30,7 @@ import {
   RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
 import { readRewindJournal } from './rewindJournal.js';
 
 const INTEGRATION = '005000000000066AAA';
@@ -266,6 +267,28 @@ describe('the undo of a rewind that wrote over records someone changed while it 
     const last = await undone(t, rewindId);
     expect(last.status).toBe('success');
     expect(last.restored).toEqual([expect.objectContaining({ restored: 22, keptChanged: 0 })]);
+  });
+
+  it('takes for the rewind’s own what the user it wrote as changed within ten seconds of its last write, as the undo says before it asks, and leaves what they changed later', async () => {
+    const { t, rewindId } = await manyGivenBack();
+    const { lastWriteAt, orgAheadMs = Number.NaN } = await readRewindJournal(t.folder, rewindId);
+    // On the org's clock, which dates the records.
+    const lastWrite = Date.parse(String(lastWriteAt)) + orgAheadMs;
+    const within = lastWrite + CLOCK_LEEWAY_MS - 1_000;
+    const later = lastWrite + CLOCK_LEEWAY_MS + 1_000;
+    for (const [at, id] of [within, later].map((when, n) => [when, MANY[n]] as const)) {
+      t.org.edit('Account', id, { Industry: 'Worked on' }, MEMORY_ORG_USER);
+      t.org.touch('Account', id, new Date(at).toISOString());
+    }
+
+    const outcome = await undone(t, rewindId);
+
+    expect(CLOCK_LEEWAY_MS).toBe(10_000);
+    expect(industry(t.org, MANY[0])).toBe('Since');
+    expect(industry(t.org, MANY[1])).toBe('Worked on');
+    expect(outcome.restored).toEqual([
+      expect.objectContaining({ planned: 24, restored: 23, keptChanged: 1 }),
+    ]);
   });
 
   it('counts for the next undo what it wrote over with what it brought back', async () => {
