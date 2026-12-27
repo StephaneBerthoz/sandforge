@@ -772,6 +772,11 @@ export class SyncRunAnonymizer {
     this.readNames = () => this.names.readAhead(named, source, stopped);
   }
 
+  /** Note an object the run reads part of, whose names it reads in all its rows: `SyncNames.readsPartOf`. */
+  readsPartOf(objectApiName: string): void {
+    this.names.readsPartOf(objectApiName);
+  }
+
   /**
    * Read the names the texts of an object's rows are read for, before they
    * are anonymized: those of the run's objects once, with its first rows to

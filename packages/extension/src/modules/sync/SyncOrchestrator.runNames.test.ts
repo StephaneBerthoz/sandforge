@@ -338,6 +338,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(result.anonymization?.namesInTexts).toEqual({
       people: 1,
       companies: 1,
+      wholeTables: true,
       requests: did.slice(0, first).length,
     });
     expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
@@ -606,6 +607,33 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     const wrote = await new SyncOrchestrator({ ...one.deps, deltaStore, deltaReads }).execute(run);
     expect(one.written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
     expect(wrote.anonymization?.namesInTexts).toMatchObject({ people: 1, companies: 1 });
+  });
+
+  it('says whose names it read: under its filter, those of the records it copies alone, and of a delta run the others too', async () => {
+    const source = SOURCE();
+    source.Contact[0].SystemModstamp = OLD;
+    const filtered = config(undefined, {});
+    filtered.objects = filtered.objects.map((object) => ({ ...object, where: "Name != 'x'" }));
+    const lines = async (run: SyncConfig, over: Partial<SyncOrchestratorDeps> = {}) => {
+      const { deps } = orgs({ source });
+      const done = await new SyncOrchestrator({ ...deps, ...over }).execute(run);
+      const dry = await new SyncOrchestrator({ ...deps, ...over }).simulate(run);
+      expect(done.anonymization?.namesInTexts?.people).toBe(1);
+      return [done, dry].map(({ anonymization }) =>
+        syncAnonymizationLines(anonymization!).join('\n'),
+      );
+    };
+
+    for (const said of await lines(filtered)) {
+      expect(said).toContain('for the names of the run: 1 people');
+      expect(said).toContain('the name of someone the run does not copy');
+    }
+    // Read under the same filter with no watermark: the contact that did not change too.
+    const delta = { ...filtered, mode: 'delta' as const };
+    for (const said of await lines(delta, deltaOf(delta))) {
+      expect(said).toContain('for the names read in the source: 1 people');
+      expect(said).toContain('those of records the run does not copy included');
+    }
   });
 
   /** A case that did not change, with the account it is on and the name it was opened under, and two comments that did. */
@@ -1244,6 +1272,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(simulation.anonymization?.namesInTexts).toEqual({
       people: 1,
       companies: 1,
+      wholeTables: true,
       requests: did.length,
     });
     expect(syncAnonymizationLines(simulation.anonymization!).join('\n')).toContain(

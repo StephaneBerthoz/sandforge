@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode, MaskingVerification } from '@sandforge/shared';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { namesInTextsLines } from '../dataops/namesInTexts.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import { runAnonymization } from './ForgeAnonymizer.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
@@ -341,12 +342,14 @@ async function verified(
   );
 }
 
-/** The three ways a run goes: written as read, a page at a time, or read whole first. */
+/** The three ways a run goes: written as read, a page at a time, or read whole first, its names in its own rows alone. */
 const WAYS: Array<[string, ExecuteOptions]> = [
   ['object by object', {}],
   ['page by page', { stream: { pageSize: 1 } }],
   ['after everything is read', { beforeWrite: async () => undefined }],
 ];
+/** What a run says whose names it read in whole tables, ahead of its first write. */
+const WHOLE = { wholeTables: true } as const;
 
 describe('a clone in the mode everything, the names of its other records', () => {
   afterEach(() => {
@@ -380,7 +383,12 @@ describe('a clone in the mode everything, the names of its other records', () =>
     // By its case: the account, and the name the case was opened under.
     expect(of(id('00a', 1))['CommentBody']).toBe(`${zoe} of ${acme}, then ${paul}`);
     // Whoever opened the case gave no address: looked for in the texts about it alone.
-    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1 });
+    expect(summary.namesInTexts).toEqual({
+      people: 4,
+      companies: 3,
+      sendersApart: 1,
+      ...(how.beforeWrite ? {} : WHOLE),
+    });
   });
 
   it.each(WAYS)('finds no name of the run left in its copies, read %s', async (_way, how) => {
@@ -732,7 +740,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
     const { copies, summary } = await run;
 
     expect(String(copies.get(ACME)?.['Description'])).not.toMatch(/Marie|Dupont/);
-    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1 });
+    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1, ...WHOLE });
     expect(finishedRunStatus(summary)).toBe('success');
   });
 
@@ -751,6 +759,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
       companies: 3,
       sendersApart: 1,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+      ...WHOLE,
     });
     expect(finishedRunStatus(summary)).toBe('partial');
   });
@@ -839,6 +848,32 @@ describe('a clone in the mode everything, the names of its other records', () =>
     );
 
     expect(summary.namesInTexts?.unread).toBeUndefined();
+  });
+
+  it('says whose names it read: of a clone of one record, those of the records it copies alone', async () => {
+    const of = { rootRecordId: ACME, rootObjectApiName: 'Account' };
+    const { summary, timeline } = await clone('everything', of);
+
+    expect(timeline.filter((soql) => soql.includes('LIMIT 200001'))).toEqual([]);
+    expect(summary.namesInTexts).toBeDefined();
+    expect(summary.namesInTexts).not.toHaveProperty('wholeTables');
+    expect(namesInTextsLines(summary.namesInTexts, false)[0]).toMatch(
+      /^texts read for the names of the run: .*someone the run does not copy\)$/,
+    );
+  });
+
+  it('says whose names it read: of whole tables, those past a cap too, and past no filter', async () => {
+    const said = async (how: ExecuteOptions): Promise<string> =>
+      namesInTextsLines((await clone('everything', how)).summary.namesInTexts, false)[0];
+    const every = { Account: "Name != ''", Contact: "LastName != ''", Lead: "LastName != ''" };
+
+    expect(await said({})).toContain('those of records the run does not copy included');
+    expect(await said({ objectSoqlFilters: every })).toMatch(
+      /^texts read for the names of the run/,
+    );
+    expect(await said({ objectSoqlFilters: every, maxRecordsPerObject: 1 })).toContain(
+      'those of records the run does not copy included',
+    );
   });
 
   it('counts the reads of the names in what the gate of a whole org weighs', async () => {

@@ -8499,9 +8499,11 @@
     },
     "namesInTexts": {
       "title": "Names in the texts",
-      "read": "Every text was also read for {{people}} by first and last name, and {{companies}} on the records tied to them: the names the run read in the source, those of records it does not copy included. A last name alone stays, and so do the first name alone of someone the record is not about and a name it did not read.",
+      "read": "Every text was also read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A last name alone stays, and so do the first name alone of someone the record is not about and the name of someone the run does not copy.",
+      "readTables": "Every text was also read for {{people}} by first and last name, and {{companies}} on the records tied to them: the names the run read in the source, those of records it does not copy included. A last name alone stays, and so do the first name alone of someone the record is not about and a name it did not read.",
       "readOneLine": "The one-line texts were read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A last name alone stays, and so do the first name alone of someone the record is not about and the name of someone the run does not copy.",
-      "readSimulated": "A real run would also read every text for {{people}} by first and last name, and {{companies}} on the records tied to them: the names it reads in the source, those of records it does not copy included. A last name alone stays, and so do the first name alone of someone the record is not about and a name it does not read.",
+      "readSimulated": "A real run would also read every text for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A last name alone stays, and so do the first name alone of someone the record is not about and the name of someone the run does not copy.",
+      "readTablesSimulated": "A real run would also read every text for {{people}} by first and last name, and {{companies}} on the records tied to them: the names it reads in the source, those of records it does not copy included. A last name alone stays, and so do the first name alone of someone the record is not about and a name it does not read.",
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",
       "companies_one": "{{count}} company",

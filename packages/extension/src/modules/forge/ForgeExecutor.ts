@@ -5729,6 +5729,9 @@ export class ForgeExecutor {
         const inPart = read >= most || resumeAfter?.has(name) === true;
         return inPart && !drawn(name) ? this.countOf(state, name) : undefined;
       },
+      beyond: (name) =>
+        !drawn(name) &&
+        (!config.objectSoqlFilters?.[name] || capOnEachObject(config) !== undefined),
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
       stopped: () => this.isAborted,

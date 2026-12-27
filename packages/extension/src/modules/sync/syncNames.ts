@@ -216,6 +216,12 @@ export class SyncNames {
   /** The requests that read them, none before {@link readAhead}. */
   private requests: number | undefined;
 
+  /** The objects whose names were read ahead, each with whether its own filter kept records out. */
+  private readonly readAheadOf = new Map<string, boolean>();
+
+  /** The objects the run reads part of the rows its filter keeps of: see {@link readsPartOf}. */
+  private readonly inPart = new Set<string>();
+
   /** The objects of the run, by name: see {@link Opened}. */
   private readonly objects = new Map<string, Opened>();
 
@@ -416,6 +422,7 @@ export class SyncNames {
         let rows = 0;
         for await (const page of pages) {
           if (stopped()) break;
+          this.readAheadOf.set(objectApiName, Boolean(config.where?.trim()));
           this.take(config, named, page);
           rows += page.length;
         }
@@ -666,6 +673,14 @@ export class SyncNames {
     return !prefix || id.startsWith(prefix);
   }
 
+  /**
+   * Note an object the run reads part of the rows its filter keeps of, those
+   * that changed or those before a cap: its names are read in all of them.
+   */
+  readsPartOf(objectApiName: string): void {
+    this.inPart.add(objectApiName);
+  }
+
   /** The objects the source did not give the names of. */
   get unreadObjects(): string[] {
     return this.unread.map(({ objectApiName }) => objectApiName);
@@ -686,6 +701,11 @@ export class SyncNames {
       ...each,
       ...(next ? { next: next(each.objectApiName) } : {}),
     }));
-    return namesInTextsOf(this.names, unread, this.requests);
+    return namesInTextsOf(this.names, unread, {
+      requests: this.requests,
+      wholeTables: [...this.readAheadOf].some(
+        ([objectApiName, filtered]) => !filtered || this.inPart.has(objectApiName),
+      ),
+    });
   }
 }

@@ -19,12 +19,13 @@ type Report = Readonly<NamesInTexts>;
  * name and missed none.
  *
  * @param unread - The objects whose names could not be read, with why.
- * @param requests - The requests that read them ahead, where they are said apart.
+ * @param read - The requests that read them ahead, where they are said apart,
+ *   and whether they were read in whole tables (`NamesInTexts.wholeTables`).
  */
 export function namesInTextsOf(
   names: Pick<RunNames, 'empty' | 'size' | 'companiesHeld' | 'sendersApart' | 'past' | 'most'>,
   unread: NonNullable<Report['unread']>,
-  requests?: number,
+  { requests, wholeTables = false }: { requests?: number; wholeTables?: boolean } = {},
 ): { namesInTexts?: NamesInTexts } {
   if (names.empty && unread.length === 0) return {};
   const { past, most, sendersApart } = names;
@@ -33,6 +34,7 @@ export function namesInTextsOf(
       people: names.size,
       companies: names.companiesHeld,
       ...(sendersApart > 0 ? { sendersApart } : {}),
+      ...(wholeTables ? { wholeTables } : {}),
       ...(past.people || past.companies ? { past: { most, ...past } } : {}),
       ...(unread.length > 0 ? { unread: unread.map((each) => ({ ...each })) } : {}),
       ...(requests !== undefined ? { requests } : {}),
@@ -41,12 +43,12 @@ export function namesInTextsOf(
 }
 
 /**
- * Whose names a run reads its texts for, and what a text keeps of a name
- * whatever the run holds: those it read in the source, records it does not
- * copy included, or those of the records it copies alone.
+ * Whose names a run read its texts for, and what a text keeps of a name
+ * whatever the run holds: those of whole tables (`NamesInTexts.wholeTables`),
+ * records it does not copy included, or those of the records it copies alone.
  */
 const WHOSE = {
-  source: {
+  wholeTables: {
     of: 'the names read in the source',
     besides: ', those of records the run does not copy included',
     stays:
@@ -181,23 +183,19 @@ function textsLeftLines(report: Pick<Report, 'unread' | 'textsLeft'>, dryRun: bo
 }
 
 /**
- * The lines of a run's results on the names of its other records: those it
- * read, in the whole of a table where it writes each object as it reads it,
- * whatever it copies of them.
+ * The lines of a run's results on the names of its other records, and whose
+ * they are, as its report says it.
  *
  * @param dryRun - A dry run says what it would read.
  * @param finder - What finds a name left in a copy, where the command has it.
- * @param whose - `run` for one that reads the names of the records it copies
- *   and of no other, as Autopilot does.
  */
 export function namesInTextsLines(
   report: Report | undefined,
   dryRun: boolean,
   finder?: string,
-  whose: keyof typeof WHOSE = 'source',
 ): string[] {
   if (!report) return [];
-  const { of, besides, stays } = WHOSE[whose];
+  const { of, besides, stays } = WHOSE[report.wholeTables ? 'wholeTables' : 'run'];
   const finds = finder ? `; ${finder} finds those left in a copy` : '';
   const ahead =
     report.requests === undefined

@@ -1700,7 +1700,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of contactPointLines(contactPointsOfRun(result, rules))) log(line);
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
-  for (const line of namesInTextsLines(result.namesInTexts, false, undefined, 'run')) log(line);
+  for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
   if (interrupted) {

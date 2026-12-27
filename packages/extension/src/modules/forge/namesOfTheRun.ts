@@ -267,6 +267,12 @@ export interface NamesRead {
    * all, or no count says.
    */
   held?: (objectApiName: string, read: number) => Promise<number | undefined>;
+  /**
+   * Whether the names read ahead of the object are of more records than the
+   * run copies: its whole table's, or those its filter keeps past a cap.
+   * Absent for a run that reads those of the records it copies alone.
+   */
+  beyond?: (objectApiName: string) => boolean;
   /** The rows of the object a request of those columns gives. */
   perRequest: (objectApiName: string, select: readonly string[]) => number;
   stopped: () => boolean;
@@ -414,6 +420,9 @@ export class NamesOfTheRun {
 
   /** Whether the names of the people and the accounts were read before the first write. */
   private ahead = false;
+
+  /** Whether names of records the run does not copy were read with them. */
+  private wholeTables = false;
 
   /** @param anonymize - The run's own: a name in a text is the one it writes on the record. */
   constructor(
@@ -633,6 +642,7 @@ export class NamesOfTheRun {
         for await (const page of pages) {
           if (run.stopped()) return;
           this.take(object.as, page);
+          this.wholeTables ||= run.beyond?.(objectApiName) === true;
           if ((rows += page.length) > this.most) {
             this.names.leftOut(object.names);
             break;
@@ -673,7 +683,7 @@ export class NamesOfTheRun {
 
   /** What the run's result says of it: nothing when it held no name and missed none. */
   report(): { namesInTexts?: NamesInTexts } {
-    return namesInTextsOf(this.names, this.unread);
+    return namesInTextsOf(this.names, this.unread, { wholeTables: this.wholeTables });
   }
 }
 

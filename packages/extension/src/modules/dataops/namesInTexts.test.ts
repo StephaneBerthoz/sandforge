@@ -2,24 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { namesInTextsLines, namesNotReadSaid } from './namesInTexts.js';
 
 describe('namesInTextsLines', () => {
-  it('says how many names the texts were read for, and what stays', () => {
+  it('says whose names the texts were read for: those of the records the run copies', () => {
     expect(namesInTextsLines({ people: 1234, companies: 56 }, false)).toEqual([
+      'texts read for the names of the run: 1234 people by first and last name, 56 company name(s) ' +
+        'on the records tied to them (a last name alone stays, and so do the first name alone of ' +
+        'someone the record is not about and the name of someone the run does not copy)',
+    ]);
+    expect(namesInTextsLines({ people: 1, companies: 0 }, true)[0]).toMatch(
+      /^texts it would read for the names of the run: 1 people/,
+    );
+  });
+
+  it('says those of records the run does not copy with them, of a run that read them in whole tables', () => {
+    const report = { people: 1234, companies: 56, wholeTables: true as const };
+    expect(namesInTextsLines(report, false)).toEqual([
       'texts read for the names read in the source: 1234 people by first and last name, ' +
         '56 company name(s) on the records tied to them, those of records the run does not copy ' +
         'included (a last name alone stays, and so do the first name alone of someone the record ' +
         'is not about and a name the run did not read)',
     ]);
-    expect(namesInTextsLines({ people: 1, companies: 0 }, true)[0]).toMatch(
-      /^texts it would read for the names read in the source: 1 people/,
+    expect(namesInTextsLines(report, true)[0]).toMatch(
+      /^texts it would read for the names read in the source: 1234 people/,
     );
-  });
-
-  it('says no name of a record the run does not copy, of a run that reads those it copies alone', () => {
-    expect(namesInTextsLines({ people: 40, companies: 20 }, false, undefined, 'run')).toEqual([
-      'texts read for the names of the run: 40 people by first and last name, 20 company name(s) ' +
-        'on the records tied to them (a last name alone stays, and so do the first name alone of ' +
-        'someone the record is not about and the name of someone the run does not copy)',
-    ]);
   });
 
   it('says the names it does not hold, past its bound or refused by the org, and what finds one left', () => {

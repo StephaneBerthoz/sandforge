@@ -11,10 +11,10 @@ describe('NamesInTextsResult', () => {
 
     expect(screen.getByRole('heading', { name: 'Names in the texts' })).toBeDefined();
     expect(textOf('names-in-texts-read')).toBe(
-      'Every text was also read for 1,234 people by first and last name, and 1 company on the ' +
-        'records tied to them: the names the run read in the source, those of records it does ' +
-        'not copy included. A last name alone stays, and so do the first name alone of someone ' +
-        'the record is not about and a name it did not read.',
+      'Every text was also read for the names of the run: 1,234 people by first and last name, ' +
+        'and 1 company on the records tied to them. A last name alone stays, and so ' +
+        'do the first name alone of someone the record is not about and the name of someone the ' +
+        'run does not copy.',
     );
     expect(screen.queryByTestId('names-in-texts-past')).toBeNull();
     expect(screen.queryByTestId('names-in-texts-unread')).toBeNull();
@@ -33,6 +33,22 @@ describe('NamesInTextsResult', () => {
     );
     rerender(<NamesInTextsResult report={{ people: 5000, companies: 1, sendersApart: 1200 }} />);
     expect(textOf('names-in-texts-senders-apart')).toMatch(/^1,200 names given on a web form/);
+  });
+
+  it('says those of records the run does not copy with them, of a run that read them in whole tables', () => {
+    const report = { people: 1234, companies: 1, wholeTables: true as const };
+    const { rerender } = render(<NamesInTextsResult report={report} />);
+    expect(textOf('names-in-texts-read')).toBe(
+      'Every text was also read for 1,234 people by first and last name, and 1 company on the ' +
+        'records tied to them: the names the run read in the source, those of records it does ' +
+        'not copy included. A last name alone stays, and so do the first name alone of someone ' +
+        'the record is not about and a name it did not read.',
+    );
+
+    rerender(<NamesInTextsResult report={report} simulation />);
+    expect(textOf('names-in-texts-read')).toMatch(
+      /^A real run would also read every text .* those of records it does not copy included\./,
+    );
   });
 
   it('says the names past those it keeps and those the org refused, and what finds one left', () => {

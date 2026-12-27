@@ -8499,9 +8499,11 @@
     },
     "namesInTexts": {
       "title": "Nomes nos textos",
-      "read": "Cada texto também foi lido em busca de {{people}} por nome e sobrenome, e de {{companies}} nos registros ligados a elas: os nomes que a execução leu na origem, incluindo os de registros que ela não copia. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e um nome que ela não leu.",
+      "read": "Cada texto também foi lido em busca dos nomes da execução: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e o nome de alguém que a execução não copia.",
+      "readTables": "Cada texto também foi lido em busca de {{people}} por nome e sobrenome, e de {{companies}} nos registros ligados a elas: os nomes que a execução leu na origem, incluindo os de registros que ela não copia. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e um nome que ela não leu.",
       "readOneLine": "Os textos de uma linha foram lidos em busca dos nomes da execução: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e o nome de alguém que a execução não copia.",
-      "readSimulated": "Uma execução real também leria cada texto em busca de {{people}} por nome e sobrenome, e de {{companies}} nos registros ligados a elas: os nomes que ela lê na origem, incluindo os de registros que não copia. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e um nome que ela não lê.",
+      "readSimulated": "Uma execução real também leria cada texto em busca de seus nomes: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e o nome de alguém que a execução não copia.",
+      "readTablesSimulated": "Uma execução real também leria cada texto em busca de {{people}} por nome e sobrenome, e de {{companies}} nos registros ligados a elas: os nomes que ela lê na origem, incluindo os de registros que não copia. Um sobrenome sozinho fica, assim como o primeiro nome sozinho de alguém de quem o registro não trata e um nome que ela não lê.",
       "people_one": "{{count}} pessoa",
       "people_other": "{{count}} pessoas",
       "companies_one": "{{count}} empresa",

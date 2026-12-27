@@ -8499,9 +8499,11 @@
     },
     "namesInTexts": {
       "title": "Nombres en los textos",
-      "read": "Cada texto se leyó también en busca de {{people}} por nombre y apellido, y de {{companies}} en los registros vinculados a ellas: los nombres que la ejecución leyó en el origen, incluidos los de registros que no copia. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y un nombre que no leyó.",
+      "read": "Cada texto se leyó también en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y el nombre de alguien que la ejecución no copia.",
+      "readTables": "Cada texto se leyó también en busca de {{people}} por nombre y apellido, y de {{companies}} en los registros vinculados a ellas: los nombres que la ejecución leyó en el origen, incluidos los de registros que no copia. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y un nombre que no leyó.",
       "readOneLine": "Los textos de una línea se leyeron en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y el nombre de alguien que la ejecución no copia.",
-      "readSimulated": "Una ejecución real leería también cada texto en busca de {{people}} por nombre y apellido, y de {{companies}} en los registros vinculados a ellas: los nombres que lee en el origen, incluidos los de registros que no copia. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y un nombre que no lee.",
+      "readSimulated": "Una ejecución real leería también cada texto en busca de sus nombres: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y el nombre de alguien que la ejecución no copia.",
+      "readTablesSimulated": "Una ejecución real leería también cada texto en busca de {{people}} por nombre y apellido, y de {{companies}} en los registros vinculados a ellas: los nombres que lee en el origen, incluidos los de registros que no copia. Un apellido solo se queda, igual que el nombre de pila solo de alguien a quien el registro no se refiere y un nombre que no lee.",
       "people_one": "{{count}} persona",
       "people_other": "{{count}} personas",
       "companies_one": "{{count}} empresa",

@@ -96,7 +96,9 @@ describe('SyncNames', () => {
       'SELECT Id, FirstName, LastName, IsPersonAccount FROM Contact ORDER BY Id LIMIT 200001',
     ]);
     // A describe and two pages.
-    expect(names.report()).toEqual({ namesInTexts: { people: 2, companies: 0, requests: 3 } });
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 2, companies: 0, wholeTables: true, requests: 3 },
+    });
   });
 
   it('keeps no more names than its bound, asks for one more, and says it met it', async () => {

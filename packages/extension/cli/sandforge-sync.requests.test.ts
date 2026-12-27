@@ -412,7 +412,7 @@ describe('sandforge-sync --json, its API requests', () => {
       expect(ran.shortTexts).toEqual({ Account: ['Custom_Field_000__c'] });
       expect(ran.shortTexts).toEqual(ran.result?.anonymization?.shortTexts);
       // The accounts' names, read ahead of the write: a describe and a page.
-      const names = { people: 0, companies: 150, requests: 2 };
+      const names = { people: 0, companies: 150, wholeTables: true, requests: 2 };
       expect([dry.namesInTexts, ran.namesInTexts]).toEqual([names, names]);
 
       // Without --json, the run says the line of its short texts.

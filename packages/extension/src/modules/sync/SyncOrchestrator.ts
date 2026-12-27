@@ -5451,6 +5451,9 @@ export class SyncOrchestrator {
         })
       : (atTheGate ?? (await this.deps.querySource(config.sourceOrgId, objectConfig)));
     if (asked) asked.rows = read.length;
+    if (asked && (asked.changedSince !== undefined || asked.cut)) {
+      anonymizer?.readsPartOf(objectConfig.objectApiName);
+    }
     const matchField = objectConfig.externalIdField ?? 'Id';
     // The field the write finds its record by, which a conflict is matched on:
     // an update goes by id, whatever External ID its object also names.

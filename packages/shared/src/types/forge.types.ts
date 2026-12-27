@@ -2526,10 +2526,8 @@ export interface ForgeFieldsAnonymized {
 
 /**
  * The names a run in the mode `everything` read its texts for, besides those
- * of each record: the full names of the people it read in the source, and the
- * companies a record is tied to, those of records it does not copy included —
- * a run that writes each object as it reads it reads them in the whole table.
- * Counts and API names, never a name.
+ * of each record: the full names of its people, and the companies a record is
+ * tied to. Counts and API names, never a name.
  */
 export interface NamesInTexts {
   /** The people whose full name every text was read for. */
@@ -2543,6 +2541,15 @@ export interface NamesInTexts {
    * message alone were read for these; absent for none.
    */
   sendersApart?: number;
+  /**
+   * Set when it read them in whole tables, those of records it does not copy
+   * among them: a clone of whole tables reads them before its first write, in
+   * all the rows of an object even under a cap, and a delta Sync in those that
+   * did not change too. Absent when they are the names of the records it
+   * copies alone: a clone of a record, of a query's records or of a sample,
+   * and what reads its objects whole under their filters.
+   */
+  wholeTables?: true;
   /**
    * Set when the run read more people, or more companies, than it keeps
    * the names of (`most`): a text may still name one of the others.
