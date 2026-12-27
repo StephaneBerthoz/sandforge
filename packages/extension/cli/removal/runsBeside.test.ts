@@ -179,6 +179,23 @@ describe('notToldApartLines', () => {
     );
   });
 
+  it('leaves out of what cannot be told apart the records someone else changed while the run wrote, and says the line takes them too', () => {
+    const during = (keptChanged: number, keptChangedDuring: number) =>
+      notToldApartLines(
+        { beside: { why: 'gone' } },
+        { objects: [{ keptChanged, keptChangedDuring }] },
+        args,
+        argv,
+      );
+
+    expect(during(5, 2)).toEqual([
+      expect.stringMatching(
+        /the 3 record\(s\) kept as changed since the run.*takes them, and with them the 2 someone else changed while it was still writing: /,
+      ),
+    ]);
+    expect(during(2, 2)).toEqual([]);
+  });
+
   it('says nothing when the runs were read, nothing was given back or kept, or changed records went', async () => {
     const beside = await runsBesideSummary(keep('run-1', A1, '2026-12-01T10:00:00.000Z'), 'run-1');
     expect(notToldApartLines({ beside }, result, args, argv)).toEqual([]);

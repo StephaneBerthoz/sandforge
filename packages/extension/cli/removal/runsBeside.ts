@@ -157,13 +157,19 @@ export async function earlierRunsBeside(
  * What a Sync run's removal from a summary says once it ended without the
  * runs beside its file: that the earlier runs could not be told what it gave
  * back, and that what it kept as changed may be a later removal's doing.
- * Nothing when it read them, or did neither.
+ * Nothing when it read them, or did neither. A preview gives the records it
+ * counts as kept, and says the second alone. Those someone else changed while
+ * the run was still writing are no later removal's: left out of the count,
+ * and said of the line that would take them with the rest.
  *
- * @param argv - The removal's own words, typed again with `--include-changed`.
+ * @param argv - The removal's own words, typed again with `--include-changed`,
+ *   and without `--preview`, which would take nothing.
  */
 export function notToldApartLines(
   subject: Pick<Subject, 'beside'>,
-  result: Pick<SyncRemovalResult, 'objects' | 'restored' | 'undeleted'>,
+  result: Pick<SyncRemovalResult, 'restored' | 'undeleted'> & {
+    objects: ReadonlyArray<{ keptChanged: number; keptChangedDuring?: number }>;
+  },
   args: { target: string; includeChanged: boolean },
   argv: readonly string[],
 ): string[] {
@@ -181,17 +187,20 @@ export function notToldApartLines(
         `as changed since it: once you know no one changed them, ${option} takes them there.`,
     );
   }
-  const kept = [...result.objects, ...(result.restored ?? [])].reduce(
-    (n, o) => n + o.keptChanged,
-    0,
-  );
+  const left = [...result.objects, ...(result.restored ?? [])];
+  const during = left.reduce((n, o) => n + (o.keptChangedDuring ?? 0), 0);
+  const kept = left.reduce((n, o) => n + o.keptChanged, 0) - during;
+  const typed = [...argv.filter((word) => word !== '--preview'), '--include-changed'];
   if (kept > 0 && !args.includeChanged) {
     lines.push(
       `Whether a person changed the ${kept} record(s) kept as changed since the run, or the ` +
         `removal of a later run gave them back, cannot be told here: ${beside.why}. Once you ` +
         `know no one changed them, ${option} takes them` +
+        (during > 0
+          ? `, and with them the ${during} someone else changed while it was still writing`
+          : '') +
         (relayedBy() === undefined
-          ? `: ${[commandOf('sync'), ...[...argv, '--include-changed'].map((word) => typedWord(word))].join(' ')}`
+          ? `: ${[commandOf('sync'), ...typed.map((word) => typedWord(word))].join(' ')}`
           : '.'),
     );
   }

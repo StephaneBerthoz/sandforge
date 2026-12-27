@@ -297,6 +297,10 @@ export interface PreviewCommand {
   sweepInput: (conn: Connection, organizationId: string, clock: OrgClock) => Promise<SweepInput>;
   /** Of a Sync run, what its removal gives back and brings back. */
   back?: PreviewBack;
+  /** What only the command knows of the records it would keep as changed, or not give back for it. */
+  changedWords?: (
+    objects: ReadonlyArray<Pick<RemovalPreviewObject, 'keptChanged' | 'keptChangedDuring'>>,
+  ) => string[];
 }
 
 /**
@@ -594,6 +598,7 @@ export async function previewRemoval(
   notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
   const ofTheRun = heldCounted(preview.objects);
   const objects = takenAfter.object ? [...ofTheRun, takenAfter.object] : ofTheRun;
+  notes.push(...(command.changedWords?.([...objects, ...(read.givenBack ?? [])]) ?? []));
   answer(
     {
       // The sum of its lines, the duplicate record sets the removal takes

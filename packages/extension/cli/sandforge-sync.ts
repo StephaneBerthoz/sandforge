@@ -4314,6 +4314,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           bringBack: syncUndeletePlan(run),
           ...(refused !== undefined ? { unread: refused } : {}),
         },
+        changedWords: (objects) => notToldApartLines(subject, { objects }, args, argv.slice(2)),
       },
       args,
       subject,

@@ -168,6 +168,13 @@ async function remove(
   return { result: JSON.parse(stdout).result, said: stderr };
 }
 
+/** What the preview of the removal of the run a summary names prints. */
+async function preview(summary: string, ...more: string[]): Promise<string> {
+  stdout = '';
+  await main(argv('--remove', summary, '--target', 'TGT', ...more, '--preview'));
+  return stdout;
+}
+
 const minutesOn = (minutes: number): void => {
   vi.setSystemTime(Date.now() + minutes * 60_000);
 };
@@ -192,7 +199,7 @@ describe('sandforge-sync --remove, two runs taken back from their summaries', ()
       objects: [{ objectApiName: 'Account', deleted: 1, keptChanged: 0 }],
     });
     expect(target.all('Account')).toEqual([]);
-    expect(said).not.toContain('--include-changed');
+    expect(said).not.toContain('cannot be told here');
   });
 
   it("keeps a colleague's change made between the two runs, as from the runs' files", async () => {
@@ -228,6 +235,14 @@ describe('sandforge-sync --remove, two runs taken back from their summaries', ()
     );
     expect(back.said).toContain(' is not on this machine. If one of those runs wrote them too');
     minutesOn(10);
+
+    // The preview says as much of what it counts as changed, with the line of the removal it is of.
+    const line = `sandforge-sync.ts --remove ${typedWord(first)} --target TGT --include-changed`;
+    const previewed = await preview(first);
+    expect(previewed).toContain('1 kept, changed since the run');
+    expect(previewed).toContain('cannot be told here');
+    expect(previewed.split('\n').some((said) => said.endsWith(line))).toBe(true);
+    expect(await preview(first, '--include-changed')).not.toContain('cannot be told here');
 
     const kept = await remove(first);
     expect(kept.result).toMatchObject({
