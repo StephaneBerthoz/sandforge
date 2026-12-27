@@ -646,7 +646,10 @@ mask:
   `0171/1234567`, `06 / 12 34 56 78` --, its extension with it,
   `555-010-4477 x12`, run into a word or not, `tel0612345678`, and however its
   own field writes it, two numbers in one field each found by itself,
-  `0171/1234567 / 0172/7654321`, while a number the record does not
+  whatever parts them -- a slash, a comma, a word or a space,
+  `0171/1234567 / 0172/7654321`, `01 23 45 67 89 ou 06 12 34 56 78` -- or
+  the second written by its end alone, `01 23 45 67 89/90`, while a number
+  the record does not
   hold is read with one space, dot or dash between its digits, and one a
   slash or an en dash splits stays as read. A no-break, a narrow
   or a thin space, as French typography and a page copied from the web write

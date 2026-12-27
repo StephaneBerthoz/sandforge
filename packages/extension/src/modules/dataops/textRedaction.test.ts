@@ -490,6 +490,114 @@ describe('redactText', () => {
     }
   });
 
+  it('finds each number of a field that lists two, by a comma, a word or a space, side by side or alone', () => {
+    const numbers = [
+      ['01 23 45 67 89', '0123456789', '+33 1 23 45 67 89'],
+      ['0612345678', '06 12 34 56 78', '+33 (0)6 12 34 56 78'],
+      ['+33 7 98 76 54 32', '07.98.76.54.32', '0798765432'],
+      ['+49 171 1234567', '0171/1234567', '01711234567'],
+      ['(212) 555-0123', '212-555-0123', '+1 212 555 0123'],
+      ['0049 1577 1234560', '+49 1577 1234560', '015771234560'],
+      ['5550 1234', '55501234', '5550-1234'],
+    ];
+    const between = [', ', ',', ' ; ', ';', ' & ', ' ou ', ' or ', ' oder ', ' o ', ' et '];
+    between.push(' and ', ' und ', ' e ', ' y ', ' OU ', ' / ', '  ');
+    const left: string[] = [];
+    for (const [first, ...firstAs] of numbers) {
+      for (const [second, ...secondAs] of numbers) {
+        if (first === second) continue;
+        for (const sign of between) {
+          const original = `${first}${sign}${second}`;
+          const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+          for (const written of [original, first, ...firstAs, second, ...secondAs]) {
+            const redacted = redactText(`Tel ${written}.`, { known, digest });
+            if (!/^Tel PHONE\D*$/.test(redacted)) left.push(`${original} in ${written}`);
+          }
+        }
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('cuts where a number ends the groups of two typed one after the other, and keeps one number whole', () => {
+    for (const [original, first, second] of [
+      ['01 23 45 67 89 06 12 34 56 78', '0123456789', '0612345678'],
+      ['01 23 45 67 08 06 12 34 56 78', '01.23.45.67.08', '06 12 34 56 78'],
+      ['+33 6 12 34 56 78 07 98 76 54 32', '0612345678', '0798765432'],
+      ['0171 1234567 0172 7654321', '0171 1234567', '0172/7654321'],
+      ['212 555 0123 646 555 0199', '(212) 555-0123', '6465550199'],
+      ['612 345 678 912 345 679', '612345678', '+34 912 345 679'],
+      ['01 23 45 67 89 06 12 34 56 78 07 98 76 54 32', '0123456789', '0612345678'],
+    ]) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const text of [original, first, second, `${second} ou ${first}`]) {
+        expect(redactText(`Tel ${text}.`, { known, digest }), `${original} in ${text}`).toMatch(
+          /^Tel PHONE\D*$/,
+        );
+      }
+    }
+    // Fourteen digits and an extension run on are one number, found whole.
+    for (const [original, written] of [
+      ['0049 1577 1234567', '+49 1577 1234567'],
+      ['0049 1577 1234567 890', '+49 1577 1234567 890'],
+      ['+49 (0)171 1234 5678 12', '0171 1234 5678 12'],
+    ]) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const text of [original, written]) {
+        expect(redactText(`Tel ${text}.`, { known, digest }), text).toBe('Tel PHONE.');
+      }
+    }
+  });
+
+  it('finds the two numbers a field writes by their ends, and takes both ends out of a text', () => {
+    for (const original of [
+      '01 23 45 67 89/90',
+      '01 23 45 67 89 / 90',
+      '01 23 45 67 89, 90',
+      '01 23 45 67 89 ou 90',
+      '0123456789/90',
+    ]) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const text of [
+        original,
+        '01 23 45 67 89',
+        '0123456790',
+        '+33 1 23 45 67 90',
+        '01.23.45.67.89/90',
+        '01 23 45 67 89 et 90',
+      ]) {
+        expect(redactText(`Tel ${text}.`, { known, digest }), `${original} in ${text}`).toBe(
+          'Tel PHONE.',
+        );
+      }
+      // Another end is no number of the record's.
+      expect(redactText('01 23 45 67 89/91', { known, digest }), original).toBe('PHONE/91');
+      expect(redactText('01 23 45 67 89 et 3 colis', { known, digest })).toBe('PHONE et 3 colis');
+    }
+    const german: KnownValue[] = [{ original: '0171/1234567/68', masked: 'PHONE', field: 'Phone' }];
+    expect(redactText('Tel 0171 1234568', { known: german, digest })).toBe('Tel PHONE');
+    // Slashes that split one number make no second.
+    for (const original of ['06/12/34/56/78', '0171/1234/567', '0171/123 45/67']) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      expect(redactText(`Tel ${original}.`, { known, digest }), original).toBe('Tel PHONE.');
+    }
+  });
+
+  it('reads no phone in a list of anything else', () => {
+    for (const value of [
+      '48.8566140, 2.35222190',
+      '1,234,567,890',
+      '12,500,000',
+      '01/02/2024, 03/04/2024',
+      '2023, 2024',
+      'Paris, 0123456789',
+      '0123456789 ou accueil',
+      '12, 0123456789',
+    ]) {
+      expect(isContactPointValue(value), value).toBe(false);
+    }
+  });
+
   it('still looks as its field writes it for a value it reads as a phone by more than its usual signs', () => {
     // More signs between two groups than a text is read with.
     const known: KnownValue[] = [

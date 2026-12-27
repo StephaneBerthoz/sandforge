@@ -357,6 +357,9 @@ const DATE_SHAPES: readonly RegExp[] = [
   /^(?:(?:19|20)\d{2}[ .-]){2,}(?:19|20)\d{2}$/,
 ];
 
+/** Four digits, a dash and four that are no two years: a phone of eight digits, where the record holds it. */
+const NO_YEARS = /^(?!(?:19|20)\d{2} ?- ?(?:19|20))\d{4} ?- ?\d{4}$/;
+
 /** A date or an expiry beside a card, which the text keeps: "12", before "/27", "12 27", "01-01-2032", "1227", "2027". */
 const DATE_BESIDE_A_CARD =
   /^(?:\d{1,2}(?:[ .-]\d{1,2})?(?:[ .-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}|(?:0[1-9]|1[0-2])\d{2})$/;
@@ -467,6 +470,27 @@ const BETWEEN_NUMBERS = /\s+[/\-\u2013]\s+|\s{2,}|\n|\s(?=\+)/;
  */
 const BETWEEN_NUMBERS_RUN_ON = /\s*\/\s*|(?<=\d{8})\s(?=\d{8})/;
 
+/** What stands between two numbers of a list, "0612345678 ou 0798765432": a sign, or a word. */
+const LIST_SIGN = String.raw`(?:[,;&]|(?<=\s)(?:ou|or|oder|o|et|and|und|e|y)(?=\s))`;
+
+/** The same, between two numbers of a field's value. */
+const LISTED = new RegExp(String.raw`(?<=\d\)?)\s*${LIST_SIGN}\s*(?=[(+]{0,2}\d)`, 'i');
+
+/**
+ * The end of a second number that begins as the one before it, after a slash
+ * or in a list: "01 23 45 67 89/90" is 01 23 45 67 89 and 01 23 45 67 90.
+ */
+const OTHER_END = new RegExp(
+  String.raw`^\s*(?:\/|${LIST_SIGN})\s*(\d{1,4})(?![\p{L}\p{N}]|[ .-]?\d)`,
+  'iu',
+);
+
+/** The most digits of that end. */
+const OTHER_END_DIGITS = 4;
+
+/** A coordinate, a decimal: two of them in a field are no phones. */
+const DECIMAL = /^\d{1,3}\.\d{5,}$/;
+
 /** One of the record's phones as a text is read for it ({@link heldPhonesIn}). */
 export interface PhoneParts {
   /** Its last eight digits. */
@@ -475,20 +499,80 @@ export interface PhoneParts {
   prefix: string;
 }
 
+const digitsOf = (text: string): string => text.replace(/\D/g, '');
+
+/**
+ * Digits in groups past what one number has, "01 23 45 67 89 06 12 34 56 78",
+ * cut where a number ends: at a group that leaves eight to fifteen digits
+ * before it, a number's own share of the whole or near it, one that starts
+ * with a zero first.
+ */
+function cutRunOn(part: string): string[] {
+  const total = digitsOf(part).length;
+  if (total <= PHONE_MOST_DIGITS) return [part];
+  const share = total / Math.max(2, Math.round(total / 10));
+  let best: { at: number; score: number } | undefined;
+  let before = 0;
+  for (const { 0: group, index } of part.matchAll(/\d+/g)) {
+    if (before >= 8 && before < PHONE_MOST_DIGITS && total - before >= 8) {
+      const score = Math.abs(before - share) - (group.startsWith('0') ? 2 : 0);
+      if (best === undefined || score < best.score) best = { at: index, score };
+    }
+    before += group.length;
+  }
+  return best === undefined ? [part] : [part.slice(0, best.at), ...cutRunOn(part.slice(best.at))];
+}
+
+/**
+ * The two numbers or more a slash writes by their ends, "01 23 45 67 89/90":
+ * none where the slashes split one number, "06/12/34/56/78", "0171/1234/567".
+ */
+function sharingTheirStart(piece: string): string[] {
+  const ends: string[] = [];
+  let first = piece;
+  for (;;) {
+    const [, before, end] = /^(.*\d)\s*\/\s*(\d{1,4})\s*$/s.exec(first) ?? [];
+    if (before === undefined || end === undefined) break;
+    first = before;
+    ends.unshift(end);
+  }
+  const digits = digitsOf(first);
+  if (ends.length === 0 || digits.length < 8) return [];
+  // A slash after an area code, as long as the number after it is written whole.
+  if (first.includes('/') && !/\/\s*\d{5,}\s*$/.test(first)) return [];
+  return [digits, ...ends.map((end) => digits.slice(0, -end.length) + end)];
+}
+
 /**
  * The phone numbers a value holds, none where it is no phone's: eight digits
  * or more, its extension left out, and nothing but a number's characters, a
  * slash and an en dash among them. "0171/1234567" and "555-010-4477 x12",
  * read as no phone, were looked for as their field writes them alone. A field
- * that holds two gives both: read as one, the first of them was not looked
- * for, and stayed in clear.
+ * that holds two gives both, whatever parts them, a comma, a word or a space:
+ * read as one, or as none, the first of them was not looked for, and stayed
+ * in clear.
  */
 export function phonesOf(value: string): PhoneParts[] {
   const trimmed = value.trim();
   if (trimmed.length > PHONE_VALUE_LENGTH) return [];
-  const written = withPlainSeparators(trimmed).replace(EXTENSIONS, '');
-  if (!/^[\d\s+()./\-\u2013]+$/.test(written)) return [];
-  if (DATE_SHAPES.some((shape) => shape.test(written))) return [];
+  const pieces = withPlainSeparators(trimmed).replace(EXTENSIONS, '').split(LISTED);
+  const numbers: string[] = [];
+  for (const piece of pieces) {
+    if (!/^[\d\s+()./\-\u2013]+$/.test(piece)) return [];
+    if (DATE_SHAPES.some((shape) => shape.test(piece))) return [];
+    const digits = digitsOf(piece);
+    const before = numbers.at(-1);
+    if (pieces.length === 1 || (digits.length >= 8 && !DECIMAL.test(piece))) {
+      numbers.push(...numbersIn(piece));
+    } else if (before !== undefined && digits.length <= OTHER_END_DIGITS) {
+      numbers.push(before.slice(0, -digits.length) + digits);
+    } else return [];
+  }
+  return numbers.map((number) => ({ key: phoneKey(number), prefix: number.slice(0, -8) }));
+}
+
+/** The digits of each number of a value, or of one piece of its list. */
+function numbersIn(written: string): string[] {
   const numbers: string[] = [];
   // A part of fewer than eight digits is a part of the number after it, the
   // last one a part of the number before: the end of that one, as far as a
@@ -498,12 +582,15 @@ export function phonesOf(value: string): PhoneParts[] {
   const parts = written
     .split(BETWEEN_NUMBERS)
     .flatMap((part) =>
-      part.replace(/\D/g, '').length < PHONE_MOST_DIGITS
-        ? [part]
-        : part.split(BETWEEN_NUMBERS_RUN_ON),
+      digitsOf(part).length < PHONE_MOST_DIGITS ? [part] : part.split(BETWEEN_NUMBERS_RUN_ON),
     );
   for (const part of parts) {
-    digits += part.replace(/\D/g, '');
+    const cut = cutRunOn(part);
+    if (cut.length > 1)
+      numbers.push(...cut.slice(0, -1).map((number) => digits + digitsOf(number)));
+    // The last of them is known by all that stands before it: one number with
+    // its extension run on is found whole.
+    digits += digitsOf(part);
     if (digits.length < 8) continue;
     numbers.push(digits);
     digits = '';
@@ -513,7 +600,8 @@ export function phonesOf(value: string): PhoneParts[] {
     if (last.length + digits.length <= PHONE_MOST_DIGITS) numbers.pop();
     numbers.push(last + digits);
   }
-  return numbers.map((number) => ({ key: phoneKey(number), prefix: number.slice(0, -8) }));
+  // Besides the number the whole is, read so: which of the two it is, nothing says.
+  return [...numbers, ...sharingTheirStart(written)];
 }
 
 /** A phone number in its usual signs, which its digits alone find in a text. */
@@ -817,11 +905,21 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
       if (text.charAt(start) === '(' && !closesItsBracket(text.slice(start, end))) start++;
       const core = groups[first][0];
       if (inLink(start) || inLink(core)) continue;
-      if (DATE_SHAPES.some((shape) => shape.test(text.slice(start, end)))) continue;
+      const stretch = text.slice(start, end);
+      if (DATE_SHAPES.some((shape) => shape.test(stretch)) && !NO_YEARS.test(stretch)) continue;
       const starts = groups.slice(from + 1, first + 1).map(([groupStart]) => groupStart);
       end += EXTENSION_TAKEN.exec(after)?.[0].length ?? 0;
+      // With it, the end alone of another of them that begins as it does: "89/90".
+      for (;;) {
+        const other = OTHER_END.exec(text.slice(end, end + EXTENSION_REACH));
+        if (!other) break;
+        const ended = digits.slice(0, -other[1].length) + other[1];
+        if (!phones.has(phoneKey(ended))) break;
+        end += other[0].length;
+      }
       held.push({ start, starts, end, key });
       floor = last + 1;
+      while (floor < groups.length && groups[floor][0] < end) floor++;
     }
   }
   return held;
