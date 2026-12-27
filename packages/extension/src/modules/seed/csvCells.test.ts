@@ -103,6 +103,7 @@ describe('csvRowsToSend', () => {
           errors: [
             'Row 2 was not sent: its column "Seats" takes a number with a dot and no spaces, such as 1234.56.',
           ],
+          notSent: { row: 2, column: 'Seats', expected: 'number' },
         },
       ],
     });

@@ -517,6 +517,16 @@ export interface CsvImportConfig {
 /** The form a field takes its cells in: a dot for a decimal, an ISO date, `true` or `false`. */
 export type CsvCellForm = 'number' | 'date' | 'datetime' | 'checkbox';
 
+/** A row an import did not send, for a cell its field could not read. */
+export interface CsvRowNotSent {
+  /** What the result's errors say of it, in English. */
+  said: string;
+  row: number;
+  column: string;
+  /** How to write the cell. */
+  expected: CsvCellForm;
+}
+
 /** Single validation error found in CSV data. */
 export interface CsvValidationError {
   row: number;

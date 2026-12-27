@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
 import en from '../../../i18n/locales/en.json';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
@@ -131,6 +132,40 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
     expect(
       screen.getAllByTestId('forge-results-contact-points-row').map((row) => row.textContent),
     ).toEqual(['Contact.Email — 2 values', 'Contact.Phone — 1 value']);
+  });
+
+  it('says in the language of the page which row it did not send, for which column', async () => {
+    const said = 'Row 2 was not sent: its column "Amount" takes a number.';
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: {
+        insertedCount: 1,
+        failedCount: 2,
+        errors: ['REQUIRED_FIELD_MISSING', said],
+        rowsNotSent: [{ said, row: 2, column: 'Amount', expected: 'number' }],
+      },
+    });
+    const { unmount } = render(<CsvUploadWizard onBack={vi.fn()} />);
+    expect(screen.queryByText(said)).toBeNull();
+    // What the org answered stays in its own words.
+    expect(screen.getByText('REQUIRED_FIELD_MISSING')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Row 2 was not sent, for its column Amount. Write the number with a dot and no spaces: 1234.56',
+      ),
+    ).toBeDefined();
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<CsvUploadWizard onBack={vi.fn()} />);
+      expect(
+        screen.getByText(/^La ligne 2 n’a pas été envoyée, à cause de sa colonne Amount\. Écrivez/),
+      ).toBeDefined();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('no longer says before Execute that SandForge cannot take back what the import writes', () => {

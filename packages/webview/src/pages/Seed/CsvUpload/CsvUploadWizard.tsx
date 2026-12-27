@@ -18,7 +18,7 @@ import { CSV_IMPORT_MAX_COLUMNS } from '@sandforge/shared';
 import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvLimitNote } from './CsvLimitNote';
-import { CsvValidationPanel } from './CsvValidationPanel';
+import { CsvValidationPanel, EXPECTED_KEYS } from './CsvValidationPanel';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
@@ -111,7 +111,16 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
     },
   ].filter(({ values }) => values.length > 0);
   const stoppedFor = csv.executionResult?.stoppedFor ?? [];
-  const rowErrors = (csv.executionResult?.errors ?? []).filter((why) => !stoppedFor.includes(why));
+  /** The rows kept back, by what the extension says of each, which is English. */
+  const notSent = new Map((csv.executionResult?.rowsNotSent ?? []).map((row) => [row.said, row]));
+  const rowErrors = (csv.executionResult?.errors ?? [])
+    .filter((why) => !stoppedFor.includes(why))
+    .map((why) => {
+      const kept = notSent.get(why);
+      if (!kept) return why;
+      const { row, column, expected } = kept;
+      return t('seed.csv.wizard.rowNotSent', { row, column, how: t(EXPECTED_KEYS[expected]) });
+    });
   // What Proceed Anyway leaves of the file: rows not sent, and rows sent in
   // error, which all are when no column goes to a field every record needs.
   const unsentRows = csv.validationResult?.unsentRowCount ?? 0;

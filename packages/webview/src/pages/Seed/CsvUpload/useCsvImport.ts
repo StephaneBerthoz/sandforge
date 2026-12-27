@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import type {
   CsvColumnMapping,
   CsvLimitCost,
+  CsvRowNotSent,
   CsvValidationResult,
   ForgeContactPointsReport,
   RunCheckpointInfo,
@@ -42,6 +43,8 @@ export interface CsvExecutionResult {
   insertedCount: number;
   failedCount: number;
   errors: string[];
+  /** The rows it did not send, each among its errors too. */
+  rowsNotSent?: CsvRowNotSent[];
   /** Set when the import stopped before its end: the rows it wrote stay in the org. */
   cancelled?: boolean;
   /** Why it stopped with nobody cancelling it, each among its errors too. */

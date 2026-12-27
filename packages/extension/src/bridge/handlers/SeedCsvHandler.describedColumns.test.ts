@@ -198,6 +198,15 @@ describe('SeedCsvHandler — the columns of a real describe', () => {
       errors: [
         'Row 2 was not sent: its column "Amount" takes a number with a dot and no spaces, such as 1234.56.',
       ],
+      // For the page to say it in its own language.
+      rowsNotSent: [
+        {
+          said: 'Row 2 was not sent: its column "Amount" takes a number with a dot and no spaces, such as 1234.56.',
+          row: 2,
+          column: 'Amount',
+          expected: 'number',
+        },
+      ],
     });
   });
 

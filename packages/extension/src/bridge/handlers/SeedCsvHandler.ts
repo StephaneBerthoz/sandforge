@@ -937,6 +937,10 @@ export class SeedCsvHandler implements DomainHandler {
         }
       }
       const failedCount = outcomes.length - insertedCount;
+      /** The rows kept back that the errors name, for the page to say them in its language. */
+      const rowsNotSent = notSent
+        .map((kept) => ({ said: kept.errors[0], ...kept.notSent }))
+        .filter(({ said }) => errors.includes(said));
       // What a limit of the target's automation cost the import: the smaller
       // calls it sent, and the rows it left refused for want of them.
       const limitCost = writer.limitCost(
@@ -1021,6 +1025,7 @@ export class SeedCsvHandler implements DomainHandler {
         insertedCount,
         failedCount,
         errors,
+        ...(rowsNotSent.length > 0 ? { rowsNotSent } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(stoppedByItsFile ? { stoppedFor: stops.said() } : {}),
         ...(keptAll && created > 0 ? { runId: operationId } : {}),

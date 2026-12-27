@@ -5,7 +5,7 @@
  * written as it was read.
  */
 
-import type { CsvCellForm, CsvColumnMapping } from '@sandforge/shared';
+import type { CsvCellForm, CsvColumnMapping, CsvRowNotSent } from '@sandforge/shared';
 
 /** Each form a field takes its cells in, in words. */
 export const CELL_FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
@@ -94,7 +94,7 @@ export function misreadCsvCell(cell: string, fieldType: string): CsvCellForm | u
 export interface CsvRowsToSend {
   rows: Record<string, string>[];
   /** An outcome for each row kept back, naming the row and the column: never the value. */
-  refused: { success: false; errors: string[] }[];
+  refused: { success: false; errors: string[]; notSent: Omit<CsvRowNotSent, 'said'> }[];
 }
 
 /**
@@ -119,6 +119,7 @@ export function csvRowsToSend(
           `Row ${index + 1} was not sent: its column "${csvHeader}" takes ` +
             `${CELL_FORM_WORDS[expected]}.`,
         ],
+        notSent: { row: index + 1, column: csvHeader, expected },
       });
       return;
     }

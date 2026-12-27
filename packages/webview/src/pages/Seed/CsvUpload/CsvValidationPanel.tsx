@@ -34,7 +34,7 @@ const ERROR_TYPE_KEYS: Record<CsvValidationError['errorType'], string> = {
 };
 
 /** How to write a cell in the form its field takes: the extension's words are English. */
-const EXPECTED_KEYS: Record<CsvCellForm, string> = {
+export const EXPECTED_KEYS: Record<CsvCellForm, string> = {
   number: 'seed.csv.validation.expected.number',
   date: 'seed.csv.validation.expected.date',
   datetime: 'seed.csv.validation.expected.datetime',

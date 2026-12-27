@@ -1092,6 +1092,7 @@
         "unsentRows_other": "{{count}} linhas do arquivo não serão enviadas: cada uma contém um número, uma data ou uma caixa de seleção que não pode ser lida. Serão contadas como falha.",
         "doubtfulRows_one": "A verificação encontrou um erro em {{count}} das linhas a enviar: a org pode recusá-la.",
         "doubtfulRows_other": "A verificação encontrou um erro em {{count}} das linhas a enviar: a org pode recusá-las.",
+        "rowNotSent": "A linha {{row}} não foi enviada, por causa da coluna {{column}}. {{how}}",
         "brokenQuotes": "Não é possível ler o arquivo a partir da linha {{line}}: há aspas que não foram fechadas, ou seguidas de texto, e as linhas seguintes se misturam. Dentro de um valor entre aspas, duplique cada aspa: \"Chez \"\"Paul\"\" SARL\". Corrija o arquivo e escolha-o novamente. Nada dele foi mantido.",
         "tooManyCells_one": "{{count}} linha tem mais células do que o cabeçalho tem colunas (linha {{lines}}). Um valor pode conter o separador sem estar entre aspas, o que desloca as células seguintes em uma coluna. Coloque esse valor entre aspas, ou remova o separador a mais, e escolha o arquivo novamente. Nada dele foi mantido.",
         "tooManyCells_other": "{{count}} linhas têm mais células do que o cabeçalho tem colunas (linhas {{lines}}). Um valor pode conter o separador sem estar entre aspas, o que desloca as células seguintes em uma coluna. Coloque esses valores entre aspas, ou remova os separadores a mais, e escolha o arquivo novamente. Nada dele foi mantido.",

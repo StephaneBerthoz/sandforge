@@ -1092,6 +1092,7 @@
         "unsentRows_other": "{{count}} rows of the file will not be sent: each holds a number, a date or a checkbox that cannot be read. They will be counted as failed.",
         "doubtfulRows_one": "The check found an error in {{count}} of the rows to send: the org may refuse it.",
         "doubtfulRows_other": "The check found an error in {{count}} of the rows to send: the org may refuse them.",
+        "rowNotSent": "Row {{row}} was not sent, for its column {{column}}. {{how}}",
         "brokenQuotes": "The file cannot be read from line {{line}} on: a quotation mark there is not closed, or has text right after it, so the rows below run together. Inside a value between quotation marks, write each quotation mark twice: \"Chez \"\"Paul\"\" SARL\". Correct the file, then choose it again. Nothing of it was kept.",
         "tooManyCells_one": "{{count}} row holds more cells than the header has columns (line {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put that value between quotation marks, or remove the extra separator, then choose the file again. Nothing of it was kept.",
         "tooManyCells_other": "{{count}} rows hold more cells than the header has columns (lines {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put those values between quotation marks, or remove the extra separators, then choose the file again. Nothing of it was kept.",

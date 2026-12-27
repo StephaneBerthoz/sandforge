@@ -7,6 +7,7 @@ import type {
   CsvImportConfig,
   CsvLimitCost,
   CsvColumnMapping,
+  CsvRowNotSent,
   CsvValidationResult,
   SeedExecutionResult,
   SeedRecordTypeOption,
@@ -569,6 +570,8 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
     insertedCount: number;
     failedCount: number;
     errors: string[];
+    /** The rows it did not send, each among {@link errors} too. Absent when it sent them all. */
+    rowsNotSent?: CsvRowNotSent[];
     /** Set when the import stopped before all its rows were written, by a cancel or by itself. */
     cancelled?: boolean;
     /**
