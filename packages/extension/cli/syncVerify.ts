@@ -371,7 +371,8 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
                 (o.anonymizationUnknown
                   ? ' — rewritten by the target, or anonymized by the run itself: not known, its ' +
                     'file having been kept before files named the fields a run anonymizes. ' +
-                    '--verify of the summary it printed with --json tells them apart'
+                    '--verify of its --json summary, if it was run with --json, tells them ' +
+                    "apart; so does the Sync page's history, for a run made there"
                   : " — rewritten as the run wrote them: the target's automation, or a value it sets itself")),
       );
       // The short texts it read, on their own line: most hold what the

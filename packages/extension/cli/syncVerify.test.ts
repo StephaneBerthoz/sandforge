@@ -596,7 +596,11 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[0]?.input.anonymizationUnknown).toBe(true);
     const said = stdout.join('');
     expect(said).toContain('rewritten by the target, or anonymized by the run itself: not known');
-    expect(said).toContain('--verify of the summary it printed with --json tells them apart');
+    // Most runs printed none: the way for them is named too.
+    expect(said).toContain(
+      '--verify of its --json summary, if it was run with --json, tells them apart; ' +
+        "so does the Sync page's history, for a run made there",
+    );
     expect(said).not.toContain('rewritten as the run wrote them');
   });
 
