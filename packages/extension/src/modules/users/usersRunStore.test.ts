@@ -140,6 +140,20 @@ describe('the runs of an org', () => {
     expect(store.isAtWork(ACME.organizationId, next.run, at(false))).toBe(false);
   });
 
+  it('says a run that ended no longer at work, even when its end could not be written', async () => {
+    const store = storeIn();
+    const begun = await store.begin(ACME.organizationId, running());
+
+    await expect(
+      store.write({ ...begun, status: 'failure', endedAt: 'no date' }),
+    ).rejects.toThrow();
+
+    expect(await store.readNow(ACME.organizationId, begun.run)).toEqual({
+      record: begun,
+      atWork: false,
+    });
+  });
+
   it('reads a run with whether it is still writing, and one that ended as it was read whole', async () => {
     const store = storeIn();
     const begun = await store.begin(ACME.organizationId, running());

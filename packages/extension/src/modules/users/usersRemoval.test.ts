@@ -440,6 +440,42 @@ describe('a removal', () => {
     expect(org.assignments).toEqual([]);
   });
 
+  it('takes back, in the process that ran it, what a run that failed part way had set up', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = storeOf();
+    const { query } = org.connection;
+    // The connection drops as the memberships are read again, the permission set assigned.
+    const dropping = ((soql: string) =>
+      org.assignments.length > 0 && soql.includes('FROM GroupMember')
+        ? Promise.reject(new Error('socket hang up'))
+        : query(soql)) as unknown as typeof query;
+    await expect(
+      applyUsers({
+        org: usersOrgOf({ ...org.connection, query: dropping }),
+        organization: ORG,
+        users: TESTERS,
+        store,
+        acceptUserEmails: true,
+        now: () => NOW,
+      }),
+    ).rejects.toThrow('socket hang up');
+    expect(org.assignments).toHaveLength(1);
+
+    const kept = await store.readNow(ACME.organizationId, 1);
+    expect(kept).toMatchObject({
+      atWork: false,
+      record: { status: 'partial', endedAt: NOW.toISOString() },
+    });
+    expect(kept?.record.users[0]?.accesses.map((access) => access.name)).toEqual(['QA_Tools']);
+
+    const answer = await remove(org, store);
+    expect(answer.refusals).toBeUndefined();
+    expect(answer.status).toBe('success');
+    expect(org.assignments).toEqual([]);
+    expect(userIn(org, ACME.users.jane).frozen).toBe(true);
+    expect(userIn(org, ACME.users.paul).isActive).toBe(false);
+  });
+
   it('refuses a run another replaced, naming the one that holds what it set up', async () => {
     const { org, store } = await applied();
     const replaced = await store.read(ACME.organizationId, 1);

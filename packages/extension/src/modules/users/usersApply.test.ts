@@ -496,6 +496,29 @@ describe('the journal', () => {
     expect(text).not.toMatch(/Jane Tester|Paul Tester|Erp Integration/);
   });
 
+  it('ends as a failure when the org drops the run before it wrote anything', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = storeOf();
+    const { query } = org.connection;
+    // The plan is read; the memberships read again before any is added are not.
+    const dropping = ((soql: string) =>
+      existsSync(store.fileOf(ACME.organizationId, 1))
+        ? Promise.reject(new Error('socket hang up'))
+        : query(soql)) as unknown as typeof query;
+    const users = [{ username: 'jane.qa@acme.com', groups: ['QA_Team'] }];
+
+    await expect(
+      runOf({ ...org, connection: { ...org.connection, query: dropping } }, { users }, store)
+        .outcome,
+    ).rejects.toThrow('socket hang up');
+
+    expect(org.writes).toEqual([]);
+    expect(await store.readNow(ACME.organizationId, 1)).toMatchObject({
+      atWork: false,
+      record: { status: 'failure', endedAt: NOW.toISOString() },
+    });
+  });
+
   it('ends cancelled after the step a stop came in, and sends nothing more', async () => {
     const stop = new AbortController();
     const setup = acmeSetup({

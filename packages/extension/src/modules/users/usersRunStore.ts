@@ -298,17 +298,24 @@ export class UsersRunStore {
     }
   }
 
-  /** Write a run's file whole, the record checked and the org's words left out. */
+  /**
+   * Write a run's file whole, the record checked and the org's words left out.
+   * One that ended is at work no more, whether its end could be written or not.
+   */
   async write(record: UsersRunRecord): Promise<void> {
-    const checked = usersRunRecordSchema.parse(journaledOf(record));
-    await writeWhole(
-      this.fileOf(checked.organizationId, checked.run),
-      `${JSON.stringify(checked, null, 2)}\n`,
-    );
-    if (checked.status === 'running') return;
-    const lock = this.lockOf(checked.organizationId, checked.run);
-    this.atWork.get(lock)?.release();
-    this.atWork.delete(lock);
+    try {
+      const checked = usersRunRecordSchema.parse(journaledOf(record));
+      await writeWhole(
+        this.fileOf(checked.organizationId, checked.run),
+        `${JSON.stringify(checked, null, 2)}\n`,
+      );
+    } finally {
+      if (record.status !== 'running') {
+        const lock = this.lockOf(record.organizationId, record.run);
+        this.atWork.get(lock)?.release();
+        this.atWork.delete(lock);
+      }
+    }
   }
 
   /** A run of an org; undefined when it was never kept, or does not read. */

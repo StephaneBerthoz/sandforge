@@ -27,7 +27,9 @@
  * — a license taken since the plan, a deactivation it will not do — is no
  * blocking: the user is named with the org's code and words, the others go
  * on, and the run ends partial. An assignment the org calls a duplicate was
- * there before the write: found, never refused, never created.
+ * there before the write: found, never refused, never created. A read the org
+ * drops between two steps fails the run: its file ends there, partial or
+ * failed, with what it holds.
  *
  * An address asked back awaits its owner: Salesforce mails a link to it and
  * keeps the old one until the link is clicked. The run says `awaiting`,
@@ -587,13 +589,21 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   }
 
   let status: UsersRunRecord['status'] = 'success';
-  for (const step of steps) {
-    if (signal?.aborted) {
-      status = 'cancelled';
-      break;
+  try {
+    for (const step of steps) {
+      if (signal?.aborted) {
+        status = 'cancelled';
+        break;
+      }
+      await step();
+      await store.write(recordOf(run, 'running', false));
     }
-    await step();
-    await store.write(recordOf(run, 'running', false));
+  } catch (err: unknown) {
+    // Ended, and its file says so with what it holds: left running, it could be
+    // neither taken back nor replaced while this process lived.
+    const wrote = working.some((one) => one.done.length > 0);
+    await store.write(recordOf(run, wrote ? 'partial' : 'failure', true)).catch(() => undefined);
+    throw err;
   }
 
   // A read that fails once the writes are done leaves them done: said, the
