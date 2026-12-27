@@ -383,6 +383,77 @@ describe('what the pages and the help say the mode everything adds', () => {
 });
 
 /**
+ * What a language of the panel says of a one-line text beside the framework
+ * that anonymizes everything: whose names are replaced in it, and what is
+ * copied as it is.
+ */
+const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> = {
+  en: [
+    'in a one-line text, emails, phones, the full names of the people the run copies',
+    'A first or a last name alone in a text, the name of someone the run does not copy',
+  ],
+  fr: [
+    'dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie',
+    'Un prénom ou un nom seul dans un texte, le nom d’une personne que l’exécution ne copie pas',
+  ],
+  de: [
+    'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert',
+    'Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert',
+  ],
+  es: [
+    'en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia',
+    'Un nombre o un apellido solo en un texto, el nombre de alguien que la ejecución no copia',
+  ],
+  'pt-BR': [
+    'em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia',
+    'Um nome ou um sobrenome sozinho em um texto, o nome de alguém que a execução não copia',
+  ],
+  ja: [
+    '1 行のテキストでは、メール、電話番号、この実行がコピーする人の姓名',
+    'テキスト内の名または姓だけの記載、この実行がコピーしない人の名前',
+  ],
+};
+
+describe('what is said an Autopilot run does to a one-line text', () => {
+  it('says on its page, in the FAQ and in its help whose names it replaces there, and what stays', () => {
+    const page = joined(read('docs/modules/autopilot.md'));
+    expect(page).toContain(
+      "the full name of a person the run copies, which takes the name written on that person's record",
+    );
+    expect(page).toContain(
+      'a first or a last name alone, the name of someone the run does not copy',
+    );
+    expect(page).toContain('a text may still say one of them, and the run ends partial');
+    expect(joined(read('docs/faq.md'))).toContain(
+      'a subject that names a contact of the run takes the name written on that contact',
+    );
+    expect(HELP['autopilot']).toContain(
+      'In a one-line text, emails, phones, the full names of the people the run copies',
+    );
+    expect(HELP['autopilot']).toContain(
+      'a first or a last name alone, the name of someone the run does not copy and a field ' +
+        'SandForge does not recognize are copied',
+    );
+    // What each said of a run that read none.
+    for (const text of [page, HELP['autopilot'] ?? '']) {
+      expect(text).not.toMatch(/A one-line text (?:is not read|and a field SandForge)/);
+    }
+  });
+
+  it.each(Object.keys(LANGUAGES))(
+    'says the same beside its framework in the panel, in %s',
+    (language) => {
+      const said = new Map(textsOf(`packages/webview/src/i18n/locales/${language}.json`)).get(
+        'autopilot.step3.everyPersonalFieldDesc',
+      );
+      for (const words of ONE_LINE_TEXTS[language] ?? ['no words of it']) {
+        expect(said).toContain(words);
+      }
+    },
+  );
+});
+
+/**
  * A text as a run that anonymizes everything writes it, on the record of Jane
  * Roe, a contact of Lumiere Fictive SAS: read as one of a single line, then
  * as a long one. The run copies six other people, and two companies.

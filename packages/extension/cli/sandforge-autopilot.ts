@@ -243,9 +243,14 @@ Options:
                          account and company names, an assistant's name, a
                          name in a field such as Spouse_Name__c, websites, the
                          rest of most addresses and a birthdate under a name
-                         such as DOB__c, and the long texts, replaced whole. A
-                         one-line text and a field SandForge does not recognize
-                         are copied
+                         such as DOB__c, and the long texts, replaced whole. In
+                         a one-line text, emails, phones, the full names of the
+                         people the run copies and the company its record is
+                         tied to are replaced; a first or a last name alone, the
+                         name of someone the run does not copy and a field
+                         SandForge does not recognize are copied. Those names
+                         are read before the first write, a request for every
+                         2,000 records, and --dry-run says how many
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given; a value other than
@@ -322,7 +327,8 @@ ${checkpointFirstHelp({
   --fail-on-partial      exit 3, not 0, when the run was partial: the target
                          refused some of its records, or a record it wrote keeps
                          a lookup it could not fill or stays a draft, its
-                         status refused                           (default: off)
+                         status refused, or it could not read names its one-line
+                         texts may say                            (default: off)
   --help                 this text
 
 A selected object is copied whole up to --max-records-per-object records, its
@@ -354,8 +360,8 @@ or its fit (AUTOPILOT_CANNOT_FIT, AUTOPILOT_FIT_STORAGE_UNREAD,
 AUTOPILOT_FIT_READ_REFUSED).
 
 Exit codes: 0 the run finished, some of its records refused, left without a
-lookup or left a draft included (read the summary for per-object failures, and
---json's result.status); 1 the run could not be started or was
+lookup or left a draft, or names it could not read, included (read the summary
+for per-object failures, and --json's result.status); 1 the run could not be started or was
 refused, among them emails not accepted (EMAILS_NOT_ACCEPTED) and a checkpoint
 asked first refused or not taken, or it died or produced only failures -- a run
 that died prints no summary, and what it wrote before it died stays; 2 a bad
