@@ -371,6 +371,35 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     ]);
   });
 
+  it('keeps unreachable a phone or an email the target types so, a text in the source', async () => {
+    const typed: Record<string, string> = { Order_Number__c: 'phone', Subject: 'email' };
+    const target = {
+      Case: inTarget(FIELDS['Case']).map((each) => ({
+        ...each,
+        type: typed[each.name] ?? each.type,
+      })),
+    };
+    const rows = {
+      ...ROWS,
+      Case: ROWS['Case'].map((row) => ({ ...row, Subject: 'jo@corp.example' })),
+    };
+    const { sent, result } = await run({ target, rows });
+
+    expect(sent['Case']).toHaveLength(2);
+    for (const row of sent['Case']) {
+      // A number no operator gives, and an address that resolves nowhere.
+      expect(row['Order_Number__c']).toMatch(/^06399\d{5}$/);
+      expect(row['Subject']).toMatch(/\.invalid$/);
+      expect(row['Subject']).not.toContain('jo@');
+    }
+    expect(result.contactPoints?.fields).toEqual(
+      expect.arrayContaining([
+        { objectApiName: 'Case', field: 'Order_Number__c', kind: 'phone', values: 2 },
+        { objectApiName: 'Case', field: 'Subject', kind: 'email', values: 2 },
+      ]),
+    );
+  });
+
   it('says which texts it read and how many names it read them for, and no value', async () => {
     const { result, statements } = await run();
 

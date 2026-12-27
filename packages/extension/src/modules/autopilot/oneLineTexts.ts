@@ -323,7 +323,7 @@ export class OneLineTexts {
 
   /**
    * Take a page of records as the source holds them, before anything of them
-   * is anonymized.
+   * is anonymized: for the values to look for in their texts.
    *
    * @param rows - The records, which the run anonymizes in place.
    * @returns What redacts their texts of one line, called once the run has
@@ -352,7 +352,10 @@ export class OneLineTexts {
           ]),
           categoryOf: (field) => this.categories.categoryOf(objectApiName, field, true),
         });
-        redactShortTexts(texts, original, written, { values, names: around(at), digest });
+        // Each text as the run is about to write it: one the target types as a
+        // phone or an email was made unreachable by now, and the source's value
+        // would put the real number back.
+        redactShortTexts(texts, written, written, { values, names: around(at), digest });
       });
     };
   }
