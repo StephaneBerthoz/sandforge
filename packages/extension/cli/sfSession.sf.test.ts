@@ -77,6 +77,25 @@ describe('an org loaded through the sf of the machine', () => {
     expect(await loadOrg('dev')).toEqual(LOADED);
   });
 
+  it('says how to install the Salesforce CLI where the PATH holds none, as this system answers it', async () => {
+    // On Windows cmd.exe starts and knows no sf: an exit code and a line on
+    // stderr, where Node throws ENOENT elsewhere.
+    const empty = join(folder, 'no-sf');
+    mkdirSync(empty);
+    vi.stubEnv('PATH', empty);
+    // Where Salesforce's own installer puts sf, which is looked at too.
+    vi.stubEnv('ProgramW6432', empty);
+    vi.stubEnv('ProgramFiles', empty);
+
+    const refusal = await loadOrg('dev').catch((err: unknown) => err);
+
+    expect(refusal).toBeInstanceOf(SfSessionError);
+    expect(refusal).toMatchObject({ code: 'SF_MISSING' });
+    expect((refusal as Error).message).toMatch(
+      /^Salesforce CLI \(sf\) not found on PATH\. .*install it with "npm install -g @salesforce\/cli"/,
+    );
+  });
+
   /**
    * An org at a port of this machine that answers every call with `status`,
    * and an sf that could not renew its session: exit 0, the token it had
