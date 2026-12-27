@@ -291,7 +291,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     orgClockAhead = 120_000;
     const late = { at: '2026-10-01T10:05:00.000Z', object: 'Contact', sending: 3 };
     killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, late]);
-    expect(await remove('--sweep', '--yes')).toBe(0);
+    expect(await remove('--sweep', '--yes')).toBe(3);
 
     expect(await remove('--sweep-list')).toBe(0);
 
@@ -398,6 +398,26 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       inFlightCall: CALL,
       unrecordedCalls: [CALL],
     });
+  });
+
+  it('ends partial, exit 3, a removal that finds no load to take while the call of one killed during its first is open', async () => {
+    // It ended as done, exit 0: a script read the target clear, and the next
+    // load of the sas was refused for the call.
+    killedJournal(dir, [{ at: CALL_AT, object: 'Contact', sending: 3 }]);
+
+    expect(await remove('--yes', '--json')).toBe(3);
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      ended: true,
+      status: 'partial',
+      unrecordedCalls: [CALL],
+    });
+    expect(stderr).toContain('partial, exit 3: a call or a Bulk API job named above');
+    // Settled at your word, nothing is left.
+    expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+    expect(await remove('--yes', '--json')).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ ended: true });
+    expect(JSON.parse(stdout)).not.toHaveProperty('status');
   });
 
   /**
@@ -536,7 +556,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         { at: CALL_AT, object: 'Contact', sending: 3 },
       ]);
       withoutTheCallsContacts();
-      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(await remove('--sweep', '--yes')).toBe(3);
       expect(stdout).toContain("stays named: the org's clock stands ");
 
       expect(await remove('--sweep-list', '--json')).toBe(0);
@@ -688,11 +708,18 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
       expect(JSON.parse(stdout).refused.message).toContain(wayOut);
 
-      // The way out it names.
-      expect(await remove('--yes', '--include-changed')).toBe(0);
+      // The way out it names: every record of the load gone, the call alone
+      // keeps the removal partial, and so does the next, with no load to take.
+      expect(await remove('--yes', '--include-changed', '--json')).toBe(3);
+      expect(JSON.parse(stdout)).toMatchObject({ status: 'partial', inFlightCall: CALL });
+      expect(stderr).toContain(
+        'partial, exit 3: a call or a Bulk API job named above is not settled',
+      );
       expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
 
       await expect(openCalls()).resolves.toEqual([]);
+      expect(await remove('--yes', '--json')).toBe(0);
+      expect(JSON.parse(stdout)).not.toHaveProperty('status');
     });
 
     it('names no call held by the mapping of the org a refresh replaced, whose records left with it', async () => {
@@ -1042,7 +1069,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     });
 
     it('names the call of the other load beside the one it reads, and keeps both once it removed the last', async () => {
-      expect(await remove('--yes', '--json')).toBe(0);
+      expect(await remove('--yes', '--json')).toBe(3);
 
       // The last load's call, its own; the first's beside it.
       expect(JSON.parse(stdout)).toMatchObject({
@@ -1084,8 +1111,8 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           .map(({ call }) => call.at)
           .sort();
 
-      expect(await remove('--sweep', '--yes')).toBe(0);
-      expect(await remove('--sweep', '--yes', '--json')).toBe(0);
+      expect(await remove('--sweep', '--yes')).toBe(3);
+      expect(await remove('--sweep', '--yes', '--json')).toBe(3);
 
       expect(stderr).toContain(
         "  the call of 2 Contact row(s) the run stopped during stays named: the org's clock stands ",

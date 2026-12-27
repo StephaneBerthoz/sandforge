@@ -1936,6 +1936,40 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(result.textContent).toContain(why);
   });
 
+  it('titles a removal partial for its call alone by what is said above it, never by records listed', () => {
+    // Every record of the load went: "the others stay, as listed", with none listed.
+    const [Contact] = [
+      {
+        objectApiName: 'Contact',
+        planned: 2,
+        deleted: 2,
+        alreadyGone: 0,
+        keptChanged: 0,
+        keptDependents: 0,
+        refused: 0,
+        reasons: [],
+        unchecked: [],
+      },
+    ];
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+    confirmWithItsSweep();
+
+    answerRemoval('frozen:remove:response', {
+      operationId: 'op-1',
+      result: {
+        ...TOOK_ALL,
+        status: 'partial',
+        objects: [Contact],
+        inFlightCall: { ...CALL, datable: true, settled: false, said: 'why' },
+      },
+    });
+
+    expect(screen.getByTestId('forge-removal-result').textContent).toContain(
+      'Every record this load names was removed from DEV-SANDBOX; what is said above may still ' +
+        'be there.',
+    );
+  });
+
   it('says a replay’s call as the replay’s', () => {
     render(
       <FrozenLoadRemoval

@@ -462,6 +462,17 @@ describe('what sandforge-frozen answers, read', () => {
     expect(count.objects).toEqual([]);
   });
 
+  it('reads as partial a removal that found no load to take while a call of one is open', () => {
+    const answer = { tool: 'sandforge-frozen', step: 'remove', posted: [], ended: true };
+
+    expect(readFrozenRemoval(JSON.stringify(answer)).result.status).toBe('success');
+    expect(readFrozenRemoval(JSON.stringify({ ...answer, status: 'partial' })).result).toEqual({
+      status: 'partial',
+      planned: 0,
+      objects: [],
+    });
+  });
+
   it('refuses an answer that does not read as one, naming the script', () => {
     expect(() => readFrozenDryRun('nothing')).toThrow(StepAnswerError);
     expect(() => readFrozenRemoval(JSON.stringify({ tool: 'sandforge-seed' }))).toThrow(

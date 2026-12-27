@@ -19,6 +19,7 @@ import {
   SasReferenceIdMappingStore,
   referenceIdMappingFileName,
 } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { compositeOver } from '../../test/compositeOver.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -455,9 +456,23 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       await remove();
 
       expect(refusal()).toBeUndefined();
+      expect(answer()?.status).toBe('partial');
       expect(org.ids('Contact')).toEqual(CONTACTS);
       await expect(openCalls()).resolves.toHaveLength(1);
     });
+  });
+
+  it('ends partial a removal that took every record of the load and leaves its call open, in its answer and in the audit trail', async () => {
+    // It said success, as no removal of a Seed or a Sync run does, and the
+    // next load of the sas was refused for the call.
+    await remove();
+
+    expect(answer()?.objects.every((o) => o.deleted === o.planned)).toBe(true);
+    expect(answer()?.status).toBe('partial');
+    const entries = new AuditTrailStore(deps.configStore).list().entries;
+    expect(entries.map(({ action, outcome }) => [action, outcome])).toEqual([
+      ['cleanup_delete', 'partial'],
+    ]);
   });
 
   it('settles nothing when the org’s clock cannot be read', async () => {
@@ -477,8 +492,9 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
     await remove({ sweep: true });
 
-    // Dated by what the removal before it kept, the sweep goes through.
-    expect(answer()?.status).toBe('success');
+    // Dated by what the removal before it kept, the sweep goes through; the
+    // call open alone leaves the removal partial.
+    expect(answer()?.status).toBe('partial');
     expect(answer()?.sweep).toMatchObject({ status: 'success' });
     expect(answer()?.inFlightCall).toMatchObject({ ...CALL, datable: false, settled: false });
     expect(answer()?.inFlightCall?.said).toContain(

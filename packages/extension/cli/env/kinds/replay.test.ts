@@ -825,6 +825,12 @@ describe('what the replay answers', () => {
         }),
       ),
     ).toThrow('the removal was refused: a flow runs');
+    // No replay to take back, but a call of one is open: its exit 3 is no success.
+    expect(
+      readReplayRemoval(
+        JSON.stringify({ ...base, exit: 3, action: 'remove', ended: true, status: 'partial' }),
+      ).result,
+    ).toEqual({ status: 'partial', planned: 0, objects: [] });
     expect(() =>
       readReplayRemoval(
         JSON.stringify({ ...base, action: 'remove', removal: { status: 'odd', objects: [] } }),

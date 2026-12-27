@@ -138,11 +138,14 @@ import { frozenLoadVerdict } from './moduleVerdicts.js';
 import {
   UNREAD_CALL_READABLE,
   acceptLoadCalls,
+  anyCallOpen,
+  callsLeftOpenLine,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
   loadCallLines,
   loadCallsOf,
+  partialForItsCallsAlone,
   pastTheWindowWords,
   removalLineOf,
   sasStoreOf,
@@ -620,9 +623,11 @@ stopped before its first delete at what the target runs, without
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
 completed with errors, the verification it runs after it was FAILED or PARTIAL, or
 the sweep of a reload did not take all it was asked to, or a removal left records
-of the load or its sweep did not take all it was asked to; 4 verify's verdict is
-UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a SIGTERM, 129 a
-SIGHUP. A load is judged by its own report, which ends partial on a verification
+of the load, its sweep did not take all it was asked to, or it leaves open a call or
+a Bulk API job no answer came for, which it names with what settles it — of the load,
+or, with no load left to remove, of any load of the sas into the target; 4 verify's
+verdict is UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a
+SIGTERM, 129 a SIGHUP. A load is judged by its own report, which ends partial on a verification
 FAILED or PARTIAL; one UNSTABLE is said, and the verify step gives it a code.
 `;
 
@@ -1602,7 +1607,8 @@ export function commandLineOtherRuns(
  * its verdict — FAILED 1, PARTIAL 3, UNSTABLE 4 —, `load` 3 when it completed
  * with errors or partial, or replayed a checkpoint some of whose records it
  * refused before anything was written, `remove` 3 when it left records of the
- * load or its sweep did not take all it was asked to, which its status says. A load is
+ * load, its sweep did not take all it was asked to, or a call or a Bulk API job
+ * of the load no answer came for stays open, which its status says. A load is
  * judged by its own report, which the verification it chains ends partial when
  * it is FAILED or PARTIAL; `verify` gives every verdict a code. Exported so it
  * can be tested.
@@ -3396,6 +3402,8 @@ export async function runFrozen(
   let loadCalls: { calls: LoadCalls; readsALoad: boolean } | undefined;
   /** The calls this step settled at the person's word, which no step names again. */
   const settledNow: InFlightCall[] = [];
+  /** Whether a removal that found nothing to remove leaves a call or a job of the loads open. */
+  let callsLeftOpen = false;
   /** The Bulk API jobs of the loads this step read back by their ids, each said on its line. */
   let jobsRead: LoadJobRead[] = [];
   const jobsSaid = (): Set<string> => new Set(jobsRead.map((job) => job.job));
@@ -3426,7 +3434,7 @@ export async function runFrozen(
   ): Promise<void> => {
     if (!args.json) return;
     const refused = [...refusals, ...removalRefusals];
-    const answer = await frozenAnswer(args.step, posted, {
+    const answered = await frozenAnswer(args.step, posted, {
       ...(datasetDir !== undefined ? { datasetDir } : {}),
       sasDir,
       ...(targetOrgId ? { targetOrgId } : {}),
@@ -3439,6 +3447,7 @@ export async function runFrozen(
       ...(dryRunMute ? { mute: dryRunMute } : {}),
       ...(checkpointAnswer ? { checkpoint: checkpointAnswer } : {}),
     });
+    const answer = callsLeftOpen ? { ...answered, status: 'partial' } : answered;
     const shown = replay
       ? {
           ...replay.answer(answer, {
@@ -3483,6 +3492,7 @@ export async function runFrozen(
     // remove: said already, and nothing more is — but on stdout with --json,
     // which printed nothing a parser could read.
     if (failed) process.exitCode = FAILED_EXIT;
+    else if (callsLeftOpen) process.exitCode = PARTIAL_EXIT;
     await emit(true);
     return;
   }
@@ -4520,6 +4530,9 @@ export async function runFrozen(
             `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to remove.`,
           );
           await sayLoadCalls(undefined);
+          // A preview, or a sweep's list, says them and ends as done: it settles nothing.
+          callsLeftOpen = !args.preview && !args.sweepList && anyCallOpen(loadCalls?.calls);
+          if (callsLeftOpen) log(callsLeftOpenLine());
           return 'ended';
         }
         if (args.preview) {
@@ -4641,6 +4654,16 @@ export async function runFrozen(
         if (declined) return 'ended';
         if (beforeTheSweep && targetConn && targetOrgId !== undefined) {
           await settleAfterTheSweep(targetOrgId, ownCalls, beforeTheSweep);
+        }
+        const removed = posted.filter((m) => m.type === 'frozen:remove:response').at(-1)?.payload
+          ?.result as FrozenRemovalResult | undefined;
+        // Partial for a call of the load alone, it says so: every record it
+        // named went. One its sweep settled once the removal had answered
+        // gives the success back.
+        if (removed && partialForItsCallsAlone(removed)) {
+          const own = loadCalls?.calls.own ?? [];
+          if (own.length > 0 && own.every((call) => call.settled)) removed.status = 'success';
+          else log(callsLeftOpenLine());
         }
         // Refused before its first delete, with its code, as a refused
         // clone, seed or sync removal gives it: --json said it under

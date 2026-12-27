@@ -17,10 +17,12 @@ import { DEFAULT_ROBUSTNESS_CONFIG, SF_LIMITS } from '@sandforge/shared';
 import type {
   ForgeSweepListing,
   ForgeSweepResult,
+  ForgeUndoStatus,
   FrozenLoadCallInfo,
   FrozenRemovalResult,
 } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { removalStatusWithSweep } from '../forge/removalOutcome.js';
 import { createdRead } from '../seed/seedRunSweep.js';
 import {
   ACCEPT_UNREAD_CALL,
@@ -29,6 +31,7 @@ import {
   settleCoveredCall,
   type CallSettled,
 } from '../sync/inFlightCall.js';
+import { statusLeavingRunOpen, type CallLeft } from '../sync/removalLeftOpen.js';
 import { callsOpenOf, type JournalCall } from './loadOpenCalls.js';
 import { loadCreatedRecords } from './loadRecords.js';
 import type {
@@ -360,6 +363,22 @@ export async function removalCallsOf(input: {
     said: firstAndOthers([...left, ...calls.filter((call) => call.settled)]),
     ...(left.length > 0 ? { left: left[0] } : {}),
   };
+}
+
+/**
+ * How the removal of a load ended: as what became of the load's records says,
+ * partial once one of its sweeps — the load's, or that of another load swept
+ * with it — did not take all it was asked to, and partial while it leaves a
+ * call of the load, or a Bulk API job, no answer came for (`left`), as the
+ * removal of a Seed or a Sync run does. It ended a success, exit 0, and the
+ * next load of the sas was refused for the call it had named.
+ */
+export function loadRemovalStatus(
+  own: ForgeUndoStatus,
+  sweeps: ReadonlyArray<Pick<ForgeSweepResult, 'status'> | undefined>,
+  left: CallLeft,
+): ForgeUndoStatus {
+  return statusLeavingRunOpen(sweeps.reduce(removalStatusWithSweep, own), left, 0);
 }
 
 /**

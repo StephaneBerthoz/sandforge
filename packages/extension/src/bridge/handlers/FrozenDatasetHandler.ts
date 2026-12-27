@@ -169,6 +169,7 @@ import {
   callInfoOf,
   calledOf,
   openCallsOfLoad,
+  loadRemovalStatus,
   removalCallsOf,
 } from '../../modules/frozendataset/loadCallSettle.js';
 import {
@@ -184,7 +185,6 @@ import {
   removalAuditOutcome,
   removalMark,
   removalStatus,
-  removalStatusWithSweep,
 } from '../../modules/forge/removalOutcome.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
@@ -6949,11 +6949,10 @@ export class FrozenDatasetHandler implements DomainHandler {
       // became of the load's records.
       const ownStatus = removalStatus(outcome.objects, outcome.cancelled);
       const result: FrozenRemovalResult = {
-        // A sweep of another load that did not take all it was asked to ends
-        // it partial, as its own sweep does.
-        status: otherLoadSweeps.reduce(
-          (status, swept) => removalStatusWithSweep(status, swept.result),
-          removalStatusWithSweep(ownStatus, sweepResult),
+        status: loadRemovalStatus(
+          ownStatus,
+          [sweepResult, ...otherLoadSweeps.map((swept) => swept.result)],
+          calls.left,
         ),
         includeChanged,
         objects: outcome.objects,
@@ -6974,7 +6973,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           module: audit.module,
           operationId,
           orgId,
-          outcome: removalAuditOutcome({ status: ownStatus }),
+          outcome: removalAuditOutcome({ status: loadRemovalStatus(ownStatus, [], calls.left) }),
           guard: decision,
           objects: removalAuditObjects(result.objects),
           ...(leftBy ? { leftBy } : {}),

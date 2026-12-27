@@ -18,7 +18,7 @@
  * is said apart, with where to look and how to stop it being named.
  */
 
-import type { ForgeSweepListing } from '@sandforge/shared';
+import type { ForgeSweepListing, FrozenRemovalResult } from '@sandforge/shared';
 import { unseenIn } from '../src/core/metadata/readAs.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
@@ -35,9 +35,11 @@ import {
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
+import { removalStatus } from '../src/modules/forge/removalOutcome.js';
 import {
   jobReadBackWords,
   jobWords,
+  loadRemovalStatus,
   mayBeAJob,
 } from '../src/modules/frozendataset/loadCallSettle.js';
 import { createdRead } from '../src/modules/seed/seedRunSweep.js';
@@ -115,6 +117,38 @@ export async function loadCallsOf(
     unnamed: calls.filter((stopped) => stopped.loadedAt === undefined),
     ...(others.length > 0 ? { others } : {}),
   };
+}
+
+/**
+ * Whether a removal that found no load to remove leaves a call open of the
+ * loads into the target, or could not read whether it does: every record they
+ * named went, and the next load is refused for that call all the same.
+ */
+export function anyCallOpen(calls: LoadCalls | undefined): boolean {
+  if (calls === undefined) return false;
+  return calls.unread !== undefined || calls.unnamed.length + (calls.others?.length ?? 0) > 0;
+}
+
+/**
+ * Whether a removal ended partial for the calls of its load alone: nothing
+ * else it was asked to take is left, of the load's records or of its sweeps.
+ */
+export function partialForItsCallsAlone(
+  result: Pick<FrozenRemovalResult, 'status' | 'objects' | 'sweep' | 'otherLoadSweeps'>,
+): boolean {
+  const sweeps = [result.sweep, ...(result.otherLoadSweeps ?? []).map((swept) => swept.result)];
+  return (
+    result.status === 'partial' &&
+    loadRemovalStatus(removalStatus(result.objects, false), sweeps, undefined) === 'success'
+  );
+}
+
+/** What a removal partial for its calls alone says of it, once each was named with its way out. */
+export function callsLeftOpenLine(): string {
+  return (
+    'partial, exit 3: a call or a Bulk API job named above is not settled, and what the org took ' +
+    'of it may still be there. The line that names it says what settles it'
+  );
 }
 
 /** The listing of `--sweep-list`, and how far the org's clock stood ahead of this machine's then. */

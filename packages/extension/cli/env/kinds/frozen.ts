@@ -531,7 +531,9 @@ export const frozenPreviewAnswerSchema = z
 /**
  * What `sandforge-frozen remove --json` prints once a removal ran, read as
  * every kind's removal is: how it ended, and per object what it deleted,
- * found gone and kept. With nothing to take, it took nothing, whole.
+ * found gone and kept. With nothing to take, it took nothing, whole — but
+ * while a call of the loads is open, whose records no file names: partial,
+ * as its exit 3 says.
  */
 export const frozenRemovalAnswerSchema = z
   .object({ ...answerBase, step: z.literal('remove'), status: z.string().optional() })
@@ -539,7 +541,11 @@ export const frozenRemovalAnswerSchema = z
     const error = postedError(answer.posted);
     const nothing = {
       tool: answer.tool,
-      result: { status: 'success' as const, planned: 0, objects: [] },
+      result: {
+        status: answer.status === 'partial' ? ('partial' as const) : ('success' as const),
+        planned: 0,
+        objects: [],
+      },
     };
     if (error !== undefined) {
       if (NOTHING_TO_REMOVE.has(error.code ?? '')) return nothing;

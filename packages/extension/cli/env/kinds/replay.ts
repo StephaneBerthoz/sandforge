@@ -812,6 +812,7 @@ const replayRemovalBaseSchema = z.object({
   preview: z.literal(true).optional(),
   objects: z.array(z.record(z.string(), z.unknown())).optional(),
   removal: z.record(z.string(), z.unknown()).optional(),
+  status: z.string().optional(),
 });
 
 /** One object of a replay's removal preview, as the load's preview counts it. */
@@ -906,10 +907,9 @@ export const replayPreviewAnswerSchema = replayRemovalBaseSchema.transform(
  * and kept. With nothing left to take, it took nothing, whole.
  */
 export const replayRemovalAnswerSchema = replayRemovalBaseSchema.transform((answer, ctx) => {
-  const nothing = {
-    tool: REPLAY_SCRIPT,
-    result: { status: 'success' as const, planned: 0, objects: [] },
-  };
+  // No replay to take back, but a call of one is open: partial, as its exit 3 says.
+  const status = answer.status === 'partial' ? ('partial' as const) : ('success' as const);
+  const nothing = { tool: REPLAY_SCRIPT, result: { status, planned: 0, objects: [] } };
   const refused = answer.refused;
   if (answer.removal === undefined) {
     if (refused === undefined || NOTHING_TO_REMOVE.has(refused.code)) return nothing;

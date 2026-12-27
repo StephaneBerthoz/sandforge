@@ -41,6 +41,7 @@ import {
   ForgeRunRemovalPlan,
   ForgeRunRemovalResult,
   removalConfirmLabel,
+  tookAllItsRecords,
 } from '../Forge/ForgeRunRemovalView';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import {
@@ -126,6 +127,8 @@ interface RemovalRunWords {
   keptByThePlatform: string;
   callStopped: string;
   callBroke: string;
+  /** Its removal took every record it names, and leaves a call or a job of it open. */
+  leftOpen: string;
 }
 
 /** {@link RemovalRunWords}, by what the run is to the person: a load of a dataset, or a replay. */
@@ -151,6 +154,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     keptByThePlatform: 'frozen.removal.keptByThePlatform',
     callStopped: 'frozen.removal.callStopped',
     callBroke: 'frozen.removal.callBroke',
+    leftOpen: 'runRemoval.load.resultLeftOpen',
   },
   replay: {
     title: 'frozen.replay.removal.title',
@@ -173,6 +177,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     keptByThePlatform: 'frozen.replay.removal.keptByThePlatform',
     callStopped: 'frozen.replay.removal.callStopped',
     callBroke: 'frozen.replay.removal.callBroke',
+    leftOpen: 'runRemoval.replay.resultLeftOpen',
   },
 };
 
@@ -189,6 +194,21 @@ function replayOfKey(key: string): { replay?: FrozenReplayRef } {
   if (key === '') return {};
   const [organizationId = '', checkpointId = ''] = key.split('/');
   return { replay: { organizationId, checkpointId } };
+}
+
+/**
+ * Whether a removal is partial for a call or a Bulk API job of its load alone,
+ * named above its result: every record the load names went, and each sweep
+ * took what it was asked to. "The others stay, as listed" was said with none
+ * listed.
+ */
+function leftOpenAlone(result: FrozenRemovalResult): boolean {
+  const sweeps = [result.sweep, ...(result.otherLoadSweeps ?? []).map((swept) => swept.result)];
+  return (
+    result.status === 'partial' &&
+    tookAllItsRecords(result.objects) &&
+    sweeps.every((sweep) => sweep === undefined || sweep.status === 'success')
+  );
 }
 
 /** Props for {@link FrozenRemovalAutomation}. */
@@ -1084,6 +1104,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               result={removal.data.result}
               org={org ?? records.orgId}
               subject={replay ? 'replay' : 'load'}
+              {...(leftOpenAlone(removal.data.result) ? { titleKey: words.leftOpen } : {})}
               {...(removable && !removal.loading && !busy ? { onTakeBackMade: askSweep } : {})}
             />
           )}

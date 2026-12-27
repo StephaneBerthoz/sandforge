@@ -3,6 +3,7 @@ import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import {
   callInfoOf,
   calledOf,
+  loadRemovalStatus,
   mayBeAJob,
   jobReadBackWords,
   openCallsOfLoad,
@@ -62,6 +63,24 @@ function settling(over: Partial<LoadCallToSettle> = {}) {
     }),
   };
 }
+
+describe('loadRemovalStatus', () => {
+  it('is partial for a call or a job left open, and for a sweep of any load that left some', () => {
+    const swept = (status: ForgeSweepResult['status']) => ({ status });
+    expect(loadRemovalStatus('success', [], undefined)).toBe('success');
+    expect(loadRemovalStatus('success', [undefined, swept('success')], undefined)).toBe('success');
+    expect(loadRemovalStatus('success', [], { objectApiName: 'Contact' })).toBe('partial');
+    expect(loadRemovalStatus('success', [swept('success'), swept('partial')], undefined)).toBe(
+      'partial',
+    );
+  });
+
+  it('leaves a removal cancelled, or that left records of its own, as it ended', () => {
+    const left = { objectApiName: 'Contact' };
+    expect(loadRemovalStatus('cancelled', [], left)).toBe('cancelled');
+    expect(loadRemovalStatus('failure', [{ status: 'partial' }], left)).toBe('failure');
+  });
+});
 
 describe('settleLoadCall', () => {
   it('settles the call a sweep looked through to a minute past, nothing of it left, the clock set against the load’s records', async () => {

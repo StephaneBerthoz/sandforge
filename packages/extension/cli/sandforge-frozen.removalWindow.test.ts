@@ -281,8 +281,8 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
   it('keeps the dates of the records a removal without its sweep took, for a sweep after it', async () => {
     // Taken back with no sweep, as the command's removal does by default: the
     // sweep asked after it was refused for a window nothing dated, exit 3,
-    // and so was its listing.
-    expect(await remove('--yes')).toBe(0);
+    // and so was its listing. Partial for the call of the load, still open.
+    expect(await remove('--yes')).toBe(3);
     expect(keptWindow()).toEqual({
       first: '2026-10-01T10:00:01.000Z',
       last: '2026-10-01T10:00:02.000Z',
@@ -290,11 +290,13 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
 
     expect(await remove('--sweep-list')).toBe(0);
     expect(stdout).not.toContain('did not date');
-    expect(await remove('--sweep', '--yes')).toBe(0);
+    expect(await remove('--sweep', '--yes')).toBe(3);
 
     expect(stdout).toContain('sweep: SUCCESS\n');
     expect(stdout).not.toContain('did not date');
-    expect(stdout).not.toContain('PARTIAL');
+    // Nothing of the load is left to set the call in its window by: its word settles it.
+    expect(stdout).toContain(`--accept-unread-call Contact@${CALL_AT} settles it at your word`);
+    expect(stdout).toContain('partial, exit 3: a call or a Bulk API job named above');
   });
 
   it('keeps no window from a listing, which writes nothing to the sas of the load', async () => {

@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ForgeSweepListing } from '@sandforge/shared';
+import type { ForgeSweepListing, FrozenRemovalResult } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
   acceptLoadCalls,
+  anyCallOpen,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
   loadCallLines,
   loadCallsOf,
+  partialForItsCallsAlone,
   pastTheWindowWords,
   settleLoadCall,
   type OwnCall,
@@ -148,6 +150,33 @@ describe('loadCallsOf', () => {
       own: [ownOf(removed)],
       unnamed: [],
     });
+  });
+});
+
+describe('a removal that leaves calls open', () => {
+  const NONE = { own: [], unnamed: [] };
+  const removed = (over: Partial<FrozenRemovalResult> = {}) =>
+    ({ status: 'partial', objects: [], ...over }) as FrozenRemovalResult;
+  const swept = (status: string) => ({ status }) as NonNullable<FrozenRemovalResult['sweep']>;
+
+  it('tells a call of a load no removal reads, one of another load, or the sas unread', () => {
+    expect(anyCallOpen(undefined)).toBe(false);
+    expect(anyCallOpen(NONE)).toBe(false);
+    expect(anyCallOpen({ ...NONE, unnamed: [UNNAMED] })).toBe(true);
+    expect(anyCallOpen({ ...NONE, others: [OWN] })).toBe(true);
+    expect(anyCallOpen({ ...NONE, unread: 'EACCES' })).toBe(true);
+  });
+
+  it('is partial for its calls alone when neither a record nor a sweep is left', () => {
+    expect(partialForItsCallsAlone(removed())).toBe(true);
+    expect(partialForItsCallsAlone(removed({ sweep: swept('success') }))).toBe(true);
+    expect(partialForItsCallsAlone(removed({ sweep: swept('partial') }))).toBe(false);
+    expect(
+      partialForItsCallsAlone(
+        removed({ otherLoadSweeps: [{ loadedAt: LOADED_AT, result: swept('failure') }] }),
+      ),
+    ).toBe(false);
+    expect(partialForItsCallsAlone(removed({ status: 'success' }))).toBe(false);
   });
 });
 
