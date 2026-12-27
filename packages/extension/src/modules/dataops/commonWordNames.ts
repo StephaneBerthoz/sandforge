@@ -122,10 +122,41 @@ const ALSO_A_VERB: ReadonlySet<string> = setOf(
   'will may can mark grant bill rob sue drew chase hope',
 );
 
-/** First names that are a word a business text writes with a capital as often: a month, a town, a title, a tool. */
+/** First names that are a word a business text writes with a capital as often: a month, a title, a tool. */
 const WITH_A_CAPITAL: ReadonlySet<string> = setOf(`
   june juni juli august noel major marshal bishop baron sterling royal case page job ford
-  sage ward lane van west winter france boston denver orlando washington lincoln mercedes alexa siri
+  sage ward lane van west winter mercedes alexa siri
+`);
+
+/** First names that are a town, a region, a state or a country as often: "Ship to Victoria, BC". */
+const A_PLACE_TOO: ReadonlySet<string> = setOf(`
+  nancy lorraine lourdes florence valence france paris
+  london chelsea chester kent devon brittany ireland holland milan verona vienna geneva
+  charlotte virginia georgia carolina dakota montana savannah brooklyn madison phoenix austin
+  dallas houston boston denver orlando washington lincoln memphis cheyenne aspen raleigh cleveland
+  victoria alberta adelaide sydney wellington kingston
+  valencia trinidad
+  israel jordan chad kenya india china asia
+`);
+
+/**
+ * Brands and people known by their two names, whom no text about anyone of
+ * the same first name means: "Thomas Cook voucher", "place Victor Hugo".
+ */
+const KNOWN_BY_BOTH: ReadonlySet<string> = setOf(`
+  thomas-cook philip-morris john-deere john-lewis jack-daniel jack-daniels louis-vuitton
+  christian-dior christian-louboutin ralph-lauren calvin-klein tommy-hilfiger hugo-boss marc-jacobs
+  michael-kors michael-page paul-smith pierre-cardin jimmy-choo harry-winston william-hill
+  edward-jones raymond-james charles-schwab charles-tyrwhitt martin-marietta oscar-mayer ernst-young
+  robert-half robert-bosch karl-lagerfeld karl-marx walter-reed yves-rocher helena-rubinstein
+  elizabeth-arden estee-lauder laura-ashley sara-lee daniel-wellington
+  victor-hugo pierre-curie marie-curie louis-pasteur louis-armand louis-bleriot claude-bernard
+  claude-monet jean-jaures jean-moulin jean-monnet jean-mermoz jules-ferry jules-verne jules-guesde
+  robert-schuman emile-zola gustave-eiffel anatole-france leon-blum leon-gambetta aristide-briand
+  georges-clemenceau georges-pompidou gabriel-peri marcel-proust albert-camus albert-einstein
+  simone-veil henri-dunant edouard-herriot george-washington abraham-lincoln benjamin-franklin
+  martin-luther simon-bolivar pablo-picasso pablo-neruda rosa-parks rosa-luxemburg anne-frank
+  maria-montessori miguel-hidalgo benito-juarez giuseppe-garibaldi giuseppe-verdi guglielmo-marconi
 `);
 
 /** What stands before a word of French, Spanish or Italian that is no name: an article. */
@@ -185,6 +216,16 @@ export function isAWordAlone(first: string, before: string, after: string): bool
     ARTICLE.has(before) ||
     OF_WHAT.has(after)
   );
+}
+
+/** Whether a first name, one word without its case nor its accents, is a town's or a country's as often. */
+export function isAPlaceToo(first: string): boolean {
+  return A_PLACE_TOO.has(first);
+}
+
+/** Whether a first name and the word after it, so written, are a brand's or someone's whom any text may say. */
+export function isKnownByBoth(first: string, after: string): boolean {
+  return KNOWN_BY_BOTH.has(`${first}-${after}`);
 }
 
 /** Whether a last name, one word without its case nor its accents, is a first name as often. */

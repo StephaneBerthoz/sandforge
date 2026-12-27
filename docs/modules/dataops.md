@@ -766,10 +766,15 @@ mask:
   the initial its field holds; and, since 1.96.0, alone in a sentence, with
   its capital, "Rémi called" or "Rappeler Marie demain", but where it is as
   well a word a sentence, a title or a calendar writes with one, "Dean",
-  "Summer", "Grant", "May" or "Paris", a noun beside its article or its
+  "Summer", "Grant" or "May", a noun beside its article or its
   adjective, "La Victoire" or "Pierre blanche", a saint's or a place named
-  after one, "Sainte-Marie" or "San Diego", or half of a compound name,
-  "Jean-Marie"; the last name is looked for alone. Never
+  after one, "Sainte-Marie" or "San Diego", a street, a school or a brand
+  known by both names, "place Victor Hugo", "Victoria Street" or "Thomas
+  Cook", or half of a compound name, "Jean-Marie". A first name that is a
+  town, a region or a country as often, "Nancy", "Florence", "Victoria" or
+  "Paris", is replaced beside a word that says someone, "Rappeler Nancy",
+  "Nancy called" or "Bonjour Florence", and stays anywhere else, "Livraison
+  à Nancy" as "Une question de Nancy"; the last name is looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
@@ -794,7 +799,9 @@ mask:
   name alone of someone the record points at, the contact of a task or of a
   case, or of whoever wrote in about it with such an address, is looked for as
   the record's own is, in a long text too: "Call Marie" on a task about Marie
-  Dupont takes the first name written on her record. A last name alone stays
+  Dupont takes the first name written on her record. So does the first name of
+  someone else beside a last name the run does not know, "Marie Martin" on that
+  task: a capital says a last name no better than "Marie Monday". A last name alone stays
   as written, and so do the first name alone of anyone else, "Call Marie" on
   another contact's task, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
