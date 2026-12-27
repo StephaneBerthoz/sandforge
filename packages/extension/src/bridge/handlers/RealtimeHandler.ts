@@ -30,7 +30,7 @@ import {
   getJsforceConnection,
 } from '../../core/connection/ConnectionHelper.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { describeCached } from '../../core/connection/describeCache.js';
 import { extractErrorCode, extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -88,6 +88,12 @@ const REALTIME_TYPES = new Set([
   'realtime:resolve-conflict',
   'realtime:resolve-conflicts',
 ]);
+
+/**
+ * How long a session writes before it is noted again: a run noted with no end
+ * is taken for having written for a day at most (`runsNotedIn`).
+ */
+const NOTED_AGAIN_MS = 60 * 60_000;
 
 /** What a session needs of the orgs. Replaced in tests. */
 export interface RealtimeOrgAccess {
@@ -660,7 +666,26 @@ export class RealtimeHandler implements DomainHandler {
       const inner = this.access.writer(parsed.targetOrgId, run?.calls, (notes) =>
         session.sayLimits(notes),
       );
-      const write = run ? run.write(inner) : inner;
+      const kept = run ? run.write(inner) : inner;
+      // Noted as it first writes, and as it goes on, until its entry ends it:
+      // its file is in the editor's storage, which no removal from a terminal
+      // reads.
+      let notedAt = -Infinity;
+      const write: TargetWrite = (config, records, contactPoints) => {
+        if (Date.now() - notedAt >= NOTED_AGAIN_MS) {
+          notedAt = Date.now();
+          noteRunBegun(
+            {
+              action: 'realtime_sync',
+              orgId: parsed.targetOrgId,
+              operationId: msg.id,
+              keptAs: sessionId,
+            },
+            0,
+          );
+        }
+        return kept(config, records, contactPoints);
+      };
       // The emails and phone numbers of every change written neutralized, as
       // a Sync run's are, unless the session keeps them for the objects found
       // by Id or an external id, or the saved configuration an object is

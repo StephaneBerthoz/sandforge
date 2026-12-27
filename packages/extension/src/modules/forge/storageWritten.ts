@@ -389,7 +389,9 @@ export interface RunNoted {
  * from any window or terminal of this machine, in the last ninety days at
  * least. One whose end is not noted is still writing, or was killed since and
  * nothing says when: it is taken for having written up to now, for a day at
- * most, as long as a gate takes a run for still writing.
+ * most, as long as a gate takes a run for still writing. A Real-Time session
+ * may write for days, and notes itself again as it goes on: a day from the
+ * last of these.
  */
 export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}): RunNoted[] {
   const file = fileOf(orgId, options);
@@ -400,6 +402,10 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     notes.flatMap((note) =>
       'wrote' in note && note.run !== undefined ? [[note.run, note.at] as const] : [],
     ),
+  );
+  // In the order they came: the last of each run stays.
+  const lastBegun = new Map(
+    notes.flatMap((note) => ('begunMB' in note ? [[note.run, note.at] as const] : [])),
   );
   const seen = new Set<string>();
   return notes.flatMap((note) => {
@@ -413,7 +419,10 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
         ...(note.side !== undefined ? { side: note.side } : {}),
         ...(note.sas !== undefined ? { sas: note.sas } : {}),
         from: note.at,
-        to: Math.max(note.at, endOf.get(note.run) ?? Math.min(now, note.at + KEPT_MS)),
+        to: Math.max(
+          note.at,
+          endOf.get(note.run) ?? Math.min(now, (lastBegun.get(note.run) ?? note.at) + KEPT_MS),
+        ),
         ...(endOf.has(note.run) ? { ended: true as const } : {}),
       },
     ];

@@ -375,6 +375,8 @@ export const WRITES_WITH_A_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAct
   'seed_execute',
   'seed_csv_import',
   'seed_clone',
+  // A Real-Time session keeps a Sync run's.
+  'realtime_sync',
 ]);
 
 /**

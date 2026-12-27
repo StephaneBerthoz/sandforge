@@ -883,6 +883,7 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       'forge_execute',
       'sync_execute',
       'seed_csv_import',
+      'realtime_sync',
     ] as const)(
       'takes none beside a run of the extension, whose files and trail no terminal reads (%s)',
       async (action) => {
@@ -893,6 +894,15 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
         expect(org.ids('Task')).toHaveLength(1);
       },
     );
+
+    it('takes none beside a Real-Time session of the extension still writing', async () => {
+      begunIn('extension', 'realtime_sync', '2026-10-01T08:00:00.000Z');
+
+      expect(await lateToo()).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
+      expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+    });
 
     it('takes it all the same beside one that ended before this run, and one of a terminal its files or trail name', async () => {
       begunIn('extension', 'sync_execute', '2026-10-01T08:00:00.000Z', '2026-10-01T08:10:00.000Z');
@@ -982,8 +992,11 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       ['forge_execute', '2026-10-01T10:00:02.000Z', '2026-10-01T10:00:04.000Z'],
       ['sync_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
       ['seed_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+      ['realtime_sync', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+      // Still under way.
+      ['realtime_sync', '2026-10-01T09:30:00.000Z', undefined],
     ] as const)(
-      'takes none beside a run of the extension (%s, from %s)',
+      'takes none beside a run of the extension (%s, from %s to %s)',
       async (action, began, ended) => {
         begunIn('extension', action, began, ended);
 

@@ -23,6 +23,7 @@ import {
   type SyncRunCreationsDeps,
 } from '../../modules/sync/SyncRunCreations.js';
 import { overwriteBackupIdOf } from '../../modules/sync/syncOverwrites.js';
+import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes';
 import { liveOrgAccess, RealtimeHandler, type RealtimeOrgAccess } from './RealtimeHandler';
@@ -441,6 +442,65 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     await handler.dispose();
 
     expect((await runs.get(sessionId))?.end).toMatchObject({ status: 'success' });
+  });
+
+  it('is noted from its first write to its stop, by the id of its file, for a removal of the other side', async () => {
+    // Its file is in the editor's storage, which no terminal reads: noted
+    // nowhere else, what it created went with a run a terminal took back.
+    const org = '00D000000000081AAA';
+    const { handler, transport, ofType } = setup();
+    await handler.handle(start({ targetOrgId: org }));
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+    expect(runsNotedIn(org)).toEqual([]);
+
+    vi.setSystemTime(new Date('2026-09-23T10:00:00.000Z'));
+    transport.send('/data/LeadChangeEvent', leadChange(7, 'UPDATE', { Title: 'Buyer' }));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', leadChange(8, 'UPDATE', { Title: 'Owner' }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    const from = Date.parse('2026-09-23T10:00:00.150Z');
+    const noted = { id: sessionId, action: 'realtime_sync', side: 'terminal', from };
+    vi.setSystemTime(new Date('2026-09-23T11:00:00.000Z'));
+    expect(runsNotedIn(org)).toEqual([{ ...noted, to: Date.parse('2026-09-23T11:00:00.000Z') }]);
+
+    await handler.handle(request('realtime:stop', { sessionId }));
+    vi.setSystemTime(new Date('2026-09-23T12:00:00.000Z'));
+    expect(runsNotedIn(org)).toEqual([
+      { ...noted, to: Date.parse('2026-09-23T11:00:00.000Z'), ended: true },
+    ]);
+  });
+
+  it('is still under way for a removal more than a day after its first write, while it writes', async () => {
+    const org = '00D000000000083AAA';
+    const { handler, transport } = setup();
+    vi.setSystemTime(new Date('2026-09-23T10:00:00.000Z'));
+    await handler.handle(start({ targetOrgId: org }));
+    for (const [n, at] of ['2026-09-23T10:00:00.000Z', '2026-09-24T09:00:00.000Z'].entries()) {
+      vi.setSystemTime(new Date(at));
+      transport.send('/data/LeadChangeEvent', leadChange(7 + n, 'UPDATE', { Title: `No ${n}` }));
+      await vi.advanceTimersByTimeAsync(150);
+    }
+
+    vi.setSystemTime(new Date('2026-09-25T08:00:00.000Z'));
+    expect(runsNotedIn(org)).toEqual([
+      expect.objectContaining({
+        from: Date.parse('2026-09-23T10:00:00.150Z'),
+        to: Date.parse('2026-09-25T08:00:00.000Z'),
+      }),
+    ]);
+    await handler.dispose();
+  });
+
+  it('is noted by no removal when it only watches', async () => {
+    const org = '00D000000000082AAA';
+    const { handler, transport } = setup();
+    await handler.handle(start({ targetOrgId: org, apply: [] }));
+    transport.send('/data/LeadChangeEvent', leadChange(7, 'UPDATE', { Title: 'Buyer' }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(runsNotedIn(org)).toEqual([]);
+    await handler.dispose();
   });
 
   it('keeps nothing of a session that only watches', async () => {
