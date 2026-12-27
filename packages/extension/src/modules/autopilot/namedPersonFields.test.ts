@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+
+import { namePartOf } from './namedPersonFields.js';
+
+const partsOf = (fields: string, objectApiName = 'Contact') =>
+  Object.fromEntries(
+    fields
+      .trim()
+      .split(/\s+/)
+      .map((field) => [field, namePartOf(objectApiName, field, 'string')]),
+  );
+
+const all = (fields: string, part: string | undefined) =>
+  Object.fromEntries(
+    fields
+      .trim()
+      .split(/\s+/)
+      .map((field) => [field, part]),
+  );
+
+describe('namePartOf', () => {
+  it('reads a first name, whichever or whoever it is of', () => {
+    const fields = `Prenom__c Vorname__c First_Name__c Kunde_Vorname__c Preferred_First_Name__c
+      Spouse_First_Name__c Prenom__pc crm__Prenom__c Given_Name__c`;
+    expect(partsOf(fields)).toEqual(all(fields, 'first'));
+  });
+
+  it('reads a middle name, the platform’s and an admin’s', () => {
+    const fields = 'MiddleName Middle_Name__c Spouse_Middle_Name__c Middlename__c Middle_Name__pc';
+    expect(partsOf(fields)).toEqual(all(fields, 'middle'));
+  });
+
+  it('reads a last name, and "Nom" alone, which only a rule of another reading names', () => {
+    const fields = `Last_Name__c Nom_de_famille__c Nom_de_naissance__c Nachname__c Maiden_Name__c
+      Customer_Surname__c Apellidos__c Nom__c crm__Nom__c`;
+    expect(partsOf(fields)).toEqual(all(fields, 'last'));
+  });
+
+  it('reads a whole name, on an object whose records are not things', () => {
+    const fields = 'SuppliedName AssistantName Guardian_Name__c Nom_Complet__c Nom_du_client__c';
+    expect(partsOf(fields, 'Case')).toEqual(all(fields, 'whole'));
+    expect(namePartOf('Contact', 'Full_Name__c', 'string')).toBe('whole');
+    expect(namePartOf('Quote', 'QuoteToName', 'string')).toBe('whole');
+    expect(namePartOf('Product2', 'Full_Name__c', 'string')).toBeUndefined();
+  });
+
+  it('reads none in the name of something else, nor in a field that says no name', () => {
+    const fields = `CustomField__c Company_Website__c Product_Name__c Nom_du_produit__c
+      Nom_de_fichier__c Nombre__c Middle_Office__c Name__c National_Id__c Middleware_Name__c`;
+    expect(partsOf(fields)).toEqual(all(fields, undefined));
+  });
+
+  it('reads none in a field that takes no name, nor where the rule does not say the type', () => {
+    expect(namePartOf('Contact', 'Last_Name_Changed__c', 'boolean')).toBeUndefined();
+    expect(namePartOf('Contact', 'Prenom__c', 'picklist')).toBeUndefined();
+    expect(namePartOf('Contact', 'Prenom__c', undefined)).toBeUndefined();
+  });
+});

@@ -364,6 +364,71 @@ describe('SmartAnonymizer', () => {
       expect(records[0].Backup_Email__c).toMatch(/^fake_[0-9a-f]{8}$/);
     });
 
+    it('writes the names of the persona into the fields named after a person’s, held to their length', () => {
+      const ids = Array.from({ length: 300 }, (_, i) => `003xx0000${String(i).padStart(4, '0')}`);
+      const records: Record<string, unknown>[] = ids.map((Id) => ({
+        Id,
+        FirstName: 'Jeanne',
+        MiddleName: 'Odile',
+        Prenom__c: 'Jeanne',
+        Nom_de_famille__c: 'Martin',
+        Nom__c: 'Martin',
+        Guardian_Name__c: 'Paul Martin',
+        Vorname__c: 'Jeanne',
+        Company_Website__c: 'martin.test',
+      }));
+      const text = (fieldApiName: string, fieldLength = 80) =>
+        makeRule({ fieldApiName, method: 'fake', fieldType: 'string', fieldLength });
+
+      anonymizer.anonymize(
+        records,
+        [
+          text('FirstName', 40),
+          text('MiddleName', 40),
+          text('Prenom__c'),
+          text('Nom_de_famille__c'),
+          text('Nom__c'),
+          text('Guardian_Name__c'),
+          text('Vorname__c', 2),
+          text('Company_Website__c'),
+        ],
+        'Contact' as ApiName,
+      );
+
+      for (const record of records) {
+        const { firstName, lastName } = registry.getPersona(String(record.Id));
+        expect(record).toMatchObject({
+          FirstName: firstName,
+          MiddleName: expect.stringMatching(/^[A-Z][a-z]+$/),
+          Prenom__c: firstName,
+          Nom_de_famille__c: lastName,
+          Nom__c: lastName,
+          Guardian_Name__c: `${firstName} ${lastName}`,
+          Vorname__c: firstName.slice(0, 2),
+          Company_Website__c: expect.stringMatching(/^fake_[0-9a-f]{8}$/),
+        });
+        expect(record.MiddleName).not.toBe(firstName);
+      }
+      expect(new Set(records.map((r) => r.MiddleName)).size).toBeGreaterThan(50);
+    });
+
+    it('draws the same middle name under the same salt, and leaves the token of a rule without a type', () => {
+      const middle = (salt: string, fieldType?: string) => {
+        const records = [{ Id: '003xx000001', MiddleName: 'Odile' }];
+        const rule = makeRule({
+          fieldApiName: 'MiddleName',
+          method: 'fake',
+          ...(fieldType === undefined ? {} : { fieldType }),
+        });
+        new SmartAnonymizer(undefined, salt).anonymize(records, [rule], 'Contact' as ApiName);
+        return records[0].MiddleName;
+      };
+
+      expect(middle('salt-a', 'string')).toBe(middle('salt-a', 'string'));
+      expect(middle('salt-a', 'string')).toMatch(/^[A-Z][a-z]+$/);
+      expect(middle('salt-a')).toMatch(/^fake_[0-9a-f]{8}$/);
+    });
+
     it('keys the unmapped-field fallback with the salt', () => {
       const rules = [makeRule({ fieldApiName: 'CustomField__c', method: 'fake' })];
       const withSaltA = [{ Id: '003xx000001', CustomField__c: 'secret data' }];

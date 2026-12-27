@@ -9,6 +9,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sandforge/shared';
 
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import { namePartOf } from './namedPersonFields.js';
 
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -414,6 +415,14 @@ function fitted(value: unknown, fieldLength: number | undefined): unknown {
     : value;
 }
 
+/** A second given name for a persona, drawn by a record's token: never the first one again. */
+function middleNameOf({ firstName }: AnonymizedPersona, token: string): string {
+  const at = parseInt(token.slice(0, 8), 16) % FIRST_NAMES.length;
+  return FIRST_NAMES[at] === firstName
+    ? FIRST_NAMES[(at + 1) % FIRST_NAMES.length]
+    : FIRST_NAMES[at];
+}
+
 /**
  * Applies anonymization rules to records using 10 methods.
  * Uses PersonaRegistry for cross-object coherent fake data.
@@ -543,12 +552,17 @@ export class SmartAnonymizer {
    * Forge's, which puts each address it writes under `.invalid` itself — gets
    * the token as it was.
    *
+   * A field the persona has no value for but whose name says a part of a
+   * person's name — a middle name, a `Prenom__c` — takes that part of the
+   * persona's (`namePartOf`): the token was read as a name, and written into
+   * the texts that name the person.
+   *
    * A text field shorter than the token takes its digits alone, as many as it
    * holds: cut, `fake_` and the few digits left were soon one value for two
    * records.
    */
   private applyFake(
-    { fieldApiName, fieldType, fieldLength }: AnonymizationRule,
+    { objectApiName, fieldApiName, fieldType, fieldLength }: AnonymizationRule,
     recordId: string,
   ): string {
     const persona = this.personaRegistry.getPersona(recordId);
@@ -559,6 +573,17 @@ export class SmartAnonymizer {
     // Fallback: a fixed-width token keyed with the salt, so it cannot be
     // matched back to a record id by recomputing it.
     const token = this.tokenOf(fieldApiName, recordId);
+    switch (namePartOf(objectApiName, fieldApiName, fieldType)) {
+      case 'first':
+        return persona.firstName;
+      case 'middle':
+        return middleNameOf(persona, token);
+      case 'last':
+        return persona.lastName;
+      case 'whole':
+        return `${persona.firstName} ${persona.lastName}`;
+      default:
+    }
     switch (fieldType?.toLowerCase()) {
       case 'email':
         return `fake_${token.slice(0, 8)}${UNDELIVERABLE_DOMAIN}`;

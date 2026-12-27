@@ -207,6 +207,30 @@ describe('OneLineTexts', () => {
     expect(task['Subject']).toBe(`${account['FirstName']} ${account['LastName']} rang`);
   });
 
+  it('gives a text the made-up middle name of its record, as the record takes it', async () => {
+    const person = {
+      ...contacts(1)[0],
+      FirstName: 'Jeanne',
+      MiddleName: 'Odile',
+      LastName: 'Martin',
+      Label__c: 'Rappeler Odile Martin',
+    };
+    const { run, written } = runOver({
+      objects: ['Contact'],
+      fields: {
+        Contact: [ID, ...NAME, field('MiddleName', { length: 40 }), field('Label__c')],
+      },
+      rows: { Contact: [person] },
+    });
+
+    const texts = new OneLineTexts(run);
+    await texts.readAhead();
+    const [row] = await written(texts, 'Contact');
+
+    expect(row.MiddleName).toMatch(/^[A-Z][a-z]+$/);
+    expect(row.Label__c).toBe(`Rappeler ${String(row.MiddleName)} ${String(row.LastName)}`);
+  });
+
   it('says it could not look for names when it has no read of its source', async () => {
     const { run } = runOver({ objects: ['Contact'], rows: { Contact: contacts(1) } });
     const texts = new OneLineTexts({ ...run, query: undefined });
