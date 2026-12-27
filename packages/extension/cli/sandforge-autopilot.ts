@@ -470,8 +470,20 @@ function modeOfCompliance(compliance: ComplianceFrameworkType): 'standard' | 'ev
   return compliance === 'every_personal_field' ? 'everything' : 'standard';
 }
 
-/** Read the command line, or explain why it cannot be read. */
+/** What a run says when its line names a framework and the environment asks for everything. */
+function frameworkBeforeTheVariable(compliance: ComplianceFrameworkType): string {
+  return (
+    `${ANONYMIZATION_ENV}=everything is set, and --compliance ${compliance} on the line goes first: ` +
+    (compliance === 'none'
+      ? 'nothing is anonymized, and the names, the addresses and the other personal fields go as the source holds them.'
+      : 'only the personal fields its rules cover are anonymized.') +
+    ` Leave --compliance out, or give ${ANONYMIZE_EVERYTHING_FLAG}, to anonymize the personal fields SandForge recognizes.`
+  );
+}
+
 /**
+ * Read the command line, or explain why it cannot be read.
+ *
  * @param env - The environment, for {@link ANONYMIZATION_ENV}: the framework
  *   a line that names none goes with.
  */
@@ -542,6 +554,11 @@ export function parseArgs(
   if (!frameworks.includes(compliance)) {
     process.stderr.write(`--compliance takes ${frameworks.join(', ')} — not "${compliance}".\n`);
     process.exit(2);
+  }
+  // Set for a whole job to anonymize everything, the variable gives way to a
+  // line that names a framework: said, or the job is thought to anonymize.
+  if (mode === 'everything' && compliance !== 'every_personal_field') {
+    process.stderr.write(`${frameworkBeforeTheVariable(compliance)}\n`);
   }
 
   // A page of the source reads FIELDS(ALL), which takes LIMIT 200 at most,

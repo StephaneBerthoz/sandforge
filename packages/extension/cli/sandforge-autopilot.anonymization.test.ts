@@ -163,4 +163,66 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
       expect(plan.anonymizationSummary).not.toHaveProperty('copiedCheckboxes');
     });
   });
+
+  describe('a line that names a framework where the environment asks for everything', () => {
+    const FIRST = 'SANDFORGE_ANONYMIZATION=everything is set, and --compliance';
+
+    it('goes first, and says that none anonymizes nothing', async () => {
+      const { written } = orgs();
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+
+      await main(argv('--compliance', 'none', '--json'));
+
+      expect(JSON.parse(out.join(''))).toMatchObject({ anonymizationMode: 'standard' });
+      expect(err.join('')).toContain(
+        `${FIRST} none on the line goes first: nothing is anonymized, and the names, the addresses ` +
+          'and the other personal fields go as the source holds them. Leave --compliance out, or give ' +
+          '--anonymize-everything, to anonymize the personal fields SandForge recognizes.\n',
+      );
+      expect(new Set(written['Contact']?.map((row) => row['Disability__c']))).toEqual(
+        new Set([true]),
+      );
+    });
+
+    it('goes first, and says that a framework anonymizes what its rules cover', async () => {
+      orgs();
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', ' Everything ');
+
+      await main(argv('--compliance', 'hipaa', '--dry-run', '--json'));
+
+      const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
+      expect(plan.complianceFramework).toBe('hipaa');
+      expect(err.join('')).toContain(
+        `${FIRST} hipaa on the line goes first: only the personal fields its rules cover are anonymized. `,
+      );
+    });
+
+    it('is told its way out: left out, or given the flag, everything is anonymized', async () => {
+      for (const line of [
+        [],
+        ['--anonymize-everything'],
+        ['--compliance', 'every_personal_field'],
+      ]) {
+        out = [];
+        err = [];
+        orgs();
+        vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+
+        await main(argv(...line, '--dry-run', '--json'));
+
+        const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
+        expect(plan.complianceFramework, line.join(' ')).toBe('every_personal_field');
+        expect(err.join(''), line.join(' ')).not.toContain(FIRST);
+      }
+    });
+
+    it('says nothing of a variable that asks for nothing', async () => {
+      orgs();
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', 'standard');
+
+      await main(argv('--compliance', 'none', '--dry-run', '--json'));
+
+      expect(err.join('')).not.toContain('SANDFORGE_ANONYMIZATION');
+    });
+  });
 });
