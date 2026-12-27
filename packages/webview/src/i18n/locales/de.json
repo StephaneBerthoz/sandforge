@@ -10121,6 +10121,7 @@
       "running": "Wiedergabe in {{target}}…",
       "runningObject": "Wiedergabe in {{target}}: {{object}}…",
       "stopping": "Wird angehalten: Die Wiedergabe endet, sobald der laufende Aufruf beantwortet ist. Was sie bis dahin angelegt hat, wird mit den Wiedergaben dieses Prüfpunkts aufbewahrt, und ein Entfernen nimmt es zurück.",
+      "writtenBeforeEnd": "Bevor die Wiedergabe endete, hatte sie Folgendes geschrieben:",
       "stopRefused": "Die Wiedergabe konnte nicht angehalten werden",
       "stopRefusedDetail": "Die Wiedergabe läuft nicht mehr, oder sie wurde nicht aus diesem Fenster gestartet.",
       "verify": "Prüfen",

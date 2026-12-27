@@ -10121,6 +10121,7 @@
       "running": "Reproduciendo en {{target}}…",
       "runningObject": "Reproduciendo en {{target}}: {{object}}…",
       "stopping": "Deteniendo: la reproducción termina en cuanto se responde la llamada en curso. Lo que creó hasta entonces se guarda con las reproducciones de este punto de control, y una eliminación lo retoma.",
+      "writtenBeforeEnd": "Antes de que terminara la reproducción, había escrito esto:",
       "stopRefused": "No se pudo detener la reproducción",
       "stopRefusedDetail": "La reproducción ya no está en curso, o no se inició desde esta ventana.",
       "verify": "Verificar",

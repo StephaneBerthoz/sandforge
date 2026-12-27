@@ -6,11 +6,13 @@ import type {
   FrozenLoadReportInfo,
   FrozenReplayInfo,
   FrozenVerifyVerdict,
+  FrozenWrittenBeforeStop,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import type { FrozenErrorPayload } from '../Frozen/frozenErrorWords';
+import { writtenAfterErrorOf } from '../shared/WrittenBeforeStop';
 
 /** How long a simulation may read the other org: its describes, users, types, catalogue and gates. */
 const PREVIEW_TIMEOUT_MS = 600_000;
@@ -25,6 +27,8 @@ const VERIFY_TIMEOUT_MS = 300_000;
  */
 export type ReplayErrorPayload = FrozenErrorPayload & {
   params?: Record<string, unknown>;
+  /** What a replay a cancel or a failure stopped had written per object before it. */
+  writtenPerObject?: unknown;
 };
 
 /** What a replay's simulation answered. */
@@ -117,6 +121,12 @@ export interface ReplayBridge {
   /** The last progress the replay under way said, by its phase. */
   progress: FrozenLoadProgress | null;
   /**
+   * What a replay a cancel or a failure stopped had written per object before
+   * it: no report follows such a replay. Empty for one that had written
+   * nothing, and once another starts.
+   */
+  written: FrozenWrittenBeforeStop[];
+  /**
    * The verdict of the verification the replay's load chained after it, or of
    * the one Verify asked: the last one answered.
    */
@@ -167,6 +177,10 @@ export function useReplayBridge(): ReplayBridge {
       .payload?.verdict;
     if (verdict) setChained({ requestId: load.requestId, verdict });
   });
+  const written = useMemo(
+    () => writtenAfterErrorOf(load.errorPayload?.writtenPerObject),
+    [load.errorPayload],
+  );
   const ownProgress = progress?.requestId === load.requestId ? progress.progress : null;
   const ownChained = chained?.requestId === load.requestId ? chained.verdict : null;
   return {
@@ -174,6 +188,7 @@ export function useReplayBridge(): ReplayBridge {
     load,
     verify,
     progress: ownProgress,
+    written,
     verdict: verify.data?.verdict ?? ownChained,
   };
 }

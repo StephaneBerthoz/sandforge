@@ -62,6 +62,36 @@ describe('useReplayBridge', () => {
     expect(result.current.preview.errorPayload).toBeNull();
   });
 
+  it('keeps what a replay that failed had written per object, until another one starts', () => {
+    const { result } = renderHook(() => useReplayBridge());
+    act(() => result.current.load.run({ targetOrgId: 'org-qa' }));
+    const id = host.current?.sent('frozen:load')[0]?.id ?? '';
+    const account = {
+      objectApiName: 'Account',
+      inserted: 2,
+      placeholders: 1,
+      failed: 1,
+      deleted: 0,
+      deactivated: 0,
+    };
+    const failure = {
+      code: 'LOAD_FAILED',
+      message: 'host words',
+      retryable: false,
+      writtenPerObject: [account, { objectApiName: 'Case', inserted: 'two' }],
+    };
+
+    deliver('frozen:load:error', failure, 'another-panel');
+    expect(result.current.written).toEqual([]);
+    deliver('frozen:load:error', failure, id);
+    expect(result.current.load.error).toBe('host words');
+    // What does not read as an object's counts is left out, never drawn.
+    expect(result.current.written).toEqual([account]);
+
+    act(() => result.current.load.run({ targetOrgId: 'org-qa' }));
+    expect(result.current.written).toEqual([]);
+  });
+
   it('follows its own replay’s progress and the verification chained after it, under the replay’s id', () => {
     const { result } = renderHook(() => useReplayBridge());
     act(() => result.current.load.run({ targetOrgId: 'org-qa' }));

@@ -10121,6 +10121,7 @@
       "running": "Replaying into {{target}}…",
       "runningObject": "Replaying into {{target}}: {{object}}…",
       "stopping": "Stopping: the replay ends once the call under way is answered. What it created by then is kept with this checkpoint’s replays, and a removal takes it back.",
+      "writtenBeforeEnd": "Before the replay ended, it had written this:",
       "stopRefused": "Could not stop the replay",
       "stopRefusedDetail": "The replay is no longer in progress, or it was not started from this window.",
       "verify": "Verify",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import type {
@@ -588,6 +588,43 @@ describe('ReplayCheckpoint', () => {
     fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
     answerPlan();
     expect(screen.getByTestId('checkpoint-replay-plan')).toBeInTheDocument();
+  });
+
+  it('says under the error of a replay that failed what it had written per object before it', () => {
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:error', {
+        code: 'LOAD_CANCELLED',
+        message: 'host words',
+        retryable: false,
+        writtenPerObject: [
+          {
+            objectApiName: 'Account',
+            inserted: 2,
+            placeholders: 0,
+            failed: 1,
+            deleted: 0,
+            deactivated: 0,
+          },
+        ],
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-error')).toBeInTheDocument();
+    const written = screen.getByTestId('checkpoint-replay-error-written');
+    expect(written).toHaveTextContent('Before the replay ended, it had written this:');
+    const account = within(written).getByText('Account').closest('tr');
+    expect(
+      within(account as HTMLElement)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Account', '2', '1']);
+
+    // Another simulation, another run to come: the failed one's counts go with its error.
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    expect(screen.queryByTestId('checkpoint-replay-error-written')).toBeNull();
   });
 
   it('lets a sandbox’s checkpoint that does not say go unmasked on the person’s word, which it sends', () => {

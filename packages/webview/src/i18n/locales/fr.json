@@ -10121,6 +10121,7 @@
       "running": "Rejeu dans {{target}}…",
       "runningObject": "Rejeu dans {{target}} : {{object}}…",
       "stopping": "Arrêt en cours : le rejeu s'arrête dès que l'appel en cours a reçu sa réponse. Ce qu'il a créé d'ici là est gardé avec les rejeux de ce point de contrôle, et un retrait le reprend.",
+      "writtenBeforeEnd": "Avant la fin du rejeu, il avait écrit ceci :",
       "stopRefused": "Impossible d'arrêter le rejeu",
       "stopRefusedDetail": "Le rejeu n'est plus en cours, ou il n'a pas été lancé depuis cette fenêtre.",
       "verify": "Vérifier",

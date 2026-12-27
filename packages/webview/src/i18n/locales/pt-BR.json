@@ -10121,6 +10121,7 @@
       "running": "Reproduzindo em {{target}}…",
       "runningObject": "Reproduzindo em {{target}}: {{object}}…",
       "stopping": "Parando: a reprodução termina assim que a chamada em andamento for respondida. O que ela criou até lá é guardado com as reproduções deste ponto de verificação, e uma remoção o retira.",
+      "writtenBeforeEnd": "Antes de a reprodução terminar, ela tinha escrito isto:",
       "stopRefused": "Não foi possível parar a reprodução",
       "stopRefusedDetail": "A reprodução não está mais em andamento, ou não foi iniciada nesta janela.",
       "verify": "Verificar",

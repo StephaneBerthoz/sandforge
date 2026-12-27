@@ -51,6 +51,7 @@ import {
 } from './replayFacts';
 import { ReplayOwners } from './ReplayOwners';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
+import { WrittenBeforeStop } from '../shared/WrittenBeforeStop';
 import { useReplayBridge, type ReplayErrorPayload } from './useReplayBridge';
 
 /** How a replay ended, in words, by the status of its load's report. */
@@ -737,6 +738,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           data-testid="checkpoint-replay-error"
         />
       )}
+      <WrittenBeforeStop
+        written={bridge.written}
+        title={t('checkpoint.replay.writtenBeforeEnd')}
+        testId="checkpoint-replay-error-written"
+      />
 
       {report && (
         <section

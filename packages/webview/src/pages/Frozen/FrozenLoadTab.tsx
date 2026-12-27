@@ -72,6 +72,7 @@ import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
+import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeStop';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
@@ -139,41 +140,6 @@ function smallerCallsAfterErrorOf(value: unknown): FrozenSmallerCalls[] {
       SMALLER_CALL_WRITES.includes(write) &&
       Array.isArray(notes) &&
       notes.every((note) => typeof note === 'string')
-    );
-  });
-}
-
-/** The counts of what a load a cancel or a failure stopped had written of an object. */
-const WRITTEN_BEFORE_STOP_COUNTS = [
-  'inserted',
-  'placeholders',
-  'failed',
-  'deleted',
-  'deactivated',
-] as const;
-
-/** The header of each of those counts, as the report names it. */
-const WRITTEN_BEFORE_STOP_HEADERS: Record<(typeof WRITTEN_BEFORE_STOP_COUNTS)[number], string> = {
-  inserted: 'frozen.report.inserted',
-  placeholders: 'frozen.report.placeholders',
-  failed: 'frozen.report.failed',
-  deleted: 'frozen.report.purge.deleted',
-  deactivated: 'frozen.report.purge.deactivated',
-};
-
-/**
- * What a load a cancel or a failure stopped had written per object before
- * it, as its error carries it (`writtenPerObject`): read from the host's
- * message, each kept only when it reads as one.
- */
-function writtenAfterErrorOf(value: unknown): FrozenWrittenBeforeStop[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is FrozenWrittenBeforeStop => {
-    if (typeof entry !== 'object' || entry === null) return false;
-    const counts = entry as Record<string, unknown>;
-    return (
-      typeof counts.objectApiName === 'string' &&
-      WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number')
     );
   });
 }
@@ -1260,27 +1226,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               />
             </div>
           )}
-          {!loadReport && writtenAfterError.length > 0 && (
-            <div className="flex flex-col gap-1" data-testid="frozen-load-error-written">
-              <span className="text-xs font-medium text-text-primary">
-                {t('frozen.load.writtenBeforeEnd')}
-              </span>
-              <DataTable
-                columns={[
-                  { key: 'objectApiName', header: t('frozen.control.object'), sortable: true },
-                  // The counts something of was written, as the report's columns name them.
-                  ...WRITTEN_BEFORE_STOP_COUNTS.filter(
-                    (count) => count === 'inserted' || writtenAfterError.some((o) => o[count] > 0),
-                  ).map((count) => ({
-                    key: count,
-                    header: t(WRITTEN_BEFORE_STOP_HEADERS[count]),
-                    align: 'right' as const,
-                  })),
-                ]}
-                data={writtenAfterError.map((o) => ({ ...o }))}
-                keyExtractor={(row) => String(row.objectApiName)}
-              />
-            </div>
+          {!loadReport && (
+            <WrittenBeforeStop
+              written={writtenAfterError}
+              title={t('frozen.load.writtenBeforeEnd')}
+              testId="frozen-load-error-written"
+            />
           )}
           {!loadReport && lockResentAfterError.length > 0 && (
             <div
