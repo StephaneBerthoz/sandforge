@@ -1211,6 +1211,30 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(written.CaseComment[0].CommentBody).toContain(`${ORANGE} pays`);
   });
 
+  it('leaves out of a one-way run the texts that may say a name hidden from the user, a simulation too', async () => {
+    const source = SOURCE();
+    delete source.Contact[0].FirstName;
+    const { deps, written } = orgs({ source });
+
+    const simulated = await new SyncOrchestrator(deps).simulate(config());
+    const result = await new SyncOrchestrator(deps).execute(config());
+
+    expect(written.Account[0]).toMatchObject({ Name: ORANGE });
+    expect(written.Account[0]).not.toHaveProperty('Description');
+    expect(written.Case[0]).not.toHaveProperty('Subject');
+    expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
+    for (const { anonymization } of [simulated, result]) {
+      expect(anonymization?.namesInTexts).toMatchObject({
+        unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+        textsLeft: 3,
+      });
+    }
+    const said = syncAnonymizationLines(result.anonymization!).join('\n');
+    expect(said).toContain('Contact: the user this run reads with does not see a field');
+    expect(said).toContain('give the user read access to these objects, to their fields');
+    expect(result.status).toBe('partial');
+  });
+
   it('says in a simulation what a run would read, and writes nothing', async () => {
     const { deps, written, did } = orgs();
 

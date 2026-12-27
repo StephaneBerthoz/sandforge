@@ -29,7 +29,9 @@ const BETWEEN_WORDS = /[\s.,/()&"]+/;
 
 /**
  * Whether a text may say a name of that kind: a person is found by a first
- * and a last name together, two words; a company's name may be one.
+ * and a last name together, two words, or by the first name alone within a
+ * sentence. A single word is a tier or a code more often than a first name,
+ * and stays; a company's name may be one.
  */
 function maySayAName(text: string, lacking: NamesLacking): boolean {
   let words = 0;

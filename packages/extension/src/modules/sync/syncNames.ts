@@ -449,7 +449,9 @@ export class SyncNames {
       1,
     );
     const { records } = await askedAgain(() => source.query(statement), stopped);
-    if (records.length > 0) this.miss(objectApiName, NAMES_HIDDEN);
+    if (records.length === 0) return;
+    this.miss(objectApiName, NAMES_HIDDEN);
+    this.lackedByAll ??= 'people';
   }
 
   private count(): void {
