@@ -125,7 +125,10 @@ export function summaryPathOf(dir: string, handle: string): string {
   return join(dir, `${handle}.json`);
 }
 
-/** The file a clone's script reads its choices from (`--config`), written for its run alone. */
+/**
+ * The file a script reads its choices from, a clone's (`--config`) or a
+ * replay's (`--replay-config`), written for its run alone.
+ */
 export function configPathOf(dir: string, handle: string): string {
   if (!isRunHandle(handle)) throw new Error(`Not the handle of a run: ${handle}`);
   return join(dir, `${handle}.config.json`);
@@ -739,7 +742,8 @@ export class McpRuns<Final = unknown> {
    * Remove the files of the runs handed back a day ago or more whose
    * journal is gone, or that named none: what a later server could still
    * say of them is said by nothing on disk any more. A run this server
-   * holds is kept. The whole answers kept a day ago or more go too.
+   * holds is kept. The whole answers kept a day ago or more go too, and the
+   * choices of a run whose server was killed before it took them away.
    *
    * @returns How many runs' files were removed.
    */

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -4545,9 +4546,9 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
     await c.close();
   });
 
-  it('gives the terminal line that declares the required fields a replay leaves empty, and names the parameters of the objects a refusal of its storage names', async () => {
+  it('names the parameters that give the required fields a replay leaves empty their values, and those of the objects a refusal of its storage names', async () => {
     // Run for real, the replay said "Declare them all, then load again", and
-    // no parameter of this tool declares one.
+    // no parameter of this tool declared one: the agent was sent to a terminal.
     const said =
       '! replay:load:preview:error: the checkpoint leaves 2 required field(s) empty that the ' +
       'configuration does not cover. Nothing was written. Declare them all, then load again — ' +
@@ -4578,17 +4579,128 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
       "--exclude-object, named above, is this tool's excludedObjects, by API name.",
     );
     expect(text).toContain(
-      'LOAD_CONFIG, named above, is no parameter of this tool: the values of the required fields ' +
-        'it names are the person’s to declare',
+      'SB requires the fields LOAD_CONFIG names above, and the checkpoint leaves them empty. Ask ' +
+        'the person using you for each value, then call checkpoint_replay again, its dry run ' +
+        'first, with defaultValues: [{"object":"Account","field":"Region__c","value":"…"}] and ' +
+        'placeholders: [{"object":"Contact","field":"Desk__c","name":"…"}].',
     );
-    expect(text).toContain(
-      '{"requiredFieldDefaults":{"Account.Region__c":"…"},' +
-        '"requiredLookupPlaceholders":{"Contact.Desk__c":{"name":"…"}}}',
+    expect(text).not.toContain('--replay-config');
+  });
+
+  it('hands a replay the values it is given in a file of its run alone, which its line names, its log and its answer without one, and which goes once it has ended', async () => {
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-replay-'));
+    const read: unknown[] = [];
+    const logged: string[] = [];
+    const ran: string[][] = [];
+    let code = 0;
+    const c = client(
+      (_script, args) => {
+        ran.push([...args]);
+        const file = args[args.indexOf('--replay-config') + 1] ?? '';
+        read.push(JSON.parse(readFileSync(file, 'utf8')));
+        return Promise.resolve({
+          code,
+          stdout: '{"plan":{"perObject":[{"toInsert":3}]}}',
+          stderr: '',
+        });
+      },
+      { journalDir, log: (line) => logged.push(line) },
     );
-    expect(text).toContain(
-      `${commandOf('checkpoint')} replay --checkpoint ${CHECKPOINT} --target SB --dry-run ` +
-        '--objects Account,Contact --mute-automation --replay-config <file.json>',
-    );
+    const replay = {
+      checkpoint: CHECKPOINT,
+      target: 'SB',
+      defaultValues: [
+        { object: 'Account', field: 'Region__c', value: 'EMEA' },
+        { object: 'Account', field: 'Rank__c', value: 4 },
+        { object: 'Account', field: 'Listed__c', value: false },
+      ],
+      placeholders: [
+        { object: 'Contact', field: 'Desk__c', name: 'Unknown desk' },
+        {
+          object: 'Case',
+          field: 'Team__c',
+          name: 'Unknown team',
+          recordTypeDeveloperName: 'Support',
+          targetObjectApiName: 'Team__c',
+        },
+      ],
+    };
+    try {
+      await c.initialized();
+      const planned = await c.call('checkpoint_replay', { ...replay, dryRun: true });
+      // Refused by the org part way: the file goes whatever the exit code.
+      code = 1;
+      const refused = await c.call('checkpoint_replay', {
+        ...replay,
+        dryRun: false,
+        maxRecords: 3,
+        confirm: 'SB',
+      });
+
+      const config = {
+        requiredFieldDefaults: {
+          'Account.Region__c': 'EMEA',
+          'Account.Rank__c': 4,
+          'Account.Listed__c': false,
+        },
+        requiredLookupPlaceholders: {
+          'Contact.Desk__c': { name: 'Unknown desk' },
+          'Case.Team__c': {
+            name: 'Unknown team',
+            recordTypeDeveloperName: 'Support',
+            targetObjectApiName: 'Team__c',
+          },
+        },
+      };
+      expect(read).toEqual([config, config]);
+      expect(ran.map((args) => args.includes('--dry-run'))).toEqual([true, false]);
+      expect(readdirSync(join(journalDir, 'mcp-runs')).filter((n) => n.includes('config'))).toEqual(
+        [],
+      );
+      expect(logged.some((line) => line.includes('--replay-config'))).toBe(true);
+      for (const said of [...logged, textOf(planned), textOf(refused)]) {
+        expect(said).not.toContain('EMEA');
+        expect(said).not.toContain('Unknown desk');
+      }
+      expect(textOf(planned)).toContain(
+        'checkpoint_replay with the same parameters, dryRun: false',
+      );
+    } finally {
+      await c.close();
+      rmSync(journalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a replay a field given two values, and a verification given any, before any script runs', async () => {
+    const { ran, run } = scripts();
+    const c = client(run);
+    await c.initialized();
+    const replay = { checkpoint: CHECKPOINT, target: 'SB' };
+    const region = { object: 'Account', field: 'Region__c', value: 'EMEA' };
+    const desk = { object: 'Contact', field: 'Desk__c', name: 'Unknown desk' };
+
+    const twice = await c.call('checkpoint_replay', {
+      ...replay,
+      dryRun: true,
+      defaultValues: [region, { ...region, value: 'APAC' }],
+      placeholders: [desk, desk],
+    });
+    const verified = await c.call('checkpoint_replay', {
+      ...replay,
+      verify: true,
+      defaultValues: [region],
+      placeholders: [desk],
+    });
+    await c.close();
+
+    for (const result of [twice, verified]) {
+      expect(result.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+    }
+    expect(textOf(twice)).toContain('Account.Region__c is given twice: give it once');
+    expect(textOf(twice)).toContain('Contact.Desk__c is given twice: give it once');
+    expect(textOf(verified)).toContain('defaultValues goes with a replay or its dry run');
+    expect(textOf(verified)).toContain('placeholders goes with a replay or its dry run');
+    expect(ran).toEqual([]);
   });
 
   it('refuses the removal of a replay this server still runs into its target, naming its run, and previews it all the same', async () => {

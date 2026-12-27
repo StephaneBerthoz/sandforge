@@ -114,6 +114,15 @@ import {
   replayRefusedFirst,
 } from './mcpReplayMasking.js';
 import {
+  REPLAY_CONFIG_WORDS,
+  REPLAY_VALUES,
+  forgetReplayValues,
+  keepReplayValues,
+  replayConfigWords,
+  replayValuesFlags,
+  type ReplayValues,
+} from './mcpReplayValues.js';
+import {
   ANSWER_READ,
   BUDGET_WORDS,
   answerRead,
@@ -1102,7 +1111,7 @@ function refuseReplaySweep(args: ReplaySweepArgs, ctx: z.RefinementCtx): void {
 }
 
 /** The arguments a replay's choices are read from, as `checkpoint_replay` takes them. */
-interface ReplayArgs {
+interface ReplayArgs extends ReplayValues {
   checkpoint?: string | undefined;
   from?: string | undefined;
   file?: string | undefined;
@@ -1142,6 +1151,8 @@ const NOT_WITH_VERIFY = [
   'acceptErased',
   'muteAutomation',
   'checkpointFirst',
+  'defaultValues',
+  'placeholders',
 ] as const;
 
 /**
@@ -1268,40 +1279,6 @@ function replayWriteHint(args: ReplayArgs, answer: unknown, writeOrgs: WriteOrgs
       `confirm "${args.target}" creates them, once the person using you has agreed to it; ` +
       'checkpoint_replay_remove takes it back.',
   ];
-}
-
-/** A key of a load's configuration a refusal for want of it names: `requiredFieldDefaults["Account.Region__c"]`. */
-const LOAD_CONFIG_GAP = /\b(requiredFieldDefaults|requiredLookupPlaceholders)\["([^"\]\n]+)"\]/g;
-
-/**
- * What `LOAD_CONFIG`, named by a replay's lines, is to `checkpoint_replay`:
- * no parameter of it. The values of the required fields the replay leaves
- * empty are the person's to declare, in the file `--replay-config` reads, on
- * a terminal: the file the keys named make, and the dry run of the replay
- * this call asked with it. Run for real, the replay said "Declare them all,
- * then load again" to an agent that had no way to. Nothing when its lines do
- * not name it. Exported so it can be tested.
- */
-export function replayConfigWords(args: ReplayArgs, said: string): string | undefined {
-  if (!names(said, 'LOAD_CONFIG')) return undefined;
-  const declared: Record<string, Record<string, unknown>> = {};
-  for (const [, key = '', field = ''] of said.matchAll(LOAD_CONFIG_GAP)) {
-    const part = (declared[key] ??= {});
-    part[field] = key === 'requiredFieldDefaults' ? '…' : { name: '…' };
-  }
-  const line = checkpointReplayLine({
-    ...args,
-    dryRun: true,
-    verify: undefined,
-    maxRecords: undefined,
-  }).filter((word) => word !== '--json');
-  return (
-    'LOAD_CONFIG, named above, is no parameter of this tool: the values of the required fields ' +
-    'it names are the person’s to declare' +
-    (Object.keys(declared).length > 0 ? `, in a file such as ${JSON.stringify(declared)}` : '') +
-    ', and the replay goes from a terminal, its dry run first: ' +
-    `${commandOf('checkpoint')} ${line.map((word) => typedWord(word)).join(' ')} --replay-config <file.json>`
-  );
 }
 
 /**
@@ -3583,7 +3560,8 @@ export const TOOLS: readonly ServedTool[] = [
       'counts what its last replay created there. again replays over what the replays before ' +
       'created there, which goes first. Refused when DataOps masked or erased since the ' +
       'checkpoint what it would set up again, or erased a person from target, without ' +
-      'acceptUnmask or acceptErased. checkpoint_replay_remove takes a replay back. A ' +
+      'acceptUnmask or acceptErased. defaultValues and placeholders give what target requires ' +
+      'and the checkpoint leaves empty. checkpoint_replay_remove takes a replay back. A ' +
       "production org and the checkpoint's own org are refused; the Staging mark the editor " +
       'gives a sandbox is not seen here.',
     readOnly: false,
@@ -3701,6 +3679,7 @@ export const TOOLS: readonly ServedTool[] = [
         ),
         muteAutomation: muteFor('the replay'),
         checkpointFirst: checkpointFirst('the replay'),
+        ...REPLAY_VALUES,
       })
       .superRefine(refuseReplay),
     refuseFirst: replayRefusedFirst,
@@ -3731,6 +3710,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--owners': 'is this tool\'s owners: "same" or "me".',
       '--custom-settings': "is this tool's customSettings: true.",
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
+      '--replay-config': REPLAY_CONFIG_WORDS,
       '--key-env':
         "is this tool's keyEnv: the name of a variable of the server's environment that holds " +
         'the key, never the key.',
@@ -3741,14 +3721,19 @@ export const TOOLS: readonly ServedTool[] = [
     },
     after: (args, answer, context) =>
       args.dryRun === true ? replayWriteHint(args, answer, context.writeOrgs) : [],
+    beforeStart: (args, _prepared, launch) => keepReplayValues(args, launch),
     // Whatever its code: a configuration a replay lacks is a refusal, exit 1.
     settle: async (args, _prepared, settling) => {
-      const { ran, parts } = settling;
+      const { ran, parts, launch } = settling;
+      await forgetReplayValues(launch);
       const words = replayConfigWords(args, `${ran.stderr}\n${ran.stdout}`);
       const masking = replayMaskingSaid(args, settling);
       return { ...parts, added: [...parts.added, ...masking, ...(words ? [words] : [])] };
     },
-    run: (args) => ({ script: 'sandforge-checkpoint', args: checkpointReplayLine(args) }),
+    run: (args, _prepared, launch) => ({
+      script: 'sandforge-checkpoint',
+      args: [...checkpointReplayLine(args), ...replayValuesFlags(args, launch)],
+    }),
   }),
   tool({
     name: 'checkpoint_replay_remove',

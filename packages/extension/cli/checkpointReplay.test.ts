@@ -64,6 +64,13 @@ import {
   replayWords,
 } from './checkpointReplay.js';
 import { commandOf, typedWord } from './invocation.js';
+import {
+  keepReplayValues,
+  replayConfigWords,
+  replayValuesFlags,
+  type ReplayValues,
+} from './mcpReplayValues.js';
+import { runsDirOf, stampedId, summaryPathOf } from './mcpRuns.js';
 import { loadRecordsRefusal } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import {
   REPLAYING_USER,
@@ -1032,6 +1039,63 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     expect(stderr).toContain('[LOAD_CONFIG]');
     expect(stderr).toContain('a replay would be refused (FROZEN_STORAGE_EXCEEDED): ');
     expect(stderr).not.toContain('To replay it:');
+  });
+
+  it('sets up every record with the values the MCP server was given for what the other org requires, from the file it writes, once its refusal named them', async () => {
+    const fields = describedFields({ personAccounts: true, multiCurrency: false });
+    const required = { createable: true, nillable: false, defaultedOnCreate: false };
+    const world = await made({
+      target: {
+        fields: {
+          ...fields,
+          Account: [
+            ...(fields.Account ?? []),
+            { name: 'Site_Code__c', type: 'string', length: 20, ...required },
+          ],
+          Contact: [
+            ...(fields.Contact ?? []),
+            {
+              name: 'Desk__c',
+              type: 'reference',
+              referenceTo: ['Account'],
+              length: 18,
+              ...required,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(1);
+    expect(replayConfigWords({ target: 'DEV2' }, `${stdout}\n${stderr}`)).toContain(
+      'with defaultValues: [{"object":"Account","field":"Site_Code__c","value":"…"}] and ' +
+        'placeholders: [{"object":"Contact","field":"Desk__c","name":"…"}].',
+    );
+
+    const given: ReplayValues = {
+      defaultValues: [{ object: 'Account', field: 'Site_Code__c', value: 'S-{n}' }],
+      placeholders: [{ object: 'Contact', field: 'Desk__c', name: 'Unknown desk' }],
+    };
+    const handle = stampedId('mr', new Date());
+    const launch = { handle, summary: summaryPathOf(runsDirOf(world.dir), handle) };
+    const flags = replayValuesFlags(given, launch);
+    await keepReplayValues(given, launch);
+    expect(await run(world, ...of(world, '--dry-run', ...flags))).toBe(0);
+    expect(await run(world, ...of(world, '--yes', ...flags))).toBe(0);
+
+    const accounts = world.target.org.all('Account');
+    const desk = accounts.find((account) => account.Name === 'Unknown desk');
+    const replayed = accounts.filter((account) => account !== desk);
+    expect(replayed.length).toBeGreaterThan(0);
+    expect(replayed.map((account) => account.Site_Code__c)).toEqual(
+      replayed.map((_, at) => `S-${at + 1}`),
+    );
+    const contacts = world.target.org.all('Contact');
+    expect(contacts.length).toBeGreaterThan(0);
+    expect(contacts.every((contact) => contact.Desk__c === desk?.Id)).toBe(true);
+    // Taken back whole, the record the lookups were pointed at with the rest.
+    expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
   it('refuses the replay itself past that storage before its question, nothing sent to be written: exit 1', async () => {
