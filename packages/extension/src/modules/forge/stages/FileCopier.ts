@@ -671,6 +671,13 @@ export interface FileCopyInput {
    * each copy back (`takeUpFilesCopiedBefore`). Absent, none is kept.
    */
   calls?: InsertCallJournal;
+  /**
+   * Why the target keeps what a link to a kind of record lets do
+   * (`ShareAsTheSourceInput.refusedAccess`), of a run that copies its files a
+   * page or an object at a time: one for all its copies, so that it is asked
+   * once a run, not once a page. Absent, the copy's own.
+   */
+  refusedAccess?: Map<string, string>;
 }
 
 /**
@@ -843,7 +850,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
   };
 
   /** Why the target keeps what a link to a kind of record lets do: asked once, not of each file. */
-  const refusedAccess = new Map<string, string>();
+  const { refusedAccess = new Map<string, string>() } = input;
   /**
    * Share the file `documentId` as the source does on the record it was
    * published on, whose link the target makes by itself with the version.

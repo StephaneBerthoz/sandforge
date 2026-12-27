@@ -299,6 +299,12 @@ export interface PlannedObjectFiles {
    */
   gone: ReadonlySet<string>;
   /**
+   * What the target refused of how a file is shared, by the kind of record,
+   * of every object of the run (`FileCopyInput.refusedAccess`): not asked
+   * again of the next object's files.
+   */
+  refusedAccess: Map<string, string>;
+  /**
    * On a delta read: the newest stamp the lookups for files gained since have
    * looked at, this run's or an earlier one's, as ISO — what the object's next
    * watermark keeps, so the next run looks only past it.
@@ -696,6 +702,8 @@ export async function planRunFiles(input: {
   const plannedEarlier = new Set<string>();
   /** The copies the target no longer holds, by id, of every object: see {@link copiesGone}. */
   const gone = new Set<string>();
+  /** One for the run: see {@link PlannedObjectFiles.refusedAccess}. */
+  const refusedAccess = new Map<string, string>();
   const plan: SyncFilePlan = {
     objects: new Map(),
     storage: { remainingBytes, plannedBytes: 0 },
@@ -951,6 +959,7 @@ export async function planRunFiles(input: {
       replacing,
       attachmentsChangedAt: changedAt,
       gone,
+      refusedAccess,
       ...(filesSeen !== undefined ? { filesSeen } : {}),
     });
   }
@@ -1126,6 +1135,7 @@ export async function copyPlannedFiles(input: {
         add: () => undefined,
       },
       deps: deps.copy,
+      refusedAccess: planned.refusedAccess,
       report,
       errors,
       waitIfPaused: async () => {

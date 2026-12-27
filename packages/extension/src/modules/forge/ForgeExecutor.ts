@@ -12694,6 +12694,7 @@ export class ForgeExecutor {
     if (!deps) return;
     state.files ??= { maxFileBytes, objects: [], links: 0, leftOut: [] };
     const report = state.files;
+    const refusedAccess = new Map<string, string>();
     let copiedBefore = 0;
     const tell = (objectApiName: string, message: string): void =>
       state.onProgress({ objectName: objectApiName, status: 'running', progress: 50, message });
@@ -12746,6 +12747,7 @@ export class ForgeExecutor {
             targetOrgId: state.targetOrgId,
             remapper: this.remapperOfFiles(state),
             deps,
+            refusedAccess,
             report,
             errors: state.errors,
             waitIfPaused: () => this.waitIfPaused().then(() => this.target.stopIfGone()),

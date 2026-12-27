@@ -795,6 +795,36 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     expect(result.objectResults[1].files).toMatchObject({ copied: 1, unchanged: 1, links: 1 });
   });
 
+  it('asks the target once a run to share a file as the source does, when it refuses it for the kind of record', async () => {
+    // Two objects, a file on the one record of each: asked again with each object.
+    const both = config({
+      objects: [
+        accounts(),
+        accounts({ objectApiName: 'Partner__c', where: "Type = 'Out'", insertOrder: 1 }),
+      ],
+    });
+    for (const link of orgs.sourceFiles.links) link.ShareType = 'I';
+    orgs.copy.updateRecords = vi.fn(async (_org: string, _object: string, records: Row[]) =>
+      records.map(({ Id }) => ({
+        id: String(Id),
+        success: false,
+        errors: ['The sharing type cannot be updated for this link'],
+      })),
+    );
+
+    const result = await orchestrator().execute(both);
+
+    expect(orgs.targetDocuments()).toHaveLength(2);
+    const asked = vi.mocked(orgs.copy.updateRecords).mock.calls.filter(([, , [row]]) => {
+      return 'ShareType' in row;
+    });
+    expect(asked).toHaveLength(1);
+    // Said of each file all the same.
+    for (const { errors } of result.objectResults) {
+      expect(errors.join(' ')).toContain('sharing type cannot be updated');
+    }
+  });
+
   it('skips and counts a file over the largest size, never cutting one', async () => {
     orgs.sourceFiles.versions[0].ContentSize = 3 * MB;
     orgs.sourceFiles.versions[0].content = contentOf(3 * MB);

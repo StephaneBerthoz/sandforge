@@ -387,6 +387,7 @@ describe('copyFiles', () => {
     remapper = createdCases(),
     report = emptyReport(),
     errors: ExecutionObjectError[] = [],
+    refusedAccess?: Map<string, string>,
   ) {
     const failures = await copyFiles({
       files,
@@ -398,6 +399,7 @@ describe('copyFiles', () => {
       errors,
       waitIfPaused: async () => undefined,
       onProgress: () => undefined,
+      ...(refusedAccess ? { refusedAccess } : {}),
     });
     return { failures, remapper, report, errors };
   }
@@ -475,6 +477,26 @@ describe('copyFiles', () => {
       ]);
       expect(failures).toBe(0);
       expect(errors).toEqual([]);
+    });
+
+    it('is asked once of a run that copies its files in two calls, when the target refuses it for the kind of record', async () => {
+      const updateRecords = vi.fn(async () => [
+        { id: '', success: false, errors: ['The sharing type cannot be updated for this link'] },
+      ]);
+      const ofTheRun = new Map<string, string>();
+      const asIs = { queryRecords: publishedAs('InternalUsers', 'V'), updateRecords };
+      const notes = async (refusedAccess?: Map<string, string>) => {
+        const call = [undefined, undefined, undefined, refusedAccess] as const;
+        const { errors } = await run([file()], targetDeps(asIs), ...call);
+        return errors.map(({ samples }) => samples[0]?.messages[0]);
+      };
+
+      const first = await notes(ofTheRun);
+      expect(await notes(ofTheRun)).toEqual(first);
+      expect(first).toEqual([expect.stringContaining('sharing type cannot be updated')]);
+      expect(updateRecords).toHaveBeenCalledTimes(1);
+      await notes();
+      expect(updateRecords).toHaveBeenCalledTimes(2);
     });
 
     it('is a note apart from the links refused when the target keeps its own', async () => {

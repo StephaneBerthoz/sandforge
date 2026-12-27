@@ -5022,6 +5022,42 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       'SELECT Id, ParentId, Name, ContentType, BodyLength, IsPrivate FROM Attachment ' +
       `WHERE BodyLength <= ${MAX}`;
 
+    it('asks the target once, not once a page, to share a file as the source does on a kind of record it refuses it for', async () => {
+      const { schema, graph } = withFiles();
+      const { rows } = schema['ContentDocumentLink'];
+      schema['ContentDocumentLink'].rows = [rows[0], rows[5]].map((row) => ({
+        ...row,
+        LinkedEntityId: sourceId('Account', 1),
+        ShareType: 'I',
+      }));
+      const orgs = withFileDeps(schema);
+      const { queryRecords } = orgs.deps;
+      const updateRecords = vi.fn(async (_org: string, _object: string, links: Row[]) =>
+        links.map(({ Id }) => ({
+          id: String(Id),
+          success: false,
+          errors: ['The sharing type cannot be updated for this link'],
+        })),
+      );
+      Object.assign(orgs.deps, {
+        updateRecords,
+        queryRecords: async (org: string, soql: string) =>
+          org === 'tgt' && soql.includes('FROM ContentDocumentLink')
+            ? [{ Id: '06ATGT000000001AAA', ShareType: 'V', Visibility: 'AllUsers' }]
+            : queryRecords(org, soql),
+      });
+      const summary = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+        files: { maxFileBytes: MAX, acceptedAsIs: true },
+        stream: { everything: true, store: ForgeRunStore.open(memoryRunFile()), pageSize: 2 },
+      });
+
+      expect(orgs.files.map(({ record }) => record['Title'])).toEqual(
+        expect.arrayContaining(['Doc 1', 'Doc 4']),
+      );
+      expect(updateRecords).toHaveBeenCalledTimes(1);
+      expect(summary.files?.objects[0]).toMatchObject({ copied: 2, failed: 0 });
+    });
+
     it('copies each file onto the records the run created, published on the first and linked to the others, and none it did not', async () => {
       const { schema, graph } = withFiles();
       const orgs = withFileDeps(schema);
