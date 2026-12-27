@@ -220,7 +220,8 @@ export interface RealTimeEventsBatchMessage extends BaseMessage {
 export interface RealTimeStatusResponse extends BaseMessage {
   type: 'realtime:status:response';
   payload: {
-    status: string;
+    /** Where the session is; `disconnected` too while none is held. */
+    status: 'disconnected' | 'connecting' | 'syncing' | 'error';
     sessionId?: string;
     watchedObjects: string[];
     refused?: Array<{ objectApiName: string; reason: string }>;

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { SyncScheduleEntry } from '@sandforge/shared';
+import { isExtensionMessage } from '../bridge/extensionMessage';
 import { isRequestFromHere, sendBridgeMessage } from '../bridge/sendBridgeMessage';
 
 /** Fields required to create or update a schedule (server computes nextRunAt, lastRunAt, lastResult). */
@@ -28,18 +29,6 @@ export interface SyncScheduleState {
   handleMessage: (message: unknown) => void;
 }
 
-/** Type guard for messages with a type field. */
-function isTypedMessage(
-  msg: unknown,
-): msg is { type: string; correlationId?: string; payload?: Record<string, unknown> } {
-  return (
-    typeof msg === 'object' &&
-    msg !== null &&
-    'type' in msg &&
-    typeof (msg as Record<string, unknown>).type === 'string'
-  );
-}
-
 /** Zustand store for managing sync schedules. */
 export const useSyncScheduleStore = create<SyncScheduleState>((set) => ({
   schedules: [],
@@ -65,18 +54,15 @@ export const useSyncScheduleStore = create<SyncScheduleState>((set) => ({
   },
 
   handleMessage(message: unknown): void {
-    if (!isTypedMessage(message)) return;
-
-    const payload = message.payload as Record<string, unknown> | undefined;
+    if (!isExtensionMessage(message)) return;
 
     switch (message.type) {
       case 'sync:schedule:list:response': {
-        const schedules = (payload?.schedules ?? []) as SyncScheduleEntry[];
-        set({ schedules, loading: false, error: null });
+        set({ schedules: message.payload?.schedules ?? [], loading: false, error: null });
         break;
       }
       case 'sync:schedule:upsert:response': {
-        const schedule = payload?.schedule as SyncScheduleEntry | undefined;
+        const schedule = message.payload?.schedule;
         if (schedule) {
           set((state) => {
             const exists = state.schedules.some((s) => s.id === schedule.id);
@@ -89,8 +75,8 @@ export const useSyncScheduleStore = create<SyncScheduleState>((set) => ({
         break;
       }
       case 'sync:schedule:toggle:response': {
-        const toggledId = payload?.scheduleId as string | undefined;
-        const enabled = payload?.enabled as boolean | undefined;
+        const toggledId = message.payload?.scheduleId;
+        const enabled = message.payload?.enabled;
         if (toggledId !== undefined && enabled !== undefined) {
           set((state) => ({
             schedules: state.schedules.map((s) => (s.id === toggledId ? { ...s, enabled } : s)),
@@ -100,7 +86,7 @@ export const useSyncScheduleStore = create<SyncScheduleState>((set) => ({
         break;
       }
       case 'sync:schedule:delete:response': {
-        const deletedId = payload?.scheduleId as string | undefined;
+        const deletedId = message.payload?.scheduleId;
         if (deletedId) {
           set((state) => ({
             schedules: state.schedules.filter((s) => s.id !== deletedId),
@@ -112,10 +98,9 @@ export const useSyncScheduleStore = create<SyncScheduleState>((set) => ({
       case 'sync:schedule:error': {
         // Every open panel receives the refusal; only the one that sent the
         // request shows it.
-        const { correlationId } = message;
-        if (typeof correlationId === 'string' && !isRequestFromHere(correlationId)) break;
-        const errorMsg = (payload?.message ?? 'Unknown error') as string;
-        set({ loading: false, error: errorMsg });
+        const { correlationId, payload } = message;
+        if (correlationId !== undefined && !isRequestFromHere(correlationId)) break;
+        set({ loading: false, error: payload?.message ?? 'Unknown error' });
         break;
       }
       default:

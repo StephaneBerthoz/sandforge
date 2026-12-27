@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { SyncHistoryEntry, SyncHistoryExportResponse } from '@sandforge/shared';
+import type { PayloadOf, SyncHistoryEntry } from '@sandforge/shared';
+import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
 import i18n from '../i18n';
 import { useNotificationStore } from './useNotificationStore';
@@ -69,9 +70,9 @@ function requestSave(data: string, filename: string, extension: string): string 
  * it, but a hook only takes answers to its own requests, so a history export
  * ended in silence — saved, refused or never written alike.
  */
-function announceSave(outcome: Record<string, unknown> | undefined): void {
+function announceSave(outcome: PayloadOf<'file:save:response'> | undefined): void {
   const { addNotification } = useNotificationStore.getState();
-  if (outcome?.status === 'saved' && typeof outcome.path === 'string') {
+  if (outcome?.status === 'saved') {
     addNotification({
       level: 'success',
       title: i18n.t('common.export'),
@@ -84,21 +85,9 @@ function announceSave(outcome: Record<string, unknown> | undefined): void {
     addNotification({
       level: 'error',
       title: i18n.t('common.export'),
-      message: typeof outcome.message === 'string' ? outcome.message : i18n.t('common.error'),
+      message: outcome.message,
     });
   }
-}
-
-/** Type guard for messages with a type field. */
-function isTypedMessage(
-  msg: unknown,
-): msg is { type: string; correlationId?: string; payload?: Record<string, unknown> } {
-  return (
-    typeof msg === 'object' &&
-    msg !== null &&
-    'type' in msg &&
-    typeof (msg as Record<string, unknown>).type === 'string'
-  );
 }
 
 /** Zustand store for managing sync execution history. */
@@ -138,13 +127,11 @@ export const useSyncHistoryStore = create<SyncHistoryState>((set, get) => ({
   },
 
   handleMessage(message: unknown): void {
-    if (!isTypedMessage(message)) return;
-
-    const payload = message.payload as Record<string, unknown> | undefined;
+    if (!isExtensionMessage(message)) return;
 
     switch (message.type) {
       case 'sync:history:list:response': {
-        const entries = (payload?.entries ?? []) as SyncHistoryEntry[];
+        const entries = message.payload?.entries ?? [];
         // The run a results page asked to open: its entry, once listed. One
         // the history does not hold leaves the list on screen.
         const pendingRun = get().pendingRun;
@@ -162,15 +149,14 @@ export const useSyncHistoryStore = create<SyncHistoryState>((set, get) => ({
         break;
       }
       case 'sync:history:detail:response': {
-        const entry = (payload?.entry ?? null) as SyncHistoryEntry | null;
-        set({ selectedEntry: entry, loading: false, error: null });
+        set({ selectedEntry: message.payload?.entry ?? null, loading: false, error: null });
         break;
       }
       case 'sync:history:export:response': {
         // Read as the extension sends it, which names no file: the store
         // names it from the format.
-        const exported = payload as Partial<SyncHistoryExportResponse['payload']> | undefined;
-        if (exported?.data && exported.format) {
+        const exported = message.payload;
+        if (exported?.data) {
           const ext = exported.format === 'csv' ? 'csv' : 'json';
           set({ pendingSaveId: requestSave(exported.data, `sync-history.${ext}`, ext) });
         }
@@ -182,12 +168,11 @@ export const useSyncHistoryStore = create<SyncHistoryState>((set, get) => ({
         const pendingSaveId = get().pendingSaveId;
         if (pendingSaveId === null || message.correlationId !== pendingSaveId) break;
         set({ pendingSaveId: null });
-        announceSave(payload);
+        announceSave(message.payload);
         break;
       }
       case 'sync:history:error': {
-        const errorMsg = (payload?.message ?? 'Unknown error') as string;
-        set({ loading: false, error: errorMsg });
+        set({ loading: false, error: message.payload?.message ?? 'Unknown error' });
         break;
       }
       default:

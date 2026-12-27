@@ -6,8 +6,10 @@ import type {
   RealTimeApplyObject,
   RealTimeEventOutcome,
   RealTimeFieldLeftOut,
+  RealTimeHeldChange,
   RealTimeMatch,
 } from '@sandforge/shared';
+import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
 import { decisionAnswered, decisionDropped, useConflictStore } from './useConflictStore';
 
@@ -382,25 +384,6 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
 }));
 
 /**
- * The events a CDC push message carries.
- *
- * `realtime:events-batch` carries the host flush timer's array; `realtime:event`
- * is the same event at arity one (realtime.messages.ts:65-96). Both are read
- * here, and both leave through the single `pushEvents` call below, so the
- * singular channel cannot drift from the batch one on feed order, the ring
- * buffer's retention cap or `eventCount`.
- */
-function readPushedEvents(msg: {
-  type: string;
-  payload?: Record<string, unknown>;
-}): CDCFeedEvent[] {
-  if (msg.type === 'realtime:event') {
-    return msg.payload ? [msg.payload as unknown as CDCFeedEvent] : [];
-  }
-  return (msg.payload?.events ?? []) as CDCFeedEvent[];
-}
-
-/**
  * What a held change is shown as, by its change type. A change the org sent
  * as a gap, without its values, is held as the change it stands for: the host
  * decides a held GAP_DELETE as a deletion.
@@ -415,23 +398,20 @@ const CONFLICT_TYPES: Record<string, ConflictType> = {
 };
 
 /** A change held for a decision, pushed as it was held or named by a status, as a conflict. */
-function conflictOf(p: Record<string, unknown>): UIConflict {
-  const objectApiName = String(p.objectApiName ?? '');
-  const recordIds = (p.recordIds ?? []) as string[];
-  const sourceValues = (p.sourceValues ?? {}) as Record<string, unknown>;
-  const targetValues = (p.targetValues ?? {}) as Record<string, unknown>;
+function conflictOf(held: Partial<RealTimeHeldChange>): UIConflict {
+  const { objectApiName = '', recordIds = [], sourceValues = {}, targetValues = {} } = held;
   const recordId = recordIds[0] ?? 'unknown';
   return {
-    id: `${objectApiName}:${recordId}:${String(p.replayId ?? Date.now())}`,
+    id: `${objectApiName}:${recordId}:${held.replayId ?? Date.now()}`,
     objectApiName,
     recordId,
-    conflictType: CONFLICT_TYPES[String(p.changeType ?? 'UPDATE')] ?? 'edit/edit',
+    conflictType: CONFLICT_TYPES[held.changeType ?? 'UPDATE'] ?? 'edit/edit',
     sourceValues,
     targetValues,
     conflictFields: Object.keys(sourceValues).filter(
       (k) => JSON.stringify(sourceValues[k]) !== JSON.stringify(targetValues[k]),
     ),
-    timestamp: String(p.targetLastModified ?? new Date().toISOString()),
+    timestamp: held.targetLastModified ?? new Date().toISOString(),
     resolved: false,
   };
 }
@@ -448,27 +428,25 @@ function handleExtensionMessage(event: MessageEvent): void {
   if (event.origin && !event.origin.startsWith('vscode-webview://')) {
     return;
   }
-  const message = event.data;
-  if (!message || typeof message !== 'object' || !('type' in message)) return;
-
-  const msg = message as {
-    type: string;
-    correlationId?: string;
-    payload?: Record<string, unknown>;
-  };
+  const msg: unknown = event.data;
+  if (!isExtensionMessage(msg)) return;
 
   switch (msg.type) {
     case 'bridge:error': {
       // A decision the host dropped before it reached the session.
-      if (typeof msg.correlationId === 'string') decisionDropped(msg.correlationId);
+      if (msg.correlationId !== undefined) decisionDropped(msg.correlationId);
       break;
     }
-    case 'realtime:event':
+    // The batch carries what the host's flush timer held; the single event is
+    // the same at arity one. Both leave through `pushEvents`, so that neither
+    // drifts on feed order, the ring buffer's cap or `eventCount`.
+    case 'realtime:event': {
+      if (msg.payload) useCDCLiveStore.getState().pushEvents([msg.payload]);
+      break;
+    }
     case 'realtime:events-batch': {
-      const events = readPushedEvents(msg);
-      if (events.length > 0) {
-        useCDCLiveStore.getState().pushEvents(events);
-      }
+      const events = msg.payload?.events ?? [];
+      if (events.length > 0) useCDCLiveStore.getState().pushEvents(events);
       break;
     }
     case 'realtime:started': {
@@ -476,29 +454,20 @@ function handleExtensionMessage(event: MessageEvent): void {
       // regardless flipped the badge to a success-green "Syncing" that never
       // changed and never received an event — the UI claimed a live stream
       // that does not exist.
-      const started = msg.payload as
-        | {
-            success?: boolean;
-            sessionId?: string;
-            refused?: RefusedObject[];
-            notes?: string[];
-            encryptedLeftOut?: EncryptedLeftOut[];
-            error?: string;
-          }
-        | undefined;
+      const started = msg.payload;
       const opened = started?.success !== false;
       useCDCLiveStore.setState({
         status: opened ? 'syncing' : 'error',
         // `realtime:stop` has to name the stream this opened. A refused start
         // opened none, so it leaves no id behind to stop.
-        sessionId: opened && typeof started?.sessionId === 'string' ? started.sessionId : null,
+        sessionId: opened ? (started?.sessionId ?? null) : null,
         // The target the start asked for is the one the session writes to.
         sessionTargetOrgId: opened ? useCDCLiveStore.getState().pendingTargetOrgId : null,
         pendingTargetOrgId: null,
-        refused: Array.isArray(started?.refused) ? started.refused : [],
-        notes: Array.isArray(started?.notes) ? started.notes : [],
-        encryptedLeftOut: Array.isArray(started?.encryptedLeftOut) ? started.encryptedLeftOut : [],
-        error: typeof started?.error === 'string' ? started.error : null,
+        refused: started?.refused ?? [],
+        notes: started?.notes ?? [],
+        encryptedLeftOut: started?.encryptedLeftOut ?? [],
+        error: started?.error ?? null,
         pendingStartId: null,
       });
       break;
@@ -511,25 +480,22 @@ function handleExtensionMessage(event: MessageEvent): void {
     case 'realtime:error': {
       // An error answering the start this store sent: the host refused the
       // request before any session existed.
-      const correlationId = (message as { correlationId?: string }).correlationId;
       const pending = useCDCLiveStore.getState().pendingStartId;
-      if (pending && correlationId === pending) {
-        const text = (msg.payload as { message?: string } | undefined)?.message;
+      if (pending && msg.correlationId === pending) {
         useCDCLiveStore.setState({
           status: 'error',
-          error: typeof text === 'string' ? text : null,
+          error: msg.payload?.message ?? null,
           pendingStartId: null,
         });
       }
       break;
     }
     case 'realtime:conflict-resolved': {
-      if (typeof msg.correlationId === 'string') decisionAnswered(msg.correlationId);
+      if (msg.correlationId !== undefined) decisionAnswered(msg.correlationId);
       // A decision the host could not apply leaves the change undecided, so it
       // can be decided again; the host says why in a notification.
-      const resolved = msg.payload as { conflictId?: string; success?: boolean } | undefined;
-      if (resolved?.success === false && typeof resolved.conflictId === 'string') {
-        useConflictStore.getState().reopenConflict(resolved.conflictId);
+      if (msg.payload?.success === false) {
+        useConflictStore.getState().reopenConflict(msg.payload.conflictId);
       }
       break;
     }
@@ -538,25 +504,14 @@ function handleExtensionMessage(event: MessageEvent): void {
       break;
     }
     case 'realtime:status:response': {
-      const response = msg.payload as
-        | {
-            status?: string;
-            sessionId?: string;
-            watchedObjects?: string[];
-            refused?: RefusedObject[];
-            notes?: string[];
-            encryptedLeftOut?: EncryptedLeftOut[];
-            error?: string;
-            targetOrgId?: string;
-            held?: Array<Record<string, unknown>>;
-          }
-        | undefined;
+      const response = msg.payload;
+      if (!response) break;
       // This is also how a reloaded webview learns the session the host still
       // has open — the id it needs to be able to stop it, what it watches, and
       // the org it writes to. A response without one says nothing about the
       // id, so it does not clear what is known.
-      if (typeof response?.sessionId === 'string' && response.sessionId.length > 0) {
-        if (typeof response.targetOrgId === 'string' && response.targetOrgId.length > 0) {
+      if (response.sessionId) {
+        if (response.targetOrgId) {
           // The host's word on the session it holds, whoever started it: a
           // panel opened again since never sent its start.
           useCDCLiveStore.setState({ sessionTargetOrgId: response.targetOrgId });
@@ -566,26 +521,25 @@ function handleExtensionMessage(event: MessageEvent): void {
           useCDCLiveStore.setState({ sessionTargetOrgId: null });
         }
         useCDCLiveStore.setState({ sessionId: response.sessionId });
-        if (Array.isArray(response.watchedObjects) && response.watchedObjects.length > 0) {
+        if (response.watchedObjects?.length > 0) {
           useCDCLiveStore.setState({ watchedObjects: response.watchedObjects });
         }
       }
-      if (Array.isArray(response?.refused)) useCDCLiveStore.setState({ refused: response.refused });
-      if (Array.isArray(response?.notes)) useCDCLiveStore.setState({ notes: response.notes });
-      if (Array.isArray(response?.encryptedLeftOut)) {
+      if (response.refused) useCDCLiveStore.setState({ refused: response.refused });
+      if (response.notes) useCDCLiveStore.setState({ notes: response.notes });
+      if (response.encryptedLeftOut) {
         useCDCLiveStore.setState({ encryptedLeftOut: response.encryptedLeftOut });
       }
       // Held before this panel opened, they were pushed to the one closed since.
-      if (Array.isArray(response?.held)) {
+      if (response.held) {
         useConflictStore.getState().addConflicts(response.held.map(conflictOf));
       }
-      const status = response?.status as CDCConnectionStatus | undefined;
-      if (status) {
+      if (response.status) {
         useCDCLiveStore.setState({
-          status,
+          status: response.status,
           // The host's words on a session that went wrong, and nothing once
           // it works again.
-          error: typeof response?.error === 'string' ? response.error : null,
+          error: response.error ?? null,
         });
       }
       break;
