@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { envFileSchema, envForgeResourceSchema } from '../schemas/env.schema';
 import type { ForgeConfig } from '../types/forge.types';
+import { FORGE_RESOURCE_MAX_TOTAL } from './forge-run-gate';
 import {
   FORGE_CHOICES_FILE_KEYS,
   FORGE_WHOLE_ORG_CHOICES_FILE,
@@ -228,6 +229,63 @@ describe('forgeAsCode', () => {
       run({ inputMode: 'org', depth: 'all', sample: { parents: 'all', children: 100, floor: 1 } }),
     );
     expect(defaults?.resource?.keys['fit']).toBe('share');
+  });
+
+  it('lets the line and the resource of a whole org past 10 000 records write as many, sampled or not', () => {
+    // Left at its default, --max-total refused the copied line of a full
+    // copy, and drew a sample of 10 000 records for one of 41 000.
+    for (const sample of [undefined, {}]) {
+      const code = forgeAsCode({
+        ...run({ inputMode: 'org', depth: 'all', sample }),
+        recordCount: 41_250,
+      });
+      expect(code?.line).toBe(
+        'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize ' +
+          `${sample ? '--fit share ' : ''}--max-total 42000`,
+      );
+      expect(code?.resource?.keys['maxTotal']).toBe(42_000);
+      expect(envForgeResourceSchema.safeParse(code?.resource?.keys).error).toBeUndefined();
+    }
+  });
+
+  it('leaves the bound to its default for a run it holds, or whose count is not known', () => {
+    for (const recordCount of [undefined, 0, 9_999, 10_000]) {
+      const code = forgeAsCode({ ...run({ inputMode: 'org', depth: 'all' }), recordCount });
+      expect(code?.line).not.toContain('--max-total');
+      expect(code?.resource?.keys).not.toHaveProperty('maxTotal');
+    }
+    const past = forgeAsCode({
+      ...run({ inputMode: 'org', depth: 'all' }),
+      recordCount: 10_001,
+    });
+    expect(past?.line).toContain('--max-total 11000');
+  });
+
+  it('lets a clone of a table past 10 000 records write as many too', () => {
+    const code = forgeAsCode({
+      ...run({
+        inputMode: 'soql',
+        recordId: undefined,
+        soqlQuery: 'SELECT Id FROM Case',
+        queryScope: 'tables',
+      }),
+      recordCount: 12_000,
+    });
+    expect(code?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --object Case ' +
+        '--template forge-template-account.json --max-total 13000',
+    );
+    expect(code?.resource?.keys['maxTotal']).toBe(13_000);
+    expect(envForgeResourceSchema.safeParse(code?.resource?.keys).error).toBeUndefined();
+  });
+
+  it('gives the line alone for a run past the most records a resource takes', () => {
+    const code = forgeAsCode({
+      ...run({ inputMode: 'org', depth: 'all' }),
+      recordCount: FORGE_RESOURCE_MAX_TOTAL + 1,
+    });
+    expect(code?.line).toContain('--max-total 1001000');
+    expect(code?.resource).toBeUndefined();
   });
 
   it('gives the choices Review made on the whole org in the file --config reads, and no resource', () => {

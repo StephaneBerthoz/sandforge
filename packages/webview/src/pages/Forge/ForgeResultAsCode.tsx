@@ -73,6 +73,7 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
     source,
     target,
     name: root,
+    recordCount,
   });
   if (!code) return null;
   const choices = code.choices;

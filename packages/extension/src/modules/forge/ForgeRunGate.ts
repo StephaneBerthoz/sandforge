@@ -22,6 +22,7 @@ import * as z from 'zod';
 import {
   BYTES_PER_MB,
   DATA_STORAGE_NOT_TOLD,
+  FORGE_MAX_TOTAL_DEFAULT,
   FORGE_READ_CEILING_PER_OBJECT,
   assignPermsetCommand,
   automationByWrite,
@@ -120,7 +121,7 @@ import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 export const DEFAULT_CONFIRM_ABOVE_RECORDS = 2_000;
 
 /** The most records a command-line clone writes unless `--max-total` says otherwise. */
-export const DEFAULT_MAX_TOTAL = 10_000;
+export const DEFAULT_MAX_TOTAL = FORGE_MAX_TOTAL_DEFAULT;
 
 /**
  * The most rows of one object a run of the panel reads without asking first,

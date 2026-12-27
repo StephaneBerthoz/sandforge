@@ -60,6 +60,7 @@ import type { Connection } from 'jsforce';
 import { z } from 'zod';
 import {
   ANONYMIZE_EVERYTHING_FLAG,
+  FORGE_MAX_TOTAL_DEFAULT,
   forgeTemplateSchema,
   type EnvDocumentPath,
   type EnvForgeAnonymize,
@@ -109,7 +110,7 @@ import { forgeFieldNotes, forgeFieldsLeftOut } from './forgeFieldsLeftOut.js';
 export const FORGE_SCRIPT = 'sandforge-clone' satisfies RunnableScript;
 
 /** The most a clone writes when nothing says otherwise: the clone's own `--max-total` default. */
-export const FORGE_DEFAULT_MAX_TOTAL = 10_000;
+export const FORGE_DEFAULT_MAX_TOTAL = FORGE_MAX_TOTAL_DEFAULT;
 
 /** The largest templates file read: a file of templates with every decision a graph holds stays well under it. */
 const TEMPLATES_FILE_MAX_BYTES = 1_000_000;

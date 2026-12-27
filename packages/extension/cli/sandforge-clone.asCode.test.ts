@@ -258,4 +258,18 @@ describe('the line of a clone of the whole org', () => {
     delete drawn.maxTotal;
     expect(drawn).toEqual(sample);
   });
+
+  it('lets a run past 10 000 records be written again, sampled or not', () => {
+    // The command line holds a clone to 10 000 records unless told, the draw
+    // of a sample among them: the panel holds neither.
+    for (const sample of [undefined, { withinMB: 250 }]) {
+      const line = forgeAsCode({ ...runOf({ sample }), recordCount: 41_250 })?.line ?? '';
+
+      const args = parseArgs(['node', 'sandforge-clone.ts', ...wordsOf(line)], {});
+
+      expect(stderr).toBe('');
+      expect(args.maxTotal).toBeGreaterThanOrEqual(41_250);
+      expect(wholeOrgRunConfig(args).sample?.maxTotal).toBe(sample ? args.maxTotal : undefined);
+    }
+  });
 });

@@ -136,6 +136,17 @@ describe('ForgeResultAsCode', () => {
     );
   });
 
+  it('says on the line how many records a run past 10 000 takes', () => {
+    useForgeStore.setState({
+      config: config({ inputMode: 'org', depth: 'all', picklistValueMappings: undefined }),
+    });
+    render(<ForgeResultAsCode recordCount={41_250} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize ' +
+        '--max-total 42000',
+    );
+  });
+
   it('exports the choices Review made on the whole org, the objects left out on the graph among them, and copies no resource', () => {
     useForgeStore.setState({
       config: config({ inputMode: 'org', depth: 'all', excludedObjects: ['Task'] }),

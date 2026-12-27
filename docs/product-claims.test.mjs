@@ -6160,7 +6160,14 @@ test('the Forge reference and the exit codes say every --fit flag, the JSON and 
     /seed: 1,[\s\S]*children: 100,\s*floor: 1,/,
   );
   assert.match(line, /`--max-total`, 10,000 records unless given, bounds the sample too/);
-  assert.match(read(...FORGE_SRC, 'ForgeRunGate.ts'), /export const DEFAULT_MAX_TOTAL = 10_000;/);
+  assert.match(
+    read('packages', 'shared', 'src', 'utils', 'forge-run-gate.ts'),
+    /export const FORGE_MAX_TOTAL_DEFAULT = 10_000;/,
+  );
+  assert.match(
+    read(...FORGE_SRC, 'ForgeRunGate.ts'),
+    /export const DEFAULT_MAX_TOTAL = FORGE_MAX_TOTAL_DEFAULT;/,
+  );
   assert.match(clone, /const maxTotal = sample\.options\.maxTotal \?\? DEFAULT_MAX_TOTAL;/);
   assert.match(
     line,

@@ -128,6 +128,12 @@ export const FORGE_ROOTS_DEFAULT = 200;
  */
 export const FORGE_ROOTS_MAX = 2_000;
 
+/** The most records `sandforge clone` and a forge resource write unless told otherwise (`--max-total`, `maxTotal`). */
+export const FORGE_MAX_TOTAL_DEFAULT = 10_000;
+
+/** The most `maxTotal` a forge resource of `sandforge.yaml` takes. */
+export const FORGE_RESOURCE_MAX_TOTAL = 1_000_000;
+
 /**
  * The most records a clone from many roots reads in all before it writes —
  * a clone from records reads everything before its first write and holds it:

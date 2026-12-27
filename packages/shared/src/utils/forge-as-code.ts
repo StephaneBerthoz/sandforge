@@ -15,12 +15,20 @@
  * applied, or a sample drawn otherwise than a resource's `fit` says, is given
  * as a line alone, never as a resource that would clone more than the run
  * did.
+ *
+ * The command line and a resource hold a run to 10 000 records unless told
+ * otherwise, which the panel never does: both say how many a larger run
+ * takes.
  */
 
 import type { EnvForgeFit } from '../types/env.types.js';
 import type { ForgeConfig, ForgeSampleOptions } from '../types/forge.types.js';
 import { FORGE_SAMPLE_DEFAULTS } from '../schemas/forge.schema.js';
-import { FORGE_ROOTS_MAX } from './forge-run-gate.js';
+import {
+  FORGE_MAX_TOTAL_DEFAULT,
+  FORGE_RESOURCE_MAX_TOTAL,
+  FORGE_ROOTS_MAX,
+} from './forge-run-gate.js';
 import { envResourceNameOf, sandforgeDryRunLine } from './command-line.js';
 import { soqlRootQuery } from './soqlRoot.js';
 import { yamlOf } from './yaml-text.js';
@@ -85,6 +93,23 @@ export interface ForgeRunToCode {
   target: string;
   /** What the resource is named after, as the run's root object. */
   name: string;
+  /** The records the run read to write them, or of a simulation would; unknown when absent. */
+  recordCount?: number;
+}
+
+/** What a larger run than the default bound is rounded up to, for the records the source gained since. */
+const MAX_TOTAL_STEP = 1_000;
+
+/**
+ * The most records the line and the resource let the clone write: none said
+ * while the default bound holds the run; past it, the run's count up to the
+ * next thousand. Left at the default, the line of a clone of the whole org
+ * was refused, and that of a sample drew a smaller one, both without a word
+ * of the run it was copied from.
+ */
+function maxTotalOf(recordCount: number | undefined): number | undefined {
+  if (recordCount === undefined || recordCount <= FORGE_MAX_TOTAL_DEFAULT) return undefined;
+  return (Math.floor(recordCount / MAX_TOTAL_STEP) + 1) * MAX_TOTAL_STEP;
 }
 
 /** Whether a configuration clones the whole org, which takes no template. */
@@ -189,13 +214,25 @@ function wholeOrgChoicesOf(config: ForgeConfig): Record<string, unknown> | undef
   return Object.keys(choices).length > 0 ? choices : undefined;
 }
 
+/** The flag that lets a clone write `maxTotal` records, nothing while its default holds it. */
+function maxTotalWords(maxTotal: number | undefined): string[] {
+  return maxTotal !== undefined ? ['--max-total', String(maxTotal)] : [];
+}
+
+/** Whether a run takes more records than a resource lets one write, whatever its file says. */
+function pastTheResource(maxTotal: number | undefined): boolean {
+  return maxTotal !== undefined && maxTotal > FORGE_RESOURCE_MAX_TOTAL;
+}
+
 /** The word `--fit-window` and a resource's `fit.window` name each field of a window by. */
 const WINDOW_WORDS = { CreatedDate: 'created', LastModifiedDate: 'modified' } as const;
 
 /**
  * The flags a sample of the whole org is drawn by, after `--fit share`: each
  * option the run set, the flag of its name. Not the plan a dry run kept,
- * a path of this machine, nor a bound in records, which the panel never sets.
+ * a path of this machine, nor a bound in records: the panel sets none, and
+ * the line says, for every run past it, what replaces the default the command
+ * line draws a sample under ({@link maxTotalOf}).
  */
 export function forgeSampleWords(sample: ForgeSampleOptions): string[] {
   const window = sample.window;
@@ -270,6 +307,7 @@ function wholeOrgAsCode(
   config: ForgeConfig,
   name: string,
   orgWords: readonly string[],
+  maxTotal: number | undefined,
 ): ForgeAsCode {
   const everything = anonymizesEverything(config);
   const choices = wholeOrgChoicesOf(config);
@@ -291,6 +329,7 @@ function wholeOrgAsCode(
       ...(config.applyAssignmentRules === true ? ['--apply-assignment-rules'] : []),
       ...(config.owners !== undefined ? ['--owners', config.owners] : []),
       ...(sample !== undefined ? ['--fit', 'share', ...forgeSampleWords(sample)] : []),
+      ...maxTotalWords(maxTotal),
     ],
   );
   const choicesFile =
@@ -304,9 +343,10 @@ function wholeOrgAsCode(
       : {};
   // A resource of the whole org has no key for the choices of Review, the
   // assignment rules or a sample's other options: given, it would clone more
-  // than the run did.
+  // than the run did. Nor does it take a run past its most records.
   if (
     choices !== undefined ||
+    pastTheResource(maxTotal) ||
     config.applyAssignmentRules === true ||
     (sample !== undefined && fit === undefined)
   ) {
@@ -326,6 +366,7 @@ function wholeOrgAsCode(
     ...(config.keepContactPoints === true ? { keepContactPoints: true } : {}),
     ...(config.owners !== undefined ? { owners: config.owners } : {}),
     ...(fit !== undefined ? { fit } : {}),
+    ...(maxTotal !== undefined ? { maxTotal } : {}),
   };
   return {
     line,
@@ -343,7 +384,8 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
   const { config } = run;
   const name = envResourceNameOf(run.name, 'clone');
   const orgWords = ['--source', run.source, '--target', run.target];
-  if (wholeOrg(config)) return wholeOrgAsCode(config, name, orgWords);
+  const maxTotal = maxTotalOf(run.recordCount);
+  if (wholeOrg(config)) return wholeOrgAsCode(config, name, orgWords, maxTotal);
   const input = inputOf(config);
   if (input === undefined) return undefined;
   const keys: Record<string, unknown> = {
@@ -351,6 +393,7 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
     source: FORGE_SOURCE_ROLE,
     ...input.keys,
     template: { file: run.template.fileName, id: run.template.id },
+    ...(maxTotal !== undefined ? { maxTotal } : {}),
   };
   return {
     // The template holds the mode, which the command line reads from it; the
@@ -363,10 +406,15 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
         '--template',
         run.template.fileName,
         ...(anonymizesEverything(config) ? ['--anonymize-everything'] : []),
+        ...maxTotalWords(maxTotal),
       ],
     ),
-    resource: { name, keys },
-    yaml: yamlOf({ orgs: ORGS, resources: { [name]: keys } }),
+    ...(pastTheResource(maxTotal)
+      ? {}
+      : {
+          resource: { name, keys },
+          yaml: yamlOf({ orgs: ORGS, resources: { [name]: keys } }),
+        }),
     readsTemplate: true,
   };
 }

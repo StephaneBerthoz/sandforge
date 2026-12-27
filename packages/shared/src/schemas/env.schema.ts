@@ -22,7 +22,7 @@ import {
   forgeSampleStrataSchema,
   forgeSampleWindowBound,
 } from './forge.schema.js';
-import { FORGE_ROOTS_MAX } from '../utils/forge-run-gate.js';
+import { FORGE_RESOURCE_MAX_TOTAL, FORGE_ROOTS_MAX } from '../utils/forge-run-gate.js';
 import { soqlOrderBySchema } from './soqlRoot.schema.js';
 import { fieldRuleConfigSchema, fieldRuleSchema } from './seed-config.schema.js';
 import {
@@ -910,7 +910,7 @@ export const envForgeResourceSchema = strictObject('a forge resource', {
     })
     .optional(),
   /** The most records a run of it may write; each run is held to its plan's count below it. */
-  maxTotal: z.number().int().positive().max(1_000_000).optional(),
+  maxTotal: z.number().int().positive().max(FORGE_RESOURCE_MAX_TOTAL).optional(),
 }).superRefine((resource, ctx) => {
   if (resource.depth === 'all') {
     // The clone of the whole org starts from nothing a walk starts from, and
