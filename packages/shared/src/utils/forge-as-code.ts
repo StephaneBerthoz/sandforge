@@ -18,11 +18,14 @@
  *
  * The command line and a resource hold a run to 10 000 records unless told
  * otherwise, which the panel never does: both say how many a larger run
- * takes.
+ * takes. What Review chose beside the configuration — the files copied, the
+ * target's automation muted, the checkpoint taken first — is on the line
+ * alone: a resource has no key for them, nor a template read by one.
  */
 
 import type { EnvForgeFit } from '../types/env.types.js';
 import type { ForgeConfig, ForgeSampleOptions } from '../types/forge.types.js';
+import { FILE_COPY_DEFAULT_MAX_MB } from '../constants/file-copy.js';
 import { FORGE_SAMPLE_DEFAULTS } from '../schemas/forge.schema.js';
 import {
   FORGE_MAX_TOTAL_DEFAULT,
@@ -38,6 +41,9 @@ export const FORGE_SOURCE_ROLE = 'source';
 
 /** The variable a file reads the source org's alias from, as its `orgs` example names it. */
 export const FORGE_SOURCE_ALIAS_ENV = 'SANDFORGE_SOURCE_ALIAS';
+
+/** The key of a `sandforge.yaml` that has its apply take a checkpoint first: no resource has one of its own. */
+export const FORGE_FILE_CHECKPOINT_KEY = 'checkpoint.before';
 
 /**
  * The keys of a Forge config `sandforge clone --config` reads: the decisions
@@ -80,6 +86,11 @@ export interface ForgeAsCode {
    * line reads them from (`--config`), to be written before the line runs.
    */
   choices?: { fileName: string; content: string };
+  /**
+   * The flags the line has and no resource a key for: those of the run's
+   * files, its mute and its checkpoint; empty when it did none of them.
+   */
+  lineOnly: string[];
 }
 
 /** What a Forge run is turned into code from. */
@@ -95,6 +106,16 @@ export interface ForgeRunToCode {
   name: string;
   /** The records the run read to write them, or of a simulation would; unknown when absent. */
   recordCount?: number;
+  /**
+   * The files the run copied, the largest in MB, and whether they were
+   * accepted as they are; absent when it copied none. A sample copies none,
+   * whatever is given here.
+   */
+  files?: { maxFileSizeMB: number; acceptedAsIs: boolean };
+  /** Whether the run muted the target's automation, or of a simulation would. */
+  muteAutomation?: boolean;
+  /** Whether the run took a checkpoint before its first write, or of a simulation would. */
+  checkpointFirst?: boolean;
 }
 
 /** What a larger run than the default bound is rounded up to, for the records the source gained since. */
@@ -219,6 +240,35 @@ function maxTotalWords(maxTotal: number | undefined): string[] {
   return maxTotal !== undefined ? ['--max-total', String(maxTotal)] : [];
 }
 
+/**
+ * The flags of what a run did beside its configuration: its files, never
+ * with `--fit`, which the command line refuses beside them, the mute and the
+ * checkpoint. `--files-as-is` goes with the files of a run that anonymizes:
+ * the command line refuses them without it, and the run was started with it
+ * accepted.
+ */
+function runSettingsWords(run: ForgeRunToCode): string[] {
+  const files = run.config.sample === undefined ? run.files : undefined;
+  return [
+    ...(files !== undefined
+      ? [
+          '--files',
+          ...(files.maxFileSizeMB !== FILE_COPY_DEFAULT_MAX_MB
+            ? ['--max-file-size', String(files.maxFileSizeMB)]
+            : []),
+          ...(run.config.anonymizePII && files.acceptedAsIs ? ['--files-as-is'] : []),
+        ]
+      : []),
+    ...(run.muteAutomation === true ? ['--mute-automation'] : []),
+    ...(run.checkpointFirst === true ? ['--checkpoint-first'] : []),
+  ];
+}
+
+/** The flags among the words of a line, without the values they take. */
+function flagsOf(words: readonly string[]): string[] {
+  return words.filter((word) => word.startsWith('--'));
+}
+
 /** Whether a run takes more records than a resource lets one write, whatever its file says. */
 function pastTheResource(maxTotal: number | undefined): boolean {
   return maxTotal !== undefined && maxTotal > FORGE_RESOURCE_MAX_TOTAL;
@@ -308,11 +358,13 @@ function wholeOrgAsCode(
   name: string,
   orgWords: readonly string[],
   maxTotal: number | undefined,
+  settingsWords: readonly string[],
 ): ForgeAsCode {
   const everything = anonymizesEverything(config);
   const choices = wholeOrgChoicesOf(config);
   const sample = config.sample;
   const fit = sample !== undefined ? fitOf(sample) : undefined;
+  const lineOnly = flagsOf(settingsWords);
   const line = sandforgeDryRunLine(
     ['clone'],
     [
@@ -330,6 +382,7 @@ function wholeOrgAsCode(
       ...(config.owners !== undefined ? ['--owners', config.owners] : []),
       ...(sample !== undefined ? ['--fit', 'share', ...forgeSampleWords(sample)] : []),
       ...maxTotalWords(maxTotal),
+      ...settingsWords,
     ],
   );
   const choicesFile =
@@ -350,7 +403,7 @@ function wholeOrgAsCode(
     config.applyAssignmentRules === true ||
     (sample !== undefined && fit === undefined)
   ) {
-    return { line, readsTemplate: false, ...choicesFile };
+    return { line, readsTemplate: false, ...choicesFile, lineOnly };
   }
   const keys: Record<string, unknown> = {
     kind: 'forge',
@@ -373,6 +426,7 @@ function wholeOrgAsCode(
     resource: { name, keys },
     yaml: yamlOf({ orgs: ORGS, resources: { [name]: keys } }),
     readsTemplate: false,
+    lineOnly,
   };
 }
 
@@ -385,7 +439,8 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
   const name = envResourceNameOf(run.name, 'clone');
   const orgWords = ['--source', run.source, '--target', run.target];
   const maxTotal = maxTotalOf(run.recordCount);
-  if (wholeOrg(config)) return wholeOrgAsCode(config, name, orgWords, maxTotal);
+  const settingsWords = runSettingsWords(run);
+  if (wholeOrg(config)) return wholeOrgAsCode(config, name, orgWords, maxTotal, settingsWords);
   const input = inputOf(config);
   if (input === undefined) return undefined;
   const keys: Record<string, unknown> = {
@@ -407,6 +462,7 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
         run.template.fileName,
         ...(anonymizesEverything(config) ? ['--anonymize-everything'] : []),
         ...maxTotalWords(maxTotal),
+        ...settingsWords,
       ],
     ),
     ...(pastTheResource(maxTotal)
@@ -416,5 +472,6 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
           yaml: yamlOf({ orgs: ORGS, resources: { [name]: keys } }),
         }),
     readsTemplate: true,
+    lineOnly: flagsOf(settingsWords),
   };
 }

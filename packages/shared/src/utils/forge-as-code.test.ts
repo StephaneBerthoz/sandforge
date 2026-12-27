@@ -4,6 +4,7 @@ import type { ForgeConfig } from '../types/forge.types';
 import { FORGE_RESOURCE_MAX_TOTAL } from './forge-run-gate';
 import {
   FORGE_CHOICES_FILE_KEYS,
+  FORGE_FILE_CHECKPOINT_KEY,
   FORGE_WHOLE_ORG_CHOICES_FILE,
   forgeAsCode,
   type ForgeRunToCode,
@@ -279,6 +280,56 @@ describe('forgeAsCode', () => {
     expect(envForgeResourceSchema.safeParse(code?.resource?.keys).error).toBeUndefined();
   });
 
+  it('asks on the line for the files, the mute and the checkpoint the run had, which no resource has a key for', () => {
+    const settings = {
+      files: { maxFileSizeMB: 25, acceptedAsIs: true },
+      muteAutomation: true,
+      checkpointFirst: true,
+    };
+    const org = forgeAsCode({ ...run({ inputMode: 'org', depth: 'all' }), ...settings });
+    expect(org?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize ' +
+        '--files --max-file-size 25 --files-as-is --mute-automation --checkpoint-first',
+    );
+    expect(org?.lineOnly).toEqual([
+      '--files',
+      '--max-file-size',
+      '--files-as-is',
+      '--mute-automation',
+      '--checkpoint-first',
+    ]);
+    const record = forgeAsCode({ ...run(), ...settings });
+    expect(record?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 ' +
+        '--record 001000000000001AAA --template forge-template-account.json ' +
+        '--files --max-file-size 25 --files-as-is --mute-automation --checkpoint-first',
+    );
+    for (const code of [org, record]) {
+      expect(envForgeResourceSchema.safeParse(code?.resource?.keys).error).toBeUndefined();
+    }
+  });
+
+  it('asks for nothing the run did not have, and accepts no file as it is where nothing is anonymized', () => {
+    const none = forgeAsCode({ ...run(), muteAutomation: false, checkpointFirst: false });
+    expect(none?.line).toMatch(/--template forge-template-account\.json$/);
+    expect(none?.lineOnly).toEqual([]);
+    const files = forgeAsCode({
+      ...run({ anonymizePII: false }),
+      files: { maxFileSizeMB: 10, acceptedAsIs: false },
+    });
+    expect(files?.line).toMatch(/--files$/);
+  });
+
+  it('never puts the files beside a sample, which copies none', () => {
+    const code = forgeAsCode({
+      ...run({ inputMode: 'org', depth: 'all', sample: {} }),
+      files: { maxFileSizeMB: 10, acceptedAsIs: true },
+      muteAutomation: true,
+    });
+    expect(code?.line).toMatch(/--fit share --mute-automation$/);
+    expect(code?.lineOnly).toEqual(['--mute-automation']);
+  });
+
   it('gives the line alone for a run past the most records a resource takes', () => {
     const code = forgeAsCode({
       ...run({ inputMode: 'org', depth: 'all' }),
@@ -390,5 +441,18 @@ describe('forgeAsCode', () => {
         envFileSchema.safeParse(asFile(code.resource.keys, code.resource.name)).error,
       ).toBeUndefined();
     }
+  });
+
+  it('names the checkpoint of a file by the key its schema reads', () => {
+    const code = forgeAsCode(run({ inputMode: 'org', depth: 'all' }));
+    if (code?.resource === undefined) throw new Error('no resource');
+    const file = asFile(code.resource.keys, code.resource.name) as Record<string, unknown>;
+    const [section, key, ...rest] = FORGE_FILE_CHECKPOINT_KEY.split('.');
+    expect(rest).toEqual([]);
+
+    expect(envFileSchema.safeParse({ ...file, [section]: { [key]: true } }).error).toBeUndefined();
+    expect(envFileSchema.safeParse({ ...file, [section]: { [`${key}s`]: true } }).success).toBe(
+      false,
+    );
   });
 });

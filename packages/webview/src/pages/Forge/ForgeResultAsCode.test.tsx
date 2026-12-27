@@ -54,7 +54,13 @@ beforeEach(() => {
       { id: 'org-tgt', alias: 'dev-1', tags: [] },
     ] as unknown as SalesforceOrg[],
   });
-  useForgeStore.setState({ config: config(), graph: GRAPH });
+  useForgeStore.setState({
+    config: config(),
+    graph: GRAPH,
+    fileCopy: { enabled: false, maxFileSizeMB: 10, acceptedAsIs: false },
+    muteAutomation: false,
+    checkpointFirst: false,
+  });
 });
 
 describe('ForgeResultAsCode', () => {
@@ -134,6 +140,54 @@ describe('ForgeResultAsCode', () => {
     expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
       'the line and the resource say its anonymization, each category by its default method',
     );
+  });
+
+  it('asks for the files, the mute and the checkpoint Review chose, and says no resource takes them', () => {
+    useForgeStore.setState({
+      fileCopy: { enabled: true, maxFileSizeMB: 10, acceptedAsIs: true },
+      muteAutomation: true,
+      checkpointFirst: true,
+    });
+    render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 ' +
+        '--record 001000000000001AAA --template forge-template-account-clone.json ' +
+        '--files --files-as-is --mute-automation --checkpoint-first',
+    );
+    const hint = screen.getByTestId('forge-result-code-hint').textContent;
+    expect(hint).toContain(
+      'The line also takes --files, --files-as-is, --mute-automation, --checkpoint-first',
+    );
+    expect(hint).toContain('a forge resource has no key for them');
+    expect(hint).toContain("its checkpoint is its file's own (checkpoint.before)");
+    expect(hint).toContain('their content is not anonymized');
+  });
+
+  it('says a sample copies no files, whatever Review chose, and puts none on its line', () => {
+    useForgeStore.setState({
+      config: config({
+        inputMode: 'org',
+        depth: 'all',
+        picklistValueMappings: undefined,
+        sample: {},
+      }),
+      fileCopy: { enabled: true, maxFileSizeMB: 10, acceptedAsIs: true },
+    });
+    render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all --anonymize ' +
+        '--fit share',
+    );
+    expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
+      'A sample of the whole org copies no files',
+    );
+  });
+
+  it('says nothing of the files, the mute or the checkpoint of a run that had none', () => {
+    render(<ForgeResultAsCode recordCount={1} />);
+    const hint = screen.getByTestId('forge-result-code-hint').textContent;
+    expect(hint).not.toContain('The line also takes');
+    expect(hint).not.toContain('--files');
   });
 
   it('says on the line how many records a run past 10 000 takes', () => {

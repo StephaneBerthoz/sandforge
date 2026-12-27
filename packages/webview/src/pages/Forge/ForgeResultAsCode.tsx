@@ -1,6 +1,12 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ALIAS_PLACEHOLDER, aliasWordOf, forgeAsCode, orgDisplayName } from '@sandforge/shared';
+import {
+  ALIAS_PLACEHOLDER,
+  FORGE_FILE_CHECKPOINT_KEY,
+  aliasWordOf,
+  forgeAsCode,
+  orgDisplayName,
+} from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFileSave } from '../../hooks/useFileSave';
@@ -22,6 +28,9 @@ import { templateFileContent, templateFileName } from './forgeTemplateFile';
  * points, owners and sample, and reads the choices Review made, the objects
  * left out on the graph among them, from the file Export choices… writes
  * (`--config`). Its resource is copied only where it says all the run did.
+ *
+ * The files, the mute and the checkpoint Review chose are on the line alone,
+ * whichever run it was: the note says an environment takes none of them.
  */
 export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCount }) => {
   const { t } = useTranslation();
@@ -30,6 +39,8 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
   const anonymizationRules = useForgeStore((s) => s.anonymizationRules);
   const anonymizationPresetId = useForgeStore((s) => s.anonymizationPresetId);
   const fileCopy = useForgeStore((s) => s.fileCopy);
+  const muteAutomation = useForgeStore((s) => s.muteAutomation);
+  const checkpointFirst = useForgeStore((s) => s.checkpointFirst);
   const orgs = useOrgStore((s) => s.orgs);
   const { save, saving } = useFileSave();
 
@@ -74,17 +85,35 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
     target,
     name: root,
     recordCount,
+    // What Execute sent beside the config, which holds none of the three.
+    ...(fileCopy.enabled
+      ? {
+          files: { maxFileSizeMB: fileCopy.maxFileSizeMB, acceptedAsIs: fileCopy.acceptedAsIs },
+        }
+      : {}),
+    muteAutomation,
+    checkpointFirst,
   });
   if (!code) return null;
   const choices = code.choices;
-  const note = code.readsTemplate
-    ? t('forgeRun.asCode.templateNote', { file: fileName })
-    : [
-        ...(choices ? [t('forgeRun.asCode.choicesNote', { file: choices.fileName })] : []),
-        code.yaml !== undefined
-          ? t('forgeRun.asCode.wholeOrgNote')
-          : t('forgeRun.asCode.wholeOrgLineNote'),
-      ].join(' ');
+  const note = [
+    ...(choices ? [t('forgeRun.asCode.choicesNote', { file: choices.fileName })] : []),
+    code.readsTemplate
+      ? t('forgeRun.asCode.templateNote', { file: fileName })
+      : code.yaml !== undefined
+        ? t('forgeRun.asCode.wholeOrgNote')
+        : t('forgeRun.asCode.wholeOrgLineNote'),
+    ...(code.lineOnly.length > 0
+      ? [
+          t('forgeRun.asCode.lineOnlyNote', {
+            flags: code.lineOnly.join(', '),
+            key: FORGE_FILE_CHECKPOINT_KEY,
+          }),
+        ]
+      : []),
+    ...(code.lineOnly.includes('--files-as-is') ? [t('forgeRun.asCode.filesAsIsNote')] : []),
+    ...(config.sample !== undefined ? [t('forgeRun.asCode.sampleFilesNote')] : []),
+  ].join(' ');
   return (
     <div className="flex flex-col gap-2" data-testid="forge-result-as-code">
       {template && (

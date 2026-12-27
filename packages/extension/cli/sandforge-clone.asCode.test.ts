@@ -259,6 +259,30 @@ describe('the line of a clone of the whole org', () => {
     expect(drawn).toEqual(sample);
   });
 
+  it('asks for the files, the mute and the checkpoint of the run, the files never with a sample', () => {
+    const settings = {
+      files: { maxFileSizeMB: 25, acceptedAsIs: true },
+      muteAutomation: true,
+      checkpointFirst: true,
+    };
+    const record = { inputMode: 'record', depth: 'direct', recordId: RECORD } as const;
+    const parsed = (config: Partial<ForgeConfig>) => {
+      const words = wordsOf(forgeAsCode({ ...runOf(config), ...settings })?.line ?? '');
+      const at = words.indexOf('--template');
+      if (at !== -1) words[at + 1] = fileOf('forge-template-account.json', template({}));
+      return parseArgs(['node', 'sandforge-clone.ts', ...words], {});
+    };
+
+    for (const config of [{}, record]) {
+      expect(parsed(config)).toMatchObject({ ...settings, checkpointFirst: {} });
+    }
+    // A sample goes without the files, which its line is refused with.
+    const sampled = parsed({ sample: {} });
+    expect(sampled).toMatchObject({ muteAutomation: true, checkpointFirst: {} });
+    expect(sampled.files).toBeUndefined();
+    expect(stderr).toBe('');
+  });
+
   it('lets a run past 10 000 records be written again, sampled or not', () => {
     // The command line holds a clone to 10 000 records unless told, the draw
     // of a sample among them: the panel holds neither.
