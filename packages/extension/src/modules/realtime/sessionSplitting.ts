@@ -10,6 +10,12 @@
  * each write would pay for the refused call, the record sent on its own and
  * the halves again: the session holds them, so the first write alone learns.
  *
+ * A size found is kept; that none is to be found is not. Two records refused
+ * on their own leave their object whole to the end of a run. Over a session,
+ * two heavy records changed together would have every burst after them refused
+ * whole: each write finds out again (`CallSizes.probeAgain`), for the two
+ * records it sends on their own at most.
+ *
  * No gate prices a session: how many changes come is not known. Its smaller
  * calls are bounded as a run's are, by half of what the target's daily API
  * requests leave as its first write reads them, 2 000 at most
@@ -59,10 +65,12 @@ export function sessionSplitting(deps: SessionSplittingDeps): () => Promise<Limi
     }
     return splitting;
   };
-  return () => {
+  return async () => {
     if (!held || now() - held.since >= SPLITTING_RENEWED_MS) {
       held = { since: now(), splitting: open() };
     }
-    return held.splitting;
+    const splitting = await held.splitting;
+    splitting.sizes.probeAgain();
+    return splitting;
   };
 }

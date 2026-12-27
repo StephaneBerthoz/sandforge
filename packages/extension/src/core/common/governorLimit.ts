@@ -172,22 +172,21 @@ export class CallSizes {
   firstRefusal(key: CallKey, sentIn: number, cause?: GovernorLimitCause): boolean {
     const known = this.entries.get(keyOf(key));
     if (known && (known.from > 1 || sentIn <= 1)) return false;
-    const entry = this.entry(key, sentIn);
-    entry.from = sentIn;
-    entry.limit = cause?.limit;
-    entry.automation = cause?.automation;
-    entry.event = cause?.event;
+    this.keepRefusal(this.entry(key, sentIn), sentIn, cause);
     return true;
   }
 
   /**
    * A call of `sentIn` rows was refused for a limit: the key goes at half of
    * it from now on, never above what it went at, never under one record.
-   * Gives the new size.
+   * Gives the new size. The first call cut is the one the notes name: of a
+   * shorter one refused before it and never cut, they said "on a call of 2:
+   * sent 50 at a time".
    */
   refusedAt(key: CallKey, sentIn: number, cause?: GovernorLimitCause): number {
     this.firstRefusal(key, sentIn, cause);
     const entry = this.entry(key, sentIn);
+    if (entry.size === FULL_CALL_SIZE) this.keepRefusal(entry, sentIn, cause);
     entry.size = Math.min(entry.size, Math.max(1, Math.ceil(sentIn / 2)));
     return this.of(key);
   }
@@ -212,6 +211,19 @@ export class CallSizes {
   /** Whether {@link keepWhole} was called for the key. */
   isKeptWhole(key: CallKey): boolean {
     return this.entries.get(keyOf(key))?.wholeAlone === true;
+  }
+
+  /**
+   * Has the keys left whole probed again the next time a call of theirs is
+   * refused. What two records sent on their own said holds for a run, over in
+   * minutes; a session's next changes are of other records.
+   */
+  probeAgain(): void {
+    for (const entry of this.entries.values()) {
+      if (!entry.wholeAlone) continue;
+      entry.wholeAlone = false;
+      entry.probes = 0;
+    }
   }
 
   /** The key ran out of smaller calls: it goes at 200 again, and is not split any more. */
@@ -277,6 +289,14 @@ export class CallSizes {
       if (report) reports.push(report);
     }
     return reports;
+  }
+
+  /** What the notes say of the refused call: its size, its limit and its trigger. */
+  private keepRefusal(entry: SizeEntry, sentIn: number, cause?: GovernorLimitCause): void {
+    entry.from = sentIn;
+    entry.limit = cause?.limit;
+    entry.automation = cause?.automation;
+    entry.event = cause?.event;
   }
 
   private entry(key: CallKey, from: number): SizeEntry {

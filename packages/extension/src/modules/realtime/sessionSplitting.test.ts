@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { RUN_SPLIT_CALLS } from '../../core/common/governorLimit.js';
+import { ALONE_PROBES, RUN_SPLIT_CALLS } from '../../core/common/governorLimit.js';
 import { SPLITTING_RENEWED_MS, sessionSplitting } from './sessionSplitting.js';
 
 function setup(requestsLeft: () => Promise<number>) {
@@ -24,6 +24,23 @@ describe('sessionSplitting', () => {
     expect(beside).toBe(first);
     expect(await current()).toBe(first);
     expect(left).toHaveBeenCalledTimes(1);
+  });
+
+  it('has each write find out again whether an object left whole can be split, and keeps a size once found', async () => {
+    const { current } = setup(async () => 1_000);
+    const whole = { objectApiName: 'Lead', op: 'upsert' } as const;
+    const cut = { objectApiName: 'Contact', op: 'upsert' } as const;
+    const { sizes } = await current();
+    sizes.firstRefusal(whole, 2);
+    for (let n = 0; n < ALONE_PROBES; n++) sizes.probed(whole);
+    sizes.keepWhole(whole);
+    sizes.refusedAt(cut, 100);
+
+    const next = (await current()).sizes;
+
+    expect(next.isKeptWhole(whole)).toBe(false);
+    expect(next.probes(whole)).toBe(0);
+    expect(next.of(cut)).toBe(50);
   });
 
   it('allows half of what the target has left today, and the most a run allows itself at most', async () => {

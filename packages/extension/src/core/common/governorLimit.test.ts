@@ -451,6 +451,33 @@ describe('sendSplittingOnLimits', () => {
     expect(onFirstRefusal.mock.calls.map(([report]) => report.from)).toEqual([1, 100]);
   });
 
+  it('names in its notes the call that was cut, not a shorter one refused before it', async () => {
+    const first = harness(cpuHeavy(new Set(['r0'])));
+    const { sizes, allowance } = first.run;
+    await sendSplittingOnLimits(ids(2), first.run);
+    expect(sizes.report(LEDGER)).toMatchObject({ from: 2, to: 200 });
+    const next = harness(refusesOver(100), { sizes, allowance });
+    await sendSplittingOnLimits(ids(200, 'n'), next.run);
+    expect(sizes.report(LEDGER)).toMatchObject({
+      from: 200,
+      to: 100,
+      limit: 'Too many SOQL queries',
+    });
+  });
+
+  it('probes a key left whole again once told to, a size found kept', async () => {
+    const first = harness(cpuHeavy(new Set(ids(2))));
+    const { sizes, allowance } = first.run;
+    await sendSplittingOnLimits(ids(2), first.run);
+    expect(sizes.isKeptWhole(LEDGER)).toBe(true);
+    sizes.probeAgain();
+    const next = harness(refusesOver(100), { sizes, allowance });
+    await sendSplittingOnLimits(ids(200, 'n'), next.run);
+    expect(next.calls.map((call) => call.length)).toEqual([200, 1, 100, 99]);
+    sizes.probeAgain();
+    expect(sizes.of(LEDGER)).toBe(100);
+  });
+
   it('takes no record left over in the last call for a probe either', async () => {
     const { settled, run } = harness(cpuHeavy(new Set(['r200'])));
     await sendSplittingOnLimits(ids(201), run);

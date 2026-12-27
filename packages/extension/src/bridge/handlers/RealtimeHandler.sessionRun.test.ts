@@ -578,6 +578,30 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(notesOf(ofType)).toContain('on a call of 100: sent 50 at a time, 3 calls more.');
   });
 
+  it('still goes again in smaller calls after two records refused alone came in one flush', async () => {
+    const { handler, transport, sent, ofType } = setup({
+      targetRows: [],
+      automationTakes: 50,
+      heavy: ['B1', 'B2'],
+      requestsLeft: 10_000,
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 2);
+    await vi.advanceTimersByTimeAsync(150);
+    // Refused together, then each on its own.
+    expect(callSizes(sent)).toEqual([2, 1, 1]);
+
+    sent.length = 0;
+    burst(transport, 3, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(callSizes(sent)).toEqual([100, 1, 50, 49]);
+    expect(outcomesOf(ofType).slice(2)).toEqual(Array.from({ length: 100 }, () => 'applied'));
+    // The call that was split, not the one of 2 before it.
+    expect(notesOf(ofType)).toContain('on a call of 100: sent 50 at a time, 5 calls more.');
+  });
+
   it('spends none of the last requests the target has, and says why the changes stay refused', async () => {
     const { handler, transport, sent, ofType } = setup({
       targetRows: [],
