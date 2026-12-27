@@ -107,8 +107,8 @@ export const SettingsDrift: React.FC<SettingsDriftProps> = ({
   };
 
   /* Counted off the rows on screen, so the score and the table can never tell
-     two different stories about the same comparison. The org's name is each
-     org's own: its row stays, and says it is not counted. */
+     two different stories about the same comparison. The org's name is no
+     setting: its row stays, alike or not, and says it is not counted. */
   const counted = drift.items.filter((i) => i.setting !== ORG_NAME_SETTING);
   const modified = counted.filter((i) => i.status === 'drift').length;
   const added = counted.filter((i) => i.status === 'missing_source').length;

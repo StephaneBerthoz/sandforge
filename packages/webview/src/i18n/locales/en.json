@@ -558,7 +558,7 @@
       "leftOut": "A component not compared is neither a change nor a match: the risk score leaves it out."
     },
     "driftScore": "Settings that differ",
-    "driftNotCounted": "Not counted: each org has a name of its own",
+    "driftNotCounted": "Not counted: the org's name is not a setting",
     "riskScore": "Risk Score",
     "category": "Category",
     "group": "Group",

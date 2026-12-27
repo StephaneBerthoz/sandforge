@@ -558,7 +558,7 @@
       "leftOut": "Un componente sin comparar no es ni un cambio ni una coincidencia: el puntaje de riesgo lo deja fuera."
     },
     "driftScore": "Ajustes que difieren",
-    "driftNotCounted": "No se cuenta: cada org tiene su propio nombre",
+    "driftNotCounted": "No se cuenta: el nombre de la org no es un ajuste",
     "riskScore": "Puntaje de riesgo",
     "category": "Categoría",
     "group": "Grupo",

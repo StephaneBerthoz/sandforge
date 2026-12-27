@@ -558,7 +558,7 @@
       "leftOut": "Eine nicht verglichene Komponente ist weder eine Änderung noch eine Übereinstimmung: Der Risikowert lässt sie außen vor."
     },
     "driftScore": "Abweichende Einstellungen",
-    "driftNotCounted": "Nicht mitgezählt: Jede Org hat ihren eigenen Namen",
+    "driftNotCounted": "Nicht mitgezählt: Der Name der Org ist keine Einstellung",
     "riskScore": "Risikowert",
     "category": "Kategorie",
     "group": "Gruppe",

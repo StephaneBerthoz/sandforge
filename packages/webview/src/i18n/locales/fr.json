@@ -558,7 +558,7 @@
       "leftOut": "Un composant non comparé n'est ni une modification ni une correspondance : le score de risque l'ignore."
     },
     "driftScore": "Paramètres qui diffèrent",
-    "driftNotCounted": "Non compté : chaque org a son propre nom",
+    "driftNotCounted": "Non compté : le nom de l'org n'est pas un paramètre",
     "riskScore": "Score de risque",
     "category": "Catégorie",
     "group": "Groupe",

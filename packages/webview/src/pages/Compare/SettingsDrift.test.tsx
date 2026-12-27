@@ -73,7 +73,7 @@ describe('SettingsDrift', () => {
     expect(screen.getByTestId('drift-unchanged').textContent).toBe('=3 unchanged');
     expect(screen.getByTestId('drift-target-Organization.Name').textContent).toBe('Acme UAT');
     expect(screen.getByTestId('drift-setting-Organization.Name').textContent).toContain(
-      'Not counted: each org has a name of its own',
+      "Not counted: the org's name is not a setting",
     );
 
     // Out of the denominator too: one setting of three differs.
@@ -85,6 +85,23 @@ describe('SettingsDrift', () => {
       />,
     );
     expect(share()).toBe('33');
+
+    // Two sandboxes given one name: the row says the same of it, and it is as true.
+    rerender(
+      <SettingsDrift
+        drift={{
+          ...DRIFT,
+          items: [{ ...name, targetValue: 'Acme', status: 'match' as const }, ...alike],
+        }}
+        sourceLabel="Dev"
+        targetLabel="QA"
+      />,
+    );
+    expect(share()).toBe('0');
+    expect(screen.getByTestId('drift-unchanged').textContent).toBe('=3 unchanged');
+    expect(screen.getByTestId('drift-not-counted').textContent).toBe(
+      "Not counted: the org's name is not a setting",
+    );
 
     // The name alone, read on its own: nothing is counted, and nothing differs.
     rerender(
