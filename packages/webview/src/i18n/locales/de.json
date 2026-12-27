@@ -9279,7 +9279,7 @@
     "compare": "Metadaten und Einstellungen zweier Orgs vergleichen und die Unterschiede bereitstellen",
     "reports": "Frühere Läufe, den Prüfpfad jedes Schreibvorgangs und die Herkunft der Datensätze lesen",
     "automation": "Schritte zu einer Pipeline verketten, auf Abruf, nach Zeitplan oder nach einer Aktualisierung ausgeführt",
-    "ai": "Fragen zu Ihren Orgs stellen und Pipelines und SOQL entwerfen, mit Ihrem eigenen Anthropic-Schlüssel"
+    "ai": "Fragen zur Datenarbeit in Salesforce stellen und Pipelines und SOQL entwerfen, mit Ihrem eigenen Anthropic-Schlüssel"
   },
   "checkpoint": {
     "concept": "Ein Prüfpunkt ist der Stand der Daten einer Org zu einem bestimmten Zeitpunkt. Das Zurücksetzen löscht dann, was seitdem hinzugefügt wurde, gibt Geändertem seine Werte zurück und holt Gelöschtes zurück, egal wer es getan hat.",

@@ -32,7 +32,9 @@ import { MODULE_ITEMS } from './navGroups';
  * of its module (`nav.*`). The pages listed in `PHRASED` also say the
  * launcher's phrase (`moduleSummary.*`) under its icon, and their empty state,
  * shown before any org is connected, is titled with the module's name and
- * described by its phrase.
+ * described by its phrase. Those in `ICONED` have the launcher's icon over a
+ * phrase of their own, which says more: that an import from SFDMU writes to no
+ * org and Sync then does, that the assistant sees none of the orgs.
  *
  * Two modules are left out on purpose: Monitor's heading is the org it
  * watches, and Back into service names the sandbox it brings back once one is
@@ -120,6 +122,9 @@ const PHRASED: ReadonlySet<ModuleRoute> = new Set([
   'reports',
   'automation',
 ]);
+
+/** The pages with the launcher's icon over a phrase of their own. */
+const ICONED: ReadonlySet<ModuleRoute> = new Set(['migration', 'ai']);
 
 /**
  * Empty states titled with the module's name over a description of their own:
@@ -312,7 +317,7 @@ describe('the module pages say what the launcher says of their module', () => {
   it('list every module the launcher opens, but the two whose heading names an org', () => {
     const listed = [...Object.keys(PAGES), ...NAMED_OTHERWISE].sort();
     expect(listed).toEqual(MODULE_ITEMS.map((item) => item.id).sort());
-    for (const id of PHRASED) expect(PAGES[id], id).toBeDefined();
+    for (const id of [...PHRASED, ...ICONED]) expect(PAGES[id], id).toBeDefined();
   });
 
   it('find a heading in every file listed, and an empty state where one is listed', () => {
@@ -415,10 +420,12 @@ describe('the module pages say what the launcher says of their module', () => {
     },
   );
 
-  it('draws each phrased page’s heading with the launcher’s icon', () => {
+  it('draws each page’s heading with the launcher’s icon', () => {
+    // Migration drew a cloud and the assistant two speech bubbles, where the
+    // launcher draws a file going up and a robot.
     const wrong: string[] = [];
     for (const item of MODULE_ITEMS) {
-      if (!PHRASED.has(item.id)) continue;
+      if (!PHRASED.has(item.id) && !ICONED.has(item.id)) continue;
       const launcher = drawnBy(item.icon as ReactElement);
       expect(launcher, item.id).not.toBe('');
       for (const file of PAGES[item.id]?.headings ?? []) {

@@ -9279,7 +9279,7 @@
     "compare": "Comparar os metadados e as configurações de duas orgs e implantar o que difere",
     "reports": "Rever as execuções passadas, a trilha de auditoria de cada gravação e a origem dos registros",
     "automation": "Encadear etapas em um pipeline, executado sob demanda, em um agendamento ou após uma atualização",
-    "ai": "Perguntar sobre suas orgs e redigir pipelines e SOQL, com sua própria chave da Anthropic"
+    "ai": "Perguntar sobre o trabalho com dados do Salesforce e redigir pipelines e SOQL, com sua própria chave da Anthropic"
   },
   "checkpoint": {
     "concept": "Um ponto de verificação é o estado dos dados de uma org em um momento. Retroceder depois exclui o que foi adicionado desde então, devolve ao que mudou os seus valores e recupera o que foi excluído, não importa quem o fez.",

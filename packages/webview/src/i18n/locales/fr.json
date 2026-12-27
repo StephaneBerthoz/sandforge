@@ -9279,7 +9279,7 @@
     "compare": "Comparer les métadonnées et les réglages de deux orgs, et déployer ce qui diffère",
     "reports": "Relire les exécutions passées, la piste d'audit de chaque écriture et l'origine des enregistrements",
     "automation": "Enchaîner des étapes en pipeline, lancé à la demande, selon un planning ou après un rafraîchissement",
-    "ai": "Interroger vos orgs et rédiger pipelines et SOQL, avec votre propre clé Anthropic"
+    "ai": "Poser vos questions sur les données Salesforce et rédiger pipelines et SOQL, avec votre propre clé Anthropic"
   },
   "checkpoint": {
     "concept": "Un point de contrôle est l'état des données d'une org à un moment donné. Revenir à ce point supprime ensuite ce qui a été ajouté depuis, rend ses valeurs à ce qui a changé et rétablit ce qui a été supprimé, quel qu'en soit l'auteur.",

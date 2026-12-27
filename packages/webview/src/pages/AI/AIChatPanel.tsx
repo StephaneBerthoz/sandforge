@@ -241,11 +241,7 @@ export const AIChatPanel: React.FC<AIChatPanelProps> = ({
       {/* Said where it is always in view: the chat sees none of the orgs, and
           "AI-powered insights for your Salesforce operations" read as if it
           did. */}
-      <PageHeader
-        title={t('ai.title', 'AI Assistant')}
-        subtitle={t('ai.subtitle')}
-        icon="comment-discussion"
-      />
+      <PageHeader title={t('ai.title', 'AI Assistant')} subtitle={t('ai.subtitle')} icon="hubot" />
       <ModuleHowTo module="ai" />
       {/* What leaves the machine and what stays on it, said where the
           conversations are: nothing on the page said either. */}
@@ -479,7 +475,7 @@ export const AIChatPanel: React.FC<AIChatPanelProps> = ({
         <div className="flex-1 flex flex-col min-h-0">
           {!activeConversationId ? (
             <EmptyState
-              icon={<Icon name="comment-discussion" />}
+              icon={<Icon name="hubot" />}
               title={t('ai.selectOrCreate', 'Select or create a conversation')}
               description={t('ai.startDescription')}
               data-testid="chat-empty-state"

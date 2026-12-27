@@ -348,7 +348,7 @@ export const AIPage: React.FC = () => {
         <PageHeader
           title={t('ai.title', 'AI Assistant')}
           subtitle={t('ai.subtitle')}
-          icon="comment-discussion"
+          icon="hubot"
         />
         <ModuleHowTo module="ai" />
         <div className="flex-1 flex items-center justify-center">

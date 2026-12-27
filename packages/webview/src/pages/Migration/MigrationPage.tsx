@@ -542,7 +542,7 @@ export const MigrationPage: React.FC = () => {
       <PageHeader
         title={t('migration.title')}
         subtitle={t('migration.subtitle')}
-        icon="cloud-download"
+        icon="file-up"
         actions={
           successResult || displayedError ? (
             <Button

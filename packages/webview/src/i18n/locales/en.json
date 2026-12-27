@@ -9279,7 +9279,7 @@
     "compare": "Compare two orgs' metadata and settings, and deploy what differs",
     "reports": "Read past runs, the audit trail of every write and where records came from",
     "automation": "Chain steps into a pipeline, run on demand, on a schedule or after a refresh",
-    "ai": "Ask about your orgs and draft pipelines and SOQL, with your own Anthropic key"
+    "ai": "Ask about Salesforce data work and draft pipelines and SOQL, with your own Anthropic key"
   },
   "checkpoint": {
     "concept": "A checkpoint is the state of an org's data at a moment. Rewind then deletes what was added since, gives back what changed and brings back what was deleted, whoever did it.",

@@ -9279,7 +9279,7 @@
     "compare": "Comparar los metadatos y la configuración de dos orgs, y desplegar lo que difiere",
     "reports": "Revisar las ejecuciones pasadas, la pista de auditoría de cada escritura y el origen de los registros",
     "automation": "Encadenar pasos en un pipeline, ejecutado a demanda, según una programación o tras una actualización",
-    "ai": "Preguntar sobre sus orgs y redactar pipelines y SOQL, con su propia clave de Anthropic"
+    "ai": "Preguntar sobre el trabajo con datos de Salesforce y redactar pipelines y SOQL, con su propia clave de Anthropic"
   },
   "checkpoint": {
     "concept": "Un punto de control es el estado de los datos de una org en un momento dado. Retroceder elimina después lo que se añadió desde entonces, devuelve sus valores a lo que cambió y recupera lo que se eliminó, quienquiera que lo hiciera.",
