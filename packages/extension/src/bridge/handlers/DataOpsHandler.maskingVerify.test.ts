@@ -569,7 +569,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       const keep = store.set.bind(store);
       vi.spyOn(store, 'set').mockImplementation((key, ...rest) => {
         keep(key, ...rest);
-        if (key.endsWith('-snapshot') && !contacts.includes(late)) contacts.push(late);
+        if (/^backup:.*-snapshot$/.test(key) && !contacts.includes(late)) contacts.push(late);
       });
 
       const snapshotId = await maskKept();

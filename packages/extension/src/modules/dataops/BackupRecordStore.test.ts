@@ -224,7 +224,7 @@ describe('BackupRecordStore', () => {
       await store.begin('wv-crashed', 'My_Object__c');
       clock.now = 2 * DAY;
 
-      const removed = await store.sweep([], DAY, clock.now);
+      const { removed } = await store.sweep(['wv-crashed'], DAY, clock.now);
 
       expect(removed.sort()).toEqual([
         'wv-crashed__Contact.ndjson',
@@ -238,7 +238,10 @@ describe('BackupRecordStore', () => {
       put(path.join('/storage', 'backups', 'op-old__Lead.json'), '[{"Id":"00Qa"}]');
       clock.now = 2 * DAY;
 
-      expect(await store.sweep([], DAY, clock.now)).toEqual(['op-old__Lead.json']);
+      expect(await store.sweep(['op-old'], DAY, clock.now)).toEqual({
+        removed: ['op-old__Lead.json'],
+        kept: [],
+      });
       expect(files.size).toBe(0);
     });
 
@@ -247,7 +250,10 @@ describe('BackupRecordStore', () => {
       await store.begin('wv-elsewhere', 'Contact');
       clock.now = DAY - 1;
 
-      expect(await store.sweep([], DAY, clock.now)).toEqual([]);
+      expect(await store.sweep(['wv-elsewhere'], DAY, clock.now)).toEqual({
+        removed: [],
+        kept: ['wv-elsewhere'],
+      });
       expect(left(files)).toEqual(['wv-elsewhere__Contact.ndjson']);
     });
 
@@ -260,11 +266,14 @@ describe('BackupRecordStore', () => {
       await store.begin('wv-long', 'Lead');
       clock.now = 2 * DAY;
 
-      expect(await store.sweep([], DAY, clock.now)).toEqual([]);
+      expect(await store.sweep(['wv-long'], DAY, clock.now)).toEqual({
+        removed: [],
+        kept: ['wv-long'],
+      });
       expect(left(files)).toEqual(['wv-long__Contact.ndjson', 'wv-long__Lead.ndjson']);
     });
 
-    it('keeps those of a backup whose metadata is kept, or that this window is writing, whatever their age', async () => {
+    it('keeps those of every backup it is not given, whatever their age', async () => {
       const { files, store, clock, put } = createStore();
       await store.begin('wv-listed', 'Contact');
       put(path.join('/storage', 'backups', 'wv-listed__Lead.json'), '[]');
@@ -272,9 +281,9 @@ describe('BackupRecordStore', () => {
       await store.begin('wv-orphan', 'Account');
       clock.now = 30 * DAY;
 
-      const removed = await store.sweep(['wv-listed', 'wv-writing'], DAY, clock.now);
+      const swept = await store.sweep(['wv-orphan', 'wv-no-file'], DAY, clock.now);
 
-      expect(removed).toEqual(['wv-orphan__Account.ndjson']);
+      expect(swept).toEqual({ removed: ['wv-orphan__Account.ndjson'], kept: [] });
       expect(left(files)).toEqual([
         'wv-listed__Contact.ndjson',
         'wv-listed__Lead.json',
@@ -288,7 +297,10 @@ describe('BackupRecordStore', () => {
       put(path.join('/storage', 'backups', 'index.json'), '{}');
       clock.now = 30 * DAY;
 
-      expect(await store.sweep([], DAY, clock.now)).toEqual([]);
+      expect(await store.sweep(['notes', 'index', ''], DAY, clock.now)).toEqual({
+        removed: [],
+        kept: [],
+      });
       expect(left(files)).toEqual(['index.json', 'notes.txt']);
     });
 
@@ -298,7 +310,10 @@ describe('BackupRecordStore', () => {
       await store.begin('wv-crashed', 'Lead');
       clock.now = 2 * DAY;
 
-      expect(await store.sweep([], DAY, clock.now)).toEqual(['wv-crashed__Lead.ndjson']);
+      expect(await store.sweep(['wv-crashed'], DAY, clock.now)).toEqual({
+        removed: ['wv-crashed__Lead.ndjson'],
+        kept: ['wv-crashed'],
+      });
       expect(left(files)).toEqual(['wv-crashed__Contact.ndjson']);
     });
   });
@@ -414,7 +429,7 @@ describe('nodeBackupFiles', () => {
       await utimes(path.join(dir, 'backups', name), twoDaysAgo, twoDaysAgo);
     }
 
-    const removed = await store.sweep(['wv-listed'], 24 * 60 * 60_000, Date.now());
+    const { removed } = await store.sweep(['wv-crashed'], 24 * 60 * 60_000, Date.now());
 
     expect(removed).toEqual(['wv-crashed__Contact.ndjson']);
     const files = nodeBackupFiles(dir);
@@ -444,7 +459,10 @@ describe('nodeBackupFiles', () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
 
     expect(await nodeBackupFiles(dir).listFiles(path.join(dir, 'backups'))).toEqual([]);
-    expect(await new BackupRecordStore(nodeBackupFiles(dir)).sweep([], 0, Date.now())).toEqual([]);
+    expect(await new BackupRecordStore(nodeBackupFiles(dir)).sweep(['a'], 0, Date.now())).toEqual({
+      removed: [],
+      kept: [],
+    });
   });
 });
 

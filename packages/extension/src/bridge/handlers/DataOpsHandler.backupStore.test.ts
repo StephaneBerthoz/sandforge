@@ -799,6 +799,46 @@ describe('DataOpsHandler backup record storage', () => {
       );
     }
 
+    /** What the store keeps of a backup it began: the note a crashed window left. */
+    function begun(config: ConfigStore, operationId: string): void {
+      const twoDaysAgo = new Date(Date.now() - 2 * DAY).toISOString();
+      config.set(`backupUnlisted:${operationId}`, twoDaysAgo, 'backupUnlisted');
+    }
+
+    it('leaves a backup another list over the same folder names, however old', async () => {
+      // Two VS Code profiles: one folder of files, a list each. A window of
+      // the second erased the backups of the first a day after they were taken.
+      const first = createHarness({ withStore: false });
+      pagedOrg(contactsOf(3));
+      first.handler.setBackupRecordStore(first.files.store);
+      await first.handler.handle(backupMsg('bk-first-profile'));
+      first.files.age('bk-first-profile__Contact.ndjson', 20 * DAY);
+
+      const second = createHarness({ withStore: false });
+      second.handler.setBackupRecordStore(first.files.store);
+      await second.handler.swept();
+
+      expect(first.config.get('backup:bk-first-profile')).toBeDefined();
+      expect(first.files.names()).toEqual(['bk-first-profile__Contact.ndjson']);
+    });
+
+    it('notes a backup before its first file, and no longer once it is listed', async () => {
+      const { handler, config } = createHarness();
+      const { queryMore } = pagedOrg(contactsOf(1_234));
+      const nextPage = queryMore.getMockImplementation();
+      let notedAsItReads = false;
+      queryMore.mockImplementation(async (url, options) => {
+        notedAsItReads ||= config.has('backupUnlisted:bk-noted');
+        return nextPage!(url, options);
+      });
+
+      await handler.handle(backupMsg('bk-noted'));
+
+      expect(notedAsItReads).toBe(true);
+      expect(config.has('backup:bk-noted')).toBe(true);
+      expect(config.has('backupUnlisted:bk-noted')).toBe(false);
+    });
+
     it('removes those no window has written to for a day, and keeps every backup listed', async () => {
       // A window that crashed in the middle of a backup left its pages: no
       // listing showed them, no restore read them, and no retention removed them.
@@ -808,6 +848,7 @@ describe('DataOpsHandler backup record storage', () => {
       await files.store.begin('wv-listed', 'Contact');
       await files.store.begin('wv-elsewhere', 'Contact');
       listed(config, 'wv-listed');
+      for (const id of ['wv-crashed', 'wv-listed', 'wv-elsewhere']) begun(config, id);
       files.age('wv-crashed__Contact.ndjson', 2 * DAY);
       files.age('wv-listed__Contact.ndjson', 30 * DAY);
       // Another window's backup, with a page an hour ago: its metadata comes when it ends.
@@ -820,6 +861,8 @@ describe('DataOpsHandler backup record storage', () => {
         '[INFO] Removed 1 backup file(s) whose backup never saved its metadata: ' +
           'wv-crashed__Contact.ndjson',
       );
+      // Only the one that may still be read is looked for again.
+      expect(config.getKeysByPrefix('backupUnlisted:')).toEqual(['backupUnlisted:wv-elsewhere']);
     });
 
     it('keeps the files of a backup this window is taking, however old they look', async () => {
@@ -844,7 +887,9 @@ describe('DataOpsHandler backup record storage', () => {
     });
 
     it('sweeps after a backup’s retention', async () => {
-      const { handler, files } = createHarness();
+      const { handler, config, files } = createHarness();
+      await handler.swept();
+      begun(config, 'wv-crashed');
       await files.store.begin('wv-crashed', 'Contact');
       files.age('wv-crashed__Contact.ndjson', 2 * DAY);
       pagedOrg(contactsOf(3));
@@ -855,7 +900,8 @@ describe('DataOpsHandler backup record storage', () => {
     });
 
     it('sweeps as the store is given, when the extension starts', async () => {
-      const { handler, files } = createHarness({ withStore: false });
+      const { handler, config, files } = createHarness({ withStore: false });
+      begun(config, 'wv-crashed');
       await files.store.begin('wv-crashed', 'Contact');
       files.age('wv-crashed__Contact.ndjson', 2 * DAY);
 

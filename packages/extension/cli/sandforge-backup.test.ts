@@ -758,6 +758,84 @@ describe('against an org', () => {
     });
   });
 
+  it('says of a snapshot, and of a slice of a set, that its records are no longer on this machine, in words and in --json', async () => {
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(2));
+      const whole = snapshotOf((await run(store, '--org', 'ORG', '--object', 'Contact')).posted);
+      const lost = snapshotOf((await run(store, '--org', 'ORG', '--object', 'Contact')).posted);
+      rmSync(join(store, 'backups', `${lost}__Contact.ndjson`));
+      const list = fileConfigStore(join(store, 'snapshots.json'));
+      list.set(
+        'backup:set-1-s0002',
+        {
+          operationId: 'set-1-s0002',
+          orgId: 'ORG',
+          origin: 'slice',
+          objects: [{ objectApiName: 'Contact', recordCount: 5 }],
+        },
+        'backups',
+      );
+      new BackupSetStore(list).save({
+        setId: 'set-1',
+        kind: 'backup',
+        orgId: 'ORG',
+        size: 100,
+        state: 'done',
+        startedAt: '2026-10-22T08:00:00.000Z',
+        lastActivityAt: '2026-10-22T08:00:00.000Z',
+        requestsSpent: 3,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: true,
+            slices: [
+              {
+                index: 2,
+                rows: 5,
+                snapshotId: 'set-1-s0002',
+                state: 'snapshotted',
+                masked: 0,
+                refused: 0,
+                deletedSince: 0,
+                nothingToMask: 0,
+                sizeUsed: 100,
+              },
+            ],
+          },
+        ],
+      });
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const listed = async (...args: string[]): Promise<string> => {
+        let out = '';
+        const stdout = vi
+          .spyOn(process.stdout, 'write')
+          .mockImplementation((chunk: string | Uint8Array) => {
+            out += String(chunk);
+            return true;
+          });
+        await main(argv('--org', 'ORG', '--list', '--store', store, ...args));
+        stdout.mockRestore();
+        return out;
+      };
+
+      const words = (await listed()).split('\n');
+      const lineOf = (id: string): string => words.find((l) => l.trim().startsWith(id)) ?? '';
+      expect(lineOf(whole)).not.toContain('no longer on this machine');
+      expect(lineOf(lost)).toMatch(/no longer on this machine: Contact, nothing to put back$/);
+      expect(lineOf('set-1')).toMatch(
+        /no longer on this machine: slice\(s\) 2, nothing to put back$/,
+      );
+      expect(words.join('\n')).toContain('--delete <id> takes off the list');
+      const json = JSON.parse(await listed('--json')) as {
+        snapshots: Array<{ operationId: string; recordsGone?: string[] }>;
+      };
+      expect(json.snapshots.find((s) => s.operationId === lost)?.recordsGone).toEqual(['Contact']);
+      expect(json.snapshots.find((s) => s.operationId === whole)).not.toHaveProperty('recordsGone');
+      expect(json).toMatchObject({ sets: [{ setId: 'set-1', slicesGone: [2] }] });
+    });
+  });
+
   it("lists from the store alone, contacting no org: every org's snapshots without --org, and with it the org's, those of its Organization Id under another alias included", async () => {
     await inStore(async (store) => {
       const kept = fileConfigStore(join(store, 'snapshots.json'));

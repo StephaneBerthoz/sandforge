@@ -1079,7 +1079,11 @@ describe('DataOpsHandler', () => {
       expect(posted.filter((m) => m.type === 'dataops:backup:response')).toHaveLength(0);
       expect(posted.filter((m) => m.type === 'dataops:error')).toHaveLength(1);
       // Nothing reached storage: the snapshot is written after the last object.
-      expect(deps.configStore.set).not.toHaveBeenCalled();
+      expect(deps.configStore.set).not.toHaveBeenCalledWith(
+        expect.stringMatching(/^backup:/),
+        expect.anything(),
+        expect.anything(),
+      );
     });
 
     it('lists a backup that errored as failed, not as completed', async () => {
@@ -4714,7 +4718,11 @@ describe('DataOpsHandler — a snapshot taken for a pipeline', () => {
       ),
     ).rejects.toThrow('Backup was cancelled before it finished. Nothing was saved');
     expect(query).toHaveBeenCalledTimes(1);
-    expect(deps.configStore.set).not.toHaveBeenCalled();
+    expect(deps.configStore.set).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^backup:/),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   /** Handler deps with the registry a cancel from Live Operations reaches a snapshot through. */
@@ -4751,7 +4759,11 @@ describe('DataOpsHandler — a snapshot taken for a pipeline', () => {
       'Backup was cancelled before it finished. Nothing was saved — run it again to take a complete snapshot.',
     );
     expect(query).toHaveBeenCalledTimes(1);
-    expect(deps.configStore.set).not.toHaveBeenCalled();
+    expect(deps.configStore.set).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^backup:/),
+      expect.anything(),
+      expect.anything(),
+    );
     expect(registry.get('snap-4')?.status).toBe('aborted');
   });
 
@@ -4770,7 +4782,11 @@ describe('DataOpsHandler — a snapshot taken for a pipeline', () => {
     await expect(
       handler.backupForPipeline({ operationId: 'snap-5', orgId: 'org-1', objects: ['Account'] }),
     ).rejects.toBeInstanceOf(StepCancelledError);
-    expect(deps.configStore.set).not.toHaveBeenCalled();
+    expect(deps.configStore.set).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^backup:/),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   describe('a cancelled snapshot', () => {

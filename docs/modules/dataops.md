@@ -124,6 +124,13 @@ and **Delete**:
 - Every backup is written to extension storage with per-object record counts,
   the records each object held when it was read, and the org id the org
   answered with, and listed newest-first on the Backups tab
+- What a backup cut short left on disk goes a day later, removed by the list
+  that began it: each VS Code profile keeps its own list, and so does the
+  command line, which `sandforge pipeline` shares with `sandforge backup`,
+  `dataops` and `sync`. Up to 1.95.0, a second profile or a pipeline removed
+  backups its own list did not name. `sandforge backup --list` says of a
+  backup, or a slice, "no longer on this machine" when its records are gone
+  (`recordsGone` and `slicesGone` with `--json`)
 - A backup that reached the cap on an object says so on the Backups tab and
   in Apply's restore check, per object: the records it read,
   the records the object held, and that it stopped at the cap. A restore of

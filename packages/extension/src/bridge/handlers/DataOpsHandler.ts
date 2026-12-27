@@ -122,6 +122,7 @@ import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js';
 import { addNotes, countRows, notesOf, notesWords } from '../../modules/dataops/backupNotes.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { UnlistedBackups } from '../../modules/dataops/unlistedBackups.js';
 import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import {
@@ -1421,10 +1422,10 @@ export class DataOpsHandler implements DomainHandler {
   private liveTracker?: LiveOperationTracker;
 
   /**
-   * The snapshots this window is writing, whose files have no metadata until
-   * they end: the sweep of files left without metadata never takes them.
+   * The snapshots whose files are on disk and that no list names, one being
+   * taken first: what the sweep goes by.
    */
-  private readonly backupsWriting = new Set<string>();
+  private readonly unlisted = new UnlistedBackups(() => this.deps.configStore);
 
   /** What the masking runs write ahead of each call, and adopt of a run killed: `maskingWriteAhead.ts`. */
   private readonly journals = new MaskingJournals({
@@ -1922,10 +1923,11 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Remove the files of backups whose metadata was never saved — a window
-   * closed or crashed in the middle of one — once no window has written to
-   * them for {@link ORPHAN_BACKUP_AGE_MS}. No listing shows them, no restore
+   * Remove the files of the backups this store began and never listed — a
+   * window closed or crashed in the middle of one — once no window has written
+   * to them for {@link ORPHAN_BACKUP_AGE_MS}. No listing shows them, no restore
    * reads them, and the retention, which goes by metadata, never removed them.
+   * Those of another store over the same folder are left alone.
    *
    * Run when the store is given, as the extension starts, and after each
    * backup's retention. Housekeeping: a failure is logged, never reported.
@@ -1937,13 +1939,7 @@ export class DataOpsHandler implements DomainHandler {
     const store = this.backupRecords;
     if (!store) return;
     try {
-      const keep = new Set(this.backupsWriting);
-      // Every backup a key names, its metadata or, for one kept in the config
-      // store before the files, its records: `backup:<id>` or `backup:<id>:<object>`.
-      for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
-        keep.add(key.slice('backup:'.length).split(':')[0]);
-      }
-      const removed = await store.sweep(keep, ORPHAN_BACKUP_AGE_MS, now);
+      const removed = await this.unlisted.sweep(store, ORPHAN_BACKUP_AGE_MS, now);
       if (removed.length > 0) {
         this.deps.log(
           `[INFO] Removed ${removed.length} backup file(s) whose backup never saved its metadata: ` +
@@ -2751,7 +2747,7 @@ export class DataOpsHandler implements DomainHandler {
     const cap = this.backupCap();
     /** Where the pages go as the org answers them. */
     const writer = { ...this.backupWriter(operationId), readFrom: new Date().toISOString() };
-    this.backupsWriting.add(operationId);
+    this.unlisted.begin(operationId);
     /** The objects read to their end, or to the cap. */
     const taken: BackupObjectRead[] = [];
     /** The object under way, until it is read: a failure part-way says how far it got. */
@@ -3056,7 +3052,7 @@ export class DataOpsHandler implements DomainHandler {
       signal?.removeEventListener('abort', onAbort);
       settleBackup(backupError);
       if (!slice) this.activeOrgOperations.delete(lockKey);
-      this.backupsWriting.delete(operationId);
+      this.unlisted.end(operationId);
     }
   }
 
@@ -3599,9 +3595,10 @@ export class DataOpsHandler implements DomainHandler {
   private async removeBackup(metaKey: string): Promise<void> {
     const meta = this.deps.configStore.get<{ objects?: Array<{ objectApiName: string }> }>(metaKey);
     const objects = meta?.objects ?? [];
+    const operationId = metaKey.slice('backup:'.length);
+    this.unlisted.note(operationId);
     for (const obj of objects) this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
     this.deps.configStore.delete(metaKey);
-    const operationId = metaKey.slice('backup:'.length);
     for (const obj of objects) await this.backupRecords?.delete(operationId, obj.objectApiName);
   }
 
