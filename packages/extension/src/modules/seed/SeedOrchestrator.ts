@@ -48,6 +48,7 @@ import type { CoreServices } from '../../services.js';
 import {
   pointsReplaced,
   templateContactPointsNote,
+  type ContactPointsWords,
   type DescribedPointField,
   type TemplateContactPoint,
 } from './templateContactPoints.js';
@@ -271,6 +272,11 @@ export interface SeedOrchestratorDependencies {
    */
   drawsFigures?: boolean;
   /**
+   * How the note of the addresses and numbers replaced names what set them
+   * and how to keep them, where it is not a template of `sandforge seed`.
+   */
+  contactPointsWords?: ContactPointsWords;
+  /**
    * The addresses of an object whose state and country the org holds to its
    * picklists, from its describe: an address the faker draws is written by
    * the codes the org lists, its state left out when its country lists none
@@ -467,12 +473,7 @@ export class SeedOrchestrator {
     operationId: UUID,
     startTime: number,
   ): Promise<SeedExecutionResult> {
-    const run = newRun(
-      template,
-      this.platformRolesOf(orgId),
-      this.deps.onRowIds,
-      this.deps.drawsFigures === true,
-    );
+    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds, this.deps);
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -1082,12 +1083,7 @@ export class SeedOrchestrator {
       payload: { operationId, totalPartitions: partitions.length, totalRecords },
     });
 
-    const run = newRun(
-      template,
-      this.platformRolesOf(orgId),
-      this.deps.onRowIds,
-      this.deps.drawsFigures === true,
-    );
+    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds, this.deps);
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -1352,6 +1348,7 @@ interface SeedRun {
   keepContactPoints: boolean;
   /** Whether what the result gives in figures is left out of its notes. */
   drawsFigures: boolean;
+  contactPointsWords?: ContactPointsWords;
   objectResults: SeedObjectResult[];
 }
 
@@ -1361,12 +1358,15 @@ interface SeedRun {
  */
 type KeyedRow = { id: string } | { why: string };
 
+/** How a run's result is worded for who reads it. */
+type SaidOfTheRun = Pick<SeedOrchestratorDependencies, 'drawsFigures' | 'contactPointsWords'>;
+
 /** A run of `template` before its first object. */
 function newRun(
   template: SeedTemplate,
   platformRoles: SeedPlatformRoles,
   onRowIds: SeedRun['onRowIds'] | undefined,
-  drawsFigures: boolean,
+  { drawsFigures = false, contactPointsWords }: SaidOfTheRun,
 ): SeedRun {
   return {
     relations: template.relations ?? [],
@@ -1379,6 +1379,7 @@ function newRun(
     limits: new Map(),
     keepContactPoints: template.keepContactPoints === true,
     drawsFigures,
+    ...(contactPointsWords ? { contactPointsWords } : {}),
     objectResults: [],
   };
 }
@@ -1500,7 +1501,7 @@ function recordWrite(
   const limit = run.limits.get(obj.objectApiName);
   const replaced = run.drawsFigures
     ? undefined
-    : templateContactPointsNote(fallback.contactPointsReplaced ?? []);
+    : templateContactPointsNote(fallback.contactPointsReplaced ?? [], run.contactPointsWords);
   const notes = [
     ...said.notes,
     ...(replaced !== undefined ? [replaced] : []),

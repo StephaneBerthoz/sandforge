@@ -761,6 +761,11 @@
                 ],
                 "markdownDescription": "`share`: seed the largest share of every count that fits the data storage the target has left, as `sandforge seed --fit share` does — each object about that share of its records, at least one, the plan saying the counts. `{ withinMB: <MB> }`: the same, within that many MB whatever the target has left. Without it, a seed past what the target has left is refused.",
                 "description": "`share`: seed the largest share of every count that fits the data storage the target has left, as `sandforge seed --fit share` does — each object about that share of its records, at least one, the plan saying the counts. `{ withinMB: <MB> }`: the same, within that many MB whatever the target has left. Without it, a seed past what the target has left is refused."
+              },
+              "keepContactPoints": {
+                "type": "boolean",
+                "markdownDescription": "`true`: the emails and phone numbers the resource sets itself, in a rule or a row, are written as it holds them, as `sandforge seed --keep-contact-points`. Without it, `false` by default, one someone may be reached at is written as one that reaches nobody, and the plan names its field. It goes before what the file of its `template` says.",
+                "description": "`true`: the emails and phone numbers the resource sets itself, in a rule or a row, are written as it holds them, as `sandforge seed --keep-contact-points`. Without it, `false` by default, one someone may be reached at is written as one that reaches nobody, and the plan names its field. It goes before what the file of its `template` says."
               }
             },
             "required": ["kind"],

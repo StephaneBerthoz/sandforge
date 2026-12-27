@@ -263,6 +263,17 @@ describe('a seed resource fitted to the target', () => {
   });
 });
 
+describe('a seed resource that keeps the emails and phone numbers it sets', () => {
+  it('takes keepContactPoints, true or false', () => {
+    const at = ['resources', 'accounts', 'keepContactPoints'];
+    expect(refusalsOf(exampleWith(at, true))).toEqual([]);
+    expect(refusalsOf(exampleWith(at, false))).toEqual([]);
+    expect(refusalsOf(exampleWith(at, 'yes'))).toEqual([
+      expect.stringMatching(/^resources\.accounts\.keepContactPoints/),
+    ]);
+  });
+});
+
 describe('a mask resource, and the masking sets it names', () => {
   /** The example with a masking set of contact points, and a mask resource beside its seeds. */
   const withMask = (

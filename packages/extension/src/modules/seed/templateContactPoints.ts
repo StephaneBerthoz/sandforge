@@ -152,6 +152,27 @@ export function pointsReplaced(
   return known.some(({ field }) => field === point.field) ? [...known] : [...known, point];
 }
 
+/** What sets the addresses and numbers of a run for who reads its result, and how they are kept. */
+export interface ContactPointsWords {
+  readonly setBy: string;
+  readonly keptBy: string;
+}
+
+/** A run of `sandforge seed`, from its template. */
+const OF_A_TEMPLATE: ContactPointsWords = {
+  setBy: 'the template',
+  keptBy: 'run with --keep-contact-points, or set keepContactPoints to true in the template',
+};
+
+/**
+ * A seed resource of an environment's file, whose reader gives the seed no
+ * flag, and whose objects may come from the file itself.
+ */
+export const OF_AN_ENVIRONMENT: ContactPointsWords = {
+  setBy: 'the file',
+  keptBy: 'set keepContactPoints: true on the resource',
+};
+
 /**
  * What an object's result says of the template's own addresses and numbers it
  * replaced, on the command line and in `--json`: the fields, and how to have
@@ -159,6 +180,7 @@ export function pointsReplaced(
  */
 export function templateContactPointsNote(
   points: readonly TemplateContactPoint[],
+  { setBy, keptBy }: ContactPointsWords = OF_A_TEMPLATE,
 ): string | undefined {
   if (points.length === 0) return undefined;
   const kinds = new Set(points.map(({ kind }) => kind));
@@ -169,9 +191,8 @@ export function templateContactPointsNote(
         ? 'email addresses'
         : 'phone numbers';
   return (
-    `${points.map(({ field }) => field).join(', ')}: the template sets ${what} someone may be ` +
-    'reached at; the records got ones that reach nobody in their place. To write them as the ' +
-    'template holds them, run with --keep-contact-points, or set keepContactPoints to true in ' +
-    'the template.'
+    `${points.map(({ field }) => field).join(', ')}: ${setBy} sets ${what} someone may be ` +
+    'reached at; the records get ones that reach nobody in their place. To write them as ' +
+    `${setBy} holds them, ${keptBy}.`
   );
 }

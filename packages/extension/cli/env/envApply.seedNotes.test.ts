@@ -107,6 +107,14 @@ describe('an apply of a seed a limit made cut its calls', () => {
     expect(seedNoteLines(readSeedRun(summary({ notes: notes.slice(0, 6) })))).toHaveLength(6);
   });
 
+  it('names the object before a note that does not, as that of the emails its file sets', () => {
+    const note = 'Email: the file sets email addresses someone may be reached at; the records get';
+    expect(seedNoteLines(readSeedRun(summary({ notes: [note, NOTE] })))).toEqual([
+      `      Contact: ${note}`,
+      `      ${NOTE}`,
+    ]);
+  });
+
   it('says nothing more of a seed that cut none, nor of an answer that is not a seed’s', () => {
     expect(runResultLines(resultOf(stepOf(summary({}))), 'apply')).toEqual([
       '',

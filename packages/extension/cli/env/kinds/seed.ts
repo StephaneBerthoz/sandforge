@@ -48,6 +48,10 @@ import {
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
 import { SeedValidator } from '../../../src/modules/seed/SeedValidator.js';
+import {
+  OF_AN_ENVIRONMENT,
+  templateContactPointsNote,
+} from '../../../src/modules/seed/templateContactPoints.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { verificationShortOf } from './forge.js';
 import {
@@ -235,6 +239,11 @@ function seedRunOf(
           }
         : {}),
     };
+  }
+  if (resource.keepContactPoints !== undefined) {
+    // The resource's own word goes before its template's.
+    if (resource.keepContactPoints) template.keepContactPoints = true;
+    else delete template.keepContactPoints;
   }
   const recordTypes = Object.fromEntries(
     (resource.objects ?? [])
@@ -478,6 +487,8 @@ export function seedWritten(run: EnvSeedRun): Record<string, unknown> {
     // Only when the file asks one: a file written before fit keeps the
     // fingerprint its state holds, and is not replaced for nothing.
     ...(run.fit !== undefined ? { fit: run.fit } : {}),
+    // The same: asked to keep them, the records hold other values.
+    ...(template.keepContactPoints === true ? { keepContactPoints: true } : {}),
   };
 }
 
@@ -706,6 +717,10 @@ const seedObjectResultSchema = (ids: z.ZodType<string>) =>
     notes: z.array(z.string()).optional(),
     truncated: z.boolean().optional(),
     writtenByThePlatform: writtenByThePlatformSchema.optional(),
+    /** The emails and phone numbers of the file replaced by ones that reach nobody. */
+    contactPointsReplaced: z
+      .array(z.object({ field: z.string(), kind: z.enum(['email', 'phone']) }))
+      .optional(),
   });
 
 /** A seed's result: the orchestrator's, as the summary carries it. */
@@ -1030,11 +1045,18 @@ export function seedDryRunCount(
     said !== undefined && said === answer.storage.refusal
       ? `${said} ${SEED_FIT_IN_THE_FILE}`
       : said;
-  const notes = answer.result.objectResults.flatMap((result) =>
-    result.writtenByThePlatform !== undefined
-      ? [linkedToThePlatformNote(result.objectApiName, result.writtenByThePlatform.records)]
-      : [],
-  );
+  const notes = answer.result.objectResults.flatMap((result) => {
+    const replaced = templateContactPointsNote(
+      result.contactPointsReplaced ?? [],
+      OF_AN_ENVIRONMENT,
+    );
+    return [
+      ...(replaced !== undefined ? [`${result.objectApiName}: ${replaced}`] : []),
+      ...(result.writtenByThePlatform !== undefined
+        ? [linkedToThePlatformNote(result.objectApiName, result.writtenByThePlatform.records)]
+        : []),
+    ];
+  });
   return {
     objects,
     total: answer.result.totalRecordsCreated,
@@ -1074,8 +1096,9 @@ const NOTES_SAID = 5;
 
 /**
  * The lines a step of a seed's run says under its objects, of how a limit
- * made the seed cut its calls (`notes`), each as the seed said it, which
- * names its object first; none for an answer that does not read as a
+ * made the seed cut its calls and which of the file's own emails and phone
+ * numbers it replaced (`notes`), each as the seed said it, its object named
+ * first; none for an answer that does not read as a
  * seed's. Kept apart from the reason of an object, which says what the org
  * refused: once out of the errors, the note was said nowhere by an apply.
  * Past {@link NOTES_SAID} of one object, the others are counted: a seed whose
@@ -1089,7 +1112,9 @@ export function seedNoteLines(answer: unknown): string[] {
     const said = notes.length > NOTES_SAID + 1 ? notes.slice(0, NOTES_SAID) : notes;
     const more = notes.length - said.length;
     return [
-      ...said.map((note) => `      ${note}`),
+      ...said.map((note) =>
+        note.startsWith(`${objectApiName}:`) ? `      ${note}` : `      ${objectApiName}: ${note}`,
+      ),
       ...(more > 0
         ? [`      ${objectApiName}: and ${more} more like these, which --json lists`]
         : []),

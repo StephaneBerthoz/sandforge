@@ -5,6 +5,7 @@ import { AIDataGenerator } from './AIDataGenerator';
 import { FakerFallback } from './FakerFallback';
 import { isReservedPhone } from './LocaleData';
 import {
+  OF_AN_ENVIRONMENT,
   pointsReplaced,
   templateContactPointsNote,
   type DescribedPointField,
@@ -256,7 +257,7 @@ describe('templateContactPointsNote', () => {
   it('names the fields and how to keep what the template sets, and no value', () => {
     expect(templateContactPointsNote([])).toBeUndefined();
     expect(templateContactPointsNote([{ field: 'Email', kind: 'email' }])).toBe(
-      'Email: the template sets email addresses someone may be reached at; the records got ones ' +
+      'Email: the template sets email addresses someone may be reached at; the records get ones ' +
         'that reach nobody in their place. To write them as the template holds them, run with ' +
         '--keep-contact-points, or set keepContactPoints to true in the template.',
     );
@@ -266,5 +267,11 @@ describe('templateContactPointsNote', () => {
         { field: 'Phone', kind: 'phone' },
       ]),
     ).toMatch(/^Email, Phone: the template sets email addresses and phone numbers someone/);
+    // An environment's reader gives the seed no flag: its file has the key.
+    expect(templateContactPointsNote([{ field: 'Email', kind: 'email' }], OF_AN_ENVIRONMENT)).toBe(
+      'Email: the file sets email addresses someone may be reached at; the records get ones that ' +
+        'reach nobody in their place. To write them as the file holds them, set ' +
+        'keepContactPoints: true on the resource.',
+    );
   });
 });

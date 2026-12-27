@@ -128,7 +128,7 @@ import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { changedRuleLines } from './removal/keptWords.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
-import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
+import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
 import { endWith, runExitCode } from './exitCodes.js';
@@ -150,6 +150,7 @@ import {
   type InsertResult,
   type SeedOrchestratorDependencies,
 } from '../src/modules/seed/SeedOrchestrator.js';
+import { OF_AN_ENVIRONMENT } from '../src/modules/seed/templateContactPoints.js';
 import { SeedValidator } from '../src/modules/seed/SeedValidator.js';
 import { DataPlanBuilder } from '../src/modules/seed/DataPlanBuilder.js';
 import { FieldMapper } from '../src/modules/seed/FieldMapper.js';
@@ -1710,6 +1711,7 @@ export function seedOrchestrator(deps: {
     ...(deps.signal ? { signal: deps.signal } : {}),
     ...(deps.onRowIds ? { onRowIds: deps.onRowIds } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
+    ...(relayedByAnEnvironment() ? { contactPointsWords: OF_AN_ENVIRONMENT } : {}),
     validator: new SeedValidator(),
     readExistingParentIds: deps.readExistingParentIds,
     ...(deps.readPresentParentIds ? { readPresentParentIds: deps.readPresentParentIds } : {}),

@@ -612,6 +612,8 @@ export const envSeedResourceSchema = strictObject('a seed resource', {
    * `--fit share`, which the file could not say.
    */
   fit: seedFitSchema.optional(),
+  /** `--keep-contact-points`: the emails and phone numbers it sets itself written as it holds them. */
+  keepContactPoints: z.boolean().optional(),
 }).superRefine((resource, ctx) => {
   if (resource.template === undefined && resource.objects === undefined) {
     ctx.addIssue({

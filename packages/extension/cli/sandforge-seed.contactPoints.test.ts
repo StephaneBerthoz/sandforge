@@ -21,6 +21,8 @@ import { join } from 'node:path';
 import { makeConn } from './sfSession.js';
 import { main } from './sandforge-seed.js';
 import { JOURNAL_DIR_VARIABLE } from './journalDir.js';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
+import { readSeedDryRun, seedDryRunCount } from './env/kinds/seed.js';
 
 /*
  * A template that fixes an email or a phone number: written as typed, a
@@ -154,6 +156,28 @@ describe('a seed from the command line of a template that fixes an email', () =>
     expect(org.sent).toEqual([]);
     expect(stdout).toContain('Email: the template sets email addresses someone may be reached at');
     expect(stdout).toContain('--keep-contact-points');
+  });
+
+  it('tells the reader of an environment, who gives it no flag, the key of the file', async () => {
+    fakeOrg();
+    const before = process.env[RELAYED_BY_VARIABLE];
+    process.env[RELAYED_BY_VARIABLE] = 'sandforge env';
+    try {
+      await main(argv('--dry-run', '--json'));
+    } finally {
+      if (before === undefined) delete process.env[RELAYED_BY_VARIABLE];
+      else process.env[RELAYED_BY_VARIABLE] = before;
+    }
+
+    expect(objectOf(stdout)?.notes).toEqual([
+      'Email: the file sets email addresses someone may be reached at; the records get ones that ' +
+        'reach nobody in their place. To write them as the file holds them, set ' +
+        'keepContactPoints: true on the resource.',
+    ]);
+    // And the plan says it, its object named, from the dry run's answer.
+    expect(seedDryRunCount(readSeedDryRun(stdout)).notes).toEqual([
+      expect.stringMatching(/^Contact: Email: the file sets email addresses .* on the resource\.$/),
+    ]);
   });
 
   it('writes the address as typed with --keep-contact-points, which its run file keeps for the check', async () => {

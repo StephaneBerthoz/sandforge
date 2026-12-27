@@ -472,6 +472,11 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'The country the names, addresses and phone numbers are drawn for: ' +
     `${either(SEED_LOCALES)}. Without it, the org’s default locale, or the nearest SandForge ` +
     'has names for.',
+  'resources.<name>{seed}.keepContactPoints':
+    '`true`: the emails and phone numbers the resource sets itself, in a rule or a row, are ' +
+    'written as it holds them, as `sandforge seed --keep-contact-points`. Without it, `false` ' +
+    'by default, one someone may be reached at is written as one that reaches nobody, and the ' +
+    'plan names its field. It goes before what the file of its `template` says.',
   'resources.<name>{seed}.fit':
     '`share`: seed the largest share of every count that fits the data storage the target has ' +
     'left, as `sandforge seed --fit share` does — each object about that share of its ' +

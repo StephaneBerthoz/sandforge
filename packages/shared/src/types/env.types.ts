@@ -193,6 +193,12 @@ export interface EnvSeedResource {
   seed?: number;
   /** Seed the largest share of every count that fits the target, within `withinMB` when given. */
   fit?: 'share' | { withinMB: number };
+  /**
+   * The emails and phone numbers the resource sets itself written as it holds
+   * them, in place of ones that reach nobody; before what its template's file
+   * says of it.
+   */
+  keepContactPoints?: boolean;
 }
 
 /**

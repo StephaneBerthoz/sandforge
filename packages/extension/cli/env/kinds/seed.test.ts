@@ -238,6 +238,35 @@ describe('a seed resource’s lines', () => {
     expect(seedWritten(within.run)).toMatchObject({ fit: { withinMB: 20 } });
   });
 
+  it('keeps the emails its own objects set when the resource says so, and its fingerprint says it', () => {
+    const resource: EnvSeedResource = {
+      kind: 'seed',
+      objects: [
+        {
+          object: 'Contact',
+          count: 1,
+          fields: [
+            { fieldApiName: 'LastName', ruleType: 'static', config: { staticValue: 'Doe' } },
+            { fieldApiName: 'Email', ruleType: 'static', config: { staticValue: 'jane@acme.com' } },
+          ],
+        },
+      ],
+    };
+    const runOf = (given: EnvSeedResource) => {
+      const converted = seedRunOfResource('pool', 'contacts', given, new Date(0), tmpdir());
+      if (!('run' in converted)) throw new Error(JSON.stringify(converted));
+      return converted.run;
+    };
+
+    expect(runOf(resource).template).not.toHaveProperty('keepContactPoints');
+    // A file written before the key keeps the fingerprint its state holds.
+    expect(seedWritten(runOf(resource))).not.toHaveProperty('keepContactPoints');
+    const kept = runOf({ ...resource, keepContactPoints: true });
+    expect(kept.template.keepContactPoints).toBe(true);
+    // Turned on after an apply, it is a change: the records hold other values.
+    expect(seedWritten(kept)).toMatchObject({ keepContactPoints: true });
+  });
+
   it('gives a dry run the same template and id, and --dry-run', () => {
     expect(
       parseArgs(seedLine(seedDryRunLine({ target: 'TGT', templateFile, runId: RUN_ID, seed: 7 }))),

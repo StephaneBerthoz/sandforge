@@ -117,6 +117,24 @@ describe('a seed resource of a template file', () => {
     expect(without.run.template).not.toHaveProperty('keepContactPoints');
   });
 
+  it('keeps them, or not, as the resource says, before what its template file says', () => {
+    const runOf = (template: SeedTemplate, keepContactPoints: boolean) => {
+      const converted = seedRunOfResource(
+        'pool',
+        'accounts',
+        { kind: 'seed', template: { file: exported(template) }, keepContactPoints },
+        new Date(0),
+        dir,
+      );
+      if (!('run' in converted)) throw new Error(JSON.stringify(converted));
+      return converted.run.template;
+    };
+    expect(runOf(saved(), true)).toMatchObject({ keepContactPoints: true });
+    expect(runOf(saved({ keepContactPoints: true }), false)).not.toHaveProperty(
+      'keepContactPoints',
+    );
+  });
+
   it('refuses a file it cannot read, or that holds no template, naming where the file names it', () => {
     writeFileSync(join(dir, 'broken.json'), '{');
     writeFileSync(join(dir, 'other.json'), '{"name":"x"}');
