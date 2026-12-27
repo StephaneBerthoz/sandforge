@@ -344,6 +344,10 @@ function fakeOrg({
         return page([sandbox ? {} : { OrganizationType: 'Enterprise Edition' }]);
       }
       read.push(soql);
+      // An administrator reads encrypted fields masked until given the permission.
+      if (soql === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
+        return page([{ PermissionsViewEncryptedData: false }]);
+      }
       const statement = /FROM (\w+)(?: WHERE (.*?))?(?: ORDER BY [\w ,]+)?(?: LIMIT \d+)?$/.exec(
         soql,
       );
