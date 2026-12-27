@@ -237,8 +237,9 @@ export function earlierLoadOpenRefusal(
     ...(elsewhere.length > 0
       ? [
           'Load again once that load has ended. If no window or command line of yours runs it, ' +
-            'that process is another program that took its id: end it, or restart this machine. ' +
-            'Its process gone, a load left part way is read as one that stopped, and named',
+            'that process is another program that took its id: restart this machine, end that ' +
+            'program, or wait: once its journal has had no new line for 24 hours, the load is ' +
+            'read as one that stopped, and named, whatever runs under that id',
         ]
       : []),
   ];

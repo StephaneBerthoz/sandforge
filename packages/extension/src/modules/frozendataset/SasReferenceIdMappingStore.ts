@@ -41,6 +41,7 @@ import type {
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import type { JobCreatedRead } from '../sync/inFlightJob.js';
+import { THIS_HOST, writtenElsewhere, type RunWriterChecks } from '../sync/runWriter.js';
 import {
   LoadCallsTold,
   callsOpenOf,
@@ -86,20 +87,6 @@ const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
  * that stopped.
  */
 const JOURNALS_WRITING = new Set<string>();
-
-/**
- * Whether the process `pid` is running: a load another window has under way
- * keeps its journal, and is not read as one that stopped.
- */
-function processRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err: unknown) {
-    // Running, owned by another user.
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 /** The name of an object, as a journal line gives it. */
 const OBJECT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
@@ -178,6 +165,11 @@ const journalHeadSchema = z.object({
 interface JournalRead extends CallsUnanswered {
   startedAt: string;
   pid: number;
+  /**
+   * When the load last wrote a line, by the dates its lines give: a call that
+   * went, a batch that answered. Absent for a load that said no call.
+   */
+  lastWriteAt?: string;
   /** The org the load wrote to, when its journal says it. */
   organizationId?: string;
   /** Absent for a journal that names no record the load created. */
@@ -220,6 +212,7 @@ function readJournal(text: string): JournalRead | undefined {
   let answeredUnsaid = false;
   let calls = new LoadCallsTold(false);
   let jobEndedAt: string | undefined;
+  let lastWriteAt: string | undefined;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -241,6 +234,7 @@ function readJournal(text: string): JournalRead | undefined {
     if (sending.success) {
       const { object, sending: rows, at, job } = sending.data;
       calls.sending(object, rows, at, job);
+      lastWriteAt = laterOf(lastWriteAt, at);
       if (!answeredUnsaid) firstSent ??= at;
       continue;
     }
@@ -249,7 +243,8 @@ function readJournal(text: string): JournalRead | undefined {
       calls.broke(broken.data.object, broken.data.broken, broken.data.at);
       continue;
     }
-    // Settled since: the call stays, and dates the load, but is no longer under way.
+    // Settled since: the call stays, and dates the load, but is no longer
+    // under way. The mark is no write of the load: a removal's, a sweep's.
     const settled = journalCallSettledSchema.safeParse(value);
     if (settled.success) {
       const { object, at, by, settledAt } = settled.data.callSettled;
@@ -258,6 +253,7 @@ function readJournal(text: string): JournalRead | undefined {
     }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) continue;
+    lastWriteAt = laterOf(lastWriteAt, batch.data.at);
     if (firstSent === undefined) answeredUnsaid = true;
     // Answered: the call said before it is no longer under way. Read back
     // from its job since, that job is, whatever was said after it.
@@ -280,6 +276,7 @@ function readJournal(text: string): JournalRead | undefined {
   const read: JournalRead = {
     startedAt: head.startedAt,
     pid: head.pid,
+    ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(head.organizationId ? { organizationId: head.organizationId } : {}),
     ...unanswered,
   };
@@ -824,6 +821,8 @@ export interface SasReferenceIdMappingStoreOptions {
   organizationId?: string | (() => Promise<string | undefined>);
   /** Clock injection for deterministic tests. */
   now?: () => Date;
+  /** What is read of the machine to tell a load another process writes (`writtenElsewhere`). */
+  writerChecks?: RunWriterChecks;
 }
 
 /** Whether two org ids name the same org: their first 15 characters, case included. */
@@ -929,6 +928,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private readonly askOrganizationId: () => Promise<string | undefined>;
   private organizationId: Promise<string | undefined> | undefined;
   private readonly now: () => Date;
+  private readonly writerChecks: RunWriterChecks;
 
   constructor(
     private readonly sasDir: string,
@@ -940,6 +940,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     this.askOrganizationId =
       typeof organizationId === 'function' ? organizationId : async () => organizationId;
     this.now = options?.now ?? (() => new Date());
+    this.writerChecks = { now: () => this.now().getTime(), ...options?.writerChecks };
   }
 
   /**
@@ -1379,7 +1380,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * process writes is left out, and so is one whose load the file records
    * already; one of a process still running — another window's load under
    * way, or a process that took a killed load's id — is told apart
-   * (`elsewhere`), and one that could not be read too (`unread`).
+   * (`elsewhere`), and one that could not be read too (`unread`). A process
+   * that took the id is not the load's for long: a load begun before the
+   * machine started, or whose journal has had no new line for a day, is read
+   * as one that stopped, as a Seed or a Sync run is (`writtenElsewhere`).
    */
   private async stoppedJournals(
     recorded: readonly LoadPayload[],
@@ -1415,7 +1419,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       }
       const read = readJournal(text);
       if (!read || known.has(read.startedAt)) continue;
-      if (read.pid !== process.pid && processRunning(read.pid)) {
+      const { startedAt, lastWriteAt } = read;
+      const writer = { pid: read.pid, hostStartedAt: startedAt };
+      if (writtenElsewhere({ writer, startedAt, lastWriteAt }, THIS_HOST, this.writerChecks)) {
         told.elsewhere?.push({ journal: file, pid: read.pid, startedAt: read.startedAt });
         continue;
       }

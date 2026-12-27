@@ -1279,11 +1279,17 @@ describe('SasReferenceIdMappingStore', () => {
     /** A process that is not running: the window whose load was killed. */
     const GONE = 2_147_483_646;
 
-    function storeOf(dir: string, now = '2026-09-24T12:00:00.000Z'): SasReferenceIdMappingStore {
+    /** The store, on a machine that started that morning, before the loads did, unless given. */
+    function storeOf(
+      dir: string,
+      now = '2026-09-24T12:00:00.000Z',
+      bootedAt = '2026-09-24T06:00:00.000Z',
+    ): SasReferenceIdMappingStore {
       return new SasReferenceIdMappingStore(dir, {
         guard: new SasPathGuard(repoRoot),
         orgId: 'org-dev',
         now: () => new Date(now),
+        writerChecks: { bootedAt: () => Date.parse(bootedAt) },
       });
     }
 
@@ -2075,6 +2081,40 @@ describe('SasReferenceIdMappingStore', () => {
           stopped: [],
           elsewhere: [{ journal: file, pid: process.ppid, startedAt: KILLED.toISOString() }],
         });
+      });
+
+      it('reads a load begun before this machine started as one that stopped, whatever process has its id', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, LINES, process.ppid);
+
+        const { stopped, elsewhere } = await storeOf(
+          dir,
+          '2026-09-24T12:00:00.000Z',
+          '2026-09-24T11:30:00.000Z',
+        ).openCalls();
+
+        expect(elsewhere).toEqual([]);
+        expect(stopped).toMatchObject([{ call: CALL, loadedAt: CALL.at }]);
+      });
+
+      it('reads a load whose journal has no new line for a day as one that stopped, its call settled for good', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, LINES, process.ppid);
+        // A minute short of a day after the call went, then a minute past it.
+        const within = await storeOf(dir, '2026-09-25T10:59:09.000Z').openCalls();
+        expect(within).toMatchObject({ stopped: [], elsewhere: [{ pid: process.ppid }] });
+        const past = storeOf(dir, '2026-09-25T11:01:09.000Z');
+        await expect(past.openCalls()).resolves.toMatchObject({
+          stopped: [{ call: CALL }],
+          elsewhere: [],
+        });
+
+        // The mark that settles it is no write of the load: read as one, the
+        // load was under way again for a day.
+        await expect(
+          past.settleCall(CALL, CALL.at, 'accepted', '2026-09-25T11:01:09.000Z'),
+        ).resolves.toBe(true);
+        await expect(past.openCalls()).resolves.toEqual({ stopped: [], elsewhere: [] });
       });
 
       it('names no call the file holds of an org a refresh replaced; one a journal holds stays open', async () => {
