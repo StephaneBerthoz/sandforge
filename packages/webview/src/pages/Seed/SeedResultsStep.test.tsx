@@ -700,6 +700,29 @@ describe('SeedResultsStep', () => {
     expect(screen.getByTestId('result-summary').textContent).toContain('10');
   });
 
+  it('says why a seed its own file stopped did, once for the run and not among the refusals', () => {
+    const why = "The run's file could not take the line of a call of Contact (EACCES).";
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={{
+          ...executionResult([objectResult({ errors: [why] })]),
+          status: 'partial',
+          cancelled: true,
+          stoppedByFile: why,
+        }}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-stopped-by-file').textContent).toContain(
+      'restore the right to write there',
+    );
+    expect(screen.queryByTestId('seed-result-refusals')).toBeNull();
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
   it('says of how many it created a seed short of an object it skipped, though no record failed', () => {
     const template = seedTemplate();
     template.objects.unshift({ ...template.objects[0], objectApiName: 'Account', recordCount: 5 });

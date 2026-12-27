@@ -1380,7 +1380,9 @@
         "stoppedNothing": "Arrêté : rien n'a été créé dans {{org}}.",
         "failed_one": "{{formatted}} enregistrement en échec.",
         "failed_other": "{{formatted}} enregistrements en échec."
-      }
+      },
+      "stoppedByFile": "Le seed s'est arrêté de lui-même : le fichier de cette machine qui liste ce qu'il crée n'a pas pu être écrit, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire.",
+      "stoppedByFileNext": "Les derniers enregistrements qu'il a écrits manquent peut-être à ce fichier. Si l'Historique de la page Seed liste ce seed, retirez-le de là en cochant « Balayer d'abord » : le balayage compte ceux de ces enregistrements qu'il trouve, et vous supprimez à la main ceux qu'il ne prend pas. Relancez ensuite le seed."
     },
     "sampleRecordCount_one": "{{count}} enregistrement d'exemple",
     "sampleRecordCount_other": "{{count}} enregistrements d'exemple",

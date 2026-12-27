@@ -1380,7 +1380,9 @@
         "stoppedNothing": "Detenida: no se creó nada en {{org}}.",
         "failed_one": "{{formatted}} registro fallido.",
         "failed_other": "{{formatted}} registros fallidos."
-      }
+      },
+      "stoppedByFile": "El seed se detuvo por sí solo: no se pudo escribir el archivo de este equipo que enumera lo que crea, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura.",
+      "stoppedByFileNext": "Es posible que falten en ese archivo los últimos registros que escribió. Si el Historial de la página Seed muestra este seed, quítelo desde allí con «Barrer primero» marcado: el barrido cuenta los que encuentra de esos registros, y usted elimina a mano los que no se lleve. Después vuelva a ejecutar el seed."
     },
     "sampleRecordCount_one": "{{count}} registro de muestra",
     "sampleRecordCount_other": "{{count}} registros de muestra",

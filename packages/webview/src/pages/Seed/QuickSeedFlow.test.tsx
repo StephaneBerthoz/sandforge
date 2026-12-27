@@ -1577,6 +1577,49 @@ describe('QuickSeedFlow', () => {
         'Cancelled. Written: 20 of 150.',
       );
     });
+
+    it('says a seed its own file stopped stopped, and why, on the screen and out loud, never cancelled', () => {
+      const why =
+        "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+        'device, write): the call was not sent, nor any after it, and the run stopped there.';
+      const quickSeed: QuickSeedState = {
+        ...baseQuickSeed,
+        phase: 'results',
+        selectedTemplate: mockTemplate,
+        executionResult: {
+          ...mockExecutionResult,
+          status: 'partial',
+          cancelled: true,
+          stoppedByFile: why,
+          objectResults: [
+            mockExecutionResult.objectResults[1],
+            {
+              objectApiName: 'Contact',
+              recordsCreated: 0,
+              recordsFailed: 0,
+              createdIds: [],
+              errors: [why],
+            },
+          ],
+          totalRecordsCreated: 50,
+        },
+      };
+
+      render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
+
+      const spoken = screen.getByTestId('quick-seed-result-status').textContent;
+      expect(spoken).toMatch(/^Stopped\. Written: 50 of 150\./);
+      expect(spoken).toContain('Free some disk space, or restore the right to write there.');
+      expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
+        'Stopped after creating 50 records in the org.',
+      );
+      const note = screen.getByTestId('quick-seed-result-stopped-by-file');
+      expect(note.textContent).toContain('The seed stopped by itself');
+      expect(note.textContent).toContain('ENOSPC');
+      // No record was refused: the reason is no refusal of an object.
+      expect(screen.queryByTestId('seed-result-refusals')).toBeNull();
+      expect(screen.getByTestId('quick-seed-flow').textContent).not.toContain('Cancelled');
+    });
   });
 
   describe('a template refused for what its org has left', () => {

@@ -1380,7 +1380,9 @@
         "stoppedNothing": "Parada: nada foi criado na org {{org}}.",
         "failed_one": "{{formatted}} registro com falha.",
         "failed_other": "{{formatted}} registros com falha."
-      }
+      },
+      "stoppedByFile": "O seed parou sozinho: não foi possível gravar o arquivo desta máquina que lista o que ele cria, e nada foi enviado depois disso. Libere espaço em disco ou restaure a permissão de gravação.",
+      "stoppedByFileNext": "Os últimos registros que ele gravou podem estar faltando nesse arquivo. Se o Histórico da página Seed listar este seed, remova-o por lá com “Varrer primeiro” marcado: a varredura conta os que encontra desses registros, e você exclui manualmente os que ela não levar. Depois execute o seed de novo."
     },
     "sampleRecordCount_one": "{{count}} registro de amostra",
     "sampleRecordCount_other": "{{count}} registros de amostra",

@@ -735,8 +735,8 @@ const NONE_AGAIN: ReadonlySet<number> = new Set();
  * again in calls half as large as the call refused, at the head of the queue.
  * After that, the rows a call of more than one is refused for a limit go
  * again in calls half as large, the longer calls queued before it cut to that
- * size as their turn comes ({@link CallSizes.refusesLonger}), and a row refused sent on its own is settled
- * {@link ALONE}. Every record sent on its own to probe the key, every call
+ * size as their turn comes ({@link CallSizes.refusesLonger}), and a row
+ * refused sent on its own is settled {@link ALONE}. Every record sent on its own to probe the key, every call
  * that sends refused rows again and every call more than calls of 200 would
  * have taken is paid as it is queued; past the allowance the rows are
  * settled {@link NOT_SPLIT}. Each row is settled once, and a call that may

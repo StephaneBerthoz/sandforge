@@ -249,6 +249,13 @@ export interface SeedExecutionResult {
    * in the org; its status is never `success`.
    */
   cancelled?: boolean;
+  /**
+   * Set beside `cancelled` when nobody asked for the stop: the run's own file
+   * could not take the line of a call, so the call was not sent, nor any
+   * after it. Why, in the run's words, with what the disk said: the object it
+   * stopped at has it among its `errors` too.
+   */
+  stoppedByFile?: string;
   /** Set for a seed of a scenario pack: what its agent's test file is written from. */
   scenario?: SeedScenarioRunInfo;
   /**

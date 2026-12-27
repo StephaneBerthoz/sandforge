@@ -837,6 +837,7 @@ export class SeedOrchestrator {
       // The object's account of the limits its calls met, as the last insert
       // of it gives it: the rows sent again without a field included.
       if (answer.limitNotes) run.limitNotes.set(obj.objectApiName, answer.limitNotes);
+      if (answer.stoppedBecause !== undefined) run.stoppedByFile = answer.stoppedBecause;
       return answer;
     };
     // The role the platform wrote with one of the run's opportunities, for
@@ -1247,7 +1248,7 @@ export class SeedOrchestrator {
   /**
    * The run as a cancel left it: the objects it reached, `cancelled` set, and
    * a status that is never `success`, since the objects after the cancel were
-   * not written.
+   * not written. A run its own file stopped, which nobody cancelled, says why.
    */
   private stoppedResult(
     template: SeedTemplate,
@@ -1266,6 +1267,9 @@ export class SeedOrchestrator {
       ...reached,
       status: reached.status === 'success' ? 'partial' : reached.status,
       cancelled: true,
+      ...(run.stoppedByFile !== undefined && this.deps.signal?.aborted !== true
+        ? { stoppedByFile: run.stoppedByFile }
+        : {}),
     };
   }
 
@@ -1334,6 +1338,8 @@ interface SeedRun {
    * sent again without a field said nothing.
    */
   limitNotes: Map<string, readonly string[]>;
+  /** Why the run's file stopped it, once it refused the line of a call (`InsertResult.stoppedBecause`). */
+  stoppedByFile?: string;
   /** Whether the template keeps the email addresses and phone numbers it sets itself. */
   keepContactPoints: boolean;
   /** Whether what the result gives in figures is left out of its notes. */

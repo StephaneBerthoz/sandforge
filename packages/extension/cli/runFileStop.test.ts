@@ -27,6 +27,13 @@ describe('runFileStopOf', () => {
     });
   });
 
+  it("leaves out of its result a seed's own word of the stop, which it says under its code", () => {
+    const stop = runFileStopOf({ ...STOPPED, stoppedByFile: 'The disk is full.' }, STATE);
+
+    expect(stop?.result).not.toHaveProperty('stoppedByFile');
+    expect(stop?.result.stopped.code).toBe('RUN_FILE_UNWRITTEN');
+  });
+
   it('says it partial once it may have written, a failure when nothing was written for certain', () => {
     expect(runFileStopOf({ ...STOPPED, status: 'failure' }, STATE)?.result.status).toBe('partial');
     expect(runFileStopOf(STOPPED, { ...STATE, mayHaveWritten: false })?.result.status).toBe(

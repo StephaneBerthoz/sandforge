@@ -1380,7 +1380,9 @@
         "stoppedNothing": "Stopped: nothing was created in {{org}}.",
         "failed_one": "{{formatted}} record failed.",
         "failed_other": "{{formatted}} records failed."
-      }
+      },
+      "stoppedByFile": "The seed stopped by itself: the file on this machine that lists what it creates could not be written, so nothing was sent after that. Free some disk space, or restore the right to write there.",
+      "stoppedByFileNext": "The last records it wrote may be missing from that file. If History on the Seed page lists this seed, remove it there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not take, you delete by hand. Then run the seed again."
     },
     "sampleRecordCount_one": "{{count}} sample record",
     "sampleRecordCount_other": "{{count}} sample records",

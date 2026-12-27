@@ -73,13 +73,16 @@ export function runFileStopOf<
     code: RUN_FILE_UNWRITTEN,
     message: runFileStoppedWords(state.unkept),
   };
-  // No cancel stopped it: nobody asked for one.
+  // No cancel stopped it: nobody asked for one. A seed's own word of its stop
+  // (`stoppedByFile`), which the panel reads, is what `stopped` says here.
   const told: Omit<R, 'cancelled' | 'status'> & {
     cancelled?: boolean;
+    stoppedByFile?: unknown;
     status: 'partial' | 'failure';
     stopped: RunFileStopped;
   } = { ...result, status: state.mayHaveWritten ? 'partial' : 'failure', stopped };
   delete told.cancelled;
+  delete told.stoppedByFile;
   return { ...stopped, result: told, sentNothing: state.sentNothing };
 }
 

@@ -254,6 +254,49 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     );
   });
 
+  it('says a scenario its own file stopped stopped, and why, on the screen and out loud, never cancelled', () => {
+    const why =
+      "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+      'device, write): the call was not sent, nor any after it, and the run stopped there.';
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    const base = result({ kind: 'kept' });
+    answer('seed:scenario:execute', 'seed:execute:response', {
+      ...base,
+      status: 'partial',
+      cancelled: true,
+      stoppedByFile: why,
+      objectResults: [
+        base.objectResults[0],
+        {
+          objectApiName: 'Contact',
+          recordsCreated: 0,
+          recordsFailed: 0,
+          createdIds: [],
+          errors: [why],
+        },
+      ],
+    });
+
+    const spoken = screen.getByTestId('scenario-result-status').textContent;
+    expect(spoken).toMatch(/^Stopped\./);
+    expect(spoken).toContain('Free some disk space, or restore the right to write there.');
+    const summary = screen.getByTestId('scenario-result-summary').textContent;
+    expect(summary).toContain('Stopped');
+    expect(summary).not.toContain('Cancelled');
+    expect(screen.getByTestId('scenario-result-stopped-by-file').textContent).toContain('ENOSPC');
+    // Said once, for the run: no record of the object was refused for it.
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
   it('says before the run that the bodies go to Summary and the articles are published and linked, then what was, and the article left a draft in the org’s words', () => {
     render(
       <ScenarioFlow

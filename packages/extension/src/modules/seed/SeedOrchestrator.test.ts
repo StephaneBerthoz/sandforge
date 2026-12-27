@@ -860,7 +860,7 @@ describe('SeedOrchestrator — how an insert sent its records', () => {
       'org',
     );
 
-    expect(result).toMatchObject({ status: 'partial', cancelled: true });
+    expect(result).toMatchObject({ status: 'partial', cancelled: true, stoppedByFile: why });
     expect(result.objectResults[0]).toMatchObject({
       recordsCreated: 1,
       recordsFailed: 0,
@@ -897,7 +897,7 @@ describe('SeedOrchestrator — how an insert sent its records', () => {
     );
 
     expect(insert).toHaveBeenCalledTimes(2);
-    expect(result).toMatchObject({ status: 'partial', cancelled: true });
+    expect(result).toMatchObject({ status: 'partial', cancelled: true, stoppedByFile: why });
     expect(result.objectResults[0]).toMatchObject({
       recordsCreated: 1,
       recordsFailed: 0,

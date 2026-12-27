@@ -13,6 +13,7 @@ import { SeedRunRemoval } from './SeedRunRemoval';
 import { SeedVerifyPart } from './SeedVerifyPart';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
+import { SeedStoppedByFile } from './SeedRunStop';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
@@ -186,7 +187,15 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             org: orgName,
           })}
           testId="seed-result"
-          refusals={<SeedRefusals results={executionResult.objectResults} />}
+          lines={
+            <SeedStoppedByFile result={executionResult} testId="seed-result-stopped-by-file" />
+          }
+          refusals={
+            <SeedRefusals
+              results={executionResult.objectResults}
+              stoppedByFile={executionResult.stoppedByFile}
+            />
+          }
           primary={
             /* The seeded data, in the org: the payoff, first. */
             recordToOpen(executionResult) && (

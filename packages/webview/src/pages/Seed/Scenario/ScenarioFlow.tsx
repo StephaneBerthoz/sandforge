@@ -21,6 +21,8 @@ import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadg
 import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { seedEndSpoken } from '../seedEndSpoken';
+import { refusalsOf, SeedStoppedByFile } from '../SeedRunStop';
 import { SeedVerifyPart } from '../SeedVerifyPart';
 import { Step7Execute } from '../Step7_Execute';
 import { refusedForEmails, useSeedAutomation } from '../useSeedAutomation';
@@ -95,17 +97,11 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
   const runInfo = result?.scenario;
 
   const outcomeSpoken = result
-    ? t('a11y.runOutcome', {
-        outcome: result.cancelled
-          ? t('home.opStatus.cancelled')
-          : result.status === 'success'
-            ? t('seed.complete')
-            : result.status === 'partial'
-              ? t('seed.partial')
-              : t('seed.failed'),
-        written: result.totalRecordsCreated,
-        total: Math.max(total, result.totalRecordsCreated + result.totalRecordsFailed),
-      })
+    ? seedEndSpoken(
+        t,
+        result,
+        Math.max(total, result.totalRecordsCreated + result.totalRecordsFailed),
+      )
     : '';
 
   return (
@@ -377,7 +373,13 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             data-testid="scenario-result-summary"
           >
             {result.cancelled ? (
-              <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
+              <Badge variant="default">
+                {t(
+                  result.stoppedByFile !== undefined
+                    ? 'home.opStatus.stopped'
+                    : 'home.opStatus.cancelled',
+                )}
+              </Badge>
             ) : (
               <Badge variant={STATUS_VARIANT[result.status]}>
                 {result.status === 'success'
@@ -397,6 +399,8 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             )}
           </div>
 
+          <SeedStoppedByFile result={result} testId="scenario-result-stopped-by-file" />
+
           {/* What the run muted of the org's automation, when its box was ticked. */}
           <MutedAutomationResult
             muted={result.mutedAutomation}
@@ -404,37 +408,40 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             testId="scenario-result-muted"
           />
 
-          {result.objectResults.map((object) => (
-            <Card key={object.objectApiName}>
-              <CardHeader
-                title={object.objectApiName}
-                action={<SeedObjectBadge result={object} />}
-              />
-              {(object.errors.length > 0 || object.writtenByThePlatform || hasNotes(object)) && (
-                <CardBody>
-                  {/* The contact roles linked to the one the platform wrote
+          {result.objectResults.map((object) => {
+            const refusals = refusalsOf(object, result.stoppedByFile);
+            return (
+              <Card key={object.objectApiName}>
+                <CardHeader
+                  title={object.objectApiName}
+                  action={<SeedObjectBadge result={object} />}
+                />
+                {(refusals.length > 0 || object.writtenByThePlatform || hasNotes(object)) && (
+                  <CardBody>
+                    {/* The contact roles linked to the one the platform wrote
                       with their opportunity, which the badge alone said. */}
-                  <SeedWrittenByThePlatformLine
-                    result={object}
-                    testId={`scenario-result-written-by-the-platform-${object.objectApiName}`}
-                  />
-                  <SeedObjectNotes
-                    result={object}
-                    testId={`scenario-result-notes-${object.objectApiName}`}
-                  />
-                  {object.errors.length > 0 && (
-                    <RecordErrorGroups
-                      objectApiName={object.objectApiName}
-                      errors={object.errors}
-                      recordsFailed={object.recordsFailed}
-                      module="seed"
-                      testIdPrefix="scenario-result"
+                    <SeedWrittenByThePlatformLine
+                      result={object}
+                      testId={`scenario-result-written-by-the-platform-${object.objectApiName}`}
                     />
-                  )}
-                </CardBody>
-              )}
-            </Card>
-          ))}
+                    <SeedObjectNotes
+                      result={object}
+                      testId={`scenario-result-notes-${object.objectApiName}`}
+                    />
+                    {refusals.length > 0 && (
+                      <RecordErrorGroups
+                        objectApiName={object.objectApiName}
+                        errors={refusals}
+                        recordsFailed={object.recordsFailed}
+                        module="seed"
+                        testIdPrefix="scenario-result"
+                      />
+                    )}
+                  </CardBody>
+                )}
+              </Card>
+            );
+          })}
 
           <ScenarioKnowledgeResult
             knowledge={result.knowledge}

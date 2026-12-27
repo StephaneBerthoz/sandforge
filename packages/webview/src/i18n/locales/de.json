@@ -1380,7 +1380,9 @@
         "stoppedNothing": "Gestoppt: In {{org}} wurde nichts erstellt.",
         "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
         "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
-      }
+      },
+      "stoppedByFile": "Der Seed hat von selbst angehalten: Die Datei auf diesem Rechner, die auflistet, was er erstellt, konnte nicht geschrieben werden, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei oder stellen Sie das Schreibrecht wieder her.",
+      "stoppedByFileNext": "Die zuletzt geschriebenen Datensätze fehlen möglicherweise in dieser Datei. Wenn der Verlauf auf der Seed-Seite diesen Seed auflistet, entfernen Sie ihn dort mit aktiviertem „Zuerst aufräumen“: Das Aufräumen zählt, was es von diesen Datensätzen findet, und was es nicht löscht, löschen Sie von Hand. Starten Sie den Seed dann erneut."
     },
     "sampleRecordCount_one": "{{count}} Beispieldatensatz",
     "sampleRecordCount_other": "{{count}} Beispieldatensätze",

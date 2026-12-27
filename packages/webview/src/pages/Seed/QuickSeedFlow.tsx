@@ -20,6 +20,8 @@ import { SeedRunRemoval } from './SeedRunRemoval';
 import { SeedVerifyPart } from './SeedVerifyPart';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
+import { seedEndSpoken } from './seedEndSpoken';
+import { refusalsOf, SeedStoppedByFile } from './SeedRunStop';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
 import { SeedLocalePicker } from './SeedLocalePicker';
@@ -140,19 +142,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
    * The run's end, said from the results: the execution screen's announcer
    * unmounts in the pass that draws them, and its last word was a percentage.
    */
-  const outcomeSpoken = result
-    ? t('a11y.runOutcome', {
-        outcome: result.cancelled
-          ? t('home.opStatus.cancelled')
-          : result.status === 'success'
-            ? t('seed.complete')
-            : result.status === 'partial'
-              ? t('seed.partial')
-              : t('seed.failed'),
-        written: result.totalRecordsCreated,
-        total: planned,
-      })
-    : '';
+  const outcomeSpoken = result ? seedEndSpoken(t, result, planned) : '';
 
   return (
     <div ref={flowRef} className="flex flex-col gap-(--sf-space-3)" data-testid="quick-seed-flow">
@@ -414,20 +404,28 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               headingRef={showsPhase}
               testId="quick-seed-result"
               lines={
-                /* The counts the run set out with, when they came from a fit. */
-                quickSeed.fitApplied && (
-                  <SeedFitResultLine
-                    fitted={quickSeed.fitApplied}
-                    org={runOrgName}
-                    testId="quick-seed-result-fitted"
-                  />
-                )
+                <>
+                  <SeedStoppedByFile result={result} testId="quick-seed-result-stopped-by-file" />
+                  {/* The counts the run set out with, when they came from a fit. */}
+                  {quickSeed.fitApplied && (
+                    <SeedFitResultLine
+                      fitted={quickSeed.fitApplied}
+                      org={runOrgName}
+                      testId="quick-seed-result-fitted"
+                    />
+                  )}
+                </>
               }
               refusals={
-                (result.objectResults.some((obj) => obj.errors.length > 0) ||
+                (result.objectResults.some(
+                  (obj) => refusalsOf(obj, result.stoppedByFile).length > 0,
+                ) ||
                   (!result.cancelled && result.status !== 'success')) && (
                   <div className="flex flex-col gap-2">
-                    <SeedRefusals results={result.objectResults} />
+                    <SeedRefusals
+                      results={result.objectResults}
+                      stoppedByFile={result.stoppedByFile}
+                    />
                     {/* A run that did not do all it set out to, reported in a
                         click with its counts and codes. */}
                     {!result.cancelled && result.status !== 'success' && (

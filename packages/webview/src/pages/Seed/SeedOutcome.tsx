@@ -6,6 +6,7 @@ import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
+import { refusalsOf } from './SeedRunStop';
 
 /** What the sentence of a seed's results is told. */
 export interface SeedOutcomeSentenceInput {
@@ -80,14 +81,20 @@ export function seedPlannedOf(
 /**
  * What the org refused of a seed, object by object, each grouped by reason
  * with what it means and what to do: right under the sentence, where the
- * cards drew them after every object's.
+ * cards drew them after every object's. The reason its file stopped the run
+ * is none of them (`refusalsOf`).
  */
-export const SeedRefusals: React.FC<{ results: readonly SeedObjectResult[] }> = ({ results }) => {
-  const refused = results.filter((result) => result.errors.length > 0);
+export const SeedRefusals: React.FC<{
+  results: readonly SeedObjectResult[];
+  stoppedByFile?: string;
+}> = ({ results, stoppedByFile }) => {
+  const refused = results
+    .map((result) => ({ result, errors: refusalsOf(result, stoppedByFile) }))
+    .filter(({ errors }) => errors.length > 0);
   if (refused.length === 0) return null;
   return (
     <div className="flex flex-col gap-3" data-testid="seed-result-refusals">
-      {refused.map((result) => (
+      {refused.map(({ result, errors }) => (
         <div
           key={result.objectApiName}
           className="flex flex-col gap-1 rounded-sm border border-status-error/30 px-3 py-2"
@@ -98,7 +105,7 @@ export const SeedRefusals: React.FC<{ results: readonly SeedObjectResult[] }> = 
           </div>
           <RecordErrorGroups
             objectApiName={result.objectApiName}
-            errors={result.errors}
+            errors={errors}
             recordsFailed={result.recordsFailed}
             module="seed"
             testIdPrefix="seed-result"
