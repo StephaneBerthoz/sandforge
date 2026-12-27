@@ -2236,6 +2236,8 @@
       "directRelations_other": "{{count}} relations linked to the ones the platform makes of a contact with its account, not written; given the source's fields they lacked: {{given}}.",
       "directRelationsKept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
       "directRelationsKept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
+      "directRelationsWithout_one": "{{count}} of them was given the other fields without {{fields}}, which the target refused.",
+      "directRelationsWithout_other": "{{count}} of them were given the other fields without {{fields}}, which the target refused.",
       "conflicts_one": "{{count}} record written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflicts_other": "{{count}} records written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as it was, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",

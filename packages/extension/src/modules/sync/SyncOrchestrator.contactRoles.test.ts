@@ -234,6 +234,26 @@ describe('SyncOrchestrator — an opportunity written with its primary contact, 
     expect(result.status).toBe('success');
   });
 
+  it("ends partial, the target's words said, when it refuses the source's role on the one the platform wrote", async () => {
+    const target = targetOrg();
+    const update = target.update;
+    target.update = async (object, records) =>
+      object === 'OpportunityContactRole'
+        ? records.map(() => ({ success: false, errors: ['INVALID_FIELD: Not this role'] }))
+        : update(object, records);
+
+    const result = await orchestrator(target).execute(CONFIG);
+
+    const roles = result.objectResults.find((r) => r.objectApiName === 'OpportunityContactRole');
+    expect(roles).toMatchObject({ success: 0, failed: 0, skipped: 1 });
+    expect(roles?.writtenByThePlatform).toMatchObject({
+      records: 1,
+      given: 0,
+      refusal: expect.stringContaining('INVALID_FIELD: Not this role'),
+    });
+    expect(result.status).toBe('partial');
+  });
+
   it('gives the role the platform wrote no address that reaches anyone, unless the run keeps them', async () => {
     const describes = {
       ...DESCRIBES,

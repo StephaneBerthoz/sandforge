@@ -2236,6 +2236,8 @@
       "directRelations_other": "{{count}} relations liées à celles que la plateforme crée entre un contact et son compte, non écrites ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
       "directRelationsKept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
       "directRelationsKept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
+      "directRelationsWithout_one": "{{count}} d'entre elles a reçu les autres champs sans {{fields}}, refusé par l'org cible.",
+      "directRelationsWithout_other": "{{count}} d'entre elles ont reçu les autres champs sans {{fields}}, refusé par l'org cible.",
       "conflicts_one": "{{count}} enregistrement écrit avait d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflicts_other": "{{count}} enregistrements écrits avaient d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflictsAfterAnonymization": "L'objet est relu en entier parce que son anonymisation a changé : certains de ces enregistrements peuvent ne différer que pour cela, et une valeur gardée dans la cible reste alors telle quelle, données personnelles peut-être comprises. Pour la remplacer, exécutez la configuration en entier avec « {{strategy}} ».",

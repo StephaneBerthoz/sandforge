@@ -2236,6 +2236,8 @@
       "directRelations_other": "{{count}} Beziehungen mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "directRelationsKept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
       "directRelationsKept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
+      "directRelationsWithout_one": "{{count}} davon erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
+      "directRelationsWithout_other": "{{count}} davon erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
       "conflicts_one": "{{count}} geschriebener Datensatz hatte im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflicts_other": "{{count}} geschriebene Datensätze hatten im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflictsAfterAnonymization": "Das Objekt wird vollständig gelesen, weil sich seine Anonymisierung geändert hat: Einige dieser Datensätze weichen vielleicht nur deshalb ab, und ein im Ziel behaltener Wert bleibt dann, wie er war, möglicherweise mit personenbezogenen Daten. Um ihn zu ersetzen, führen Sie die Konfiguration vollständig mit „{{strategy}}“ aus.",

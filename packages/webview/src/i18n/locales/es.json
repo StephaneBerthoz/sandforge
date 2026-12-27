@@ -2236,6 +2236,8 @@
       "directRelations_other": "{{count}} relaciones vinculadas a las que la plataforma crea entre un contacto y su cuenta, no escritas; con los campos del origen que les faltaban: {{given}}.",
       "directRelationsKept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
       "directRelationsKept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
+      "directRelationsWithout_one": "{{count}} de ellas recibió los demás campos sin {{fields}}, que la org de destino rechazó.",
+      "directRelationsWithout_other": "{{count}} de ellas recibieron los demás campos sin {{fields}}, que la org de destino rechazó.",
       "conflicts_one": "{{count}} registro escrito tenía otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflicts_other": "{{count}} registros escritos tenían otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como estaba, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",

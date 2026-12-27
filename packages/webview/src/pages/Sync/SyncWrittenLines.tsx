@@ -199,6 +199,15 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           {words(relations.refusal)}
         </li>
       )}
+      {relations?.without && (
+        <li data-testid={`${testId}-directRelationsWithout`}>
+          {t('sync.written.directRelationsWithout', {
+            count: relations.without.records,
+            fields: relations.without.fields.join(', '),
+          })}
+          {words(relations.without.refusal)}
+        </li>
+      )}
       {relations?.kept && (
         <li data-testid={`${testId}-directRelationsKept`}>
           {t('sync.written.directRelationsKept', {

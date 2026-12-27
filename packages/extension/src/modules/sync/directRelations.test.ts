@@ -3,11 +3,13 @@ import type { SyncObjectConfig, SyncObjectResult } from '@sandforge/shared';
 import {
   directRelationsAtTheGate,
   directRelationsCheckLines,
+  directRelationsFell,
   directRelationsLines,
   directRelationsNotes,
   directRelationsOf,
   giveDirectRelations,
   givenFieldsOf,
+  linkedToThePlatformLines,
   mayMeetDirectRelations,
   relationsGiven,
   relationsThePlatformMayMake,
@@ -17,6 +19,7 @@ import {
   writtenContactOf,
   type RelationRow,
 } from './directRelations.js';
+import type { OperationOutcome } from './DataSync.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
@@ -221,6 +224,68 @@ describe('giveDirectRelations', () => {
     expect(said).toEqual({ records: 2, given: 1, refusal: `${id('07k', 2)}: INVALID_FIELD: no` });
   });
 
+  it('sends a refused one again without the fields named, as often as another is, and stops when none is left', async () => {
+    const sent: Array<Array<Record<string, unknown>>> = [];
+    const refuse = (field: string): OperationOutcome => ({
+      success: false,
+      errors: [`INVALID: ${field}`],
+      errorDetails: [{ statusCode: 'INVALID', message: field, fields: [field.toLowerCase()] }],
+    });
+    const said = await giveDirectRelations({
+      rows: [
+        row(0, { Roles: 'Buyer', IsActive: false, Rank__c: 1 }),
+        row(1, { IsActive: false, Rank__c: 2 }),
+      ],
+      found,
+      fields: ['IsActive', 'Rank__c', 'Roles'],
+      target: null,
+      update: async (records) => {
+        sent.push(records);
+        return records.map((record): OperationOutcome => {
+          const refused = ['IsActive', 'Rank__c'].find((field) => field in record);
+          return refused ? refuse(refused) : { success: true, errors: [] };
+        });
+      },
+    });
+    expect(sent).toEqual([
+      [
+        { Id: id('07k', 1), IsActive: false, Rank__c: 1, Roles: 'Buyer' },
+        { Id: id('07k', 2), IsActive: false, Rank__c: 2 },
+      ],
+      [
+        { Id: id('07k', 1), Rank__c: 1, Roles: 'Buyer' },
+        { Id: id('07k', 2), Rank__c: 2 },
+      ],
+      [{ Id: id('07k', 1), Roles: 'Buyer' }],
+    ]);
+    expect(said).toEqual({
+      records: 2,
+      given: 1,
+      refusal: `${id('07k', 2)}: INVALID: IsActive`,
+      without: {
+        records: 1,
+        fields: ['IsActive', 'Rank__c'],
+        refusal: `${id('07k', 1)}: INVALID: IsActive`,
+      },
+    });
+  });
+
+  it('tells apart a run whose every relation holds what the source holds', () => {
+    expect(directRelationsFell(undefined)).toBe(false);
+    expect(directRelationsFell({ records: 2, given: 2 })).toBe(false);
+    expect(
+      directRelationsFell({ records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } }),
+    ).toBe(false);
+    expect(directRelationsFell({ records: 2, given: 1, refusal: 'no' })).toBe(true);
+    expect(
+      directRelationsFell({
+        records: 2,
+        given: 2,
+        without: { records: 1, fields: ['IsActive'], refusal: 'no' },
+      }),
+    ).toBe(true);
+  });
+
   it('keeps what a cancel left written, and says why the others went without', async () => {
     const said = await giveDirectRelations({
       rows,
@@ -301,7 +366,34 @@ describe('what a run and a simulation say of them', () => {
       '1 of them keeps its own value of Roles, which the source holds another of: the target ' +
         'held the contact before the run.',
     ]);
+    expect(
+      directRelationsLines({
+        records: 2,
+        given: 2,
+        without: { records: 1, fields: ['IsActive'], refusal: 'INVALID_FIELD: no' },
+      }),
+    ).toEqual([
+      '2 record(s) linked to the relation the platform makes of their contact with its account, ' +
+        "not written; 2 given the source's fields they lacked.",
+      '1 of them given without IsActive, which the target refused (INVALID_FIELD: no).',
+    ]);
     expect(directRelationsCheckLines({})).toEqual([]);
+  });
+
+  it('prints the contact roles linked to the ones the platform wrote before the relations', () => {
+    expect(linkedToThePlatformLines({})).toEqual([]);
+    expect(
+      linkedToThePlatformLines({
+        writtenByThePlatform: { records: 2, given: 1, refusal: 'INVALID_FIELD: no' },
+        directRelations: { records: 1, given: 1 },
+      }),
+    ).toEqual([
+      '2 record(s) linked to the contact role the platform wrote with their opportunity, for ' +
+        "its contact, not written; 1 given the source's fields it lacked, the others left as " +
+        'the platform wrote them (INVALID_FIELD: no).',
+      '1 record(s) linked to the relation the platform makes of their contact with its account, ' +
+        "not written; 1 given the source's fields it lacked.",
+    ]);
   });
 
   it('says of a contact an upsert would update that its relation keeps what it holds', () => {

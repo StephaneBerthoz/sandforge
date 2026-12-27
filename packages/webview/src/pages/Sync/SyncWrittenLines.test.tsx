@@ -173,6 +173,26 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('names the fields the target refused on a relation given the others', () => {
+    render(
+      <SyncWrittenLines
+        result={{
+          directRelations: {
+            records: 2,
+            given: 2,
+            without: { records: 1, fields: ['IsActive'], refusal: 'INVALID_FIELD: no' },
+          },
+        }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.getByTestId('lines-directRelationsWithout').textContent).toBe(
+      '1 of them was given the other fields without IsActive, which the target refused. The ' +
+        "target's words: INVALID_FIELD: no",
+    );
+  });
+
   it('says nothing of kept values when no relation keeps one', () => {
     render(
       <SyncWrittenLines result={{ directRelations: { records: 1, given: 1 } }} testId="lines" />,
@@ -180,6 +200,7 @@ describe('SyncWrittenLines', () => {
 
     expect(screen.getByTestId('lines-directRelations').textContent).toMatch(/^1 relation linked/);
     expect(screen.queryByTestId('lines-directRelationsKept')).toBeNull();
+    expect(screen.queryByTestId('lines-directRelationsWithout')).toBeNull();
   });
 
   it('says the records sent again for a lock and what they came to, which only the log said', () => {

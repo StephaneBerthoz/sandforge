@@ -477,7 +477,64 @@ describe('SyncOrchestrator — the relation the platform makes with a contact an
     expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
     expect(relations?.directRelations).toMatchObject({ records: 2, given: 0 });
     expect(relations?.directRelations?.refusal).toContain('INVALID_OR_NULL_FOR_RESTRICTED: no');
+    // The role of the source is not in the target: not a run that copied all.
+    expect(result.status).toBe('partial');
   });
+
+  it.each([
+    ['names no field', undefined],
+    [
+      'names the field',
+      [{ statusCode: 'INVALID_FIELD', message: 'Not on this relation', fields: ['IsActive'] }],
+    ],
+  ])(
+    'copies the role of a relation the target will not make inactive, and ends partial, when its refusal %s',
+    async (_, errorDetails) => {
+      const target = targetOrg();
+      const update = target.update;
+      target.update = async (object, records) => {
+        const taken = await update(
+          object,
+          records.filter((record) => object !== RELATION || record.IsActive !== false),
+        );
+        return records.map((record): OperationOutcome =>
+          object === RELATION && record.IsActive === false
+            ? {
+                success: false,
+                errors: ['INVALID_FIELD: Not on this relation'],
+                ...(errorDetails ? { errorDetails } : {}),
+              }
+            : (taken.shift() as OperationOutcome),
+        );
+      };
+      const rows = sourceRows();
+      rows[RELATION] = rows[RELATION].map((row) =>
+        row.Id === JANE_ACME ? { ...row, IsActive: false } : row,
+      );
+
+      const result = await orchestrator(target, rows).execute(CONFIG);
+
+      expect(target.said()).toEqual([
+        { ...COPIED[0], IsActive: true },
+        { ...COPIED[1], IsActive: true },
+        COPIED[2],
+      ]);
+      const relations = result.objectResults.find((r) => r.objectApiName === RELATION);
+      expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2, errors: [] });
+      // John's held nothing else to give, and is left as the platform made it.
+      expect(relations?.directRelations).toMatchObject({
+        records: 2,
+        given: 1,
+        refusal: expect.stringContaining('Not on this relation'),
+        without: {
+          records: 1,
+          fields: ['IsActive'],
+          refusal: expect.stringContaining('Not on this relation'),
+        },
+      });
+      expect(result.status).toBe('partial');
+    },
+  );
 
   it('gives it the key an upsert finds its records by, and leaves it to the upsert once it holds it', async () => {
     const target = targetOrg();

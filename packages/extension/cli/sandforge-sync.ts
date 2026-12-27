@@ -258,7 +258,7 @@ import {
 import { ConflictResolver } from '../src/modules/sync/ConflictResolver.js';
 import {
   directRelationsCheckLines,
-  directRelationsLines,
+  linkedToThePlatformLines,
 } from '../src/modules/sync/directRelations.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
 import { TransformPipeline } from '../src/modules/sync/TransformPipeline.js';
@@ -2229,18 +2229,7 @@ export function objectWrittenLines(
         'what the run writes under them points at that record, which removing the run deletes.',
     );
   }
-  const byThePlatform = result.writtenByThePlatform;
-  if (byThePlatform) {
-    lines.push(
-      `${byThePlatform.records} record(s) linked to the contact role the platform wrote with ` +
-        `their opportunity, for its contact, not written; ${byThePlatform.given} given the ` +
-        `source's fields ${byThePlatform.given === 1 ? 'it' : 'they'} lacked` +
-        (byThePlatform.refusal
-          ? `, the others left as the platform wrote them (${byThePlatform.refusal}).`
-          : '.'),
-    );
-  }
-  lines.push(...directRelationsLines(result.directRelations));
+  lines.push(...linkedToThePlatformLines(result));
   for (const { records, fields, reason, refusal } of result.lookupsLeftOut ?? []) {
     const said = reason === 'notSet' ? `${refusal ? ` (${refusal})` : ''}.` : '';
     lines.push(

@@ -259,13 +259,39 @@ export function relationsGiven(
   return { updates, kept: { records: kept, fields: [...keptFields].sort() } };
 }
 
+/** Whether a contact is still at the account: the field sent of a direct relation the target may not take. */
+const IS_ACTIVE = 'IsActive';
+
+/**
+ * The fields to send an update again without, once the target refused it:
+ * those its answer names, and where it names none the record carries,
+ * `IsActive` — no real org was seen to make the direct relation of a contact
+ * inactive, and a role beside it was lost with it. None when nothing would be
+ * left to send.
+ */
+function refusedOf(
+  record: Readonly<Record<string, unknown>>,
+  answer: Pick<OperationOutcome, 'errorDetails'>,
+): string[] {
+  const sent = Object.keys(record).filter((field) => field !== 'Id');
+  const named = new Set(
+    (answer.errorDetails ?? []).flatMap(({ fields }) => fields.map((field) => field.toLowerCase())),
+  );
+  const refused = sent.filter((field) => named.has(field.toLowerCase()));
+  const out = refused.length > 0 ? refused : sent.filter((field) => field === IS_ACTIVE);
+  return out.length < sent.length ? out : [];
+}
+
 /**
  * Give the relations the target holds the source's fields they lack, and say
  * what it came to. The emails and phone numbers among them are made
  * unreachable first, as those of the rows the write sends are.
  *
- * An update the target refuses leaves the relation as it is, taken for the
- * source's all the same, and says the target's words.
+ * An update the target refuses goes again without the fields it refused
+ * ({@link refusedOf}), so that one field does not keep the others out, and
+ * the fields it went without are named with the target's words. One that
+ * nothing is left of leaves the relation as it is, taken for the source's all
+ * the same, with the target's words too.
  */
 export async function giveDirectRelations(input: {
   rows: readonly RelationRow[];
@@ -290,29 +316,60 @@ export async function giveDirectRelations(input: {
   const { updates, kept } = relationsGiven(rows, found, fields);
   let given = 0;
   let refusal: string | undefined;
-  const count = (answers: readonly OperationOutcome[]): void =>
-    updates.forEach((record, at) => {
+  const without = { records: 0, fields: new Set<string>(), refusal: '' };
+  type Sent = { record: Record<string, unknown>; out: string[]; words?: string };
+  /** What the answers leave to send again, each without what it was refused on. */
+  const settle = (sent: readonly Sent[], answers: readonly OperationOutcome[]): Sent[] =>
+    sent.flatMap(({ record, out, words }, at): Sent[] => {
       const answer = answers[at];
-      if (answer?.success) given++;
-      else if (answer) {
-        refusal ??= `${String(record['Id'])}: ${answer.errors[0] ?? 'not updated'}`;
+      if (!answer) return [];
+      if (answer.success) {
+        given++;
+        if (words !== undefined) {
+          without.records++;
+          without.refusal ||= words;
+          for (const field of out) without.fields.add(field);
+        }
+        return [];
       }
+      const said = words ?? `${String(record['Id'])}: ${answer.errors[0] ?? 'not updated'}`;
+      const refused = refusedOf(record, answer);
+      if (refused.length === 0) {
+        refusal ??= said;
+        return [];
+      }
+      const left = Object.entries(record).filter(([field]) => !refused.includes(field));
+      return [{ record: Object.fromEntries(left), out: [...out, ...refused], words: said }];
     });
-  if (updates.length > 0) {
+  let toSend = updates.map((record): Sent => ({ record, out: [] }));
+  while (toSend.length > 0) {
+    const sent = toSend;
     try {
-      count(await update(updates));
+      toSend = settle(sent, await update(sent.map(({ record }) => record)));
     } catch (err: unknown) {
       // A cancel, or a call that failed: what was answered before it stands.
-      if (err instanceof WriteCancelledError) count(err.written);
+      if (err instanceof WriteCancelledError) settle(sent, err.written);
       refusal ??= err instanceof Error ? err.message : String(err);
+      break;
     }
   }
   return {
     records: found.size,
     given,
     ...(refusal !== undefined ? { refusal } : {}),
+    ...(without.records > 0 ? { without: { ...without, fields: [...without.fields].sort() } } : {}),
     ...(kept.records > 0 ? { kept } : {}),
   };
+}
+
+/**
+ * Whether the target kept out something of the source's the run was to give
+ * the relations linked, all of it or a field: a role the target lacks is not
+ * a run that copied everything. A value a relation keeps as its own is not
+ * one: the run leaves it by rule.
+ */
+export function directRelationsFell(said: SyncObjectResult['directRelations']): boolean {
+  return said?.refusal !== undefined || said?.without !== undefined;
 }
 
 /** `rows` without those taken for a relation of the target, of whatever a run hands its write. */
@@ -362,12 +419,42 @@ export function withDirectRelations(
 /** The lines the command prints of the relations a run took for the source's. */
 export function directRelationsLines(said: SyncObjectResult['directRelations']): string[] {
   if (!said) return [];
-  const { records, given, refusal, kept } = said;
+  const { records, given, refusal, without, kept } = said;
   return [
     `${records} record(s) linked to the relation the platform makes of their contact with its ` +
       `account, not written; ${given} given the source's fields ${given === 1 ? 'it' : 'they'} ` +
       `lacked${refusal !== undefined ? `, the others left as they are (${refusal})` : ''}.`,
+    ...(without
+      ? [
+          `${without.records} of them given without ${without.fields.join(', ')}, which the ` +
+            `target refused (${without.refusal}).`,
+        ]
+      : []),
     ...(kept ? [`${kept.records} of them ${keepsWords(kept.records, kept.fields)}.`] : []),
+  ];
+}
+
+/**
+ * The lines the command prints of the records a run linked to those the
+ * platform makes itself: the contact role it wrote with an opportunity, and
+ * the relations it made of the contacts with their accounts.
+ */
+export function linkedToThePlatformLines(
+  result: Pick<SyncObjectResult, 'writtenByThePlatform' | 'directRelations'>,
+): string[] {
+  const roles = result.writtenByThePlatform;
+  return [
+    ...(roles
+      ? [
+          `${roles.records} record(s) linked to the contact role the platform wrote with their ` +
+            `opportunity, for its contact, not written; ${roles.given} given the source's ` +
+            `fields ${roles.given === 1 ? 'it' : 'they'} lacked` +
+            (roles.refusal
+              ? `, the others left as the platform wrote them (${roles.refusal}).`
+              : '.'),
+        ]
+      : []),
+    ...directRelationsLines(result.directRelations),
   ];
 }
 

@@ -92,6 +92,7 @@ import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import {
   ACCOUNT_FIELD,
   directRelationsAtTheGate,
+  directRelationsFell,
   directRelationsNotes,
   directRelationsOf,
   directRelationsUnreadNote,
@@ -5960,13 +5961,17 @@ function determineStatus(
   // A deletion the target refused, or a deletion pass that could not run, is
   // an object the run did not finish, however its records were written.
   // So is one whose files were not all copied: the target lacks them.
-  // So is one that could not read, or set, the lookups its records were owed.
+  // So is one that could not read, or set, the lookups its records were owed,
+  // or whose records linked to one the platform made were refused the source's
+  // fields: a role is not in the target.
   const hasFailed = results.some(
     (r) =>
       r.failed > 0 ||
       deletionsFell(r.delta) ||
       (r.files?.failed ?? 0) > 0 ||
-      owedFell(r.lookupsFromEarlierRuns),
+      owedFell(r.lookupsFromEarlierRuns) ||
+      directRelationsFell(r.directRelations) ||
+      r.writtenByThePlatform?.refusal !== undefined,
   );
   if (hasFailed || namesMissing) {
     return 'partial';

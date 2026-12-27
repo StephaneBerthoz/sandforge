@@ -1061,14 +1061,17 @@ export interface SyncObjectResult {
    * linked to the direct one the platform makes of a contact with its own
    * account, rather than written beside it, which the target refuses: counted
    * among `skipped`, how many an update gave the source's fields they lacked,
-   * what the target answered an update it refused, and how many, of contacts
-   * the target held before the run, keep a value of their own the source
-   * holds another of, with those fields. Absent when none.
+   * what the target answered an update it refused, how many of those given
+   * went without a field it refused, with those fields and its words
+   * (`without`), and how many, of contacts the target held before the run,
+   * keep a value of their own the source holds another of, with those fields.
+   * A run is `partial` with a `refusal` or a `without`. Absent when none.
    */
   directRelations?: {
     records: number;
     given: number;
     refusal?: string;
+    without?: { records: number; fields: ApiName[]; refusal: string };
     kept?: { records: number; fields: ApiName[] };
   };
   /**
