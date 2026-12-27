@@ -1684,14 +1684,15 @@ function gapLine(
   decisions: GapDecisions | undefined,
   read: readonly string[],
   lifted?: MutedAutomationAlsoLifted,
+  upsertKeys?: readonly string[],
 ): string {
   if (lifted) {
     return `the mute lifts it (${lifted.permission}, in ${lifted.permissionSet}): ${gapWords(gap, true)}`;
   }
   const answer = decisions ? gapAnsweredBy(gap, decisions, read) : undefined;
   return answer === undefined
-    ? `${SEVERITY_WORDS[gap.severity]}: ${gapWords(gap)}`
-    : `answered by the run's decision: ${answer} — ${gapWords(gap)}`;
+    ? `${SEVERITY_WORDS[gap.severity]}: ${gapWords(gap, false, upsertKeys)}`
+    : `answered by the run's decision: ${answer} — ${gapWords(gap, false, upsertKeys)}`;
 }
 
 /** How each part the read could not read is said in the command's lines. */
@@ -1720,9 +1721,11 @@ const count = (value: unknown): string => (typeof value === 'number' ? String(va
 
 /**
  * What the command's lines say of one gap. A validation rule the run's mute
- * lifts refuses no row of it, and goes again without nothing.
+ * lifts refuses no row of it, and goes again without nothing. A duplicate rule
+ * that blocks links no row upserted by one of `upsertKeys`, the external ids
+ * the run matches the object's rows by: none of those is sent again on its own.
  */
-function gapWords(gap: ForgeGap, lifted = false): string {
+function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] = []): string {
   const detail = gap.detail ?? {};
   switch (gap.kind) {
     case 'required_field_missing':
@@ -1756,10 +1759,15 @@ function gapWords(gap: ForgeGap, lifted = false): string {
     case 'duplicate_rule': {
       const name = `duplicate rule "${text(detail.rule)}"`;
       if (detail.action === 'block') {
+        const upserted =
+          upsertKeys.length > 0
+            ? `a row upserted by ${upsertKeys.join(' or ')} is refused, never linked; of those ` +
+              'that go in without a key, inserted, '
+            : '';
         return (
-          `${name}: blocks an insert it matches, whatever allowSave says: ${ROWS_SENT_ALONE} rows ` +
-          'of the object at most are linked to the record it matched, each only if it matched on ' +
-          'values written as read, and the others are refused'
+          `${name}: blocks an insert it matches, whatever allowSave says: ${upserted}` +
+          `${ROWS_SENT_ALONE} rows of the object at most are linked to the record it matched, ` +
+          'each only if it matched on values written as read, and the others are refused'
         );
       }
       if (detail.action === 'allow') {
@@ -1874,7 +1882,9 @@ function assignLines(gap: ForgeGap, target: string, username: string | undefined
  *   (`MutePlan.alsoLifts`): a validation rule it lifts is said lifted, with
  *   the permission and the set, rather than refusing rows that go again
  *   without a field — on the trap org, the line said the rule's rows would
- *   go again without Email while the mute let them through whole.
+ *   go again without Email while the mute let them through whole. And, per
+ *   object the run upserts, the external ids it matches its rows by: a
+ *   duplicate rule that blocks refuses those rows, and links none.
  */
 export function gapLines(
   read: ForgeTargetGaps,
@@ -1884,6 +1894,7 @@ export function gapLines(
     formulasBound?: number;
     decisions?: GapDecisions;
     lifted?: readonly MutedAutomationAlsoLifted[];
+    upsertKeys?: ReadonlyMap<string, readonly string[]>;
   } = {},
 ): string[] {
   const lines = [`target gaps: what ${target} holds against the rows, read from its metadata`];
@@ -1897,7 +1908,8 @@ export function gapLines(
     lines.push(`  ${object}`);
     for (const gap of others.filter((g) => g.objectApiName === object)) {
       const lifted = gapLiftedBy(gap, options.lifted);
-      lines.push(`    ${gapLine(gap, options.decisions, ids, lifted)}`);
+      const upsertKeys = options.upsertKeys?.get(object);
+      lines.push(`    ${gapLine(gap, options.decisions, ids, lifted, upsertKeys)}`);
       // The mute assigns the set for the run: no command to show.
       if (!lifted) lines.push(...assignLines(gap, target, options.username));
     }

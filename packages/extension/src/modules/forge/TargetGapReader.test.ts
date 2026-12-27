@@ -1958,6 +1958,29 @@ describe('gapFieldOf', () => {
 });
 
 describe('gapLines', () => {
+  it('says of a rule that blocks that no row upserted by a key is linked, on the objects the run upserts alone', async () => {
+    const read = await readGaps([node('Account'), node('Contact')], {
+      duplicates: [duplicateRule('Rule', 'Account'), duplicateRule('Rule', 'Contact')],
+      definitions: {
+        'Account.Rule': { actionOnInsert: 'Block' },
+        'Contact.Rule': { actionOnInsert: 'Block' },
+      },
+    });
+    const upsertKeys = new Map([['Account', ['Legacy_Id__c', 'Tax_No__c']]]);
+
+    const lines = gapLines(read, 'TGT', { upsertKeys });
+
+    const linked =
+      '200 rows of the object at most are linked to the record it matched, each only if it ' +
+      'matched on values written as read, and the others are refused';
+    expect(lines.filter((line) => line.includes('duplicate rule'))).toEqual([
+      '    warning: duplicate rule "Rule": blocks an insert it matches, whatever allowSave says: ' +
+        'a row upserted by Legacy_Id__c or Tax_No__c is refused, never linked; of those that go ' +
+        `in without a key, inserted, ${linked}`,
+      `    warning: duplicate rule "Rule": blocks an insert it matches, whatever allowSave says: ${linked}`,
+    ]);
+  });
+
   it('says each gap per object with its severity, the budget, what was not read and what it cost', async () => {
     const read = await readGaps([node('Account', { recordCount: 450 })], {
       rules: [

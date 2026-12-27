@@ -381,8 +381,8 @@ describe('sandforge-clone target automation', () => {
   let orgs: { SRC: ReturnType<typeof fakeOrg>; TGT: ReturnType<typeof fakeOrg> };
 
   /** Both fake orgs answering for the aliases of `argv`. */
-  function withOrgs(target = fakeOrg()): void {
-    orgs = { SRC: fakeOrg(), TGT: target };
+  function withOrgs(target = fakeOrg(), source = fakeOrg()): void {
+    orgs = { SRC: source, TGT: target };
     vi.mocked(loadOrg).mockImplementation(async (alias) => ({
       alias,
       username: '',
@@ -827,6 +827,32 @@ describe('sandforge-clone target automation', () => {
       expect(said).toBeLessThan(printed.indexOf('record-type mapping…'));
       expect(orgs.SRC.tooling).toEqual([]);
       expect(orgs.TGT.written).toEqual([]);
+    });
+
+    it('says under --upsert that a rule that blocks links no row upserted, by the key the rows go under', async () => {
+      const describes = {
+        ...DESCRIBES,
+        Contact: object('Contact', '003', [
+          { name: 'LastName' },
+          { name: 'Legacy_Id__c', externalId: true },
+          { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        ]),
+      };
+      const duplicateActions = { 'Contact.Contact_Rule': { actionOnInsert: 'Block' } };
+      withOrgs(
+        fakeOrg({ noFlows: true, describes, duplicateActions }),
+        fakeOrg({ noFlows: true, describes }),
+      );
+
+      expect(await run(argv('--dry-run', '--skip-preflight', '--upsert'))).toBeUndefined();
+
+      const said = printed.findIndex((line) => line.includes('duplicate rule "Contact rule"'));
+      expect(printed[said]).toContain(
+        'whatever allowSave says: a row upserted by Legacy_Id__c is refused, never linked; ',
+      );
+      // The key is named once more after the gaps, where it was read before.
+      const named = printed.findIndex((line) => line.startsWith('  Contact.Legacy_Id__c'));
+      expect(named).toBeGreaterThan(said);
     });
 
     it('names under a rule the smallest permission set that keeps it quiet, and no command that assigns it by hand', async () => {

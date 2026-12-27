@@ -526,6 +526,7 @@ import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import { textNamedBy } from './savedText.js';
 import {
+  keyNamesOf,
   neutralizedUpsertKeys,
   objectsReadFirst,
   upsertKeyLines,
@@ -6616,13 +6617,6 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    * them past a few.
    */
   let mutePlannedAgain: MutePlannedAgain | undefined;
-  say('');
-  for (const line of gapLines(targetGaps, args.target, {
-    decisions: gapDecisions,
-    ...(liftedByMute ? { lifted: liftedByMute } : {}),
-  })) {
-    say(line);
-  }
   // What --upsert matches the target's records by, each key named and those
   // the writer sets aside said apart, before anything is written; those the
   // run writes neutralized given to a CI job under `neutralizedUpsertKeys`: an
@@ -6640,6 +6634,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         },
       )
     : undefined;
+  say('');
+  for (const line of gapLines(targetGaps, args.target, {
+    decisions: gapDecisions,
+    upsertKeys: keyNamesOf(keysOfUpsert),
+    ...(liftedByMute ? { lifted: liftedByMute } : {}),
+  })) {
+    say(line);
+  }
   const upsertKeys =
     keysOfUpsert && !args.keepContactPoints ? neutralizedUpsertKeys(keysOfUpsert) : [];
   for (const line of upsertKeyLines(keysOfUpsert, args.target, args.keepContactPoints)) say(line);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  keyNamesOf,
   neutralizedUpsertKeys,
   objectsReadFirst,
   upsertKeyLines,
@@ -243,6 +244,18 @@ describe('upsertKeysOf', () => {
     expect(keys.targetUnread).toEqual([
       { objectApiName: 'Opportunity', reason: 'INVALID_SESSION_ID: Session expired or invalid' },
     ]);
+  });
+});
+
+describe('keyNamesOf', () => {
+  it('names per object the keys the run takes, and nothing of one it takes none of', async () => {
+    const keys = await keysOf(['Account', 'Contact', 'Case', 'Lead']);
+
+    expect([...keyNamesOf(keys)]).toEqual([
+      ['Account', ['Legacy_Id__c']],
+      ['Contact', ['Badge__c', 'Login_Email__c']],
+    ]);
+    expect(keyNamesOf(undefined).size).toBe(0);
   });
 });
 

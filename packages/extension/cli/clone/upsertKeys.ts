@@ -183,6 +183,15 @@ export async function upsertKeysOf(
   return result;
 }
 
+/** Per object, the names of the keys the run matches by: what `gapLines` says of a duplicate rule that blocks. */
+export function keyNamesOf(keys: UpsertKeys | undefined): Map<string, string[]> {
+  const names = new Map<string, string[]>();
+  for (const { objectApiName, field } of keys?.keys ?? []) {
+    names.set(objectApiName, [...(names.get(objectApiName) ?? []), field]);
+  }
+  return names;
+}
+
 /**
  * The objects whose rows the target is asked for by their key before each
  * write (`fitToTheRecordsHeld`), which the gate counts a request per 180 rows
