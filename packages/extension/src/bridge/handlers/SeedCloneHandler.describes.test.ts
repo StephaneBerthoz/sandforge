@@ -18,6 +18,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 /** The records written to the target org. */
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
+  limitSmallerCallsBy: vi.fn(),
 }));
 
 vi.mock('../../modules/sync/BulkDataWriter.js', () => ({

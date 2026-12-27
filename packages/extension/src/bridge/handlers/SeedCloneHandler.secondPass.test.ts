@@ -28,6 +28,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 /** The records written to the target org. */
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
+  limitSmallerCallsBy: vi.fn(),
 }));
 /** The updates the second pass sends the target: object, records, options. */
 const targetUpdate = vi.hoisted(() => vi.fn());
@@ -287,6 +288,7 @@ describe('SeedCloneHandler — the second pass', () => {
         { Name: 'Initech', ParentId: ELSEWHERE_ACCOUNT },
       ],
       200,
+      expect.anything(),
     );
     expect(targetUpdate.mock.calls).toEqual([
       ['Account', [{ Id: inTarget(GLOBEX), ParentId: inTarget(ACME) }], SENT_AS_FORGE_SENDS],

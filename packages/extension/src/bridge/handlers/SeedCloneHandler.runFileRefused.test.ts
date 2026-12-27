@@ -19,7 +19,11 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 }));
 
 /** What the handler builds, each test making it answer. */
-const writer = vi.hoisted(() => ({ insert: vi.fn(), update: vi.fn() }));
+const writer = vi.hoisted(() => ({
+  insert: vi.fn(),
+  update: vi.fn(),
+  limitSmallerCallsBy: vi.fn(),
+}));
 const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
   countRecords: vi.fn(),

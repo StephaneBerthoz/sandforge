@@ -442,6 +442,23 @@ export function cloneRequestsEstimate(
 }
 
 /**
+ * The requests a clone may send past its records' own at most, each a record
+ * a duplicate rule refused, sent again on its own to learn the one it matched
+ * (`rowsSentAlone.ts`): two hundred records of each object a rule watches, or
+ * that the read of the rules did not say of. That read does not say which
+ * rules block: one that only alerts refuses nothing, and is counted.
+ */
+export function cloneRuledRequests(
+  objects: ReadonlyArray<{ objectApiName: string; rows: number }>,
+  duplicateRules: ReadonlyMap<string, boolean> | undefined,
+): number {
+  const watched = objects.filter(
+    ({ objectApiName }) => watchedBy(duplicateRules, objectApiName) !== false,
+  );
+  return requestsForRuledRows(watched, new Set(watched.map((object) => object.objectApiName)));
+}
+
+/**
  * The calls a seed of opportunities and contact roles makes besides their
  * inserts, for the role the platform writes with each opportunity it inserts
  * with a contact (`SeedPlatformRoles`): a read of the roles of two hundred
@@ -456,6 +473,7 @@ function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ row
   return linkable > 0 ? [{ rows: linkable }, { rows: linkable }] : [];
 }
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { startsAsDraft } from './cloneDraftStatuses.js';
 
 /**

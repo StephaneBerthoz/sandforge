@@ -24,6 +24,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
+  limitSmallerCallsBy: vi.fn(),
 }));
 const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
@@ -484,7 +485,12 @@ describe('SeedCloneHandler', () => {
 
       // A describe that lists no field could not say which the target has:
       // every field read is sent, and none named as missing.
-      expect(writer.insert).toHaveBeenCalledWith('Account', [{ Name: 'Acme' }], 200);
+      expect(writer.insert).toHaveBeenCalledWith(
+        'Account',
+        [{ Name: 'Acme' }],
+        200,
+        expect.anything(),
+      );
       expect(posted(deps, 'operation:started')).toHaveLength(1);
       const responses = posted(deps, 'seed:clone:execute:response');
       expect(responses).toHaveLength(1);
@@ -555,7 +561,12 @@ describe('SeedCloneHandler', () => {
         );
 
         expect(posted(deps, 'seed:clone:error')).toEqual([]);
-        expect(writer.insert).toHaveBeenCalledWith('Account', [{ Name: 'Acme' }], 200);
+        expect(writer.insert).toHaveBeenCalledWith(
+          'Account',
+          [{ Name: 'Acme' }],
+          200,
+          expect.anything(),
+        );
         expect(posted(deps, 'seed:clone:execute:response')).toHaveLength(1);
       });
 
@@ -741,6 +752,7 @@ describe('SeedCloneHandler', () => {
           'Contact',
           [{ LastName: 'Doe', AccountId: EXISTING_ACCOUNT }],
           200,
+          expect.anything(),
         );
         const [response] = posted(deps, 'seed:clone:execute:response');
         expect(response.payload as unknown).toMatchObject({
@@ -841,11 +853,13 @@ describe('SeedCloneHandler', () => {
           'FeedItem',
           [{ Type: 'TextPost', Body: 'Kick-off' }],
           200,
+          expect.anything(),
         );
         expect(writer.insert).toHaveBeenLastCalledWith(
           'FeedComment',
           [{ CommentBody: 'On the post', FeedItemId: NEW_POST }],
           200,
+          expect.anything(),
         );
         const [response] = posted(deps, 'seed:clone:execute:response');
         expect(response.payload as unknown).toMatchObject({
@@ -970,11 +984,13 @@ describe('SeedCloneHandler', () => {
         'FeedItem',
         [{ Body: 'Kick-off', CreatedById: USER }],
         200,
+        expect.anything(),
       );
       expect(writer.insert).toHaveBeenLastCalledWith(
         'FeedComment',
         [{ FeedItemId: NEW_POST, CommentBody: 'On the post' }],
         200,
+        expect.anything(),
       );
     });
 
@@ -1586,6 +1602,7 @@ describe('SeedCloneHandler', () => {
           { Name: 'Globex', Industry: null },
         ],
         200,
+        expect.anything(),
       );
       const [response] = posted(deps, 'seed:clone:execute:response');
       expect(response.payload as unknown).toMatchObject({

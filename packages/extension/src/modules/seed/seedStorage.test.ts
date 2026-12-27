@@ -3,6 +3,7 @@ import { CRM_STARTER, DATA_STORAGE_NOT_TOLD, SALES_CLOUD_STARTER } from '@sandfo
 import type { ForgeTargetAutomation, SeedTemplate } from '@sandforge/shared';
 import {
   cloneRequestsEstimate,
+  cloneRuledRequests,
   importRequestsEstimate,
   importRunReads,
   seedFitBudgetOf,
@@ -732,6 +733,30 @@ describe('importRunReads', () => {
     expect(importRunReads(0, 5)).toBe(3 + 2 + 5);
     expect(importRunReads(2, 5)).toBe(3 + 2 + 2 + 5);
     expect(importRunReads(0, -1)).toBe(3 + 2);
+  });
+});
+
+describe('cloneRuledRequests', () => {
+  const objects = [
+    { objectApiName: 'Account', rows: 350 },
+    { objectApiName: 'Contact', rows: 20 },
+    { objectApiName: 'Order', rows: 90 },
+  ];
+
+  it('counts each record a duplicate rule may refuse once more, two hundred of an object at most', () => {
+    const rules = new Map([
+      ['Account', true],
+      ['Contact', true],
+      ['Order', false],
+    ]);
+    expect(cloneRuledRequests(objects, rules)).toBe(200 + 20);
+  });
+
+  it('counts the objects whose rules could not be read, and none where no rule watches', () => {
+    expect(cloneRuledRequests(objects, undefined)).toBe(200 + 20 + 90);
+    expect(
+      cloneRuledRequests(objects, new Map(objects.map((object) => [object.objectApiName, false]))),
+    ).toBe(0);
   });
 });
 

@@ -55,6 +55,8 @@ export interface RuledSyncRow {
   described?: ReadonlySet<string>;
   /** The lookups among them, lowercased: one the row went without is blank in the target. */
   lookups?: ReadonlySet<string>;
+  /** How the run is told to write the emails and phone numbers as read; absent, as a Sync is. */
+  keepThem?: string;
 }
 
 /** Two values of a field alike, an empty field being empty however it is told. */
@@ -166,11 +168,17 @@ const RULE_OFF = "turn the target's duplicate rule off while the run writes.";
  * What each way out does of a row the rule matched on numbers the run drew:
  * as read, it is the source's own values the rule compares.
  */
-const NUMBERS_AS_READ =
-  'With the emails and phone numbers written as read (untick Neutralize emails and phone ' +
-  'numbers in the panel, or --keep-contact-points), it is linked to the record the rule then ' +
-  'matches, or written as a new record when it matches none. To have it written as a new ' +
-  `record either way, ${RULE_OFF}`;
+function numbersAsRead(keepThem: string): string {
+  return (
+    `With the emails and phone numbers written as read (${keepThem}), it is linked to the ` +
+    'record the rule then matches, or written as a new record when it matches none. To have it ' +
+    `written as a new record either way, ${RULE_OFF}`
+  );
+}
+
+/** Where a Sync is told so. */
+const SYNC_KEEPS_THEM =
+  'untick Neutralize emails and phone numbers in the panel, or --keep-contact-points';
 
 /** What has a row whose number another person shares written. */
 const ITS_OWN_NUMBER =
@@ -201,7 +209,7 @@ export function ruledRowLink(
   if (!own && !several && verdict === 'same') return answer;
   const [first = '', ...rest] = answer.errors;
   const note = own
-    ? notItsOwnNote(own, several)
+    ? notItsOwnNote(own, several, row.keepThem)
     : number && verdict !== 'same'
       ? `${fictionalNumberNote(number.fields, verdict)} ${ITS_OWN_NUMBER}`
       : severalNote(several ?? 0);
@@ -273,7 +281,11 @@ const KEPT_CONTACT_POINTS =
   'own, or written when none does.';
 
 /** Why a row the rule matched on `own`'s fields is not linked, and what to do. */
-function notItsOwnNote(own: NotAsRead, several: number | undefined): string {
+function notItsOwnNote(
+  own: NotAsRead,
+  several: number | undefined,
+  keepThem = SYNC_KEEPS_THEM,
+): string {
   const names = namedFields(own.fields);
   return (
     (several
@@ -285,7 +297,7 @@ function notItsOwnNote(own: NotAsRead, several: number | undefined): string {
         ? `the rule matched this one on ${names}, not written as the source holds it. `
         : `the target did not say which fields the rule matched, and ${names} was not written as ` +
           'the source holds it. ') +
-    (own.drawn ? NUMBERS_AS_READ : `To have it written as a new record, ${RULE_OFF}`)
+    (own.drawn ? numbersAsRead(keepThem) : `To have it written as a new record, ${RULE_OFF}`)
   );
 }
 

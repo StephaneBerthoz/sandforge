@@ -47,6 +47,7 @@ import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
+import { cloneRowLinks } from '../../modules/seed/cloneRuledRows.js';
 import {
   mapCloneRecordTypes,
   mayHoldRowsBack,
@@ -126,7 +127,7 @@ import {
   type DataStorage,
 } from '../../modules/forge/ForgeRunGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
-import { cloneRequestsEstimate } from '../../modules/seed/seedStorage.js';
+import { cloneRequestsEstimate, cloneRuledRequests } from '../../modules/seed/seedStorage.js';
 import { duplicateRulesOf } from '../../modules/seed/seedDuplicateRules.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -1317,23 +1318,29 @@ export class SeedCloneHandler implements DomainHandler {
       // The records priced as the writer sends them, as an import's: past
       // the Bulk API threshold one job an object, and what a duplicate rule
       // refused in it again by REST, as the automation read above found the
-      // rules; then the roles of contacts the platform wrote, given their
-      // fields, the second pass the preview's order leaves, and that read
-      // itself, as it says what it sent: none when the clone sends nothing.
+      // rules, up to two hundred of an object once more, each on its own, for
+      // the record the rule matched; then the roles of contacts the platform
+      // wrote, given their fields, the second pass the preview's order
+      // leaves, and that read itself, as it says what it sent: none when the
+      // clone sends nothing.
+      const rowsCounted = counted.map((o) => ({
+        objectApiName: o.objectApiName,
+        rows: o.recordCount,
+      }));
+      const duplicateRules = duplicateRulesOf(automationRead);
+      const duplicates = cloneRuledRequests(rowsCounted, duplicateRules);
       const api = apiBudgetCheckOf(
         {
-          run: cloneRequestsEstimate(
-            counted.map((o) => ({ objectApiName: o.objectApiName, rows: o.recordCount })),
-            {
-              threshold: robustnessConfigOf(this.deps).bulk.threshold,
-              perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
-              duplicateRules: duplicateRulesOf(automationRead),
-              ...(previewed
-                ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
-                : {}),
-              automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
-            },
-          ),
+          run: cloneRequestsEstimate(rowsCounted, {
+            threshold: robustnessConfigOf(this.deps).bulk.threshold,
+            perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
+            duplicateRules,
+            ...(previewed
+              ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
+              : {}),
+            automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
+          }),
+          ...(duplicates > 0 ? { duplicates } : {}),
           ...checkpointPartOf(checkpoint?.planned),
           ...deliverabilityPartOf(emailsOfRun?.ofRun),
         },
@@ -1539,6 +1546,9 @@ export class SeedCloneHandler implements DomainHandler {
         },
         log: (message) => this.deps.log(message),
       });
+      // What the gate counted for the records a duplicate rule refuses is kept
+      // for them; past it, each comes out of the smaller calls it allowed.
+      writer.limitSmallerCallsBy(api);
 
       const fetcher = new CloneRecordFetcher({ log: this.deps.log });
       const linker = new CloneReferenceLinker();
@@ -1719,11 +1729,15 @@ export class SeedCloneHandler implements DomainHandler {
        * cancel stopped the write. An aborted upload wrote none of them, a REST
        * write stopped between two batches wrote the records before, which
        * stay in the org and are counted. Any other error is the clone's
-       * failure.
+       * failure. A record the target refused because it holds it already is
+       * linked to that one, or says why it is not (`cloneRowLinks`).
+       *
+       * @param sourceRecords - The records as read, index-aligned with the rows.
        */
       const write = async (
         objectApiName: string,
         writeRecords: Record<string, unknown>[],
+        sourceRecords: readonly Record<string, unknown>[],
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
         await withoutMaskedFields(objectApiName, writeRecords);
         await withoutUsersTheTargetLacks(objectApiName, writeRecords);
@@ -1740,13 +1754,24 @@ export class SeedCloneHandler implements DomainHandler {
           );
         }
         if (writeRecords.length > 0) wrote = true;
+        const links = cloneRowLinks({
+          sent: writeRecords,
+          read: sourceRecords,
+          fields: targetFields.get(objectApiName) ?? [],
+          neutralized: contactPoints !== undefined,
+        });
         try {
-          const outcomes = await writer.insert(objectApiName, writeRecords, defaultBatchSize);
-          return { outcomes, stopped: false };
+          const outcomes = await writer.insert(
+            objectApiName,
+            writeRecords,
+            defaultBatchSize,
+            links.calls,
+          );
+          return { outcomes: links.settled(outcomes), stopped: false };
         } catch (writeErr: unknown) {
           if (!(writeErr instanceof WriteCancelledError)) throw writeErr;
           stops.note(writeErr, objectApiName);
-          return { outcomes: writeErr.written, stopped: true };
+          return { outcomes: links.settled(writeErr.written), stopped: true };
         }
       };
 
@@ -2022,7 +2047,7 @@ export class SeedCloneHandler implements DomainHandler {
           filledAfter,
           globalIdMap,
         );
-        const { outcomes, stopped } = await write(EMAIL_MESSAGE, writeRecords);
+        const { outcomes, stopped } = await write(EMAIL_MESSAGE, writeRecords, emails);
         count(outcomes, emails, emailResult, owed);
         written.records += emails.length;
         if (stopped) cancelled = true;
@@ -2236,7 +2261,7 @@ export class SeedCloneHandler implements DomainHandler {
           break;
         }
         const statuses = await drafts.startAsDrafts(objectApiName, writeRecords);
-        const { outcomes, stopped } = await write(objectApiName, writeRecords);
+        const { outcomes, stopped } = await write(objectApiName, writeRecords, sourceRecords);
         outcomes.forEach((outcome, i) => {
           const status = statuses[i];
           if (status && outcome.success && outcome.id)
