@@ -9,6 +9,7 @@
 
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
+import { saidLine } from './saidLine.js';
 
 /** The flag that lets a removal go on without the objects its user may not delete. */
 const LEAVE_UNDELETABLE_FLAG = '--leave-undeletable';
@@ -55,7 +56,7 @@ export function undeletableAnswer(
   leaveUndeletable: boolean,
   target: string,
   refused: (refusal: RunRefusal) => void,
-  write: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+  write: (line: string) => void = (line) => process.stderr.write(`${saidLine(line)}\n`),
 ): (objects: ReadonlyArray<{ objectApiName: string; records: number }>) => Promise<boolean> {
   return async (objects) => {
     if (!leaveUndeletable) {

@@ -69,6 +69,7 @@ import { FORGE_CHOICES_FILE_KEYS } from '@sandforge/shared';
 import type { RunCheckpointRequest } from '@sandforge/shared';
 import { refusedLine } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
+import { saidLines } from '../saidLine.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
 export interface CliArgs {
@@ -1288,7 +1289,7 @@ export interface TableArg {
 function tableArgs(args: readonly string[]): TableArg[] | undefined {
   const tables: TableArg[] = [];
   function refuse(line: string): never {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   }
   for (let i = 0; i < args.length; i++) {
@@ -1876,7 +1877,7 @@ export function sampleArgsOf(
   },
 ): CliSample | undefined {
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     return process.exit(2);
   };
   const values = (flag: string): string[] =>
@@ -2062,7 +2063,7 @@ export function rootsArgsOf(args: readonly string[]): CliRoots | undefined {
   const valuesOf = (flag: string): Array<string | undefined> =>
     args.flatMap((arg, i) => (arg === flag ? [args[i + 1]] : []));
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     return process.exit(2);
   };
   const queries = valuesOf('--query');
@@ -2248,7 +2249,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     }
     const read = readChoicesFile(choicesFlag, text);
     if ('refusal' in read) {
-      for (const line of read.refusal) process.stderr.write(`${line}\n`);
+      for (const line of read.refusal) process.stderr.write(`${saidLines(line)}\n`);
       process.exit(2);
     }
     choices = read.file;

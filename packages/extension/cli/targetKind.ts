@@ -36,6 +36,7 @@ import {
 } from '../src/core/precheck/orgKindLive.js';
 import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET, PROXY_REFUSED } from './jsonFailure.js';
 import type { RunRefusal } from './runRefused.js';
+import { saidLine } from './saidLine.js';
 
 export { isProductionTarget, OrgUntypedError, typeTarget, type TypedTarget };
 
@@ -180,7 +181,7 @@ export async function refuseProductionTarget(
   } catch (err: unknown) {
     const untyped = untypedTargetRefusal(alias, err, command);
     noteRefusal(untypedTargetCode(err), untyped);
-    process.stderr.write(`${untyped}\n`);
+    process.stderr.write(`${saidLine(untyped)}\n`);
     process.exit(REFUSED_EXIT);
   }
   const refusal = productionTargetRefusal(alias, org, command);

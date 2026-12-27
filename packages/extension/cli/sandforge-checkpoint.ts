@@ -188,6 +188,7 @@ import {
   runReplays,
   type ReplayAsked,
 } from './checkpointReplay.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The counts the bounds of a rewind are read by (`rewindBounds.ts`), which
 // the lines of this command are made of too.
@@ -1004,7 +1005,7 @@ const OBJECT_API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
 /** Stop the command, exit 2, on a line it cannot read: said on stderr, nothing on stdout. */
 function refuseLine(line: string): never {
-  process.stderr.write(`${line}\n`);
+  process.stderr.write(`${saidLines(line)}\n`);
   process.exit(2);
 }
 
@@ -3949,7 +3950,7 @@ function refusalJson(stop: Stop): Record<string, unknown> {
     refusal: stop.refusal,
     ...(stop.also.length > 0
       ? {
-          wouldBeRefused: all.map((each) => refusedLine(each)),
+          wouldBeRefused: all.map(({ code, message }) => `refused (${code}): ${message}`),
           wouldBeRefusedCodes: all.map((each) => each.code),
         }
       : {}),
@@ -3995,7 +3996,7 @@ export async function main(
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone.
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const answerJson = (value: unknown): void => {
     if (args.json) process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
@@ -4009,7 +4010,7 @@ export async function main(
     const message =
       `The checkpoints cannot be kept in ${opened.refusal.path}: ` +
       storeRefusalWords(opened.refusal, args.storeRoot, '--store <folder>');
-    process.stderr.write(`${message}\n`);
+    process.stderr.write(`${saidLine(message)}\n`);
     answerJson({ refusal: { code: 'STORE_REFUSED', message } });
     endWith(FAILED_EXIT);
     return;
@@ -4262,7 +4263,7 @@ export async function main(
             });
     // A replay's, with its code, as the refusals of the Frozen load it runs say theirs.
     process.stderr.write(
-      `${err instanceof ReplayStop ? refusedLine(err.refusal) : stop.message}\n`,
+      `${err instanceof ReplayStop ? refusedLine(err.refusal) : saidLine(stop.message)}\n`,
     );
     // Each other refusal on a line of its own, its code named, as a clone
     // refused for several says them.
@@ -4925,7 +4926,7 @@ async function rewind(
       // Each code beside it too, under the key every dry run gives them.
       ...(refused.length > 0
         ? {
-            wouldBeRefused: refused.map((each) => refusedLine(each)),
+            wouldBeRefused: refused.map(({ code, message }) => `refused (${code}): ${message}`),
             wouldBeRefusedCodes: refused.map((each) => each.code),
           }
         : {}),
@@ -5256,7 +5257,7 @@ if (process.argv[1]?.includes('sandforge-checkpoint')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

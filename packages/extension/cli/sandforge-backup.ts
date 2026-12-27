@@ -82,6 +82,7 @@ import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerTypes.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, typedWord } from './invocation.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import { readAsListed } from '../src/core/metadata/readAs.js';
 
 const HELP = `sandforge backup — take and restore DataOps snapshots, without the editor.
@@ -276,7 +277,7 @@ const FLAGS: CommandFlags = {
 
 /** Say why the line cannot be read, and stop. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -451,7 +452,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // On stderr with --json, where stdout carries the JSON alone: dropped there,
   // the guard's refusal said nothing at all.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   const refused = openBackupStore(args.storeDir);
@@ -1072,7 +1073,7 @@ if (process.argv[1]?.includes('sandforge-backup')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

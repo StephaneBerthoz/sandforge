@@ -396,6 +396,7 @@ import {
   settleCommandCheckpoint,
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   FILES_AS_IS_FLAG,
@@ -2404,11 +2405,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const t0 = Date.now();
   const args = parseArgs(argv);
   const log = (line: string): void => {
-    if (!args.json) process.stdout.write(`${line}\n`);
+    if (!args.json) process.stdout.write(`${saidLine(line)}\n`);
   };
   /** A line said whatever the mode: on stderr with --json, where stdout carries the summary alone. */
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   // A saved configuration is read and checked before any org is contacted,
@@ -3097,7 +3098,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ranFrom: 'commandLine',
             target: typed?.id ?? args.target,
             isSaved: (configId) => saved.isSaved(configId),
-            log: (line) => process.stderr.write(`${line}\n`),
+            log: (line) => process.stderr.write(`${saidLine(line)}\n`),
           }),
         }
       : {}),
@@ -3436,7 +3437,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         )}\n`,
       );
     } else {
-      log(stopped ? `\n${err.message}` : `\n${[err, ...also].map(refusedLine).join('\n')}`);
+      log('');
+      for (const line of stopped ? [err.message] : [err, ...also].map(refusedLine)) log(line);
     }
     process.exit(stopped ? stopExitCode(interrupted ?? 'SIGINT') : 1);
   } finally {
@@ -4235,7 +4237,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const args = parseRemoveArgs(argv);
   // In --json mode stdout carries the outcome alone, for a parser to read.
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   const runFile = runFileOf(args.summaryPath);
@@ -4881,7 +4883,7 @@ if (process.argv[1]?.includes('sandforge-sync')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

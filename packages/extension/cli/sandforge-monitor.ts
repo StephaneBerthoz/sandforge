@@ -33,6 +33,7 @@ import type { PanelAnswer, PanelRequest } from './panelHost.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { openBackupStore, toolStoreOf } from './backupStore.js';
 import { endWith, FAILED_EXIT } from './exitCodes.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { APEX_JOBS_SETUP_PATH } from '../src/modules/monitor/apexJobsSetupUrl.js';
 
@@ -148,7 +149,7 @@ export function parseArgs(argv: string[]): CliArgs {
     return out;
   };
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   };
   const wholeNumber = (flag: string, fallback: string, min: number): number => {
@@ -400,7 +401,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   // The host's folder, its owner's alone: a fixed folder of the system's
@@ -476,7 +477,7 @@ if (process.argv[1]?.includes('sandforge-monitor')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

@@ -57,6 +57,7 @@ import {
   type OrgListRun,
 } from './mcpOrientation.js';
 import { SF_AUTH_LIST_ARGS, scratchOrgsLeftOut } from './scratchOrgsLeftOut.js';
+import { saidLine } from './saidLine.js';
 import { withoutDoctor } from './sfFailure.js';
 
 /** What a line says of what it read: fine, worth a look, or in the way of a run. */
@@ -908,7 +909,7 @@ function processDeps(asked: DoctorAsked): Omit<DoctorDeps, 'version'> {
     sfTimeoutMs: SF_START_TIMEOUT_MS,
     clock: () => Date.now(),
     say: (line) => {
-      (asked.json ? process.stderr : process.stdout).write(`${line}\n`);
+      (asked.json ? process.stderr : process.stdout).write(`${saidLine(line)}\n`);
     },
     answer: (text) => {
       process.stdout.write(text);

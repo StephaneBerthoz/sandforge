@@ -74,6 +74,7 @@ import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './
 import { productionTargetRefusal } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { dataFillLines, describeData } from './compareData.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import {
   DEFAULT_READ_BUDGET,
@@ -356,7 +357,7 @@ export function parseArgs(argv: string[]): CliArgs {
     return out;
   };
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   };
 
@@ -1105,7 +1106,7 @@ export async function main(
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const terminal = deps.terminal ?? { input: process.stdin, output: process.stderr };
   const { deploy } = args;
@@ -1808,7 +1809,7 @@ if (process.argv[1]?.includes('sandforge-compare')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

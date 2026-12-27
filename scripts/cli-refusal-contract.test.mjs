@@ -329,7 +329,7 @@ test('every error class the modules export is played by a row, exempted, or name
 
 test('each script ends an error thrown out of its main as the helper ends a run in this process', () => {
   const thrown =
-    /main\(\)\s*\.then\(\(\) => process\.exit\((?:process\.exitCode \?\? 0)?\)\)\s*\.catch\(\(err: unknown\) => \{\s*process\.stderr\.write\(`\$\{err instanceof Error \? err\.message : String\(err\)\}\\n`\);\s*process\.exit\(1\);/;
+    /main\(\)\s*\.then\(\(\) => process\.exit\((?:process\.exitCode \?\? 0)?\)\)\s*\.catch\(\(err: unknown\) => \{\s*process\.stderr\.write\(`\$\{saidThrown\(err\)\}\\n`\);\s*process\.exit\(1\);/;
   for (const command of COMMANDS.filter((c) => c !== 'clone')) {
     const text = readFileSync(join(cli, `sandforge-${command}.ts`), 'utf8');
     assert.match(

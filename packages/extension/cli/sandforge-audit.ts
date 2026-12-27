@@ -86,6 +86,8 @@ import {
 } from '../src/modules/forge/AutomationMuteLease.js';
 import { auditCliRun } from './auditTrail.js';
 import { typed } from './prompt.js';
+import { refusedLine } from './runRefused.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { INCLUDE_CHANGED_WORDS } from '../src/modules/forge/cloneRunRemovals.js';
 import type { RunWriterChecks } from '../src/modules/sync/runWriter.js';
 
@@ -766,7 +768,8 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
   if (args.json) {
     process.stdout.write(`${JSON.stringify(leftJson(inventory, alias), null, 2)}\n`);
   } else {
-    for (const line of leftLines(inventory, label, journal)) process.stdout.write(`${line}\n`);
+    for (const line of leftLines(inventory, label, journal))
+      process.stdout.write(`${saidLine(line)}\n`);
     if (args.out !== undefined) process.stdout.write(`The attestation is in ${args.out}.\n`);
   }
   endWith(leftExitCode(inventory));
@@ -820,7 +823,7 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
   const alias = given.includes('@') ? '<alias>' : given;
   const label = alias === '<alias>' ? 'the org' : alias;
   const say = (line: string): void => {
-    (args.json ? process.stderr : process.stdout).write(`${line}\n`);
+    (args.json ? process.stderr : process.stdout).write(`${saidLine(line)}\n`);
   };
   const json = (body: Record<string, unknown>): void => {
     if (args.json) {
@@ -830,7 +833,7 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
     }
   };
   const refused = (refusal: MuteRefusal): never => {
-    process.stderr.write(`refused (${refusal.code}): ${refusal.message}\n`);
+    process.stderr.write(`${refusedLine(refusal)}\n`);
     json({ refused: refusal });
     process.exit(FAILED_EXIT);
   };
@@ -1108,7 +1111,7 @@ if (process.argv[1]?.includes('sandforge-audit')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

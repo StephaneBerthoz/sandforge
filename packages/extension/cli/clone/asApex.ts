@@ -25,6 +25,7 @@ import {
   fieldInfosOf,
 } from '../sandforge-clone.js';
 import { HELP } from './args.js';
+import { saidLine, saidLines } from '../saidLine.js';
 import { GraphDiscoveryService } from '../../src/modules/forge/GraphDiscoveryService.js';
 import type { ForgeExecutorDeps } from '../../src/modules/forge/ForgeExecutor.js';
 import { forgeClassificationLines } from '../../src/modules/forge/forgeClassification.js';
@@ -280,11 +281,11 @@ export async function asApexMain(argv: string[]): Promise<void> {
   const args = asApexArgsOf(line);
   const refuseLine = (message: string): never => {
     noteRefusal(USAGE, message);
-    process.stderr.write(`${message}\n`);
+    process.stderr.write(`${saidLines(message)}\n`);
     process.exit(2);
   };
   if ('refused' in args) return refuseLine(args.refused);
-  const say = (text: string): void => (args.json ? console.error(text) : console.log(text));
+  const say = (text: string): void => (args.json ? console.error : console.log)(saidLine(text));
   /** With --json, the summary on stdout: what the class holds, or why none was written. */
   const end = (code: number, result: ApexTestClass, files?: ApexFilePaths): void => {
     if (args.json) {

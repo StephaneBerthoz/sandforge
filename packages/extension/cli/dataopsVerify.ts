@@ -22,6 +22,7 @@ import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './command
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf } from './invocation.js';
+import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
 import { readOrgRecord } from './targetKind.js';
@@ -55,7 +56,7 @@ export interface VerifyArgs {
 
 /** Say why the line cannot be read, and stop: exit 2. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -156,7 +157,7 @@ export async function verifyAndSay(
   } catch (err: unknown) {
     const code = (err as { code?: unknown }).code;
     process.stderr.write(
-      `verify refused${typeof code === 'string' ? ` (${code})` : ''}: ${extractErrorMessage(err)}\n`,
+      `verify refused${typeof code === 'string' ? ` (${code})` : ''}: ${saidLine(extractErrorMessage(err))}\n`,
     );
     return { code: FAILED_EXIT };
   }
@@ -177,7 +178,7 @@ export async function verifyAndSay(
 export async function verifyMain(argv: string[]): Promise<void> {
   const args = parseVerifyArgs(argv);
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const refused = openBackupStore(args.storeDir);
   if (refused !== undefined) {

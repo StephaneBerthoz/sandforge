@@ -65,6 +65,7 @@ import {
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { auditCleanupRun } from './cleanupAudit.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 /** SF user/record ID. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -196,7 +197,7 @@ export function alongLine(target: string): string {
 
 /** Refuse a bad flag: exit 2, the code both CLIs use for a command line they will not run. */
 function refuse(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -398,7 +399,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const t0 = Date.now();
   const args = parseArgs(argv);
   /** A line said whatever the mode: on stderr with --json, where stdout carries the JSON alone. */
-  const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
+  const say = (line: string): void => (args.json ? console.error : console.log)(saidLine(line));
   say(
     `sandforge cleanup  target=${args.target}  since=${args.since}  ${args.dryRun ? 'DRY-RUN' : 'REAL'}`,
   );
@@ -412,7 +413,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   try {
     org = await loadOrg(args.target);
   } catch (err: unknown) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${saidThrown(err)}\n`);
     process.exit(FAILED_EXIT);
   }
   const conn = makeConn(org);
@@ -615,7 +616,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     outcome.failed = refused.length;
     const reasons = reasonsOf(refused);
     if (reasons.length > 0) outcome.reasons = reasons;
-    const failTag = outcome.failed > 0 ? `  \x1b[31m(${outcome.failed} failed)\x1b[0m` : '';
+    const failTag = outcome.failed > 0 ? `  (${outcome.failed} failed)` : '';
     say(`  ${objectName.padEnd(40)} ${ids.length}  deleted ${outcome.deleted}${failTag}`);
     for (const reason of reasons) say(`      ${reason.slice(0, 200)}`);
     // The run did not do what it was asked: the line names it, and it exits 1.
@@ -676,7 +677,7 @@ if (/sandforge-cleanup\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err) => {
-      console.error('FATAL:', err instanceof Error ? err.stack : err);
+      console.error(`FATAL: ${saidThrown(err, { stack: true })}`);
       process.exit(1);
     });
 }

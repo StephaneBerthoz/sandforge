@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { saidLine, saidLines } from './saidLine.js';
 
 /** A refusal with its code, as a run's gate gives it. */
 export interface RunRefusal {
@@ -27,9 +28,17 @@ export const OTHER_ORG = 'OTHER_ORG';
  */
 export const RUN_WRITING = 'RUN_WRITING';
 
-/** The line a refused run ends on. */
+/** The line a refused run ends on: one line, whatever the lines of the org's words in it. */
 export function refusedLine({ code, message }: RunRefusal): string {
-  return `refused (${code}): ${message}`;
+  return `refused (${code}): ${saidLine(message)}`;
+}
+
+/**
+ * {@link refusedLine} for a refusal the command wrote on several lines itself,
+ * such as the faults of a file: each stays on its own.
+ */
+export function refusedLines({ code, message }: RunRefusal): string {
+  return `refused (${code}): ${saidLines(message)}`;
 }
 
 /**
@@ -40,7 +49,7 @@ export function refusedLine({ code, message }: RunRefusal): string {
  * @param run - What would be refused, as the command says it: `a real run`, `a load`.
  */
 export function wouldBeRefusedLine({ code, message }: RunRefusal, run = 'a real run'): string {
-  return `${run} would be refused (${code}): ${message}`;
+  return `${run} would be refused (${code}): ${saidLine(message)}`;
 }
 
 /** The refusals no flag of a removal answers: a production org, or a target refreshed since the run. */

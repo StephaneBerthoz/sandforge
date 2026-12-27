@@ -32,6 +32,7 @@ import {
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
 import { nameOf } from './invocation.js';
+import { saidLine } from './saidLine.js';
 
 /** Keep beside the run's file what a removal from its summary did, now `state`. */
 export type RunFileMark = (state: SyncRunRemovalState) => Promise<void>;
@@ -138,7 +139,7 @@ export function runFileRemovalMark(
   runFile: string | undefined,
   run: Pick<SyncRunKept, 'runId'> & NamedRecords,
   configId?: string,
-  say: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+  say: (line: string) => void = (line) => process.stderr.write(`${saidLine(line)}\n`),
   runsOf: RunFilesOf = (dir) => nodeSyncRunCreations(dir, ''),
 ): RunFileMark {
   /** The file's store, once read and found able to take the mark; null once it is not. */

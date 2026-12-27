@@ -546,6 +546,7 @@ import { cloneDryRunVerdict } from './clone/verdict.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
+import { saidLine, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
 // its sweep are modules of their own, given on from here as they were: the
@@ -2903,7 +2904,9 @@ async function discoverTheWholeOrg(
       },
     });
   } catch (err: unknown) {
-    process.stderr.write(`The whole org could not be discovered: ${extractErrorMessage(err)}\n`);
+    process.stderr.write(
+      `The whole org could not be discovered: ${saidThrown(extractErrorMessage(err))}\n`,
+    );
     process.exit(1);
   }
 }
@@ -4921,7 +4924,7 @@ export function verificationLines(verification: ForgeRunVerification, target: st
 export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const t0 = Date.now();
   const args = parseVerifyArgs(argv);
-  const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
+  const say = (line: string): void => (args.json ? console.error : console.log)(saidLine(line));
 
   const text = textNamedBy('--verify', args.summaryPath);
   let raw: unknown;
@@ -5085,7 +5088,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     details: verificationTotals(verification),
   });
   if (!args.json) {
-    for (const line of verificationLines(verification, args.target)) console.log(line);
+    for (const line of verificationLines(verification, args.target)) console.log(saidLine(line));
   }
   // The values of a run that anonymized, under the lines of its records:
   // the source read again by the ids the run's id map keeps.
@@ -5642,7 +5645,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // In --json mode stdout carries the summary alone, for a parser to read: a
   // CI job that saved it to a file read the progress lines in front of the
   // JSON, and failed on them. What the run says on the way goes to stderr.
-  const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
+  const say = (line: string): void => (args.json ? console.error : console.log)(saidLine(line));
   say(`sandforge clone  ${args.source} -> ${args.target}  ${cloneInputLine(args)}`);
   for (const line of choicesLines(args)) say(line);
   // A run taken up copies the files it was begun copying, --resume given
@@ -6184,7 +6187,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         `  depth ${o.depth}${o.included ? '' : '  (excluded)'}`,
     );
     say(`\nobjects in the graph (${graph.nodes.length}):`);
-    say(rows.join('\n'));
+    for (const row of rows) say(row);
     if (graph.truncated) {
       say(
         '\nThe graph was truncated: discovery stopped before it had walked ' +
@@ -7111,7 +7114,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     } catch (err: unknown) {
       if (err instanceof RehearsalNotRolledBackError) {
-        process.stderr.write(`${err.message}\n`);
+        process.stderr.write(`${saidThrown(err)}\n`);
         if (args.json)
           process.stdout.write(notRolledBackJson(rehearsalHead(), err, elapsedSince(t0)));
         process.exit(1);
@@ -8563,7 +8566,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
         console.log('');
-        for (const line of summaryLines(partial, args.dryRun, args.readCeiling)) console.log(line);
+        for (const line of summaryLines(partial, args.dryRun, args.readCeiling))
+          console.log(saidLine(line));
       }
       say(
         byTheUser ? interruptedLine(args.summary) : targetLostLine(err, args.target, keptJournal()),
@@ -8659,7 +8663,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     console.log(`status:  ${status}`);
     const muteAssigns = (mute?.plan?.assign.length ?? 0) > 0;
     for (const line of summaryLines(summary, args.dryRun, args.readCeiling, muteAssigns)) {
-      console.log(line);
+      console.log(saidLine(line));
     }
     if (summary.roots) {
       console.log('');
@@ -8670,11 +8674,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ...(args.roots?.plan !== undefined ? { plan: args.roots.plan } : {}),
         ...(args.resume !== undefined ? { resumed: true } : {}),
       };
-      for (const line of rootsLines(summary, at)) console.log(line);
+      for (const line of rootsLines(summary, at)) console.log(saidLine(line));
     }
     if (summary.sample) {
       console.log('');
-      for (const line of sampleResultLines(summary.sample, args.source)) console.log(line);
+      for (const line of sampleResultLines(summary.sample, args.source))
+        console.log(saidLine(line));
     }
     for (const line of orgReactionSaid(
       orgReaction,
@@ -8682,7 +8687,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       args.summary ?? journalPath,
       args.target,
     )) {
-      console.log(line);
+      console.log(saidLine(line));
     }
     console.log(`\ndone in ${elapsed}ms`);
   }
@@ -8714,12 +8719,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
  * command, not a line to give otherwise. Exported so it can be tested.
  */
 export function endOfAThrow(err: unknown): { line: string; exitCode: number } {
-  if (err instanceof SfSessionError) return { line: err.message, exitCode: 1 };
+  if (err instanceof SfSessionError) return { line: saidThrown(err), exitCode: 1 };
   if (err instanceof Error && err.message.startsWith('Invalid SF org alias:')) {
     return { line: err.message, exitCode: 2 };
   }
   return {
-    line: `FATAL: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
+    line: `FATAL: ${saidThrown(err, { stack: true })}`,
     exitCode: 1,
   };
 }

@@ -190,6 +190,7 @@ import {
   sfOrgListReader,
   type OrgListReader,
 } from './mcpOrientation.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { parseArchiveKey } from '../src/modules/checkpoint/checkpointArchive.js';
 
@@ -4984,7 +4985,7 @@ export interface Serving {
  */
 export function serve(options: ServeOptions): Serving {
   const runCommand = options.runCommand ?? TOOL_RUNNER;
-  const log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
+  const log = options.log ?? ((line: string) => void process.stderr.write(`${saidLine(line)}\n`));
   const journalDir = options.journalDir ?? journalDirOf();
   const now = options.now ?? (() => new Date());
   const writeOrgs = options.writeOrgs ?? ANY_ORG;
@@ -5497,7 +5498,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     journalDir,
     new McpRuns<ToolResult>({ dir: runsDirOf(journalDir), holdMs: 0 }),
     new Date(),
-    (line) => void process.stderr.write(`${line}\n`),
+    (line) => void process.stderr.write(`${saidLine(line)}\n`),
   );
   const serving = serve({ input: process.stdin, send, journalDir, ...settings });
   // A client that went away reads no answer: the scripts still running are
@@ -5512,7 +5513,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     `sandforge mcp: ${TOOLS.length} tools on stdio, MCP ${PROTOCOL_VERSION} (and ` +
       `${HANDSHAKE_VERSIONS.join(', ')} by initialize)\n`,
   );
-  for (const line of settings.said) process.stderr.write(`${line}\n`);
+  for (const line of settings.said) process.stderr.write(`${saidLine(line)}\n`);
   await serving.done;
   release();
 }
@@ -5523,7 +5524,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
 if (/sandforge-mcp\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   holdOutputWhole();
   main().catch((err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${saidThrown(err)}\n`);
     process.exit(1);
   });
 }

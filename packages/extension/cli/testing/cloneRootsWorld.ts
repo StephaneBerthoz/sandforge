@@ -292,6 +292,8 @@ export interface TargetSetup {
   taskOnContact?: boolean;
   /** What it describes: the objects of this world unless a test has its own. */
   describes?: Describes;
+  /** The message it refuses a row with, as a trigger of its own throws it: nothing for a row it takes. */
+  refuses?: (objectApiName: string, row: Record<string, unknown>) => string | undefined;
 }
 
 /** The metadata of the flow that creates a task under each contact. */
@@ -335,7 +337,17 @@ export function targetConn(
         const call = { name, rows: records };
         creates.push(call);
         onCreate?.(call);
-        return records.map(() => ({ id: idOf(name), success: true, errors: [] }));
+        return records.map((row) => {
+          const message = setup.refuses?.(name, row);
+          return message === undefined
+            ? { id: idOf(name), success: true, errors: [] }
+            : {
+                success: false,
+                errors: [
+                  { statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', message, fields: [] },
+                ],
+              };
+        });
       },
       update: async (records: Array<Record<string, unknown>>) =>
         records.map((record) => ({ id: record['Id'], success: true, errors: [] })),

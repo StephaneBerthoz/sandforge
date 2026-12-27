@@ -5,6 +5,7 @@ import {
   refusalOfDryRun,
   refusalOfSummary,
   refusedLine,
+  refusedLines,
   refusedRemovalSummary,
   refusedSummary,
   refusedSummaryWords,
@@ -17,6 +18,20 @@ const EMAILS = { code: 'EMAILS_NOT_ACCEPTED', message: 'TGT delivers every email
 describe('refusedLine', () => {
   it('names the code a CI job reads before the sentence', () => {
     expect(refusedLine(EMAILS)).toBe('refused (EMAILS_NOT_ACCEPTED): TGT delivers every email.');
+  });
+
+  it('is one line, whatever the lines of the org’s words in it', () => {
+    const words = { code: 'ORG_UNTYPED', message: 'TGT said (\nSELECT Id\n       ^\nNo.): stop.' };
+    expect(refusedLine(words)).toBe('refused (ORG_UNTYPED): TGT said ( SELECT Id ^ No.): stop.');
+    expect(wouldBeRefusedLine(words)).not.toContain('\n');
+  });
+});
+
+describe('refusedLines', () => {
+  it('keeps the lines of a refusal the command wrote on several, as the faults of a file', () => {
+    expect(refusedLines({ code: 'INVALID_FILE', message: 'env.yaml:\n  name: missing' })).toBe(
+      'refused (INVALID_FILE): env.yaml:\n  name: missing',
+    );
   });
 });
 

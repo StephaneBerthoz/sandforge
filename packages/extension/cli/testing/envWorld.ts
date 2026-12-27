@@ -75,6 +75,7 @@ import { main as frozenMain } from '../sandforge-frozen.js';
 import { main as seedMain } from '../sandforge-seed.js';
 import type { CommandRun, CommandRunner } from '../scriptRunner.js';
 import { loadOrg, makeConn } from '../sfSession.js';
+import { saidThrown } from '../saidLine.js';
 
 /** A field of a describe, as the scripts read one. */
 interface WorldField {
@@ -856,7 +857,7 @@ export async function runInProcess(main: () => Promise<void>): Promise<CommandRu
       code = error.code;
     } else {
       // What the script's own last line does with an error it did not catch.
-      err.push(`${error instanceof Error ? error.message : String(error)}\n`);
+      err.push(`${saidThrown(error)}\n`);
       code = 1;
     }
   } finally {

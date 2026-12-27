@@ -10,6 +10,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
+import { saidLines } from './saidLine.js';
 
 /** An environment, `process.env` in a command. */
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -73,6 +74,6 @@ export function lineRunMode(
 
 /** Says the refusal of a command's line and ends it, exit 2. */
 function exitOnSetting(line: string): never {
-  process.stderr.write(`${line}\n`);
+  process.stderr.write(`${saidLines(line)}\n`);
   process.exit(2);
 }

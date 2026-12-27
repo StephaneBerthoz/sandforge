@@ -97,6 +97,7 @@ import { usersVerdict } from './moduleVerdicts.js';
 import { confirm } from './prompt.js';
 import { relayedBy } from './relayWords.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { untypedTargetRefusal, type TypedTarget } from './targetKind.js';
@@ -532,14 +533,14 @@ async function reachOrg(alias: string): Promise<Reached> {
   try {
     sfOrg = await loadOrg(alias);
   } catch (err: unknown) {
-    process.stderr.write(`${extractErrorMessage(err)}\n`);
+    process.stderr.write(`${saidLine(extractErrorMessage(err))}\n`);
     process.exit(FAILED_EXIT);
   }
   const conn = makeConn(sfOrg);
   const reached = await reachUsersOrg(conn, { alias, scratch: sfOrg.scratch === true });
   if (reached.kind === 'untyped') {
     process.stderr.write(
-      `${untypedTargetRefusal(alias, reached.err, { tool: nameOf(TOOL), action: 'write', readOnly: 'plan' })}\n`,
+      `${saidLine(untypedTargetRefusal(alias, reached.err, { tool: nameOf(TOOL), action: 'write', readOnly: 'plan' }))}\n`,
     );
     process.exit(FAILED_EXIT);
   }
@@ -591,7 +592,7 @@ function storeOf(): UsersRunStore {
   try {
     return new UsersRunStore({ root: defaultUsersStoreRoot() });
   } catch (err: unknown) {
-    process.stderr.write(`${extractErrorMessage(err)} Nothing was read or written.\n`);
+    process.stderr.write(`${saidLine(extractErrorMessage(err))} Nothing was read or written.\n`);
     process.exit(FAILED_EXIT);
   }
 }
@@ -636,7 +637,7 @@ function deliverabilityLine(read: DeliverabilityRead, alias: string): string {
 
 /** Say a line: on stdout, or on stderr under --json, where stdout carries the answer alone. */
 function sayer(json: boolean): (line: string) => void {
-  return (line) => (json ? process.stderr : process.stdout).write(`${line}\n`);
+  return (line) => (json ? process.stderr : process.stdout).write(`${saidLine(line)}\n`);
 }
 
 function printAnswer(answer: UsersPlanAnswer | UsersApplyAnswer | UsersRemoveAnswer): void {
@@ -1091,7 +1092,7 @@ if (/sandforge-users\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err, { stack: true })}\n`);
       process.exit(FAILED_EXIT);
     });
 }

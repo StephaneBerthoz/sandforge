@@ -68,6 +68,7 @@ import {
   type PipelineAsAsked,
 } from './pipelineAnonymization.js';
 import { confirm, typed } from './prompt.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { STOP_SETTLE_MS } from '../src/modules/automation/StepExecutor.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -1305,7 +1306,7 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
     return;
   }
   const say: Say = {
-    line: (text) => process[args.json ? 'stderr' : 'stdout'].write(`${text}\n`),
+    line: (text) => process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(text)}\n`),
     json: (value) => {
       if (args.json) process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
     },
@@ -1316,7 +1317,7 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
     const refusals = fileRefusals(read.refusal, args.verb, args.file);
     for (const refusal of refusals) {
       process.stderr.write(
-        `${refusal.message}${refusal.wayOut ? ` Run it with: ${refusal.wayOut}` : ''}\n`,
+        `${saidLine(refusal.message)}${refusal.wayOut ? ` Run it with: ${refusal.wayOut}` : ''}\n`,
       );
     }
     say.json({ tool: 'sandforge-pipeline', refusals, exit: REFUSED_EXIT });
@@ -1396,7 +1397,7 @@ async function planOrRun(
         code: 'PIPELINE_RUNNING',
         message: pipelineRunningRefusal(taken.busy, file.pipeline.name),
       };
-      process.stderr.write(`${refusal.message}\n`);
+      process.stderr.write(`${saidLine(refusal.message)}\n`);
       say.json({ tool: 'sandforge-pipeline', refusals: [refusal], exit: REFUSED_EXIT });
       endWith(REFUSED_EXIT);
       return;
@@ -1460,7 +1461,7 @@ async function planOrRun(
         },
       });
     } catch (err: unknown) {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       endWith(FAILED_EXIT);
       return;
     }
@@ -1527,7 +1528,7 @@ async function planOrRun(
       const payload = payloadOf(answer);
       const refused = payload['code'] === 'PIPELINE_RUNNING';
       const message = unanswered(answer, 'The run');
-      process.stderr.write(`${message}\n`);
+      process.stderr.write(`${saidLine(message)}\n`);
       say.json({
         tool: 'sandforge-pipeline',
         pipeline: pipelineJson,
@@ -1714,7 +1715,7 @@ async function confirmVerb(
   const aliases = aliasesOf(file, args.orgs);
   if (aliases.refusals.length > 0) {
     for (const refusal of aliases.refusals)
-      process.stderr.write(`${refusal.message} ${capitalized(refusal.wayOut ?? '')}\n`);
+      process.stderr.write(`${saidLine(refusal.message)} ${capitalized(refusal.wayOut ?? '')}\n`);
     endWith(REFUSED_EXIT);
     return;
   }
@@ -1729,7 +1730,7 @@ async function confirmVerb(
       sandforgeVersion: deps.version,
     });
   } catch (err: unknown) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${saidThrown(err)}\n`);
     endWith(FAILED_EXIT);
     return;
   }
@@ -1753,7 +1754,7 @@ async function confirmVerb(
     );
     if (blocking.length > 0) {
       for (const refusal of blocking)
-        process.stderr.write(`${refusal.message} ${capitalized(refusal.wayOut ?? '')}\n`);
+        process.stderr.write(`${saidLine(refusal.message)} ${capitalized(refusal.wayOut ?? '')}\n`);
       endWith(REFUSED_EXIT);
       return;
     }
@@ -1826,7 +1827,7 @@ if (process.argv[1]?.includes('sandforge-pipeline')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

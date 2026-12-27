@@ -26,6 +26,7 @@ import { DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ownOptionWords } from './relayWords.js';
 import { OTHER_ORG, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
+import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, removalsPathOf, runFileOf, runOfSummary } from './sandforge-sync.js';
 import { SFDMU_FLAG, readSfdmuExport } from './sfdmuExport.js';
@@ -84,7 +85,7 @@ export interface SyncVerifyArgs {
 
 /** Say why the line cannot be read, and stop: exit 2. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -413,7 +414,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   const t0 = Date.now();
   const args = parseSyncVerifyArgs(argv);
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   const file = runFileOf(args.subject);

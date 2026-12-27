@@ -61,6 +61,7 @@ import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import type { TypedTarget } from './targetKind.js';
 import type { SfOrg } from './sfSession.js';
 import { commandOf } from './invocation.js';
+import { saidLines } from './saidLine.js';
 
 // ─── The options ─────────────────────────────────────────────────────────────
 
@@ -115,7 +116,7 @@ export function checkpointFirstHelp(words: {
 
 /** Say why the line cannot be read, and exit 2: nothing was reached. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 

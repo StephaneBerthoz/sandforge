@@ -74,6 +74,7 @@ import { relayedBy } from './relayWords.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
+import { saidLine, saidThrown } from './saidLine.js';
 import { SfSessionError } from './sfFailure.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
@@ -1055,7 +1056,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone.
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const answerJson = (value: Record<string, unknown>): void => {
     if (args.json) {
@@ -1364,7 +1365,7 @@ if (process.argv[1]?.includes('sandforge-empty')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

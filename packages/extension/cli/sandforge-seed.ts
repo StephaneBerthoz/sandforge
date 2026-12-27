@@ -302,6 +302,7 @@ import {
   settleCommandCheckpoint,
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
@@ -1161,7 +1162,7 @@ export function parseArgs(argv: string[]): CliArgs {
     return at >= 0 && at + 1 < args.length ? args[at + 1] : fallback;
   };
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   };
   const collect = (flag: string): string[] => {
@@ -1998,7 +1999,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // On stderr with --json, where stdout carries the summary alone: dropped
   // there, a refusal before the first write said nothing at all.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   // Drawn once and printed, given back with --seed: the same command draws
   // the same children per parent, a dry run as the run after it.
@@ -2829,7 +2830,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         if (took.stop.code === CHECKPOINT_REFUSED) {
           refuse({ code: CHECKPOINT_REFUSED, message: checkpointStopWords(took.stop) });
         }
-        process.stderr.write(`${checkpointStopWords(took.stop)}\n`);
+        process.stderr.write(`${saidLine(checkpointStopWords(took.stop))}\n`);
         endWith(stopExitCode(stoppedBy ?? 'SIGINT'));
         return;
       }
@@ -3121,7 +3122,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       )}\n`,
     );
     for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) {
-      process.stderr.write(`${line}\n`);
+      process.stderr.write(`${saidLine(line)}\n`);
     }
     if (interrupted) process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
     if (verdict) sayDryRunVerdict(verdict, log);
@@ -3552,7 +3553,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const args = parseRemoveArgs(argv);
   // In --json mode stdout carries the outcome alone, for a parser to read.
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   const file = runFileOf(args.summaryPath, journalDirOf(), SEED_RUNS_DIR);
@@ -4066,7 +4067,7 @@ if (process.argv[1]?.includes('sandforge-seed')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

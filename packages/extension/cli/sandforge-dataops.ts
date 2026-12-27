@@ -136,6 +136,7 @@ import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
 import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 const HELP = `sandforge dataops — mask an org's records and put them back, verify a masking, list
 templates and the copies this machine keeps, without the editor.
@@ -504,7 +505,7 @@ const FLAGS: CommandFlags = {
 
 /** Say why the line cannot be read, and stop. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -1661,11 +1662,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // On stderr with --json, where stdout carries the JSON alone: dropped there,
   // the guard's refusal said nothing at all.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   /** End the run as failed, saying why. */
   const fail = (message: string): void => {
-    process.stderr.write(`${message}\n`);
+    process.stderr.write(`${saidLine(message)}\n`);
     process.exitCode = 1;
   };
 
@@ -2598,7 +2599,7 @@ if (/sandforge-dataops\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   main()
     .then(() => process.exit())
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

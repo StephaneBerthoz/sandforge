@@ -37,6 +37,7 @@ import {
   refusedLine,
   refusedSummaryWords,
 } from './runRefused.js';
+import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { removalsPathOf, runFileOf } from './sandforge-sync.js';
@@ -83,7 +84,7 @@ export interface SeedVerifyArgs {
 
 /** Say why the line cannot be read, and stop: exit 2. */
 function refuseLine(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${saidLines(message)}\n`);
   process.exit(2);
 }
 
@@ -339,7 +340,7 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
   const t0 = Date.now();
   const args = parseSeedVerifyArgs(argv);
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   const file = runFileOf(args.subject, journalDirOf(), SEED_RUNS_DIR);

@@ -197,6 +197,7 @@ import {
 import type { MutedAutomation } from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf } from './invocation.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -613,7 +614,7 @@ export function parseArgs(
   const checkpointFirst = checkpointFirstArgs(args);
   /** A line that does not read: said, exit 2. */
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   };
   const fit = fitOfArgs(args, refuse);
@@ -681,7 +682,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // On stderr with --json, where stdout carries the summary alone: dropped
   // there, the plan and the gate's counts said nothing beside the JSON.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
 
   log(`sandforge autopilot  ${args.source} -> ${args.target}`);
@@ -1549,7 +1550,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         if (took.stop.code === CHECKPOINT_REFUSED) {
           refuse({ code: CHECKPOINT_REFUSED, message: checkpointStopWords(took.stop) });
         }
-        process.stderr.write(`${checkpointStopWords(took.stop)}\n`);
+        process.stderr.write(`${saidLine(checkpointStopWords(took.stop))}\n`);
         endWith(stopExitCode(stoppedBy ?? 'SIGINT'));
         return;
       }
@@ -2354,7 +2355,7 @@ function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
 if (process.argv[1]?.includes('sandforge-autopilot')) {
   holdOutputWhole();
   main().catch((err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${saidThrown(err)}\n`);
     process.exit(1);
   });
 }

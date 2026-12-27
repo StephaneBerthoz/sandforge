@@ -175,6 +175,7 @@ import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { type RemoveArgs, parseRemoveArgs } from './args.js';
+import { saidLine } from '../saidLine.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
 const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
@@ -242,7 +243,7 @@ export function auditDepsOf(path: string, orgs: ReadonlyMap<string, AuditedOrg>)
   return {
     configStore: fileConfigStore(path),
     orgManager: { getOrg: (id) => orgs.get(id) },
-    log: (message) => process.stderr.write(`${message}\n`),
+    log: (message) => process.stderr.write(`${saidLine(message)}\n`),
   };
 }
 
@@ -1325,7 +1326,7 @@ async function removeUnderItsLock(
   const t0 = Date.now();
   const args = parseRemoveArgs(argv);
   // In --json mode stdout carries the outcome alone, for a parser to read.
-  const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
+  const say = (line: string): void => (args.json ? console.error : console.log)(saidLine(line));
 
   const text = textNamedBy('--remove', args.summaryPath);
   let read = await runSummaryOfFile(args.summaryPath, text, args.target);
@@ -1526,17 +1527,18 @@ async function removeUnderItsLock(
           2,
         ) + '\n',
       );
-      for (const line of heldLines(objects)) console.error(line);
-      for (const line of heldByOtherPartsLines(keptForParts)) console.error(line);
+      for (const line of heldLines(objects)) console.error(saidLine(line));
+      for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
       return;
     }
     // A sweep alone took none of the run's records: only its own lines are said.
     if (objects.length > 0 || !sweep) {
-      for (const line of removalLines(status, objects, unreachable, userNames)) console.log(line);
+      for (const line of removalLines(status, objects, unreachable, userNames))
+        console.log(saidLine(line));
     }
-    if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(line);
-    for (const line of heldLines(objects)) console.log(line);
-    for (const line of heldByOtherPartsLines(keptForParts)) console.log(line);
+    if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(saidLine(line));
+    for (const line of heldLines(objects)) console.log(saidLine(line));
+    for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
     if (removalsFile) {
       console.log(
         `what this removal left on the run's records is kept in ${removalsFile}, ` +

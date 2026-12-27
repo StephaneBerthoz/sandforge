@@ -611,6 +611,36 @@ describe('a clone from records, run against the orgs', () => {
     expect(said).toContain('roots that would be written: 2 of 2');
   });
 
+  it('says a message a trigger throws on several lines on one, no line of it a command of the job, and keeps it as it came with --json', async () => {
+    const message =
+      'AccountLines: execution of BeforeInsert\n\ncaused by: AccountLines.Refused: No VAT\n' +
+      '::error::Call\tthe back office';
+    const onOne =
+      'AccountLines: execution of BeforeInsert caused by: AccountLines.Refused: No VAT ' +
+      '::error::Call the back office';
+    const refuses = (name: string, row: Record<string, unknown>): string | undefined =>
+      name === 'Account' && row['Name'] === 'Energy one' ? message : undefined;
+
+    withOrgs(undefined, undefined, { refuses });
+    await run(argv(ENERGY));
+    const said = printed.join('\n').split('\n');
+    expect(said).toContain(`      └ CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: ${onOne}`);
+    expect(said.find((line) => line.startsWith(`  ${ROWS.energyOne}: `))).toContain(onOne);
+    expect([...said, ...stderr.join('').split('\n')].filter((line) => /^\s*::/.test(line))).toEqual(
+      [],
+    );
+
+    stdout = [];
+    withOrgs(undefined, undefined, { refuses });
+    await run(argv(ENERGY, '--json'));
+    const { result } = JSON.parse(stdout.join('')) as {
+      result: { errors: Array<{ samples: Array<{ messages: string[] }> }> };
+    };
+    expect(result.errors.flatMap(({ samples }) => samples.flatMap((s) => s.messages))).toContain(
+      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: ${message}`,
+    );
+  });
+
   it('writes the records the query chooses and what each reaches, and says the roots written', async () => {
     const summaryFile = join(journalDir, 'energy.summary.json');
     const { target } = withOrgs();

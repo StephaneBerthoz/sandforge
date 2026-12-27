@@ -158,7 +158,7 @@ import {
 } from './env/envKinds.js';
 import { createdByResource, createdByRun, drawnOf, type EnvDrawn } from './env/envReferences.js';
 import { StepAnswerError } from './env/kinds/common.js';
-import { refusalOfDryRun, refusedLine } from './runRefused.js';
+import { refusalOfDryRun, refusedLine, refusedLines } from './runRefused.js';
 import { refusalOfFailure } from './jsonFailureRead.js';
 import {
   forgeRecordsQueryOf,
@@ -279,6 +279,7 @@ import { lostSessionRefusal } from './lostSession.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
+import { saidLine, saidThrown } from './saidLine.js';
 
 const HELP = `sandforge env — apply a sandforge.yaml to an org: the data an environment needs, declared in
 your repository, created, kept and taken back, without the editor.
@@ -1113,9 +1114,14 @@ const NO_REFUSAL_OF_A_FAILURE: ReadonlySet<string> = new Set(['FAILED', 'STOPPED
  */
 function stopLine(refusal: EnvRefusalAnswer['refusal']): string {
   return refusal.code === 'DECLINED' || NO_REFUSAL_OF_A_FAILURE.has(refusal.code)
-    ? refusal.message
-    : refusedLine(refusal);
+    ? saidLine(refusal.message)
+    : ON_SEVERAL_LINES.has(refusal.code)
+      ? refusedLines(refusal)
+      : refusedLine(refusal);
 }
+
+/** The refusals written on several lines: the faults of a file, and what to paste in it. */
+const ON_SEVERAL_LINES: ReadonlySet<string> = new Set(['INVALID_FILE', 'KIND']);
 
 /**
  * Why a dry run that did not answer failed: the reason the answer of its
@@ -2803,7 +2809,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
   const args = parseArgs(argv, deps.cwd);
   // On stderr with --json, where stdout carries the answer alone.
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const answerJson = (value: unknown): void => {
     if (args.json) process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
@@ -3106,7 +3112,7 @@ if (process.argv[1]?.includes('sandforge-env')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

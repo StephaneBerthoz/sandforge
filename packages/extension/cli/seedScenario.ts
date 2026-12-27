@@ -58,6 +58,7 @@ import type { SeedObjectAccess } from '../src/modules/seed/SeedOrchestrator.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { commandOf } from './invocation.js';
+import { saidLine, saidLines } from './saidLine.js';
 
 /** A pack the line names, read, or why it cannot be. */
 export function scenarioPackOf(
@@ -295,7 +296,7 @@ export function parseTestFileArgs(argv: string[]): TestFileArgs {
   const args = argv.slice(2);
   refuseUnreadArguments(args, TEST_FILE_FLAGS);
   const refuse = (line: string): never => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLines(line)}\n`);
     process.exit(2);
   };
   const get = (flag: string): string | undefined => {
@@ -383,10 +384,10 @@ export async function testFileMain(
 ): Promise<void> {
   const args = parseTestFileArgs(argv);
   const say = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${line}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
   const stop = (code: number, line: string): void => {
-    process.stderr.write(`${line}\n`);
+    process.stderr.write(`${saidLine(line)}\n`);
     process.exitCode = code;
   };
   const run = testFileRunOf(args.run, journalDir);
