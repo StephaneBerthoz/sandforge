@@ -6739,6 +6739,7 @@
       },
       "notCovered": "{{object}}: nenhuma regra de anonimização para {{missing}}. Esses dados seriam copiados como a origem os contém.",
       "checkboxesCopied": "Caixas de seleção que dizem algo de uma pessoa e são copiadas como a origem as contém: {{fields}}. Com {{framework}}, elas são desmarcadas.",
+      "optOutsCopied": "Recusas de contato (opt-out), copiadas como a origem as contém qualquer que seja a estrutura: {{fields}}.",
       "personal": {
         "name": "o nome",
         "email": "o e-mail",

@@ -44,7 +44,7 @@ const FAKE_TOKEN_LENGTH = 13;
  * emails by the words of its name, and a framework that requires `fake` of a
  * person's data wrote `fake_…` into it. Such a field is emptied, and a plan
  * says so. A checkbox is unticked: a clone names one, and an Autopilot run
- * that anonymizes everything (`personalCheckboxes`).
+ * that anonymizes everything (`detectPersonalFields`).
  *
  * @param fieldType - The field's Salesforce type, as the describe gives it.
  */

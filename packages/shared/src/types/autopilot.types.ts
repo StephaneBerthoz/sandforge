@@ -629,12 +629,14 @@ export interface AnonymizationSummary {
   }>;
   /**
    * The checkboxes that say something of a person, a disability declared for
-   * one, which the framework copies as the source holds them: only a run that
-   * anonymizes everything unticks them. Absent when none.
+   * one, which the run copies as the source holds them: only one that
+   * anonymizes everything unticks them, but for an opt-out (`optOut`), which
+   * every framework copies. Absent when none.
    */
   readonly copiedCheckboxes?: ReadonlyArray<{
     readonly objectApiName: ApiName;
     readonly fieldApiName: string;
+    readonly optOut?: true;
   }>;
   /**
    * What the source org's own classification of its fields (Setup's

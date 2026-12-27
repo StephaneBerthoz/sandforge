@@ -508,6 +508,24 @@ describe('Step4_Review', () => {
       'Checkboxes that say something of a person, copied as the source holds them: ' +
         'Contact.Disability__c, Lead.Religious__c. With Recognized personal fields, they are unticked.',
     );
+    expect(screen.queryByTestId('step4-opt-outs-copied')).toBeNull();
+  });
+
+  it('names the opt-outs apart, which no framework unticks', () => {
+    render(
+      <Step4Review
+        {...defaultProps}
+        complianceFramework="every_personal_field"
+        copiedCheckboxes={[
+          { objectApiName: 'Contact', fieldApiName: 'HasOptedOutOfEmail', optOut: true },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByTestId('step4-checkboxes-copied')).toBeNull();
+    expect(screen.getByTestId('step4-opt-outs-copied').textContent).toBe(
+      'Opt-outs, copied as the source holds them whatever the framework: Contact.HasOptedOutOfEmail.',
+    );
   });
 
   it('says the fields only the source org classifies are anonymized too, and the objects it refused to say', () => {

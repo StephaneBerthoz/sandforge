@@ -101,8 +101,8 @@ import {
   type BeforeRunCheckpoints,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import {
+  copiedCheckboxesOf,
   detectPersonalFields,
-  personalCheckboxes,
   withClassificationRefusals,
   withCopiedCheckboxes,
 } from '../../modules/autopilot/personalFields.js';
@@ -702,11 +702,11 @@ export class AutopilotHandler implements DomainHandler {
       const detected = anonymizes
         ? detectPersonalFields(detector, describes, classification?.objects, everything)
         : [];
-      // A run that anonymizes everything unticks them; another copies them, said.
-      const checkboxesCopied =
-        anonymizes && !everything
-          ? personalCheckboxes(detector, describes, classification?.objects)
-          : [];
+      // Those it copies as they are, said: a run that anonymizes everything
+      // unticks all but the opt-outs.
+      const checkboxesCopied = anonymizes
+        ? copiedCheckboxesOf(detector, describes, classification?.objects, everything)
+        : [];
       const { profile, rules } = this.orchestrator.buildCompliance(
         payload.complianceFramework,
         [],

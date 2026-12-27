@@ -37,7 +37,7 @@ const argv = (...rest: string[]) => [
   ...rest,
 ];
 
-/** A source and a target over one org, whose contacts declare a disability. */
+/** A source and a target over one org, whose contacts declare a disability and refuse emails and a survey. */
 function orgs() {
   const org = largeOrg({ customObjects: 0 });
   const contact = org.objects.get('Contact');
@@ -46,12 +46,14 @@ function orgs() {
   for (const [name, label] of [
     ['Disability__c', 'Declared disability'],
     ['HasOptedOutOfEmail', 'Email Opt Out'],
+    ['Religion_Opt_Out__c', 'Religion survey opt-out'],
   ] as const) {
     contact.fields.push({ ...like, name, label, type: 'boolean', nillable: false });
   }
   for (const row of org.rows.Contact) {
     row.Disability__c = true;
     row.HasOptedOutOfEmail = true;
+    row.Religion_Opt_Out__c = true;
   }
   const source = countingConnection(org);
   const target = countingConnection(org);
@@ -122,7 +124,7 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
   });
 
   describe('a checkbox that says something of a person', () => {
-    it('is unticked in a run that anonymizes everything, an email opt-out kept', async () => {
+    it('is unticked in a run that anonymizes everything, an opt-out kept and named', async () => {
       const { written } = orgs();
 
       await main(argv('--anonymize-everything'));
@@ -131,7 +133,13 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
       expect(contacts).toHaveLength(40);
       expect(new Set(contacts.map((row) => row['Disability__c']))).toEqual(new Set([false]));
       expect(new Set(contacts.map((row) => row['HasOptedOutOfEmail']))).toEqual(new Set([true]));
-      expect(out.join('')).not.toContain('copied as the source holds them: Contact.');
+      expect(new Set(contacts.map((row) => row['Religion_Opt_Out__c']))).toEqual(new Set([true]));
+      const said = [...out, ...err].join('');
+      expect(said).not.toContain('checkbox(es) that say something of a person');
+      expect(said).toContain(
+        '  opt-out(s), copied as the source holds them under every framework: ' +
+          'Contact.Religion_Opt_Out__c\n',
+      );
     });
 
     it('is copied under another framework, and the plan names it', async () => {
@@ -142,6 +150,7 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
       const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
       expect(plan.anonymizationSummary.copiedCheckboxes).toEqual([
         { objectApiName: 'Contact', fieldApiName: 'Disability__c' },
+        { objectApiName: 'Contact', fieldApiName: 'Religion_Opt_Out__c', optOut: true },
       ]);
       expect(err.join('')).toContain(
         '  checkbox(es) that say something of a person, copied as the source holds them: ' +

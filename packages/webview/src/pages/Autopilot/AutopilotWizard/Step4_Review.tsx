@@ -63,7 +63,7 @@ export interface Step4ReviewProps {
   readonly scope?: AutopilotPlanScope;
   /** The person objects whose names, emails or phones no rule anonymizes. */
   readonly notCovered?: AnonymizationSummary['notCovered'];
-  /** The checkboxes that say something of a person, which the framework copies as they are. */
+  /** The checkboxes that say something of a person, which the run copies as they are, opt-outs told apart. */
   readonly copiedCheckboxes?: AnonymizationSummary['copiedCheckboxes'];
   /** What the source org's classification of its fields added to the plan, and what it refused. */
   readonly orgClassification?: AnonymizationSummary['orgClassification'];
@@ -148,6 +148,12 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       : kind === 'email'
         ? t('autopilot.step4.personal.email')
         : t('autopilot.step4.personal.phone');
+
+  /** The checkboxes the run copies, the opt-outs, which no framework unticks, told apart. */
+  const personalCheckboxes = (copiedCheckboxes ?? []).filter((c) => c.optOut !== true);
+  const optOuts = (copiedCheckboxes ?? []).filter((c) => c.optOut === true);
+  const fieldNames = (fields: readonly { objectApiName: string; fieldApiName: string }[]): string =>
+    fields.map((c) => `${c.objectApiName}.${c.fieldApiName}`).join(', ');
 
   /** Format numbers with locale separators. */
   const fmt = (n: number): string => n.toLocaleString(uiLocale());
@@ -396,14 +402,18 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         </div>
       )}
 
-      {(copiedCheckboxes ?? []).length > 0 && (
+      {personalCheckboxes.length > 0 && (
         <p className="text-xs text-status-warning" data-testid="step4-checkboxes-copied">
           {t('autopilot.step4.checkboxesCopied', {
-            fields: (copiedCheckboxes ?? [])
-              .map((c) => `${c.objectApiName}.${c.fieldApiName}`)
-              .join(', '),
+            fields: fieldNames(personalCheckboxes),
             framework: t('autopilot.step3.everyPersonalField'),
           })}
+        </p>
+      )}
+      {optOuts.length > 0 && (
+        // No framework unticks them: unticked, they say the person agreed.
+        <p className="text-xs text-text-secondary" data-testid="step4-opt-outs-copied">
+          {t('autopilot.step4.optOutsCopied', { fields: fieldNames(optOuts) })}
         </p>
       )}
 

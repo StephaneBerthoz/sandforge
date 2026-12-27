@@ -203,7 +203,13 @@ export const anonymizationSummarySchema = z.object({
     )
     .optional(),
   copiedCheckboxes: z
-    .array(z.object({ objectApiName: z.string().min(1), fieldApiName: z.string().min(1) }))
+    .array(
+      z.object({
+        objectApiName: z.string().min(1),
+        fieldApiName: z.string().min(1),
+        optOut: z.literal(true).optional(),
+      }),
+    )
     .optional(),
 });
 

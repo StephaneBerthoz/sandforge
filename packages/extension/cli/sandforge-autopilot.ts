@@ -115,8 +115,8 @@ import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/loc
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import {
   classificationLines,
+  copiedCheckboxesOf,
   detectPersonalFields,
-  personalCheckboxes,
   withClassificationRefusals,
   withCopiedCheckboxes,
 } from '../src/modules/autopilot/personalFields.js';
@@ -251,7 +251,8 @@ Options:
                          such as DOB__c, and the long texts, replaced whole. It
                          unticks a checkbox that says something of a person,
                          such as Disability__c, which the others copy and the
-                         plan names. In a one-line text, emails, phones, the full names of the
+                         plan names; an opt-out is copied under every one. In a
+                         one-line text, emails, phones, the full names of the
                          people the run copies and the company its record is
                          tied to are replaced; a first or a last name alone, the
                          name of someone the run does not copy and a field
@@ -884,11 +885,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
   const { rules } = orchestrator.buildCompliance(args.compliance, [], detected);
-  // A run that anonymizes everything unticks them; another copies them, said.
+  // Those it copies as they are, said: a run that anonymizes everything unticks
+  // all but the opt-outs.
   const checkboxesCopied =
-    args.compliance === 'none' || args.compliance === 'every_personal_field'
+    args.compliance === 'none'
       ? []
-      : personalCheckboxes(new PIIDetector(), scan.objectDescribes, classification?.objects);
+      : copiedCheckboxesOf(
+          new PIIDetector(),
+          scan.objectDescribes,
+          classification?.objects,
+          args.compliance === 'every_personal_field',
+        );
   let plan = withCopiedCheckboxes(
     withClassificationRefusals(
       orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
@@ -2101,11 +2108,19 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
     );
   }
   const checkboxes = summary.copiedCheckboxes ?? [];
-  if (checkboxes.length > 0) {
-    const names = checkboxes.map((c) => `${c.objectApiName}.${c.fieldApiName}`).join(', ');
+  const named = (listed: typeof checkboxes): string =>
+    listed.map((c) => `${c.objectApiName}.${c.fieldApiName}`).join(', ');
+  const personal = checkboxes.filter((c) => c.optOut !== true);
+  const optOuts = checkboxes.filter((c) => c.optOut === true);
+  if (personal.length > 0) {
     lines.push(
-      `  checkbox(es) that say something of a person, copied as the source holds them: ${names} ` +
-        `(${ANONYMIZE_EVERYTHING_FLAG} unticks them)`,
+      '  checkbox(es) that say something of a person, copied as the source holds them: ' +
+        `${named(personal)} (${ANONYMIZE_EVERYTHING_FLAG} unticks them)`,
+    );
+  }
+  if (optOuts.length > 0) {
+    lines.push(
+      `  opt-out(s), copied as the source holds them under every framework: ${named(optOuts)}`,
     );
   }
   return lines;

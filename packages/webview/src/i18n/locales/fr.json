@@ -6739,6 +6739,7 @@
       },
       "notCovered": "{{object}} : aucune règle d'anonymisation pour {{missing}}. Ces données seraient copiées telles que la source les contient.",
       "checkboxesCopied": "Cases à cocher qui disent quelque chose d'une personne, copiées telles que la source les contient : {{fields}}. Avec {{framework}}, elles sont décochées.",
+      "optOutsCopied": "Refus d'être contacté (opt-out), copiés tels que la source les contient quel que soit le cadre : {{fields}}.",
       "personal": {
         "name": "le nom",
         "email": "l'e-mail",

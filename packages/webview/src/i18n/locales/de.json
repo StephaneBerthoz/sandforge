@@ -6739,6 +6739,7 @@
       },
       "notCovered": "{{object}}: keine Anonymisierungsregel für {{missing}}. Diese Daten würden so kopiert, wie die Quelle sie enthält.",
       "checkboxesCopied": "Kontrollkästchen, die etwas über eine Person aussagen und so kopiert werden, wie die Quelle sie enthält: {{fields}}. Mit {{framework}} werden sie deaktiviert.",
+      "optOutsCopied": "Opt-outs (Widersprüche), die unabhängig vom Framework so kopiert werden, wie die Quelle sie enthält: {{fields}}.",
       "personal": {
         "name": "den Namen",
         "email": "die E-Mail",

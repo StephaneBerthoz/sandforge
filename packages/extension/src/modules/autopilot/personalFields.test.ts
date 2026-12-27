@@ -10,8 +10,8 @@ import { SmartAnonymizer } from './SmartAnonymizer';
 import type { FieldDescribeResult, ObjectDescribeResult } from './SchemaScanner';
 import {
   classificationLines,
+  copiedCheckboxesOf,
   detectPersonalFields,
-  personalCheckboxes,
   personalDataNotCovered,
   withAiDetections,
   withClassificationRefusals,
@@ -148,9 +148,14 @@ describe('the checkboxes that say something of a person', () => {
       field('Disability__c', 'boolean', { nillable: false, label: 'Declared disability' }),
       field('Flag_3__c', 'boolean', { nillable: false, label: 'Union membership' }),
       field('RQTH__c', 'boolean', { nillable: false }),
-      // An opt-out, a check made, an account's follow-up: none says who someone is.
+      // An opt-out, whatever it is of and whoever says it personal: unticked,
+      // it says the person agreed to be reached.
       field('HasOptedOutOfEmail', 'boolean', { nillable: false, label: 'Email Opt Out' }),
       field('DoNotCall', 'boolean', { nillable: false, label: 'Do Not Call' }),
+      field('Religion_Opt_Out__c', 'boolean', { nillable: false }),
+      field('Opt_Out_Of_Ethnicity_Survey__c', 'boolean', { nillable: false }),
+      field('Flag_4__c', 'boolean', { nillable: false, label: 'Nationality survey opt-out' }),
+      // A check made, an account's follow-up: none says who someone is.
       field('Email_Verified__c', 'boolean', { nillable: false, label: 'Email Verified' }),
       field('Passport_Verified__c', 'boolean', { nillable: false, label: 'Passport Verified' }),
       field('Health_Check_Done__c', 'boolean', { nillable: false, label: 'Health Check Done' }),
@@ -161,24 +166,43 @@ describe('the checkboxes that say something of a person', () => {
     ],
   };
   const describes = new Map([['Contact', contact]]);
-  /** RQTH, the French recognition of a disabled worker, which only the org's admin tells. */
+  /**
+   * RQTH, the French recognition of a disabled worker, which only the org's
+   * admin tells, and two opt-outs the admin put in the GDPR as well.
+   */
   const classified = new Map([
     [
       'Contact',
       {
-        fields: new Map([
-          [
-            'rqth__c',
-            {
-              name: 'RQTH__c',
-              classification: { complianceGroups: ['GDPR'], classification: 'PHI' as const },
-            },
-          ],
-        ]),
+        fields: new Map(
+          (
+            [
+              ['RQTH__c', 'PHI'],
+              ['HasOptedOutOfEmail', 'PII'],
+              ['DoNotCall', 'PII'],
+            ] as const
+          ).map(([name, classification]) => [
+            name.toLowerCase(),
+            { name, classification: { complianceGroups: ['GDPR'], classification } },
+          ]),
+        ),
       },
     ],
   ]);
   const PERSONAL = ['Disability__c', 'Flag_3__c', 'RQTH__c'];
+  /** The opt-outs the org's classification or the detector says personal, in the describe's order. */
+  const OPT_OUTS = [
+    'HasOptedOutOfEmail',
+    'DoNotCall',
+    'Religion_Opt_Out__c',
+    'Opt_Out_Of_Ethnicity_Survey__c',
+    'Flag_4__c',
+  ];
+  const optOuts = OPT_OUTS.map((fieldApiName) => ({
+    objectApiName: 'Contact',
+    fieldApiName,
+    optOut: true,
+  }));
 
   it('unticks them in a run that anonymizes everything, and leaves an opt-out and a check made', () => {
     const detected = detectPersonalFields(new PIIDetector(), describes, classified, true);
@@ -209,15 +233,43 @@ describe('the checkboxes that say something of a person', () => {
       expect(detected.map((d) => d.fieldApiName)).toEqual(['LastName']);
     }
 
-    const checkboxes = personalCheckboxes(new PIIDetector(), describes, classified);
+    const checkboxes = copiedCheckboxesOf(new PIIDetector(), describes, classified, false);
     const engine = new ComplianceEngine();
     const plan = { anonymizationSummary: engine.buildSummary([]) };
 
-    expect(withCopiedCheckboxes(plan, checkboxes).anonymizationSummary.copiedCheckboxes).toEqual(
+    const said = withCopiedCheckboxes(plan, checkboxes).anonymizationSummary.copiedCheckboxes;
+    expect(said?.filter((c) => c.optOut !== true)).toEqual(
       PERSONAL.map((fieldApiName) => ({ objectApiName: 'Contact', fieldApiName })),
     );
+    expect(said?.filter((c) => c.optOut === true)).toEqual(optOuts);
     // A plan with none says nothing of them.
     expect(withCopiedCheckboxes(plan, [])).toBe(plan);
+  });
+
+  it('names the opt-outs a run that anonymizes everything copies all the same', () => {
+    expect(copiedCheckboxesOf(new PIIDetector(), describes, classified, true)).toEqual(optOuts);
+  });
+
+  it('unticks a check made of what someone is, which says it too, and one the org classifies', () => {
+    const checks: ObjectDescribeResult = {
+      ...CONTACT,
+      fields: ['Disability_Verified__c', 'Passport_Verified__c', 'Email_Verified__c'].map((name) =>
+        field(name, 'boolean', { nillable: false }),
+      ),
+    };
+    const passport = {
+      name: 'Passport_Verified__c',
+      classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+    };
+
+    expect(
+      detectPersonalFields(
+        new PIIDetector(),
+        new Map([['Contact', checks]]),
+        new Map([['Contact', { fields: new Map([['passport_verified__c', passport]]) }]]),
+        true,
+      ).map((d) => d.fieldApiName),
+    ).toEqual(['Disability_Verified__c', 'Passport_Verified__c']);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   contactPointOf,
   isPersonNameField,
   personalFieldsByApiName,
+  saysAnOptOut,
 } from './PIIDetector';
 import type { FieldDescribe } from './PIIDetector';
 
@@ -615,6 +616,35 @@ describe('PIIDetector', () => {
       expect(contactPointOf('Hotel_Name__c', 'string')).toBeUndefined();
       expect(contactPointOf('Mailbox_Size__c', 'string')).toBeUndefined();
       expect(contactPointOf('Description', 'textarea')).toBeUndefined();
+    });
+  });
+
+  describe('saysAnOptOut', () => {
+    const read = (names: string) =>
+      names
+        .trim()
+        .split(/\s+/)
+        .filter((name) => saysAnOptOut(name, name));
+
+    it('reads the platform’s opt-outs and an admin’s, by the words of the API name', () => {
+      const names = `HasOptedOutOfEmail HasOptedOutOfFax PersonHasOptedOutOfEmail DoNotCall
+        PersonDoNotCall HasOptedOutTracking crm__HasOptedOutOfMobile__pc Email_Opt_Out__c
+        SmsOptOut__c Optout__c Religion_Opt_Out__c Opt_Out_Of_Ethnicity_Survey__c
+        Unsubscribed__c Do_Not_Contact__c Do_Not_Sell__c Ne_Pas_Contacter__c Desinscrit__c`;
+      expect(read(names)).toEqual(names.trim().split(/\s+/));
+    });
+
+    it('reads one by its label, accents and hyphen included', () => {
+      expect(saysAnOptOut('Flag_1__c', 'Health survey opt-out')).toBe(true);
+      expect(saysAnOptOut('Flag_2__c', 'Désabonnée des e-mails')).toBe(true);
+      expect(saysAnOptOut('Flag_3__c', 'Declared disability')).toBe(false);
+    });
+
+    it('leaves what accepts, what is no contact’s refusal, and a word that holds one', () => {
+      expect(
+        read(`Email_Opt_In__c Do_Not_Resuscitate__c Optional__c Option_Outdoor__c Disability__c
+          Subscribed__c Adopt_Outreach__c`),
+      ).toEqual([]);
     });
   });
 

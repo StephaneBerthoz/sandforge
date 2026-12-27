@@ -6276,6 +6276,7 @@
       },
       "notCovered": "{{object}}: {{missing}} の匿名化ルールがありません。ソースのままコピーされます。",
       "checkboxesCopied": "人について何かを示すチェックボックスで、ソースのままコピーされるもの: {{fields}}。{{framework}} を選ぶとオフになります。",
+      "optOutsCopied": "オプトアウトの項目で、フレームワークにかかわらずソースのままコピーされるもの: {{fields}}。",
       "personal": {
         "name": "名前",
         "email": "メール",

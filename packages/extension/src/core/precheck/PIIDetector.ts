@@ -202,6 +202,33 @@ export const PERSONAL_ATTRIBUTE_PATTERNS: ReadonlySet<string> = new Set(
 );
 
 /**
+ * What says that someone asked not to be contacted, tracked or sold, in the
+ * English and the French the attributes above are read in. Not "do not"
+ * alone: "do not resuscitate" is health data.
+ */
+const OPT_OUT = wordsRegex(
+  'opt(?:ed)?[ -]?outs?',
+  'unsubscribed?',
+  'do ?not ?(?:call|contact|e ?-?mail|mail|phone|text|sms|fax|solicit|market|track|sell|share)',
+  'd[e\u00e9]sinscri(?:t|te|ption)',
+  'd[e\u00e9]sabonn[e\u00e9]e?',
+  'ne pas (?:appeler|contacter|solliciter|d[e\u00e9]marcher)',
+);
+
+/**
+ * Whether a checkbox is an opt-out, by the words of its API name or by its
+ * label: `HasOptedOutOfEmail`, `DoNotCall`, `Survey_Opt_Out__c`. Ticked, it
+ * says what the person refused, whatever it is of; unticked by a run, it says
+ * they agreed to be reached.
+ *
+ * @param apiName - The field's API name.
+ * @param label - Its label, or its API name where the describe kept none.
+ */
+export function saysAnOptOut(apiName: string, label: string): boolean {
+  return OPT_OUT.test(apiNameWords(apiName).join(' ')) || OPT_OUT.test(label.toLowerCase());
+}
+
+/**
  * The types a card number, a security code or a stripe's data is written in:
  * a text, or a number. A checkbox (`Card_Verified__c`) and a picklist
  * (`Card_Type__c`) hold none.

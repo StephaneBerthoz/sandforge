@@ -35,6 +35,7 @@ import {
   isPersonNameField,
   personalFieldsByApiName,
   PERSONAL_ATTRIBUTE_PATTERNS,
+  saysAnOptOut,
 } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
@@ -189,9 +190,9 @@ const ORG_CLASSIFICATION_CONFIDENCE = 1;
  * (`everythingKindOf`): company names, an assistant's name, every part of an
  * address, a birthdate under another name and the long texts, each with the
  * method the product gives such a field ({@link everythingMethodOf}). And the
- * checkboxes that say something of a person, unticked
- * ({@link personalCheckboxes}); every other mode copies them, and its plan
- * says so ({@link withCopiedCheckboxes}).
+ * checkboxes that say something of a person, unticked, but for the opt-outs,
+ * which every mode copies. The plan says those it copies
+ * ({@link copiedCheckboxesOf}).
  *
  * @param detector - The detector the session runs (`infraServices.piiDetector`).
  * @param describes - The plan's objects, as the scan described them.
@@ -263,7 +264,11 @@ export function detectPersonalFields(
     }
     found.push(...detected.values());
     if (everything) {
-      found.push(...personalCheckboxesOf(detector, objectApiName, describe, classified));
+      found.push(
+        ...personalCheckboxesOf(detector, objectApiName, describe, classified).filter(
+          (checkbox) => !isOptOut(checkbox),
+        ),
+      );
     }
   }
   return found;
@@ -277,9 +282,9 @@ function isWrittenCheckbox(field: ObjectDescribeResult['fields'][number]): boole
 /**
  * The checkboxes of an object that say something of a person: those a clone
  * unticks, which the detector names from their API name, those whose label
- * says what someone is, and those an admin classified as personal in Setup.
- * An opt-out, or a check made of an email or a passport, whose label alone
- * names one, is none.
+ * says what someone is, and those an admin classified as personal in Setup,
+ * an opt-out among them ({@link isOptOut}). A check made of an email or a
+ * passport, whose label alone names one, is none.
  */
 function personalCheckboxesOf(
   detector: Pick<PIIDetector, 'detectPII'>,
@@ -320,35 +325,48 @@ function personalCheckboxesOf(
 }
 
 /**
- * The checkboxes of a plan's objects that say something of a person, as
- * {@link detectPersonalFields} unticks them in the mode `everything`: what
- * the plan of another framework says it copies.
+ * Whether a checkbox is an opt-out, which no run unticks, whoever says it is
+ * personal: the copy would say the person agreed to be reached.
  */
-export function personalCheckboxes(
+function isOptOut({ fieldApiName, fieldLabel }: PIIFieldDetection): boolean {
+  return saysAnOptOut(fieldApiName, fieldLabel);
+}
+
+/** A checkbox a plan says it copies as the source holds it. */
+type CopiedCheckbox = NonNullable<AnonymizationSummary['copiedCheckboxes']>[number];
+
+/**
+ * The checkboxes of a plan's objects that say something of a person and that
+ * its run copies as they are: every one of them, or, in the mode
+ * `everything`, which unticks the others, the opt-outs alone.
+ */
+export function copiedCheckboxesOf(
   detector: Pick<PIIDetector, 'detectPII'>,
   describes: ReadonlyMap<ApiName, ObjectDescribeResult>,
-  classified?: ReadonlyMap<string, ObjectClassification>,
-): PIIFieldDetection[] {
-  return [...describes].flatMap(([objectApiName, describe]) =>
-    personalCheckboxesOf(detector, objectApiName, describe, classified),
-  );
+  classified: ReadonlyMap<string, ObjectClassification> | undefined,
+  everything: boolean,
+): CopiedCheckbox[] {
+  return [...describes]
+    .flatMap(([objectApiName, describe]) =>
+      personalCheckboxesOf(detector, objectApiName, describe, classified),
+    )
+    .filter((checkbox) => !everything || isOptOut(checkbox))
+    .map((checkbox) => ({
+      objectApiName: checkbox.objectApiName,
+      fieldApiName: checkbox.fieldApiName,
+      ...(isOptOut(checkbox) ? { optOut: true as const } : {}),
+    }));
 }
 
 /** The plan with the checkboxes that say something of a person and that it copies as they are. */
 export function withCopiedCheckboxes<P extends { anonymizationSummary: AnonymizationSummary }>(
   plan: P,
-  checkboxes: readonly PIIFieldDetection[],
+  checkboxes: readonly CopiedCheckbox[],
 ): P {
   if (checkboxes.length === 0) return plan;
   return {
     ...plan,
-    anonymizationSummary: {
-      ...plan.anonymizationSummary,
-      copiedCheckboxes: checkboxes.map(({ objectApiName, fieldApiName }) => ({
-        objectApiName,
-        fieldApiName,
-      })),
-    },
+    anonymizationSummary: { ...plan.anonymizationSummary, copiedCheckboxes: checkboxes },
   };
 }
 
