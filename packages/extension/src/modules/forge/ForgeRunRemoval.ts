@@ -159,6 +159,20 @@ const DEPENDENT_DATE_COLUMNS: readonly (readonly string[])[] = [
 ];
 
 /**
+ * The objects of the platform that keep fewer dates than most on every org,
+ * with the first of {@link DEPENDENT_DATE_COLUMNS} each keeps whole: asked
+ * the others, the org refused the read, and each removal sent one more than
+ * its estimate had said for a feed or a file's links. Any other object says
+ * so itself, once.
+ */
+const DATES_KEPT_FROM: ReadonlyMap<string, number> = new Map([
+  ['FeedItem', 1],
+  ['ContentDocumentLink', 2],
+  ['EmailMessageRelation', 2],
+  ['FeedComment', 2],
+]);
+
+/**
  * Leeway on a date this machine's clock gave, once read on the org's: the
  * drift of one clock from the other between a run and its removal, and the
  * second the org rounds its dates to. A Frozen reload judges the records of a
@@ -4856,7 +4870,7 @@ class DependentsCheck {
       ...(PLATFORM_ADDED[child]?.ends ?? []),
       ...(relationship.personContacts ? [PERSON_ACCOUNT_FLAG] : []),
     ]);
-    let tried = this.datesKept.get(child) ?? 0;
+    let tried = this.datesKept.get(child) ?? DATES_KEPT_FROM.get(child) ?? 0;
     while (tried < DEPENDENT_DATE_COLUMNS.length) {
       const dates = DEPENDENT_DATE_COLUMNS[tried];
       let answer: { records: unknown[] };

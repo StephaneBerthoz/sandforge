@@ -23,6 +23,8 @@ import { reconcileInFlight } from './ForgeInFlight.js';
 import { ForgeRunJournal } from './ForgeRunJournal.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { JournalPart } from './journalRecords.js';
+import { namedIn, parseSoql } from '../../test/memorySoql.js';
+import { readRefusal } from '../../test/realDescribes.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -575,6 +577,27 @@ describe('the dependents check past one read of records', () => {
     expect(reads.filter((soql) => soql.includes('SystemModstamp'))).toHaveLength(13);
     expect(reads.filter((soql) => soql.includes('CreatedDate'))).toHaveLength(4);
   });
+
+  it.each([
+    ['a feed item, which keeps no last modifier', 'FeedItem', 'ParentId', '0D5'],
+    ['a file’s link, which keeps its stamp alone', 'ContentDocumentLink', 'LinkedEntityId', '06A'],
+    ['a comment, which keeps no last date', 'FeedComment', 'ParentId', '0D7'],
+    ['an email’s recipient, the same', 'EmailMessageRelation', 'RelationId', '0dw'],
+  ])(
+    'asks %s, only the dates the platform keeps of it, from the first read on',
+    async (_which, child, field, prefix) => {
+      const { org, plan } = contactsUnderAnAccount(2_500);
+      org.children.set('Contact', [{ childSObject: child, field, cascadeDelete: true }]);
+      org.add(child, { Id: fakeId(prefix, 1), [field]: plan[0].ids[0] });
+
+      await removeRunRecords(org, plan, OPTIONS);
+
+      const reads = org.queries.filter((soql) => soql.includes(`FROM ${child} WHERE ${field} IN`));
+      expect(reads.length).toBeGreaterThan(0);
+      const refused = reads.flatMap((soql) => readRefusal(namedIn(parseSoql(soql))) ?? []);
+      expect([...new Set(refused.flatMap(({ fields }) => fields))]).toEqual([]);
+    },
+  );
 
   it('reads the records and what hangs from them a few at a time, not one after the other', async () => {
     const { org, plan } = contactsUnderAnAccount(2_500);
