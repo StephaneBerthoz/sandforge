@@ -357,15 +357,15 @@ describe('a seed of 200,000 records', () => {
     const org = orgAnswering();
     /** What the disk held as each call left. */
     const heldAtCall: number[] = [];
-    const conn = {
+    const conn: SeedInsertConnection = {
       ...org.conn,
-      sobject: (name: string) => ({
-        create: (rows: Record<string, unknown>[], options: { allOrNone: boolean }) => {
+      sobject: (name) => ({
+        create: (rows, options) => {
           heldAtCall.push(sendings());
           return org.conn.sobject(name).create(rows, options);
         },
       }),
-    } as SeedInsertConnection;
+    };
 
     const recorder = recorderOver(disk);
     const insert = insertOver({ ...org, conn }, disk, 10_000, recorder);
@@ -375,6 +375,7 @@ describe('a seed of 200,000 records', () => {
     }
 
     // The run's end waits for the last line, as the seed's does.
+    if (!recorder.unwritten) throw new Error('the recorder says nothing of its last line');
     expect(await recorder.unwritten()).toBeUndefined();
 
     expect(created).toBe(VOLUME);
