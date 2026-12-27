@@ -349,4 +349,91 @@ describe("sandforge-autopilot — the target's validation rules", () => {
       'validation rules: those of TGT could not be listed (INSUFFICIENT_ACCESS: no Tooling access): any of them may refuse a record\n',
     );
   });
+
+  describe('its duplicate rules, out of the same read of what it runs', () => {
+    /** The target's rules, one on the contacts alone, as the automation reader answers them. */
+    const contactRule = () =>
+      readAutomation.mockResolvedValue({
+        objectsRead: ['Account', 'Contact'],
+        objects: [
+          {
+            objectApiName: 'Contact',
+            flows: [],
+            triggers: [],
+            duplicateRules: [{ name: 'Same contact', developerName: 'Same_Contact' }],
+          },
+        ],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 25,
+        requests: 6,
+      });
+    const NAMED = { objects: [{ objectApiName: 'Contact', rules: ['Same contact'] }] };
+    const STAYS =
+      'a duplicate record set, stays in TGT, empty, once its records are deleted by hand: ' +
+      'a rewind to a checkpoint taken first (--checkpoint-first) deletes it with them\n';
+
+    it('are named by the plan, with what stays of what one reports', async () => {
+      orgs();
+      contactRule();
+
+      await main(argv('--object', 'Account', '--object', 'Contact', '--dry-run', '--json'));
+
+      expect(JSON.parse(out.join(''))).toMatchObject({ duplicateRules: NAMED });
+      const lines = err.join('');
+      expect(lines).toContain(
+        'duplicate rules: those of TGT active on what the plan writes\n  Contact: Same contact\n',
+      );
+      expect(lines).toContain(STAYS);
+    });
+
+    it('are named again by the summary, on what the run wrote', async () => {
+      orgs();
+      contactRule();
+
+      await main(argv('--object', 'Account', '--object', 'Contact'));
+
+      const summary = out.join('').split('\nstatus:  ')[1] ?? '';
+      expect(summary).toContain(
+        '  duplicate rules: those of TGT active on what the run wrote\n' +
+          '    Contact: Same contact\n',
+      );
+      expect(summary).toContain(STAYS);
+    });
+
+    it('are in the JSON of a run, and in neither where none of what it wrote is watched', async () => {
+      orgs();
+      contactRule();
+      await main(argv('--object', 'Contact', '--json'));
+      expect(JSON.parse(out.join(''))).toMatchObject({ duplicateRules: NAMED });
+
+      out = [];
+      const { create } = orgs();
+      create.mockImplementation(async (records: unknown[], objectApiName?: string) =>
+        objectApiName === 'Contact'
+          ? records.map(() => ({
+              success: false,
+              errors: [{ statusCode: 'DUPLICATES_DETECTED', message: 'Use the one there.' }],
+            }))
+          : records.map((_, i) => ({ id: `new-${i}`, success: true, errors: [] })),
+      );
+      await main(argv('--object', 'Account', '--object', 'Contact', '--json'));
+      expect(JSON.parse(out.join(''))).not.toHaveProperty('duplicateRules');
+    });
+
+    it('are said unread when the target would not say what it runs', async () => {
+      orgs();
+      readAutomation.mockRejectedValue(new Error('INSUFFICIENT_ACCESS'));
+
+      await main(argv('--object', 'Contact', '--dry-run', '--json'));
+
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        duplicateRules: { objects: [], unread: 'INSUFFICIENT_ACCESS' },
+      });
+      expect(err.join('')).toContain(
+        'duplicate rules: those of TGT could not be read (INSUFFICIENT_ACCESS): one that blocks ' +
+          'may refuse a record, one that reports leaves duplicate record sets\n',
+      );
+    });
+  });
 });

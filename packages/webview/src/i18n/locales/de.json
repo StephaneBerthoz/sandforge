@@ -6776,6 +6776,12 @@
       "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },
+    "duplicates": {
+      "title": "Duplikatsregeln von {{target}}, die auf den Objekten aktiv sind, die dieser Lauf schreibt",
+      "titleRun": "Duplikatsregeln von {{target}}, die auf den Objekten aktiv sind, die dieser Lauf geschrieben hat",
+      "effect": "Ein Datensatz, bei dem eine Regel nur warnt, wird geschrieben, einer, den eine Regel blockiert, wird abgelehnt. Was eine Regel meldet, ein Satz doppelter Datensätze, bleibt leer in {{target}}, wenn seine Datensätze von Hand gelöscht werden: Das Zurücksetzen auf einen vor dem Lauf erstellten Prüfpunkt löscht ihn mit ihnen.",
+      "unread": "Die Duplikatsregeln von {{target}} konnten nicht gelesen werden ({{reason}}): Eine blockierende Regel kann einen Datensatz ablehnen, und eine meldende hinterlässt Sätze doppelter Datensätze."
+    },
     "texts": {
       "title": "Einzeilige Texte",
       "planned_one": "Der Lauf liest {{formatted}} einzeiliges Textfeld auf darin enthaltene personenbezogene Daten hin: E-Mails, Telefonnummern, die Namen des Datensatzes selbst, die vollständigen Namen der Personen, die er kopiert, und die Firma, mit der der Datensatz verknüpft ist.",

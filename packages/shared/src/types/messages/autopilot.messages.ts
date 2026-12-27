@@ -8,6 +8,7 @@ import type {
   AutopilotFitMode,
   AutopilotFitReport,
   AutopilotOneLineTexts,
+  AutopilotPlanDuplicateRules,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   AutopilotRefusal,
@@ -118,6 +119,11 @@ export interface AutopilotPlanReady extends BaseMessage {
      * it. Never evaluated. Absent when they were not read.
      */
     validationRules?: AutopilotPlanValidationRules;
+    /**
+     * The target's active duplicate rules on the objects the plan writes,
+     * read as the plan is made, one query. Absent when they were not read.
+     */
+    duplicateRules?: AutopilotPlanDuplicateRules;
     /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads
@@ -358,6 +364,12 @@ export interface AutopilotCompleted extends BaseMessage {
      * one. Absent when no limit refused a call.
      */
     smallerCalls?: FrozenSmallerCalls[];
+    /**
+     * The target's active duplicate rules on the objects the run wrote
+     * records of, whose duplicate record sets stay once those records are
+     * deleted. Absent when none watches them, and when it wrote nothing.
+     */
+    duplicateRules?: AutopilotPlanDuplicateRules;
     /**
      * Per object, in plan order, the records written that keep a lookup empty
      * for good: the node of each says the same. Absent when there are none.

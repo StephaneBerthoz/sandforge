@@ -401,6 +401,23 @@ describe('ControlPanel', () => {
     });
   });
 
+  describe("the target's duplicate rules on what it wrote", () => {
+    it('are named once the run ends, and not at all where none watches it', () => {
+      const { rerender } = render(
+        <ControlPanel
+          runStatus="success"
+          duplicateRules={{ objects: [{ objectApiName: 'Contact', rules: ['Same contact'] }] }}
+        />,
+      );
+      expect(screen.getByTestId('control-duplicate-rules').textContent).toContain(
+        'Contact: Same contact',
+      );
+
+      rerender(<ControlPanel runStatus="success" />);
+      expect(screen.queryByTestId('control-duplicate-rules')).toBeNull();
+    });
+  });
+
   describe('how the run ended', () => {
     it('says a run that ended partial, which no node said on the stats tab', () => {
       mockStoreState.executionStatus = 'completed';

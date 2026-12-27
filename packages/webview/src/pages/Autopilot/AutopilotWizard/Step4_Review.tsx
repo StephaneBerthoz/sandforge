@@ -18,6 +18,7 @@ import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotFitPanel';
 import { OneLineTextsReview } from '../OneLineTexts';
+import { DuplicateRules } from '../DuplicateRules';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
 
@@ -126,6 +127,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const setCheckpointFirst = useAutopilotStore((s) => s.setCheckpointFirst);
   const runEnd = useAutopilotStore((s) => s.runEnd);
   const validationRules = useAutopilotStore((s) => s.validationRules);
+  const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
   /** Why a lookup is left empty, in the interface language. */
@@ -377,6 +379,9 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}
       {validationRules && <ValidationRulesReview rules={validationRules} target={targetName} />}
+      {duplicateRules && (
+        <DuplicateRules rules={duplicateRules} target={targetName} testId="step4-duplicate-rules" />
+      )}
 
       {(notCovered ?? []).length > 0 && (
         <div role="alert" className="flex flex-col gap-1 text-xs" data-testid="step4-not-covered">

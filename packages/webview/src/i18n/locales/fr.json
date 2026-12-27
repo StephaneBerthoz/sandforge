@@ -6776,6 +6776,12 @@
       "refusedByARule": "Refusé par une règle de validation de la cible : le plan a listé celles qui peuvent refuser ces insertions.",
       "refusedUnlisted": "Refusé par une règle de validation de la cible, que le plan n’a pas pu lister."
     },
+    "duplicates": {
+      "title": "Règles de doublons de {{target}} actives sur ce que ce run écrit",
+      "titleRun": "Règles de doublons de {{target}} actives sur ce que ce run a écrit",
+      "effect": "Un enregistrement sur lequel une règle ne fait qu'alerter est écrit, celui qu'une règle bloque est refusé. Ce qu'une règle signale, un ensemble d'enregistrements en double, reste dans {{target}}, vide, une fois ses enregistrements supprimés à la main : revenir à un point de contrôle pris avant le run le supprime avec eux.",
+      "unread": "Les règles de doublons de {{target}} n'ont pas pu être lues ({{reason}}) : une règle qui bloque peut refuser un enregistrement, et une règle qui signale laisse des ensembles d'enregistrements en double."
+    },
     "texts": {
       "title": "Textes d'une ligne",
       "planned_one": "L'exécution lira {{formatted}} champ de texte d'une ligne à la recherche des données personnelles qu'il contient : e-mails, téléphones, noms de l'enregistrement lui-même, noms complets des personnes qu'elle copie et société à laquelle l'enregistrement est lié.",

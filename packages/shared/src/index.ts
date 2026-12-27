@@ -46,6 +46,7 @@ export {
   type AutopilotPlanWriteGate,
   type AutopilotPlanSourceRequests,
   type AutopilotValidationRule,
+  type AutopilotPlanDuplicateRules,
   type AutopilotPlanValidationRules,
   type AutopilotCurrencyPlan,
   type ExpectedPersonalData,

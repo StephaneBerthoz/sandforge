@@ -73,6 +73,11 @@ import type {
 import { DependencyGraphBuilder } from '../src/modules/autopilot/DependencyGraphBuilder.js';
 import { ComplianceEngine } from '../src/modules/autopilot/ComplianceEngine.js';
 import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
+import {
+  duplicateRuleLines,
+  duplicateRulesOnWritten,
+  duplicateRulesReadIn,
+} from '../src/modules/autopilot/autopilotDuplicateRules.js';
 import { changeEventsLines } from '../src/modules/forge/changeEventsRead.js';
 import { SmartAnonymizer } from '../src/modules/autopilot/SmartAnonymizer.js';
 import { ExecutionPlanGenerator } from '../src/modules/autopilot/ExecutionPlanGenerator.js';
@@ -1164,6 +1169,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const changeEvents =
     planAutomation && 'objects' in planAutomation ? planAutomation.changeEvents : undefined;
   for (const line of changeEventsLines(changeEvents, args.target)) log(line);
+  // The target's duplicate rules on what the plan writes, out of the same
+  // read: what one reports stays once the records are deleted by hand.
+  const duplicateRules =
+    planAutomation &&
+    duplicateRulesReadIn(
+      planAutomation,
+      writePlan.objects.filter(({ rows }) => rows > 0).map(({ objectApiName }) => objectApiName),
+    );
+  for (const line of duplicateRuleLines(duplicateRules, args.target)) log(line);
   const deliverability = deliverabilityPartOf(runEmails?.ofRun);
   if (deliverability.deliverability !== undefined) {
     api = await autopilotApiCheck(writePlan, storage, readBudget, checkpointPlanned?.estimate, {
@@ -1397,6 +1411,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             },
             // The target's rules that may refuse its inserts, and what lifts each.
             ...(validationRules ? { validationRules } : {}),
+            // Its active duplicate rules on what the plan writes: absent for a plan of no record.
+            ...(duplicateRules ? { duplicateRules } : {}),
             // The records a closed record type holds back, per object, as a
             // real run's objectOutcomes count them: absent when none.
             ...(heldBack.size > 0 ? { recordTypesHeldBack: Object.fromEntries(heldBack) } : {}),
@@ -1647,13 +1663,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     interrupted ? stopExitCode(stoppedBy ?? 'SIGINT') : runExitCode(status, args.failOnPartial),
   );
 
+  // The rules the plan named, on the objects the run wrote records of.
+  const rulesOnWritten = duplicateRulesOnWritten(duplicateRules, result.objectOutcomes);
   if (args.json) {
     // A stopped run is `cancelled`, as Live Operations and the audit trail
     // name it, and as Sync's and a seed's summaries say it beside their
     // status: the summary said `stopped` alone, a word neither used.
     const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     if (interrupted) process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;
@@ -1674,6 +1692,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
+  for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
   if (interrupted) {
     process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
     return;

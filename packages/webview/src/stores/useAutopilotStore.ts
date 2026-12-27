@@ -5,6 +5,7 @@ import type {
   AutopilotNode,
   AutopilotObjectListing,
   AutopilotOneLineTexts,
+  AutopilotPlanDuplicateRules,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -141,6 +142,7 @@ const INITIAL_STATE = {
   plan: null as ExecutionPlan | null,
   writeGate: null as AutopilotPlanWriteGate | null,
   validationRules: null as AutopilotPlanValidationRules | null,
+  duplicateRules: null as AutopilotPlanDuplicateRules | null,
   oneLineTexts: null as AutopilotOneLineTexts | null,
   rules: [] as AutopilotAnonymizationRule[],
   executionStatus: 'idle' as ExecutionStatus,
@@ -212,6 +214,8 @@ export interface AutopilotState {
    * or when they were not read.
    */
   validationRules: AutopilotPlanValidationRules | null;
+  /** The target's duplicate rules on those objects, as the plan named them; null before, or not read. */
+  duplicateRules: AutopilotPlanDuplicateRules | null;
   /**
    * Of a plan under review that anonymizes everything, the texts of one line
    * its run reads and whose names it reads first; null for any other.
@@ -266,6 +270,8 @@ export interface AutopilotState {
   setWriteGate: (writeGate: AutopilotPlanWriteGate | null) => void;
   /** Keep the target's validation rules the plan under review named. */
   setValidationRules: (validationRules: AutopilotPlanValidationRules | null) => void;
+  /** Keep the target's duplicate rules the plan under review named. */
+  setDuplicateRules: (duplicateRules: AutopilotPlanDuplicateRules | null) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set anonymization rules */
@@ -388,6 +394,10 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setValidationRules(validationRules: AutopilotPlanValidationRules | null): void {
     set({ validationRules });
+  },
+
+  setDuplicateRules(duplicateRules: AutopilotPlanDuplicateRules | null): void {
+    set({ duplicateRules });
   },
 
   setOneLineTexts(oneLineTexts: AutopilotOneLineTexts | null): void {

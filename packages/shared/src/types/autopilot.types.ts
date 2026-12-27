@@ -576,6 +576,25 @@ export interface AutopilotPlanValidationRules {
   readonly heldUnread?: string;
 }
 
+/**
+ * The target's active duplicate rules on the objects a plan writes, or a run
+ * wrote. A rule that reports gathers the records it finds alike in a duplicate
+ * record set, which stays, empty, once those records are deleted by hand.
+ */
+export interface AutopilotPlanDuplicateRules {
+  /**
+   * Each object a rule watches, with the names of its rules as Setup shows
+   * them. Whether one alerts, reports or blocks is in its metadata alone,
+   * which is not read. Empty when no rule watches them.
+   */
+  readonly objects: ReadonlyArray<{
+    readonly objectApiName: string;
+    readonly rules: readonly string[];
+  }>;
+  /** Why the target would not list them: a rule may watch any of the objects. */
+  readonly unread?: string;
+}
+
 /** What a plan says of the currencies the target does not hold active. */
 export interface AutopilotCurrencyPlan {
   /** The currencies, sorted. */

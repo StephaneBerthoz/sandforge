@@ -6,6 +6,7 @@ import type {
   AutopilotGraph as AutopilotGraphType,
   AutopilotNodeProgress,
   AutopilotOneLineTexts,
+  AutopilotPlanDuplicateRules,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -101,6 +102,7 @@ export const AutopilotPage: React.FC = () => {
         graph: AutopilotGraphType;
         writeGate?: AutopilotPlanWriteGate;
         validationRules?: AutopilotPlanValidationRules;
+        duplicateRules?: AutopilotPlanDuplicateRules;
         oneLineTexts?: AutopilotOneLineTexts;
       };
     }
@@ -109,6 +111,7 @@ export const AutopilotPage: React.FC = () => {
     useAutopilotStore.getState().setGraph(msg.payload.graph);
     useAutopilotStore.getState().setWriteGate(msg.payload.writeGate ?? null);
     useAutopilotStore.getState().setValidationRules(msg.payload.validationRules ?? null);
+    useAutopilotStore.getState().setDuplicateRules(msg.payload.duplicateRules ?? null);
     useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);
     useAutopilotStore.getState().setStep('review');
   });
@@ -386,6 +389,7 @@ export const AutopilotPage: React.FC = () => {
               lookupsNotFilled={outcome?.lookupsNotFilled}
               statusesNotApplied={outcome?.statusesNotApplied}
               smallerCalls={outcome?.smallerCalls}
+              duplicateRules={outcome?.duplicateRules}
             />
           </div>
         </div>

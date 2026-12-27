@@ -8,6 +8,7 @@ import type {
   AutopilotNodeRunStatus,
   AutopilotOneLineTexts,
   AutopilotPlanScope,
+  AutopilotPlanDuplicateRules,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -261,6 +262,11 @@ interface AutopilotOperation {
    */
   validationRules?: Promise<AutopilotPlanValidationRules>;
   /**
+   * The target's active duplicate rules on the same objects, read once too:
+   * named with each plan, and again with the result of its run.
+   */
+  duplicateRules?: Promise<AutopilotPlanDuplicateRules>;
+  /**
    * The target's fields, by object, as its plans tell by them which texts of
    * one line their run reads: described once, and again where it was refused.
    * The run describes the target itself, for what it may send: access given
@@ -276,6 +282,14 @@ interface AutopilotOperation {
 
 /** A plan fitted to the target's storage, what it runs with and what its fit came to. */
 type OperationFit = NonNullable<AutopilotPlanFit['fitted']> & { report: AutopilotFitReport };
+
+/** The objects a plan writes that hold records, by `counts`, in the order of its waves. */
+function objectsHolding(
+  plan: Pick<ExecutionPlan, 'waves'>,
+  counts: ReadonlyMap<string, number>,
+): string[] {
+  return objectsThePlanWrites(plan).filter((name) => (counts.get(name) ?? 0) > 0);
+}
 
 /**
  * Domain handler for autopilot-related webview-to-extension messages.
@@ -772,7 +786,7 @@ export class AutopilotHandler implements DomainHandler {
     };
     // And the target's rules that may refuse its inserts, read beside it, and
     // never in its place either.
-    const [writeGate, oneLineTexts, validationRules] = await Promise.all([
+    const [writeGate, oneLineTexts, validationRules, duplicateRules] = await Promise.all([
       gateOf(),
       this.oneLineTextsOf(operation).catch((err: unknown) => {
         this.deps.log(
@@ -788,6 +802,13 @@ export class AutopilotHandler implements DomainHandler {
         );
         return undefined;
       }),
+      this.planDuplicateRules(operation, plan, scanResult).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the target's duplicate rules could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
     ]);
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
@@ -795,6 +816,7 @@ export class AutopilotHandler implements DomainHandler {
       graph,
       ...(writeGate ? { writeGate } : {}),
       ...(validationRules ? { validationRules } : {}),
+      ...(duplicateRules ? { duplicateRules } : {}),
       ...(oneLineTexts ? { oneLineTexts } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
@@ -863,19 +885,70 @@ export class AutopilotHandler implements DomainHandler {
   ): Promise<AutopilotPlanValidationRules | undefined> {
     const from = operation.scanResult;
     if (!operation.plan || !from || !scanResult) return undefined;
-    const holding = (of: Pick<ExecutionPlan, 'waves'>, counts: ReadonlyMap<string, number>) =>
-      objectsThePlanWrites(of).filter((name) => (counts.get(name) ?? 0) > 0);
     const rules = await import('../../modules/autopilot/autopilotValidationRules.js');
     const reading = (operation.validationRules ??= this.readPlanRules(
       operation.targetOrgId,
-      holding(operation.plan, from.recordCounts),
+      objectsHolding(operation.plan, from.recordCounts),
     ));
     const list = await reading;
     // A list the target would not give is asked again with the next plan.
     if (list.unread !== undefined && operation.validationRules === reading) {
       operation.validationRules = undefined;
     }
-    return rules.planValidationRulesFor(list, holding(plan, scanResult.recordCounts));
+    return rules.planValidationRulesFor(list, objectsHolding(plan, scanResult.recordCounts));
+  }
+
+  /**
+   * The target's active duplicate rules on the objects of `plan` that hold
+   * records, as its Review names them: one that reports leaves duplicate
+   * record sets no run takes back. What the target would not say is said.
+   */
+  private async planDuplicateRules(
+    operation: AutopilotOperation,
+    plan: ExecutionPlan,
+    scanResult: SchemaScanResult | undefined,
+  ): Promise<AutopilotPlanDuplicateRules | undefined> {
+    const holding = objectsHolding(plan, scanResult?.recordCounts ?? new Map());
+    if (holding.length === 0) return undefined;
+    const [{ duplicateRulesFor }, list] = await Promise.all([
+      import('../../modules/autopilot/autopilotDuplicateRules.js'),
+      this.duplicateRulesOf(operation),
+    ]);
+    return duplicateRulesFor(list, holding);
+  }
+
+  /**
+   * The same rules on every object of the plan fits start from: asked of the
+   * target once, and again with the next plan when it refused.
+   */
+  private async duplicateRulesOf(
+    operation: AutopilotOperation,
+  ): Promise<AutopilotPlanDuplicateRules> {
+    const held = await operation.duplicateRules;
+    if (held && held.unread === undefined) return held;
+    return (operation.duplicateRules = this.readDuplicateRulesOf(operation));
+  }
+
+  /** One query of the target's active duplicate rules, or why it could not be sent. */
+  private async readDuplicateRulesOf({
+    targetOrgId,
+    plan,
+  }: AutopilotOperation): Promise<AutopilotPlanDuplicateRules> {
+    try {
+      const { readDuplicateRules } =
+        await import('../../modules/autopilot/autopilotDuplicateRules.js');
+      const conn = await getJsforceConnection(
+        targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      return await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
+        'autopilot:duplicate-rules',
+        () => readDuplicateRules(conn, plan ? objectsThePlanWrites(plan) : []),
+      );
+    } catch (err: unknown) {
+      return { objects: [], unread: extractErrorMessage(err) };
+    }
   }
 
   /** The rules of `objects` read over the target, or why they could not be. */
@@ -1925,6 +1998,13 @@ export class AutopilotHandler implements DomainHandler {
           : status,
         result.contactPoints,
       );
+      // The rules its plan named, on what it wrote: nothing is asked again.
+      const { duplicateRulesOnWritten } =
+        await import('../../modules/autopilot/autopilotDuplicateRules.js');
+      const duplicateRules = duplicateRulesOnWritten(
+        await operation.duplicateRules,
+        result.objectOutcomes,
+      );
 
       const response = buildResponse(this.deps, msg, 'autopilot:completed', {
         status,
@@ -1939,6 +2019,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
         ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
         ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
+        ...(duplicateRules ? { duplicateRules } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...(result.stopped

@@ -6776,6 +6776,12 @@
       "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
       "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
     },
+    "duplicates": {
+      "title": "Regras de duplicidade de {{target}} ativas no que esta execução grava",
+      "titleRun": "Regras de duplicidade de {{target}} ativas no que esta execução gravou",
+      "effect": "Um registro sobre o qual uma regra só alerta é gravado, um que uma regra bloqueia é recusado. O que uma regra relata, um conjunto de registros duplicados, permanece em {{target}}, vazio, quando seus registros são excluídos à mão: retroceder a um ponto de verificação criado antes da execução o exclui com eles.",
+      "unread": "As regras de duplicidade de {{target}} não puderam ser lidas ({{reason}}): uma que bloqueia pode recusar um registro, e uma que relata deixa conjuntos de registros duplicados."
+    },
     "texts": {
       "title": "Textos de uma linha",
       "planned_one": "A execução lerá {{formatted}} campo de texto de uma linha em busca dos dados pessoais que ele contém: e-mails, telefones, os nomes do próprio registro, os nomes completos das pessoas que ela copia e a empresa à qual o registro está ligado.",

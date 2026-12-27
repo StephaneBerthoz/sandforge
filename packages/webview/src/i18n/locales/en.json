@@ -6776,6 +6776,12 @@
       "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
       "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
     },
+    "duplicates": {
+      "title": "Duplicate rules of {{target}} active on what this run writes",
+      "titleRun": "Duplicate rules of {{target}} active on what this run wrote",
+      "effect": "A record a rule only alerts on is written, one a rule blocks is refused. What a rule reports, a duplicate record set, stays in {{target}}, empty, once its records are deleted by hand: a rewind to a checkpoint taken before the run deletes it with them.",
+      "unread": "The duplicate rules of {{target}} could not be read ({{reason}}): one that blocks may refuse a record, and one that reports leaves duplicate record sets."
+    },
     "texts": {
       "title": "One-line texts",
       "planned_one": "The run will read {{formatted}} one-line text field for the personal data in it: emails, phones, the record's own names, the full names of the people it copies and the company the record is tied to.",

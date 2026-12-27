@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   AutopilotLookupsNotFilled,
+  AutopilotPlanDuplicateRules,
   AutopilotRunStatus,
   AutopilotStatusesNotApplied,
   AutopilotStopLeftover,
@@ -24,6 +25,7 @@ import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
+import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
@@ -76,6 +78,8 @@ export interface ControlPanelProps {
   statusesNotApplied?: readonly AutopilotStatusesNotApplied[];
   /** Once the run ended, what a Salesforce limit of the target cost it in smaller calls. */
   smallerCalls?: readonly FrozenSmallerCalls[];
+  /** Once the run ended, the target's duplicate rules on the objects it wrote records of. */
+  duplicateRules?: AutopilotPlanDuplicateRules;
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -93,6 +97,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   lookupsNotFilled = [],
   statusesNotApplied = [],
   smallerCalls = [],
+  duplicateRules,
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -346,6 +351,18 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       {smallerCalls.length > 0 && (
         <div className="px-4 py-2 border-b border-(--sf-border)">
           <SmallerCallsList entries={smallerCalls} testId="control-smaller-calls" />
+        </div>
+      )}
+
+      {/* Written under rules whose reports outlive the records. */}
+      {duplicateRules && (
+        <div className="px-4 py-2 border-b border-(--sf-border)">
+          <DuplicateRules
+            rules={duplicateRules}
+            target={orgDisplayName(target, targetOrgId ?? '')}
+            ofRun
+            testId="control-duplicate-rules"
+          />
         </div>
       )}
 

@@ -608,9 +608,13 @@ describe('Autopilot bridge flow', () => {
           },
         ],
       },
+      duplicateRules: { objects: [{ objectApiName: 'Contact', rules: ['Same contact'] }] },
     });
 
     expect(screen.getByTestId('step4-validation-rules').textContent).toContain('Partner_Only');
+    expect(screen.getByTestId('step4-duplicate-rules').textContent).toContain(
+      'Contact: Same contact',
+    );
 
     fireEvent.click(screen.getByTestId('execute-button'));
     dispatchBridgeMessage(
