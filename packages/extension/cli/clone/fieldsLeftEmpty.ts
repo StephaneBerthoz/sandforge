@@ -1,10 +1,12 @@
 /**
  * What a clone's result says of the fields its records went without though the
- * target has them: read masked from the source (`encryptedFieldsLeftOut`),
- * refused by the target as the records went in and left out of them
- * (`writtenWithoutFields`), or lookups a lookup filter refused, as they went
- * in or once every record was there (`lookupsLeftEmptyByFilter`). Those the
- * target takes no value of at all are in `fieldsNotWritten.ts`.
+ * target has them: those that hold a file's content, whose address alone a
+ * read gives (`fileContentFieldsLeftOut`), those read masked from the source
+ * (`encryptedFieldsLeftOut`), those refused by the target as the records went
+ * in and left out of them (`writtenWithoutFields`), or lookups a lookup filter
+ * refused, as they went in or once every record was there
+ * (`lookupsLeftEmptyByFilter`). Those the target takes no value of at all are
+ * in `fieldsNotWritten.ts`.
  *
  * The clone reads them back to verify a run; an environment says them of a
  * clone it ran. In one place, so that a name changed is changed for both.
@@ -37,10 +39,16 @@ const REFUSALS = {
   'inactive-owner': 'inactive-owner',
 } as const satisfies { [Refusal in ForgeFieldRefusal]: Refusal };
 
-/** `result.encryptedFieldsLeftOut` of a clone. */
-export const encryptedFieldsLeftOutSchema = z.array(
+/** A list of the fields a clone left out of every record of an object, by object. */
+const fieldsLeftOutSchema = z.array(
   z.object({ objectApiName: apiNameSchema, fields: z.array(apiNameSchema) }),
 );
+
+/** `result.encryptedFieldsLeftOut` of a clone. */
+export const encryptedFieldsLeftOutSchema = fieldsLeftOutSchema;
+
+/** `result.fileContentFieldsLeftOut` of a clone. */
+export const fileContentFieldsLeftOutSchema = fieldsLeftOutSchema;
 
 /**
  * `result.writtenWithoutFields` of a clone: `reason` is the org's own
@@ -71,6 +79,7 @@ export const lookupLeftEmptySchema = z.object({
 
 /** What a clone's result holds of them, each list absent when it has none. */
 export interface FieldsLeftEmpty {
+  fileContentFieldsLeftOut?: z.infer<typeof fileContentFieldsLeftOutSchema> | undefined;
   encryptedFieldsLeftOut?: z.infer<typeof encryptedFieldsLeftOutSchema> | undefined;
   writtenWithoutFields?: z.infer<typeof writtenWithoutFieldsSchema> | undefined;
   lookupsLeftEmptyByFilter?:
@@ -84,6 +93,11 @@ export interface FieldsLeftEmpty {
  * holds, and these lines end in the log of a pipeline, which others read.
  */
 export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): string[] {
+  const files = (left.fileContentFieldsLeftOut ?? []).map(
+    ({ objectApiName, fields }) =>
+      `${objectApiName}: ${dryRun ? 'would be left empty' : 'left empty'}, as they hold a ` +
+      `file's content: ${fields.join(', ')}`,
+  );
   const masked = (left.encryptedFieldsLeftOut ?? []).map(
     ({ objectApiName, fields }) =>
       `${objectApiName}: ${dryRun ? 'would be sent' : 'sent'} without ${fields.join(', ')}: ` +
@@ -115,6 +129,7 @@ export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): st
     entry.rows = Math.max(entry.rows, records);
   }
   return [
+    ...files,
     ...masked,
     ...[...refused.values()].map(
       ({ said, rows, why }) =>

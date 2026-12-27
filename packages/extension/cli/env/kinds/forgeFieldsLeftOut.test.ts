@@ -142,6 +142,17 @@ describe('the fields an org took no value of from a forge resource', () => {
     expect(forgeDryRunCount(readForgeDryRun(dryRan({})))).not.toHaveProperty('notes');
   });
 
+  it('are named when they hold a file’s content, which the clone never copies, by the plan and the apply', () => {
+    const fileContentFieldsLeftOut = [{ objectApiName: 'Contract__c', fields: ['Scan__c'] }];
+
+    expect(said(ran({ fileContentFieldsLeftOut }))).toContain(
+      "      Contract__c: left empty, as they hold a file's content: Scan__c",
+    );
+    expect(forgeDryRunCount(readForgeDryRun(dryRan({ fileContentFieldsLeftOut }))).notes).toEqual([
+      "Contract__c: would be left empty, as they hold a file's content: Scan__c",
+    ]);
+  });
+
   it('are named beside the links whose record is not in the clone, of a step that stays applied', () => {
     const errors = [
       {

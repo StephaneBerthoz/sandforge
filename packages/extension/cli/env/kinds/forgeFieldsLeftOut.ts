@@ -1,8 +1,9 @@
 /**
  * The fields the records of a `forge` resource went without, read from the
  * answer of its clone: those the org to fill takes no value of
- * (`result.fieldsNotWritten`), read masked from the source, or refused as the
- * records went in (`clone/fieldsLeftEmpty.ts`), and the links whose record is
+ * (`result.fieldsNotWritten`), that hold a file's content, read masked from
+ * the source, or refused as the records went in (`clone/fieldsLeftEmpty.ts`),
+ * and the links whose record is
  * not in the clone (`clone/linksLeftEmpty.ts`).
  *
  * The clone names each, with why, and ends with 0: its records are there,
@@ -16,6 +17,7 @@ import type { ForgeFieldNotWritten, ForgeFieldNotWrittenReason } from '@sandforg
 import {
   encryptedFieldsLeftOutSchema,
   fieldsLeftEmptyNotes,
+  fileContentFieldsLeftOutSchema,
   lookupLeftEmptySchema,
   writtenWithoutFieldsSchema,
 } from '../../clone/fieldsLeftEmpty.js';
@@ -47,6 +49,7 @@ export const forgeFieldsLeftOut = {
       }) satisfies z.ZodType<ForgeFieldNotWritten>,
     )
     .optional(),
+  fileContentFieldsLeftOut: fileContentFieldsLeftOutSchema.optional(),
   encryptedFieldsLeftOut: encryptedFieldsLeftOutSchema.optional(),
   writtenWithoutFields: writtenWithoutFieldsSchema.optional(),
   // The ids of the records are the clone's to verify, no one else's to read.

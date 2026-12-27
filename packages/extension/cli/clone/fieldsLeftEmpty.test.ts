@@ -72,6 +72,23 @@ describe('the fields a clone’s records went without, in lines', () => {
     ]);
   });
 
+  it('names the fields that hold a file’s content, which a clone leaves empty, in the clone’s own words', () => {
+    const left = {
+      fileContentFieldsLeftOut: [
+        { objectApiName: 'Attachment', fields: ['Body'] },
+        { objectApiName: 'Contract__c', fields: ['Scan__c', 'Copy__c'] },
+      ],
+    };
+
+    expect(fieldsLeftEmptyNotes(left, false)).toEqual([
+      "Attachment: left empty, as they hold a file's content: Body",
+      "Contract__c: left empty, as they hold a file's content: Scan__c, Copy__c",
+    ]);
+    expect(fieldsLeftEmptyNotes(left, true)[0]).toBe(
+      "Attachment: would be left empty, as they hold a file's content: Body",
+    );
+  });
+
   it('names the encrypted fields read masked of a dry run as what a run would send without', () => {
     const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] }];
 
