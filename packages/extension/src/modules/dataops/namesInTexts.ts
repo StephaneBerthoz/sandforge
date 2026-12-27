@@ -43,7 +43,7 @@ const STAYS =
   'a first or a last name alone stays, and so does the name of someone the run does not copy';
 
 /** What the bound left out, as a phrase. */
-function pastWords({ people, companies }: NonNullable<Report['past']>): string {
+export function pastWords({ people, companies }: NonNullable<Report['past']>): string {
   return [...(people ? ['people'] : []), ...(companies ? ['companies'] : [])].join(' and ');
 }
 

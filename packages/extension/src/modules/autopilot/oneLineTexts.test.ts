@@ -271,6 +271,65 @@ describe('plannedOneLineTexts', () => {
     expect(query).toHaveBeenCalledTimes(requests);
   });
 
+  it('says it copies more people than it keeps the names of, of one object or of several together', async () => {
+    const fields = { ...FIELDS, Individual: [ID, ...NAME] };
+    const planned = (counts: Record<string, number>) =>
+      plannedOneLineTexts(runOver({ objects: Object.keys(counts), rows: {}, counts, fields }).run);
+    const past = { most: 200_000, people: true };
+
+    expect(await planned({ Contact: 300_000 })).toEqual({
+      shortTexts: [],
+      namesFrom: [{ objectApiName: 'Contact', records: 200_000 }],
+      requests: 101,
+      past,
+    });
+    expect(await planned({ Contact: 150_000, Individual: 100_000 })).toEqual({
+      shortTexts: [],
+      namesFrom: [
+        { objectApiName: 'Contact', records: 150_000 },
+        { objectApiName: 'Individual', records: 50_000 },
+      ],
+      requests: 75 + 26,
+      past,
+    });
+    expect(await planned({ Contact: 150_000, Individual: 50_000 })).not.toHaveProperty('past');
+  });
+
+  it('says of the bound what the run says, in as many requests', async () => {
+    const fields = { ...FIELDS, Individual: [ID, ...NAME] };
+    const { run, query } = runOver({
+      objects: ['Contact', 'Individual'],
+      rows: {},
+      counts: { Contact: 150_000, Individual: 100_000 },
+      fields,
+    });
+    // The page past the last id read, each record under a name of its own.
+    query.mockImplementation(async (soql) => {
+      const [, object, after = '0', limit] =
+        / FROM (\w+)(?: WHERE Id > '\w{3}(\d{12})AAA')? ORDER BY Id LIMIT (\d+)$/.exec(soql) ?? [];
+      return Array.from({ length: Number(limit) }, (_, i) => ({
+        Id: id(object === 'Contact' ? '003' : '0PK', Number(after) + i + 1),
+        FirstName: `Given${object}`,
+        LastName: `Family${Number(after) + i + 1}`,
+      }));
+    });
+    run.anonymizer = {
+      anonymize: (records) => records.map((record) => ({ ...record, LastName: 'Made' })),
+    };
+    const planned = await plannedOneLineTexts(run);
+    const texts = new OneLineTexts(run);
+
+    await texts.readAhead();
+
+    expect(texts.report().namesInTexts).toEqual({
+      people: 200_000,
+      companies: 0,
+      past: planned.past,
+      requests: planned.requests,
+    });
+    expect(planned.past).toEqual({ most: 200_000, people: true });
+  });
+
   it('lists the texts the target takes, and no key of its own, where its fields are given', async () => {
     const { run } = runOver({
       objects: ['Case'],

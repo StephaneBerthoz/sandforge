@@ -6767,6 +6767,7 @@
       "names_one": "Lee estos nombres antes de su primera escritura, en {{objects}}: {{formatted}} solicitud a la org de origen, además de las de los registros.",
       "names_other": "Lee estos nombres antes de su primera escritura, en {{objects}}: {{formatted}} solicitudes a la org de origen, además de las de los registros.",
       "stays": "Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
+      "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y este plan copia más: un texto aún puede nombrar a una de las demás.",
       "unread": "El nombre o el apellido de {{objects}} está oculto para usted: un texto aún puede nombrar uno, y la ejecución terminará parcial. Dé acceso de lectura a los dos campos (seguridad a nivel de campo) para que se busquen estos nombres.",
       "read_one": "Se leyó {{formatted}} campo de texto de una línea en busca de los datos personales que contiene.",
       "read_other": "Se leyeron {{formatted}} campos de texto de una línea en busca de los datos personales que contienen.",

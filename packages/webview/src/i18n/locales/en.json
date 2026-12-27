@@ -6767,6 +6767,7 @@
       "names_one": "It reads these names before its first write, from {{objects}}: {{formatted}} request to the source, besides those of the records.",
       "names_other": "It reads these names before its first write, from {{objects}}: {{formatted}} requests to the source, besides those of the records.",
       "stays": "A first or a last name alone stays, and so does the name of someone the run does not copy.",
+      "past": "The run keeps the names of {{formatted}} people and as many companies, and this plan copies more: a text may still name one of the others.",
       "unread": "The first or the last name of {{objects}} is hidden from you: a text may still name one of them, and the run will end partial. Give Read access to both fields (field-level security) to have these names looked for.",
       "read_one": "{{formatted}} one-line text field was read for the personal data in it.",
       "read_other": "{{formatted}} one-line text fields were read for the personal data in them.",

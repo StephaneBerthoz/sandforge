@@ -265,11 +265,18 @@ export interface AutopilotOneLineTexts {
   readonly shortTexts: ReadonlyArray<{ objectApiName: string; fields: string[] }>;
   /**
    * The objects whose names it reads before its first write, of the people and
-   * the companies it copies, with how many records that is.
+   * the companies it copies, with how many records that is: none past the
+   * names a run keeps.
    */
   readonly namesFrom: ReadonlyArray<{ objectApiName: string; records: number }>;
   /** The requests to the source that takes, besides those of the records. */
   readonly requests: number;
+  /**
+   * Set when it copies more people, or more companies, over all its objects,
+   * than it keeps the names of (`most`): a text may still name one of the
+   * others.
+   */
+  readonly past?: { readonly most: number; readonly people?: true; readonly companies?: true };
   /**
    * The objects whose names it may not read, with why, as a code: a text may
    * then still name one of them, and the run ends partial. Absent when it may

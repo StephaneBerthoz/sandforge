@@ -204,7 +204,7 @@ import type {
 } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
-import { namesInTextsLines } from '../src/modules/dataops/namesInTexts.js';
+import { namesInTextsLines, pastWords } from '../src/modules/dataops/namesInTexts.js';
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
@@ -1178,6 +1178,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           rules,
           recordCounts,
           parentIds: scan.parentIds,
+          personAccounts: scan.personAccounts,
           targetFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
         })
       : undefined;
@@ -2083,8 +2084,9 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
 /**
  * What a plan says of the texts of one line its run reads for the personal
  * data they hold: the clone's line of the fields, then whose names are read
- * before the first write, in how many requests to the source, and the objects
- * whose names the user may not see. Exported so it can be tested.
+ * before the first write, in how many requests to the source, whether it
+ * copies more than it keeps the names of, and the objects whose names the user
+ * may not see. Exported so it can be tested.
  */
 export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
   const lines = shortTextsSummaryLines([...texts.shortTexts], true);
@@ -2095,6 +2097,12 @@ export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
         `first write from ${from.join(', ')} record(s), in ${texts.requests} request(s) to the ` +
         'source besides those of the records (a first or a last name alone stays, and so does ' +
         'the name of someone the run does not copy)',
+    );
+  }
+  if (texts.past) {
+    lines.push(
+      `  more ${pastWords(texts.past)} than the ${texts.past.most} a run keeps the names of: a ` +
+        'text may still name one of the others',
     );
   }
   if (texts.unread) {

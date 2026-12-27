@@ -6,6 +6,7 @@ import {
   NamesOfTheRun,
   anonymizedAs,
   nameFieldsOf,
+  namesAheadOf,
   namesAheadRequests,
   namesOf,
   namesStatement,
@@ -362,17 +363,90 @@ describe('the names read before the first write', () => {
     expect(names.report()).toEqual({});
   });
 
-  it('counts its requests: a page of rows each, no more than the names kept', async () => {
+  it('counts its requests: a page of rows each, and the page that meets the bound', async () => {
     const rows = new Map([
       ['Account', 0],
       ['Contact', 900_000],
       ['Case', 50_000],
     ]);
 
-    expect(await namesAheadRequests(rows, reading())).toBe(1 + 100);
+    expect(await namesAheadRequests(rows, reading())).toBe(1 + 101);
     expect(
       await namesAheadRequests(rows, reading({ describe: () => Promise.reject(new Error('no')) })),
     ).toBe(0);
+  });
+
+  it('tells the bound its objects share, the people apart from the companies', async () => {
+    const fields: Record<string, string[]> = {
+      ...FIELDS,
+      Lead: ['FirstName', 'LastName', 'Company'],
+      Individual: ['FirstName', 'LastName'],
+    };
+    const run = reading({
+      describe: async (object) => fields[object].map((name) => field(name)),
+      as: (object) => of(object, fields[object]),
+    });
+    const ahead = (rows: Record<string, number>): ReturnType<typeof namesAheadOf> =>
+      namesAheadOf(new Map(Object.entries(rows)), run);
+
+    // As many as it keeps, and one more.
+    expect(await ahead({ Contact: 200_000 })).toEqual({
+      from: [{ objectApiName: 'Contact', records: 200_000 }],
+      requests: 100,
+    });
+    expect(await ahead({ Contact: 200_001 })).toEqual({
+      from: [{ objectApiName: 'Contact', records: 200_000 }],
+      requests: 101,
+      past: { most: 200_000, people: true },
+    });
+    // The leads are read to their end for their companies, and no person after them.
+    expect(
+      await ahead({ Contact: 150_000, Lead: 100_000, Individual: 10, Account: 6_000 }),
+    ).toEqual({
+      from: [
+        { objectApiName: 'Contact', records: 150_000 },
+        { objectApiName: 'Lead', records: 100_000 },
+        { objectApiName: 'Account', records: 6_000 },
+      ],
+      requests: 75 + 50 + 3,
+      past: { most: 200_000, people: true },
+    });
+    expect((await ahead({ Lead: 1, Account: 200_000 })).past).toEqual({
+      most: 200_000,
+      companies: true,
+    });
+  });
+
+  it('counts a person account as a person, and the contact the platform makes of it as nobody', async () => {
+    const fields: Record<string, string[]> = {
+      Account: ['Name', 'FirstName', 'LastName'],
+      Contact: FIELDS['Contact'],
+    };
+    const run = reading({
+      describe: async (object) => fields[object].map((name) => field(name)),
+      as: (object) => of(object, fields[object]),
+    });
+    const rows = new Map([
+      ['Account', 180_000],
+      ['Contact', 180_000],
+    ]);
+    const persons = new Map([
+      ['Account', 90_000],
+      ['Contact', 90_000],
+    ]);
+
+    // 90,000 companies, and 180,000 people: none left out.
+    expect(await namesAheadOf(rows, run, persons)).toEqual({
+      from: [
+        { objectApiName: 'Account', records: 180_000 },
+        { objectApiName: 'Contact', records: 180_000 },
+      ],
+      requests: 180,
+    });
+    expect((await namesAheadOf(rows, run, new Map([['Account', 90_000]]))).past).toEqual({
+      most: 200_000,
+      people: true,
+    });
   });
 
   it('counts, of a run taken up, the records its rows left point at, those it reads no more', async () => {

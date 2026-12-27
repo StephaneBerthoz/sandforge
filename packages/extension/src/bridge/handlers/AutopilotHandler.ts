@@ -813,6 +813,7 @@ export class AutopilotHandler implements DomainHandler {
       rules,
       recordCounts: scan.recordCounts,
       parentIds: scan.parentIds,
+      personAccounts: scan.personAccounts,
     });
   }
 

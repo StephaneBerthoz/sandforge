@@ -31,8 +31,9 @@ const FieldsList: React.FC<{ texts: FieldsByObject; testId: string }> = ({ texts
 /**
  * What a plan that anonymizes everything says before Run of its texts of one
  * line: how many fields its run reads for the personal data in them, whose
- * names it reads first and what that takes of the source, what stays, and the
- * names it may not read, which would leave the run partial.
+ * names it reads first and what that takes of the source, what stays, that it
+ * copies more people or companies than it keeps the names of, and the names it
+ * may not read, which would leave the run partial.
  */
 export const OneLineTextsReview: React.FC<{ texts: AutopilotOneLineTexts }> = ({ texts }) => {
   const { t } = useTranslation();
@@ -60,6 +61,11 @@ export const OneLineTextsReview: React.FC<{ texts: AutopilotOneLineTexts }> = ({
         </p>
       )}
       <p>{t('autopilot.texts.stays')}</p>
+      {texts.past && (
+        <p className="text-status-warning" data-testid="step4-one-line-texts-past">
+          {t('autopilot.texts.past', { formatted: formatNumber(texts.past.most) })}
+        </p>
+      )}
       {unread.length > 0 && (
         <p className="text-status-warning" data-testid="step4-one-line-texts-unread">
           {t('autopilot.texts.unread', {

@@ -6767,6 +6767,7 @@
       "names_one": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfrage an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "names_other": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "stays": "Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Firmen, und dieser Plan kopiert mehr: Ein Text kann noch eine der übrigen nennen.",
       "unread": "Der Vor- oder Nachname von {{objects}} ist für Sie verborgen: Ein Text kann noch einen davon nennen, und der Lauf endet nur teilweise erfolgreich. Geben Sie Lesezugriff auf beide Felder (Sicherheit auf Feldebene), damit nach diesen Namen gesucht wird.",
       "read_one": "{{formatted}} einzeiliges Textfeld wurde auf darin enthaltene personenbezogene Daten hin gelesen.",
       "read_other": "{{formatted}} einzeilige Textfelder wurden auf darin enthaltene personenbezogene Daten hin gelesen.",

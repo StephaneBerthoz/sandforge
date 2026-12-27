@@ -46,7 +46,7 @@ import {
   NO_FIELDS,
   NamesOfTheRun,
   anonymizedAs,
-  namesAheadRequests,
+  namesAheadOf,
   namesStatement,
   type AnonymizedAs,
   type NamesRead,
@@ -73,6 +73,8 @@ export interface OneLineTextsScope {
   recordCounts: ReadonlyMap<string, number>;
   /** The objects read by id, with the ids. */
   parentIds: ReadonlyMap<string, readonly string[]>;
+  /** Of the accounts and the contacts, how many are person accounts and theirs, as the scan counted them. */
+  personAccounts?: ReadonlyMap<string, number>;
   /**
    * The object's fields in the target, when it can say: a text it holds
    * unique, or as an External ID, is left as read, and one it does not take is
@@ -378,30 +380,43 @@ export class OneLineTexts {
 /**
  * What a run is to read its texts of one line for, as its plan says it before
  * it starts: the fields, the objects whose names it reads first, the requests
- * to the source that takes, and those it may not read. Nothing is read.
+ * to the source that takes, whether it copies more people or companies than it
+ * keeps the names of, and the names it may not read. Nothing is read.
  */
 export async function plannedOneLineTexts(
   scope: OneLineTextsScope,
 ): Promise<AutopilotOneLineTexts> {
   const shortTexts: ForgeFieldsAnonymized[] = [];
-  const namesFrom: Array<{ objectApiName: string; records: number }> = [];
   const unread: NonNullable<NamesInTexts['unread']> = [];
-  let requests = 0;
-  const read = namesReadOf(scope, { stopped: () => false });
+  /** The records of each object, in the order the run writes them. */
+  const records = new Map<string, number>();
   for (const objectApiName of copiedOf(scope)) {
     const described = scope.describes.get(objectApiName);
     if (!described) continue;
+    records.set(objectApiName, scope.recordCounts.get(objectApiName) ?? 0);
     const texts = await textsOf(scope, objectApiName);
     if (texts.length > 0) {
       shortTexts.push({ objectApiName, fields: texts.map(({ name }) => name).sort() });
     }
-    const records = scope.recordCounts.get(objectApiName) ?? 0;
-    const asked = await namesAheadRequests(new Map([[objectApiName, records]]), read);
-    if (asked > 0) namesFrom.push({ objectApiName, records });
-    requests += asked;
     if (hidesAName(objectApiName, fieldInfosOf(described.fields))) {
       unread.push({ objectApiName, code: COLUMN_NOT_SHOWN });
     }
   }
-  return { shortTexts, namesFrom, requests, ...(unread.length > 0 ? { unread } : {}) };
+  // All the objects at once: they share the bound on the names a run keeps.
+  const {
+    from: namesFrom,
+    requests,
+    past,
+  } = await namesAheadOf(
+    records,
+    namesReadOf(scope, { stopped: () => false }),
+    scope.personAccounts,
+  );
+  return {
+    shortTexts,
+    namesFrom,
+    requests,
+    ...(past ? { past } : {}),
+    ...(unread.length > 0 ? { unread } : {}),
+  };
 }

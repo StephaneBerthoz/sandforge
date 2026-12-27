@@ -38,6 +38,7 @@ describe('OneLineTextsReview', () => {
     expect(textOf('step4-one-line-texts')).toContain('A first or a last name alone stays');
     expect(textOf('step4-one-line-texts-fields')).toContain('Account: AccountNumber, Site');
     expect(screen.queryByTestId('step4-one-line-texts-unread')).toBeNull();
+    expect(screen.queryByTestId('step4-one-line-texts-past')).toBeNull();
   });
 
   it('says the names it may not read, and that the run would end partial', () => {
@@ -50,6 +51,21 @@ describe('OneLineTextsReview', () => {
     expect(textOf('step4-one-line-texts-unread')).toMatch(
       /^The first or the last name of Contact is hidden from you: .* the run will end partial\. Give Read access/,
     );
+  });
+
+  it('says that the plan copies more people than a run keeps the names of, in the language of the panel', async () => {
+    const past: AutopilotOneLineTexts = { ...PLANNED, past: { most: 200_000, people: true } };
+    const { unmount } = render(<OneLineTextsReview texts={past} />);
+    expect(textOf('step4-one-line-texts-past')).toBe(
+      'The run keeps the names of 200,000 people and as many companies, and this plan copies ' +
+        'more: a text may still name one of the others.',
+    );
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(<OneLineTextsReview texts={past} />);
+    expect(textOf('step4-one-line-texts-past')).toContain('ce plan en copie davantage');
   });
 
   it('says nothing of a plan that reads none', () => {

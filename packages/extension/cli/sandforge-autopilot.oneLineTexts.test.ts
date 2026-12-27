@@ -210,6 +210,19 @@ describe('oneLineTextsLines', () => {
     );
   });
 
+  it('says that the plan copies more people or companies than a run keeps the names of', () => {
+    const lines = (past: AutopilotOneLineTexts['past']): string =>
+      oneLineTextsLines({ ...planned, past }).join('\n');
+
+    expect(lines({ most: 200_000, people: true })).toContain(
+      'more people than the 200000 a run keeps the names of: a text may still name one of the others',
+    );
+    expect(lines({ most: 200_000, people: true, companies: true })).toContain(
+      'more people and companies than the 200000',
+    );
+    expect(lines(undefined)).not.toContain('a run keeps the names of');
+  });
+
   it('says the names it could not read, and never that there are none', () => {
     const lines = oneLineTextsLines({
       ...planned,

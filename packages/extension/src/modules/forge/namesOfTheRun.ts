@@ -572,6 +572,124 @@ export function namesOf(
   return anonymization?.everything && anonymize ? { names: new NamesOfTheRun(anonymize) } : {};
 }
 
+/** What reading the names ahead comes to, told before anything is read. */
+export interface NamesAhead {
+  /** The objects whose names are read, in order, and of how many records each: none past the bound. */
+  from: Array<{ objectApiName: string; records: number }>;
+  /** The requests to the source that takes. */
+  requests: number;
+  /** Set when the run copies more people, or more companies, than it keeps the names of. */
+  past?: NonNullable<NamesInTexts['past']>;
+}
+
+/** How many people, and how many companies, the records of an object are. */
+type HeldNames = Readonly<Record<'people' | 'companies', number>>;
+
+/**
+ * The names a run keeps, no more than {@link RUN_NAMES_MOST} of people and as
+ * many of companies over all its objects, told from their counts as
+ * {@link NamesOfTheRun.readAhead} meets them: each record taken to hold a name
+ * of its own.
+ */
+class KeptAhead {
+  private readonly room = { people: RUN_NAMES_MOST, companies: RUN_NAMES_MOST };
+  readonly past: { people?: true; companies?: true } = {};
+
+  /** Of `count` records, those read before the names of a kind they hold are past the bound. */
+  private until(kind: keyof HeldNames, count: number, held: HeldNames): number {
+    if (this.past[kind]) return 0;
+    const room = this.room[kind];
+    return held[kind] > room ? Math.floor((room * count) / held[kind]) : Infinity;
+  }
+
+  /**
+   * Take the names of an object.
+   *
+   * @param companies - Whether its records hold the name of a company.
+   * @returns How many of its records are read; undefined when none is asked for.
+   */
+  take(count: number, held: HeldNames, companies: boolean): number | undefined {
+    if (this.past.people && (!companies || this.past.companies)) return undefined;
+    const records = Math.min(
+      count,
+      RUN_NAMES_MOST,
+      Math.max(
+        this.until('people', count, held),
+        companies ? this.until('companies', count, held) : 0,
+      ),
+    );
+    for (const kind of ['people', 'companies'] as const) {
+      if (held[kind] === 0) continue;
+      const room = this.room[kind];
+      if (held[kind] > room || records < count) this.past[kind] = true;
+      this.room[kind] = Math.max(0, room - Math.round((held[kind] * records) / count));
+    }
+    return records;
+  }
+}
+
+/** What reading the names ahead comes to, and the objects of the run. */
+async function aheadOf(
+  rows: ReadonlyMap<string, number>,
+  run: NamesRead,
+  personAccounts: ReadonlyMap<string, number> = new Map(),
+): Promise<NamesAhead & { objects: Map<string, Known> }> {
+  const objects = new Map<string, Known>();
+  const from: NamesAhead['from'] = [];
+  const kept = new KeptAhead();
+  let requests = 0;
+  for (const [objectApiName, count] of rows) {
+    const object = await knownOf(objectApiName, run).catch(() => undefined);
+    if (!object) continue;
+    objects.set(objectApiName, object);
+    const select = readAheadOf(object);
+    if (!select) continue;
+    const { person, company } = object.names;
+    const persons = Math.min(count, personAccounts.get(objectApiName) ?? 0);
+    // A person account is a person, not a company; its contact is neither.
+    const account = objectApiName === 'Account';
+    const records = kept.take(
+      count,
+      {
+        people: person ? (account ? persons : count - persons) : 0,
+        companies: company ? count - (account ? persons : 0) : 0,
+      },
+      company !== undefined,
+    );
+    if (records === undefined) continue;
+    if (records > 0) from.push({ objectApiName, records });
+    // One record past the bound is read: the run says it met it.
+    const per = Math.max(1, run.perRequest(objectApiName, select));
+    requests += Math.max(1, Math.ceil(Math.min(count, records + 1) / per));
+  }
+  const { past } = kept;
+  return {
+    objects,
+    from,
+    requests,
+    ...(past.people || past.companies ? { past: { most: RUN_NAMES_MOST, ...past } } : {}),
+  };
+}
+
+/**
+ * What a run is to read ahead of the names of its people and its companies,
+ * from how many records of each object it copies: a plan of 300,000 contacts
+ * said it read the names of them all, where a run keeps 200,000. An object
+ * whose describe fails counts for none.
+ *
+ * @param rows - The rows the run reads, per object, in the order it writes them.
+ * @param personAccounts - Of the accounts and the contacts, how many are person
+ *   accounts and theirs, where that is known.
+ */
+export async function namesAheadOf(
+  rows: ReadonlyMap<string, number>,
+  run: NamesRead,
+  personAccounts?: ReadonlyMap<string, number>,
+): Promise<NamesAhead> {
+  const { from, requests, past } = await aheadOf(rows, run, personAccounts);
+  return { from, requests, ...(past ? { past } : {}) };
+}
+
 /**
  * The requests reading the names ahead takes: of the rows the run reads of
  * each object, no more than the names it keeps; and of a run that takes up or
@@ -584,17 +702,8 @@ export async function namesAheadRequests(
   rows: ReadonlyMap<string, number>,
   run: NamesRead,
 ): Promise<number> {
-  let requests = 0;
-  const objects = new Map<string, Known>();
-  for (const [objectApiName, count] of rows) {
-    const object = await knownOf(objectApiName, run).catch(() => undefined);
-    if (!object) continue;
-    objects.set(objectApiName, object);
-    const select = readAheadOf(object);
-    if (!select) continue;
-    const per = Math.max(1, run.perRequest(objectApiName, select));
-    requests += Math.max(1, Math.ceil(Math.min(count, RUN_NAMES_MOST) / per));
-  }
+  const { objects, requests: ahead } = await aheadOf(rows, run);
+  let requests = ahead;
   const { writtenBefore } = run;
   if (!writtenBefore) return requests;
   for (const [objectApiName, { fields }] of objects) {
