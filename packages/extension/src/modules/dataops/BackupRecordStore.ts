@@ -163,6 +163,18 @@ export class BackupRecordStore {
     return this.dir;
   }
 
+  /** The names of the files in the folder, none when nothing was backed up yet. */
+  async fileNames(): Promise<ReadonlySet<string>> {
+    return new Set((await this.deps.listFiles(this.dir)).map((file) => file.name));
+  }
+
+  /** The names one object's records can be kept under, in one form or the other. */
+  namesOf(operationId: string, objectApiName: string): string[] {
+    return (['lines', 'array'] as const).map((form) =>
+      path.basename(this.filePath(operationId, objectApiName, form)),
+    );
+  }
+
   /** Absolute path of one object's records within a backup, in one form or the other. */
   private filePath(
     operationId: string,
@@ -268,52 +280,58 @@ export class BackupRecordStore {
   }
 
   /**
-   * Remove the record files of backups whose metadata was never saved: a
-   * window that closed or crashed in the middle of a backup leaves the pages
-   * it wrote, which no listing shows, no restore reads and no retention
-   * removes, up to a million rows an object.
+   * Remove the record files of the backups named, once the newest file of
+   * each has not been written for `olderThanMs`: what a window that closed or
+   * crashed in the middle of a backup left, which no listing shows and no
+   * restore reads, up to a million rows an object (`UnlistedBackups`).
    *
-   * A backup going on in another window has no metadata yet either, and the
-   * storage is the same for every window of the machine. Its files are told
-   * apart by age: the file of the object it reads gets a page every few
-   * seconds, so a backup is removed only once the newest of its files has
-   * not been written for `olderThanMs`. The files of one backup are taken
-   * together, so an object it read whole hours ago is not removed while it
-   * reads the next one. A backup's files share the name up to the first
-   * `__`; an object name may hold more, an id the store writes holds none,
-   * and an id that did would only gather more files under one age.
+   * A backup going on in another window has no metadata yet either. It is
+   * told apart by age: the file of the object it reads gets a page every few
+   * seconds. The files of one backup are taken together, so an object it read
+   * whole hours ago is not removed while it reads the next one.
    *
-   * @param keep - The backups whose files stay whatever their age: every one
-   *   whose metadata is kept, and every one this window is writing.
+   * Only the backups named: the folder may hold those of a list the caller
+   * does not know.
+   *
+   * @param backupIds - The backups that may go.
    * @param olderThanMs - How long ago the newest file of a backup must have
    *   been written for its files to be removed.
    * @param now - The time now, in milliseconds since the epoch.
-   * @returns The names of the files removed.
+   * @returns The names of the files removed, and the backups named that still
+   *   have one.
    */
-  async sweep(keep: Iterable<string>, olderThanMs: number, now: number): Promise<string[]> {
-    const kept = [...keep].map((operationId) => `${fileSegment(operationId)}__`);
-    const backups = new Map<string, StoredFile[]>();
-    for (const file of await this.deps.listFiles(this.dir)) {
-      // Only the files a backup writes: anything else here is not this store's.
-      if (!/\.(?:ndjson|json)$/.test(file.name)) continue;
-      const cut = file.name.indexOf('__');
-      if (cut <= 0) continue;
-      if (kept.some((prefix) => file.name.startsWith(prefix))) continue;
-      const backup = file.name.slice(0, cut);
-      backups.set(backup, [...(backups.get(backup) ?? []), file]);
-    }
+  async sweep(
+    backupIds: readonly string[],
+    olderThanMs: number,
+    now: number,
+  ): Promise<{ removed: string[]; kept: string[] }> {
     const removed: string[] = [];
-    for (const files of backups.values()) {
+    const kept: string[] = [];
+    const inFolder = await this.deps.listFiles(this.dir);
+    for (const backupId of backupIds) {
+      const files = inFolder.filter(
+        (file) =>
+          file.name.startsWith(`${fileSegment(backupId)}__`) &&
+          // Only the files a backup writes: anything else here is not this store's.
+          /\.(?:ndjson|json)$/.test(file.name),
+      );
+      if (files.length === 0) continue;
       const newest = Math.max(...files.map((f) => f.modifiedMs));
-      if (now - newest < olderThanMs) continue;
-      for (const file of files) {
-        // One file another process holds open is no reason to keep the rest.
-        await this.deps.rm(path.join(this.dir, file.name)).then(
-          () => removed.push(file.name),
-          () => undefined,
-        );
+      let left = files.length;
+      if (now - newest >= olderThanMs) {
+        for (const file of files) {
+          // One file another process holds open is no reason to keep the rest.
+          await this.deps.rm(path.join(this.dir, file.name)).then(
+            () => {
+              removed.push(file.name);
+              left -= 1;
+            },
+            () => undefined,
+          );
+        }
       }
+      if (left > 0) kept.push(backupId);
     }
-    return removed;
+    return { removed, kept };
   }
 }

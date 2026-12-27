@@ -19,13 +19,11 @@ import {
   markStaging,
   matchOrg,
   saveCarried,
-  SharedBackupFolder,
   shareSnapshots,
   snapshotKeys,
 } from './pipelineHost.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
-import { nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../src/test/InMemoryConfigStoreBackend.js';
 
 /*
@@ -362,19 +360,63 @@ describe('the backups folder a pipeline shares', () => {
     }
   });
 
-  it('sweeps nothing by its own list, which names no snapshot of another command', async () => {
-    const old = snapshotOfDataOps(backupDir, 'two-days-old', 2 * DAY_MS);
-    const folder = new SharedBackupFolder(nodeBackupFiles(backupDir), false);
-    expect(await folder.sweep()).toEqual([]);
+  /** A host over the store, opened and let go of, its housekeeping done. */
+  async function open(keepsBackups: boolean): Promise<void> {
+    const pipelineHost = createPipelineHost({
+      storeDir: join(dir, 'store'),
+      backupDir,
+      keepsBackups,
+      log: () => undefined,
+      setting: <T>(_key: string, fallback: T): T => fallback,
+      notify: () => undefined,
+      sandforgeVersion: '1.95.0',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    pipelineHost.dispose();
+  }
+
+  it('leaves a snapshot of its own past its age to the next run, which drops it from the two lists with its file', async () => {
+    const old = snapshotOfDataOps(backupDir, 'its-own', 40 * DAY_MS);
+    mkdirSync(join(dir, 'store'), { recursive: true });
+    const own = (): ConfigStore => fileConfigStore(join(dir, 'store', 'configStore.json'));
+    const shared = (): ConfigStore => fileConfigStore(join(backupDir, 'snapshots.json'));
+    shared().set(
+      'backup:its-own',
+      { ...shared().get<object>('backup:its-own'), objects: [{ objectApiName: 'Contact' }] },
+      'backups',
+    );
+    own().set('backup:its-own', shared().get('backup:its-own'), 'backups');
+    own().set('backupRetention:since', new Date(Date.now() - 90 * DAY_MS).toISOString());
+
+    // A plan, a dry run, a confirmation.
+    await open(true);
     expect(readdirSync(join(backupDir, 'backups'))).toEqual([old]);
+    expect([own(), shared()].map((list) => list.has('backup:its-own'))).toEqual([true, true]);
+
+    // A run.
+    await open(false);
+    expect(readdirSync(join(backupDir, 'backups'))).toEqual([]);
+    expect([own(), shared()].map((list) => list.has('backup:its-own'))).toEqual([false, false]);
   });
 
-  it('removes a snapshot of its own past its retention on a run, and none for a plan or a dry run', async () => {
-    const old = snapshotOfDataOps(backupDir, 'its-own', 40 * DAY_MS);
-    await new SharedBackupFolder(nodeBackupFiles(backupDir), true).delete('its-own', 'Contact');
-    expect(readdirSync(join(backupDir, 'backups'))).toEqual([old]);
-    await new SharedBackupFolder(nodeBackupFiles(backupDir), false).delete('its-own', 'Contact');
-    expect(readdirSync(join(backupDir, 'backups'))).toEqual([]);
+  it('keeps nothing of a snapshot the shared list refuses, and names the file', () => {
+    writeFileSync(join(backupDir, 'snapshots.json'), '{"backup:x": ');
+    const hostStore = store();
+    listSnapshotsAsTaken(hostStore, backupDir);
+    const words = (act: () => void): string => {
+      try {
+        act();
+        return '';
+      } catch (err: unknown) {
+        return (err as Error).message;
+      }
+    };
+    const said = words(() => hostStore.set('backup:taken', { operationId: 'taken' }, 'backups'));
+    expect(said).toContain(join(backupDir, 'snapshots.json'));
+    expect(said).toContain('move it aside');
+    // Not listed by the host either: the run's end copies nothing, and says its own.
+    expect(hostStore.has('backup:taken')).toBe(false);
+    expect(shareSnapshots(hostStore, backupDir, new Set())).toBe(0);
   });
 
   it('lists a snapshot as the run takes it, so a run killed right after can be put back', () => {

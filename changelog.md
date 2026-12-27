@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI examples, Automation**: the GitHub Actions they name, and those of the workflow an exported pipeline writes, move to the versions that run on Node 24, where the ones before ran on Node 20. A self-hosted runner has to be recent enough for them. A workflow exported before keeps its own until you export it again.
 - **AI**: the Anthropic SDK moves to 1.25, on the same API version.
 
+### Fixed
+
+- **Automation**: `sandforge pipeline`, its plan and its dry run too, no longer deletes the backups other commands took more than a day before (since 1.81.0).
+- **DataOps**: two VS Code profiles of one machine no longer delete each other's backups a day after they are taken (since 1.50.0).
+- **DataOps**: `sandforge backup --list` says when the records of a backup are no longer on this machine.
+- **Automation**: the backup of a pipeline's masking is listed before the first record is written, so a run killed midway can be put back.
+
 ## [1.95.0] - 2026-12-24
 
 Anonymize everything goes further: the names of other people in a text, more fields, more languages, and every way to run it. A masking writes over nothing it holds no copy of, and removing a clone keeps what a colleague changed while it was still writing. A script, a CI job or an AI agent that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md#to-1950).

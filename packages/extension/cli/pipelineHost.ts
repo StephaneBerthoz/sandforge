@@ -46,11 +46,7 @@ import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { ProductionGuard, type SafetyTier } from '../src/core/precheck/ProductionGuard.js';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { OrgRegistry } from '../src/core/connection/OrgRegistry.js';
-import {
-  BackupRecordStore,
-  nodeBackupFiles,
-  type BackupRecordStoreDeps,
-} from '../src/modules/dataops/BackupRecordStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { SeedTemplateStore } from '../src/modules/seed/SeedTemplateStore.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
@@ -107,29 +103,17 @@ function declined(orgName: string | undefined, tier: SafetyTier): string | undef
 }
 
 /**
- * The backups folder, as the host of one pipeline may touch it. The other
- * commands, and every other pipeline, keep their snapshots in it, and its list
- * is `snapshots.json`; the host's own store names the snapshots of its own
- * runs alone. The housekeeping a handler starts with goes by that store: it
- * took every other snapshot for one cut short before it was listed, and
- * removed its files a day after it was taken, the list still naming it. What a
- * backup cut short leaves is swept by the commands whose list it is.
+ * The backups folder of a plan, a dry run or a confirmation: none of them
+ * removes a file from it, their own store's least of all, which a plan and a
+ * dry run only have a copy of.
  */
-export class SharedBackupFolder extends BackupRecordStore {
-  /** @param keepsAll - A plan or a dry run, which removes no file at all. */
-  constructor(
-    files: BackupRecordStoreDeps,
-    private readonly keepsAll: boolean,
-  ) {
-    super(files);
+class KeptBackupFolder extends BackupRecordStore {
+  override sweep(backupIds: readonly string[]): Promise<{ removed: string[]; kept: string[] }> {
+    return Promise.resolve({ removed: [], kept: [...backupIds] });
   }
 
-  override sweep(): Promise<string[]> {
-    return Promise.resolve([]);
-  }
-
-  override async delete(operationId: string, objectApiName: string): Promise<void> {
-    if (!this.keepsAll) await super.delete(operationId, objectApiName);
+  override delete(): Promise<void> {
+    return Promise.resolve();
   }
 }
 
@@ -162,7 +146,12 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
     typeScratchOrgs: true,
     ...(options.onPost ? { onPost: options.onPost } : {}),
     services: {
-      getSandforgeSetting: options.setting,
+      // No age: the retention would drop from the list what stays on disk.
+      getSandforgeSetting:
+        options.keepsBackups === true
+          ? <T>(key: string, fallback: T): T =>
+              key === 'backup.maxAgeDays' ? (0 as T) : options.setting(key, fallback)
+          : options.setting,
       showNotification: options.notify,
       ...(options.askApproval ? { askApproval: options.askApproval } : {}),
     },
@@ -196,11 +185,12 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
         },
       } as Partial<InfraServices> as InfraServices);
       wiring.handlers.setBackgroundRegistry(registry);
-      const keepsAll = options.keepsBackups === true;
-      if (!keepsAll) listSnapshotsAsTaken(wiring.configStore, backupDir, options.aliasOf);
-      wiring.handlers.setBackupRecordStore(
-        new SharedBackupFolder(nodeBackupFiles(backupDir), keepsAll),
-      );
+      if (options.keepsBackups === true) {
+        wiring.handlers.setBackupRecordStore(new KeptBackupFolder(nodeBackupFiles(backupDir)));
+      } else {
+        listSnapshotsAsTaken(wiring.configStore, backupDir, options.aliasOf);
+        wiring.handlers.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(backupDir)));
+      }
       wiring.handlers.setSyncRunCreations(nodeSyncRunCreations(journalDir));
       wiring.handlers.setSeedRunCreations(nodeSeedRunCreations(journalDir));
       wired = { configStore: wiring.configStore, orgRegistry: wiring.orgRegistry };
@@ -467,7 +457,7 @@ export function shareSnapshots(
 ): number {
   const taken = hostStore.getKeysByPrefix(SNAPSHOT_KEY).filter((key) => !before.has(key));
   if (taken.length === 0) return 0;
-  const shared = fileConfigStore(join(backupDir, 'snapshots.json'));
+  const shared = sharedList(backupDir);
   for (const key of taken)
     shared.set(key, listedUnderAlias(hostStore.get(key), aliasOf), 'backups');
   return taken.length;
@@ -495,6 +485,25 @@ function listedUnderAlias(
 }
 
 /**
+ * The list the commands share of the snapshots in the backups folder.
+ *
+ * @throws When it cannot be read, naming it: the reader's own words were a
+ *   position in a JSON file no line named.
+ */
+function sharedList(backupDir: string): ConfigStore {
+  const path = join(backupDir, 'snapshots.json');
+  try {
+    return fileConfigStore(path);
+  } catch (err: unknown) {
+    throw new Error(
+      `The list of the snapshots of this machine, ${path}, could not be read ` +
+        `(${err instanceof Error ? err.message : String(err)}). Put back a copy of it, or move it ` +
+        `aside to start a new one: the records stay in ${join(backupDir, 'backups')}.`,
+    );
+  }
+}
+
+/**
  * List in the backups folder each snapshot as the host's store lists it, and
  * no longer once the store does not: before a masking writes its first record,
  * where {@link shareSnapshots} comes after the run. A run killed in between
@@ -508,15 +517,17 @@ export function listSnapshotsAsTaken(
   backupDir: string,
   aliasOf: (registeredId: string) => string | undefined = () => undefined,
 ): void {
-  const list = (): ConfigStore => fileConfigStore(join(backupDir, 'snapshots.json'));
   const set = hostStore.set.bind(hostStore);
   const remove = hostStore.delete.bind(hostStore);
   hostStore.set = <T>(key: string, value: T, category?: string): void => {
+    // The shared list first: a snapshot it refuses is not one of the run's.
+    if (key.startsWith(SNAPSHOT_KEY)) {
+      sharedList(backupDir).set(key, listedUnderAlias(value, aliasOf), 'backups');
+    }
     set(key, value, category);
-    if (key.startsWith(SNAPSHOT_KEY)) list().set(key, listedUnderAlias(value, aliasOf), 'backups');
   };
   hostStore.delete = (key: string): boolean => {
-    if (key.startsWith(SNAPSHOT_KEY)) list().delete(key);
+    if (key.startsWith(SNAPSHOT_KEY)) sharedList(backupDir).delete(key);
     return remove(key);
   };
 }
