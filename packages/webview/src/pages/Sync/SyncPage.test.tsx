@@ -3231,6 +3231,69 @@ describe('SyncPage header while Quick Sync is open', () => {
     expect(quickSyncPreloaded.count).toBeGreaterThan(0);
   });
 
+  /** The extension's word that it began the run of `operationId`, its guard past. */
+  const began = (operationId: string) =>
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            id: `started-${operationId}`,
+            type: 'operation:started',
+            timestamp: 1,
+            payload: { operationId, module: 'sync', description: 'Sync 1 object(s)' },
+          },
+        }),
+      );
+    });
+
+  it('says of the run of a flow that broke that it waits for Production Guard until the extension begins it, and nothing once it is refused', () => {
+    // Sent, a run was said to go on, to be stopped from Live Operations,
+    // while the guard still asked: nothing had started, and nothing was there.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    quickSyncBreaks.running = true;
+    const said = () => screen.getByTestId('sync-quick-failed').textContent ?? '';
+    const refuse = () =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'refused',
+              type: 'sync:error',
+              timestamp: 1,
+              correlationId: 'op-quick',
+              payload: { message: 'Refused', code: 'PRODUCTION_CONFIRMATION_DECLINED' },
+            },
+          }),
+        );
+      });
+    try {
+      const { unmount } = render(<SyncPage />);
+      fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+      fireEvent.click(screen.getByTestId('quick-sync-break'));
+      expect(said()).toContain('has not started: it waits for Production Guard');
+      expect(said()).not.toContain('The run goes on');
+
+      // Another run beginning is not this one's.
+      began('op-other');
+      expect(said()).toContain('has not started');
+
+      refuse();
+      expect(said()).toContain('This part stopped with an error');
+      expect(said()).not.toContain('Production Guard');
+      expect(said()).not.toContain('The run goes on');
+      unmount();
+
+      render(<SyncPage />);
+      fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+      fireEvent.click(screen.getByTestId('quick-sync-break'));
+      began('op-quick');
+      expect(said()).toContain('The run goes on in the extension');
+      expect(said()).not.toContain('has not started');
+    } finally {
+      quickSyncBreaks.running = null;
+    }
+  });
+
   it.each([
     ['under way', true, 'The run goes on in the extension'],
     ['not started', false, null],
@@ -3242,6 +3305,7 @@ describe('SyncPage header while Quick Sync is open', () => {
       try {
         render(<SyncPage />);
         fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+        if (running) began('op-quick');
         fireEvent.click(screen.getByTestId('quick-sync-break'));
 
         const failed = screen.getByTestId('sync-quick-failed').textContent ?? '';
@@ -3274,6 +3338,7 @@ describe('SyncPage header while Quick Sync is open', () => {
     try {
       render(<SyncPage />);
       fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+      began('op-quick');
       fireEvent.click(screen.getByTestId('quick-sync-break'));
       expect(said()).toContain('The run goes on in the extension');
 

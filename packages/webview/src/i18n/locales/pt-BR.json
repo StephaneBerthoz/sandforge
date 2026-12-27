@@ -8486,7 +8486,8 @@
     "reloadPanel": "Recarregar painel",
     "partNotLoaded": "Esta parte não carregou: o SandForge não conseguiu ler seu arquivo. Recarregar o painel o lê de novo.",
     "partFailed": "Esta parte parou com um erro. Recarregar o painel a reinicia.",
-    "runGoesOn": "A execução continua na extensão: acompanhe-a ou interrompa-a no Monitor, em Operações ao vivo."
+    "runGoesOn": "A execução continua na extensão: acompanhe-a ou interrompa-a no Monitor, em Operações ao vivo.",
+    "runNotBegun": "A execução foi enviada, mas não começou: ela aguarda o Production Guard. Se o VS Code mostrar a pergunta dele, responda ali. Depois que ela começar, acompanhe-a ou interrompa-a no Monitor, em Operações ao vivo."
   },
   "config": {
     "categories": {

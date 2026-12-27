@@ -3,7 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
-import type { BaseMessage, SyncConflictStrategy, MappingType } from '@sandforge/shared';
+import type {
+  BaseMessage,
+  MappingType,
+  OperationStarted,
+  SyncConflictStrategy,
+} from '@sandforge/shared';
 import {
   FILE_COPY_CEILING_MB,
   SYNC_FILES_MAX_RUN_MB,
@@ -223,6 +228,15 @@ export const SyncPage: React.FC = () => {
   const [quickSyncRun, setQuickSyncRun] = React.useState<QuickSyncRunPhase>('none');
   /** The request that run was sent by, which its answer names. */
   const quickSyncRunId = React.useRef<string | undefined>(undefined);
+  /**
+   * Whether that run began: sent, it waits for Production Guard, which may ask
+   * a person first, and the extension announces it once let go. Read as going
+   * on since it was sent, it named Live Operations over a run not listed there.
+   */
+  const [quickSyncBegan, setQuickSyncBegan] = React.useState(false);
+  useMessageListener<OperationStarted>('operation:started', ({ payload }) => {
+    if (payload.operationId === quickSyncRunId.current) setQuickSyncBegan(true);
+  });
   // The run's answer ends it here too: a flow that broke meanwhile says
   // nothing more, and the run read as going on until the panel was reloaded,
   // every saved configuration's Run held for it.
@@ -589,13 +603,18 @@ export const SyncPage: React.FC = () => {
         {quickSyncActive && (activeTab === 'sync' || quickSyncHeld) && (
           <div hidden={activeTab !== 'sync'} data-testid="sync-quick">
             <PartBoundary
-              note={quickSyncRun === 'sent' ? t('errorBoundary.runGoesOn') : undefined}
+              note={
+                quickSyncRun === 'sent'
+                  ? t(quickSyncBegan ? 'errorBoundary.runGoesOn' : 'errorBoundary.runNotBegun')
+                  : undefined
+              }
               data-testid="sync-quick-failed"
             >
               <PartSuspense fallback={<Skeleton variant="rect" height="140px" />}>
                 <QuickSyncFlow
                   onBack={() => setQuickSyncActive(false)}
                   onRunChange={(phase, operationId) => {
+                    if (operationId !== quickSyncRunId.current) setQuickSyncBegan(false);
                     quickSyncRunId.current = operationId;
                     setQuickSyncRun(phase);
                     if (phase !== 'none') setQuickSyncHeld(true);

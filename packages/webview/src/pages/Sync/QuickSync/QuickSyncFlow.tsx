@@ -18,7 +18,8 @@ import { orgDisplayName } from '@sandforge/shared';
 
 /**
  * Where the flow's run is: none, prepared since Go was pressed, or sent, from
- * when it goes on in the extension whatever becomes of the page.
+ * when the extension holds it whatever becomes of the page: it begins it once
+ * Production Guard lets it go, and says so (`operation:started`).
  */
 export type QuickSyncRunPhase = 'none' | 'preparing' | 'sent';
 
@@ -72,8 +73,8 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   useEffect(() => {
     pairChanged.current?.(state.sourceOrgId, state.targetOrgId);
   }, [pairChanged, state.sourceOrgId, state.targetOrgId]);
-  // Once sent, the run goes on in the extension whatever becomes of this flow:
-  // the page says so where the flow was, should the flow break while it runs.
+  // Once sent, the run is the extension's whatever becomes of this flow: the
+  // page says where it is in place of the flow, should the flow break meanwhile.
   const { runOperationId } = state;
   const runPhase: QuickSyncRunPhase =
     runOperationId !== null ? 'sent' : state.isExecuting ? 'preparing' : 'none';

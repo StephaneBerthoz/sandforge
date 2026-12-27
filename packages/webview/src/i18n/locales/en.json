@@ -8486,7 +8486,8 @@
     "reloadPanel": "Reload panel",
     "partNotLoaded": "This part did not load: SandForge could not read its file. Reloading the panel reads it again.",
     "partFailed": "This part stopped with an error. Reloading the panel starts it again.",
-    "runGoesOn": "The run goes on in the extension: follow it or stop it from Monitor, under Live Operations."
+    "runGoesOn": "The run goes on in the extension: follow it or stop it from Monitor, under Live Operations.",
+    "runNotBegun": "The run is sent but has not started: it waits for Production Guard. If VS Code shows its question, answer it there. Once the run starts, follow it or stop it from Monitor, under Live Operations."
   },
   "config": {
     "categories": {

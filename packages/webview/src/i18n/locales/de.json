@@ -8486,7 +8486,8 @@
     "reloadPanel": "Panel neu laden",
     "partNotLoaded": "Dieser Teil wurde nicht geladen: SandForge konnte seine Datei nicht lesen. Ein Neuladen des Panels liest sie erneut.",
     "partFailed": "Dieser Teil wurde mit einem Fehler beendet. Ein Neuladen des Panels startet ihn neu.",
-    "runGoesOn": "Der Lauf geht in der Erweiterung weiter: Verfolgen oder stoppen Sie ihn im Monitor unter Live-Operationen."
+    "runGoesOn": "Der Lauf geht in der Erweiterung weiter: Verfolgen oder stoppen Sie ihn im Monitor unter Live-Operationen.",
+    "runNotBegun": "Der Lauf ist abgeschickt, hat aber noch nicht begonnen: Er wartet auf Production Guard. Zeigt VS Code dessen Rückfrage an, beantworten Sie sie dort. Sobald der Lauf begonnen hat, verfolgen oder stoppen Sie ihn im Monitor unter Live-Operationen."
   },
   "config": {
     "categories": {
