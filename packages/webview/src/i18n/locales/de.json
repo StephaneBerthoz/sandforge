@@ -9748,6 +9748,7 @@
       },
       "cost": "Etwa {{time}} · etwa {{requests}} API-Anfragen von den {{left}}, die heute noch bleiben",
       "journal": "Bevor es schreibt, bewahrt das Zurücksetzen auf, was es ändert: Sie können es bis {{date}} rückgängig machen, früher, wenn sich der Papierkorb füllt.",
+      "meanwhile": "Was jemand in {{org}} ändert, während dieses Zurücksetzen Werte zurückgibt, bleibt, wie es ist: Jeder Datensatz wird direkt vor dem Schreiben noch einmal geprüft. Eine Änderung in der Sekunde dazwischen wird überschrieben und nur dort genannt, wo {{org}} den Feldverlauf des Felds aufbewahrt.",
       "nothing": "{{org}} ist bei den Objekten und Feldern, die „{{name}}“ enthält, so wie zu diesem Prüfpunkt: Nichts zurückzusetzen.",
       "nothingToWrite": "Nichts zurückzusetzen: Was sich noch unterscheidet, wird unten genannt, und das Zurücksetzen kann es nicht zurückbringen.",
       "rewind": "{{org}} zurücksetzen…",
@@ -9888,6 +9889,13 @@
       "notRewoundNone": "Auch die nicht angehakten Objekte entsprechen „{{name}}“.",
       "unstable": "Jemand hat während des Zurücksetzens weiter in {{org}} geschrieben: {{people}}, belassen, wie sie es gemacht haben. Setzen Sie erneut zurück, sobald damit aufgehört wurde.",
       "unstableUnnamed": "Jemand hat während des Zurücksetzens weiter in {{org}} geschrieben: Was geändert wurde, bleibt, wie es ist. Setzen Sie erneut zurück, sobald damit aufgehört wurde.",
+      "unstableWrittenOver": "Jemand hat Datensätze von {{org}} genau dann geändert, als das Zurücksetzen sie schrieb: Diese Änderungen wurden möglicherweise überschrieben, wie unten aufgeführt.",
+      "writtenOver": {
+        "title": "Möglicherweise überschrieben",
+        "line_one": "{{object}}: {{formatted}} Datensatz, von {{user}} in der Sekunde geändert, bevor das Zurücksetzen ihn schrieb ({{ids}})",
+        "line_other": "{{object}}: {{formatted}} Datensätze, von {{user}} in der Sekunde geändert, bevor das Zurücksetzen sie schrieb ({{ids}})",
+        "hint": "Der Feldverlauf dieser Datensätze in {{org}} zeigt, was geändert wurde."
+      },
       "changedBy_one": "{{name}} hat {{formatted}} Datensatz geändert",
       "changedBy_other": "{{name}} hat {{formatted}} Datensätze geändert",
       "failure": "Das Zurücksetzen von {{org}} auf „{{name}}“ endete, bevor es fertig war: Was es getan hat, ist unten aufgeführt. Setzen Sie erneut zurück, um bei dem fortzufahren, was sich noch unterscheidet.",

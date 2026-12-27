@@ -1979,6 +1979,15 @@ function keptWords(residual: RewindResult['residual']): string {
   return [...byReason].map(([message, objects]) => ` ${objects.join(', ')}: ${message}`).join('');
 }
 
+/** What someone changed in the second before a rewind wrote it, which nothing else says is lost. */
+function writtenOverWords(writtenOver: RewindResult['writtenOver']): string {
+  const over = (writtenOver ?? []).reduce((sum, { count }) => sum + count, 0);
+  return over > 0
+    ? `, and what someone changed on ${counted(over, 'record')} in the second before the rewind ` +
+        'wrote them may have been written over'
+    : '';
+}
+
 /** Until when Undo, on the Checkpoints page, takes a rewind back, as a clause. */
 function undoWords(result: RewindResult): string {
   return result.undo
@@ -2089,6 +2098,7 @@ function rewindHandler(runners: PipelineStepRunners): StepHandler {
           (result.unread && result.unread.length > 0
             ? `, and ${result.unread.map((unread) => unread.objectApiName).join(', ')} could not be read`
             : '') +
+          writtenOverWords(result.writtenOver) +
           `; ${undoWords(result)}.${keptWords(result.residual)}${mutedSaid}`,
       );
     }

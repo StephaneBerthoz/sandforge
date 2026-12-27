@@ -49,6 +49,7 @@ import type { BackupRecord } from '../dataops/BackupRecordStore.js';
 import { redatedAlso } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
+import { changedSinceRead, type ReadRecord } from './changedSinceRead.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
 import type { WrittenOverChanges } from './writtenOverChanges.js';
 
@@ -161,6 +162,14 @@ export interface SyncRestoreInput {
    * recycle bin, which come back with the values they had when deleted.
    */
   counted?: (id: string, as: 'restored' | 'alreadyGone') => void;
+  /**
+   * Reads the dates of the records of each call again right before it is
+   * sent, and leaves, counted `keptChanged`, those someone other than these
+   * users changed since the restore read them (`changedSinceRead`): they are
+   * read 2,000 together and written 200 at a time. Absent, what changed
+   * meanwhile is written over.
+   */
+  readAgainBut?: readonly string[];
   /** Stops the restore before its next call to the org. */
   signal?: AbortSignal;
 }
@@ -776,16 +785,61 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         return false;
       }
     };
+    /** The records the read before a call left out of it, by key: settled, no later call sends them. */
+    const leftAlone = new Set<string>();
+    /**
+     * Of `items`, about to go in one call, those whose record no one else
+     * changed since it was read; the others are left as they are. When the
+     * org does not say, none goes: a change unread is not no change.
+     * Undefined once the restore is stopped, with nothing of them counted.
+     */
+    const asRead = async <T>(
+      items: readonly T[],
+      recordOf: (item: T) => { Id: string },
+    ): Promise<T[] | undefined> => {
+      if (input.signal?.aborted) return undefined;
+      if (!input.readAgainBut || input.includeChanged) return [...items];
+      const records = items.map(recordOf);
+      let changed: ReadonlySet<string>;
+      try {
+        changed = await changedSinceRead(
+          org,
+          object,
+          records.map(({ Id }): ReadRecord => ({ ...now.get(recordKey(Id)), Id })),
+          new Set(input.readAgainBut.map(recordKey)),
+        );
+      } catch (err: unknown) {
+        if (input.signal?.aborted) return undefined;
+        const words =
+          `Whether someone changed these ${records.length} ${objectApiName} record(s) since they ` +
+          `were read could not be read (${extractErrorMessage(err)}), so none of them was ` +
+          'written: what they hold now may be someone else’s.';
+        for (const record of records) {
+          leftAlone.add(recordKey(record.Id));
+          refused(record, words);
+        }
+        return [];
+      }
+      if (input.signal?.aborted) return undefined;
+      return items.filter((item) => {
+        const record = recordOf(item);
+        if (!changed.has(recordKey(record.Id))) return true;
+        leftAlone.add(recordKey(record.Id));
+        tally.result.keptChanged++;
+        left.push(wanted.get(recordKey(record.Id)) ?? record.Id);
+        return false;
+      });
+    };
     for (let at = 0; at < updates.length; at += RECORDS_PER_CALL) {
-      const batch = updates.slice(at, at + RECORDS_PER_CALL);
-      if (input.signal?.aborted) {
+      const batch = await asRead(updates.slice(at, at + RECORDS_PER_CALL), (record) => record);
+      if (batch === undefined) {
         cancelled = true;
         const rest = updates.slice(at);
         tally.result.notReached = (tally.result.notReached ?? 0) + rest.length;
         left.push(...rest.map((record) => wanted.get(recordKey(record.Id)) ?? record.Id));
         break;
       }
-      if (!(await keptFirst(batch))) continue;
+      if (batch.length === 0 || !(await keptFirst(batch))) continue;
       const answers = await send(batch);
       answers.forEach((answer, place) => {
         const record = batch[place];
@@ -860,15 +914,18 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       }
     }
     let probing = probes.length > 0;
+    const untouched = ({ record }: { record: { Id: string } }): boolean =>
+      !leftAlone.has(recordKey(record.Id));
     for (let round = 0; probing && probes.some(({ lookups }) => lookups.length > round); round++) {
-      const sent = probes.filter(({ lookups }) => lookups.length > round);
+      const sent = probes.filter((probe) => probe.lookups.length > round && untouched(probe));
       for (let at = 0; at < sent.length; at += RECORDS_PER_CALL) {
-        if (input.signal?.aborted) {
-          stopped(probes.map(({ record }) => record));
+        const batch = await asRead(sent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
+        if (batch === undefined) {
+          stopped(probes.filter(untouched).map(({ record }) => record));
           probing = false;
           break;
         }
-        const batch = sent.slice(at, at + RECORDS_PER_CALL);
+        if (batch.length === 0) continue;
         const answers = await send(
           batch.map(({ record, lookups }) => ({
             Id: record.Id,
@@ -883,7 +940,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         });
       }
     }
-    for (const probe of probing ? probes : []) {
+    for (const probe of probing ? probes.filter(untouched) : []) {
       const byWhy = new Map<string, string[]>();
       for (const { field, why } of probe.refusedAlone) {
         byWhy.set(why, [...(byWhy.get(why) ?? []), field]);
@@ -897,8 +954,8 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     }
 
     for (let at = 0; at < again.length; at += RECORDS_PER_CALL) {
-      const batch = again.slice(at, at + RECORDS_PER_CALL);
-      if (input.signal?.aborted) {
+      const batch = await asRead(again.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
+      if (batch === undefined) {
         cancelled = true;
         tally.result.notReached = (tally.result.notReached ?? 0) + again.length - at;
         left.push(
@@ -906,6 +963,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         );
         break;
       }
+      if (batch.length === 0) continue;
       const answers = await send(batch.map(({ record }) => record));
       answers.forEach((answer, place) => {
         const { record, leftOut } = batch[place];

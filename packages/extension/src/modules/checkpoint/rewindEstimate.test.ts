@@ -364,7 +364,7 @@ describe('the bricks, as they send their requests to the org', () => {
     ).toBe(3 * (3 + 2 + 1) + (1 + 3 + 0 + 1));
   });
 
-  it('counts a give-back as it sends it, a chunk of 2,000 a call: its clock and its user, the reads by id, the updates and the stamps read back', async () => {
+  it('counts a give-back as it sends it, a chunk of 2,000 a call: its clock and its user, the reads by id, the updates with the read before each, and the stamps read back', async () => {
     const org = new MemoryRestoreOrg({}, { now: () => T0 });
     const accounts = ids('001', 450);
     for (const id of accounts) org.add('Account', { Id: id, Name: 'Changed since' });
@@ -388,12 +388,13 @@ describe('the bricks, as they send their requests to the org', () => {
       changedAfter: new Date(T0 + 1_000).toISOString(),
       ownWriters: [MEMORY_ORG_USER],
       fields: { Account: ['Name'] },
+      readAgainBut: [MEMORY_ORG_USER],
       includeChanged: false,
       stampsFor: () => true,
     });
 
     expect(outcome.objects[0]).toMatchObject({ planned: 450, restored: 450 });
-    expect(restoreCost(450, ['Id', 'SystemModstamp', 'Name']).apiRequests).toBe(2 + 3 + 3 + 3);
+    expect(restoreCost(450, ['Id', 'SystemModstamp', 'Name']).apiRequests).toBe(2 + 3 + 6 + 3);
     expect(spent(org) - before).toBe(restoreCost(450, ['Name']).apiRequests);
   });
 
@@ -547,10 +548,11 @@ describe('the bricks, as they send their requests to the org', () => {
 
   it('gives back in chunks of 2,000, each a call with its clock and its user, and reads a wide object a quarter as many ids a statement', () => {
     const narrow = ['Id', 'SystemModstamp', 'Name'];
-    // Two chunks of 2,000 (10 reads, 10 updates, 10 stamps each) and one of 1.
-    expect(restoreCost(4_001, narrow).apiRequests).toBe(2 * (2 + 10 + 10 + 10) + (2 + 1 + 1 + 1));
+    // Two chunks of 2,000 (10 reads, 10 updates with a read before each, 10
+    // stamps) and one of 1.
+    expect(restoreCost(4_001, narrow).apiRequests).toBe(2 * (2 + 10 + 20 + 10) + (2 + 1 + 2 + 1));
     const wide = Array.from({ length: 120 }, (_, n) => `F${n}__c`);
-    expect(restoreCost(200, wide).apiRequests).toBe(2 + 4 + 1 + 1);
+    expect(restoreCost(200, wide).apiRequests).toBe(2 + 4 + 2 + 1);
   });
 
   it('streams reads five at a time, each five costing the pages of the longest', () => {
@@ -916,15 +918,15 @@ describe('rewindEstimate', () => {
       3 +
       1 +
       1 +
-      // Give back 13 accounts: a chunk, of clock, user, a read, an update and
-      // a stamps read; the contacts the rewind deletes may hang from some,
-      // which are then kept first, read by id, and given back after the
-      // deletes in calls of their own: a read, and the clock, user, a read,
-      // an update and a stamps read more.
-      5 +
-      (1 + 5) +
+      // Give back 13 accounts: a chunk, of clock, user, a read, an update with
+      // the read before it and a stamps read; the contacts the rewind deletes
+      // may hang from some, which are then kept first, read by id, and given
+      // back after the deletes in calls of their own: a read, and the clock,
+      // user, a read, an update with its read and a stamps read more.
+      6 +
+      (1 + 6) +
       // Give back the 5 contacts that came back with their account: a chunk.
-      5 +
+      6 +
       // Delete 4 accounts (2 relationships) and 450 contacts.
       (3 + (1 + 1 + 2 + 1) + (1 + 3 + 0 + 3));
     // The org read again once pass 1 went through: the clock, the describes,
@@ -1018,9 +1020,10 @@ describe('rewindEstimate', () => {
       }).apiRequests;
     // 450 opportunities back with their account: under them, 2 cascades read
     // in one call, for the account's one batch and for each 200 of them;
-    // given back, a chunk of clock, user, 3 reads, 3 updates, 3 stamps reads;
-    // and their values read again by id once the pass went through.
-    expect(under(450) - under(0)).toBe((1 + 3) * 1 + (2 + 3 + 3 + 3) + 3);
+    // given back, a chunk of clock, user, 3 reads, 3 updates with a read
+    // before each, 3 stamps reads; and their values read again by id once the
+    // pass went through.
+    expect(under(450) - under(0)).toBe((1 + 3) * 1 + (2 + 3 + 6 + 3) + 3);
   });
 
   it('counts the records that come back with their parent as read back and given back, never sent to the recycle bin alone', () => {
@@ -1129,8 +1132,9 @@ describe('rewindEstimate', () => {
         automationRequests: 0,
       }).apiRequests;
 
-    // Per chunk of 450: the clock and the user, 3 reads, 3 updates, 3 stamps reads.
-    expect(orders('Order') - orders('Contract')).toBe(2 + 3 + 3 + 3);
+    // Per chunk of 450: the clock and the user, 3 reads, 3 updates with a read
+    // before each, 3 stamps reads.
+    expect(orders('Order') - orders('Contract')).toBe(2 + 3 + 6 + 3);
   });
 
   it('counts the records of an object it gives back as waiting for the deletes of records that may hang from them, and as given back before those of records they may hang from too: the most it sends', () => {
@@ -1165,16 +1169,16 @@ describe('rewindEstimate', () => {
     ]);
 
     // A call of its own over part of them: its clock and user, and a part-full
-    // read, update and stamps read.
-    const split = 2 + 1 + 1 + 1;
+    // read, update with the read before it, and stamps read.
+    const split = 2 + 1 + 2 + 1;
     // Waiting for B's deletes, A's 450 are kept first, 3 reads, and given back
     // apart; B's 5 are deleted: the removal's global describe, clock and user,
     // B's describe, read and delete. Read again after, B moved in the same call.
     expect(waiting - alone).toBe(3 + split + (3 + 1 + 1 + 1));
     // Before C's deletes as well, A's 450 are given back once more apart: the
-    // clock, the user, 3 reads, 3 updates, 3 stamps reads. C's 1 is deleted,
-    // and read again after in a call more.
-    expect(twice - waiting).toBe(2 + 3 + 3 + 3 + split + (1 + 1 + 1) + 1);
+    // clock, the user, 3 reads, 3 updates with a read before each, 3 stamps
+    // reads. C's 1 is deleted, and read again after in a call more.
+    expect(twice - waiting).toBe(2 + 3 + 6 + 3 + split + (1 + 1 + 1) + 1);
     // Known to hang from nothing, B's records hold none of A's in place.
     expect(
       rewindWritesCost({
@@ -1321,12 +1325,14 @@ describe('rewindEstimate', () => {
       4 +
         2 * 5 +
         // The accounts may hang from contacts the rewind deletes: given back
-        // before as well, apart, 5 and a split.
-        (5 + 5) +
+        // before as well, apart, 6 and a split.
+        (6 + 6) +
         // The contacts may wait for the accounts' deletes, and hang from them:
         // kept first and given back apart, then before as well.
-        (1 + 5) +
-        (5 + 5) +
+        (1 + 6) +
+        (6 + 6) +
+        // Both described at the end, for their field history, then read of it.
+        (1 + 1) +
         // Accounts: 23 dependents for 2 in one batch; contacts: 23 dependents
         // for none, asked once for their page and read for each of 3 batches.
         21 +
@@ -1394,9 +1400,10 @@ describe('rewindEstimate', () => {
     expect(rewind.apiRequests).toBeGreaterThan(300);
     expect(rewind.apiRequests).toBeLessThan(550);
     expect(placed.apiRequests).toBeLessThan(rewind.apiRequests);
-    // From the command line: no fresh diff, and the 3 objects it brings
-    // records back to described as it brings them back.
-    expect(fromCli.apiRequests).toBe(rewind.apiRequests - preview + 3);
+    // From the command line: no fresh diff, the 3 objects it brings records
+    // back to described as it brings them back, the 7 others together at its
+    // end, for their field history.
+    expect(fromCli.apiRequests).toBe(rewind.apiRequests - preview + 3 + 1);
     expect(rewind.records).toBe(60 + 12 + 140);
   });
 });
@@ -1464,9 +1471,10 @@ describe('undoEstimate', () => {
         (1 + 1) +
         (1 + 1) +
         // Values back, a chunk of accounts, a chunk of contacts: each its
-        // clock, a read, an update, and the records read again.
-        (1 + 1 + 1 + 1) +
-        (1 + 1 + 1 + 1),
+        // clock, a read, an update with the read before it, and the records
+        // read again.
+        (1 + 1 + 2 + 1) +
+        (1 + 1 + 2 + 1),
     );
     expect(estimate.records).toBe(20 + 455);
     expect(estimate.bytes).toBe(0);

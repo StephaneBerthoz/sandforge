@@ -9748,6 +9748,7 @@
       },
       "cost": "Environ {{time}} · environ {{requests}} requêtes d'API sur les {{left}} qu'il reste aujourd'hui",
       "journal": "Avant d'écrire, le retour arrière garde ce qu'il change : vous pourrez l'annuler jusqu'au {{date}}, plus tôt si la corbeille se remplit.",
+      "meanwhile": "Ce que quelqu'un modifie dans {{org}} pendant que ce retour arrière rend des valeurs reste tel quel : chaque enregistrement est vérifié de nouveau juste avant d'être écrit. Une modification faite dans la seconde qui sépare les deux est écrasée, et signalée seulement là où {{org}} garde l'historique du champ.",
       "nothing": "{{org}} est telle qu'au point « {{name}} » pour les objets et les champs qu'il contient : aucun retour arrière à faire.",
       "nothingToWrite": "Aucun retour arrière à faire : ce qui diffère encore est nommé ci-dessous, et un retour arrière ne peut pas le rétablir.",
       "rewind": "Faire revenir {{org}} à ce point…",
@@ -9888,6 +9889,13 @@
       "notRewoundNone": "Les objets non cochés correspondent aussi à « {{name}} ».",
       "unstable": "Quelqu'un a continué d'écrire dans {{org}} pendant le retour arrière : {{people}}, laissés tels qu'ils les ont faits. Faites revenir l'org à ce point de nouveau quand cela aura cessé.",
       "unstableUnnamed": "Quelqu'un a continué d'écrire dans {{org}} pendant le retour arrière : ce qui a été changé reste tel quel. Faites revenir l'org à ce point de nouveau quand cela aura cessé.",
+      "unstableWrittenOver": "Quelqu'un a modifié des enregistrements de {{org}} juste au moment où le retour arrière les écrivait : ses modifications ont peut-être été écrasées, comme indiqué ci-dessous.",
+      "writtenOver": {
+        "title": "Peut-être écrasés",
+        "line_one": "{{object}} : {{formatted}} enregistrement modifié par {{user}} dans la seconde avant que le retour arrière ne l'écrive ({{ids}})",
+        "line_other": "{{object}} : {{formatted}} enregistrements modifiés par {{user}} dans la seconde avant que le retour arrière ne les écrive ({{ids}})",
+        "hint": "L'historique des champs de ces enregistrements dans {{org}} montre ce qui a été modifié."
+      },
       "changedBy_one": "{{name}} a modifié {{formatted}} enregistrement",
       "changedBy_other": "{{name}} a modifié {{formatted}} enregistrements",
       "failure": "Le retour arrière de {{org}} à « {{name}} » s'est terminé avant la fin : ce qu'il a fait est indiqué ci-dessous. Faites revenir l'org à ce point de nouveau pour reprendre ce qui diffère encore.",

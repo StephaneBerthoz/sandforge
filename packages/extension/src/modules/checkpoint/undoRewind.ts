@@ -164,6 +164,12 @@ export interface UndoRewindInput {
    * org (`splitAllowanceOf`). Absent, the removal's own 2 000.
    */
   splitting?: RunRemovalOptions['splitting'];
+  /**
+   * The users whose writes are the undo's own (`rewindWriters`): given, what
+   * anyone else changes between its read of a record and its write of it is
+   * left as they made it (`SyncRestoreInput.readAgainBut`).
+   */
+  own?: readonly string[];
 }
 
 /**
@@ -978,6 +984,7 @@ async function undoFrom(
           ...(wroteOver ? { meanwhile: wroteOver } : {}),
           ...(Object.keys(held).length > 0 ? { stamps: held } : {}),
           ...(signal ? { signal } : {}),
+          ...(input.own ? { readAgainBut: input.own } : {}),
         });
         addTally(tally, call.objects[0]);
         outcome.left.push(...call.left);

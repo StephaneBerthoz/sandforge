@@ -22,6 +22,7 @@ import { formatDate, formatNumber, formatStoredDate } from '../../utils/formatte
 import { ForgeRunRemovalResult } from '../Forge/ForgeRunRemovalView';
 import { StopComparingFields } from './StopComparingFields';
 import { undoCannotReasonOf } from './checkpointFacts';
+import { WrittenOver } from './WrittenOver';
 import {
   automationObjects,
   changedDuringRewind,
@@ -474,6 +475,13 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           ))}
         </div>
       )}
+      {rewinding && (result.writtenOver?.length ?? 0) > 0 && (
+        <WrittenOver
+          writtenOver={result.writtenOver ?? []}
+          orgName={orgName}
+          userNames={userNames}
+        />
+      )}
       {stopped.length > 0 && (
         <p role="status" data-testid="checkpoint-result-stopped-comparing">
           {t('checkpoint.result.stoppedComparing', {
@@ -690,7 +698,9 @@ const Headline: React.FC<HeadlineProps> = ({ kind, orgName, checkpoint, result, 
     text =
       people.length > 0
         ? t('checkpoint.result.unstable', { org, people: listWords(people, t) })
-        : t('checkpoint.result.unstableUnnamed', { org });
+        : result.writtenOver && changedDuringRewind(result, userNames).length === 0
+          ? t('checkpoint.result.unstableWrittenOver', { org })
+          : t('checkpoint.result.unstableUnnamed', { org });
   } else if (limitedTo) {
     text =
       left > 0
@@ -758,7 +768,7 @@ const ResidualSection: React.FC<ResidualSectionProps> = ({
       </h3>
       <ul className="ml-4 list-disc">
         {group.residuals.map((residual) => {
-          const user = residual.by ? (userNames[residual.by] ?? residual.by) : '';
+          const user = residual.byName ?? userNames[residual.by ?? ''] ?? residual.by ?? '';
           return (
             <li
               key={`${residual.objectApiName}-${residual.by ?? ''}-${residual.message ?? ''}`}

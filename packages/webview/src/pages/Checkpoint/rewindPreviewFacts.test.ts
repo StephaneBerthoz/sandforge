@@ -813,6 +813,25 @@ describe('what a rewind did', () => {
     ]);
   });
 
+  it('names by the name the rewind read someone who had changed nothing when the preview read the org', () => {
+    const changed = {
+      objectApiName: 'Case',
+      reason: 'changedDuringRewind' as const,
+      by: USERS.unnamed,
+      ids: [],
+    };
+    const result = rewindResult({
+      status: 'unstable',
+      residual: [
+        { ...changed, byName: 'Grace Tester', count: 2 },
+        { ...changed, objectApiName: 'Account', count: 1 },
+      ],
+    });
+    expect(changedDuringRewind(result, {})).toEqual([
+      { userId: USERS.unnamed, name: 'Grace Tester', count: 3 },
+    ]);
+  });
+
   it('says how the deletions ended from what each object left, apart from the whole run', () => {
     const all = [deletedObject('Contact', { planned: 5, deleted: 5 })];
     // Every record added since went, while a field the automation set again

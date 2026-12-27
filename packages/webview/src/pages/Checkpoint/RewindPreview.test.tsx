@@ -1609,6 +1609,36 @@ describe('RewindPreview', () => {
     );
   });
 
+  it('says how close to its own writes a change by someone else is still kept, when it gives values back', () => {
+    renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        objects: [
+          diffObject('Account', { toGiveBack: { records: 1, fields: 1, clearedLookups: 0 } }),
+        ],
+      }),
+    });
+    expect(screen.getByTestId('checkpoint-preview-meanwhile').textContent).toBe(
+      'What someone changes in DEV-SB while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where DEV-SB keeps the field history of the field.',
+    );
+  });
+
+  it('says nothing of it when it gives no value back', () => {
+    renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        objects: [
+          diffObject('Account', {
+            toDelete: { createdSince: 3, broughtBackSince: 0, comesBackWithParent: 0 },
+            toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByTestId('checkpoint-preview-journal')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkpoint-preview-meanwhile')).toBeNull();
+  });
+
   it('says the rewind can be undone until its checkpoint expires when that comes first', () => {
     renderPreview(readyCheckpoint({ expiresAt: '2026-10-27T14:06:03.000Z' }));
     answerPreview();

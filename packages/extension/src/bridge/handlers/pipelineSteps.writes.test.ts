@@ -1299,6 +1299,32 @@ describe('the Rewind step', () => {
     expect(result.error).toContain('3 records still differ from the checkpoint');
   });
 
+  it('says why a rewind nothing differs after did not complete: what someone changed as it wrote may be lost', async () => {
+    const over = { by: '005000000000003AAA', byName: 'Grace Tester', ids: [] };
+    const rewind = vi.fn(async () => ({
+      operationId: 'op',
+      checkpointId: CHECKPOINT_ID,
+      result: rewindResult({
+        status: 'unstable',
+        writtenOver: [
+          { ...over, objectApiName: 'Account', count: 1 },
+          { ...over, objectApiName: 'Case', count: 2 },
+        ],
+      } as Partial<RewindResult>),
+      notes: [],
+      estimate: {} as never,
+    }));
+    const result = await executorWith(runners({ rewind })).execute(
+      step('rewind', REWIND),
+      context(),
+    );
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      '0 records still differ from the checkpoint, and what someone changed on 3 records in the second before the rewind wrote them may have been written over; ',
+    );
+    expect(result.error).not.toContain('Grace Tester');
+  });
+
   it('says why a rewind that did not complete kept the records it left, each reason once, and none of the org’s words', async () => {
     const kept = (objectApiName: string, count: number, message: string) => ({
       objectApiName,

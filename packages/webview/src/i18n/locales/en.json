@@ -9748,6 +9748,7 @@
       },
       "cost": "About {{time}} · about {{requests}} API requests of the {{left}} left today",
       "journal": "Before it writes, Rewind keeps what it changes, so you can undo it until {{date}}, sooner if the recycle bin fills.",
+      "meanwhile": "What someone changes in {{org}} while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where {{org}} keeps the field history of the field.",
       "nothing": "{{org}} is as it was at “{{name}}” among the objects and fields it holds: nothing to rewind.",
       "nothingToWrite": "Nothing to rewind: what still differs is named below, and a rewind cannot put it back.",
       "rewind": "Rewind {{org}}…",
@@ -9888,6 +9889,13 @@
       "notRewoundNone": "The objects not ticked match “{{name}}” too.",
       "unstable": "Someone kept writing to {{org}} during the rewind: {{people}}, left as they made them. Rewind again once they have stopped.",
       "unstableUnnamed": "Someone kept writing to {{org}} during the rewind: what they changed is left as they made it. Rewind again once they have stopped.",
+      "unstableWrittenOver": "Someone changed records of {{org}} just as the rewind wrote them: what they changed may have been written over, as listed below.",
+      "writtenOver": {
+        "title": "Maybe written over",
+        "line_one": "{{object}}: {{formatted}} record changed by {{user}} in the second before the rewind wrote it ({{ids}})",
+        "line_other": "{{object}}: {{formatted}} records changed by {{user}} in the second before the rewind wrote them ({{ids}})",
+        "hint": "The field history of these records in {{org}} shows what was changed."
+      },
       "changedBy_one": "{{name}} changed {{formatted}} record",
       "changedBy_other": "{{name}} changed {{formatted}} records",
       "failure": "The rewind of {{org}} to “{{name}}” ended before it was through: what it did is listed below. Rewind again to take up from what still differs.",

@@ -482,7 +482,11 @@ describe('parseArgs', () => {
       'Exit codes: 0 done',
       'rewind or undo with --yes and no checkpoint named, or a question with no terminal',
       '--fail-on-change, the org differs',
-      '4 unstable (someone else changed\nrecords during the rewind or the undo: left as they made them)',
+      '4 unstable (someone else changed\nrecords during the rewind or the undo: left as they made them, or, in the second before an\nupdate of the rewind, maybe written over and named)',
+      // What is left as someone made it, and the second in which it is not.
+      'before each update, of 200 records at most, the org is asked again who last changed them',
+      'A change made between that read and the update, a second or so, is written over',
+      'elsewhere, and of an undo, nothing tells it',
       '130, 143, 129 Ctrl-C, SIGTERM or\nSIGHUP stopped it — run rewind again: it takes up from what still differs',
       // What a checkpoint holds of files, and what it answers of them.
       'A checkpoint holds the files attached to its records, Salesforce Files and classic attachments:',
@@ -2452,6 +2456,40 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(unstable).toContain(
       '  Account 2 — changed during the rewind by Ada Tester: left as they made them',
     );
+    // Someone the preview had not read, by the name the rewind read.
+    const newcomer = {
+      objectApiName: 'Account',
+      by: '005000000000009AAA',
+      byName: 'Grace Tester',
+      ids: ['001000000000001AAA'],
+      count: 1,
+    };
+    const named = rewindLines(
+      'DEV-SB',
+      checkpoint,
+      resultOf({
+        status: 'unstable',
+        residual: [{ ...newcomer, reason: 'changedDuringRewind' }],
+      }),
+      names,
+    );
+    expect(named[0]).toContain('Grace Tester changed 1 record(s), left as they made them');
+    expect(named).toContain(
+      '  Account 1 — changed during the rewind by Grace Tester: left as they made them',
+    );
+    // Nothing differs, and a change may still have been lost: never said to be back.
+    const over = rewindLines(
+      'DEV-SB',
+      checkpoint,
+      resultOf({ status: 'unstable', writtenOver: [newcomer] }),
+      names,
+    );
+    expect(over[0]).toBe(
+      'Someone changed records of DEV-SB just as the rewind wrote them, and what they changed may have been written over, as said below.',
+    );
+    expect(over).toContain(
+      '  maybe written over: Account 1 (001000000000001AAA) — changed by Grace Tester in the second before the rewind wrote them: their field history in Salesforce shows what was changed',
+    );
     const undo = { until: '2026-11-06T17:00:00.000Z', cannot: [] };
     expect(rewindLines('DEV-SB', checkpoint, resultOf({ status: 'cancelled', undo }))[0]).toBe(
       "Stopped part way: DEV-SB is between 'Before UAT' and now. Rewind again to finish: it takes up from what still differs, and undo still returns DEV-SB to how it was before the rewind.",
@@ -2724,8 +2762,57 @@ describe('rewindLines, undoLines and resultJson', () => {
       apiRequests: { used: 40, leftToday: 14_860 },
       result,
     });
+    expect(
+      resultJson(
+        'rewind',
+        'DEV-SB',
+        checkpoint,
+        resultOf({
+          status: 'unstable',
+          residual: [
+            {
+              objectApiName: 'Account',
+              reason: 'changedDuringRewind',
+              by: '005000000000009AAA',
+              byName: 'Grace Tester',
+              count: 1,
+              ids: [],
+            },
+          ],
+          writtenOver: [
+            {
+              objectApiName: 'Case',
+              by: '005000000000009AAA',
+              byName: 'Grace Tester',
+              count: 1,
+              ids: ['500000000000001AAA'],
+            },
+          ],
+        }),
+      ),
+    ).toMatchObject({
+      residual: [
+        {
+          object: 'Account',
+          reason: 'changedDuringRewind',
+          by: '005000000000009AAA',
+          byName: 'Grace Tester',
+          count: 1,
+        },
+      ],
+      writtenOver: [
+        {
+          object: 'Case',
+          by: '005000000000009AAA',
+          byName: 'Grace Tester',
+          count: 1,
+          ids: ['500000000000001AAA'],
+        },
+      ],
+    });
     const undone = resultJson('undo', 'DEV-SB', checkpoint, resultOf());
     expect(undone).not.toHaveProperty('cannotUndo');
+    expect(undone).not.toHaveProperty('writtenOver');
     expect(undone).not.toHaveProperty('undo');
     expect(undone).not.toHaveProperty('recreated');
   });

@@ -379,6 +379,7 @@ function undo(
     lock,
     objects: READ_ORDER,
     org,
+    own: [MEMORY_ORG_USER, AUTOMATED_PROCESS],
     undelete: (ids) => org.undelete(ids),
     ...(signal ? { signal } : {}),
   });

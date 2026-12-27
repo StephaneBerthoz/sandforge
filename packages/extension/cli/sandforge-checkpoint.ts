@@ -509,6 +509,13 @@ undo before its next call to the org, and leaves its journal: rewind again takes
 differs, and undo still returns the org to how it was before the rewind. A rewind stopped before
 it sent anything leaves none, and the undo of the rewind before it stays offered.
 
+A record someone changes while rewind or undo gives values back is left as they made it too: right
+before each update, of 200 records at most, the org is asked again who last changed them, and
+when. A change made between that read and the update, a second or so, is written over: Salesforce
+takes no condition on an update. Where the org keeps the field history of the field, rewind names
+who made it, and exits 4; elsewhere, and of an undo, nothing tells it. Ask people to stop first
+where a change of theirs must not be lost.
+
 A record deleted since that the recycle bin no longer gives back is made again from the
 checkpoint, with a new Id, once --accept-recreate says so: the lookups the checkpoint holds that
 named it name the new Id, and undo deletes it again. Salesforce still lists a record emptied from
@@ -626,15 +633,17 @@ JSON (--json), one value on stdout:
                       reason, count}], carriers?: [{object, count}], draftsLeft?: [{object,
                       count, ids}], undo?: {until, cannot: [{object, count, reason?}]}, verify:
                       {differences, stable, passes, notCompared}, residual: [{object, reason,
-                      by?, count, message?}], unread: [{object, reason}], objects: [{object,
-                      deleted, givenBack, broughtBack, refused}], apiRequests: {used,
-                      leftToday}, result}:
+                      by?, byName?, count, message?}], writtenOver?: [{object, by, byName?,
+                      count, ids}], unread: [{object, reason}], objects: [{object, deleted,
+                      givenBack, broughtBack, refused}], apiRequests: {used, leftToday}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
                      extension answers it; undo.cannot's reason deletedBeforeParent: deleted
                      before a record they point at, which the rewind deleted next; carriers, of
                      what it brought back and deleted, the records brought back for a moment;
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made
                      again as drafts and had not given their status back yet, by their new Ids;
+                     writtenOver, what someone changed in the second before the rewind wrote the
+                     record, as its field history tells;
                      files?: {unlinked, relinked, linksUpdated, linksRefused}, the links between
                      files and records it wrote, when it wrote one; with --object, limitedTo,
                      the objects named, and notRewound, {objects, records}, the objects not
@@ -710,7 +719,8 @@ rewind cannot take back or the checkpoint does not hold although they are dated 
 added or deleted since that no record of it is attached to, a field it compares deleted or
 hidden since in an object something moved in, an object that could not be read; delete: some
 were kept, each said with why); 4 unstable (someone else changed
-records during the rewind or the undo: left as they made them); 130, 143, 129 Ctrl-C, SIGTERM or
+records during the rewind or the undo: left as they made them, or, in the second before an
+update of the rewind, maybe written over and named); 130, 143, 129 Ctrl-C, SIGTERM or
 SIGHUP stopped it — run rewind again: it takes up from what still differs, and undo still reaches
 the state before it.
 `;
@@ -3276,10 +3286,16 @@ function remadeDeleted(result: Pick<RewindResult, 'deleted' | 'remade'>): number
   }, 0);
 }
 
-/** A user, by the name the preview read for them, else by their id. */
-function userOf(userId: string | undefined, names: Readonly<Record<string, string>>): string {
-  if (userId === undefined) return 'another user';
-  return names[userId] ?? userId;
+/**
+ * A user who changed records, by the name the run read for them, else by the
+ * one the preview read, else by their id.
+ */
+function userOf(
+  { by, byName }: Pick<RewindResidual, 'by' | 'byName'>,
+  names: Readonly<Record<string, string>>,
+): string {
+  if (by === undefined) return 'another user';
+  return byName ?? names[by] ?? by;
 }
 
 /** Why a record still differs once a rewind or an undo read the org again, as a person reads it. */
@@ -3295,7 +3311,7 @@ function residualWords(
             '<Object.Field> stops comparing such a field'
         : 'set again on save by your automation, since the undo gave them back their values';
     case 'changedDuringRewind':
-      return `changed during the ${act} by ${userOf(residual.by, names)}: left as they made them`;
+      return `changed during the ${act} by ${userOf(residual, names)}: left as they made them`;
     case 'changedSincePreview':
       return 'changed since the preview: rewind again to take them';
     case 'refused':
@@ -3357,10 +3373,14 @@ export function rewindLines(
       `${orgName} is back at '${checkpoint.name}' but for ${count(differing)} record(s) that ` +
       'still differ, each said with why:',
     unstable:
-      `Someone kept writing to ${orgName} during the rewind: ` +
-      `${[...new Set(others.map((r) => userOf(r.by, names)))].join(', ')} changed ` +
-      `${count(sumOf(others, (r) => r.count))} record(s), left as they made them. Rewind again ` +
-      'once they have stopped.',
+      others.length > 0
+        ? `Someone kept writing to ${orgName} during the rewind: ` +
+          `${[...new Set(others.map((r) => userOf(r, names)))].join(', ')} changed ` +
+          `${count(sumOf(others, (r) => r.count))} record(s), left as they made them. Rewind again ` +
+          'once they have stopped.'
+        : `Someone changed records of ${orgName} just as the rewind wrote them, and what they ` +
+          'changed may have been written over, as said below.' +
+          (differing > 0 ? ` ${count(differing)} record(s) still differ, each said with why.` : ''),
     failure:
       `Nothing of the rewind of ${orgName} to '${checkpoint.name}' went through: what still ` +
       'differs is said with why:',
@@ -3474,6 +3494,13 @@ export function rewindLines(
       `  left as drafts: ${drafts.objectApiName} ${count(drafts.count)} (${someOf(drafts.ids, 3)}) ` +
         '— made again as drafts, the rewind stopped before it gave them back the status the ' +
         'checkpoint holds: rewind again gives it back to them, an update',
+    );
+  }
+  for (const over of result.writtenOver ?? []) {
+    lines.push(
+      `  maybe written over: ${over.objectApiName} ${count(over.count)} (${someOf(over.ids, 3)}) — ` +
+        `changed by ${userOf(over, names)} in the second before the rewind wrote them: their ` +
+        'field history in Salesforce shows what was changed',
     );
   }
   lines.push(...linksLines('rewind', orgName, result));
@@ -3818,9 +3845,18 @@ export function resultJson(
       object: r.objectApiName,
       reason: r.reason,
       ...(r.by !== undefined ? { by: r.by } : {}),
+      ...(r.byName !== undefined ? { byName: r.byName } : {}),
       count: r.count,
       ...(r.message !== undefined ? { message: r.message } : {}),
     })),
+    ...((result.writtenOver ?? []).length > 0
+      ? {
+          writtenOver: (result.writtenOver ?? []).map(({ objectApiName, ...over }) => ({
+            object: objectApiName,
+            ...over,
+          })),
+        }
+      : {}),
     unread,
     objects: [...objects.values()],
     apiRequests: result.apiRequests,

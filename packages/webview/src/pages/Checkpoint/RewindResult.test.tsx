@@ -690,6 +690,52 @@ describe('RewindResult', () => {
     );
   });
 
+  it('names someone the preview had not read, by the name the rewind read', () => {
+    renderResult(
+      rewindResult({
+        status: 'unstable',
+        residual: [
+          {
+            objectApiName: 'Case',
+            reason: 'changedDuringRewind',
+            by: USERS.unnamed,
+            byName: 'Grace Tester',
+            count: 1,
+            ids: [],
+          },
+        ],
+      }),
+    );
+    expect(headline()).toContain('Grace Tester changed 1 record');
+    expect(screen.getByTestId('checkpoint-result-residual-changedDuringRewind')).toHaveTextContent(
+      'Case: 1 record changed by Grace Tester',
+    );
+    expect(screen.queryByTestId('checkpoint-result-written-over')).toBeNull();
+  });
+
+  it('says what someone changed just as the rewind wrote it may have been written over, never that nothing differs', () => {
+    renderResult(
+      rewindResult({
+        status: 'unstable',
+        writtenOver: [
+          {
+            objectApiName: 'Case',
+            by: USERS.unnamed,
+            byName: 'Grace Tester',
+            count: 1,
+            ids: ['500000000000001AAA'],
+          },
+        ],
+      }),
+    );
+    expect(headline()).toBe(
+      'Someone changed records of DEV-SB just as the rewind wrote them: what they changed may have been written over, as listed below.',
+    );
+    expect(screen.getByTestId('checkpoint-result-written-over-Case').textContent).toBe(
+      'Case: 1 record changed by Grace Tester in the second before the rewind wrote it (500000000000001AAA)',
+    );
+  });
+
   it('says a rewind stopped part way, where the org stands, and that Undo still reaches the state before it', () => {
     renderResult(rewindResult({ status: 'cancelled' }));
     expect(headline()).toBe(

@@ -560,6 +560,7 @@ describe('rewindOrg: the second pass and the verify', () => {
         objectApiName: 'Account',
         reason: 'changedDuringRewind',
         by: COLLEAGUE,
+        byName: 'Grace Tester',
         count: 1,
         ids: [account(3)],
       },

@@ -1267,6 +1267,11 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
               date: formatDate(rewindUndoEnds(Date.now(), checkpoint.expiresAt)),
             })}
           </p>
+          {counted.objects.some((object) => object.toGiveBack.records > 0) && (
+            <p data-testid="checkpoint-preview-meanwhile">
+              {t('checkpoint.preview.meanwhile', { org: orgName })}
+            </p>
+          )}
         </div>
       )}
 

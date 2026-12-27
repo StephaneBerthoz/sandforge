@@ -668,22 +668,24 @@ export function residualGroups(result: Pick<RewindResult, 'residual'>): Residual
 
 /**
  * Who changed records during the rewind, which it left as they made them,
- * every object together, the most first: by the names the preview read, by
- * Id for one it did not name.
+ * every object together, the most first: by the name the rewind read, by the
+ * one the preview read, by Id for one neither named.
  */
 export function changedDuringRewind(
   result: Pick<RewindResult, 'residual'>,
   userNames: Readonly<Record<string, string>>,
 ): LastChanger[] {
   const counts = new Map<string, number>();
+  const read = new Map<string, string>();
   for (const residual of result.residual) {
     if (residual.reason !== 'changedDuringRewind' || residual.count === 0) continue;
     const userId = residual.by ?? '';
+    if (residual.byName) read.set(userId, residual.byName);
     counts.set(userId, (counts.get(userId) ?? 0) + residual.count);
   }
   return [...counts]
     .map(([userId, count]) => {
-      const name = userNames[userId];
+      const name = read.get(userId) ?? userNames[userId];
       return name ? { userId, name, count } : { userId, count };
     })
     .sort((a, b) => b.count - a.count || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));

@@ -49,6 +49,7 @@ import {
   type TakeDeps,
   type TakeOrg,
 } from '../modules/checkpoint/takeCheckpoint.js';
+import { rewindWriters } from '../modules/checkpoint/rewindPlan.js';
 import { undoRewind } from '../modules/checkpoint/undoRewind.js';
 import {
   MEMORY_ORG_USER,
@@ -808,6 +809,7 @@ export async function undone(
       lock: held.lock,
       objects: t.checkpoint.objects,
       org: t.org,
+      own: rewindWriters(t.checkpoint.takenBy, MEMORY_ORG_USER),
       undelete: (ids) => t.org.undelete(ids),
     });
   } finally {

@@ -9748,6 +9748,7 @@
       },
       "cost": "Alrededor de {{time}} · alrededor de {{requests}} solicitudes de API de las {{left}} que quedan hoy",
       "journal": "Antes de escribir, el retroceso guarda lo que cambia: podrá deshacerlo hasta el {{date}}, antes si la papelera se llena.",
+      "meanwhile": "Lo que alguien modifica en {{org}} mientras este retroceso devuelve valores se queda como está: cada registro se comprueba de nuevo justo antes de escribirlo. Un cambio hecho en el segundo entre ambos se sobrescribe, y solo se indica donde {{org}} conserva el historial del campo.",
       "nothing": "{{org}} está como estaba en «{{name}}» en los objetos y campos que contiene: nada que retroceder.",
       "nothingToWrite": "Nada que retroceder: lo que aún difiere se nombra abajo, y un retroceso no puede devolverlo.",
       "rewind": "Retroceder {{org}}…",
@@ -9888,6 +9889,13 @@
       "notRewoundNone": "Los objetos sin marcar también coinciden con «{{name}}».",
       "unstable": "Alguien siguió escribiendo en {{org}} durante el retroceso: {{people}}, dejados como los dejaron. Retroceda de nuevo cuando hayan parado.",
       "unstableUnnamed": "Alguien siguió escribiendo en {{org}} durante el retroceso: lo que cambió se queda como está. Retroceda de nuevo cuando hayan parado.",
+      "unstableWrittenOver": "Alguien modificó registros de {{org}} justo cuando el retroceso los escribía: es posible que sus cambios se hayan sobrescrito, como se indica abajo.",
+      "writtenOver": {
+        "title": "Posiblemente sobrescritos",
+        "line_one": "{{object}}: {{formatted}} registro modificado por {{user}} en el segundo antes de que el retroceso lo escribiera ({{ids}})",
+        "line_other": "{{object}}: {{formatted}} registros modificados por {{user}} en el segundo antes de que el retroceso los escribiera ({{ids}})",
+        "hint": "El historial de campos de estos registros en {{org}} muestra lo que se modificó."
+      },
       "changedBy_one": "{{name}} modificó {{formatted}} registro",
       "changedBy_other": "{{name}} modificó {{formatted}} registros",
       "failure": "El retroceso de {{org}} a «{{name}}» terminó antes de acabar: lo que hizo se indica abajo. Retroceda de nuevo para retomar lo que aún difiere.",

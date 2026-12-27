@@ -741,15 +741,18 @@ export function rewindResultLines(result: EnvRewindResult): string[] {
         givenBack?: { done: number };
         broughtBack?: { done: number };
         residual?: Array<{ count: number }>;
+        writtenOver?: Array<{ count: number }>;
       }
     | undefined;
   if (answer?.deleted !== undefined) {
     const differing = (answer.residual ?? []).reduce((sum, r) => sum + r.count, 0);
+    const over = (answer.writtenOver ?? []).reduce((sum, r) => sum + r.count, 0);
     lines.push(
       `  rewind to ${result.checkpoint.id}: exit ${result.exitCode}, ${result.status}  ` +
         `${count(answer.deleted.done)} deleted, ${count(answer.givenBack?.done ?? 0)} given ` +
         `back, ${count(answer.broughtBack?.done ?? 0)} brought back` +
-        (differing > 0 ? `, ${count(differing)} still differ` : ''),
+        (differing > 0 ? `, ${count(differing)} still differ` : '') +
+        (over > 0 ? `, ${count(over)} changed as it wrote them, maybe written over` : ''),
     );
   }
   for (const step of result.steps ?? []) lines.push(...usersStepLines(step));

@@ -1111,9 +1111,10 @@ describe('what a rewind sends, at scale, against what its preview estimated', ()
         },
       );
       // Each waited for its line: none was given back before the deletes, and
-      // the call the estimate allows for those — its clock and user, a read, an
-      // update and a stamps read — was not sent.
-      expect(estimate - used).toBe(2 + 1 + 1 + 1);
+      // the call the estimate allows for those — its clock and user, a read,
+      // the dates read again, an update and a stamps read — was not sent; nor
+      // the read of the deals' field history, which this org keeps none of.
+      expect(estimate - used).toBe(2 + 1 + 1 + 1 + 1 + 1);
     },
     paced(60_000),
   );

@@ -82,6 +82,7 @@ import {
   QUERIES_PER_COMPOSITE,
   SUBREQUESTS_PER_COMPOSITE,
 } from './compositeQueries.js';
+import { fieldHistoryOf } from './changesUnderWrites.js';
 import { SNAPSHOT_CHUNK_IDS, snapshotIndexBytes } from './snapshotIndex.js';
 import { RUN_RECORDS_PAGE } from './spooledRunRecords.js';
 
@@ -824,7 +825,9 @@ export function bringBackCost(objects: readonly BroughtBackObject[]): Cost {
  * What giving `records` records of one object their values back costs, in
  * chunks of {@link SNAPSHOT_CHUNK_IDS}, a call of `restoreOverwrites` each:
  * per chunk, its clock and its user; the org's values read by id, in the
- * object's column groups; the updates; and the stamps they left read back.
+ * object's column groups; per update, its records' dates read again right
+ * before it (`changedSinceRead`); the updates; and the stamps they left read
+ * back.
  */
 export function restoreCost(records: number, fields: readonly string[]): Cost {
   let cost = NOTHING;
@@ -834,6 +837,7 @@ export function restoreCost(records: number, fields: readonly string[]): Cost {
       cost,
       calls(RESTORE_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
       calls(readsById(chunk, fields), SECONDS_PER_READ),
+      calls(batches(chunk), SECONDS_PER_READ),
       calls(runRequestsEstimate([{ rows: chunk }]), SECONDS_PER_WRITE),
       calls(batches(chunk), SECONDS_PER_READ),
     );
@@ -890,6 +894,8 @@ export interface ObjectRelationships {
    * before this one in the checkpoint's order may.
    */
   cascadeChildren?: string[];
+  /** The org keeps the object's field history: read of what a rewind gave back (`changesUnderWrites.ts`). */
+  history?: true;
   /**
    * Of the child relationships the org deletes along, those to an object
    * outside the checkpoint, and of them those to an object a person works
@@ -960,6 +966,7 @@ export function relationshipsOf(describe: unknown, bounds?: CheckpointBounds): O
       ...new Set(cascading.flatMap((r) => (r.childSObject === undefined ? [] : [r.childSObject]))),
     ],
   };
+  if (fieldHistoryOf(describe) !== undefined) relationships.history = true;
   if (bounds === undefined) return relationships;
   const outside = children.filter(
     (r) =>
@@ -1711,12 +1718,14 @@ function journalBytes(given: number, ids: number): number {
 /**
  * What one more call of `restoreOverwrites` over some records of an object
  * costs beyond what one over all of them costs: its clock and its user, and
- * a part-full read of each column group, update and stamps read.
+ * a part-full read of each column group, update with the read before it, and
+ * stamps read.
  */
 function splitCost(fields: readonly string[]): Cost {
   return sum(
     calls(RESTORE_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
     calls(readGroupsOf(fields), SECONDS_PER_READ),
+    calls(1, SECONDS_PER_READ),
     calls(1, SECONDS_PER_WRITE),
     calls(1, SECONDS_PER_READ),
   );
@@ -1998,6 +2007,28 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       RUN_RECORDS_PAGE,
     ),
   );
+  // What it gave back, read once it is through: what someone changed in the
+  // moment before it wrote it, by the field history of each object the org
+  // keeps one of; an object not described yet is described for it.
+  const given = objects.filter((object) => givenBack(object) > 0);
+  const undescribed = given.filter(
+    (object) =>
+      input.relationships?.has(object.objectApiName) !== true ||
+      (input.reusesPreview === true && sentBack(object) + object.toBringBack.withParent === 0),
+  );
+  const underWrites = sum(
+    calls(callsFor(undescribed.length, SUBREQUESTS_PER_COMPOSITE), SECONDS_PER_DESCRIBE_CALL),
+    calls(
+      callsFor(
+        given.filter((object) => {
+          const known = input.relationships?.get(object.objectApiName);
+          return known === undefined || known.history === true;
+        }).length,
+        QUERIES_PER_COMPOSITE,
+      ),
+      SECONDS_PER_READ,
+    ),
+  );
   // What it makes again of the orders and contracts whose activation the
   // checkpoint holds: the second pass gives it back, every record counted as
   // past Draft, as their status is (`statusBackCost`). Not counted, a rewind
@@ -2035,6 +2066,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
     linkWritesCost(input.diff.files),
     readAfterPassCost(input, false, stamped.length > 0),
     passTwo,
+    underWrites,
   );
 }
 
@@ -2162,7 +2194,7 @@ const UNDO_RESTORE_FIXED_REQUESTS = 1;
  * What an undo's give-back of `records` records of one object costs, a chunk
  * of {@link SNAPSHOT_CHUNK_IDS} a call of `restoreOverwrites`: per chunk, its
  * `fixed` calls, the org's values read by id in the object's column groups,
- * the updates.
+ * the updates, and before each its records' dates read again.
  */
 function undoGiveBackCalls(records: number, fields: readonly string[], fixed: number): Cost {
   let cost = NOTHING;
@@ -2172,6 +2204,7 @@ function undoGiveBackCalls(records: number, fields: readonly string[], fixed: nu
       cost,
       calls(fixed, SECONDS_PER_SMALL_CALL),
       calls(readsById(chunk, fields), SECONDS_PER_READ),
+      calls(batches(chunk), SECONDS_PER_READ),
       calls(runRequestsEstimate([{ rows: chunk }]), SECONDS_PER_WRITE),
     );
   }

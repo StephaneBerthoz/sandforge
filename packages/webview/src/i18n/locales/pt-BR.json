@@ -9748,6 +9748,7 @@
       },
       "cost": "Cerca de {{time}} · cerca de {{requests}} solicitações de API das {{left}} que restam hoje",
       "journal": "Antes de gravar, o retrocesso guarda o que muda: você pode desfazê-lo até {{date}}, antes se a lixeira encher.",
+      "meanwhile": "O que alguém altera em {{org}} enquanto este retrocesso devolve valores fica como está: cada registro é verificado de novo logo antes de ser gravado. Uma alteração feita no segundo entre os dois é sobrescrita, e só é indicada onde {{org}} guarda o histórico do campo.",
       "nothing": "{{org}} está como estava em “{{name}}” nos objetos e campos que ele contém: nada a retroceder.",
       "nothingToWrite": "Nada a retroceder: o que ainda difere é nomeado abaixo, e um retrocesso não pode devolvê-lo.",
       "rewind": "Retroceder {{org}}…",
@@ -9888,6 +9889,13 @@
       "notRewoundNone": "Os objetos não marcados também correspondem a “{{name}}”.",
       "unstable": "Alguém continuou gravando em {{org}} durante o retrocesso: {{people}}, deixados como ficaram. Retroceda de novo quando tiverem parado.",
       "unstableUnnamed": "Alguém continuou gravando em {{org}} durante o retrocesso: o que foi alterado fica como está. Retroceda de novo quando tiverem parado.",
+      "unstableWrittenOver": "Alguém alterou registros de {{org}} bem quando o retrocesso os gravava: essas alterações podem ter sido sobrescritas, como listado abaixo.",
+      "writtenOver": {
+        "title": "Talvez sobrescritos",
+        "line_one": "{{object}}: {{formatted}} registro alterado por {{user}} no segundo antes de o retrocesso gravá-lo ({{ids}})",
+        "line_other": "{{object}}: {{formatted}} registros alterados por {{user}} no segundo antes de o retrocesso gravá-los ({{ids}})",
+        "hint": "O histórico de campos desses registros em {{org}} mostra o que foi alterado."
+      },
       "changedBy_one": "{{name}} alterou {{formatted}} registro",
       "changedBy_other": "{{name}} alterou {{formatted}} registros",
       "failure": "O retrocesso de {{org}} para “{{name}}” terminou antes do fim: o que ele fez está listado abaixo. Retroceda de novo para retomar o que ainda difere.",

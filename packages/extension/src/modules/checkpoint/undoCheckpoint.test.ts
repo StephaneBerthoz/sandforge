@@ -511,6 +511,7 @@ describe('undoCheckpoint, on the memory org', () => {
         objectApiName: 'Account',
         reason: 'changedDuringRewind',
         by: COLLEAGUE,
+        byName: 'Grace Tester',
         count: 1,
         ids: [account(1)],
       },

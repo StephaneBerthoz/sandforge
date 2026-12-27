@@ -1831,7 +1831,8 @@ export interface RewindErasedSince {
 /**
  * How a rewind or an undo ended. `partial`: records still differ from the
  * checkpoint among the fields it compares; `unstable`: another user changed
- * records during it, left as they made them.
+ * records during it, left as they made them, or changed one in the moment
+ * before the rewind wrote it (`RewindResult.writtenOver`).
  */
 export type RewindStatus = 'success' | 'partial' | 'failure' | 'unstable' | 'cancelled';
 
@@ -1864,12 +1865,34 @@ export interface RewindResidual {
   reason: RewindResidualReason;
   /** The user who last changed them, by Id, when another user did. */
   by?: string;
+  /**
+   * That user's name, as the org gives it: they may have changed nothing
+   * before the preview, whose names say who had. Absent when it gives none.
+   */
+  byName?: string;
   /** How many. */
   count: number;
   /** Their ids, or the first of them when there are many: {@link count} says how many there are. */
   ids: string[];
   /** The org's words, for a refusal; the rewind's own, for a record it kept. */
   message?: string;
+}
+
+/**
+ * Records of one object another user changed after the rewind read them for
+ * the last time and before it wrote them, as their field history tells: the
+ * rewind may have written over that change, which the history keeps.
+ */
+export interface RewindWrittenOver {
+  objectApiName: string;
+  /** The user who changed them, by Id. */
+  by: string;
+  /** That user's name, as the org gives it; absent when it gives none. */
+  byName?: string;
+  /** How many. */
+  count: number;
+  /** Their ids, or the first of them when there are many. */
+  ids: string[];
 }
 
 /**
@@ -1983,6 +2006,13 @@ export interface RewindResult {
   cameBackAlong?: Array<{ objectApiName: string; count: number }>;
   /** What still differs once it read the org again. */
   residual: RewindResidual[];
+  /**
+   * A rewind's alone: what another user changed in the moment before it wrote
+   * the record, which it may have written over: its status is `unstable`.
+   * Told by the field history the org keeps, so a change of a field without
+   * one is not among them. Absent when there is none.
+   */
+  writtenOver?: RewindWrittenOver[];
   /**
    * Objects the last read of the org could not read, with the reason: never
    * taken for objects that match the checkpoint, so a rewind that names one

@@ -107,6 +107,7 @@ import {
   type RewindOrg,
 } from './rewindOrg.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import { withUserNames } from './residualNames.js';
 import { rewindWriters } from './rewindPlan.js';
 import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
@@ -717,6 +718,7 @@ export async function undoCheckpoint(
             lock: locked.lock,
             objects: checkpoint.objects,
             org: count.org,
+            own: rewindWriters(checkpoint.takenBy, userId),
             undelete: count.undelete,
             // Half of what the requests it read leave past its own, for the
             // calls a limit of the org's automation has it send smaller.
@@ -745,7 +747,7 @@ export async function undoCheckpoint(
     }
     if ('relit' in undone) return { undone: false, refusal: undone.relit };
     const outcome = undone;
-    const residual = residualOf(outcome.residual, owners);
+    const residual = await withUserNames(count.org, residualOf(outcome.residual, owners));
     const status = statusOf(outcome, residual);
     const notes = [...outcome.notes];
     if (status !== 'cancelled' && status !== 'failure') {

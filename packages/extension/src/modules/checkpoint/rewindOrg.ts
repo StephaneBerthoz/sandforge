@@ -383,6 +383,9 @@ import {
   type RewindPlanLeft,
   type RewindPlanLeftReason,
 } from './rewindPlan.js';
+import { ChangesUnderWrites } from './changesUnderWrites.js';
+import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
+import { withUserNames } from './residualNames.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
 import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
@@ -1727,31 +1730,6 @@ interface PlanMade {
   acted: Map<string, RecordKeySet>;
 }
 
-/**
- * A reader that keeps every describe it is answered in full, by object: the
- * relationships a pass reads the children that come back with a record
- * through, and the estimate counts.
- */
-function keepingDescribes(reader: CompositeReader): {
-  reader: CompositeReader;
-  bodies: Map<string, unknown>;
-} {
-  const bodies = new Map<string, unknown>();
-  return {
-    bodies,
-    reader: {
-      lane: () => reader.lane(),
-      tooling: (soql) => reader.tooling(soql),
-      calls: () => reader.calls(),
-      describe: async (objectApiName, modifiedSince) => {
-        const answer = await reader.describe(objectApiName, modifiedSince);
-        if ('body' in answer) bodies.set(objectApiName, answer.body);
-        return answer;
-      },
-    },
-  };
-}
-
 /** The objects whose records each step of a plan writes, and what a removal sets back to Draft. */
 function stepsOf(plan: RewindPlan): ForgeRemovalSteps {
   const objects = plan.objects;
@@ -2037,7 +2015,7 @@ class Rewind {
   private readonly ownDirs: string[] = [];
   /** Whether it went through: the preview it acted on is then deleted too. */
   private ended = false;
-  private readonly kept: ReturnType<typeof keepingDescribes>;
+  private readonly kept: KeptDescribes;
   /** The org's objects, described once when a read needs them. */
   private global: Promise<unknown> | undefined;
   /** Per object of records that came back with a parent, the cascades of their own children. */
@@ -2059,6 +2037,8 @@ class Rewind {
   private readonly stamps: Record<string, string> = {};
   /** The same dates, by the record's key, in milliseconds. */
   private readonly stampOf = new Map<string, number>();
+  /** What it gave back, for what someone changed in the moment before it wrote it. */
+  private readonly underWrites = new ChangesUnderWrites();
   /** When its removals ran, and as whom. */
   private readonly spans: ForgeRemovalSpan[] = [];
   /** The user the rewind writes as. */
@@ -2645,6 +2625,14 @@ class Rewind {
       if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
       cancelled = true;
     }
+    const under = await this.underWrites.read({
+      kept: this.kept,
+      since: tr,
+      own: rewindWriters(checkpoint.takenBy, this.userId),
+      stampOf: this.stampOf,
+      fieldsOf: this.allowLists(fresh.diff),
+      ...(this.signal ? { signal: this.signal } : {}),
+    });
     if (this.stopped()) cancelled = true;
 
     const tally = await passesTally({ tally: one, plan: first.plan }, second);
@@ -2656,6 +2644,8 @@ class Rewind {
     }
     const residual =
       !cancelled && verify ? await this.residualOf(verify, fresh, made, one, second?.tally) : [];
+    this.notes.push(...under.notes);
+    const writtenOver = await withUserNames(this.org, under.over, fresh.diff.userNames);
     const unread = !cancelled && verify ? this.pickedOnly(verify.diff.unread) : [];
     const scope = await this.scopeOf(!cancelled ? verify : undefined, fresh);
     const did =
@@ -2666,7 +2656,7 @@ class Rewind {
       one.cameBackRestored + (second?.tally.cameBackRestored ?? 0) > 0;
     const status: RewindStatus = cancelled
       ? 'cancelled'
-      : residual.some((entry) => entry.reason === 'changedDuringRewind')
+      : writtenOver.length > 0 || residual.some((entry) => entry.reason === 'changedDuringRewind')
         ? 'unstable'
         : residual.length > 0 || unread.length > 0
           ? did
@@ -2787,6 +2777,7 @@ class Rewind {
         status,
         tally,
         residual,
+        writtenOver,
         unread,
         passes: second ? 2 : 1,
         leftToday: remaining,
@@ -2919,6 +2910,7 @@ class Rewind {
     status: RewindStatus;
     tally: Awaited<ReturnType<typeof passesTally>>;
     residual: RewindResidual[];
+    writtenOver?: RewindResult['writtenOver'];
     unread: RewindDiff['unread'];
     passes: number;
     /** The requests the org had left today when the rewind began. */
@@ -2952,6 +2944,7 @@ class Rewind {
       ...((parts.carriers ?? []).length > 0 ? { carriers: parts.carriers } : {}),
       ...((parts.draftsLeft ?? []).length > 0 ? { draftsLeft: parts.draftsLeft } : {}),
       residual: parts.residual,
+      ...((parts.writtenOver ?? []).length > 0 ? { writtenOver: parts.writtenOver } : {}),
       ...(parts.unread.length > 0 ? { unread: [...parts.unread] } : {}),
       passes: parts.passes,
       ...(parts.undo ? { undo: parts.undo } : {}),
@@ -3562,13 +3555,7 @@ class Rewind {
    * lists the flag — are read with it.
    */
   private async cascadesOf(objectApiName: string): Promise<Cascade[]> {
-    let body = this.kept.bodies.get(objectApiName);
-    if (body === undefined) {
-      // Kept by the reader: described once, however often its records come back.
-      const answer = await this.kept.reader.describe(objectApiName);
-      body = 'body' in answer ? answer.body : undefined;
-    }
-    const parsed = checkpointDescribeSchema.safeParse(body);
+    const parsed = checkpointDescribeSchema.safeParse(await this.kept.describeOf(objectApiName));
     if (!parsed.success) throw new Error(`The org gave no describe of ${objectApiName}.`);
     const persons =
       objectApiName === ACCOUNT &&
@@ -3630,12 +3617,7 @@ class Rewind {
    * @throws When the org would not describe it.
    */
   private async insertFieldsOf(objectApiName: string): Promise<InsertFields> {
-    let body = this.kept.bodies.get(objectApiName);
-    if (body === undefined) {
-      const answer = await this.kept.reader.describe(objectApiName);
-      body = 'body' in answer ? answer.body : undefined;
-    }
-    const parsed = checkpointDescribeSchema.safeParse(body);
+    const parsed = checkpointDescribeSchema.safeParse(await this.kept.describeOf(objectApiName));
     if (!parsed.success) throw new Error(`The org gave no describe of ${objectApiName}.`);
     const held = this.request.checkpoint.objects.find(
       (object) => object.objectApiName === objectApiName,
@@ -4519,6 +4501,7 @@ class Rewind {
       const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, objectApiName);
       const held = plan.giveBack.heldBy.find((entry) => entry.objectApiName === objectApiName);
       const status = fields.find((field) => field.toLowerCase() === 'status');
+      const own = rewindWriters(checkpoint.takenBy, this.userId);
       for await (const page of spool.pages(objectApiName, SNAPSHOT_CHUNK_IDS)) {
         // Made again by this pass, the bin no longer giving it back: the
         // record that stands for it holds the checkpoint's values already.
@@ -4545,7 +4528,8 @@ class Rewind {
             backups: writtenBack(index.chunk(chunk), objectApiName, written, rows, this.leftFields),
             fields: { [objectApiName]: [...written] },
             changedAfter: plan.restore.changedAfter,
-            ownWriters: rewindWriters(checkpoint.takenBy, this.userId),
+            ownWriters: own,
+            readAgainBut: own,
             includeChanged: false,
             stamps: { ...plan.restore.stamps, ...this.stamps },
             keep: journal.keep,
@@ -4554,6 +4538,7 @@ class Rewind {
             ...(this.signal ? { signal: this.signal } : {}),
           });
           stamp(outcome.stamps);
+          this.underWrites.gaveBack(objectApiName, outcome.stamps);
           if (outcome.wrote) {
             tally.wrote = true;
             await journal.wrote(this.clock.aheadMs());
@@ -4780,7 +4765,8 @@ class Rewind {
       }
     }
     await this.linksStillDiffering(verify.dir, made, tallies, add);
-    return [...groups.values()];
+    const { userNames } = fresh.diff;
+    return withUserNames(this.org, [...groups.values()], userNames, verify.diff.userNames);
   }
 
   /**

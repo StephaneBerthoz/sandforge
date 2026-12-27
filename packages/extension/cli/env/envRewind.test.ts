@@ -351,6 +351,25 @@ describe('a rewind of the environment', () => {
     );
   });
 
+  it('keeps them too when someone changed records as the rewind wrote them, and says how many', async () => {
+    const state = await written();
+    const unstable = {
+      ...rewound('unstable'),
+      residual: [],
+      writtenOver: [{ object: 'Case', by: '005000000000003AAA', count: 2, ids: [] }],
+    };
+    const { runner, lines } = scripted({ rewind: answered(4, unstable) });
+
+    const outcome = await rewindEnvironment(depsOf(runner), input('destroy', state));
+
+    expect(outcome.exitCode).toBe(4);
+    expect(lines.map((line) => line[0])).toEqual(['rewind']);
+    expect(await store.read(ORG_ID, 'pool')).toEqual(state);
+    expect(rewindResultLines(outcome.result)).toContain(
+      `  rewind to ${BEFORE}: exit 4, unstable  1 deleted, 2 given back, 1 brought back, 2 changed as it wrote them, maybe written over`,
+    );
+  });
+
   it('says a rewind that would make records again with new Ids is never asked, and how to make it', async () => {
     const state = await written();
     const { runner } = scripted({
