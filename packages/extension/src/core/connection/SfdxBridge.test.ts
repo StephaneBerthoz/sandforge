@@ -101,6 +101,13 @@ function scriptSf(script: ScriptedSf): SeenExec[] {
   return seen;
 }
 
+/**
+ * What `exec` is told of a run's limit: nothing on Windows, where it would
+ * stop the shell alone (`sfRun.windows.test.ts` holds that limit).
+ */
+const limitGivenToExec = (ms: number): { timeout?: number } =>
+  process.platform === 'win32' ? {} : { timeout: ms };
+
 describe('SfdxBridge', () => {
   let bridge: SfdxBridge;
   let readToken: ReturnType<typeof vi.fn<CliTokenReader>>;
@@ -128,7 +135,7 @@ describe('SfdxBridge', () => {
           maxBuffer: 10 * 1024 * 1024,
           windowsHide: true,
           // A managed laptop's sf took 13 s to say its version.
-          timeout: 30_000,
+          ...limitGivenToExec(30_000),
         }),
       );
     });
@@ -249,7 +256,7 @@ describe('SfdxBridge', () => {
         'sf org list --json',
         expect.objectContaining({
           // Behind a proxy that is down, sf says so of each org after 32 s.
-          timeout: 45_000,
+          ...limitGivenToExec(45_000),
           maxBuffer: 10 * 1024 * 1024,
           windowsHide: true,
         }),

@@ -44,7 +44,7 @@ import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
 import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
 import { proxiedConnection } from './proxiedConnection.js';
-import { stopProcessTree } from './stopProcessTree.js';
+import { processTreeStopped } from './stopProcessTree.js';
 
 /** How long `sf --version` may take before the CLI is said to be missing. */
 const CLI_VERSION_TIMEOUT_MS = 30_000;
@@ -82,10 +82,9 @@ const TOKEN_READS_AT_ONCE = 4;
 const KIND_READ_TIMEOUT_MS = 15_000;
 
 /**
- * How long past its own timeout a login run may keep the caller waiting. On
- * Windows the timeout kills only the shell `exec` starts, and sf's node child
- * can keep the output pipe open after it; past this the run is abandoned and
- * its process tree killed (the same bound ConnectionHelper puts on sf reads).
+ * How long past its own timeout a login run started without a shell may keep
+ * the caller waiting: Node stops that process alone, and one it started may
+ * hold the output pipe open. Past this the run is abandoned.
  */
 const CLI_LOGIN_GRACE_MS = 2_000;
 
@@ -129,7 +128,9 @@ interface SfRun {
  * shell (CVE-2024-27980), so the command goes through `cmd.exe` as `exec`
  * builds it — the one place a command line is written, as ConnectionHelper
  * also does. Every argument is double-quoted after the characters cmd.exe
- * would still act on are refused ({@link quoteForCmd}).
+ * would still act on are refused ({@link quoteForCmd}). Past its limit the
+ * shell and the CLI under it are stopped ({@link processTreeStopped}), where
+ * `exec` itself would stop the shell alone and leave the CLI running.
  *
  * stdin is always ended: nothing the CLI might prompt for can hold the run
  * open. `input` is how a secret reaches the CLI without ever appearing on a
@@ -142,16 +143,17 @@ async function runSf(
   options: { timeoutMs: number; input?: string },
 ): Promise<SfRun> {
   const { exec, execFile } = await childProcessModule();
+  const onWindows = process.platform === 'win32';
   return new Promise<SfRun>((resolve) => {
     const execOptions = {
       encoding: 'utf8' as const,
       maxBuffer: MAX_BUFFER,
       windowsHide: true,
-      timeout: options.timeoutMs,
       env: sfChildEnv(),
     };
     const deadline: { timer?: ReturnType<typeof setTimeout> } = {};
     let settled = false;
+    let late = false;
     const settle = (run: SfRun): void => {
       if (settled) return;
       settled = true;
@@ -159,6 +161,8 @@ async function runSf(
       resolve(run);
     };
     const done = (error: SfFailure | null, stdout: string, stderr: string): void => {
+      // Stopped at its limit, the shell ends on an exit code of its own.
+      if (late) return;
       settle({
         stdout: String(stdout),
         stderr: String(stderr),
@@ -168,33 +172,39 @@ async function runSf(
       });
     };
 
-    const child =
-      process.platform === 'win32'
-        ? exec(
-            ['sf', ...args.map((arg) => quoteForCmd(arg.value, arg.role))].join(' '),
-            execOptions,
-            done,
-          )
-        : execFile(
-            'sf',
-            args.map((arg) => arg.value),
-            execOptions,
-            done,
-          );
+    const child = onWindows
+      ? exec(
+          ['sf', ...args.map((arg) => quoteForCmd(arg.value, arg.role))].join(' '),
+          execOptions,
+          done,
+        )
+      : execFile(
+          'sf',
+          args.map((arg) => arg.value),
+          { ...execOptions, timeout: options.timeoutMs },
+          done,
+        );
 
-    deadline.timer = setTimeout(() => {
-      settle({
-        stdout: '',
-        stderr: '',
-        failure: {
-          message: `sf did not finish within ${Math.round(options.timeoutMs / 1000)} s`,
-          killed: true,
-        },
-      });
-      if (process.platform === 'win32' && child.pid !== undefined) {
-        stopProcessTree(child.pid, execFile);
-      }
-    }, options.timeoutMs + CLI_LOGIN_GRACE_MS);
+    deadline.timer = setTimeout(
+      () => {
+        late = true;
+        const stopped = (): void =>
+          settle({
+            stdout: '',
+            stderr: '',
+            failure: {
+              message: `sf did not finish within ${Math.round(options.timeoutMs / 1000)} s`,
+              killed: true,
+            },
+          });
+        if (onWindows && child.pid !== undefined) {
+          void processTreeStopped(child.pid, execFile).then(stopped);
+        } else {
+          stopped();
+        }
+      },
+      onWindows ? options.timeoutMs : options.timeoutMs + CLI_LOGIN_GRACE_MS,
+    );
 
     // A CLI that exits before reading its input closes the pipe; the write
     // then fails with EPIPE, which must not surface as an uncaught error. A

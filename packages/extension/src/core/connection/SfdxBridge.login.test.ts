@@ -324,6 +324,35 @@ describe('SfdxBridge.loginJwt on Windows', () => {
     );
   });
 
+  describe('past its limit', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('stops the shell and the CLI under it, while the shell is there to find it by, then says so', async () => {
+      const calls = scriptCli([{ hang: true }]);
+
+      const login = new SfdxBridge().loginJwt({ ...JWT_REQUEST, keyFile: 'C:\\keys\\server.key' });
+      const settled = expect(login).rejects.toThrow('sf org login jwt did not finish within 60 s.');
+      await vi.advanceTimersByTimeAsync(59_000);
+      // Left to exec, the limit would stop the shell alone, and taskkill find nothing by it.
+      expect(vi.mocked(exec).mock.calls[0]?.[1]).not.toHaveProperty('timeout');
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(calls[1]).toMatchObject({
+        file: expect.stringMatching(/taskkill\.exe$/),
+        args: ['/pid', '4242', '/T', '/F'],
+      });
+      // taskkill says it is done: nothing more is waited for.
+      await vi.advanceTimersByTimeAsync(1);
+      await settled;
+    });
+  });
+
   it.each([
     ['a percent sign', 'C:\\keys\\%USERPROFILE%.key'],
     ['an exclamation mark', 'C:\\keys\\!secret!.key'],

@@ -32,6 +32,20 @@ export function stopProcessTree(
   run(taskkillPath(), treeOf(pid), { windowsHide: true }, () => stopped());
 }
 
+/** How long a caller waits for a `taskkill` that may hang too. */
+const STOPPED_WITHIN_MS = 2_000;
+
+/** {@link stopProcessTree}, waited for: until they are stopped, or two seconds at most. */
+export async function processTreeStopped(pid: number, run: typeof execFile): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const waiting = setTimeout(resolve, STOPPED_WITHIN_MS);
+    stopProcessTree(pid, run, () => {
+      clearTimeout(waiting);
+      resolve();
+    });
+  });
+}
+
 /** How long a process that is ending waits for `taskkill`. */
 const TASKKILL_TIMEOUT_MS = 5_000;
 

@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +16,7 @@ import { stubSf, type StubSf } from '../../test/stubSf.js';
 import { refreshTokenViaCli } from './ConnectionHelper.js';
 import { SfdxBridge } from './SfdxBridge.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
-import { askSf, resetSfReading, SF_READ_TIMEOUT_MS } from './sfRun.js';
+import { askSf, execAsync, resetSfReading, SF_READ_TIMEOUT_MS } from './sfRun.js';
 
 /**
  * `sf` as a process of its own, started and read as the extension and the
@@ -167,6 +175,29 @@ describe('askSf', () => {
       `sf did not answer within ${paced(1)} s — check the Salesforce CLI`,
     );
     expect(stub.starts()).toHaveLength(1);
+  });
+
+  const asked: Array<[string, () => Promise<unknown>]> = [
+    ['asked something', () => askSf(DISPLAY, paced(1_000))],
+  ];
+  // Elsewhere a shell is stopped at its limit, and the sf under it left to end.
+  if (process.platform === 'win32') {
+    asked.push(['asked its version', () => execAsync('sf --version', { timeout: paced(1_000) })]);
+  }
+  it.each(asked)('leaves nothing of an sf running that hung, %s', async (_asked, ask) => {
+    const held = join(folder, 'pid');
+    sf(`
+      require('node:fs').writeFileSync(${JSON.stringify(held)}, String(process.pid));
+      setTimeout(() => undefined, 60_000);
+    `);
+
+    await expect(ask()).rejects.toThrow();
+
+    const pid = Number(readFileSync(held, 'utf8'));
+    // Signal 0 stops nothing: it asks whether the process is there.
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/), {
+      timeout: paced(5_000),
+    });
   });
 
   it('hears an sf out that gives up on a dead network after 32 s, where it was stopped at 30', async () => {

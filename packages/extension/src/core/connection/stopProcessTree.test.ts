@@ -1,6 +1,11 @@
 import type { execFile, execFileSync } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { stopProcessTree, stopProcessTreeNow, taskkillPath } from './stopProcessTree.js';
+import {
+  processTreeStopped,
+  stopProcessTree,
+  stopProcessTreeNow,
+  taskkillPath,
+} from './stopProcessTree.js';
 
 describe('stopProcessTree', () => {
   it("runs the system's own taskkill, never one of the folder the command runs in", () => {
@@ -25,6 +30,28 @@ describe('stopProcessTree', () => {
     (run.mock.calls[0]?.[3] as (err: Error) => void)(new Error('not found'));
 
     expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('is waited for until they are stopped, or two seconds when taskkill hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      const run = vi.fn();
+      const quick = vi.fn();
+      const hung = vi.fn();
+
+      void processTreeStopped(4242, run as unknown as typeof execFile).then(quick);
+      void processTreeStopped(4343, run as unknown as typeof execFile).then(hung);
+      (run.mock.calls[0]?.[3] as () => void)();
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(quick).toHaveBeenCalledTimes(1);
+      expect(hung).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(hung).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops them before it returns, for a process that is ending, and ends well when there are none', () => {

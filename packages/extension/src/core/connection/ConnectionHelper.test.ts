@@ -1093,8 +1093,8 @@ describe('ConnectionHelper', () => {
       expect(calls.length).toBe(2);
       for (const call of calls) {
         const opts = call[call.length - 1] as { timeout?: unknown };
-        expect(typeof opts.timeout).toBe('number');
-        expect(opts.timeout as number).toBeGreaterThan(0);
+        // On Windows the run is stopped by its process tree, as the next test holds it.
+        expect(opts.timeout).toEqual(process.platform === 'win32' ? undefined : 45_000);
       }
     });
 
@@ -1123,11 +1123,14 @@ describe('ConnectionHelper', () => {
         );
         await vi.waitFor(() => expect(mockExec).toHaveBeenCalledTimes(1));
 
-        await vi.advanceTimersByTimeAsync(46_000);
+        await vi.advanceTimersByTimeAsync(44_000);
         expect(outcome).toBe('pending');
         expect(mockExecFile).not.toHaveBeenCalled();
 
+        // Its limit, then the two seconds a taskkill that says nothing is given.
         await vi.advanceTimersByTimeAsync(1_000);
+        expect(mockExecFile).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(2_000);
         expect(outcome).toBeInstanceOf(Error);
         expect((outcome as Error).message).toMatch(
           /^ORG_AUTH_EXPIRED: The session with "test-org".*sf did not answer within 45 s — check the Salesforce CLI/,

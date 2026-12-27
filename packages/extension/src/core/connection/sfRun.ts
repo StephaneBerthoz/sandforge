@@ -10,7 +10,7 @@
  * not, and failed there on "no JSON" or "Unexpected end of JSON input".
  */
 
-import type { ChildProcess } from 'child_process';
+import type { ChildProcess, execFile } from 'child_process';
 import { SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { cutAtWord } from '../common/cutAtWord.js';
@@ -25,7 +25,7 @@ import {
 } from './sfEnvironment.js';
 import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
 import { readOutputFiles } from './sfOutputFiles.js';
-import { stopProcessTree } from './stopProcessTree.js';
+import { processTreeStopped } from './stopProcessTree.js';
 
 /** The most one `sf` run may print. */
 export const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
@@ -45,11 +45,9 @@ export const SF_START_TIMEOUT_MS = 30_000;
 export const SF_READ_TIMEOUT_MS = 45_000;
 
 /**
- * How long past its limit a run may keep its caller waiting. The limit of
- * `exec` stops only the process it started. On Windows that is the shell, and
- * when sf's own node child keeps the output pipe open, `exec` never calls
- * back. Past this the caller stops waiting and the whole process tree is
- * stopped.
+ * How long past its limit a run started without a shell may keep its caller
+ * waiting: Node stops that process alone, and one it started may hold the
+ * output pipe open, which keeps Node from calling back.
  */
 const DEADLINE_GRACE_MS = 2_000;
 
@@ -78,21 +76,71 @@ export function childProcessModule(): Promise<typeof import('child_process')> {
 /**
  * Execute a shell command asynchronously.
  * Uses exec (with shell) so that .cmd/.ps1 shims resolve correctly on Windows.
- * windowsHide prevents cmd.exe flash on Windows.
+ * windowsHide prevents cmd.exe flash on Windows. Past `timeout` it rejects,
+ * `killed` on its error; on Windows all it started is stopped with it
+ * ({@link withinLimit}).
  */
 export async function execAsync(
   command: string,
-  options?: { timeout?: number; maxBuffer?: number },
+  options: { timeout?: number; maxBuffer?: number } = {},
 ): Promise<{ stdout: string; stderr: string }> {
-  const { exec } = await childProcessModule();
+  const { exec, execFile } = await childProcessModule();
   const { promisify } = await import('util');
-  const result = await promisify(exec)(command, {
+  const { timeout, ...bounds } = options;
+  const onWindows = process.platform === 'win32';
+  const running = promisify(exec)(command, {
     maxBuffer: MAX_BUFFER,
     windowsHide: true,
     env: sfChildEnv(),
-    ...options,
+    ...bounds,
+    ...(timeout === undefined || onWindows ? {} : { timeout }),
   });
+  const result = await (timeout !== undefined && onWindows
+    ? withinLimit(running, timeout, execFile)
+    : running);
   return { stdout: String(result.stdout), stderr: String(result.stderr) };
+}
+
+/**
+ * What `running` gives, or a refusal said `killed` once its limit is passed
+ * and what it started is stopped.
+ *
+ * On Windows the limit of `exec` stops the shell alone: sf's own Node process
+ * went on under it, held its files or its pipes open, and nothing found it
+ * any more by a shell that had gone. The whole tree is stopped there, and
+ * waited for, while its shell still runs to find it by.
+ */
+async function withinLimit<T>(
+  running: Promise<T> & { child?: ChildProcess },
+  timeoutMs: number,
+  run: typeof execFile,
+): Promise<T> {
+  const { child } = running;
+  return new Promise<T>((resolve, reject) => {
+    let late = false;
+    const limit = setTimeout(() => {
+      late = true;
+      const stopped = (): void =>
+        reject(Object.assign(new Error('sf ran past its limit'), { killed: true }));
+      if (process.platform === 'win32' && child?.pid !== undefined) {
+        void processTreeStopped(child.pid, run).then(stopped);
+      } else {
+        child?.kill();
+        stopped();
+      }
+    }, timeoutMs);
+    running.then(
+      (answer) => {
+        clearTimeout(limit);
+        resolve(answer);
+      },
+      (err: unknown) => {
+        clearTimeout(limit);
+        // Stopped at its limit, it ends on an exit code of its own.
+        if (!late) reject(err as Error);
+      },
+    );
+  });
 }
 
 /**
@@ -163,12 +211,8 @@ function howItEnded(
 }
 
 /**
- * Run `line`, whose output goes to files, and stop it at its limit.
- *
- * On Windows the limit of `exec` stops the shell alone: sf's own Node process
- * went on under it, held the files open, and Windows removes no file that is
- * open. The whole tree is stopped there, and waited for, while its shell
- * still runs to find it by.
+ * Run `line`, whose output goes to files, and stop it at its limit
+ * ({@link withinLimit}): Windows removes no file that a process holds open.
  */
 async function runIntoFiles(
   line: string,
@@ -182,37 +226,8 @@ async function runIntoFiles(
     windowsHide: true,
     env: sfChildEnv(),
   });
-  const { child } = running;
-  writtenBy(child?.pid);
-  await new Promise<void>((resolve, reject) => {
-    let late = false;
-    const limit = setTimeout(() => {
-      late = true;
-      let waiting: ReturnType<typeof setTimeout> | undefined;
-      const stopped = (): void => {
-        clearTimeout(waiting);
-        reject(Object.assign(new Error('sf ran past its limit'), { killed: true }));
-      };
-      if (process.platform === 'win32' && child?.pid !== undefined) {
-        waiting = setTimeout(stopped, DEADLINE_GRACE_MS);
-        stopProcessTree(child.pid, execFile, stopped);
-      } else {
-        child?.kill();
-        stopped();
-      }
-    }, timeoutMs);
-    running.then(
-      () => {
-        clearTimeout(limit);
-        resolve();
-      },
-      (err: unknown) => {
-        clearTimeout(limit);
-        // Stopped at its limit, it ends on an exit code of its own.
-        if (!late) reject(err as Error);
-      },
-    );
-  });
+  writtenBy(running.child?.pid);
+  await withinLimit(running, timeoutMs, execFile);
 }
 
 /**
@@ -322,20 +337,24 @@ function sfLine(args: readonly string[]): string {
  *
  * POSIX: `execFile` with argv, no shell. Windows: `sf` is `sf.cmd`, which
  * needs a shell to be found and started, so the line goes through `exec`,
- * each word quoted. A run past its deadline is stopped with its process tree.
+ * each word quoted, and a run past its limit is stopped with all it started
+ * ({@link processTreeStopped}): `exec` itself would stop the shell alone.
  */
 async function runThroughPipes(args: readonly string[], timeoutMs: number): Promise<PipedRun> {
   const { exec, execFile } = await childProcessModule();
   const started = Date.now();
+  const onWindows = process.platform === 'win32';
   return new Promise<PipedRun>((resolve) => {
     const options = {
       encoding: 'utf8' as const,
       maxBuffer: MAX_BUFFER,
       windowsHide: true,
-      timeout: timeoutMs,
       env: sfChildEnv(),
     };
+    let late = false;
     const done = (error: Error | null, stdout: string, stderr: string): void => {
+      // Stopped at its limit, the shell ends on an exit code of its own.
+      if (late) return;
       clearTimeout(deadline);
       const { code, killed } = (error ?? {}) as { code?: unknown; killed?: boolean };
       resolve({
@@ -346,20 +365,25 @@ async function runThroughPipes(args: readonly string[], timeoutMs: number): Prom
       });
     };
     const running: { child?: ChildProcess } = {};
-    const deadline = setTimeout(() => {
-      resolve({
-        stdout: '',
-        stderr: '',
-        ms: Date.now() - started,
-        failure: { message: 'sf ran past its limit', killed: true },
-      });
-      const pid = running.child?.pid;
-      if (process.platform === 'win32' && pid !== undefined) stopProcessTree(pid, execFile);
-    }, timeoutMs + DEADLINE_GRACE_MS);
-    running.child =
-      process.platform === 'win32'
-        ? exec(sfLine(args), options, done)
-        : execFile('sf', [...args], options, done);
+    const deadline = setTimeout(
+      () => {
+        late = true;
+        const stopped = (): void =>
+          resolve({
+            stdout: '',
+            stderr: '',
+            ms: Date.now() - started,
+            failure: { message: 'sf ran past its limit', killed: true },
+          });
+        const pid = running.child?.pid;
+        if (onWindows && pid !== undefined) void processTreeStopped(pid, execFile).then(stopped);
+        else stopped();
+      },
+      onWindows ? timeoutMs : timeoutMs + DEADLINE_GRACE_MS,
+    );
+    running.child = onWindows
+      ? exec(sfLine(args), options, done)
+      : execFile('sf', [...args], { ...options, timeout: timeoutMs }, done);
     // Nothing the CLI might ask can hold the run open; one that ends before
     // the pipe is closed breaks it, which is no news.
     running.child?.stdin?.once('error', () => undefined);
