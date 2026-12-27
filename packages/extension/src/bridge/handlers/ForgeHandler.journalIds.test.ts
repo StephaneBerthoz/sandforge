@@ -1123,10 +1123,13 @@ describe('a run whose ids are in its journal', () => {
     /** Why the target cannot be reached, when it cannot. */
     let unreachable: string | undefined;
     /** When the target created each record, by its id. */
+    const [FIRST, LAST_ANSWERED, LAST] = [1_000, 180_000, 270_000].map(
+      (after) => new Date(Date.now() + after),
+    ) as [Date, Date, Date];
     const createdAt = new Map([
-      [targetOf('001', 1), '2026-10-20T10:00:01.000+0000'],
-      [targetOf('003', 3), '2026-10-20T10:03:00.000+0000'],
-      [FOUND, '2026-10-20T10:04:30.000+0000'],
+      [targetOf('001', 1), FIRST.toISOString()],
+      [targetOf('003', 3), LAST_ANSWERED.toISOString()],
+      [FOUND, LAST.toISOString()],
     ]);
 
     beforeEach(() => {
@@ -1255,8 +1258,8 @@ describe('a run whose ids are in its journal', () => {
       await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
 
       expect(removalOptions[0]).toMatchObject({
-        runStartedAt: new Date('2026-10-20T10:00:01.000Z'),
-        runEndedAt: new Date('2026-10-20T10:04:30.000Z'),
+        runStartedAt: FIRST,
+        runEndedAt: LAST,
         // When its last call went, for what someone changed before it landed to stay.
         runStoppedAt: sentAt,
       });
@@ -1269,8 +1272,8 @@ describe('a run whose ids are in its journal', () => {
       await send('wv-verify', 'forge:verify:request', { forgeId: entry.forgeId });
 
       expect(verified[0]).toMatchObject({
-        runStartedAt: new Date('2026-10-20T10:00:01.000Z'),
-        runEndedAt: new Date('2026-10-20T10:03:00.000Z'),
+        runStartedAt: FIRST,
+        runEndedAt: LAST_ANSWERED,
       });
       expect(verified[0]).not.toHaveProperty('runRecordedAt');
     });

@@ -1,0 +1,261 @@
+/**
+ * When the target dated the writes of a run its journal alone dates: read
+ * from the records the journal names (`JournalWriteBounds`), by the target's
+ * own clock. See `ForgeRunJournal.writtenBetween`.
+ */
+
+import type { ForgeLastModified, ForgeWrittenBetween } from '@sandforge/shared';
+import type { Connection } from 'jsforce';
+
+import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { orgAheadOf } from '../seed/seedRunSweep.js';
+
+/**
+ * What dating a run from its journal reads of the org it wrote to. Its clock
+ * is read only where the machine's cannot stand for it; without one, the
+ * two are taken to agree.
+ */
+export type JournalDatesTarget = Pick<Connection, 'query'> & {
+  soap?: Pick<Connection['soap'], 'getServerTimestamp'>;
+};
+
+/**
+ * How long past the journal's last line, on the clock of the machine that
+ * wrote it, the last write a run dated from its journal ends at may be: a
+ * record written to since — edited by hand, a day later — does not stretch
+ * the run's window to that day.
+ */
+export const JOURNAL_LAST_WRITE_SLACK_MS = 10 * 60_000;
+
+/** A record a journal names. */
+export interface JournalRecord {
+  objectApiName: string;
+  id: string;
+}
+
+/** A record its run created, with when the part that did began, on the clock of the machine that ran it. */
+export interface JournalCreated extends JournalRecord {
+  since?: string;
+}
+
+/** What a journal's lines say of when its run wrote: see `ForgeRunJournal.writeBoundsAt`. */
+export interface JournalWriteBounds {
+  first?: JournalCreated;
+  lastCreated?: JournalCreated;
+  /** Of the part `part`, when asked of one, the first record it created. */
+  firstInPart?: JournalCreated;
+  /** Of the part `part`, when asked of one, the last record it created. */
+  lastCreatedInPart?: JournalCreated;
+  lastUpdated?: JournalRecord;
+  /** The last articles sent to be published after that one, whose answer no line says. */
+  publishing?: JournalRecord[];
+  /** The user the run wrote as, where its head names one. */
+  runUserId?: string;
+  /** The latest time a line of the journal holds, on the clock of the machine that wrote it. */
+  lastAt?: string;
+  /**
+   * When the run stopped writing, or its part `part` when asked of one, on
+   * that clock: when it ended, or its last call went. The end a window
+   * writes for a run it finds interrupted is not the run's.
+   */
+  stoppedAt?: string;
+  /**
+   * When the last Bulk API job of the run that wrote after its sender had
+   * stopped ended, as the org dated it (`jobEndedLine`); of the part `part`,
+   * when asked of one, `jobEndedInPart`.
+   */
+  jobEnded?: string;
+  jobEndedInPart?: string;
+  /**
+   * When the calls that write records went, on the clock of the machine
+   * that wrote the journal: the first, and the latest time a line holds
+   * since. Of the part `part` alone, when asked of one. What dates a run
+   * that created no record.
+   */
+  calls?: { at: string; lastAt: string };
+  /**
+   * Who was the last to modify the records of each part as it ended, where
+   * it kept that (`changedWhileWriting`); of the part `part`, when asked of one.
+   */
+  lastModified?: ForgeLastModified[];
+}
+
+/** When a record was created by the run, and whether its system stamp says it. */
+interface CreatedOn {
+  at: number;
+  byStamp: boolean;
+}
+
+/**
+ * The span of the writes the bounds name, as the target dates them: from when
+ * the first record was created to when the last was, or the last one written
+ * to since was, an article sent to be published among them. None when it holds neither the first nor the last.
+ *
+ * @param scope - `'part'`: the asked part's own span, its first record to its
+ *   last, nothing else's.
+ */
+export async function datedByTarget(
+  bounds: JournalWriteBounds,
+  target: JournalDatesTarget,
+  scope: 'run' | 'part',
+): Promise<ForgeWrittenBetween | undefined> {
+  const { firstInPart, lastCreatedInPart } = bounds;
+  const [first, lastCreated] =
+    scope === 'part' ? [firstInPart, lastCreatedInPart] : [bounds.first, bounds.lastCreated];
+  if (!first || !lastCreated) return undefined;
+  const dates = new DatesRead(target, bounds);
+  const begun =
+    (await dates.createdOn(first)) ??
+    (firstInPart && firstInPart.id !== first.id ? await dates.createdOn(firstInPart) : undefined);
+  if (!begun) return undefined;
+  const ends: number[] = [];
+  const inPart = lastCreatedInPart?.id !== lastCreated.id ? lastCreatedInPart : undefined;
+  for (const last of [lastCreated, inPart]) {
+    const ended = last ? await dates.createdOn(last, begun) : undefined;
+    if (ended) ends.push(ended.at);
+  }
+  if (ends.length === 0) return undefined;
+  let to = Math.max(...ends);
+  // A stamp is of the last save of a record, the second pass's among them: the
+  // run began no later than its first call went, nor than its last record.
+  const from = begun.byStamp ? Math.min(begun.at, to, (await dates.firstCallAt()) ?? to) : begun.at;
+  if (to < from) return undefined;
+  const writtenSince =
+    scope === 'part'
+      ? []
+      : [...(bounds.lastUpdated ? [bounds.lastUpdated] : []), ...(bounds.publishing ?? [])];
+  for (const record of writtenSince) {
+    const updated = await dates.dateOf(record, 'LastModifiedDate');
+    if (updated !== undefined && updated > to && updated <= dates.bound) to = updated;
+  }
+  // A Bulk API job the run closed went on to its end after the run had
+  // stopped, its records dated as it wrote them: the run's writes end with
+  // the job, as the org dated its end (`jobEndedLine`). Ended at its last
+  // line, a removal kept as changed since the run the 2 520 cases such a
+  // job wrote, live.
+  const jobEnded = epochOf(scope === 'part' ? bounds.jobEndedInPart : bounds.jobEnded);
+  if (jobEnded > to) to = jobEnded;
+  return {
+    first: new Date(from).toISOString(),
+    last: new Date(to).toISOString(),
+    ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
+    ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
+  };
+}
+
+/** The dates of a run's records, read from its target one at a time, and what they are held to. */
+class DatesRead {
+  /** How far the target's clock runs ahead, once read: undefined where it cannot be. */
+  private aheadRead: Promise<number | undefined> | undefined;
+
+  constructor(
+    private readonly target: JournalDatesTarget,
+    private readonly bounds: JournalWriteBounds,
+  ) {}
+
+  /** The latest a write of the run may be dated; none when no line of the journal says a time. */
+  get bound(): number {
+    const lastAt = epochOf(this.bounds.lastAt);
+    return Number.isFinite(lastAt)
+      ? lastAt + JOURNAL_LAST_WRITE_SLACK_MS
+      : Number.POSITIVE_INFINITY;
+  }
+
+  /** A date of a record, or undefined when the target does not answer one. */
+  async dateOf(
+    record: JournalRecord,
+    field: 'CreatedDate' | 'LastModifiedDate' | 'SystemModstamp',
+  ): Promise<number | undefined> {
+    const date = epochOf((await this.fieldsOf(record, [field]))?.[field]);
+    return Number.isFinite(date) ? date : undefined;
+  }
+
+  /**
+   * When the run created a record. One whose creation date is older than the
+   * part that created it, or, of its last, than its first, keeps the date
+   * the run copied from its source, the target letting the run's user set it:
+   * it is dated by its system stamp, which no one sets, as the run dates such
+   * an object itself (`ForgeExecutor.readWrittenBetween`). The feed items a
+   * clone wrote last kept their source's dates: its window ended before it
+   * began, and the sweep of a run cut short and taken up, removed by its
+   * journal, was refused for want of one. Every record it created keeping
+   * them, the window was their source's, years before the run, and its
+   * removal took nothing.
+   *
+   * A stamp that cannot be read, or past the journal's end, dates nothing;
+   * nor does one of a record someone else changed since.
+   */
+  async createdOn(record: JournalCreated, first?: CreatedOn): Promise<CreatedOn | undefined> {
+    const created = await this.dateOf(record, 'CreatedDate');
+    if (created === undefined) return undefined;
+    // Its own date cannot come before the first record's, where that one is its own too.
+    const after = first && !first.byStamp ? first.at : Number.NEGATIVE_INFINITY;
+    let since = epochOf(record.since) - JOURNAL_LAST_WRITE_SLACK_MS;
+    // A machine whose clock runs ahead of the target's dates its part late.
+    if (created < since) since += Math.min(0, await this.ahead());
+    if (!(created < since) && created >= after) return { at: created, byStamp: false };
+    const stamp = await this.dateOf(record, 'SystemModstamp');
+    if (stamp === undefined || stamp < Math.max(created, after)) return undefined;
+    if (stamp > this.bound + Math.max(0, await this.ahead())) return undefined;
+    if (first && (await this.changedByAnother(record, since))) return undefined;
+    return { at: stamp, byStamp: true };
+  }
+
+  /** When the first call of the run went, on the target's clock; undefined where it cannot be read. */
+  async firstCallAt(): Promise<number | undefined> {
+    const at = epochOf(this.bounds.calls?.at);
+    const ahead = await this.aheadOf();
+    return Number.isFinite(at) && ahead !== undefined ? at + ahead : undefined;
+  }
+
+  /**
+   * Whether someone other than the run's user modified the record since the
+   * run created it: its last modification is then no copy of its source's,
+   * and its author is the one the target says.
+   */
+  private async changedByAnother(record: JournalRecord, since: number): Promise<boolean> {
+    const { runUserId } = this.bounds;
+    if (runUserId === undefined) return false;
+    const row = await this.fieldsOf(record, ['LastModifiedDate', 'LastModifiedById']);
+    const by = row?.['LastModifiedById'];
+    return (
+      epochOf(row?.['LastModifiedDate']) >= since &&
+      typeof by === 'string' &&
+      by.slice(0, 15) !== runUserId.slice(0, 15)
+    );
+  }
+
+  private async ahead(): Promise<number> {
+    return (await this.aheadOf()) ?? 0;
+  }
+
+  private aheadOf(): Promise<number | undefined> {
+    const { soap } = this.target;
+    this.aheadRead ??= soap
+      ? orgAheadOf({
+          at: this.bounds.calls?.at ?? '',
+          serverTime: async () => (await soap.getServerTimestamp()).timestamp,
+        })
+      : Promise.resolve(undefined);
+    return this.aheadRead;
+  }
+
+  private async fieldsOf(
+    { objectApiName, id }: JournalRecord,
+    fields: readonly string[],
+  ): Promise<Record<string, unknown> | undefined> {
+    try {
+      const answer = await this.target.query<Record<string, unknown>>(
+        `SELECT ${fields.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id = '${id}'`,
+      );
+      return answer.records[0];
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+/** A date as a number, or NaN where there is none that reads. */
+function epochOf(value: unknown): number {
+  return typeof value === 'string' ? Date.parse(value) : Number.NaN;
+}

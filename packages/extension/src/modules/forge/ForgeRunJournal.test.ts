@@ -849,8 +849,8 @@ describe("a run's journal", () => {
     store.close();
 
     expect(journal.writeBoundsAt(journal.pathOf('run-1'))).toEqual({
-      first: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
-      lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A },
+      first: { objectApiName: 'Account', id: NEW_ACCOUNT_A, since: STARTED.toISOString() },
+      lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A, since: STARTED.toISOString() },
       lastUpdated: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
       lastAt: '2026-10-13T10:05:00.000Z',
       stoppedAt: '2026-10-13T10:05:00.000Z',
@@ -964,6 +964,18 @@ describe("a run's journal", () => {
         },
       };
     };
+    /** The target: the fields it answers of each record it still holds, by id. */
+    const holdingFields = (rows: Record<string, Record<string, string>>) => ({
+      query: async <T>(soql: string) => {
+        const [, fields = '', id = ''] =
+          /^SELECT ([\w, ]+) FROM \w+ WHERE Id = '(\w+)'$/.exec(soql) ?? [];
+        const row = rows[id];
+        const records = row
+          ? [Object.fromEntries(fields.split(', ').map((field) => [field, row[field] ?? null]))]
+          : [];
+        return { totalSize: records.length, done: true, records: records as T[] };
+      },
+    });
     const LATER_CONTACT = '003000000000102AAA';
 
     /** The run of `runThatWrote`, taken up by a second part that created one more contact. */
@@ -1072,21 +1084,42 @@ describe("a run's journal", () => {
           SystemModstamp: '2026-10-13T11:00:03.000+0000',
         },
       };
-      const target = {
-        query: async <T>(soql: string) => {
-          const [, field = '', id = ''] =
-            /^SELECT (\w+) FROM \w+ WHERE Id = '(\w+)'$/.exec(soql) ?? [];
-          const at = rows[id]?.[field];
-          return {
-            totalSize: at ? 1 : 0,
-            done: true,
-            records: (at ? [{ [field]: at }] : []) as T[],
-          };
-        },
-      };
+      const target = holdingFields(rows);
 
       expect(await journal.writtenBetween('run-3', target as never)).toEqual({
         first: '2026-10-13T10:00:02.000Z',
+        last: '2026-10-13T11:00:03.000Z',
+      });
+    });
+
+    it('by their system stamps, when every record it created keeps the dates the run copied from its source', async () => {
+      // Both orgs let the run's user set audit fields: the first record was
+      // created, by its date, years before the run. The window began and
+      // ended there, and the removal kept every record as changed since.
+      const journal = new ForgeRunJournal(memoryDisk().deps);
+      await takenUp(journal);
+      const target = holdingFields({
+        [NEW_ACCOUNT_A]: {
+          CreatedDate: '2019-03-04T09:00:00.000+0000',
+          SystemModstamp: '2026-10-13T10:00:02.000+0000',
+        },
+        [NEW_CONTACT_A]: {
+          CreatedDate: '2020-01-05T09:00:00.000+0000',
+          SystemModstamp: '2026-10-13T10:00:09.000+0000',
+        },
+        [LATER_CONTACT]: {
+          CreatedDate: '2021-06-07T09:00:00.000+0000',
+          SystemModstamp: '2026-10-13T11:00:03.000+0000',
+        },
+      });
+
+      expect(await journal.writtenBetween('run-3', target as never)).toEqual({
+        first: '2026-10-13T10:00:02.000Z',
+        last: '2026-10-13T11:00:03.000Z',
+      });
+      // A verification counts what the user created in the part's own span.
+      expect(await journal.writtenBetween('run-3', target as never, 1, 'part')).toEqual({
+        first: '2026-10-13T11:00:03.000Z',
         last: '2026-10-13T11:00:03.000Z',
       });
     });

@@ -16,9 +16,7 @@ import {
   type IdMapRow,
   type RunCheckpointTaken,
 } from '@sandforge/shared';
-import type { Connection } from 'jsforce';
 import { fileLines } from '../../core/common/fileLines.js';
-import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import {
   ForgeRunStore,
   jobEndedTimesOf,
@@ -34,6 +32,13 @@ import {
 } from './ForgeRunStore.js';
 import { StampsRead, WroteToRead } from './changedAtResume.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
+import {
+  datedByTarget,
+  type JournalCreated,
+  type JournalDatesTarget,
+  type JournalRecord,
+  type JournalWriteBounds,
+} from './journalDates.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
 import {
   callsInFlight,
@@ -46,17 +51,6 @@ import {
 import { HashedKeys, JournalPart, unattributedOf } from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { addedInMemory } from './addedInMemory.js';
-
-/** What dating a run from its journal reads of the org it wrote to: see `ForgeRunJournal.writtenBetween`. */
-export type JournalDatesTarget = Pick<Connection, 'query'>;
-
-/**
- * How long past the journal's last line, on the clock of the machine that
- * wrote it, the last write a run dated from its journal ends at may be: a
- * record written to since — edited by hand, a day later — does not stretch
- * the run's window to that day.
- */
-export const JOURNAL_LAST_WRITE_SLACK_MS = 10 * 60_000;
 
 /** Publications whose answer never came a run is dated by, the last of them: a read each. */
 const PUBLICATIONS_READ = 5;
@@ -590,56 +584,19 @@ export class ForgeRunJournal {
    * summary saying no window (`writtenBetween`), read from the target. None
    * for a journal that names no record it created.
    */
-  writeBoundsAt(
-    filePath: string,
-    part?: number,
-  ): {
-    first?: { objectApiName: string; id: string };
-    lastCreated?: { objectApiName: string; id: string };
-    /** Of the part `part`, when asked of one, the first record it created. */
-    firstInPart?: { objectApiName: string; id: string };
-    /** Of the part `part`, when asked of one, the last record it created. */
-    lastCreatedInPart?: { objectApiName: string; id: string };
-    lastUpdated?: { objectApiName: string; id: string };
-    /** The last articles sent to be published after that one, whose answer no line says. */
-    publishing?: Array<{ objectApiName: string; id: string }>;
-    /** The latest time a line of the journal holds, on the clock of the machine that wrote it. */
-    lastAt?: string;
-    /**
-     * When the run stopped writing, or its part `part` when asked of one, on
-     * that clock: when it ended, or its last call went. The end a window
-     * writes for a run it finds interrupted is not the run's.
-     */
-    stoppedAt?: string;
-    /**
-     * When the last Bulk API job of the run that wrote after its sender had
-     * stopped ended, as the org dated it (`jobEndedLine`); of the part `part`,
-     * when asked of one, `jobEndedInPart`.
-     */
-    jobEnded?: string;
-    jobEndedInPart?: string;
-    /**
-     * When the calls that write records went, on the clock of the machine
-     * that wrote the journal: the first, and the latest time a line holds
-     * since. Of the part `part` alone, when asked of one. What dates a run
-     * that created no record.
-     */
-    calls?: { at: string; lastAt: string };
-    /**
-     * Who was the last to modify the records of each part as it ended, where
-     * it kept that (`changedWhileWriting`); of the part `part`, when asked of one.
-     */
-    lastModified?: ForgeLastModified[];
-  } {
+  writeBoundsAt(filePath: string, part?: number): JournalWriteBounds {
     const file = this.deps.openRunFile(filePath);
     try {
-      let first: { objectApiName: string; id: string } | undefined;
-      let lastCreated: { objectApiName: string; id: string } | undefined;
-      let firstInPart: { objectApiName: string; id: string } | undefined;
-      let lastCreatedInPart: { objectApiName: string; id: string } | undefined;
+      let first: JournalCreated | undefined;
+      let lastCreated: JournalCreated | undefined;
+      let firstInPart: JournalCreated | undefined;
+      let lastCreatedInPart: JournalCreated | undefined;
       /** The part the lines read belong to: -1 before the first begins. */
       let current = -1;
-      let lastUpdated: { objectApiName: string; id: string } | undefined;
+      /** When it began, or the run before the first says. */
+      let since: string | undefined;
+      let runUserId: string | undefined;
+      let lastUpdated: JournalRecord | undefined;
       /** The last record the second pass filled a lookup of, told by its id alone. */
       let lastFilled: string | undefined;
       /** The articles sent to be published since the last write kept, no line saying what came of it. */
@@ -696,7 +653,14 @@ export class ForgeRunJournal {
           }
           continue;
         }
-        if (line.text.startsWith('{"part":')) current++;
+        if (line.text.startsWith('{"run":')) {
+          since = at;
+          runUserId = runUserOf(/"runUserId":"([^"]*)"/.exec(line.text)?.[1]);
+        }
+        if (line.text.startsWith('{"part":')) {
+          current++;
+          since = at ?? since;
+        }
         if (part === undefined || current === part) {
           lastModified.push(...(lastModifiedOf(line.text) ?? []));
         }
@@ -717,7 +681,7 @@ export class ForgeRunJournal {
         const [tag, a, b, c] = value as unknown[];
         if (tag === 'c') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(c).success) continue;
-          const created = { objectApiName: String(c), id: String(b) };
+          const created = { objectApiName: String(c), id: String(b), ...(since ? { since } : {}) };
           first ??= created;
           lastCreated = created;
           if (current === part) {
@@ -745,6 +709,7 @@ export class ForgeRunJournal {
         ...(publishing.size > 0
           ? { publishing: [...publishing.values()].slice(-PUBLICATIONS_READ) }
           : {}),
+        ...(runUserId ? { runUserId } : {}),
         ...(Number.isFinite(lastAt) ? { lastAt: new Date(lastAt).toISOString() } : {}),
         ...(Number.isFinite(stoppedAt) ? { stoppedAt: new Date(stoppedAt).toISOString() } : {}),
         ...(Number.isFinite(jobEnded) ? { jobEnded: new Date(jobEnded).toISOString() } : {}),
@@ -772,7 +737,7 @@ export class ForgeRunJournal {
    * was created to its last write — the last record it created, or, later, the
    * last it wrote to since, or an article it sent to be published whose answer
    * never came, as that record was last modified, no later than
-   * {@link JOURNAL_LAST_WRITE_SLACK_MS} past the journal's last line allows.
+   * `JOURNAL_LAST_WRITE_SLACK_MS` past the journal's last line allows.
    * None for a journal that names no record the target still holds.
    *
    * What a run taken back from its journal alone is dated by: a run a closed
@@ -813,80 +778,7 @@ export class ForgeRunJournal {
     part?: number,
     scope: 'run' | 'part' = 'run',
   ): Promise<ForgeWrittenBetween | undefined> {
-    const bounds = this.writeBoundsAt(filePath, part);
-    const { firstInPart, lastCreatedInPart, lastAt } = bounds;
-    // The part's own span: its first record to its last, nothing else's.
-    const [first, lastCreated] =
-      scope === 'part' ? [firstInPart, lastCreatedInPart] : [bounds.first, bounds.lastCreated];
-    const { lastUpdated, publishing = [] } = bounds;
-    const writtenSince =
-      scope === 'part' ? [] : [...(lastUpdated ? [lastUpdated] : []), ...publishing];
-    if (!first || !lastCreated) return undefined;
-    const dateOf = async (
-      { objectApiName, id }: { objectApiName: string; id: string },
-      field: 'CreatedDate' | 'LastModifiedDate' | 'SystemModstamp',
-    ): Promise<number | undefined> => {
-      try {
-        const answer = await target.query<Record<string, unknown>>(
-          `SELECT ${field} FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id = '${id}'`,
-        );
-        const date = answer.records[0]?.[field];
-        const epoch = typeof date === 'string' ? Date.parse(date) : Number.NaN;
-        return Number.isFinite(epoch) ? epoch : undefined;
-      } catch {
-        return undefined;
-      }
-    };
-    const bound =
-      lastAt === undefined ? Number.NaN : Date.parse(lastAt) + JOURNAL_LAST_WRITE_SLACK_MS;
-    const from =
-      (await dateOf(first, 'CreatedDate')) ??
-      (firstInPart && firstInPart.id !== first.id
-        ? await dateOf(firstInPart, 'CreatedDate')
-        : undefined);
-    const ends: number[] = [];
-    const inPart = lastCreatedInPart?.id !== lastCreated.id ? lastCreatedInPart : undefined;
-    for (const last of [lastCreated, inPart]) {
-      let at = last ? await dateOf(last, 'CreatedDate') : undefined;
-      // Created, by its date, before the run's first record, a record keeps
-      // the date the run copied from its source, the target letting the
-      // run's user set it: it is dated by its system stamp, which no one
-      // sets, as the run dates such an object itself
-      // (`ForgeExecutor.readWrittenBetween`). The feed items a clone wrote
-      // last kept their source's dates: its window ended before it began,
-      // and the sweep of a run cut short and taken up, removed by its
-      // journal, was refused for want of one. A stamp that cannot be read,
-      // or past the journal's end, dates nothing.
-      if (last && at !== undefined && from !== undefined && at < from) {
-        const stamp = await dateOf(last, 'SystemModstamp');
-        at =
-          stamp !== undefined && stamp >= from && (!Number.isFinite(bound) || stamp <= bound)
-            ? stamp
-            : undefined;
-      }
-      if (at !== undefined) ends.push(at);
-    }
-    let to = ends.length > 0 ? Math.max(...ends) : undefined;
-    if (from === undefined || to === undefined || to < from) return undefined;
-    for (const record of writtenSince) {
-      const updated = await dateOf(record, 'LastModifiedDate');
-      if (updated !== undefined && updated > to && (!Number.isFinite(bound) || updated <= bound)) {
-        to = updated;
-      }
-    }
-    // A Bulk API job the run closed went on to its end after the run had
-    // stopped, its records dated as it wrote them: the run's writes end with
-    // the job, as the org dated its end (`jobEndedLine`). Ended at its last
-    // line, a removal kept as changed since the run the 2 520 cases such a
-    // job wrote, live.
-    const jobEnded = Date.parse((scope === 'part' ? bounds.jobEndedInPart : bounds.jobEnded) ?? '');
-    if (Number.isFinite(jobEnded) && jobEnded > to) to = jobEnded;
-    return {
-      first: new Date(from).toISOString(),
-      last: new Date(to).toISOString(),
-      ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
-      ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
-    };
+    return datedByTarget(this.writeBoundsAt(filePath, part), target, scope);
   }
 
   /** The insert calls the journal `journalId` names no answer of: see {@link reconcile}. */

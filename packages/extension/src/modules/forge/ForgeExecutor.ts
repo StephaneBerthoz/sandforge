@@ -421,13 +421,13 @@ import type { SampleField, SampleObjectInput } from './sample/sampleLinks.js';
 import { compareIds, idKey } from './sample/sampleRank.js';
 import { runReadOf, type RunRead } from './sample/sampleReader.js';
 import { runSampleTermsOf } from './sample/sampleBudget.js';
-import { JOURNAL_LAST_WRITE_SLACK_MS } from './ForgeRunJournal.js';
 import {
   insertCallsIn,
   unattributedCountOf,
   unattributedOf,
   type UnattributedSaid,
 } from './insertCallJournal.js';
+import { JOURNAL_LAST_WRITE_SLACK_MS } from './journalDates.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import {

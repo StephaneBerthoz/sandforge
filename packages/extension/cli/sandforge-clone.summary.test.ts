@@ -1651,9 +1651,13 @@ describe('sandforge-clone --summary', () => {
       if (!('summary' in read)) throw new Error('no summary');
       expect(read.summary.result.writtenBetween).toBeUndefined();
       const asked: string[] = [];
+      const [first, last] = [
+        new Date().toISOString(),
+        new Date(Date.now() + 270_000).toISOString(),
+      ];
       const created: Record<string, string> = {
-        '001000000000900AAA': '2026-10-20T10:00:01.000+0000',
-        '003000000000900AAA': '2026-10-20T10:04:30.000+0000',
+        '001000000000900AAA': first,
+        '003000000000900AAA': last,
       };
       const conn = {
         query: async (soql: string) => {
@@ -1666,8 +1670,8 @@ describe('sandforge-clone --summary', () => {
       const dated = await datedFromItsJournal(conn, read.summary);
 
       expect(dated.result.writtenBetween).toEqual({
-        first: '2026-10-20T10:00:01.000Z',
-        last: '2026-10-20T10:04:30.000Z',
+        first,
+        last,
         stoppedAt: expect.any(String),
       });
       expect(asked).toEqual([
@@ -1805,9 +1809,13 @@ describe('sandforge-clone --summary', () => {
       const journal = String(documentOf(path).journal);
       const read = await runSummaryOfFile(journal, readFileSync(journal, 'utf8'), 'TGT');
       if (!('summary' in read)) throw new Error('no summary');
+      const [first, last] = [
+        new Date().toISOString(),
+        new Date(Date.now() + 270_000).toISOString(),
+      ];
       const created: Record<string, string> = {
-        '001000000000900AAA': '2026-10-20T10:00:01.000+0000',
-        '003000000000900AAA': '2026-10-20T10:04:30.000+0000',
+        '001000000000900AAA': first,
+        '003000000000900AAA': last,
       };
       const asked: Array<{ soql: string; scanAll: boolean }> = [];
       const conn = {
@@ -1823,12 +1831,12 @@ describe('sandforge-clone --summary', () => {
       const dated = await datedFromItsJournal(conn, read.summary);
 
       expect(dated.result.writtenBetween).toEqual({
-        first: '2026-10-20T10:00:01.000Z',
-        last: '2026-10-20T10:04:30.000Z',
+        first,
+        last,
         stoppedAt: expect.any(String),
       });
       // The org first: the recycle bin only once it dates nothing.
-      expect(asked.map(({ scanAll }) => scanAll)).toEqual([false, false, true, true]);
+      expect(asked.map(({ scanAll }) => scanAll)).toEqual([false, true, true]);
     });
   });
 

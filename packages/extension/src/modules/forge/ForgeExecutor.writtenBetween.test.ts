@@ -6,7 +6,7 @@ import { partialSummaryOf } from './interruptedRun.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
-import { JOURNAL_LAST_WRITE_SLACK_MS } from './ForgeRunJournal.js';
+import { JOURNAL_LAST_WRITE_SLACK_MS } from './journalDates.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 
 vi.mock('../../logger.js', () => ({

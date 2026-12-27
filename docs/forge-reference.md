@@ -461,8 +461,8 @@ the target held before the run, which stays, or wrote nothing. Rows sent by
 upsert in a journal kept before upsert calls were are not looked for, and the
 result says how many of the records it cannot reach they are. Such a run is dated, for its removal and its
 **Verify**, by when the target created the first and the last records its
-journal names, not by when it began — a last record whose creation date the
-run copied from its source, older than its first, by its system stamp — or, later,
+journal names, not by when it began — a record whose creation date the run
+copied from its source, older than the run, by its system stamp — or, later,
 by when a Bulk API job it had
 closed as it stopped ended, as the org dated it: the job wrote after the run. Resume is refused, writing nothing, when the org the run wrote to was
 refreshed or replaced since, or is no longer registered; when the clone on

@@ -387,8 +387,8 @@ import {
   HISTORY_IDS_BOUND,
   type ForgeRunJournalRead,
   type ForgeRunResumeHead,
-  type JournalDatesTarget,
 } from '../../modules/forge/ForgeRunJournal.js';
+import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
 import {
   inFlightLines,
