@@ -16,6 +16,7 @@ import {
   CLONE_VERDICT_WORDS,
   MASKING_VERDICT_WORDS,
 } from '../src/modules/dataops/maskingAttestation.js';
+import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
 import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
 
 /** What a value found elsewhere was found as, in a line. */
@@ -105,6 +106,9 @@ export function verificationLines(verification: MaskingVerification): string[] {
           'wrote it, which a summary names from SandForge 1.88.0 on',
       );
     }
+  }
+  if (verification.sendersApart) {
+    lines.push(`  ${sendersApartWords(verification.sendersApart)}`);
   }
   for (const history of verification.history ?? []) {
     lines.push(

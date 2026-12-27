@@ -2514,6 +2514,13 @@ export interface NamesInTexts {
   /** The companies whose name the texts of the records tied to them were read for. */
   companies: number;
   /**
+   * Of `people`, those who gave their name themselves, on a web form or as an
+   * email's sender, with an address that does not say it is theirs: a tool's
+   * or a shared box's as often as a person's. The texts about their own
+   * message alone were read for these; absent for none.
+   */
+  sendersApart?: number;
+  /**
    * Set when the run copied more people, or more companies, than it keeps
    * the names of (`most`): a text may still name one of the others.
    */

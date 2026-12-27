@@ -8,10 +8,11 @@
  * one that writes each object as it reads it — an account's note naming one
  * of its contacts goes in before the contact is read, and a name written
  * then corrected stays in the target's history. Read ahead, the objects that
- * hold a first and a last name, and the accounts, their `Id` and name fields
- * alone; a name held whole — the one a case was opened under, looked for in
- * the texts about that case — is taken as its record is read, and so are those
- * of a parent fetched from outside the graph.
+ * hold a first and a last name, the accounts, and those that hold the name
+ * whoever wrote in gave with the address that says whether it is theirs, a
+ * case's and an email's: their `Id`, their name fields and what these are read
+ * with. Any other name held whole is taken as its record is read, and so are
+ * those of a parent fetched from outside the graph.
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
@@ -20,6 +21,8 @@ import type { NamesInTexts } from '@sandforge/shared';
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
+  ABOUT_A_MESSAGE,
+  addressOfASender,
   everythingKindOf,
   isTypedByASender,
   namesSomeoneWhole,
@@ -120,6 +123,11 @@ export interface NameFields {
 
 /** A field that holds a middle name. */
 const MIDDLE_NAME = /^middle[_ ]?name(?:__c)?$/i;
+
+/** The fields of the addresses given beside the names of whoever wrote in, among names held whole. */
+export function addressesBeside(whole: readonly string[]): string[] {
+  return whole.flatMap((name) => addressOfASender(name) ?? []);
+}
 
 /** The one element of a list of one. */
 function only(names: readonly string[]): string | undefined {
@@ -274,20 +282,36 @@ function lookupsAt(
   });
 }
 
+/** The fields of an object the source shows. */
+function shownOf(fields: readonly FieldInfo[]): ReadonlySet<string> {
+  return new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
+}
+
+/**
+ * Whether an object's own names are read ahead whatever wrote in: people by
+ * two fields, and the accounts.
+ */
+function holdsPeople({ as, names: { person, company } }: Known): boolean {
+  return person !== undefined || (company !== undefined && as.objectApiName === 'Account');
+}
+
 /**
  * How an object's names are read ahead, and the columns that takes: people by
  * two fields, and the accounts, with what else their records name whole — an
- * assistant, a spouse. Undefined for any other object: the name a case was
- * opened under is taken as the case is written, for the texts after it.
+ * assistant, a spouse —; and whoever wrote in, where the source shows the
+ * address they gave beside their name, with what the message is about.
+ * Undefined for any other object.
  */
-function readAheadOf({ as, names, fields }: Known): string[] | undefined {
-  const { objectApiName } = as;
+function readAheadOf(object: Known): string[] | undefined {
+  const { as, names, fields } = object;
   const { person, company, whole } = names;
-  if (!person && !(company && objectApiName === 'Account')) return undefined;
-  const columns = [person?.first, person?.middle, person?.last, company, ...whole];
-  if (objectApiName === 'Contact') columns.push('IsPersonAccount');
-  const shown = new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
-  return ['Id', ...columns.flatMap((name) => (name && shown.has(name) ? [name] : []))];
+  const shown = shownOf(fields);
+  const addresses = addressesBeside(whole).filter((name) => shown.has(name));
+  if (!holdsPeople(object) && addresses.length === 0) return undefined;
+  const columns = [person?.first, person?.middle, person?.last, company, ...whole, ...addresses];
+  if (as.objectApiName === 'Contact') columns.push('IsPersonAccount');
+  if (addresses.length > 0) columns.push(...ABOUT_A_MESSAGE);
+  return ['Id', ...new Set(columns.flatMap((name) => (name && shown.has(name) ? [name] : [])))];
 }
 
 /** An object the run copies, as its names are told; undefined for any other. */
@@ -312,12 +336,17 @@ function parentColumnsOf(
   ahead: boolean,
 ): string[] | undefined {
   const { names, fields } = object;
-  const { person, company, whole } = ahead && readAheadOf(object) ? NO_NAME : names;
-  const shown = new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
+  const { person, company, whole } = ahead && holdsPeople(object) ? NO_NAME : names;
+  const shown = shownOf(fields);
   const columns = [
-    ...[person?.first, person?.middle, person?.last, company, ...whole].flatMap((name) =>
-      name && shown.has(name) ? [name] : [],
-    ),
+    ...[
+      person?.first,
+      person?.middle,
+      person?.last,
+      company,
+      ...whole,
+      ...addressesBeside(whole),
+    ].flatMap((name) => (name && shown.has(name) ? [name] : [])),
     ...lookupsAt(fields, (name) => objects.get(name)?.names.company !== undefined).map(
       ({ field }) => field,
     ),
@@ -403,7 +432,8 @@ export class NamesOfTheRun {
       for (const field of whole) {
         const written = (): string | null => writtenOf(source)(field);
         if (isTypedByASender(field)) {
-          this.names.addSender(recordsOfTheMessage(source), source[field], written);
+          const address = source[addressOfASender(field) ?? ''];
+          this.names.addSender(recordsOfTheMessage(source), source[field], written, address);
         } else this.names.addWhole(id, source[field], written);
       }
     }
@@ -543,7 +573,11 @@ export class NamesOfTheRun {
         for await (const page of pages) {
           if (run.stopped()) return;
           this.take(object.as, page);
-          if ((rows += page.length) > this.most || this.full(object)) break;
+          if ((rows += page.length) > this.most) {
+            this.names.leftOut(object.names);
+            break;
+          }
+          if (this.full(object)) break;
         }
       } catch (err: unknown) {
         this.miss(objectApiName, err);

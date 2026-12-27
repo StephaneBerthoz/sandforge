@@ -765,7 +765,12 @@ mask:
   may put side by side is found with a capital to each alone: "Max power 3.5
   kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
-  of a contact so named. A first or a last name alone stays as written, and so
+  of a contact so named. The name a web form gave a case, or an email its
+  sender, is looked for in every text where the address given with it holds
+  both its first and its last name before the `@`, and else in the texts about
+  its own message alone, a tool's or a shared box's as often as a person's: the
+  run's results and the verification of a clone's values say how many. A first
+  or a last name alone stays as written, and so
   do a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
   link of a one-line text and the name of someone the run does not copy: the verification of a

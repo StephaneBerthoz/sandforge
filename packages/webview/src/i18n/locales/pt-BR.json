@@ -8448,6 +8448,8 @@
       "people_other": "{{count}} pessoas",
       "companies_one": "{{count}} empresa",
       "companies_other": "{{count}} empresas",
+      "sendersApart_one": "{{formatted}} nome informado em um formulário web ou pelo remetente de um e-mail, com um endereço que não confirma que é o dele, é procurado apenas nos textos sobre essa mensagem: um texto sobre outro assunto ainda pode contê-lo.",
+      "sendersApart_other": "{{formatted}} nomes informados em formulários web ou por remetentes de e-mail, com um endereço que não confirma que são os deles, são procurados apenas nos textos sobre a própria mensagem: um texto sobre outro assunto ainda pode conter um deles.",
       "requests_one": "Ler esses nomes exige {{count}} requisição à org de origem, além das dos registros.",
       "requests_other": "Ler esses nomes exige {{count}} requisições à org de origem, além das dos registros.",
       "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e copia mais: um texto ainda pode citar uma das demais.",

@@ -360,6 +360,20 @@ describe('the attestation of a clone', () => {
     );
   });
 
+  it('says how many names were looked for in the texts about their own message alone', async () => {
+    const clone = await ofAClone();
+    expect(attestationOf(clone)).not.toHaveProperty('sendersApart');
+    expect(attestationMarkdown(clone)).not.toContain('Looked for less widely');
+
+    const said = { ...clone, sendersApart: 3 };
+    expect(attestationOf(said).sendersApart).toBe(3);
+    expect(attestationMarkdown(said)).toContain(
+      "\nLooked for less widely: 3 name(s) given on a web form or by an email's sender, with an " +
+        'address that does not say the name is theirs, looked for in the texts about their own ' +
+        'message alone: a text about something else may still say one.\n',
+    );
+  });
+
   it('says in Markdown what the copies were set against, and counts what a clone counts', async () => {
     const markdown = attestationMarkdown(await ofAClone());
 

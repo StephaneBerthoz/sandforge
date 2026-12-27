@@ -210,6 +210,46 @@ describe('RunNames, the people of a run in a text', () => {
     expect(names.size).toBe(2);
   });
 
+  it('looks in any text for a sender whose address says the name is theirs, and counts the others', () => {
+    const names = new RunNames();
+    names.addSender([CASE], 'Zoé Bell', () => 'fake_1', 'zoe.bell@mail.example');
+    names.addSender([CASE], 'Jörg Müller', () => 'fake_2', 'joerg.mueller@mail.example');
+    names.addSender([CASE], 'Microsoft Teams', () => 'fake_3', 'noreply@teams.example');
+    names.addSender([CASE], 'Rosalie Marchand', () => 'fake_4', 'contact@mail.example');
+    const text = 'BELL Zoe, Jörg Müller and Rosalie Marchand on Microsoft Teams';
+
+    expect(read(names, text)).toBe('fake_1, fake_2 and Rosalie Marchand on Microsoft Teams');
+    expect(read(names, text, { Id: CASE })).toBe('fake_1, fake_2 and fake_4 on fake_3');
+    expect([names.size, names.sendersApart]).toEqual([4, 2]);
+
+    // The same name again, with the address that says it is theirs this time.
+    names.addSender([OTHER], 'Rosalie Marchand', () => 'fake_4', 'marchand.r.rosalie@mail.example');
+    expect(read(names, 'Rosalie Marchand')).toBe('fake_4');
+    expect([names.size, names.sendersApart]).toEqual([4, 1]);
+  });
+
+  it('writes, of a sender someone has a record as, what the run writes there, read before or after', () => {
+    const names = new RunNames();
+    names.addSender([CASE], 'Marie Dupont', () => 'fake_1', 'marie.dupont@mail.example');
+    expect(read(names, 'Marie Dupont')).toBe('fake_1');
+    for (const id of [CONTACT, OTHER]) {
+      names.addPerson({ id, first: 'Marie', last: 'Dupont' }, () => ({
+        first: 'Alex',
+        last: id === CONTACT ? 'Ashbury' : 'Birch',
+      }));
+    }
+    expect(read(names, 'Marie Dupont')).toBe('Alex Ashbury');
+    expect(read(names, 'Marie Dupont', { ContactId: OTHER })).toBe('Alex Birch');
+  });
+
+  it('says it left people or companies out where more records were left unread than it reads', () => {
+    const names = new RunNames();
+    names.leftOut({ whole: [] });
+    expect(names.past).toEqual({});
+    names.leftOut({ whole: ['SuppliedName'], company: 'SuppliedCompany' });
+    expect(names.past).toEqual({ people: true, companies: true });
+  });
+
   it('writes the name of someone it holds a record of, before the one a sender gave', () => {
     const names = naming('Marie', 'Dupont');
     names.addSender([CASE], 'Marie Dupont', () => 'fake_1');

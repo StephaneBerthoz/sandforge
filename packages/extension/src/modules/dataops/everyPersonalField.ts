@@ -143,24 +143,39 @@ export function namesSomeoneWhole(objectApiName: string, fieldName: string): boo
   );
 }
 
-/** The name whoever wrote in gave: on a web form, or as their mail program sends it. */
-const TYPED_BY_A_SENDER: ReadonlySet<string> = new Set(['suppliedname', 'fromname']);
+/**
+ * The name whoever wrote in gave, on a web form or as their mail program
+ * sends it, and the field of the address they gave beside it.
+ */
+const TYPED_BY_A_SENDER: ReadonlyMap<string, string> = new Map([
+  ['suppliedname', 'SuppliedEmail'],
+  ['fromname', 'FromAddress'],
+]);
 
 /**
  * Whether a field holds the name whoever wrote in gave themselves, a shared
  * box's or a tool's as often as a person's: "Microsoft Teams", "Help Desk".
- * Looked for in the texts of the records about that message alone.
+ * Looked for in the texts of the records about that message alone, unless the
+ * address they gave says it is their own (`isNamedByTheirAddress`).
  */
 export function isTypedByASender(fieldName: string): boolean {
   return TYPED_BY_A_SENDER.has(fieldName.toLowerCase());
 }
+
+/** The field that holds the address whoever wrote in gave beside their name; undefined for any other name. */
+export function addressOfASender(fieldName: string): string | undefined {
+  return TYPED_BY_A_SENDER.get(fieldName.toLowerCase());
+}
+
+/** The lookups of a message at the records it is about. */
+export const ABOUT_A_MESSAGE: readonly string[] = ['ParentId', 'RelatedToId'];
 
 /**
  * The records a message's sender is looked for in the texts of: the message
  * itself, and the one it is on, a case.
  */
 export function recordsOfTheMessage(record: Readonly<Record<string, unknown>>): unknown[] {
-  return [record['Id'], record['ParentId'], record['RelatedToId']];
+  return ['Id', ...ABOUT_A_MESSAGE].map((field) => record[field]);
 }
 
 /** Fields that hold a company's name, whatever the object. */

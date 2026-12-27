@@ -12,8 +12,11 @@
  *   accents, a middle name of the record or an initial between them. Each part
  *   becomes what the run writes for it, what stands between them kept.
  * - A name whoever wrote in gave, on a web form or as an email's sender, is
- *   looked for in the texts of the records about that message alone
- *   ({@link RunNames.addSender}): "Microsoft Teams" is a tool in any other.
+ *   someone's where the address they gave bears it out, and is looked for as
+ *   any person's (`isNamedByTheirAddress`). Any other is looked for in the
+ *   texts of the records about that message alone ({@link RunNames.addSender}):
+ *   "Microsoft Teams" is a tool in any other. The run says how many
+ *   ({@link RunNames.sendersApart}).
  * - A company is looked for only in the texts of the records tied to it: its
  *   own, those that point at it, and those that point at one of them, a
  *   comment on its case. "Orange" or "Total" is a word everywhere else. It is
@@ -32,6 +35,7 @@
 
 import { bothAreWords, isFirstNameToo, joinsAList } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
+import { isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
   withPlainSeparators,
@@ -167,9 +171,16 @@ interface Whole {
   lasts: readonly string[];
 }
 
-/** The name a sender gave, with what the run writes for it. */
+/** The name a sender gave, with what the run writes for it; of no record, its id is empty. */
 interface Sender extends Whole {
   kept: Kept;
+}
+
+/** What the records of an object are read for, by the fields that hold it. */
+interface ReadOfAnObject {
+  person?: object | undefined;
+  whole: readonly string[];
+  company?: string | undefined;
 }
 
 /** The most people of one name kept apart: past it, a text takes the name of one of them. */
@@ -244,6 +255,17 @@ function wholeName(name: unknown): Whole | undefined {
   return firsts && lasts ? { firsts, lasts } : undefined;
 }
 
+/**
+ * Whether the address a sender gave says the name is theirs, an umlaut spelled
+ * in two letters among it: "Jörg Müller" at `joerg.mueller@acme.example`.
+ */
+function isTheirs(sender: Whole, name: string, address: unknown): boolean {
+  if (isNamedByTheirAddress(sender.firsts, sender.lasts, address)) return true;
+  const spelled = name.normalize('NFC').replace(/[äöü]/gi, (letter) => `${folded(letter)}e`);
+  const read = spelled === name ? undefined : wholeName(spelled);
+  return read !== undefined && isNamedByTheirAddress(read.firsts, read.lasts, address);
+}
+
 /** Have a text read for the names that begin with the first word of each of the two. */
 function beginWith({ begins }: Looked, { firsts, lasts }: Whole): void {
   const add = (word: string, bit: number): void => {
@@ -278,6 +300,15 @@ export class RunNames {
 
   /** @param most - The most people it keeps, and the most companies. */
   constructor(readonly most: number = RUN_NAMES_MOST) {}
+
+  /**
+   * Note that an object holds more records than were read for their names:
+   * records without one among them, it may have kept fewer than its bound.
+   */
+  leftOut({ person, whole, company }: ReadOfAnObject): void {
+    if (person !== undefined || whole.length > 0) this.past.people = true;
+    if (company !== undefined) this.past.companies = true;
+  }
 
   /** How many people it holds. */
   get size(): number {
@@ -330,14 +361,22 @@ export class RunNames {
   }
 
   /**
-   * Take the name whoever wrote in gave, for the texts of the records about
-   * the message, and of those that point at one of them.
+   * Take the name whoever wrote in gave: for every text where the address
+   * they gave says it is their own, and else for the texts of the records
+   * about the message, and of those that point at one of them.
    *
    * @param about - The ids of these records, among any other values.
+   * @param address - The address they gave beside it, as read; absent, none.
    */
-  addSender(about: readonly unknown[], name: unknown, written: () => string | null): void {
+  addSender(
+    about: readonly unknown[],
+    name: unknown,
+    written: () => string | null,
+    address?: unknown,
+  ): void {
     const sender = this.senderOf(name, written);
     if (!sender) return;
+    if (isTheirs(sender, String(name), address)) this.lookEverywhereFor(sender);
     for (const id of about) {
       if (!mayBeAnId(id)) continue;
       const wrote = this.wroteIn.get(idKey(id));
@@ -365,6 +404,23 @@ export class RunNames {
     return sender;
   }
 
+  /** Look for a sender in every text, unless it holds someone of that name. */
+  private lookEverywhereFor(sender: Sender): void {
+    const key = keyOf(sender.firsts, sender.lasts);
+    if (this.everywhere.people.has(key)) return;
+    this.everywhere.people.set(key, { ...sender.kept });
+    beginWith(this.everywhere, sender);
+  }
+
+  /** How many names senders gave are looked for in the texts about their own message alone. */
+  get sendersApart(): number {
+    let apart = 0;
+    for (const sender of this.senders.values()) {
+      if (sender && !this.everywhere.people.has(keyOf(sender.firsts, sender.lasts))) apart++;
+    }
+    return apart;
+  }
+
   /** The senders of the messages about records, as they are looked for; undefined for none. */
   private sendersOf(about: ReadonlySet<string>): Looked | undefined {
     let looked: Looked | undefined;
@@ -389,6 +445,8 @@ export class RunNames {
   ): void {
     const key = keyOf(firsts, lasts);
     let last = this.everywhere.people.get(key);
+    // Someone the run holds a record of, before a sender who gave the same name.
+    if (last?.id === '') last = undefined;
     for (let same = 1; last !== undefined; same++) {
       if (last.id === id || same >= SAME_NAME_MOST) return;
       if (last.next === undefined) break;

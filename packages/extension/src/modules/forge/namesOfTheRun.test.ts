@@ -268,6 +268,77 @@ describe('the names read before the first write', () => {
     ]);
   });
 
+  it('reads whoever wrote in with the address they gave and what the message is about, where the source shows it', async () => {
+    const SIGNED: Record<string, string[]> = {
+      Case: ['SuppliedName', 'SuppliedEmail'],
+      EmailMessage: ['FromName', 'FromAddress', 'ParentId'],
+    };
+    const nodes = ['Case', 'EmailMessage'].map((objectApiName) => ({ objectApiName }));
+    const named = { Case: ['SuppliedName'], EmailMessage: ['FromName'] };
+    const pages = vi.fn(async function* (object: string) {
+      yield object === 'Case'
+        ? [
+            {
+              Id: '500000000000001AAA',
+              SuppliedName: 'Zoe Bell',
+              SuppliedEmail: 'zoe.bell@mail.example',
+            },
+            {
+              Id: '500000000000002AAA',
+              SuppliedName: 'Microsoft Teams',
+              SuppliedEmail: 'noreply@teams.example',
+            },
+          ]
+        : [];
+    });
+    const from = reading({
+      describe: async (object) => [field('Id'), ...SIGNED[object].map((name) => field(name))],
+      as: (object) => of(object, named[object as keyof typeof named]),
+      pages,
+    });
+    const names = new NamesOfTheRun(anonymize, 10);
+    await names.readAhead(nodes, from);
+
+    expect(pages.mock.calls).toEqual([
+      ['Case', ['Id', 'SuppliedName', 'SuppliedEmail'], 11, undefined],
+      ['EmailMessage', ['Id', 'FromName', 'FromAddress', 'ParentId'], 11, undefined],
+    ]);
+    expect(found(names, 'Zoe Bell on Microsoft Teams')).toEqual([
+      'SuppliedName-500000000000001AAA',
+    ]);
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 2, companies: 0, sendersApart: 1 },
+    });
+    // A page of rows each, as the run's estimate counts them.
+    const rows = new Map([
+      ['Case', 5_000],
+      ['EmailMessage', 900_000],
+    ]);
+    expect(await namesAheadRequests(rows, from)).toBe(3 + 100);
+  });
+
+  it('says it met its bound where an object holds more messages than it reads, no name of them read or not', async () => {
+    const names = new NamesOfTheRun(anonymize, 1);
+    await names.readAhead(
+      [{ objectApiName: 'Case' }],
+      reading({
+        describe: async () => ['Id', 'SuppliedName', 'SuppliedEmail'].map((name) => field(name)),
+        as: () => of('Case', ['SuppliedName']),
+        pages: async function* pages() {
+          yield [1, 2].map((n) => ({
+            Id: `50000000000000${n}AAA`,
+            SuppliedName: n === 1 ? 'Zoe Bell' : null,
+            SuppliedEmail: n === 1 ? 'zoe.bell@mail.example' : null,
+          }));
+        },
+      }),
+    );
+
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 1, companies: 0, past: { most: 1, people: true } },
+    });
+  });
+
   it('reads no more rows of an object than its bound, one past it, where no statement bounds them', async () => {
     const read: string[] = [];
     const names = new NamesOfTheRun(anonymize, 1);

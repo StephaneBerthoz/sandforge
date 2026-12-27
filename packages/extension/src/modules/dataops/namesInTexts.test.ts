@@ -73,6 +73,17 @@ describe('namesInTextsLines', () => {
     expect(said).toContain('"Run full next time"');
   });
 
+  it('says how many names whoever wrote in gave were looked for in their own message alone', () => {
+    const said = namesInTextsLines({ people: 9, companies: 0, sendersApart: 4 }, false);
+    expect(said).toHaveLength(2);
+    expect(said[1]).toBe(
+      "  4 name(s) given on a web form or by an email's sender, with an address that does not say " +
+        'the name is theirs, looked for in the texts about their own message alone: a text about ' +
+        'something else may still say one',
+    );
+    expect(namesInTextsLines({ people: 9, companies: 0 }, false)).toHaveLength(1);
+  });
+
   it('names both people and companies past the bound', () => {
     const report = {
       people: 1,

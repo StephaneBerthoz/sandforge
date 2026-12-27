@@ -16,7 +16,8 @@ export interface NamesInTextsProps {
 
 /**
  * What a run that anonymizes everything read its texts for besides the values
- * of their own record: how many people and companies of the run, and, as
+ * of their own record: how many people and companies of the run, how many of
+ * them the texts about their own message alone were read for, and, as
  * warnings, the names it does not hold — past those it keeps, or refused by
  * the org — which a text may still name, and the texts a sync did not write
  * for that, with what writes them.
@@ -47,6 +48,14 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
       {report.requests !== undefined && (
         <p data-testid="names-in-texts-requests">
           {t('runResults.namesInTexts.requests', { count: report.requests })}
+        </p>
+      )}
+      {report.sendersApart !== undefined && report.sendersApart > 0 && (
+        <p data-testid="names-in-texts-senders-apart">
+          {t('runResults.namesInTexts.sendersApart', {
+            count: report.sendersApart,
+            formatted: formatNumber(report.sendersApart),
+          })}
         </p>
       )}
       {report.past && (

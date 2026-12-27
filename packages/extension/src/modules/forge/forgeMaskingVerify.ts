@@ -65,6 +65,8 @@ import {
 
 import { byIdReads } from '../dataops/archivedActivities.js';
 import {
+  ABOUT_A_MESSAGE,
+  addressOfASender,
   everythingEmpties,
   everythingKindOf,
   isTypedByASender,
@@ -315,6 +317,8 @@ interface ObjectPlan {
   company?: string;
   /** The source's lookups, and what each points at; those read besides `columns` by their name alone. */
   lookups: Array<{ name: string; to: string[] }>;
+  /** The source's fields of the addresses given beside the names of whoever wrote in, read by their name. */
+  addresses: string[];
   /** The anonymized fields the source does not show, by their target names. */
   unseen: string[];
   /** Whether the source keeps when its records were last modified, and under which field. */
@@ -357,9 +361,6 @@ interface ObjectPlan {
   namesFound: Map<string, { found: MaskingFoundElsewhere; ids: Set<string> }>;
 }
 
-/** The lookups of a message at the records it is about, as `recordsOfTheMessage` reads them. */
-const ABOUT_A_MESSAGE: ReadonlySet<string> = new Set(['ParentId', 'RelatedToId']);
-
 /** The text types a full name of the run is looked for in, as a masking's verification reads them. */
 const TEXT_TYPES: ReadonlySet<string> = new Set([
   'string',
@@ -372,12 +373,19 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The source fields a plan's records are read by, each once. */
-function fieldsReadOf({ columns, lookups, modifiedField, picklists }: ObjectPlan): string[] {
+function fieldsReadOf({
+  columns,
+  lookups,
+  addresses,
+  modifiedField,
+  picklists,
+}: ObjectPlan): string[] {
   return [
     ...new Set([
       ...columns.map((c) => c.source),
       ...[...picklists.values()].flatMap(({ among }) => among),
       ...lookups.map(({ name }) => name),
+      ...addresses,
       ...(modifiedField ? [modifiedField] : []),
     ]),
   ];
@@ -513,6 +521,7 @@ export async function verifyCloneMasking(
       pairs: ids.map((target) => ({ target, source: sourceOf.get(keyOf(target)) })),
       columns: [],
       lookups: [],
+      addresses: [],
       unseen: [],
       targetPerBatch: 1,
       changed: 0,
@@ -600,6 +609,11 @@ export async function verifyCloneMasking(
     plan.lookups = (described ?? []).flatMap(({ name, referenceTo }) =>
       referenceTo ? [{ name, to: referenceTo }] : [],
     );
+    if (clone.mode === 'everything') {
+      plan.addresses = plan.columns.flatMap(
+        ({ source }) => byName.get((addressOfASender(source) ?? '').toLowerCase())?.name ?? [],
+      );
+    }
     plan.modifiedField = ['LastModifiedDate', 'SystemModstamp'].find((f) =>
       byName.has(f.toLowerCase()),
     );
@@ -714,9 +728,12 @@ export async function verifyCloneMasking(
     if (plan.refused !== undefined) continue;
     const { pair, whole } = nameColumnsOf(plan);
     const company = plan.company !== undefined && !inOneBatch(plan) ? [plan.company] : [];
-    // The records a message is about, with the name it was sent under.
+    // The records a message is about, with the name and the address it was sent under.
     const about = holdsASender(plan)
-      ? plan.lookups.map(({ name }) => name).filter((name) => ABOUT_A_MESSAGE.has(name))
+      ? [
+          ...plan.addresses,
+          ...plan.lookups.map(({ name }) => name).filter((name) => ABOUT_A_MESSAGE.includes(name)),
+        ]
       : [];
     const wanted = [...(late ? [...pair, ...whole, ...about] : []), ...company];
     if (wanted.length === 0) continue;
@@ -1145,6 +1162,7 @@ export async function verifyCloneMasking(
     ...verification,
     source: options.source,
     anonymizationMode: clone.mode,
+    ...(names.sendersApart > 0 ? { sendersApart: names.sendersApart } : {}),
     objects: [...objects, ...unread],
     totals,
     reads: {

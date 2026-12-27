@@ -21,16 +21,17 @@ type Report = Readonly<NamesInTexts>;
  * @param requests - The requests that read them ahead, where they are said apart.
  */
 export function namesInTextsOf(
-  names: Pick<RunNames, 'empty' | 'size' | 'companiesHeld' | 'past' | 'most'>,
+  names: Pick<RunNames, 'empty' | 'size' | 'companiesHeld' | 'sendersApart' | 'past' | 'most'>,
   unread: NonNullable<Report['unread']>,
   requests?: number,
 ): { namesInTexts?: NamesInTexts } {
   if (names.empty && unread.length === 0) return {};
-  const { past, most } = names;
+  const { past, most, sendersApart } = names;
   return {
     namesInTexts: {
       people: names.size,
       companies: names.companiesHeld,
+      ...(sendersApart > 0 ? { sendersApart } : {}),
       ...(past.people || past.companies ? { past: { most, ...past } } : {}),
       ...(unread.length > 0 ? { unread: unread.map((each) => ({ ...each })) } : {}),
       ...(requests !== undefined ? { requests } : {}),
@@ -41,6 +42,18 @@ export function namesInTextsOf(
 /** What a text keeps of a name whatever the run holds. */
 const STAYS =
   'a first or a last name alone stays, and so does the name of someone the run does not copy';
+
+/**
+ * How many names whoever wrote in gave are looked for in the texts about
+ * their own message alone, as a run's results and a verification say it.
+ */
+export function sendersApartWords(count: number): string {
+  return (
+    `${count} name(s) given on a web form or by an email's sender, with an address that does not ` +
+    'say the name is theirs, looked for in the texts about their own message alone: a text about ' +
+    'something else may still say one'
+  );
+}
 
 /** What the bound left out, as a phrase. */
 export function pastWords({ people, companies }: NonNullable<Report['past']>): string {
@@ -144,6 +157,7 @@ export function namesInTextsLines(
       `${report.people} people by first and last name, ${report.companies} company name(s) on ` +
       `the records tied to them${ahead} (${STAYS})`,
   ];
+  if (report.sendersApart) lines.push(`  ${sendersApartWords(report.sendersApart)}`);
   if (report.past) {
     lines.push(
       `  more ${pastWords(report.past)} than the ${report.past.most} a run keeps the names of: a ` +

@@ -8448,6 +8448,8 @@
       "people_other": "{{count}} personnes",
       "companies_one": "{{count}} société",
       "companies_other": "{{count}} sociétés",
+      "sendersApart_one": "{{formatted}} nom donné dans un formulaire web ou par l'expéditeur d'un e-mail, avec une adresse qui ne confirme pas que c'est le sien, n'est cherché que dans les textes sur ce message : un texte sur autre chose peut encore le contenir.",
+      "sendersApart_other": "{{formatted}} noms donnés dans un formulaire web ou par l'expéditeur d'un e-mail, avec une adresse qui ne confirme pas que ce sont les leurs, ne sont cherchés que dans les textes sur leur propre message : un texte sur autre chose peut encore en contenir un.",
       "requests_one": "Lire ces noms prend {{count}} requête à l'org source, en plus de celles des enregistrements.",
       "requests_other": "Lire ces noms prend {{count}} requêtes à l'org source, en plus de celles des enregistrements.",
       "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et elle en copie davantage : un texte peut encore nommer l'une des autres.",

@@ -248,6 +248,12 @@ export interface MaskingVerification {
    * says it by its template.
    */
   anonymizationMode?: RunAnonymizationMode;
+  /**
+   * Of a clone that anonymized everything, how many names whoever wrote in
+   * gave were looked for in the texts about their own message alone, as the
+   * run did (`NamesInTexts.sendersApart`); absent for none.
+   */
+  sendersApart?: number;
   /** The template the masking ran with, when known. */
   template?: { id?: string; name: string };
   rules: MaskingVerifiedRule[];

@@ -8448,6 +8448,8 @@
       "people_other": "{{count}} Personen",
       "companies_one": "{{count}} Unternehmen",
       "companies_other": "{{count}} Unternehmen",
+      "sendersApart_one": "{{formatted}} Name aus einem Webformular oder vom Absender einer E-Mail, dessen Adresse ihn nicht bestätigt, wird nur in den Texten zu dieser Nachricht gesucht: Ein Text zu etwas anderem kann ihn noch enthalten.",
+      "sendersApart_other": "{{formatted}} Namen aus Webformularen oder von Absendern einer E-Mail, deren Adresse sie nicht bestätigt, werden nur in den Texten zu ihrer eigenen Nachricht gesucht: Ein Text zu etwas anderem kann noch einen davon enthalten.",
       "requests_one": "Das Lesen dieser Namen braucht {{count}} Anfrage an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "requests_other": "Das Lesen dieser Namen braucht {{count}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Unternehmen und kopiert mehr: Ein Text kann noch einen der übrigen nennen.",

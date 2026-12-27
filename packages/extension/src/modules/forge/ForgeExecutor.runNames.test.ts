@@ -151,7 +151,7 @@ function graphOf(
       (described) =>
         described
           .map(({ name }) => name)
-          .filter((name) => /^(?:First|Last|Supplied)Name$/.test(name)),
+          .filter((name) => /^(?:(?:First|Last|Supplied)Name|SuppliedEmail)$/.test(name)),
       objectApiName,
       fields.map((field) => ({ ...field, type: field.type ?? '' })),
       mode,
@@ -368,7 +368,8 @@ describe('a clone in the mode everything, the names of its other records', () =>
     );
     // By its case: the account, and the name the case was opened under.
     expect(of(id('00a', 1))['CommentBody']).toBe(`${zoe} of ${acme}, then ${paul}`);
-    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3 });
+    // Whoever opened the case gave no address: looked for in the texts about it alone.
+    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1 });
   });
 
   it.each(WAYS)('finds no name of the run left in its copies, read %s', async (_way, how) => {
@@ -453,6 +454,56 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(
         left.objects.flatMap(({ elsewhere }) => elsewhere.map(({ records }) => records)),
       ).toEqual([1, 1]);
+    },
+  );
+
+  it.each(WAYS)(
+    'writes in any text the name of someone who wrote in, whose address says it is theirs, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      source.Case.fields.push(text('SuppliedEmail', 'email', 80));
+      const [first] = source.Case.rows;
+      source.Case.rows = [
+        {
+          ...first,
+          SuppliedName: 'Zoé Bell',
+          SuppliedEmail: 'zoe.bell@mail.example',
+          Description: null,
+        },
+        {
+          ...first,
+          Id: id('500', 2),
+          SuppliedName: 'Help Desk',
+          SuppliedEmail: 'help.desk@mail.example',
+          Subject: 'BELL Zoe called the Help Desk',
+          Description: null,
+        },
+      ];
+      // Written before any case is read.
+      source.Account.rows[0] = { ...source.Account.rows[0], Description: 'Zoé Bell signs.' };
+
+      const ran = await clone('everything', how, { source });
+      const { copies, summary } = ran;
+
+      const zoe = String(copies.get(CASE)!['SuppliedName']);
+      expect(zoe).not.toMatch(/Zo[eé]|Bell/);
+      expect(copies.get(ACME)!['Description']).toBe(`${zoe} signs.`);
+      const desk = String(copies.get(id('500', 2))!['SuppliedName']);
+      expect(copies.get(id('500', 2))!['Subject']).toBe(`${zoe} called the ${desk}`);
+      expect(summary.namesInTexts).toEqual({ people: 5, companies: 3, sendersApart: 1 });
+
+      const clean = await verified(ran, source);
+      expect([clean.verdict, clean.sendersApart]).toEqual(['clean', 1]);
+      // Left in a text about something else, the verification of the values finds it.
+      const left = await verified(ran, source, {
+        [ACME]: { Description: 'Zoé Bell asked the Help Desk.' },
+      });
+      expect(left.verdict).toBe('left');
+      expect(
+        left.objects.flatMap(({ objectApiName, elsewhere }) =>
+          elsewhere.map(({ as, records }) => [objectApiName, as, records]),
+        ),
+      ).toEqual([['Account', 'name', 1]]);
     },
   );
 
@@ -594,7 +645,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
     const { copies, summary } = await run;
 
     expect(String(copies.get(ACME)?.['Description'])).not.toMatch(/Marie|Dupont/);
-    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3 });
+    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1 });
     expect(finishedRunStatus(summary)).toBe('success');
   });
 
@@ -611,6 +662,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(summary.namesInTexts).toEqual({
       people: 4,
       companies: 3,
+      sendersApart: 1,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     });
     expect(finishedRunStatus(summary)).toBe('partial');

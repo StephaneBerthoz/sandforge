@@ -364,6 +364,42 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     ]);
   });
 
+  it('writes in any text the name of someone who wrote in, whose address says it is theirs, on a delta run too', async () => {
+    const written = async (mode: 'full' | 'delta'): Promise<Record<string, Row[]>> => {
+      const source = SOURCE();
+      source.Account[0].Description = 'Zoe Bell asked the Help Desk.';
+      source.Case = [
+        ['Zoe Bell', 'zoe.bell@mail.example'],
+        ['Help Desk', 'help.desk@mail.example'],
+      ].map(([SuppliedName, SuppliedEmail], n) => ({
+        ...source.Case[0],
+        Id: fakeId('500', n + 1),
+        SuppliedName,
+        SuppliedEmail,
+        SystemModstamp: OLD,
+        Ext_Id__c: `X-${n}`,
+      }));
+      const run = config(undefined, { mode });
+      const { deps, written: rows, did } = orgs({ source });
+      const delta = mode === 'delta' ? deltaOf(run) : {};
+      const result = await new SyncOrchestrator({ ...deps, ...delta }).execute(run);
+      expect(did).toContain(
+        'SELECT Id, SuppliedName, SuppliedEmail FROM Case ORDER BY Id LIMIT 200001',
+      );
+      expect(result.anonymization?.namesInTexts?.sendersApart).toBe(1);
+      return rows;
+    };
+
+    const full = await written('full');
+    const zoe = String(full.Case[0].SuppliedName);
+    expect(zoe).not.toMatch(/Zoe|Bell/);
+    expect(full.Account[0].Description).toBe(`${zoe} asked the Help Desk.`);
+    // The cases did not change since: the text that names one of them did.
+    const delta = await written('delta');
+    expect(delta.Case).toBeUndefined();
+    expect(delta.Account[0].Description).toBe(full.Account[0].Description);
+  });
+
   it('reads on a delta run the names of the people who did not change, under the filter of the object', async () => {
     const { deps, written, did } = orgs();
     const run = config(

@@ -29,6 +29,7 @@ import type {
 } from '@sandforge/shared';
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
+import { sendersApartWords } from './namesInTexts.js';
 import { notReachedWords } from './slices/setReach.js';
 
 /** The version of the attestation's JSON, under its first key. */
@@ -79,6 +80,8 @@ export interface MaskingAttestation {
    * `standard` for the rules of a template. Null when the template was not recorded.
    */
   anonymizationMode: RunAnonymizationMode | null;
+  /** Of a clone, the names whoever wrote in gave, looked for in the texts about their message alone. */
+  sendersApart?: number;
   rules: MaskingVerifiedRule[];
   run: { id?: string };
   /** Of a snapshot whose run did not say every record it left as it was: never clean. */
@@ -109,6 +112,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
           ? 'everything'
           : 'standard'
         : null),
+    ...(verification.sendersApart !== undefined ? { sendersApart: verification.sendersApart } : {}),
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
     ...(verification.leftUnsaid ? { leftUnsaid: true as const } : {}),
@@ -338,6 +342,10 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         )),
     '',
   ];
+  if (attested.sendersApart) {
+    const said = sendersApartWords(attested.sendersApart);
+    lines.push(`Looked for less widely: ${said}.`, '');
+  }
   if (attested.leftUnsaid) {
     lines.push(
       'The masking run did not say, with its snapshot, every record it left as it was: it was ' +

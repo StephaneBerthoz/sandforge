@@ -8448,6 +8448,8 @@
       "people_other": "{{count}} people",
       "companies_one": "{{count}} company",
       "companies_other": "{{count}} companies",
+      "sendersApart_one": "{{formatted}} name given on a web form or by an email's sender, with an address that does not say it is theirs, is looked for in the texts about that message alone: a text about something else may still say it.",
+      "sendersApart_other": "{{formatted}} names given on a web form or by an email's sender, with an address that does not say they are theirs, are looked for in the texts about their own message alone: a text about something else may still say one.",
       "requests_one": "Reading these names takes {{count}} request to the source, besides those of the records.",
       "requests_other": "Reading these names takes {{count}} requests to the source, besides those of the records.",
       "past": "The run keeps the names of {{formatted}} people and as many companies, and it copies more: a text may still name one of the others.",

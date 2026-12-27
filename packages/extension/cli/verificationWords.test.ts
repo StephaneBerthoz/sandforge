@@ -117,6 +117,16 @@ describe('the lines of a verification', () => {
   });
 });
 
+describe('the lines of a clone’s verification', () => {
+  it('say how many names were looked for in the texts about their own message alone', () => {
+    const lines = verificationLines({ ...VERIFICATION, from: 'clone', sendersApart: 2 });
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^ {2}2 name\(s\) given on a web form .* may still say one$/),
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('web form');
+  });
+});
+
 describe('a verification read back', () => {
   it('is one a command answered, and nothing of another shape', () => {
     expect(isMaskingVerification(VERIFICATION)).toBe(true);

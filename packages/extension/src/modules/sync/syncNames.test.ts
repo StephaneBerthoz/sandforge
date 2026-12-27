@@ -194,7 +194,60 @@ describe('SyncNames', () => {
     // In a text about another case, the name is anyone's.
     expect(read(names, text)).toBe(text);
     // Nothing was read ahead: no request is said.
-    expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 1, companies: 0, sendersApart: 1 },
+    });
+  });
+
+  it('reads ahead whoever wrote in, with the address that says the name is theirs, and those who signed alone', async () => {
+    const fields = ['Id', 'SuppliedName', 'SuppliedEmail', 'ParentId'];
+    const { source, asked } = sourceOf({
+      Case: {
+        fields,
+        pages: [
+          [
+            {
+              Id: fakeId('500', 1),
+              SuppliedName: 'Marie Dupont',
+              SuppliedEmail: 'marie.dupont@mail.example',
+            },
+            {
+              Id: fakeId('500', 2),
+              SuppliedName: 'Help Desk',
+              SuppliedEmail: 'help.desk@mail.example',
+            },
+          ],
+        ],
+      },
+    });
+    const cases = (where?: string) => [
+      { config: object('Case', { ...(where ? { where } : {}) }), fields: async () => [SUPPLIED] },
+    ];
+    const names = new SyncNames(written);
+    await names.readAhead(cases(), source, () => false);
+
+    expect(asked).toEqual([
+      'SELECT Id, SuppliedName, SuppliedEmail, ParentId FROM Case ORDER BY Id LIMIT 200001',
+    ]);
+    expect(read(names, 'Marie Dupont asked the Help Desk')).toBe(
+      '<Marie Dupont> asked the Help Desk',
+    );
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 2, companies: 0, sendersApart: 1, requests: 2 },
+    });
+
+    // Where the source lets a statement filter on the name, no row without one.
+    const filtering: SyncNamesSource = {
+      ...source,
+      describe: async () => ({
+        fields: fields.map((name) => ({ name, filterable: name === 'SuppliedName' })),
+      }),
+    };
+    asked.length = 0;
+    await new SyncNames(written).readAhead(cases("Origin = 'Web'"), filtering, () => false);
+    expect(asked[0]).toContain(
+      "FROM Case WHERE ((Origin = 'Web') AND SuppliedName != null) ORDER BY Id",
+    );
   });
 
   it('gives a text the company its record points at, and that of a record it points at', async () => {

@@ -161,6 +161,23 @@ describe('ForgeResultsMasking', () => {
     );
   });
 
+  it('says how many names were looked for in the texts about their own message alone', () => {
+    const { unmount } = render(
+      <ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />,
+    );
+    expect(screen.queryByTestId('masking-verify-senders-apart')).toBeNull();
+    unmount();
+
+    render(
+      <ForgeResultsMasking
+        run={{ ...RUN, maskingVerification: { ...FOUND, sendersApart: 1200 } }}
+      />,
+    );
+    expect(screen.getByTestId('masking-verify-senders-apart').textContent).toMatch(
+      /^1,200 names given on a web form or by an email's sender/,
+    );
+  });
+
   it('keeps what it found on the results on screen, which the report says', () => {
     render(<ForgeResultsMasking run={RUN} />);
 

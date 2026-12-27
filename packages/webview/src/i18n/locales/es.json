@@ -8448,6 +8448,8 @@
       "people_other": "{{count}} personas",
       "companies_one": "{{count}} empresa",
       "companies_other": "{{count}} empresas",
+      "sendersApart_one": "{{formatted}} nombre dado en un formulario web o por el remitente de un correo, con una dirección que no confirma que sea el suyo, se busca solo en los textos sobre ese mensaje: un texto sobre otra cosa aún puede contenerlo.",
+      "sendersApart_other": "{{formatted}} nombres dados en un formulario web o por el remitente de un correo, con una dirección que no confirma que sean los suyos, se buscan solo en los textos sobre su propio mensaje: un texto sobre otra cosa aún puede contener alguno.",
       "requests_one": "Leer estos nombres requiere {{count}} solicitud a la org de origen, además de las de los registros.",
       "requests_other": "Leer estos nombres requiere {{count}} solicitudes a la org de origen, además de las de los registros.",
       "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y copia más: un texto aún puede nombrar a una de las demás.",

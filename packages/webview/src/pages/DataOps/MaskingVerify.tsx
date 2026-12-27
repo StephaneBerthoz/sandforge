@@ -129,6 +129,14 @@ export const VerificationResult: React.FC<{
           })}
         </p>
       )}
+      {found.sendersApart !== undefined && found.sendersApart > 0 && (
+        <p className="text-text-secondary" data-testid="masking-verify-senders-apart">
+          {t('runResults.namesInTexts.sendersApart', {
+            count: found.sendersApart,
+            formatted: formatNumber(found.sendersApart),
+          })}
+        </p>
+      )}
       {reads.stoppedAtBound && (
         <p className="text-status-warning">
           {t('dataops.verify.stoppedAtBound', { max: formatNumber(reads.maxRequests) })}

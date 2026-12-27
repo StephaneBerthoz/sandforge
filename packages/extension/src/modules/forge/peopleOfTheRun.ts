@@ -2,8 +2,8 @@
  * The people a clone anonymized, looked for in the texts of its copies as the
  * run looked for them (`RunNames`): their first and last name in either order,
  * whatever the accents, whoever wrote in by a web form or an email in the
- * texts about that message alone, and two words any sentence says, "luz
- * roja", with a capital to each. What the run leaves on purpose is no name
+ * texts about that message alone unless the address they gave says the name is
+ * theirs, and two words any sentence says, "luz roja", with a capital to each. What the run leaves on purpose is no name
  * left: a verification that looked for less missed "DUPONT Marie", and one
  * that looked for more counted the name of a tool in a request to install it.
  *
@@ -14,7 +14,11 @@
  * Held for the time of a verification, never written, said nor logged.
  */
 
-import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalField.js';
+import {
+  addressOfASender,
+  isTypedByASender,
+  recordsOfTheMessage,
+} from '../dataops/everyPersonalField.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
 import { idKey, RunNames } from '../dataops/runNames.js';
 
@@ -38,6 +42,11 @@ export class PeopleOfTheRun {
 
   /** @param everything - Whether the run read its texts for the names of its other records. */
   constructor(private readonly everything: boolean) {}
+
+  /** How many names whoever wrote in gave are looked for in the texts about their message alone. */
+  get sendersApart(): number {
+    return this.index.sendersApart;
+  }
 
   /** Whether one of them has the name of a key. */
   has(key: string): boolean {
@@ -76,7 +85,7 @@ export class PeopleOfTheRun {
 
   /**
    * Take the name a field of a source record holds whole: whoever wrote in,
-   * for the texts about the message alone, where the run did so.
+   * by the address beside it, as the run took it.
    */
   addWholeOf(record: Row, field: string): void {
     const name = record[field];
@@ -84,7 +93,10 @@ export class PeopleOfTheRun {
     if (!this.everything || !isTypedByASender(field)) return this.addWhole(id, name);
     const key = nameKeyOf(name);
     if (key === undefined) return;
-    this.keep(key, (written) => this.index.addSender(recordsOfTheMessage(record), name, written));
+    const address = record[addressOfASender(field) ?? ''];
+    this.keep(key, (written) =>
+      this.index.addSender(recordsOfTheMessage(record), name, written, address),
+    );
     if (this.indexed.has(key)) return;
     // One the index does not take is replaced in its own record's texts, as its other values are.
     const own = this.inTheirMessage.get(idKey(id)) ?? new RunFullNames();

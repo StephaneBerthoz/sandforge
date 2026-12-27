@@ -8,9 +8,9 @@
  * it names is read. Under the
  * object's own filter and no watermark: a delta run writes a text that
  * changed, and reads nothing of the people who did not. What a contact or an
- * account names whole, an assistant or a spouse, is read with it; the name a
- * case was opened under is taken as the case is written, for the texts about
- * it after it.
+ * account names whole, an assistant or a spouse, is read with it. So is the
+ * name whoever wrote in gave, a case's and an email's, with the address that
+ * says whether it is their own, where the run writes the object.
  *
  * The records a text's row points at that the run did not read, a case that
  * did not change under a comment that did, are read by their ids before the
@@ -26,7 +26,12 @@ import {
   pagesAskedAgain,
 } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalField.js';
+import {
+  ABOUT_A_MESSAGE,
+  addressOfASender,
+  isTypedByASender,
+  recordsOfTheMessage,
+} from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import {
@@ -38,7 +43,12 @@ import {
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { mayBeAnId, RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
-import { nameFieldsOf, namesStatement, type NameFields } from '../forge/namesOfTheRun.js';
+import {
+  addressesBeside,
+  nameFieldsOf,
+  namesStatement,
+  type NameFields,
+} from '../forge/namesOfTheRun.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import { fieldReadFor, mapFields, valueReadFor } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
@@ -52,7 +62,7 @@ export interface SyncNamesSource extends PagedQuerySource<Record<string, unknown
   describe(objectApiName: string): Promise<{
     /** What the ids of its records begin with. */
     keyPrefix?: string | null;
-    fields: ReadonlyArray<{ name: string; queryable?: boolean }>;
+    fields: ReadonlyArray<{ name: string; queryable?: boolean; filterable?: boolean }>;
   }>;
 }
 
@@ -94,6 +104,15 @@ interface Opened {
 
 /** The fields of an object that hold the names looked for, by their target names. */
 type Named = NameFields & { byName: ReadonlyMap<string, SyncAnonymizedField> };
+
+/** What the source shows of an object. */
+interface Shown {
+  /** Its fields, by their name in lower case. */
+  fields: ReadonlyMap<string, string>;
+  /** Those a statement may read its records by: not one the org keeps encrypted. */
+  filterable: ReadonlySet<string>;
+  keyPrefix?: string | null;
+}
 
 /** The generators a name of a person or of a company is written with. */
 const NAME_GENERATORS: ReadonlySet<string> = new Set(['firstName', 'lastName', 'companyName']);
@@ -156,10 +175,7 @@ export class SyncNames {
   private readonly objects = new Map<string, Opened>();
 
   /** The fields the source shows of an object, by their name in lower case, once asked. */
-  private readonly shown = new Map<
-    string,
-    { fields: ReadonlyMap<string, string>; keyPrefix?: string | null }
-  >();
+  private readonly shown = new Map<string, Shown>();
 
   /** Reads the records the texts' rows point at: set by {@link readAhead}. */
   private parents: ParentsOfTexts | undefined;
@@ -241,7 +257,13 @@ export class SyncNames {
       for (const field of whole) {
         const written = (): string | null => writtenFor(source, field);
         if (isTypedByASender(field)) {
-          this.names.addSender(recordsOfTheMessage(source), readFor(source, field), written);
+          const address = readFor(source, addressOfASender(field) ?? '');
+          this.names.addSender(
+            recordsOfTheMessage(source),
+            readFor(source, field),
+            written,
+            address,
+          );
         } else this.names.addWhole(id, readFor(source, field), written);
       }
     }
@@ -249,7 +271,7 @@ export class SyncNames {
 
   /**
    * Read the names of the run's objects ahead of its first write: people by
-   * two fields, and the accounts. A read whose failure may pass is asked
+   * two fields, the accounts, and whoever wrote in. A read whose failure may pass is asked
    * again, from the last row it gave; one the source refuses is kept, for the
    * run to say ({@link report}), and the run goes on without those names.
    *
@@ -288,38 +310,56 @@ export class SyncNames {
       }
       try {
         const { person, company, whole } = named;
-        if (!person && !(company && objectApiName === 'Account')) continue;
+        const addresses = addressesBeside(whole);
+        const people =
+          person !== undefined || (company !== undefined && objectApiName === 'Account');
+        if (!people && addresses.length === 0) continue;
         const shown = await askedAgain(() => this.shownOf(objectApiName, counted), stopped);
         const from = sourceFieldOf(config, shown.fields);
         const pair = person && [from(person.first), from(person.middle), from(person.last)];
         const both = pair?.[0] !== undefined && pair[2] !== undefined;
-        const ofCompany = from(company);
-        if (!both && ofCompany === undefined) continue;
+        const ofCompany = people ? from(company) : undefined;
+        const gave = addresses.map(from).filter((name) => name !== undefined);
+        if (!both && ofCompany === undefined && gave.length === 0) continue;
         const marks = objectApiName === 'Contact' ? [shown.fields.get('ispersonaccount')] : [];
+        const about =
+          gave.length > 0
+            ? ABOUT_A_MESSAGE.map((name) => shown.fields.get(name.toLowerCase()))
+            : [];
         const select = [
           ...new Set(
-            ['Id', ...(both ? pair : []), ofCompany, ...whole.map(from), ...marks].filter(
-              (name) => name !== undefined,
-            ),
+            [
+              'Id',
+              ...(both ? pair : []),
+              ofCompany,
+              ...whole.map(from),
+              ...gave,
+              ...about,
+              ...marks,
+            ].filter((name) => name !== undefined),
           ),
         ];
+        const where = sourceReadWhere(config.where, undefined);
+        // Of the messages, those someone signed: a delta run asks at each of its passes.
+        const signed = people ? undefined : from(whole.find((name) => isTypedByASender(name)));
+        const filter =
+          signed !== undefined && shown.filterable.has(signed)
+            ? [...(where ? [`(${where})`] : []), `${signed} != null`].join(' AND ')
+            : where;
         // One past the bound: the run says it met it.
         const statement = (afterId?: string): string =>
-          namesStatement(
-            objectApiName,
-            select,
-            sourceReadWhere(config.where, undefined),
-            this.names.most + 1,
-            afterId,
-          );
+          namesStatement(objectApiName, select, filter, this.names.most + 1, afterId);
         const pages = pagesAskedAgain(
           (afterId) => cursorPages(counted, statement(afterId)),
           stopped,
         );
+        let rows = 0;
         for await (const page of pages) {
           if (stopped()) break;
           this.take(config, named, page);
+          rows += page.length;
         }
+        if (rows > this.names.most) this.names.leftOut(named);
       } catch (err: unknown) {
         this.miss(objectApiName, err);
         if (named.company !== undefined) this.lackedByAll = 'companies';
@@ -361,10 +401,7 @@ export class SyncNames {
   }
 
   /** What the source shows of an object, asked once. */
-  private async shownOf(
-    objectApiName: string,
-    source: SyncNamesSource,
-  ): Promise<{ fields: ReadonlyMap<string, string>; keyPrefix?: string | null }> {
+  private async shownOf(objectApiName: string, source: SyncNamesSource): Promise<Shown> {
     const known = this.shown.get(objectApiName);
     if (known) return known;
     const { fields, keyPrefix } = await source.describe(objectApiName);
@@ -374,6 +411,7 @@ export class SyncNames {
           queryable === false ? [] : [[name.toLowerCase(), name] as const],
         ),
       ),
+      filterable: new Set(fields.flatMap((field) => (field.filterable ? [field.name] : []))),
       ...(keyPrefix ? { keyPrefix } : {}),
     };
     this.shown.set(objectApiName, shown);
@@ -397,7 +435,7 @@ export class SyncNames {
     );
     const ahead = named.person !== undefined || objectApiName === 'Account';
     const wanted = [
-      ...(ahead ? [] : [named.company, ...named.whole]),
+      ...(ahead ? [] : [named.company, ...named.whole, ...addressesBeside(named.whole)]),
       ...links.map(({ field }) => field),
     ].filter((name) => name !== undefined);
     if (wanted.length === 0) return undefined;
