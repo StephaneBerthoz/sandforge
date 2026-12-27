@@ -6738,6 +6738,7 @@
         "cutShortUncounted": "{{object}} : les {{copied}} premiers de ses enregistrements par Id sont copiés, avec les parents qu'ils désignent. Pour en copier davantage, augmentez sandforge.forge.maxRecordsPerObject dans les paramètres, jusqu'à 1 000 000 ; ou copiez avec Forge un échantillon de l'org entière qui tient dans la cible : Profondeur ALL."
       },
       "notCovered": "{{object}} : aucune règle d'anonymisation pour {{missing}}. Ces données seraient copiées telles que la source les contient.",
+      "checkboxesCopied": "Cases à cocher qui disent quelque chose d'une personne, copiées telles que la source les contient : {{fields}}. Avec {{framework}}, elles sont décochées.",
       "personal": {
         "name": "le nom",
         "email": "l'e-mail",

@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs: nothing.
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async () => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  }),
+}));
+
+import type { ExecutionPlan } from '@sandforge/shared';
+import { countingConnection, largeOrg } from '../src/test/largeOrg';
+import { loadOrg, makeConn } from './sfSession.js';
+import { main } from './sandforge-autopilot';
+
+/** The command line, after the script's own two words. */
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--object',
+  'Contact',
+  ...rest,
+];
+
+/** A source and a target over one org, whose contacts declare a disability. */
+function orgs() {
+  const org = largeOrg({ customObjects: 0 });
+  const contact = org.objects.get('Contact');
+  const like = contact?.fields.find((field) => field.name === 'LastName');
+  if (!contact || !like) throw new Error('the org has its contacts');
+  for (const [name, label] of [
+    ['Disability__c', 'Declared disability'],
+    ['HasOptedOutOfEmail', 'Email Opt Out'],
+  ] as const) {
+    contact.fields.push({ ...like, name, label, type: 'boolean', nillable: false });
+  }
+  for (const row of org.rows.Contact) {
+    row.Disability__c = true;
+    row.HasOptedOutOfEmail = true;
+  }
+  const source = countingConnection(org);
+  const target = countingConnection(org);
+  const written: Record<string, Array<Record<string, unknown>>> = {};
+  const limits = async () => ({
+    DataStorageMB: { Max: 200, Remaining: 150 },
+    DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    SingleEmail: { Max: 15, Remaining: 15 },
+  });
+  const targetConn = {
+    ...target.conn,
+    query: async (soql: string) =>
+      soql.includes('FROM Organization')
+        ? {
+            records: [{ Id: '00D000000000001AAA', IsSandbox: true }],
+            totalSize: 1,
+            done: true as const,
+          }
+        : target.conn.query(soql),
+    request: limits,
+    sobject: (name: string) => ({
+      ...target.conn.sobject(name),
+      create: async (records: Array<Record<string, unknown>>) => {
+        const held = (written[name] ??= []);
+        return records.map((record) => {
+          held.push(record);
+          return { id: `${name}-${held.length}`, success: true, errors: [] };
+        });
+      },
+      update: async (records: Array<{ Id?: string }>) =>
+        records.map(({ Id }) => ({ id: Id, success: true, errors: [] })),
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) =>
+      (session.alias === 'SRC' ? { ...source.conn, request: limits } : targetConn) as never,
+  );
+  return { written };
+}
+
+describe('sandforge-autopilot — what a run anonymizes', () => {
+  let out: string[];
+  let err: string[];
+
+  beforeEach(() => {
+    out = [];
+    err = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    process.exitCode = undefined;
+  });
+
+  describe('a checkbox that says something of a person', () => {
+    it('is unticked in a run that anonymizes everything, an email opt-out kept', async () => {
+      const { written } = orgs();
+
+      await main(argv('--anonymize-everything'));
+
+      const contacts = written['Contact'] ?? [];
+      expect(contacts).toHaveLength(40);
+      expect(new Set(contacts.map((row) => row['Disability__c']))).toEqual(new Set([false]));
+      expect(new Set(contacts.map((row) => row['HasOptedOutOfEmail']))).toEqual(new Set([true]));
+      expect(out.join('')).not.toContain('copied as the source holds them: Contact.');
+    });
+
+    it('is copied under another framework, and the plan names it', async () => {
+      const { written } = orgs();
+
+      await main(argv('--compliance', 'gdpr', '--dry-run', '--json'));
+
+      const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
+      expect(plan.anonymizationSummary.copiedCheckboxes).toEqual([
+        { objectApiName: 'Contact', fieldApiName: 'Disability__c' },
+      ]);
+      expect(err.join('')).toContain(
+        '  checkbox(es) that say something of a person, copied as the source holds them: ' +
+          'Contact.Disability__c (--anonymize-everything unticks them)\n',
+      );
+
+      await main(argv('--compliance', 'gdpr'));
+      expect(new Set(written['Contact']?.map((row) => row['Disability__c']))).toEqual(
+        new Set([true]),
+      );
+    });
+
+    it('is not spoken of by a plan that anonymizes nothing', async () => {
+      orgs();
+
+      await main(argv('--compliance', 'none', '--dry-run', '--json'));
+
+      const { plan } = JSON.parse(out.join('')) as { plan: ExecutionPlan };
+      expect(plan.anonymizationSummary).not.toHaveProperty('copiedCheckboxes');
+    });
+  });
+});

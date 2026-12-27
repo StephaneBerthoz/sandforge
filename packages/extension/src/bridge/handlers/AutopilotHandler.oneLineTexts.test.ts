@@ -41,7 +41,7 @@ const mockGetConn = vi.mocked(getJsforceConnection);
  * requests that takes; the run is given what tells those texts, and its
  * results say what it read. The plan of any other framework says none of it.
  */
-describe('the one-line texts of a plan that anonymizes everything', () => {
+describe('what a plan says of the texts and the checkboxes its run anonymizes, or copies', () => {
   let handler: AutopilotHandler;
   let deps: HandlerDeps;
   let orchestrator: AutopilotOrchestrator;
@@ -298,6 +298,28 @@ describe('the one-line texts of a plan that anonymizes everything', () => {
           ?.oneLineTexts?.shortTexts,
       ).toEqual([{ objectApiName: 'Case', fields: ['Order_Number__c'] }]);
     });
+  });
+
+  it('names the checkboxes that say something of a person in the plan of a framework that copies them', async () => {
+    const org = largeOrg({ customObjects: 0 });
+    const fields = org.objects.get('Contact')!.fields;
+    const like = fields.find((field) => field.name === 'LastName')!;
+    fields.push({ ...like, name: 'Disability__c', label: 'Disability', type: 'boolean' });
+    mockGetConn.mockImplementation(async () => {
+      const { conn } = countingConnection(org);
+      return { ...conn, request: async () => ({}) } as never;
+    });
+
+    const gdpr = await planned('gdpr');
+    const everything = await planned('every_personal_field');
+
+    expect(gdpr.plan.anonymizationSummary.copiedCheckboxes).toEqual([
+      { objectApiName: 'Contact', fieldApiName: 'Disability__c' },
+    ]);
+    expect(everything.plan.anonymizationSummary).not.toHaveProperty('copiedCheckboxes');
+    expect(everything.plan.anonymizationSummary.methodBreakdown.nullify).toBe(
+      gdpr.plan.anonymizationSummary.methodBreakdown.nullify + 1,
+    );
   });
 
   it('counts the reads of the names in what its gate says of a source near its limit', async () => {

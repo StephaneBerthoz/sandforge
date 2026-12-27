@@ -11,9 +11,11 @@ import type { FieldDescribeResult, ObjectDescribeResult } from './SchemaScanner'
 import {
   classificationLines,
   detectPersonalFields,
+  personalCheckboxes,
   personalDataNotCovered,
   withAiDetections,
   withClassificationRefusals,
+  withCopiedCheckboxes,
 } from './personalFields';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification';
 
@@ -131,6 +133,94 @@ describe('detectPersonalFields', () => {
   });
 });
 
+/*
+ * A checkbox says something of a person when its name does, a disability
+ * declared: a run asked to anonymize everything copied it ticked, and the plan
+ * of no framework said so.
+ */
+describe('the checkboxes that say something of a person', () => {
+  /** A contact with checkboxes that do, by their name, their label or the org, and some that do not. */
+  const contact: ObjectDescribeResult = {
+    ...CONTACT,
+    fields: [
+      field('Id', 'id', { createable: false, updateable: false }),
+      field('LastName', 'string'),
+      field('Disability__c', 'boolean', { nillable: false, label: 'Declared disability' }),
+      field('Flag_3__c', 'boolean', { nillable: false, label: 'Union membership' }),
+      field('RQTH__c', 'boolean', { nillable: false }),
+      // An opt-out, a check made, an account's follow-up: none says who someone is.
+      field('HasOptedOutOfEmail', 'boolean', { nillable: false, label: 'Email Opt Out' }),
+      field('DoNotCall', 'boolean', { nillable: false, label: 'Do Not Call' }),
+      field('Email_Verified__c', 'boolean', { nillable: false, label: 'Email Verified' }),
+      field('Passport_Verified__c', 'boolean', { nillable: false, label: 'Passport Verified' }),
+      field('Health_Check_Done__c', 'boolean', { nillable: false, label: 'Health Check Done' }),
+      field('Address_Confirmed__c', 'boolean', { nillable: false, label: 'Address Confirmed' }),
+      field('Active__c', 'boolean', { nillable: false, label: 'Active' }),
+      // A formula: no insert sets it.
+      field('Has_Disability__c', 'boolean', { createable: false, updateable: false }),
+    ],
+  };
+  const describes = new Map([['Contact', contact]]);
+  /** RQTH, the French recognition of a disabled worker, which only the org's admin tells. */
+  const classified = new Map([
+    [
+      'Contact',
+      {
+        fields: new Map([
+          [
+            'rqth__c',
+            {
+              name: 'RQTH__c',
+              classification: { complianceGroups: ['GDPR'], classification: 'PHI' as const },
+            },
+          ],
+        ]),
+      },
+    ],
+  ]);
+  const PERSONAL = ['Disability__c', 'Flag_3__c', 'RQTH__c'];
+
+  it('unticks them in a run that anonymizes everything, and leaves an opt-out and a check made', () => {
+    const detected = detectPersonalFields(new PIIDetector(), describes, classified, true);
+    const engine = new ComplianceEngine();
+    const rules = engine.generateRules(engine.buildProfile('every_personal_field', detected));
+    const ticked = Object.fromEntries(
+      contact.fields.filter((f) => f.type === 'boolean').map((f) => [f.name, true]),
+    );
+    const records: Record<string, unknown>[] = [{ Id: '003xx000001', ...ticked }];
+
+    new SmartAnonymizer(undefined, 'everything-salt').anonymize(records, rules, 'Contact');
+
+    expect(
+      rules.filter((r) => r.fieldType === 'boolean').map((r) => [r.fieldApiName, r.method]),
+    ).toEqual(PERSONAL.map((name) => [name, 'nullify']));
+    expect(records[0]).toEqual({
+      Id: '003xx000001',
+      ...ticked,
+      Disability__c: false,
+      Flag_3__c: false,
+      RQTH__c: false,
+    });
+  });
+
+  it('copies them under another framework, which names them in its plan', () => {
+    for (const read of [undefined, classified]) {
+      const detected = detectPersonalFields(new PIIDetector(), describes, read);
+      expect(detected.map((d) => d.fieldApiName)).toEqual(['LastName']);
+    }
+
+    const checkboxes = personalCheckboxes(new PIIDetector(), describes, classified);
+    const engine = new ComplianceEngine();
+    const plan = { anonymizationSummary: engine.buildSummary([]) };
+
+    expect(withCopiedCheckboxes(plan, checkboxes).anonymizationSummary.copiedCheckboxes).toEqual(
+      PERSONAL.map((fieldApiName) => ({ objectApiName: 'Contact', fieldApiName })),
+    );
+    // A plan with none says nothing of them.
+    expect(withCopiedCheckboxes(plan, [])).toBe(plan);
+  });
+});
+
 describe('with the org classification', () => {
   /** Contact's Title in GDPR, Department-less, a stamp classified too; Lead refused. */
   const read: OrgClassificationRead = {
@@ -190,34 +280,6 @@ describe('with the org classification', () => {
     );
     // No insert sets a stamp, whatever the org says of it.
     expect(detected.map((d) => d.fieldApiName)).not.toContain('LastModifiedDate');
-  });
-
-  it('names no checkbox, by its name, by the org’s classification nor in the mode everything: a run copies one as the source holds it', () => {
-    const contact: ObjectDescribeResult = {
-      ...CONTACT,
-      fields: [...CONTACT.fields, field('Disability__c', 'boolean')],
-    };
-    const classified = {
-      fields: new Map([
-        [
-          'disability__c',
-          {
-            name: 'Disability__c',
-            classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
-          },
-        ],
-      ]),
-    };
-
-    for (const everything of [false, true]) {
-      const detected = detectPersonalFields(
-        new PIIDetector(),
-        new Map([['Contact', contact]]),
-        new Map([['Contact', classified]]),
-        everything,
-      );
-      expect(detected.map((d) => d.fieldApiName)).not.toContain('Disability__c');
-    }
   });
 
   it('marks the rule of such a field, and the plan counts it', () => {

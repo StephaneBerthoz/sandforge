@@ -609,6 +609,15 @@ export interface AnonymizationSummary {
     readonly missing: ExpectedPersonalData[];
   }>;
   /**
+   * The checkboxes that say something of a person, a disability declared for
+   * one, which the framework copies as the source holds them: only a run that
+   * anonymizes everything unticks them. Absent when none.
+   */
+  readonly copiedCheckboxes?: ReadonlyArray<{
+    readonly objectApiName: ApiName;
+    readonly fieldApiName: string;
+  }>;
+  /**
    * What the source org's own classification of its fields (Setup's
    * Compliance Categorization, Data Sensitivity Level) added: the fields only
    * it names, anonymized with the rest, and the objects whose classification

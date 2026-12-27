@@ -110,7 +110,9 @@ import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import {
   classificationLines,
   detectPersonalFields,
+  personalCheckboxes,
   withClassificationRefusals,
+  withCopiedCheckboxes,
 } from '../src/modules/autopilot/personalFields.js';
 import {
   readOrgClassification,
@@ -243,8 +245,10 @@ Options:
                          account and company names, an assistant's name, a
                          name in a field such as Spouse_Name__c, websites, the
                          rest of most addresses and a birthdate under a name
-                         such as DOB__c, and the long texts, replaced whole. In
-                         a one-line text, emails, phones, the full names of the
+                         such as DOB__c, and the long texts, replaced whole. It
+                         unticks a checkbox that says something of a person,
+                         such as Disability__c, which the others copy and the
+                         plan names. In a one-line text, emails, phones, the full names of the
                          people the run copies and the company its record is
                          tied to are replaced; a first or a last name alone, the
                          name of someone the run does not copy and a field
@@ -886,10 +890,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
   const { rules } = orchestrator.buildCompliance(args.compliance, [], detected);
-  let plan = withClassificationRefusals(
-    orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
-    classification,
-    scan.objectDescribes,
+  // A run that anonymizes everything unticks them; another copies them, said.
+  const checkboxesCopied =
+    args.compliance === 'none' || args.compliance === 'every_personal_field'
+      ? []
+      : personalCheckboxes(new PIIDetector(), scan.objectDescribes, classification?.objects);
+  let plan = withCopiedCheckboxes(
+    withClassificationRefusals(
+      orchestrator.generatePlan(graph, args.compliance, rules, scan.scope),
+      classification,
+      scan.objectDescribes,
+    ),
+    checkboxesCopied,
   );
   /** What the plan writes and in what order, and what it copies of each object. */
   const sayThePlan = (): void => {
@@ -2063,8 +2075,9 @@ export function personAccountLines(personAccounts: ReadonlyMap<string, number>):
 }
 
 /**
- * What the plan anonymizes, and on which person objects it finds no rule for
- * a name, an email or a phone. Exported so it can be tested.
+ * What the plan anonymizes, on which person objects it finds no rule for a
+ * name, an email or a phone, and the checkboxes that say something of a person
+ * it copies as they are. Exported so it can be tested.
  */
 export function anonymizationLines(plan: ExecutionPlan): string[] {
   if (plan.complianceFramework === 'none') return [];
@@ -2077,6 +2090,14 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
     lines.push(
       `  ${object.objectApiName}: no rule for its ${object.missing.join(', ')} — ` +
         'copied as the source holds them',
+    );
+  }
+  const checkboxes = summary.copiedCheckboxes ?? [];
+  if (checkboxes.length > 0) {
+    const names = checkboxes.map((c) => `${c.objectApiName}.${c.fieldApiName}`).join(', ');
+    lines.push(
+      `  checkbox(es) that say something of a person, copied as the source holds them: ${names} ` +
+        `(${ANONYMIZE_EVERYTHING_FLAG} unticks them)`,
     );
   }
   return lines;

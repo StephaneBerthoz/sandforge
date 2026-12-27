@@ -6738,6 +6738,7 @@
         "cutShortUncounted": "{{object}}: Die ersten {{copied}} seiner Datensätze nach Id werden kopiert, mit den übergeordneten Datensätzen, auf die sie verweisen. Um mehr zu kopieren, erhöhen Sie sandforge.forge.maxRecordsPerObject in den Einstellungen, bis 1.000.000; oder kopieren Sie mit Forge eine Stichprobe der ganzen Org, die in das Ziel passt: Tiefe ALL."
       },
       "notCovered": "{{object}}: keine Anonymisierungsregel für {{missing}}. Diese Daten würden so kopiert, wie die Quelle sie enthält.",
+      "checkboxesCopied": "Kontrollkästchen, die etwas über eine Person aussagen und so kopiert werden, wie die Quelle sie enthält: {{fields}}. Mit {{framework}} werden sie deaktiviert.",
       "personal": {
         "name": "den Namen",
         "email": "die E-Mail",

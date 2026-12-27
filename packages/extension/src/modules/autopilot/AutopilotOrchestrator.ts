@@ -44,7 +44,7 @@ import {
   type AutopilotFitHeldBy,
   type AutopilotRunFit,
 } from './autopilotFit.js';
-import { personalDataNotCovered, withAiDetections } from './personalFields.js';
+import { personalDataNotCovered, withAiDetections, withWhatWasReadOf } from './personalFields.js';
 import type {
   DependencyGraphBuilder,
   GraphObjectDescribe,
@@ -462,7 +462,10 @@ export class AutopilotOrchestrator {
       fitted: {
         scan: fittedScan,
         graph: fittedGraph,
-        plan: this.generatePlan(fittedGraph, plan.complianceFramework, rules, fittedScan.scope),
+        plan: withWhatWasReadOf(
+          this.generatePlan(fittedGraph, plan.complianceFramework, rules, fittedScan.scope),
+          plan,
+        ),
         run: runFitOf(fitLookups, fittedScan.parentIds),
       },
     };

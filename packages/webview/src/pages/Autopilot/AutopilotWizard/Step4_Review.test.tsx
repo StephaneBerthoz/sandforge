@@ -490,6 +490,26 @@ describe('Step4_Review', () => {
     );
   });
 
+  it('names the checkboxes that say something of a person and are copied, with the framework that unticks them', () => {
+    const { rerender } = render(<Step4Review {...defaultProps} />);
+    expect(screen.queryByTestId('step4-checkboxes-copied')).toBeNull();
+
+    rerender(
+      <Step4Review
+        {...defaultProps}
+        copiedCheckboxes={[
+          { objectApiName: 'Contact', fieldApiName: 'Disability__c' },
+          { objectApiName: 'Lead', fieldApiName: 'Religious__c' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('step4-checkboxes-copied').textContent).toBe(
+      'Checkboxes that say something of a person, copied as the source holds them: ' +
+        'Contact.Disability__c, Lead.Religious__c. With Recognized personal fields, they are unticked.',
+    );
+  });
+
   it('says the fields only the source org classifies are anonymized too, and the objects it refused to say', () => {
     render(
       <Step4Review

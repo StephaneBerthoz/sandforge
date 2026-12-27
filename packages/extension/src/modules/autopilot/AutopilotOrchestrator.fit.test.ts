@@ -230,6 +230,26 @@ describe('fitting a plan to the target’s storage', () => {
     expect(scan.parentIds.has('Account')).toBe(false);
   });
 
+  it('keeps what the plan said of the fields: the classification refused, the checkboxes copied', async () => {
+    const { orchestrator, source, ask } = await planned(integrityRows(), SELECTED);
+    const asked = ask({ budget: budgetOf(9 * 2 * KB) });
+    const said = {
+      orgClassification: {
+        fields: 0,
+        refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+      },
+      copiedCheckboxes: [{ objectApiName: 'Contact', fieldApiName: 'Disability__c' }],
+    };
+    const { anonymizationSummary } = asked.plan;
+
+    const fit = await orchestrator.fitPlan(source, {
+      ...asked,
+      plan: { ...asked.plan, anonymizationSummary: { ...anonymizationSummary, ...said } },
+    });
+
+    expect(fit.fitted?.plan.anonymizationSummary).toMatchObject(said);
+  });
+
   it('runs what it said: read by id, no record without its parent, the emptied lookups empty', async () => {
     const { orchestrator, source, ask, created, pagesRead } = await planned(
       integrityRows(),

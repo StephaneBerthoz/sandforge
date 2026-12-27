@@ -6275,6 +6275,7 @@
         "cutShortUncounted": "{{object}}: ID 順で最初の {{copied}} 件のレコードと、それらが参照する親レコードをコピーします。さらにコピーするには、設定で sandforge.forge.maxRecordsPerObject を最大 1,000,000 まで上げるか、Forge (深さ ALL) で組織全体からターゲットに収まるサンプルをコピーしてください。"
       },
       "notCovered": "{{object}}: {{missing}} の匿名化ルールがありません。ソースのままコピーされます。",
+      "checkboxesCopied": "人について何かを示すチェックボックスで、ソースのままコピーされるもの: {{fields}}。{{framework}} を選ぶとオフになります。",
       "personal": {
         "name": "名前",
         "email": "メール",

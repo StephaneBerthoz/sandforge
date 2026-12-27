@@ -192,6 +192,16 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
 ];
 
 /**
+ * The labels of the patterns that name what someone is
+ * ({@link PERSONAL_ATTRIBUTES}): what a checkbox may say of a person by its
+ * label. "Email Opt Out" and "Passport Verified" name an email and a
+ * passport, and hold neither.
+ */
+export const PERSONAL_ATTRIBUTE_PATTERNS: ReadonlySet<string> = new Set(
+  PERSONAL_ATTRIBUTES.map((pattern) => pattern.label),
+);
+
+/**
  * The types a card number, a security code or a stripe's data is written in:
  * a text, or a number. A checkbox (`Card_Verified__c`) and a picklist
  * (`Card_Type__c`) hold none.

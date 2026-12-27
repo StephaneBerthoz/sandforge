@@ -30,7 +30,12 @@ import type {
   ObjectClassification,
   OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
-import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import {
+  contactPointOf,
+  isPersonNameField,
+  personalFieldsByApiName,
+  PERSONAL_ATTRIBUTE_PATTERNS,
+} from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
@@ -176,7 +181,10 @@ const ORG_CLASSIFICATION_CONFIDENCE = 1;
  * every field the mode covers that the detector and the org leave
  * (`everythingKindOf`): company names, an assistant's name, every part of an
  * address, a birthdate under another name and the long texts, each with the
- * method the product gives such a field ({@link everythingMethodOf}).
+ * method the product gives such a field ({@link everythingMethodOf}). And the
+ * checkboxes that say something of a person, unticked
+ * ({@link personalCheckboxes}); every other mode copies them, and its plan
+ * says so ({@link withCopiedCheckboxes}).
  *
  * @param detector - The detector the session runs (`infraServices.piiDetector`).
  * @param describes - The plan's objects, as the scan described them.
@@ -247,8 +255,94 @@ export function detectPersonalFields(
       });
     }
     found.push(...detected.values());
+    if (everything) {
+      found.push(...personalCheckboxesOf(detector, objectApiName, describe, classified));
+    }
   }
   return found;
+}
+
+/** Whether an insert sets the field, a checkbox. */
+function isWrittenCheckbox(field: ObjectDescribeResult['fields'][number]): boolean {
+  return field.createable && field.type.toLowerCase() === 'boolean';
+}
+
+/**
+ * The checkboxes of an object that say something of a person: those a clone
+ * unticks, which the detector names from their API name, those whose label
+ * says what someone is, and those an admin classified as personal in Setup.
+ * An opt-out, or a check made of an email or a passport, whose label alone
+ * names one, is none.
+ */
+function personalCheckboxesOf(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  objectApiName: ApiName,
+  describe: ObjectDescribeResult,
+  classified?: ReadonlyMap<string, ObjectClassification>,
+): PIIFieldDetection[] {
+  const checkboxes = describe.fields.filter(isWrittenCheckbox);
+  if (checkboxes.length === 0) return [];
+  const byApiName = new Set(personalFieldsByApiName(detector, checkboxes));
+  const named = new Map(
+    detector
+      .detectPII(
+        objectApiName,
+        checkboxes.map((f) => ({ apiName: f.name, label: f.label, type: f.type })),
+      )
+      .piiFields.filter(
+        (d) => byApiName.has(d.fieldApiName) || PERSONAL_ATTRIBUTE_PATTERNS.has(d.pattern ?? ''),
+      )
+      .map((d) => [d.fieldApiName, d]),
+  );
+  const orgClassified = classified?.get(objectApiName)?.fields;
+  return checkboxes.flatMap((field): PIIFieldDetection[] => {
+    const detection = named.get(field.name);
+    const org = orgClassified?.get(field.name.toLowerCase());
+    const classification = detection?.classification ?? org?.classification.classification;
+    if (classification === undefined) return [];
+    return [
+      {
+        ...fieldOf(objectApiName, field),
+        piiCategory: CATEGORY[classification],
+        detectionMethod: detection ? METHOD[detection.detectionMethod] : 'org_classification',
+        confidence: detection?.confidence ?? ORG_CLASSIFICATION_CONFIDENCE,
+        suggestedMethod: 'nullify',
+      },
+    ];
+  });
+}
+
+/**
+ * The checkboxes of a plan's objects that say something of a person, as
+ * {@link detectPersonalFields} unticks them in the mode `everything`: what
+ * the plan of another framework says it copies.
+ */
+export function personalCheckboxes(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  describes: ReadonlyMap<ApiName, ObjectDescribeResult>,
+  classified?: ReadonlyMap<string, ObjectClassification>,
+): PIIFieldDetection[] {
+  return [...describes].flatMap(([objectApiName, describe]) =>
+    personalCheckboxesOf(detector, objectApiName, describe, classified),
+  );
+}
+
+/** The plan with the checkboxes that say something of a person and that it copies as they are. */
+export function withCopiedCheckboxes<P extends { anonymizationSummary: AnonymizationSummary }>(
+  plan: P,
+  checkboxes: readonly PIIFieldDetection[],
+): P {
+  if (checkboxes.length === 0) return plan;
+  return {
+    ...plan,
+    anonymizationSummary: {
+      ...plan.anonymizationSummary,
+      copiedCheckboxes: checkboxes.map(({ objectApiName, fieldApiName }) => ({
+        objectApiName,
+        fieldApiName,
+      })),
+    },
+  };
 }
 
 /**
@@ -334,6 +428,28 @@ export function withClassificationRefusals<
         refused,
         ...(hidden.length > 0 ? { hidden } : {}),
       },
+    },
+  };
+}
+
+/**
+ * A fitted plan with what the plan it came from said of the fields of its
+ * objects: how the org's classification was read, and the checkboxes it
+ * copies. A fit chooses records, and said neither.
+ */
+export function withWhatWasReadOf<P extends { anonymizationSummary: AnonymizationSummary }>(
+  fitted: P,
+  { anonymizationSummary: before }: { anonymizationSummary: AnonymizationSummary },
+): P {
+  if (before.orgClassification === undefined && before.copiedCheckboxes === undefined) {
+    return fitted;
+  }
+  return {
+    ...fitted,
+    anonymizationSummary: {
+      ...fitted.anonymizationSummary,
+      ...(before.orgClassification ? { orgClassification: before.orgClassification } : {}),
+      ...(before.copiedCheckboxes ? { copiedCheckboxes: before.copiedCheckboxes } : {}),
     },
   };
 }

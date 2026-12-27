@@ -7,6 +7,7 @@ import type {
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
   AutopilotOneLineTexts,
+  AutopilotPlanScope,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -100,7 +101,9 @@ import {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import {
   detectPersonalFields,
+  personalCheckboxes,
   withClassificationRefusals,
+  withCopiedCheckboxes,
 } from '../../modules/autopilot/personalFields.js';
 import {
   readOrgClassification,
@@ -678,14 +681,17 @@ export class AutopilotHandler implements DomainHandler {
               ...operation.scanResult.objectDescribes.keys(),
             ])
           : undefined;
-      const detected =
-        payload.complianceFramework !== 'none' && operation.scanResult
-          ? detectPersonalFields(
-              this.deps.infraServices?.piiDetector ?? new PIIDetector(),
-              operation.scanResult.objectDescribes,
-              classification?.objects,
-              payload.complianceFramework === 'every_personal_field',
-            )
+      const detector = this.deps.infraServices?.piiDetector ?? new PIIDetector();
+      const everything = payload.complianceFramework === 'every_personal_field';
+      const describes = operation.scanResult?.objectDescribes;
+      const anonymizes = payload.complianceFramework !== 'none' && describes !== undefined;
+      const detected = anonymizes
+        ? detectPersonalFields(detector, describes, classification?.objects, everything)
+        : [];
+      // A run that anonymizes everything unticks them; another copies them, said.
+      const checkboxesCopied =
+        anonymizes && !everything
+          ? personalCheckboxes(detector, describes, classification?.objects)
           : [];
       const { profile, rules } = this.orchestrator.buildCompliance(
         payload.complianceFramework,
@@ -694,31 +700,26 @@ export class AutopilotHandler implements DomainHandler {
       );
       operation.profile = profile;
       operation.rules = rules;
-      const plan = withClassificationRefusals(
-        this.orchestrator.generatePlan(
-          operation.graph,
-          payload.complianceFramework,
-          rules,
-          operation.scanResult?.scope,
-        ),
-        classification,
-        operation.scanResult?.objectDescribes,
-      );
-      operation.plan = plan;
+      const orchestrator = this.orchestrator;
+      /** The plan of a graph under the framework, with what it says of the fields it copies. */
+      const planOf = (
+        graph: AutopilotGraph,
+        scope: AutopilotPlanScope | undefined,
+      ): ExecutionPlan =>
+        withCopiedCheckboxes(
+          withClassificationRefusals(
+            orchestrator.generatePlan(graph, payload.complianceFramework, rules, scope),
+            classification,
+            describes,
+          ),
+          checkboxesCopied,
+        );
+      operation.plan = planOf(operation.graph, operation.scanResult?.scope);
       // A fit in place stays: the same records, planned under this framework.
       if (operation.fit) {
         operation.fit = {
           ...operation.fit,
-          plan: withClassificationRefusals(
-            this.orchestrator.generatePlan(
-              operation.fit.graph,
-              payload.complianceFramework,
-              rules,
-              operation.fit.scan.scope,
-            ),
-            classification,
-            operation.scanResult?.objectDescribes,
-          ),
+          plan: planOf(operation.fit.graph, operation.fit.scan.scope),
         };
       }
       await this.sendPlanReady(msg, operation);

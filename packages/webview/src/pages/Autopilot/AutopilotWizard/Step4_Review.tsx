@@ -62,6 +62,8 @@ export interface Step4ReviewProps {
   readonly scope?: AutopilotPlanScope;
   /** The person objects whose names, emails or phones no rule anonymizes. */
   readonly notCovered?: AnonymizationSummary['notCovered'];
+  /** The checkboxes that say something of a person, which the framework copies as they are. */
+  readonly copiedCheckboxes?: AnonymizationSummary['copiedCheckboxes'];
   /** What the source org's classification of its fields added to the plan, and what it refused. */
   readonly orgClassification?: AnonymizationSummary['orgClassification'];
   /**
@@ -105,6 +107,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   error,
   scope,
   notCovered,
+  copiedCheckboxes,
   orgClassification,
   fit,
   onExecute,
@@ -386,6 +389,17 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
             </p>
           ))}
         </div>
+      )}
+
+      {(copiedCheckboxes ?? []).length > 0 && (
+        <p className="text-xs text-status-warning" data-testid="step4-checkboxes-copied">
+          {t('autopilot.step4.checkboxesCopied', {
+            fields: (copiedCheckboxes ?? [])
+              .map((c) => `${c.objectApiName}.${c.fieldApiName}`)
+              .join(', '),
+            framework: t('autopilot.step3.everyPersonalField'),
+          })}
+        </p>
       )}
 
       {scope && (

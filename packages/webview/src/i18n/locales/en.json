@@ -6738,6 +6738,7 @@
         "cutShortUncounted": "{{object}}: the first {{copied}} of its records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL."
       },
       "notCovered": "{{object}}: no anonymization rule for its {{missing}}. They would be copied as the source holds them.",
+      "checkboxesCopied": "Checkboxes that say something of a person, copied as the source holds them: {{fields}}. With {{framework}}, they are unticked.",
       "personal": {
         "name": "name",
         "email": "email",
