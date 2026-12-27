@@ -23,6 +23,7 @@ import { buildBulkCsv } from '../../core/engine/bulkCsv.js';
 import type { JobResultsRead } from '../../core/engine/ingestJobRead.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';
 import type { Connection } from 'jsforce';
+import { clockLine } from './journalClock.js';
 import { JournalPart } from './journalRecords.js';
 
 /** An id of `prefix`, the `n`-th, its checksum right. */
@@ -404,6 +405,26 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       `SELECT Id, AccountId, Email, HasOptedOutOfEmail, LastName, IsPersonAccount FROM Contact WHERE CreatedById = '${USER}' ` +
         `AND CreatedDate >= ${from} AND CreatedDate <= ${to} ORDER BY Id`,
     ]);
+  });
+
+  it('looks for the call by the clock the run kept, the machine having been set right since', async () => {
+    const hour = 3_600_000;
+    const text = `${journalOf([], [2])}${clockLine({ at: SENT_AT, ahead: hour })}\n`;
+    const org = targetHolding([held(2)], { serverTime: '2026-10-20T12:00:00.000Z' });
+    const asked = vi.spyOn(org, 'serverTime');
+
+    const outcome = await reconcileInFlight(
+      memoryRunFile(text),
+      org,
+      () => new Date('2026-10-20T12:00:00.000Z'),
+    );
+
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    const from = new Date(Date.parse(SENT_AT) + hour - IN_FLIGHT_LEAD_MS);
+    expect(org.queries).toEqual([
+      expect.stringContaining(`CreatedDate >= ${from.toISOString().replace('.000Z', 'Z')} `),
+    ]);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('adds lines the readers of a journal take as the records its part created', async () => {

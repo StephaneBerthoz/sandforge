@@ -9,6 +9,7 @@ import type { Connection } from 'jsforce';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { orgAheadOf } from '../seed/seedRunSweep.js';
+import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 import { LATE_BY_MS } from './lateLanding.js';
 
 /**
@@ -89,6 +90,12 @@ export interface JournalWriteBounds {
    */
   calls?: { at: string; lastAt: string };
   /**
+   * How far the target's clock stood ahead of the one that wrote it, each
+   * time a part read it (`journalClock`): what moves its times onto the
+   * target's. Absent from a journal kept before: the gap now stands for it.
+   */
+  clock?: ClockReading[];
+  /**
    * Who was the last to modify the records of each part as it ended, where
    * it kept that (`changedWhileWriting`).
    */
@@ -141,7 +148,7 @@ export async function datedByTarget(
   return {
     first: new Date(from).toISOString(),
     last: new Date(to).toISOString(),
-    ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
+    ...(scope === 'run' && bounds.stoppedAt ? dates.stopped(bounds.stoppedAt) : {}),
     ...(landedLate?.length ? { landedLate } : {}),
     ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
   };
@@ -183,7 +190,7 @@ export async function windowStillTold(
 
 /** The dates of a run's records, read from its target one at a time, and what they are held to. */
 class DatesRead {
-  /** How far the target's clock runs ahead, once read: undefined where it cannot be. */
+  /** How far the target's clock runs ahead now, once read: undefined where it cannot be. */
   private aheadRead: Promise<number | undefined> | undefined;
 
   constructor(
@@ -198,9 +205,11 @@ class DatesRead {
   private async mayBeItsWrite(at: number): Promise<boolean> {
     const lastAt = epochOf(this.bounds.lastAt);
     const nextAt = epochOf(this.bounds.nextAt);
-    if (nextAt <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS) return at <= nextAt + (await this.ahead());
+    if (nextAt <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS) {
+      return at <= nextAt + (await this.ahead(nextAt));
+    }
     if (!(at > lastAt + JOURNAL_LAST_WRITE_SLACK_MS)) return true;
-    return at <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS + Math.max(0, await this.ahead());
+    return at <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS + Math.max(0, await this.ahead(lastAt));
   }
 
   /**
@@ -267,7 +276,7 @@ class DatesRead {
     const after = first && !first.byStamp ? first.at : Number.NEGATIVE_INFINITY;
     let since = epochOf(record.since) - JOURNAL_LAST_WRITE_SLACK_MS;
     // A machine whose clock runs ahead of the target's dates its part late.
-    if (created < since) since += Math.min(0, await this.ahead());
+    if (created < since) since += Math.min(0, await this.ahead(epochOf(record.since)));
     if (!(created < since) && created >= after) return { at: created, byStamp: false };
     const stamp = await this.stampOf(record);
     if (stamp === undefined || stamp < Math.max(created, after)) return undefined;
@@ -279,14 +288,21 @@ class DatesRead {
   /** Whether a call or a job that ended at `landed`, on the target's clock, went on past when the run stopped. */
   async landedLate(landed: number): Promise<boolean> {
     if (!(landed > 0) || this.bounds.stoppedAt === undefined) return false;
-    return landed > epochOf(this.bounds.stoppedAt) + (await this.ahead()) + LATE_BY_MS;
+    const stoppedAt = epochOf(this.bounds.stoppedAt);
+    return landed > stoppedAt + (await this.ahead(stoppedAt)) + LATE_BY_MS;
+  }
+
+  /** When the run stopped, on the clock that wrote its journal, with the gap the journal kept then. */
+  stopped(stoppedAt: string): Pick<ForgeWrittenBetween, 'stoppedAt' | 'stoppedAheadMs'> {
+    const stoppedAheadMs = aheadAt(this.bounds.clock, stoppedAt);
+    return { stoppedAt, ...(stoppedAheadMs === undefined ? {} : { stoppedAheadMs }) };
   }
 
   /** A time of the journal, on the target's clock; undefined where that cannot be read. */
   async onItsClock(time: string | undefined): Promise<number | undefined> {
     const at = epochOf(time);
     if (!Number.isFinite(at)) return undefined;
-    const ahead = await this.aheadOf();
+    const ahead = await this.aheadOf(at);
     return ahead === undefined ? undefined : at + ahead;
   }
 
@@ -307,11 +323,14 @@ class DatesRead {
     );
   }
 
-  private async ahead(): Promise<number> {
-    return (await this.aheadOf()) ?? 0;
+  private async ahead(at: number): Promise<number> {
+    return (await this.aheadOf(at)) ?? 0;
   }
 
-  private aheadOf(): Promise<number | undefined> {
+  /** How far the target's clock stood ahead at `at`, as the journal kept it; as it stands now where it kept none. */
+  private async aheadOf(at: number): Promise<number | undefined> {
+    const kept = aheadAt(this.bounds.clock, at);
+    if (kept !== undefined) return kept;
     const { soap } = this.target;
     this.aheadRead ??= soap
       ? orgAheadOf({

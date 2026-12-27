@@ -174,7 +174,12 @@ import {
   previewObjectLines,
 } from '../removal/previewWords.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
-import { callWritesOf, windowOfItsJournal, withItsBin } from '../removal/writtenOver.js';
+import {
+  callWritesOf,
+  recordedAhead,
+  windowOfItsJournal,
+  withItsBin,
+} from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js';
@@ -880,11 +885,12 @@ function outOfReachOf(summary: RunSummary, reconciled: InFlightReconciliation | 
 /**
  * The span a removal reads the run's records against, as the wizard passes a
  * history entry's: as the target dated it. A run the target did not date
- * ends when it was recorded, read on the org's clock as the removal starts.
- * One that has no end of its own, killed or its window closed, ends as a
- * part of a run cut and taken up does, by the lines it wrote in its journal
- * ({@link spanToTakeOf}), and the calls it was killed during by when they
- * landed: what someone changed since stays.
+ * ends when it was recorded, read on the org's clock as its journal kept it,
+ * or, of one that kept none, as the removal starts. One that has no end of
+ * its own, killed or its window closed, ends as a part of a run cut and taken
+ * up does, by the lines it wrote in its journal ({@link spanToTakeOf}), and
+ * the calls it was killed during by when they landed: what someone changed
+ * since stays.
  */
 async function spanOfTheRun(
   summary: Pick<RunSummary, 'journal' | 'elapsedMs' | 'finishedAt' | 'result'>,
@@ -902,6 +908,7 @@ async function spanOfTheRun(
   return {
     runDurationMs: summary.elapsedMs,
     ...(finishedAt ? { runRecordedAt: new Date(finishedAt) } : {}),
+    ...recordedAhead(summary, journals),
   };
 }
 

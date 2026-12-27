@@ -1,4 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
+import type { ReadClock } from '../sync/clockReadings.js';
+import { JournalClock } from './journalClock.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
 
 /**
@@ -735,6 +737,8 @@ export class ForgeRunStore {
   }
 
   private mappedBeforePart = 0;
+  /** What keeps the target's clock beside this machine's as the part writes: see {@link orgClock}. */
+  private clock?: JournalClock;
 
   /** Start the part the run writes: what was there before is an earlier part's. */
   beginPart(startedAt: Date): void {
@@ -745,6 +749,19 @@ export class ForgeRunStore {
     this.write({ part: { n: this.parts, startedAt: startedAt.toISOString() } });
     this.parts++;
     this.flush();
+  }
+
+  /**
+   * Tell how the target's clock is read: as the part first writes, again as
+   * it goes on, and as it ends (`JournalClock`). Without it, none is kept.
+   */
+  orgClock(read: ReadClock | undefined): void {
+    this.clock = read && new JournalClock(read, (line) => void this.write(line));
+  }
+
+  /** The part ended: wait for what the target says of its clock, a few seconds at most. */
+  async settleClock(): Promise<void> {
+    await this.clock?.ended();
   }
 
   /* ---- the plan of a sample ---- */
@@ -1150,6 +1167,7 @@ export class ForgeRunStore {
    * run stopped during that pass sends none of them again (`wasPatched`).
    */
   patched(recordId: string, fieldName: string): void {
+    this.clock?.wrote();
     this.mark(JSON.stringify(['p', recordId, fieldName]), filledKey(recordId, fieldName));
   }
 
@@ -1226,6 +1244,7 @@ export class ForgeRunStore {
    * run stopped while its statuses went back gives only the others.
    */
   gaveStatus(objectApiName: string, id: string): void {
+    this.clock?.wrote();
     this.noLongerOwed(objectApiName, id);
   }
 
@@ -1253,6 +1272,7 @@ export class ForgeRunStore {
    * {@link notPublished} once refused, and nothing when it never came.
    */
   publishing(objectApiName: string, id: string, at: Date = new Date()): void {
+    this.clock?.wrote();
     this.write(JSON.stringify([PUBLISHING_TAG, objectApiName, id, at.toISOString()]));
     this.flush();
   }
@@ -1458,6 +1478,7 @@ export class ForgeRunStore {
     upsertField?: string,
     platformPosts?: readonly string[],
   ): string {
+    this.clock?.wrote();
     this.callsSent++;
     const callId = `${Math.max(0, this.parts - 1)}.${this.callsSent}`;
     if (platformPosts) this.write(JSON.stringify([FEED_CALL_TAG, callId, platformPosts]));

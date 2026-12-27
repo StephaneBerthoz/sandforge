@@ -1846,6 +1846,21 @@ describe('initForgeComposition', () => {
     expect((services.requestsSent?.() ?? 0) - before).toBe(4);
   });
 
+  it('asks the target its time for a run to keep in its journal, the call counted', async () => {
+    const getServerTimestamp = vi.fn(async () => ({ timestamp: '2026-10-13T10:00:00.000Z' }));
+    vi.mocked(getJsforceConnection).mockImplementation(
+      async (orgId: string) =>
+        ({ ...fakeConnection(orgId), soap: { getServerTimestamp } }) as unknown as Connection,
+    );
+    const { orchestrator, services } = await compose();
+    const { executor } = (orchestrator as unknown as { deps: { executor: ForgeExecutor } }).deps;
+    const deps = (executor as unknown as { deps: ForgeExecutorDeps }).deps;
+    const before = services.requestsSent?.() ?? 0;
+
+    expect(await deps.orgTime?.('tgt')).toBe('2026-10-13T10:00:00.000Z');
+    expect((services.requestsSent?.() ?? 0) - before).toBe(1);
+  });
+
   describe('the writes a run may send as Bulk API jobs', () => {
     /** The deps the composition wired the orchestrator's executor with. */
     function executorDepsOf(orchestrator: ForgeOrchestrator): ForgeExecutorDeps {

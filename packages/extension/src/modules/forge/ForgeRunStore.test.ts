@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkpointKey, ForgeRunStore, memoryRunFile, nodeRunFile } from './ForgeRunStore.js';
 
 /** The `n`-th source id of an object whose ids begin with `prefix`. */
@@ -48,6 +48,42 @@ describe('ForgeRunStore', () => {
     expect(file.text()).toContain(`${line}\n`);
     const again = ForgeRunStore.open(memoryRunFile(file.text()));
     expect(again.mappedSize).toBe(1);
+  });
+
+  it('keeps the target’s clock as the part first writes and as it ends, beside what it wrote', async () => {
+    const { store, file } = freshStore();
+    const read = vi.fn(async () => ({ at: '2026-10-14T08:00:01.000Z', ahead: 3_600_000 }));
+    store.orgClock(read);
+
+    // Linking to a record of the target writes nothing to it.
+    store.setMapping('existing', src('01t', 1), tgt('01t', 1), 'Product2');
+    expect(read).not.toHaveBeenCalled();
+    store.sent('Account', [], [], at);
+    store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
+    await store.settleClock();
+    store.flush();
+
+    expect(file.text().split('["q","2026-10-14T08:00:01.000Z",3600000]\n')).toHaveLength(3);
+    // The part that takes the run up reads past them.
+    const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    again.beginPart(at);
+    expect(again.mappedSize).toBe(2);
+    expect([...again.createdBefore]).toEqual(['Account']);
+  });
+
+  it.each<[string, (store: ForgeRunStore) => void]>([
+    ['fills in a lookup', (store) => store.patched(tgt('001', 1), 'ParentId')],
+    ['gives a record its status', (store) => store.gaveStatus('Order', tgt('801', 1))],
+    ['publishes an article', (store) => store.publishing('Knowledge__kav', tgt('ka0', 1))],
+  ])('keeps the target’s clock of a part that only %s', async (_what, write) => {
+    const { store, file } = freshStore();
+    store.orgClock(async () => ({ at: '2026-10-14T08:00:01.000Z', ahead: 1 }));
+
+    write(store);
+    await store.settleClock();
+    store.flush();
+
+    expect(file.text()).toContain('["q","2026-10-14T08:00:01.000Z",1]');
   });
 
   describe('what the run wrote', () => {

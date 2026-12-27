@@ -101,6 +101,8 @@ import {
 import { HashedKeys, unattributedOf } from './journalRecords.js';
 import { cursorPages } from './queryAllPages.js';
 import { platformPostAmong } from './sweepPlatformRows.js';
+import { clockOf } from './journalClock.js';
+import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
 /** A Salesforce id, as every id a journal holds is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -1141,7 +1143,13 @@ export async function reconcileInFlight(
   /** The calls whose job the journal says when it ended. */
   const ended = new Set<string>();
   let last = Number.NEGATIVE_INFINITY;
+  const clock: ClockReading[] = [];
   for (const line of journalLines(file)) {
+    const read = clockOf(line.text);
+    if (read) {
+      clock.push(read);
+      continue;
+    }
     const answered = answeredCallOf(line.text);
     if (answered !== undefined) {
       open.delete(answered);
@@ -1214,17 +1222,20 @@ export async function reconcileInFlight(
     }
   }
 
-  // This machine's clock against the org's: a call's records are dated by the org.
-  let ahead = 0;
-  if (target.serverTime) {
+  // This machine's clock against the org's: a call's records are dated by the
+  // org. As the run kept the two (`journalClock`), or, for one that kept no
+  // reading, as they stand now.
+  let gapNow = 0;
+  if (clock.length === 0 && target.serverTime) {
     try {
       const before = now().getTime();
       const orgNow = Date.parse(await target.serverTime());
-      if (Number.isFinite(orgNow)) ahead = orgNow - (before + now().getTime()) / 2;
+      if (Number.isFinite(orgNow)) gapNow = orgNow - (before + now().getTime()) / 2;
     } catch {
       // Untold: this machine's clock stands for the org's, give or take the lead.
     }
   }
+  const ahead = (at: number): number => aheadAt(clock, at) ?? gapNow;
   let user: string | undefined;
   let userUnread: string | undefined;
 
@@ -1244,7 +1255,14 @@ export async function reconcileInFlight(
         continue;
       }
       const reconciled = reconcileByJob(
-        { call, rows, jobId, read: await readJob(jobId), ahead, endKept: ended.has(call.callId) },
+        {
+          call,
+          rows,
+          jobId,
+          read: await readJob(jobId),
+          ahead: ahead(call.at),
+          endKept: ended.has(call.callId),
+        },
         named,
         unattributed,
         outcome,
@@ -1288,8 +1306,8 @@ export async function reconcileInFlight(
       }
       if (user === undefined)
         throw new Error(`the user the run writes as is not known: ${userUnread}`);
-      const from = Math.min(...ofObject.map((call) => call.at)) + ahead - IN_FLIGHT_LEAD_MS;
-      const to = last + ahead + IN_FLIGHT_TRAIL_MS;
+      const from = Math.min(...ofObject.map(({ at }) => at + ahead(at))) - IN_FLIGHT_LEAD_MS;
+      const to = last + ahead(last) + IN_FLIGHT_TRAIL_MS;
       // A run that writes the source's audit fields dates its records by the
       // source and names their creator from it: the system stamp is the org's
       // own, and the user is told by the fingerprint then.

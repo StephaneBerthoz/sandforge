@@ -92,6 +92,7 @@ describe('ForgeRemovalPlanStore', () => {
       first: '2026-09-20T10:00:00.000Z',
       last: '2026-09-20T10:05:00.000Z',
       stoppedAt: '2026-09-20T10:04:00.000Z',
+      stoppedAheadMs: -60_000,
       landedLate: ['Case'],
     };
     await new ForgeRemovalPlanStore(disk.deps).put(plan('forge-1', 2, { writtenBetween }));

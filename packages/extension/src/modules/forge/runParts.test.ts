@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
 import { jobEndedLine } from './ForgeRunStore.js';
+import { clockLine } from './journalClock.js';
 import { laterPartOf, laterPartsOf, machineSpanOf, runPartsSaid } from './runParts.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const at = (time: string): string => `2026-10-01T${time}.000Z`;
 const USER = id('005', 1);
+const HOUR_MS = 3_600_000;
 
 async function* linesOf(lines: readonly unknown[]): AsyncGenerator<string> {
   for (const line of lines) yield typeof line === 'string' ? line : JSON.stringify(line);
@@ -99,6 +101,17 @@ describe('runPartsSaid', () => {
     });
   });
 
+  it('says how far the target’s clock stood ahead as each part read it, which ends and begins none', async () => {
+    const kept = { at: at('10:00:03'), ahead: 60_000 };
+    const [first, second] = await runPartsSaid(
+      linesOf([...JOURNAL.slice(0, 6), clockLine(kept), ...JOURNAL.slice(6)]),
+    );
+
+    expect(first).toMatchObject({ clock: [kept], endedAt: at('10:00:05') });
+    // One that kept none is told by the nearest.
+    expect(second?.clock).toEqual([kept]);
+  });
+
   it('reads no part of a journal that begins none', async () => {
     expect(await runPartsSaid(linesOf(JOURNAL.slice(0, 1)))).toEqual([]);
   });
@@ -125,5 +138,61 @@ describe('laterPartOf and laterPartsOf', () => {
       laterPartOf({ part: 1, linked: [], wrote: [], endedAt: at('10:02:01') }),
     ).toBeUndefined();
     expect(laterPartOf({ part: 1, linked: [], wrote: [id('006', 901)] })).toBeUndefined();
+  });
+
+  it('moves the times of a part by the gap its journal kept, the clock set right as it wrote', async () => {
+    const [part] = await runPartsSaid(
+      linesOf([
+        { part: { n: 0, startedAt: at('10:00:00') } },
+        clockLine({ at: at('10:00:01'), ahead: HOUR_MS }),
+        ['x', '0.1', 'Case', at('11:00:03'), ['Subject'], [[id('500', 1), 'f']], []],
+        clockLine({ at: at('11:00:04'), ahead: 0 }),
+        { end: { status: 'cancelled', forgeId: 'run#0', at: at('11:00:05') } },
+      ]),
+    );
+
+    // It wrote for five seconds, whatever the two clocks said.
+    expect(part && machineSpanOf(part)).toMatchObject({
+      runRecordedAt: new Date(at('11:00:05')),
+      runRecordedAheadMs: 0,
+      runDurationMs: 5_000,
+    });
+  });
+
+  it('hands a removal the gap a later part ended by, and none of a journal that kept none', async () => {
+    const kept = await runPartsSaid(
+      linesOf([...JOURNAL, clockLine({ at: at('10:02:06'), ahead: -HOUR_MS })]),
+    );
+
+    expect(laterPartsOf(kept, 0)).toMatchObject([
+      {
+        span: { runRecordedAt: new Date(at('10:02:01')), runRecordedAheadMs: -HOUR_MS },
+        lastSentAt: new Date(at('10:02:06')),
+      },
+    ]);
+    const [later] = laterPartsOf(await runPartsSaid(linesOf(JOURNAL)), 0);
+    expect(later?.span).not.toHaveProperty('runRecordedAheadMs');
+  });
+
+  it('moves when a write lost its answer by the gap kept then, the clock set right before the part ended', async () => {
+    const lostAt = new Date(at('09:02:06'));
+    const parts = await runPartsSaid(
+      linesOf([
+        ...JOURNAL.slice(0, 8),
+        stampsKeptLine(USER),
+        clockLine({ at: at('09:02:05'), ahead: HOUR_MS }),
+        foundBeforeLine(1, [{ id: id('006', 901), at: at('10:00:02'), by: USER }], lostAt),
+        leftAfterLine(1, [], lostAt),
+        clockLine({ at: at('10:02:08'), ahead: 0 }),
+        { end: { status: 'cancelled', forgeId: 'run#1', at: at('10:02:09') } },
+      ]),
+    );
+
+    expect(laterPartsOf(parts, 0)).toMatchObject([
+      {
+        span: { runRecordedAt: new Date(at('10:02:09')), runRecordedAheadMs: 0 },
+        stamped: [{ id: id('006', 901), unanswered: at('10:02:06') }],
+      },
+    ]);
   });
 });

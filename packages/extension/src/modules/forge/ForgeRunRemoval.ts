@@ -549,8 +549,8 @@ export interface RunRemovalOptions {
    */
   runRecordedAt?: Date;
   /**
-   * How far the org's clock stood ahead of this machine's then, in
-   * milliseconds, when the run kept it: measured as the removal starts
+   * How far the org's clock stood ahead of this machine's then, or as the run
+   * stopped (`runStoppedAt`), in milliseconds, when the run kept it: measured as the removal starts
    * otherwise, which moves the run by whatever this machine's clock was set
    * by since. A record a colleague changed after a run dated an hour late by
    * it read as unchanged, and was deleted.
@@ -1050,7 +1050,10 @@ export interface RunLaterPart {
    * what it wrote to an earlier part's record, or to one it linked to, is
    * that record's own, which is what is read against this end.
    */
-  span: Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt'>;
+  span: Pick<
+    RunRemovalOptions,
+    'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'runRecordedAheadMs'
+  >;
   /**
    * When the last write it kept the dates of (`stamped`) went, on this
    * machine's clock: one never answered may have landed until then, after the
@@ -1200,11 +1203,12 @@ function laterPartsRead(
   for (const { span, lastSentAt, wrote, found, stamped } of parts ?? []) {
     const { end } = runSpan(span, [], orgAheadMs);
     if (!Number.isFinite(end)) continue;
-    const lastSent = (lastSentAt?.getTime() ?? Number.NaN) + orgAheadMs + CLOCK_LEEWAY_MS;
+    const aheadMs = span.runRecordedAheadMs ?? orgAheadMs;
+    const lastSent = (lastSentAt?.getTime() ?? Number.NaN) + aheadMs + CLOCK_LEEWAY_MS;
     read.push({
       end,
       ...(lastSent > end ? { lastSent } : {}),
-      aheadMs: orgAheadMs,
+      aheadMs,
       wrote: new Set((wrote ?? []).map(recordKey)),
       found: foundByRecord(found),
       ...(stamped ? { stamps: new Map(stamped.map((s) => [recordKey(s.id), s])) } : {}),
@@ -4209,11 +4213,12 @@ function lastWriteOf(snapshots: readonly ObjectSnapshot[], from: number, to: num
 export function spanDatedOf(
   span: ForgeWrittenBetween,
 ): Required<Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt'>> &
-  Pick<RunRemovalOptions, 'runStoppedAt' | 'landedLate' | 'lastModified'> {
+  Pick<RunRemovalOptions, 'runStoppedAt' | 'runRecordedAheadMs' | 'landedLate' | 'lastModified'> {
   return {
     runStartedAt: new Date(span.first),
     runEndedAt: new Date(span.last),
     ...(span.stoppedAt ? { runStoppedAt: new Date(span.stoppedAt) } : {}),
+    ...(span.stoppedAheadMs === undefined ? {} : { runRecordedAheadMs: span.stoppedAheadMs }),
     ...(span.landedLate ? { landedLate: span.landedLate } : {}),
     ...(span.lastModified ? { lastModified: span.lastModified } : {}),
   };
@@ -4271,7 +4276,8 @@ function runSpan(
   const span = spanOfItsDates(options, snapshots, orgAheadMs);
   const until = (options.writtenUntil?.getTime() ?? Number.NaN) + REST_OF_THE_SECOND_MS;
   if (Number.isFinite(span.end) && until > span.end) span.end = until;
-  const stoppedAt = (options.runStoppedAt?.getTime() ?? Number.NaN) + orgAheadMs;
+  const stoppedAt =
+    (options.runStoppedAt?.getTime() ?? Number.NaN) + (options.runRecordedAheadMs ?? orgAheadMs);
   const after = stoppedAt + LATE_BY_MS;
   return {
     ...span,

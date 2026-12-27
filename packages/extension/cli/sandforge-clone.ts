@@ -529,6 +529,7 @@ import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
+import { recordedAhead } from './removal/writtenOver.js';
 import { textNamedBy } from './savedText.js';
 import {
   keyNamesOf,
@@ -5072,7 +5073,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
             runEndedAt: new Date(summary.result.writtenBetween.last),
           }
         : summary.finishedAt
-          ? { runRecordedAt: new Date(summary.finishedAt) }
+          ? { runRecordedAt: new Date(summary.finishedAt), ...recordedAhead(summary) }
           : {}),
       ...(removalStamps ? { removalStamps } : {}),
       ...(written.success
@@ -7018,6 +7019,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       const c = connOf(conns, orgId);
       return (await c.identity()).user_id;
     },
+    // The target's clock, kept beside this machine's as the run writes.
+    orgTime: async (orgId) => (await connOf(conns, orgId).soap.getServerTimestamp()).timestamp,
     // The currency of an org of one currency, which its Organization does
     // not hold: the API says it of an org that holds no other.
     orgCurrency: async (orgId) => {

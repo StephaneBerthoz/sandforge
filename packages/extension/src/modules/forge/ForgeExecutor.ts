@@ -387,6 +387,7 @@ import {
 } from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
+import { targetClock } from './journalClock.js';
 import { ResumeStamps } from './resumeStamps.js';
 import {
   updatedNote,
@@ -1600,6 +1601,12 @@ export interface ForgeExecutorDeps extends InsertsAlone {
    * row inserted.
    */
   runningUser?: (orgId: string) => Promise<string | undefined>;
+  /**
+   * The time an org says it is, as SOAP `getServerTimestamp` answers it: what
+   * a real run keeps the target's clock by (`journalClock`). Optional: without
+   * it, a removal reads the journal's times by the gap as it runs.
+   */
+  orgTime?: (orgId: string) => Promise<string>;
   /**
    * The currency of an org of one currency, as the API's `getUserInfo` says
    * it (`orgDefaultCurrencyIsoCode`, said only where the org does not hold
@@ -5911,6 +5918,7 @@ export class ForgeExecutor {
     const store = config.dryRun ? undefined : config.stream?.store;
     const startedAt = new Date();
     store?.beginPart(startedAt);
+    store?.orgClock(targetClock(this.deps.orgTime, targetOrgId, () => this.target.gone));
     // From here on, each write says how it finds and leaves the earlier parts' records.
     await this.stamps.begin(store, this.deps, targetOrgId);
     // Named in the journal before the first write, as a sample's plan is: a
@@ -6167,6 +6175,7 @@ export class ForgeExecutor {
       if (this.running === state) this.running = null;
       // Whatever ended the run, the journal holds every line it was given.
       store?.settleReads();
+      await store?.settleClock();
       store?.flush();
     }
   }

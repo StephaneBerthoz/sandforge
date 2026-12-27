@@ -627,7 +627,7 @@ export async function orgAheadOf(writes: RunWrites, strict = false): Promise<num
  * that says none, as the two stand apart now. Undefined when that could not
  * be read.
  */
-async function aheadOf(
+export async function aheadOf(
   writes: RunWrites,
   strict = false,
 ): Promise<((at: number) => number) | undefined> {

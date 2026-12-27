@@ -735,6 +735,12 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
             return (await conn.identity()).user_id;
           },
+          // The target's clock, kept beside this machine's as the run writes.
+          orgTime: async (orgId) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            countExecutorRequest(orgId);
+            return (await conn.soap.getServerTimestamp()).timestamp;
+          },
           // The currency of an org of one currency, which its Organization
           // does not hold: the API says it of an org that holds no other.
           orgCurrency: async (orgId) => {

@@ -14,7 +14,8 @@ import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/Fo
 import { windowStillTold, type JournalDatesTarget } from '../../src/modules/forge/journalDates.js';
 import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
 import type { SweepTies } from '../../src/modules/forge/ForgeRunSweep.js';
-import { orgAheadOf, type RunWrites } from '../../src/modules/seed/seedRunSweep.js';
+import { aheadOf, type RunWrites } from '../../src/modules/seed/seedRunSweep.js';
+import { aheadAt } from '../../src/modules/sync/clockReadings.js';
 
 /** What these read of a summary: its journal, which part of it the summary is of, and its lost calls. */
 type JournaledRun = Pick<RunSummary, 'journal' | 'part'> & {
@@ -29,7 +30,8 @@ type WrittenOverIds = Pick<
 
 /**
  * When the calls of a clone went, as its journal keeps them, and the org's
- * clock to read them on. Nothing for a run whose journal is gone, or that
+ * clock to read them on: as the journal kept it, or as it stands now for one
+ * that kept none. Nothing for a run whose journal is gone, or that
  * sent none.
  */
 export function callWritesOf(
@@ -38,8 +40,28 @@ export function callWritesOf(
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): RunWrites | undefined {
   if (summary.journal === undefined || !existsSync(summary.journal)) return undefined;
-  const { calls } = journals.writeBoundsAt(summary.journal, summary.part);
-  return calls && { ...calls, serverTime: removalOrg(conn, 'sandforge clone --sweep').serverTime };
+  const { calls, clock } = journals.writeBoundsAt(summary.journal, summary.part);
+  return (
+    calls && {
+      ...calls,
+      ...(clock ? { clock } : {}),
+      serverTime: removalOrg(conn, 'sandforge clone --sweep').serverTime,
+    }
+  );
+}
+
+/**
+ * How far the org's clock stood ahead when the run of a summary was recorded,
+ * as its journal kept it, for a run the target did not date: none once the
+ * journal is gone, or where it kept no reading.
+ */
+export function recordedAhead(
+  { journal, finishedAt }: Pick<RunSummary, 'journal' | 'finishedAt'>,
+  journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
+): { runRecordedAheadMs?: number } {
+  if (journal === undefined || finishedAt === undefined || !existsSync(journal)) return {};
+  const ahead = aheadAt(journals.writeBoundsAt(journal).clock, finishedAt);
+  return ahead === undefined ? {} : { runRecordedAheadMs: ahead };
 }
 
 /** The org, its recycle bin read with it: a run a removal took is dated by what it deleted. */
@@ -114,7 +136,7 @@ export async function writtenOverOf(
       journal,
       new Set(updatedByObject.flatMap(({ sourceIds }) => sourceIds)),
     );
-    const ahead = sent.size > 0 ? await orgAheadOf(writes) : undefined;
+    const ahead = sent.size > 0 ? await aheadOf(writes) : undefined;
     if (ahead === undefined) return whole;
     return updatedByObject.flatMap(({ objectApiName, sourceIds }) => {
       /** Its records by the span of the calls that wrote over them. */
@@ -127,8 +149,11 @@ export async function writtenOverOf(
           ...(span
             ? {
                 between: {
-                  first: new Date(span.from + ahead).toISOString(),
-                  last: new Date(span.to + ahead).toISOString(),
+                  first: new Date(span.from + ahead(span.from)).toISOString(),
+                  // The clock set back between the two: never a window that ends before it begins.
+                  last: new Date(
+                    Math.max(span.from + ahead(span.from), span.to + ahead(span.to)),
+                  ).toISOString(),
                 },
               }
             : {}),

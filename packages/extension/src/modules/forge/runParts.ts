@@ -15,6 +15,8 @@ import { foundAtResumeOf, StampsRead, WroteToRead } from './changedAtResume.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
 import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
+import { clockOf } from './journalClock.js';
+import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
 /** A Salesforce id, as a journal writes one. */
 const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -66,6 +68,11 @@ export interface RunPartSaid {
   foundSince?: ForgeRunObjectRecords[];
   /** Who was the last to modify its records as it ended, where it kept that. */
   lastModified?: ForgeLastModified[];
+  /**
+   * How far the target's clock stood ahead of the machine's, each time a part
+   * of the run read it (`journalClock`). Absent from a journal kept before.
+   */
+  clock?: readonly ClockReading[];
 }
 
 /** What the lines read so far say of a part: see {@link RunPartSaid}. */
@@ -104,6 +111,7 @@ const partBegun = (startedAt?: string): PartLines => ({
  */
 export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPartSaid[]> {
   const parts: PartLines[] = [];
+  const clock: ClockReading[] = [];
   const later = (part: PartLines, time: unknown): void => {
     if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return;
     if (part.endedAt === undefined || Date.parse(time) > Date.parse(part.endedAt)) {
@@ -147,6 +155,11 @@ export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPar
       ) {
         current.jobEndedAt = jobEnded.orgAt;
       }
+      continue;
+    }
+    const read = clockOf(line);
+    if (read) {
+      clock.push(read);
       continue;
     }
     // An article sent to be published is the last call of the part so far.
@@ -203,6 +216,7 @@ export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPar
     ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
     ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
+    ...(clock.length > 0 ? { clock } : {}),
     // Those of a Bulk API job are dated by when it ended.
     ...(said.foundSince.size > 0 && said.jobEndedAt
       ? { landedLate: [...said.foundSince.keys()] }
@@ -235,16 +249,26 @@ export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPar
  *
  * One killed during another call goes with what that call wrote, found in the
  * target since (`foundSince`), for its removal to read when it landed.
+ *
+ * With how far the org's clock stood ahead as it ended (`runRecordedAheadMs`),
+ * where the journal kept it: every other time of the part is moved by it too,
+ * and says what its own reading makes of it.
  */
 export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | undefined {
   const ended = Date.parse(part.endedAt ?? '');
   if (!Number.isFinite(ended)) return undefined;
   const began = Date.parse(part.startedAt ?? '');
   const jobEnded = Date.parse(part.jobEndedAt ?? '');
-  const stopped = Date.parse(part.stoppedAt ?? '');
+  const stopped = byItsClock(part, Date.parse(part.stoppedAt ?? ''), ended);
+  const ahead = aheadAt(part.clock, ended);
   return {
     runRecordedAt: new Date(ended),
-    runDurationMs: Number.isFinite(began) && began <= ended ? ended - began : 0,
+    ...(ahead === undefined ? {} : { runRecordedAheadMs: ahead }),
+    // The clock may have been set as it wrote: each end by its own reading.
+    runDurationMs:
+      Number.isFinite(began) && began <= ended
+        ? Math.max(0, ended - byItsClock(part, began, ended))
+        : 0,
     endedByItsWrites: true,
     ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
     ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
@@ -252,6 +276,12 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
   };
+}
+
+/** `time` of a part, moved so that the gap kept at `as` moves it to where its own would. */
+function byItsClock({ clock }: RunPartSaid, time: number, as: number): number {
+  const [own, given] = [aheadAt(clock, time), aheadAt(clock, as)];
+  return own === undefined || given === undefined ? time : time + own - given;
 }
 
 /**
@@ -267,18 +297,33 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
   if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return undefined;
   const own = machineSpanOf(part);
   const sent = Date.parse(part.lastSentAt ?? '');
-  const lastSentAt = Number.isFinite(sent) ? new Date(sent) : undefined;
+  // Moved with the span, by the gap kept as that one ended.
+  const lastSentAt = Number.isFinite(sent)
+    ? new Date(byItsClock(part, sent, own?.runRecordedAt?.getTime() ?? sent))
+    : undefined;
+  const ahead = own ? own.runRecordedAheadMs : aheadAt(part.clock, sent);
   const span = own ?? (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 });
   if (!span) return undefined;
+  /** When a write lost its answer, moved as the last one sent is. */
+  const movedToo = (stamp: ForgeStampedAtResume): ForgeStampedAtResume => {
+    const lost = Date.parse(typeof stamp.unanswered === 'string' ? stamp.unanswered : '');
+    if (!Number.isFinite(lost)) return stamp;
+    const as = own?.runRecordedAt?.getTime() ?? sent;
+    return { ...stamp, unanswered: new Date(byItsClock(part, lost, as)).toISOString() };
+  };
   return {
     // Read against its recorded end: see `RunLaterPart.span`.
-    span: { runRecordedAt: span.runRecordedAt, runDurationMs: span.runDurationMs },
+    span: {
+      runRecordedAt: span.runRecordedAt,
+      runDurationMs: span.runDurationMs,
+      ...(ahead === undefined ? {} : { runRecordedAheadMs: ahead }),
+    },
     ...(lastSentAt ? { lastSentAt } : {}),
     wrote,
     // Read against when it ended, which such a part does not say.
     linked: own ? linked : [],
     ...(found ? { found } : {}),
-    ...(stamped ? { stamped } : {}),
+    ...(stamped ? { stamped: stamped.map(movedToo) } : {}),
   };
 }
 

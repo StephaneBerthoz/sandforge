@@ -6,6 +6,7 @@ import { partialSummaryOf } from './interruptedRun.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { clockOf } from './journalClock.js';
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './journalDates.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 
@@ -447,6 +448,42 @@ describe('ForgeExecutor, the dates the target gave a clone of the whole org', ()
     const last = Date.parse(summary.writtenBetween?.last ?? '');
     expect(last).toBeGreaterThanOrEqual(before + JOURNAL_LAST_WRITE_SLACK_MS);
     expect(Date.parse(summary.writtenBetween?.first ?? '')).toBeLessThanOrEqual(Date.now());
+  });
+});
+
+describe('ForgeExecutor, the target’s clock kept in the journal', () => {
+  /** The readings a run of the graph kept, and how often the target was asked its time. */
+  async function clockedBy(options: Partial<ExecuteOptions> = {}) {
+    const { deps } = fakeOrgs();
+    const orgTime = vi.fn(async () => new Date(Date.now() - 3_600_000).toISOString());
+    const file = memoryRunFile();
+    await new ForgeExecutor({ ...deps, orgTime }).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      ...SCOPED,
+      ...options,
+      stream: { store: ForgeRunStore.open(file) },
+    });
+    return {
+      orgTime,
+      kept: file
+        .text()
+        .split('\n')
+        .flatMap((line) => clockOf(line) ?? []),
+    };
+  }
+
+  it('reads it as the run first writes, and as it ends', async () => {
+    const { orgTime, kept } = await clockedBy();
+
+    expect(orgTime.mock.calls).toEqual([['tgt'], ['tgt']]);
+    expect(kept).toHaveLength(2);
+    for (const { ahead } of kept) expect(Math.abs(ahead + 3_600_000)).toBeLessThan(5_000);
+  });
+
+  it('asks nothing for a dry run, which keeps no journal of writes', async () => {
+    const { orgTime, kept } = await clockedBy({ dryRun: true });
+
+    expect(orgTime).not.toHaveBeenCalled();
+    expect(kept).toEqual([]);
   });
 });
 

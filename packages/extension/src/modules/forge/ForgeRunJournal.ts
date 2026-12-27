@@ -44,6 +44,8 @@ import {
   type JournalWriteBounds,
 } from './journalDates.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
+import { clockOf } from './journalClock.js';
+import type { ClockReading } from '../sync/clockReadings.js';
 import {
   callsInFlight,
   objectsInFlight,
@@ -626,10 +628,17 @@ export class ForgeRunJournal {
       let stoppedAt = Number.NEGATIVE_INFINITY;
       let jobEnded = Number.NEGATIVE_INFINITY;
       let calls: { at: number; lastAt: number } | undefined;
+      // Of every part: one whose machine kept none is told by the nearest.
+      const clock: ClockReading[] = [];
       const lastModified: ForgeLastModified[] = [];
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
+        const read = clockOf(line.text);
+        if (read) {
+          clock.push(read);
+          continue;
+        }
         const at = /"(?:startedAt|at)":"([^"]{10,40})"/.exec(line.text)?.[1];
         if (line.text.startsWith('{"run":')) {
           since = at;
@@ -751,6 +760,7 @@ export class ForgeRunJournal {
               },
             }
           : {}),
+        ...(clock.length > 0 ? { clock } : {}),
         ...(lastModified.length > 0 ? { lastModified } : {}),
       };
     } finally {

@@ -2955,6 +2955,12 @@ export interface ForgeWrittenBetween {
    */
   stoppedAt?: string;
   /**
+   * How far the target's clock stood ahead of that machine's then, in
+   * milliseconds, where the journal kept it. Absent, it is read as it stands
+   * when the run is removed.
+   */
+  stoppedAheadMs?: number;
+  /**
    * The objects of the records a call or a Bulk API job wrote long after that,
    * when one did: the records it dated anew under them no longer tell whether
    * someone had changed them.

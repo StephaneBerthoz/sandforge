@@ -317,6 +317,33 @@ describe('sandforge-clone --verify', () => {
   });
 
   describe('the verification', () => {
+    it('reads when a run the target did not date ended by the org’s clock its journal kept', async () => {
+      const startedAt = '2026-10-01T10:00:00.000Z';
+      const journal = file(
+        [
+          { run: { journalId: 'run', targetOrgId: TARGET_ORG, startedAt } },
+          { part: { n: 0, startedAt } },
+          ['c', SRC('001', 1), TGT('001', 1), 'Account'],
+          ['q', '2026-10-01T10:00:06.000Z', 3_600_000],
+        ]
+          .map((line) => `${JSON.stringify(line)}\n`)
+          .join(''),
+        'run.ndjson',
+      );
+      const undated = (kept?: string) =>
+        file(runSummary(kept ? { journal: kept, part: 0 } : {}, { writtenBetween: undefined }));
+
+      expect(await run(['--verify', undated(journal), '--target', 'TGT'])).toBeUndefined();
+      expect(await run(['--verify', undated(), '--target', 'TGT'])).toBeUndefined();
+
+      const [kept, unkept] = verifierCalls.map((call) => call.run);
+      const recorded = { runRecordedAt: new Date('2026-10-01T10:00:06.000Z') };
+      expect(kept).toMatchObject({ ...recorded, runRecordedAheadMs: 3_600_000 });
+      // As the org's clock stands now, which the verification reads.
+      expect(unkept).toMatchObject(recorded);
+      expect(unkept).not.toHaveProperty('runRecordedAheadMs');
+    });
+
     it('reads back the records the run created, dated as the target dated the run, against the summary’s source', async () => {
       expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toBeUndefined();
 

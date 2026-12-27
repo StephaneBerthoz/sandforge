@@ -136,17 +136,22 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
    * The journal of a run that sent the account by upsert at 10:00:01, which
    * wrote over the target's; then, unless told not to, created the
    * opportunity at 10:00:04, or `minutes` later, the run ending two seconds after.
+   * Its machine's clock, which the org's then stood `ahead` milliseconds ahead
+   * of, was set right since.
    */
-  async function upserted(creates = true, minutes = 0): Promise<string> {
+  async function upserted(creates = true, minutes = 0, ahead = 0): Promise<string> {
     const later = (time: string): string =>
       at(time.replace(':00:', `:${String(minutes).padStart(2, '0')}:`));
+    /** Set this machine's clock, which the org's stands `ahead` milliseconds ahead of. */
+    const setMachine = (time: string): void => void vi.setSystemTime(Date.parse(time) - ahead);
     const journals = nodeRunJournal(join(dir, 'journal'));
-    vi.setSystemTime(at('10:00:00'));
+    setMachine(at('10:00:00'));
     await journals.begin('upserted', ORG_ID, new Date(), undefined, USER);
     const store = journals.open('upserted');
     store.beginPart(new Date());
+    if (ahead !== 0) store.orgClock(async () => ({ at: new Date().toISOString(), ahead }));
     const calls = insertCallsIn(store);
-    vi.setSystemTime(at('10:00:01'));
+    setMachine(at('10:00:01'));
     const upsert = calls.sending(
       'Account',
       [{ sourceId: SOURCE.account, payload: { Name: 'A', Ref__c: 'R1' } }],
@@ -155,7 +160,7 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
     store.setMapping('updated', SOURCE.account, TARGET.account, 'Account');
     calls.answered(upsert ?? '');
     if (creates) {
-      vi.setSystemTime(later('10:00:04'));
+      setMachine(later('10:00:04'));
       const insert = calls.sending('Opportunity', [
         { sourceId: SOURCE.opportunity, payload: { Name: 'O' } },
       ]);
@@ -167,8 +172,9 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
         LastModifiedDate: later('10:00:04'),
       });
     }
+    await store.settleClock();
     store.close();
-    vi.setSystemTime(later('10:00:06'));
+    setMachine(later('10:00:06'));
     await journals.stop('upserted', 'success', 'upserted#0');
     vi.setSystemTime(minutes > 0 ? at('11:00:00') : at('10:05:00'));
     return journals.pathOf('upserted');
@@ -250,6 +256,23 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
       }
     });
 
+    it.each([
+      ['behind', 3_600_000],
+      ['ahead of', -3_600_000],
+    ])(
+      'looks in the same minutes when its machine, then an hour %s the org, was set right since',
+      async (_way, ahead) => {
+        const journal = await upserted(false, 0, ahead);
+
+        const listed = await remove(journal, '--sweep-list');
+
+        expect(listed.listing?.window).toEqual({
+          from: '2026-10-01T10:00:00Z',
+          to: '2026-10-01T10:01:06Z',
+        });
+      },
+    );
+
     it('says why it lists nothing when nothing dates the run, rather than ending as a success', async () => {
       const listed = await remove(summaryOf(undefined, false), '--sweep-list');
 
@@ -292,6 +315,18 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
         ]);
         expect(listed.listing?.handWork).toEqual([]);
       }
+    });
+
+    it('ties it to the run whose machine, then an hour behind the org, was set right since', async () => {
+      const journal = await upserted(true, 0, 3_600_000);
+      org.add('Contact', made(fakeId('003', 1), '10:00:02', { AccountId: TARGET.account }));
+
+      const listed = await remove(journal, '--sweep-list');
+
+      expect(listed.listing?.found).toMatchObject([
+        { objectApiName: 'Contact', count: 1, classes: { madeOver: 1 } },
+      ]);
+      expect(listed.listing?.handWork).toEqual([]);
     });
 
     it('tells the objects of what it wrote over by the ids once its journal is gone', async () => {

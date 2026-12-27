@@ -46,6 +46,7 @@ import {
   rowFingerprint,
 } from '../src/modules/forge/ForgeInFlight.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
+import { clockLine } from '../src/modules/forge/journalClock.js';
 import {
   MEMORY_ORG_USER,
   MemoryRemovalOrg,
@@ -457,6 +458,42 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     const last = lines.at(-1);
     if (typeof last !== 'object' || last === null || !('end' in last)) return;
     writeFileSync(journal.replace(/\.ndjson$/, '.end.json'), `${JSON.stringify(last)}\n`, 'utf8');
+  }
+
+  /**
+   * Write the times of the journal kept as a machine the org’s clock then
+   * stood `ahead` of told them, with what it read of that clock; those the
+   * org gave stay.
+   */
+  function byAMachine(ahead: number, readings = true): void {
+    const shifted = (value: unknown): unknown => {
+      if (typeof value === 'string' && value.startsWith('2026-12-22T')) {
+        return new Date(Date.parse(value) - ahead).toISOString();
+      }
+      if (Array.isArray(value)) return value.map(shifted);
+      if (typeof value !== 'object' || value === null) return value;
+      return Object.fromEntries(Object.entries(value).map(([key, held]) => [key, shifted(held)]));
+    };
+    /** Where the org's own dates stand on the lines that hold some. */
+    const ofTheOrg: Record<string, number> = { m: 2, l: 2, d: 3 };
+    const rewritten = (file: string): string =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => {
+          const value = JSON.parse(line) as unknown;
+          const place = Array.isArray(value) ? ofTheOrg[String(value[0])] : undefined;
+          const moved = shifted(value);
+          if (place !== undefined && place < (value as unknown[]).length) {
+            (moved as unknown[])[place] = (value as unknown[])[place];
+          }
+          return `${JSON.stringify(moved)}\n`;
+        })
+        .join('');
+    const read = clockLine({ at: String(shifted(at('10:00:01'))), ahead });
+    writeFileSync(journal, `${rewritten(journal)}${readings ? `${read}\n` : ''}`, 'utf8');
+    const end = journal.replace(/\.ndjson$/, '.end.json');
+    if (existsSync(end)) writeFileSync(end, rewritten(end), 'utf8');
   }
 
   /**
@@ -1590,6 +1627,56 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(counts(removed.objects).at(-1)).toEqual(['Account', 1, 0, 0, 1, 'Task', 'Order']);
         expect(left()).toEqual({ Account: 1, Order: 1, Task: 1 });
       });
+
+      describe.each([
+        ['behind', 3_600_000],
+        ['ahead of', -3_600_000],
+      ])('by a machine then an hour %s the org’s clock, set right since', (_way, ahead) => {
+        it('goes whole when its last call ended with it', async () => {
+          await killed(undefined, '10:00:05');
+          byAMachine(ahead);
+
+          expect((await remove('13:00:00')).status).toBe('success');
+          expect(left()).toEqual({});
+        });
+
+        it('keeps the order dated anew as its item landed long after', async () => {
+          await killed(() =>
+            edited('Order', ORDERS[0], '10:00:20', { Description: 'Call first' }, COLLEAGUE),
+          );
+          byAMachine(ahead);
+
+          const removed = await remove('13:00:00');
+
+          expect(removed.objects[1]).toMatchObject({ objectApiName: 'Order', keptRedated: 1 });
+          expect(left()).toEqual({ Account: 1, Order: 1, Task: 1 });
+        });
+
+        it('keeps the account a colleague changed minutes after', async () => {
+          await killed(undefined, '10:00:05');
+          byAMachine(ahead);
+          edited('Account', ACCOUNT, '10:10:00', { Phone: '1' }, COLLEAGUE);
+
+          const removed = await remove('13:00:00');
+
+          expect(counts(removed.objects)).toEqual([
+            ['OrderItem', 1, 1, 0, 0],
+            ['Order', 1, 1, 0, 0],
+            ['Account', 1, 0, 1, 0],
+          ]);
+          expect(removed.exit).toBe(3);
+          expect(left()).toEqual({ Account: 1, Task: 1 });
+        });
+      });
+
+      it('finds nothing of that call by the gap now, from a journal that kept no reading of the clock', async () => {
+        await killed(undefined, '10:00:05');
+        byAMachine(3_600_000, false);
+
+        setClock(at('13:00:00'));
+        expect(await run(['--remove', journal, '--target', 'TGT', '--json'])).toBe(3);
+        expect(left()).toMatchObject({ Account: 1, Order: 1, OrderItem: 1 });
+      });
     });
 
     it('says of the orders an automation dated anew once the resume had its answer that nobody may have changed them', async () => {
@@ -1701,6 +1788,31 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           expect(left()).toEqual({});
         },
       );
+
+      describe.each([
+        ['behind', 3_600_000],
+        ['ahead of', -3_600_000],
+      ])('by a machine then an hour %s the org’s clock, set right since', (_way, ahead) => {
+        it('takes all of it, its last update included, when nobody changed anything', async () => {
+          await killedInItsUpdates(() => undefined, false, true);
+          byAMachine(ahead);
+
+          expect((await remove('13:00:00')).status).toBe('success');
+          expect(left()).toEqual({});
+        });
+
+        it('keeps the orders someone changed once it was killed, as the run’s user even', async () => {
+          await killedInItsUpdates(() => undefined, false, true);
+          byAMachine(ahead);
+          edited('Order', ORDERS[0], '10:30:00', { Description: 'Call first' });
+          edited('Order', ORDERS[1], '10:30:00', { Description: 'Call first' }, COLLEAGUE);
+
+          const removed = await remove('13:00:00');
+
+          expect(counts(removed.objects)[0]).toEqual(['Order', 2, 0, 2, 0]);
+          expect(left()).toMatchObject({ Order: 2 });
+        });
+      });
     });
 
     it('leaves nothing of the run in the inventory once the items went with an order it kept', async () => {

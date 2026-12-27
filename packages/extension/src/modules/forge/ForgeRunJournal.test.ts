@@ -973,6 +973,34 @@ describe("a run's journal", () => {
     expect(journal.writeBoundsAt(file, 1).stoppedAt).toBe('2026-10-13T11:02:00.000Z');
   });
 
+  it('says how far the target’s clock stood ahead as the run wrote, which dates none of its writes', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await runThatWrote(journal, 'clocked');
+    const file = journal.pathOf('clocked');
+    const before = journal.writeBoundsAt(file);
+    expect(before).not.toHaveProperty('clock');
+
+    const store = journal.open('clocked');
+    const readings = [
+      { at: '2026-10-14T10:00:00.000Z', ahead: 3_600_000 },
+      { at: '2026-10-14T10:20:00.000Z', ahead: 0 },
+    ];
+    store.orgClock(async () => readings.shift());
+    store.sent('Contact', [], [], new Date('2026-10-13T10:05:00.000Z'));
+    await store.settleClock();
+    store.close();
+
+    expect(journal.writeBoundsAt(file)).toMatchObject({
+      lastAt: '2026-10-13T10:05:00.000Z',
+      stoppedAt: '2026-10-13T10:05:00.000Z',
+      clock: [
+        { at: '2026-10-14T10:00:00.000Z', ahead: 3_600_000 },
+        { at: '2026-10-14T10:20:00.000Z', ahead: 0 },
+      ],
+    });
+  });
+
   it('says when the calls of a run went, or those of one of its parts, and the objects of those without an answer', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);

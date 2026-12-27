@@ -168,6 +168,59 @@ describe('datedByTarget', () => {
     });
   });
 
+  describe('of a machine whose clock was set right since the run wrote', () => {
+    /** The run of {@link BOUNDS}, on the target's clock, by a machine that clock stood an hour ahead of. */
+    const DATED = {
+      [ACCOUNT]: { CreatedDate: '2026-10-13T11:00:02.000+0000' },
+      [CONTACT]: {
+        CreatedDate: '2026-10-13T11:02:01.000+0000',
+        LastModifiedDate: '2026-10-13T11:02:01.000+0000',
+      },
+    };
+    const kept: JournalWriteBounds = {
+      ...BOUNDS,
+      clock: [
+        { at: '2026-10-13T10:00:01.000Z', ahead: 60 * MINUTE },
+        { at: '2026-10-13T10:02:00.000Z', ahead: 60 * MINUTE },
+      ],
+    };
+
+    it('reads its times by the gap its journal kept, and asks the target none', async () => {
+      const { target, clock } = holding(DATED, 0);
+
+      expect(await datedByTarget(kept, target, 'run')).toEqual({
+        first: '2026-10-13T11:00:02.000Z',
+        last: '2026-10-13T11:02:01.000Z',
+        stoppedAt: '2026-10-13T10:02:00.000Z',
+        stoppedAheadMs: 60 * MINUTE,
+      });
+      expect(clock.reads).toBe(0);
+    });
+
+    it('tells a call that landed as the run stopped from one that landed long after', async () => {
+      const lost: JournalWriteBounds = {
+        ...kept,
+        lastCreated: { objectApiName: 'Contact', id: CONTACT, found: true },
+        foundOf: ['Contact'],
+      };
+      const landing = (created: string) =>
+        holding({ ...DATED, [CONTACT]: { CreatedDate: created } }, 0).target;
+
+      expect(
+        await datedByTarget(lost, landing('2026-10-13T11:02:05.000+0000'), 'run'),
+      ).not.toHaveProperty('landedLate');
+      expect(
+        await datedByTarget(lost, landing('2026-10-13T11:02:40.000+0000'), 'run'),
+      ).toMatchObject({ landedLate: ['Contact'] });
+
+      // By the gap now, from a journal that kept none: an hour late, as before.
+      const unkept: JournalWriteBounds = { ...lost, clock: undefined };
+      const dated = await datedByTarget(unkept, landing('2026-10-13T11:02:05.000+0000'), 'run');
+      expect(dated).toMatchObject({ landedLate: ['Contact'] });
+      expect(dated).not.toHaveProperty('stoppedAheadMs');
+    });
+  });
+
   it("does not take a colleague's save of the last record for the run's end", async () => {
     const { target } = holding({
       ...COPIED,
@@ -321,6 +374,27 @@ describe('windowStillTold', () => {
     );
     near(some?.first, '2026-10-13T10:00:01.000Z');
     near(some?.last, '2026-10-13T10:02:00.000Z');
+  });
+
+  it('runs by the gap the journal kept at each end, the clock set right as the run wrote', async () => {
+    const { target, clock } = holding({}, 0);
+    const calls = { at: '2026-10-13T10:00:01.000Z', lastAt: '2026-10-13T11:02:00.000Z' };
+
+    expect(
+      await windowStillTold(
+        {
+          ...ENDED_WITH_FEED,
+          calls,
+          stoppedAt: calls.lastAt,
+          clock: [
+            { at: calls.at, ahead: 60 * MINUTE },
+            { at: calls.lastAt, ahead: 0 },
+          ],
+        },
+        target,
+      ),
+    ).toEqual({ first: '2026-10-13T11:00:01.000Z', last: '2026-10-13T11:02:00.000Z' });
+    expect(clock.reads).toBe(0);
   });
 
   it('says none when no record is left and no clock is read', async () => {
