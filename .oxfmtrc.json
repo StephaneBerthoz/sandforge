@@ -8,6 +8,7 @@
   "arrowParens": "always",
   "sortPackageJson": false,
   "ignorePatterns": [
+    ".sf/**",
     "reports/**",
     "**/dist/**",
     "**/build/**",
