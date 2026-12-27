@@ -611,7 +611,7 @@ describe('a clone from records, run against the orgs', () => {
     expect(said).toContain('roots that would be written: 2 of 2');
   });
 
-  it('says a message a trigger throws on several lines on one, no line of it a command of the job, and keeps it as it came with --json', async () => {
+  it('says a message a trigger throws on several lines on one, no line of it a command of the job, and gives its words whole with --json', async () => {
     const message =
       'AccountLines: execution of BeforeInsert\n\ncaused by: AccountLines.Refused: No VAT\n' +
       '::error::Call\tthe back office';
@@ -637,7 +637,8 @@ describe('a clone from records, run against the orgs', () => {
       result: { errors: Array<{ samples: Array<{ messages: string[] }> }> };
     };
     expect(result.errors.flatMap(({ samples }) => samples.flatMap((s) => s.messages))).toContain(
-      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: ${message}`,
+      // One line there too, as each reason of a run is; its tab stays.
+      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: ${message.replace(/\n+/g, ' ')}`,
     );
   });
 

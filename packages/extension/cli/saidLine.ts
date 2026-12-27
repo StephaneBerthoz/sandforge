@@ -7,7 +7,8 @@
  * one that starts with `::` for a command of its workflow: a message written
  * in an org told the runner what to do. Every command says its lines through
  * this file, which imports nothing. What `--json` writes on stdout does not
- * go through it: a message keeps there the lines the org gave it.
+ * go through it: why a record was refused is on one line there too, folded as
+ * it is read (`src/core/common/onOneLine.ts`), with its tabs as they came.
  */
 
 /** A character that ends a line, moves the cursor or drives the terminal: a tab, an escape. */
