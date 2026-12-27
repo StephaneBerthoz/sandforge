@@ -905,8 +905,22 @@ describe('collisionGapOf, of a number the run drew', () => {
 
     expect(gap).toMatchObject({
       severity: 'warning',
-      detail: { colliding: 1, linkedToTheRecordItNames: true },
+      detail: { colliding: 1, linkedToTheRecordItNames: true, linkedIfSameName: true },
     });
+  });
+
+  it('says a row is linked by its name when it wrote as read a number kept for fiction, and nothing of it otherwise', () => {
+    const of = (value: string): unknown =>
+      collisionGapOf('Contact', 'Mobile__c', {
+        rows: 1,
+        colliding: 1,
+        held: new Set([value]),
+        payloads: [{ Mobile__c: value }],
+        built: [built()],
+      }).detail;
+
+    expect(of('+33 6 39 98 12 34')).toMatchObject({ linkedIfSameName: true });
+    expect(of('0611111111')).toEqual({ colliding: 1, linkedToTheRecordItNames: true });
   });
 
   it('says a field the run anonymizes as anonymized, drawn or not', () => {

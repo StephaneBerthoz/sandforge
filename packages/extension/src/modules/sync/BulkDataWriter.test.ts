@@ -302,6 +302,34 @@ describe('BulkDataWriter', () => {
       ]);
     });
 
+    it('has what the link needs of the record named read before the answer is taken', async () => {
+      const held = '001Fk00000AbCdEIAV';
+      const org = duplicateRuleOrg({ blocks: true, twinOf: held });
+      const query = vi.fn(async (_soql: string) => ({ records: [{ Id: held, Name: 'Twin' }] }));
+      const h = createHarness();
+      h.deps.connection = { ...org.connection, query } as unknown as Connection;
+      h.deps.keyPrefixOf = () => '001';
+      const said: string[] = [];
+
+      const [outcome] = await h.writer.insert('Account', [{ Name: 'Twin' }], 200, {
+        sending: () => undefined,
+        answered: () => undefined,
+        readNamed: async (at, answer, ask) => {
+          const [record] = await ask(`SELECT Id, Name FROM Account WHERE Id = '${held}'`);
+          said.push(`${at} ${String(answer.existingId)} ${String(record['Name'])}`);
+        },
+        ruledAlone: (at, answer) => {
+          said.push(`${at} taken`);
+          return answer;
+        },
+      });
+
+      expect(outcome.existingId).toBe(held);
+      expect(said[0]).toBe(`0 ${held} Twin`);
+      expect(new Set(said.slice(1))).toEqual(new Set(['0 taken']));
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
     it('names no record whose id belongs to another object', async () => {
       const h = createHarness();
       h.deps.keyPrefixOf = () => '001';

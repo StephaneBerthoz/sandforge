@@ -108,7 +108,7 @@ const PHONE_IN_TEXT = /\+?(?<!\d)\d(?:[\s.()/-]{0,2}\d){6,}/g;
  * its country code — `+33`, `0033`, with `(0)` or not — or in the national
  * form.
  */
-function isFictional(value: string): boolean {
+export function isFictionalNumber(value: string): boolean {
   return /^(?:(?:00)?330?|0)63998\d{4}$/.test(value.replace(/\D/g, ''));
 }
 
@@ -122,7 +122,7 @@ function isFictional(value: string): boolean {
  * all the same, and counts as left when a copy still holds it.
  */
 export function keepsItsNumber(value: string): boolean {
-  return !/\d/.test(value) || isFictional(value);
+  return !/\d/.test(value) || isFictionalNumber(value);
 }
 
 /** A number of the range in the one form the run keeps them taken by: `+3363998` and its last four digits. */
@@ -374,7 +374,7 @@ export class ContactPointNeutralizer {
   phone(value: string, maxLength?: number): string | null {
     if (!keepsItsNumber(value)) return this.fictional(value, maxLength);
     // Kept as it is; a number of the range is given to no other number of the run.
-    if (isFictional(value)) this.taken.add(fictionalKey(value));
+    if (isFictionalNumber(value)) this.taken.add(fictionalKey(value));
     return value;
   }
 
@@ -468,7 +468,7 @@ export class ContactPointNeutralizer {
     let exhausted = false;
     const replaced = (national: boolean): string =>
       text.replace(PHONE_IN_TEXT, (run) => {
-        if (isFictional(run)) {
+        if (isFictionalNumber(run)) {
           this.taken.add(fictionalKey(run));
           return run;
         }

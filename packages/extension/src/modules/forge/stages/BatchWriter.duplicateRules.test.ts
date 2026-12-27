@@ -11,6 +11,7 @@ import { limitSplitting } from '../../../core/common/governorLimit.js';
 import { insertAlone } from '../../../core/common/insertAlone.js';
 import { notLinkedNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
+import { fictionalNumberNote } from '../fictionalNumberLink.js';
 import { notSentAloneNote, ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { allowanceAnswerOf } from '../ruledRows.js';
 import { apiBudgetCheckOf } from '../ForgeRunGate.js';
@@ -430,6 +431,111 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
       alreadyExistsCount: 0,
     });
     expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('Phone', 'contact-point'));
+  });
+});
+
+describe('BatchWriter — a phone number kept for fiction the source held already', () => {
+  const NUMBER = '06 39 98 12 34';
+  const JANE = { FirstName: 'Jane', LastName: 'Roe', Phone: NUMBER };
+
+  /** A target that holds the number unique, on a contact named `name`, and counts what it is asked. */
+  const holding = (name: Record<string, unknown>) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      deps: {
+        describeFields: async () => TARGET_FIELDS,
+        queryRecords: async (_org: string, soql: string) => {
+          asked.push(soql);
+          return [{ Id: ANOTHERS, ...name }];
+        },
+        insertRecords: async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+          toSaveOutcomes(
+            rows.map(() => ({
+              success: false,
+              errors: [
+                {
+                  statusCode: 'DUPLICATE_VALUE',
+                  message: `duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
+                  fields: [],
+                },
+              ],
+            })),
+            object,
+          ),
+      },
+    };
+  };
+
+  it('is never what links a row to the record of another person', async () => {
+    // A sandbox a run before filled holds its fictional numbers, another run
+    // gave the same to someone else, and Jane went under that person.
+    const { deps } = holding({ FirstName: 'John', LastName: 'Doe' });
+    const input = contact(JANE, JANE);
+
+    const result = await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({
+      linkedExistingCount: 0,
+      failureCount: 1,
+      alreadyExistsCount: 0,
+    });
+    const said = result.errorSamples[0]?.messages.join(' ') ?? '';
+    expect(said).toContain(fictionalNumberNote(['Phone'], 'other'));
+    expect(said).toContain(
+      'To have it written as a new record, give it another number in the source, or leave Phone ' +
+        "out of Contact's fields (--exclude Contact.Phone).",
+    );
+    expect(said).not.toContain('John');
+  });
+
+  it('links the row to its own copy, on a second clone, for one request', async () => {
+    const { deps, asked } = holding({ FirstName: 'Jane', LastName: 'Roe' });
+    const input = contact(JANE, JANE);
+
+    const result = await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+    expect(asked).toEqual([
+      `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${ANOTHERS}')`,
+    ]);
+  });
+
+  it('asks nothing of a row refused on another number, which is linked as before', async () => {
+    const { deps, asked } = holding({ LastName: 'Doe' });
+    const real = { ...JANE, Phone: '+33 1 23 45 67 89' };
+    const input = contact(real, real);
+
+    await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(asked).toEqual([]);
+  });
+
+  it('is weighed the same when a duplicate rule matched the row on it alone', async () => {
+    const twin = { LastName: 'Twin Martinez', Phone: NUMBER };
+    const ruled = async (name: string, compares: string[]) => {
+      const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS, compares });
+      const deps = {
+        ...describedBy(org),
+        queryRecords: async () => [{ Id: ANOTHERS, FirstName: null, LastName: name }],
+      };
+      const input = contact(twin, twin);
+      const result = await new BatchWriter(deps).writeNode(input);
+      return {
+        linked: input.remapper.get(SOURCE_ID),
+        said: result.errorSamples[0]?.messages.join(' '),
+      };
+    };
+
+    const anothers = await ruled('Doe', ['Phone']);
+    expect(anothers.linked).toBeUndefined();
+    expect(anothers.said).toContain("or turn the target's duplicate rule off while the run writes");
+    expect((await ruled('Twin Martinez', ['Phone'])).linked).toBe(ANOTHERS);
+    // Matched on the name as well, the rule says more than the number does.
+    expect((await ruled('Doe', ['LastName', 'Phone'])).linked).toBe(ANOTHERS);
   });
 });
 

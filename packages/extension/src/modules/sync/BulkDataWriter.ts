@@ -332,6 +332,16 @@ export interface WriterCalls {
    * @param at - The place of the row among the write's records.
    */
   ruledAlone?(at: number, answer: OperationOutcome): OperationOutcome;
+  /**
+   * Awaited once such a call answered, before {@link ruledAlone} is handed
+   * its answer: reads of the target what that needs of the record it names.
+   * Never throws: thrown, the call would pass for one that failed, and go again.
+   */
+  readNamed?(
+    at: number,
+    answer: OperationOutcome,
+    query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
+  ): Promise<void>;
 }
 
 /**
@@ -389,6 +399,7 @@ function bothCalls(
     },
     // The one insert's own: a run's recorder links nothing.
     ...(more.ruledAlone ? { ruledAlone: more.ruledAlone.bind(more) } : {}),
+    ...(more.readNamed ? { readNamed: more.readNamed.bind(more) } : {}),
   };
 }
 
@@ -1371,10 +1382,16 @@ export class BulkDataWriter {
     const conn = this.deps.connection as unknown as CreatesOne;
     /** What the last try of the call threw; undefined once the target answered of the row. */
     let threw: unknown;
+    /** The place of the row being sent. */
+    let sending = 0;
+    const queryNamed = async (soql: string): Promise<ReadonlyArray<Record<string, unknown>>> =>
+      (await this.deps.connection.query<Record<string, unknown>>(soql)).records;
     const create = async ([row]: Record<string, unknown>[]): Promise<JsforceResult[]> => {
       threw = undefined;
       try {
         const answer = await createAlone(conn, objectName, row, { applyAssignmentRules: false });
+        const read = this.restOutcome(objectName, answer as JsforceResult);
+        await calls.readNamed?.(sending, read, queryNamed);
         return [answer as JsforceResult];
       } catch (err: unknown) {
         threw = err;
@@ -1437,6 +1454,7 @@ export class BulkDataWriter {
           ),
       };
       threw = undefined;
+      sending = at;
       let again: OperationOutcome[];
       try {
         again = await this.executeRestBatches(

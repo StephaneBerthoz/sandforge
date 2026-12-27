@@ -6176,6 +6176,10 @@
           "true": "Cada linha só é vinculada ao registro que o destino tem se a regra de duplicidade a encontrou por valores que a execução grava como foram lidos; encontrada por um valor próprio da execução (anonimizado, cortado ou um número que ela sorteou), a linha é recusada, com o que depende dela",
           "false": "Cada linha é vinculada ao registro que o destino tem, seja qual for o valor pelo qual a regra de duplicidade a encontrou"
         },
+        "linkedIfSameName": {
+          "true": "Uma linha cujo número de telefone é reservado à ficção só é vinculada se o registro que o destino tem trouxer o nome dela, pois duas pessoas podem ter o mesmo número; caso contrário, a linha é recusada",
+          "false": "Cada linha é vinculada seja qual for o nome do registro que o destino tem"
+        },
         "linkedToTheRecordItNames": {
           "true": "Cada linha é vinculada ao registro que o destino tem, sem gravar nada nele",
           "false": "Nenhuma linha é vinculada ao registro que o destino tem"

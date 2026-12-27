@@ -23,6 +23,12 @@ import {
   holdsNoneOf,
   matchedOnTheRunsOwn,
 } from '../../core/common/ruleMatchedFields.js';
+import {
+  NamesHeld,
+  fictionalNumberNote,
+  fictionalNumbersNamed,
+  type RowOfANumber,
+} from '../forge/fictionalNumberLink.js';
 import { namedFields } from '../forge/refusalWaysOut.js';
 import { contactPointsDrawn, refusedOnAValueWritten } from '../forge/uniquePersonalFields.js';
 import type { OperationOutcome } from './DataSync.js';
@@ -72,14 +78,13 @@ interface NotAsRead {
   empty: boolean;
 }
 
-/**
- * The fields a duplicate rule matched the row on that the run did not write
- * as read, or that hold no value where the rule matched it on nothing else,
- * and whether the answer said which those are; undefined when the row may be
- * linked.
- */
-function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
-  const { sent, made, source, mappings, described } = row;
+/** The row as read, and which of its fields the run wrote itself. */
+function readOf(row: RuledSyncRow): {
+  read: Record<string, unknown>;
+  written: Set<string>;
+  drawn: ReadonlySet<string>;
+} {
+  const { sent, made, source, mappings } = row;
   const drawn = drawnOf(row);
   // As read, or in the target's own terms: a lookup at the copy of the
   // record the source names, a record type mapped by name.
@@ -94,6 +99,38 @@ function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | und
       read[field] = held;
     }
   }
+  return { read, written, drawn };
+}
+
+/**
+ * The fictional numbers its source held that a duplicate rule matched the row
+ * on alone, with the record the answer names: another person may hold the
+ * same, and the record is the row's own only when it carries its name
+ * (`fictionalNumberLink.ts`). Undefined for any other answer.
+ */
+export function onAFictionalNumber(
+  row: RuledSyncRow,
+  answer: OperationOutcome,
+): { id: string; fields: string[]; row: RowOfANumber } | undefined {
+  if (answer.success || !answer.existingId) return undefined;
+  const matchedOn = fieldsMatchedOn(answer.duplicateMatch);
+  if (!matchedOn) return undefined;
+  const { read, written, drawn } = readOf(row);
+  const own = new Set([...written, ...drawn]);
+  const held: RowOfANumber = { payload: row.sent, read, source: { ...row.source, ...row.made } };
+  const fields = fictionalNumbersNamed({ errors: answer.errors, matchedOn, own }, held);
+  return fields && { id: answer.existingId, fields, row: held };
+}
+
+/**
+ * The fields a duplicate rule matched the row on that the run did not write
+ * as read, or that hold no value where the rule matched it on nothing else,
+ * and whether the answer said which those are; undefined when the row may be
+ * linked.
+ */
+function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
+  const { sent, made, source, described } = row;
+  const { read, written, drawn } = readOf(row);
   const matchedOn = fieldsMatchedOn(answer.duplicateMatch);
   const own =
     matchedOn &&
@@ -128,21 +165,39 @@ const NUMBERS_AS_READ =
   'matches, or written as a new record when it matches none. To have it written as a new ' +
   `record either way, ${RULE_OFF}`;
 
+/** What has a row whose number another person shares written. */
+const ITS_OWN_NUMBER =
+  'To have it written as a new record, give it another number in the source, or ' + RULE_OFF;
+
 /**
  * The answer of a row sent on its own, as the insert takes it: linked to the
  * record the rule named (`existingId`), or refused, saying the fields that
  * keep it from being, when the rule matched it on a value the run wrote of its
  * own — or may have, the answer not saying which fields it compared. Matched
- * to several records, it is linked to none, and says how many. Each says what
- * the ways out it names do of the row.
+ * to several records, it is linked to none, and says how many. Matched on a
+ * fictional number its source held alone, it is linked to the record that
+ * carries its name. Each says what the ways out it names do of the row.
+ *
+ * @param names - The name of the record the answer names, read when
+ *   {@link onAFictionalNumber} asks for it.
  */
-export function ruledRowLink(row: RuledSyncRow, answer: OperationOutcome): OperationOutcome {
+export function ruledRowLink(
+  row: RuledSyncRow,
+  answer: OperationOutcome,
+  names: NamesHeld = new NamesHeld(),
+): OperationOutcome {
   const several = answer.matchedSeveral;
   if (answer.success || !answer.duplicateMatch || (!answer.existingId && !several)) return answer;
   const own = notAsRead(row, answer);
-  if (!own && !several) return answer;
+  const number = own || several ? undefined : onAFictionalNumber(row, answer);
+  const verdict = number ? names.verdict(number.id, number.row) : 'same';
+  if (!own && !several && verdict === 'same') return answer;
   const [first = '', ...rest] = answer.errors;
-  const note = own ? notItsOwnNote(own, several) : severalNote(several ?? 0);
+  const note = own
+    ? notItsOwnNote(own, several)
+    : number && verdict !== 'same'
+      ? `${fictionalNumberNote(number.fields, verdict)} ${ITS_OWN_NUMBER}`
+      : severalNote(several ?? 0);
   return { ...answer, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
 }
 

@@ -209,6 +209,35 @@ describe('a row of an insert a blocking duplicate rule refuses', () => {
     expect(again.outcomes.map((o) => o.success)).toEqual([true, true]);
   });
 
+  it('is linked by a fictional number its source held only to the record that carries its name', async () => {
+    const phones = { Phone: '+33 6 39 98 12 34' };
+    const intoOneNamed = async (LastName: string) => {
+      const org = duplicateRuleOrg({ blocks: true, twinOf: HELD, compares: ['Phone'] });
+      const asked: string[] = [];
+      const query = async (soql: string) => {
+        asked.push(soql);
+        return { records: [{ Id: HELD, FirstName: null, LastName }] };
+      };
+      const sync = syncInto({ ...org, connection: { ...org.connection, query } } as typeof org);
+      const run = { contactPoints: new ContactPointNeutralizer() };
+      const { outcomes } = await sync.write(contacts(2, [0], phones), { run });
+      const told = sync.told.filter(({ outcome }) => outcome.existingId === HELD).length;
+      return { asked, outcome: outcomes[0], told };
+    };
+
+    const itsOwn = await intoOneNamed('Twin 0');
+    const anothers = await intoOneNamed('Doe');
+
+    expect(itsOwn.outcome.existingId).toBe(HELD);
+    expect(itsOwn.told).toBe(1);
+    expect(itsOwn.asked).toEqual([
+      `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${HELD}')`,
+    ]);
+    expect(anothers.outcome.existingId).toBeUndefined();
+    expect(anothers.told).toBe(0);
+    expect(anothers.outcome.errors[0]).toContain("does not carry this one's name");
+  });
+
   it('is linked whatever number the run drew it, unless the rule matched it on that number', async () => {
     const phones = { Phone: '+33 1 23 45 67 89' };
     const onName = duplicateRuleOrg({

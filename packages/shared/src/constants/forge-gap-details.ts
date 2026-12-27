@@ -37,6 +37,7 @@ export const FORGE_GAP_DETAIL_KEYS = {
   leftRefused: 'label',
   length: 'label',
   linkedIfMatchedAsRead: 'sentence',
+  linkedIfSameName: 'sentence',
   linkedToTheRecordItNames: 'sentence',
   longest: 'label',
   mapTo: 'label',

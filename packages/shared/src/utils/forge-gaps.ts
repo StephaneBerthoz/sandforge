@@ -264,6 +264,7 @@ export function mergeGaps(...lists: ReadonlyArray<readonly ForgeGap[]>): ForgeGa
       const detail = { ...merged.detail };
       delete detail['linkedToTheRecordItNames'];
       delete detail['linkedIfMatchedAsRead'];
+      delete detail['linkedIfSameName'];
       merged.detail = detail;
       delete merged.defaultDecision;
     }

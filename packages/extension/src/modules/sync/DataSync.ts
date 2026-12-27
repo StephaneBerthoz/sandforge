@@ -61,7 +61,13 @@ import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
-import { ruledRowLink, uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
+import { NamesHeld } from '../forge/fictionalNumberLink.js';
+import {
+  onAFictionalNumber,
+  ruledRowLink,
+  uniqueRowLink,
+  type RuledSyncRow,
+} from './ruledRowLink.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
 /**
@@ -668,15 +674,22 @@ export class DataSync {
       const described = target?.fields
         ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
         : undefined;
+      const refusedRow = (at: number): RuledSyncRow => ({
+        ...rowAt(prepared.sentAt[places[at]], payloads[at]),
+        ...(described ? { described } : {}),
+      });
+      /** The names of the records refusals on a fictional number named, by the place of the row. */
+      const names = new Map<number, NamesHeld>();
       return {
         ...(calls ?? { sending: () => undefined, answered: () => undefined }),
-        ruledAlone: (at, answer) => {
-          const index = prepared.sentAt[places[at]];
-          return ruledRowLink(
-            { ...rowAt(index, payloads[at]), ...(described ? { described } : {}) },
-            answer,
-          );
+        readNamed: async (at, answer, query) => {
+          const number = onAFictionalNumber(refusedRow(at), answer);
+          if (!number) return;
+          const held = new NamesHeld(query);
+          await held.read(config.objectApiName, [number]);
+          names.set(at, held);
         },
+        ruledAlone: (at, answer) => ruledRowLink(refusedRow(at), answer, names.get(at)),
       };
     };
     const send = (

@@ -50,6 +50,12 @@ export function gapDetail(gap: ForgeGap): string {
   if (detail['linkedToTheRecordItNames'] === true) {
     parts.push('a real run links each row to the record the target holds');
   }
+  if (detail['linkedIfSameName'] === true) {
+    parts.push(
+      'one holding a phone number kept for fiction only when that record carries its name, ' +
+        'and refuses it otherwise',
+    );
+  }
   // A number the run drew is said as one, never as a field it anonymizes.
   const wrote = detail['contactPointDrawn'] === true ? 'contact-point' : 'anonymized';
   const notLinked = detail['notLinked'] === true ? notLinkedClause(gap.field, wrote) : undefined;

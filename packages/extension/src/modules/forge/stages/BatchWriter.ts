@@ -146,6 +146,13 @@ import {
   mayBeLeftOutOf,
   uncheckedRuleMatchNote,
 } from '../duplicateRuleMatch.js';
+import {
+  NamesHeld,
+  fictionalNumberNote,
+  fictionalNumbersNamed,
+  type RowOfANumber,
+} from '../fictionalNumberLink.js';
+import { waysToWriteApart } from '../refusalWaysOut.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
 import {
   notSentAloneNote,
@@ -754,6 +761,8 @@ interface NodeWrite {
   readonly described: ReadonlySet<string>;
   /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
   readonly contactPoints: WriteNodeInput['contactPoints'];
+  /** The names of the records a refusal on a fictional number named: see `fictionalNumberLink.ts`. */
+  readonly names: NamesHeld;
   /**
    * The picklist fields, by their lowercased name, whose values the run
    * remembers once the target refuses them: those the target's describe
@@ -1363,6 +1372,9 @@ export class BatchWriter {
       renamed: input.renamed,
       described: new Set(input.fieldInfos.map((field) => field.name.toLowerCase())),
       contactPoints: input.contactPoints,
+      names: new NamesHeld(
+        async (soql) => (await this.deps.queryRecords?.(targetOrgId, soql)) ?? [],
+      ),
       remembered: new Set(
         [...(input.picklistFields ?? [])]
           .filter(([, field]) => field.controllerName === undefined)
@@ -2174,6 +2186,7 @@ export class BatchWriter {
     if (given.some((answer) => answer.duplicateMatch?.fields.length === 0)) {
       await this.matchingRules.load(write.targetOrgId);
     }
+    await this.readNamesOfTheNumbers(write, rows, answers);
     rows.forEach((row, i) => {
       if (again.has(i)) return;
       const answer = answers[i];
@@ -2194,6 +2207,49 @@ export class BatchWriter {
     write.remapper.persist();
     // Closed once what it created is on disk: a reader of the call finds that first.
     if (callId !== undefined) write.calls?.answered(callId);
+  }
+
+  /**
+   * The fictional numbers its source held that a refused row is refused on
+   * alone, with the record the refusal names: see `fictionalNumberLink.ts`.
+   */
+  private refusedOnAFictionalNumber(
+    write: NodeWrite,
+    result: InsertResult,
+    row: RowToWrite,
+  ): { id: string; fields: string[]; row: RowOfANumber } | undefined {
+    const { built } = row;
+    const existing = existingRecordOf(result, write.targetKeyPrefix);
+    if (existing.kind !== 'linked' || !built) return undefined;
+    const payload = sentAs(row);
+    const fields = fictionalNumbersNamed(
+      {
+        errors: result.errors,
+        matchedOn: fieldsMatchedOn(result.duplicateMatch, (rule) =>
+          this.matchingRules.itemsOf(write.targetOrgId, rule),
+        ),
+        own: new Set([...(write.writtenByTheRun ?? []), ...(built.contactPointsDrawn ?? [])]),
+      },
+      { payload },
+    );
+    if (!fields) return undefined;
+    return { id: existing.id, fields, row: { payload, read: built.cleaned, source: built.source } };
+  }
+
+  /** Read the names of the records the refusals of a call on such a number name, and what a note offers. */
+  private async readNamesOfTheNumbers(
+    write: NodeWrite,
+    rows: readonly RowToWrite[],
+    answers: readonly (InsertResult | undefined)[],
+  ): Promise<void> {
+    const found = rows.flatMap((row, i) => {
+      const answer = answers[i];
+      const on = answer && this.refusedOnAFictionalNumber(write, answer, row);
+      return on ? [on] : [];
+    });
+    if (found.length === 0) return;
+    await this.readWhatMayBeLeftOut(write);
+    await write.names.read(write.objectApiName, found);
   }
 
   /**
@@ -2252,7 +2308,12 @@ export class BatchWriter {
     // And when a duplicate rule refused one: its note offers only the fields
     // a row may go without.
     const ruled = answers.some((answer) => refusedByADuplicateRule(answer.errors));
-    if (!filtered && !ruled) return;
+    if (filtered || ruled) await this.readWhatMayBeLeftOut(write);
+  }
+
+  /** The read of the target's describe itself, once for the node. */
+  private async readWhatMayBeLeftOut(write: NodeWrite): Promise<void> {
+    if (write.mayBeEmpty !== undefined) return;
     const described = await this.deps
       .describeFields?.(write.targetOrgId, write.objectApiName)
       .catch(() => undefined);
@@ -2466,7 +2527,20 @@ export class BatchWriter {
       existing.kind === 'linked' && written === undefined && built
         ? this.matchedOnTheRunsOwn(write, result, payload, built, drawn)
         : undefined;
-    if (existing.kind === 'linked' && written === undefined && byRule === undefined) {
+    // And one refused on a fictional number its source held, unless the
+    // record named carries its name: another person may have the same number.
+    const onANumber =
+      existing.kind === 'linked' && written === undefined && byRule === undefined
+        ? this.refusedOnAFictionalNumber(write, result, row)
+        : undefined;
+    const verdict = onANumber ? write.names.verdict(onANumber.id, onANumber.row) : 'same';
+    const anothers = verdict === 'same' ? undefined : verdict;
+    if (
+      existing.kind === 'linked' &&
+      written === undefined &&
+      byRule === undefined &&
+      anothers === undefined
+    ) {
       // The target refused the row because it holds it, and said which
       // record that is. The children link to it; nothing is written to
       // it — no update, and no pass-2 patch of its lookups, which would
@@ -2566,6 +2640,7 @@ export class BatchWriter {
     // trigger or a flow relays: the row it refused is not there either.
     if (
       written === undefined &&
+      anothers === undefined &&
       existing.kind !== 'none' &&
       result.errors.every((m) => isAlreadyExistsError(m))
     ) {
@@ -2610,6 +2685,16 @@ export class BatchWriter {
                 write.mayBeLeftOut,
                 write.renamed,
               ),
+            ]
+          : []),
+        ...(onANumber && anothers !== undefined
+          ? [
+              `${fictionalNumberNote(onANumber.fields, anothers)} ` +
+                waysToWriteApart(objectApiName, onANumber.fields, {
+                  byRule: refusedByADuplicateRule(result.errors),
+                  mayBeLeftOut: write.mayBeLeftOut,
+                  renamed: write.renamed,
+                }),
             ]
           : []),
         ...(notAlone ? [notSentAloneNote(notAlone)] : []),

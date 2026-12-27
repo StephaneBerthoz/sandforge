@@ -6176,6 +6176,10 @@
           "true": "Cada fila se vincula al registro que tiene el destino solo si la regla de duplicados la encontró por valores que la ejecución escribe tal como se leyeron; encontrada por un valor propio de la ejecución (anonimizado, recortado o un número que ella generó), la fila se rechaza, con lo que depende de ella",
           "false": "Cada fila se vincula al registro que tiene el destino, sea cual sea el valor por el que la regla de duplicados la encontró"
         },
+        "linkedIfSameName": {
+          "true": "Una fila cuyo número de teléfono está reservado a la ficción solo se vincula si el registro que tiene el destino lleva su nombre, pues dos personas pueden compartir ese número; si no, la fila se rechaza",
+          "false": "Cada fila se vincula sea cual sea el nombre que lleve el registro que tiene el destino"
+        },
         "linkedToTheRecordItNames": {
           "true": "Cada fila se vincula al registro que tiene el destino, sin escribir nada en él",
           "false": "Ninguna fila se vincula al registro que tiene el destino"

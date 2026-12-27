@@ -38,15 +38,13 @@ export interface WaysOutFacts {
   renamed?: Readonly<Record<string, string>>;
 }
 
-/**
- * The ways out of a row refused on `fields`, named as the row was sent: under
- * the target's names.
- */
-export function waysOut(
+/** The fields left out of the object, when the target lets a row go without each; nothing otherwise. */
+function leavingOut(
   objectApiName: string,
   fields: readonly string[],
-  { byRule, drawn, mayBeLeftOut, renamed = {} }: WaysOutFacts,
-): string {
+  { mayBeLeftOut, renamed = {} }: Pick<WaysOutFacts, 'mayBeLeftOut' | 'renamed'>,
+): string[] {
+  if (mayBeLeftOut === undefined || !fields.every(mayBeLeftOut)) return [];
   const sourceNames = new Map(Object.entries(renamed).map(([from, to]) => [to, from]));
   const excluded =
     fields.length > NAMED_FIELDS
@@ -54,21 +52,52 @@ export function waysOut(
       : fields
           .map((field) => `--exclude ${objectApiName}.${sourceNames.get(field) ?? field}`)
           .join(' ');
+  return [
+    `leave ${fields.length === 1 ? fields[0] : 'each of them'} out of ` +
+      `${objectApiName}'s fields (${excluded})`,
+  ];
+}
+
+/** What has a row a duplicate rule refused written all the same. */
+const RULE_OFF = "turn the target's duplicate rule off while the run writes";
+
+/**
+ * The ways to have a row refused on a phone number its source shares with
+ * another person written: its own number in the source, which the run then
+ * draws a fictional one of its own for, or none.
+ */
+export function waysToWriteApart(
+  objectApiName: string,
+  fields: readonly string[],
+  facts: Omit<WaysOutFacts, 'drawn'>,
+): string {
   const ways = [
-    ...(mayBeLeftOut !== undefined && fields.every(mayBeLeftOut)
-      ? [
-          `leave ${fields.length === 1 ? fields[0] : 'each of them'} out of ` +
-            `${objectApiName}'s fields (${excluded})`,
-        ]
-      : []),
+    'give it another number in the source',
+    ...leavingOut(objectApiName, fields, facts),
+    ...(facts.byRule ? [RULE_OFF] : []),
+  ];
+  return `To have it written as a new record, ${ways.join(', or ')}.`;
+}
+
+/**
+ * The ways out of a row refused on `fields`, named as the row was sent: under
+ * the target's names.
+ */
+export function waysOut(
+  objectApiName: string,
+  fields: readonly string[],
+  facts: WaysOutFacts,
+): string {
+  const { byRule, drawn, mayBeLeftOut } = facts;
+  const ways = [
+    ...leavingOut(objectApiName, fields, facts),
     ...(fields.every((field) => drawn?.has(field))
       ? ['keep its contact points as read (--keep-contact-points)']
       : []),
   ];
-  const ruleOff = "turn the target's duplicate rule off while the run writes";
   if (ways.length > 0) {
     return byRule
-      ? `To have it linked, ${ways.join(', ')}; or ${ruleOff}, and it is written as a new record.`
+      ? `To have it linked, ${ways.join(', ')}; or ${RULE_OFF}, and it is written as a new record.`
       : `To have it linked, ${ways.join(', or ')}.`;
   }
   const required = mayBeLeftOut ? fields.filter((field) => !mayBeLeftOut(field)) : [];
@@ -77,7 +106,7 @@ export function waysOut(
       ? `The target requires ${namedFields(required)}, which a row cannot go without. `
       : '') +
     (byRule
-      ? `To have it written as a new record, ${ruleOff}.`
+      ? `To have it written as a new record, ${RULE_OFF}.`
       : `To have it linked, have the run write ${namedFields(fields)} as read.`)
   );
 }

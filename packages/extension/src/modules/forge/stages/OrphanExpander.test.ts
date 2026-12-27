@@ -14,6 +14,7 @@ import {
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
 import { notLinkedNote, unnamedRefusalNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote } from '../duplicateRuleMatch.js';
+import { fictionalNumberNote } from '../fictionalNumberLink.js';
 import type { RecordTypePicklists } from '../../../core/metadata/recordTypePicklists.js';
 import { RecordTypeMapper } from '../../sync/RecordTypeMapper.js';
 import { PicklistChangeTally, RecordTypePicklistReads } from './RecordTypePicklists.js';
@@ -2442,6 +2443,34 @@ describe('OrphanExpander', () => {
         expect.stringMatching(new RegExp(`^DUPLICATE_VALUE: duplicate value found: ${MOBILE}`)),
         notLinkedNote(MOBILE, 'contact-point'),
       ]);
+    });
+
+    it('links a parent by a fictional number its source held only to the record of its own name', async () => {
+      // Read from a sandbox a run before filled, the number goes in as read,
+      // and another run may have given the same to another account.
+      const held = heldTarget((field) => (field === MOBILE ? ANOTHERS : undefined));
+      const expandInto = async (name: string) => {
+        const deps = pointDeps(held, { [MOBILE]: '0639981234' });
+        const source = deps.queryRecords;
+        const queryRecords: ExpanderDeps['queryRecords'] = async (org, soql) =>
+          soql.startsWith('SELECT Id, Name FROM Account WHERE Id IN')
+            ? [{ Id: canonicalRecordId(ANOTHERS), Name: name }]
+            : source(org, soql);
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander({ ...deps, queryRecords });
+        await expander.expandForNode(input);
+        return {
+          linked: input.remapper.get(ORPHAN_ID),
+          messages: expander.buildErrorReport()?.samples[0].messages ?? [],
+        };
+      };
+
+      const anothers = await expandInto('Another account');
+      const itsOwn = await expandInto('Acme');
+
+      expect(anothers.linked).toBeUndefined();
+      expect(anothers.messages[1]).toContain(fictionalNumberNote([MOBILE], 'other'));
+      expect(itsOwn).toEqual({ linked: canonicalRecordId(ANOTHERS), messages: [] });
     });
 
     it('fails a parent whose short address the target holds, the field too short for its own under .invalid', async () => {

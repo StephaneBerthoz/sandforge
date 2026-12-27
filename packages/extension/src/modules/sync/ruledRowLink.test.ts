@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { OperationOutcome } from './DataSync.js';
-import { ownFieldsOfRow, ruledRowLink, uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
+import { NamesHeld, fictionalNumberNote } from '../forge/fictionalNumberLink.js';
+import {
+  onAFictionalNumber,
+  ownFieldsOfRow,
+  ruledRowLink,
+  uniqueRowLink,
+  type RuledSyncRow,
+} from './ruledRowLink.js';
 
 const HELD = '003000000000007AAA';
 
@@ -142,6 +149,33 @@ describe('ruledRowLink', () => {
         "value in. To have it written as a new record, turn the target's duplicate rule off " +
         'while the run writes.',
     ]);
+  });
+
+  it('links a row matched on a fictional number its source held only to the record of its own name', async () => {
+    const source = { FirstName: 'Jane', LastName: 'Roe', Phone: '+33 6 39 98 12 34' };
+    const asRead = row({ source, made: source, sent: source });
+    const answer = refusedOn('Phone');
+    const number = onAFictionalNumber(asRead, answer);
+    const named = async (LastName: string): Promise<OperationOutcome> => {
+      const names = new NamesHeld(async () => [{ Id: HELD, FirstName: 'Jane', LastName }]);
+      if (number) await names.read('Contact', [number]);
+      return ruledRowLink(asRead, answer, names);
+    };
+
+    expect(number?.fields).toEqual(['Phone']);
+    expect((await named('Roe')).existingId).toBe(HELD);
+    const anothers = await named('Doe');
+    expect(anothers.existingId).toBeUndefined();
+    expect(anothers.errors[0]).toContain(fictionalNumberNote(['Phone'], 'other'));
+    expect(anothers.errors[0]).toContain(
+      "give it another number in the source, or turn the target's duplicate rule off",
+    );
+    // Its name read by no one, nothing says the record is the row's.
+    expect(ruledRowLink(asRead, answer).existingId).toBeUndefined();
+    // Matched on the name as well, drawn by the run, or no fiction: read as before.
+    expect(onAFictionalNumber(asRead, refusedOn('LastName', 'Phone'))).toBeUndefined();
+    expect(onAFictionalNumber(row({ sent: DRAWN }), answer)).toBeUndefined();
+    expect(onAFictionalNumber(row(), answer)).toBeUndefined();
   });
 
   it('reads an empty field alike however each side tells it', () => {

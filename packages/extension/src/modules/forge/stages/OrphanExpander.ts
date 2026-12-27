@@ -97,6 +97,13 @@ import {
   type MatchedField,
 } from '../../../core/common/ruleMatchedFields.js';
 import { matchedOnTheRunsOwnNote, mayBeLeftOutOf } from '../duplicateRuleMatch.js';
+import {
+  NamesHeld,
+  fictionalNumberNote,
+  fictionalNumbersNamed,
+  type NameVerdict,
+} from '../fictionalNumberLink.js';
+import { waysToWriteApart } from '../refusalWaysOut.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
 import { refusedWithoutARecord } from '../../../core/common/rowsSentAlone.js';
 import {
@@ -869,12 +876,25 @@ export class OrphanExpander {
       existing.kind === 'linked' && notLinked === undefined && byRule === undefined
         ? writtenUnderAnUnnamedRefusal(written.errors, sent, asRead, writtenItself)
         : undefined;
-    if (
+    const mayBeLinked =
       existing.kind === 'linked' &&
       notLinked === undefined &&
       unnamed === undefined &&
-      (byRule?.length ?? 0) === 0
-    ) {
+      (byRule?.length ?? 0) === 0;
+    // Refused on a fictional number its source held, the record named is the
+    // parent's own only when it carries its name: see `fictionalNumberLink.ts`.
+    const row = { payload: sent, read: asRead, source: r };
+    const numbers = mayBeLinked
+      ? fictionalNumbersNamed({ errors: written.errors, matchedOn, own: writtenItself }, row)
+      : undefined;
+    let anothers: Exclude<NameVerdict, 'same'> | undefined;
+    if (mayBeLinked && numbers) {
+      const names = new NamesHeld((soql) => this.deps.queryRecords(targetOrgId, soql));
+      await names.read(objectName, [{ id: existing.id, row }]);
+      const verdict = names.verdict(existing.id, row);
+      if (verdict !== 'same') anothers = verdict;
+    }
+    if (mayBeLinked && anothers === undefined) {
       return { id: existing.id, existing: true, source: r };
     }
     const drawnAlone =
@@ -902,6 +922,16 @@ export class OrphanExpander {
                 mayBeLeftOut,
                 renamed: rename,
               }),
+            ]
+          : []),
+        ...(numbers && anothers !== undefined
+          ? [
+              `${fictionalNumberNote(numbers, anothers)} ` +
+                waysToWriteApart(objectName, numbers, {
+                  byRule: refusedByADuplicateRule(written.errors),
+                  mayBeLeftOut,
+                  renamed: rename,
+                }),
             ]
           : []),
         ...(relaysADuplicate(written) ? [RELAYED_DUPLICATE_NOTE] : []),

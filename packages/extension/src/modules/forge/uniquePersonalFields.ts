@@ -43,6 +43,7 @@ import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js'
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 import { keyShortAddressOf } from './stages/contactPointForms.js';
+import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { namedFields, waysOut, type WaysOutFacts } from './refusalWaysOut.js';
 
@@ -776,6 +777,10 @@ export function contactPointsDrawn(
  * the target lets a record leave empty may be left out, which saves the rows:
  * offered, never chosen for the user.
  *
+ * A fictional number the source held already is written as read: the writer
+ * links its row only to a record of the same name (`fictionalNumberLink.ts`),
+ * which the gap says.
+ *
  * @param target - The target's field, or its name alone, which offers no
  *   leaving it out.
  */
@@ -796,7 +801,18 @@ export function collisionGapOf(
       payloads: found.payloads ?? [],
       built: found.built,
     });
-  if (written?.has(field) !== true && !drew) return gap;
+  if (written?.has(field) !== true && !drew) {
+    const { held, payloads = [] } = found;
+    const numberRead = payloads.some((payload) => {
+      const value = payload[field];
+      return (
+        typeof value === 'string' &&
+        isFictionalNumber(value) &&
+        held?.has(uniqueValueKey(typeof target === 'string' ? {} : target, value)) === true
+      );
+    });
+    return numberRead ? { ...gap, detail: { ...gap.detail, linkedIfSameName: true } } : gap;
+  }
   return {
     kind: gap.kind,
     severity: 'blocking',
@@ -959,6 +975,12 @@ function names(refusals: readonly string[], field: string): boolean {
     const [, on, listed = ''] = UNIQUE_REFUSAL.exec(own) ?? [];
     return named.test(on === undefined ? error : `${on} ${listed}`);
   });
+}
+
+/** Of `fields`, those a unique index's refusal names: see {@link refusedOnAValueWritten}. */
+export function uniqueFieldsNamed(errors: readonly string[], fields: Iterable<string>): string[] {
+  const refusals = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
+  return [...fields].filter((field) => names(refusals, field));
 }
 
 /**

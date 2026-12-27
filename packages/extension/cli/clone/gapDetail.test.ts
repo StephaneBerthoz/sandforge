@@ -50,6 +50,22 @@ describe('gapDetail', () => {
     expect(gapDetail(gap)).not.toContain('anonymizes or cuts');
   });
 
+  it('says a number kept for fiction the source held is linked by the name alone', () => {
+    const gap = found(
+      collisionGapOf('Contact', 'Mobile__c', {
+        rows: 1,
+        colliding: 1,
+        held: new Set(['0639981234']),
+        payloads: [{ Mobile__c: '0639981234' }],
+      }),
+    );
+
+    expect(gapDetail(gap)).toContain(
+      'a real run links each row to the record the target holds; one holding a phone number kept ' +
+        'for fiction only when that record carries its name, and refuses it otherwise',
+    );
+  });
+
   it('says a value written as read is linked, as before', () => {
     const gap = found(collisionGapOf('Account', 'Ext_Id__c', { rows: 1, colliding: 1 }));
 

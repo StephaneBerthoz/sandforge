@@ -6176,6 +6176,10 @@
           "true": "Chaque ligne n'est rattachée à l'enregistrement que détient la cible que si la règle de doublons l'a trouvée sur des valeurs que le run écrit telles que lues ; trouvée sur une valeur propre au run (anonymisée, coupée, ou un numéro qu'il a tiré), la ligne est refusée, avec ce qui en dépend",
           "false": "Chaque ligne est rattachée à l'enregistrement que détient la cible, quelle que soit la valeur sur laquelle la règle de doublons l'a trouvée"
         },
+        "linkedIfSameName": {
+          "true": "Une ligne dont le numéro de téléphone est réservé à la fiction n'est rattachée que si l'enregistrement que détient la cible porte son nom, car deux personnes peuvent partager un tel numéro ; sinon la ligne est refusée",
+          "false": "Chaque ligne est rattachée quel que soit le nom que porte l'enregistrement que détient la cible"
+        },
         "linkedToTheRecordItNames": {
           "true": "Chaque ligne est rattachée à l'enregistrement que détient la cible, sans rien y écrire",
           "false": "Aucune ligne n'est rattachée à l'enregistrement que détient la cible"
