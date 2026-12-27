@@ -11,6 +11,9 @@
  * run and on every one after it. Such a row stays refused, and says why, as
  * one the rule matched to several records does. The rules are a clone's
  * (`ruleMatchedFields.ts`).
+ *
+ * A row a field the target holds unique refused is judged so too: see
+ * {@link uniqueRowLink}.
  */
 
 import type { FieldMapping } from '@sandforge/shared';
@@ -20,7 +23,7 @@ import {
   matchedOnTheRunsOwn,
 } from '../../core/common/ruleMatchedFields.js';
 import { namedFields } from '../forge/refusalWaysOut.js';
-import { contactPointsDrawn } from '../forge/uniquePersonalFields.js';
+import { contactPointsDrawn, refusedOnAValueWritten } from '../forge/uniquePersonalFields.js';
 import type { OperationOutcome } from './DataSync.js';
 import { valueReadFor } from './FieldMapping.js';
 
@@ -50,6 +53,13 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || ((a ?? '') === '' && (b ?? '') === '');
 }
 
+/** The emails and phones of the row the run drew itself (`contactPointsDrawn`). */
+function drawnOf({ sent, made, contactPoint }: RuledSyncRow): ReadonlySet<string> {
+  const contacts = (of: SyncRow): SyncRow =>
+    Object.fromEntries(Object.entries(of).filter(([field]) => contactPoint(field)));
+  return contactPointsDrawn(contacts(made), contacts(sent));
+}
+
 /** The fields a rule matched a row on that the run did not write as read. */
 interface NotAsRead {
   fields: string[];
@@ -65,10 +75,8 @@ interface NotAsRead {
  * row may be linked.
  */
 function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
-  const { sent, made, source, mappings, contactPoint, described } = row;
-  const contacts = (of: SyncRow): SyncRow =>
-    Object.fromEntries(Object.entries(of).filter(([field]) => contactPoint(field)));
-  const drawn = contactPointsDrawn(contacts(made), contacts(sent));
+  const { sent, made, source, mappings, described } = row;
+  const drawn = drawnOf(row);
   // As read, or in the target's own terms: a lookup at the copy of the
   // record the source names, a record type mapped by name.
   const read: Record<string, unknown> = { ...sent };
@@ -132,6 +140,70 @@ export function ruledRowLink(row: RuledSyncRow, answer: OperationOutcome): Opera
   const note = own ? notItsOwnNote(own, several) : severalNote(several ?? 0);
   return { ...answer, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
 }
+
+/**
+ * The fields of a row whose value is the run's own: a pseudonym, whatever it
+ * fell on, a constant, a value an add-on writes over, or one given where the
+ * source holds none, the same on every row that lacks it. A value read from
+ * the source, transformed or not, or worked out by a formula is not.
+ *
+ * @param made - The fields of the object the run makes on every row
+ *   (`SyncWriteRun.ownFields`).
+ */
+export function ownFieldsOfRow(
+  { sent, source, mappings }: Pick<RuledSyncRow, 'sent' | 'source' | 'mappings'>,
+  made: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const computed = new Set(
+    mappings.filter((m) => m.type === 'formula').map((m) => m.targetField.toLowerCase()),
+  );
+  return new Set(
+    Object.keys(sent).filter(
+      (field) =>
+        made.has(field) ||
+        (!computed.has(field.toLowerCase()) &&
+          (valueReadFor(source, mappings, field) ?? '') === ''),
+    ),
+  );
+}
+
+/**
+ * The answer of a row the target refused for a value it holds unique, as the
+ * write takes it: linked to the record that holds the value (`existingId`)
+ * when the value is the source's own, and refused with the field when it is
+ * the run's ({@link ownFieldsOfRow}) or a fictional number it drew. The record
+ * that holds such a value holds it by chance, or got it from another row of
+ * the run: linked, a contact's cases hung from another person's record.
+ */
+export function uniqueRowLink(
+  row: RuledSyncRow,
+  answer: OperationOutcome,
+  made: ReadonlySet<string> = new Set(),
+): OperationOutcome {
+  if (answer.success || !answer.existingId || answer.duplicateMatch) return answer;
+  const { sent } = row;
+  const drawn = drawnOf(row);
+  const own = ownFieldsOfRow(row, made);
+  const refusedOn = refusedOnAValueWritten(answer.errors, sent, sent, new Set([...own, ...drawn]));
+  if (refusedOn === undefined) return answer;
+  const [first = '', ...rest] = answer.errors;
+  const note =
+    `Not linked to the record the target names, which may be another one: ${refusedOn} was not ` +
+    'written as the source holds it. ' +
+    (own.has(refusedOn) ? WITHOUT_THE_FIELD : KEPT_CONTACT_POINTS);
+  return { ...answer, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
+}
+
+/** What writes a row refused on a value the run anonymized, or the configuration set. */
+const WITHOUT_THE_FIELD =
+  'To have it written, exclude the field from the object. If the record named is its own copy, ' +
+  'made by an earlier run, write the object by upsert, matched on a field written as read.';
+
+/** What becomes of a row refused on an email or a phone the run drew, once it draws none. */
+const KEPT_CONTACT_POINTS =
+  'With the emails and phone numbers written as read (untick Neutralize emails and phone ' +
+  'numbers in the panel, or --keep-contact-points), it is linked to the record that holds its ' +
+  'own, or written when none does.';
 
 /** Why a row the rule matched on `own`'s fields is not linked, and what to do. */
 function notItsOwnNote(own: NotAsRead, several: number | undefined): string {

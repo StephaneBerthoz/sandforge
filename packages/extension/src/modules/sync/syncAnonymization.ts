@@ -823,6 +823,11 @@ export class SyncRunAnonymizer {
     if (left > 0) this.textsLeft.set(objectApiName, left);
   }
 
+  /** The fields of an object the run gives values of its own, once its rows went through. */
+  fieldsOf(objectApiName: string): string[] {
+    return this.objects.get(objectApiName)?.fields.map(({ name }) => name) ?? [];
+  }
+
   /** The objects of the run whose names left texts of `objectApiName` out of the write; none for none. */
   namesTextsLeftFor(objectApiName: string): string[] {
     return this.textsLeft.has(objectApiName) ? this.names.unreadObjects : [];

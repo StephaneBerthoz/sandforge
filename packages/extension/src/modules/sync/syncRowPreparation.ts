@@ -222,6 +222,13 @@ export interface SyncWriteRun {
    * from (`ruledRowLink`). Absent, those of the configuration the write is given.
    */
   mappings?: readonly FieldMapping[];
+  /**
+   * The fields of the object, under the target's names, whose value the run
+   * makes itself on every row: those it anonymizes, and those an add-on of the
+   * configuration writes over. A row the target refuses as a duplicate on one
+   * is never linked to the record named (`uniqueRowLink`).
+   */
+  ownFields?: ReadonlySet<string>;
   /** The record types of both orgs; absent, `RecordTypeId` goes as it was read. */
   recordTypes?: SyncRecordTypes;
   /**

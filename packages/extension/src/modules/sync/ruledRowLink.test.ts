@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OperationOutcome } from './DataSync.js';
-import { ruledRowLink, type RuledSyncRow } from './ruledRowLink.js';
+import { ownFieldsOfRow, ruledRowLink, uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 
 const HELD = '003000000000007AAA';
 
@@ -136,5 +136,76 @@ describe('ruledRowLink', () => {
     expect(
       ruledRowLink(row({ source, made, sent: made }), refusedOn('LastName', 'Email')).existingId,
     ).toBe(HELD);
+  });
+});
+
+describe('ownFieldsOfRow', () => {
+  it('names what the run makes, and what it gives where the source holds nothing, no formula nor transform', () => {
+    const own = ownFieldsOfRow(
+      {
+        source: { LastName: 'Roe', Email: 'jane@acme.com', Code: 'a-1', Region__c: '' },
+        sent: {
+          LastName: 'Drawn',
+          Email: 'jane@acme.com',
+          Code__c: 'A-1',
+          Region__c: 'EU',
+          Label__c: 'Roe a-1',
+          Kind__c: 'Same',
+        },
+        mappings: [
+          { sourceField: 'Code', targetField: 'Code__c', type: 'rename' },
+          { sourceField: '{LastName} {Code}', targetField: 'Label__c', type: 'formula' },
+          { sourceField: 'Same', targetField: 'Kind__c', type: 'constant' },
+        ],
+      },
+      new Set(['LastName']),
+    );
+
+    expect([...own]).toEqual(['LastName', 'Region__c', 'Kind__c']);
+  });
+});
+
+describe('uniqueRowLink', () => {
+  const refusedFor = (field: string): OperationOutcome => ({
+    success: false,
+    errors: [
+      `DUPLICATE_VALUE: duplicate value found: ${field} duplicates value on record with id: ` +
+        HELD.slice(0, 15),
+    ],
+    existingId: HELD,
+  });
+
+  it('links a row refused for a value the source holds, though the run made others of it', () => {
+    const made = { LastName: 'Drawn', Email: 'jane@acme.com' };
+    const answer = refusedFor('Email');
+
+    expect(uniqueRowLink(row({ made, sent: made }), answer, new Set(['LastName']))).toBe(answer);
+  });
+
+  it('refuses the link on a field the run makes, whatever value it fell on, and says what to do', () => {
+    const answer = uniqueRowLink(row(), refusedFor('Email'), new Set(['Email']));
+
+    expect(answer.existingId).toBeUndefined();
+    expect(answer.errors[0]).toMatch(
+      /^DUPLICATE_VALUE: .* Not linked to the record the target names/,
+    );
+    expect(answer.errors[0]).toContain('exclude the field from the object');
+    expect(answer.errors[0]).not.toContain('jane@acme.com');
+  });
+
+  it('refuses the link on a number the run drew, and names the way to have it as read', () => {
+    const answer = uniqueRowLink(row({ sent: DRAWN }), refusedFor('Phone'));
+
+    expect(answer.existingId).toBeUndefined();
+    expect(answer.errors[0]).toContain('--keep-contact-points');
+  });
+
+  it('leaves alone a row written, one that names no record, and one a duplicate rule refused', () => {
+    const own = new Set(['Email', 'LastName']);
+    const saved: OperationOutcome = { success: true, id: HELD, errors: [] };
+    const unnamed = { ...refusedFor('Email'), existingId: undefined };
+    for (const answer of [saved, unnamed, refusedOn('LastName')]) {
+      expect(uniqueRowLink(row(), answer, own)).toBe(answer);
+    }
   });
 });

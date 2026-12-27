@@ -135,6 +135,7 @@ import {
 } from './syncAnonymization.js';
 import { NamesAwaited } from './namesAwaited.js';
 import { settleTextsOwed, textsOwedAfter } from './textsOwed.js';
+import { ownFieldsOfRow } from './ruledRowLink.js';
 import { leaveTextsOut, requiredTextsOf, type TextsLeftOut } from './textsLeftOut.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
@@ -667,6 +668,19 @@ function carriesARecordType(record: Record<string, unknown>): boolean {
 function carriesACurrency(record: Record<string, unknown> | undefined): boolean {
   const value = record?.[CURRENCY_FIELD];
   return typeof value === 'string' && value !== '';
+}
+
+/** The fields of an object whose value the run makes itself on every row (`SyncWriteRun.ownFields`). */
+function fieldsTheRunMakes(
+  objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'addOnFields'>,
+  anonymizer: SyncRunAnonymizer | undefined,
+): ReadonlySet<string> {
+  return new Set([
+    ...(anonymizer?.fieldsOf(objectConfig.objectApiName) ?? []),
+    ...objectConfig.addOnFields
+      .filter((addOn) => addOn.overwriteExisting)
+      .map((addOn) => addOn.fieldApiName),
+  ]);
 }
 
 /**
@@ -4262,6 +4276,7 @@ export class SyncOrchestrator {
       objectConfig.operation === 'insert'
         ? (target?.fields ?? []).filter((f) => f.unique === true && f.createable)
         : [];
+    const made = fieldsTheRunMakes(objectConfig, run.anonymizer);
     const heldByField = new Map<string, ReadonlyMap<string, number>>();
     for (const field of uniques) {
       const values = new Map<string, string | number | boolean>();
@@ -4279,6 +4294,17 @@ export class SyncOrchestrator {
     const unique = refusedOnUniqueValues(
       creating.map((k) => rows.payloads[k]),
       heldByField,
+      (position) => {
+        const k = creating[position];
+        return ownFieldsOfRow(
+          {
+            sent: rows.payloads[k],
+            source: prepared.sources[rows.sentAt[k]] ?? {},
+            mappings: objectConfig.fieldMappings,
+          },
+          made,
+        );
+      },
     );
     for (const position of unique.refused) refusedAt.add(creating[position]);
     // Linked to the record the target holds, as the run links them: neither
@@ -4633,6 +4659,7 @@ export class SyncOrchestrator {
       ...(await writeRunOf(run, records, sources, objectConfig.objectApiName)),
       // The write is handed the rows once mapped, without their mappings.
       mappings: objectConfig.fieldMappings,
+      ownFields: fieldsTheRunMakes(objectConfig, run.anonymizer),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),
       ...(noteLinksOfCall

@@ -60,7 +60,7 @@ import {
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
-import { ruledRowLink } from './ruledRowLink.js';
+import { ruledRowLink, uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
 /**
@@ -495,6 +495,29 @@ export class DataSync {
       ...(this.deps.limitNotes?.(config.objectApiName, operationsSentBy(config.operation)) ?? []),
     ];
     const heldAt = new Map(prepared.held.map(({ index, reason }) => [index, reason]));
+    const contactPointOf =
+      contactPoints && target?.fields ? unreachableFieldsOf(target.fields) : undefined;
+    /** The record handed over at `index`, from what the source holds to what was sent. */
+    const rowAt = (index: number, sent: Record<string, unknown>): RuledSyncRow => ({
+      sent,
+      made: applyMappingsAndAddOns(
+        sourceRecords[index],
+        config.fieldMappings,
+        config.addOnFields,
+        null,
+        null,
+      ),
+      source: run?.sources[index] ?? {},
+      mappings: run?.mappings ?? config.fieldMappings,
+      contactPoint: (field) => contactPointOf?.(field) !== undefined,
+    });
+    const placeOf = new Map(prepared.sentAt.map((index, place) => [index, place]));
+    /** What the record at `index` was answered, linked to the record it names only on a value of its own. */
+    const linkable = (index: number, outcome: OperationOutcome): OperationOutcome => {
+      const place = placeOf.get(index);
+      if (!run || place === undefined || outcome.success || !outcome.existingId) return outcome;
+      return uniqueRowLink(rowAt(index, prepared.payloads[place]), outcome, run.ownFields);
+    };
     /**
      * One outcome per record handed over, in their order: the held ones'
      * own, the others' as the write answered them. A write a cancel stopped
@@ -511,7 +534,7 @@ export class DataSync {
           continue;
         }
         if (next >= sent.length) break;
-        out.push(sent[next++]);
+        out.push(linkable(index, sent[next++]));
       }
       return out;
     };
@@ -604,7 +627,10 @@ export class DataSync {
           if (kept.length === 0) return;
           answered(
             kept.map((k) => at[k]),
-            kept.map((k) => (creates ? { ...told[k], created: true } : told[k])),
+            kept.map((k) => {
+              const outcome = linkable(at[k], told[k]);
+              return creates ? { ...outcome, created: true } : outcome;
+            }),
           );
         },
       );
@@ -622,8 +648,6 @@ export class DataSync {
     ): WriterCalls | undefined => {
       const calls = callsOf(places);
       if (!run || config.operation !== 'insert') return calls;
-      const contactPointOf =
-        contactPoints && target?.fields ? unreachableFieldsOf(target.fields) : undefined;
       const described = target?.fields
         ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
         : undefined;
@@ -632,20 +656,7 @@ export class DataSync {
         ruledAlone: (at, answer) => {
           const index = prepared.sentAt[places[at]];
           return ruledRowLink(
-            {
-              sent: payloads[at],
-              made: applyMappingsAndAddOns(
-                sourceRecords[index],
-                config.fieldMappings,
-                config.addOnFields,
-                null,
-                null,
-              ),
-              source: run.sources[index] ?? {},
-              mappings: run.mappings ?? config.fieldMappings,
-              contactPoint: (field) => contactPointOf?.(field) !== undefined,
-              ...(described ? { described } : {}),
-            },
+            { ...rowAt(index, payloads[at]), ...(described ? { described } : {}) },
             answer,
           );
         },

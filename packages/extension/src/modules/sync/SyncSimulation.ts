@@ -565,17 +565,22 @@ export function refusedOnTheirFields(
  * A value one record of the target holds has the row linked to that record,
  * as the run links it: the target names the record it refuses the row for,
  * and what hangs from the row follows it there. One a record sent before it
- * holds is refused: the target names no record of its own write.
+ * holds is refused: the target names no record of its own write. So is one
+ * whose value is the run's own, a pseudonym or a constant: the record that
+ * holds it may be another one (`uniqueRowLink`).
  *
  * @param rows - The payloads the write would create, in the order sent.
  * @param heldByField - Per unique field, how many target records hold each
  *   value the rows carry, by the value as {@link simulationKey} gives it.
+ * @param ownOf - The fields of the row at a position whose value is the run's
+ *   own (`ownFieldsOfRow`).
  * @returns The positions of the rows refused and of those linked, a note
  *   per field, and the code of each note that counts rows refused.
  */
 export function refusedOnUniqueValues(
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   heldByField: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  ownOf: (position: number) => ReadonlySet<string> = () => new Set(),
 ): {
   refused: Set<number>;
   linked: Set<number>;
@@ -589,13 +594,17 @@ export function refusedOnUniqueValues(
   for (const [field, held] of heldByField) {
     const seen = new Set<string>();
     let linkedHere = 0;
+    let ofTheRun = 0;
     let inTarget = 0;
     let twice = 0;
     rows.forEach((payload, position) => {
       const key = simulationKey(payload[field]);
       if (key === null) return;
       const holding = held.get(key) ?? 0;
-      if (holding === 1) {
+      if (holding === 1 && ownOf(position).has(field)) {
+        ofTheRun++;
+        refused.add(position);
+      } else if (holding === 1) {
         linkedHere++;
         linked.add(position);
       } else if (holding > 1) {
@@ -614,6 +623,14 @@ export function refusedOnUniqueValues(
           `(DUPLICATE_VALUE) and names that record, which the run links them to — what it ` +
           `writes under them points at that record.`,
       );
+    }
+    if (ofTheRun > 0) {
+      const note =
+        `${ofTheRun} record(s) hold a ${field} the target keeps unique, not written as the ` +
+        'source holds it, which a record of the target holds already: it refuses them ' +
+        '(DUPLICATE_VALUE), and the run links them to none, as that record may be another one.';
+      notes.push(note);
+      refusedFor.push({ code: 'DUPLICATE_VALUE', rows: ofTheRun, note });
     }
     if (inTarget + twice === 0) continue;
     const note =

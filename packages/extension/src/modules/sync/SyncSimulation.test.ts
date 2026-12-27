@@ -387,6 +387,35 @@ describe('refusedOnUniqueValues', () => {
     ]);
   });
 
+  it('refuses a row whose value is the run’s own, and links the one beside it on the source’s', () => {
+    const rows = [{ Email: 'a@x.test' }, { Email: 'b@x.test' }];
+    const held = new Map([
+      [
+        'Email',
+        new Map([
+          ['a@x.test', 1],
+          ['b@x.test', 1],
+        ]),
+      ],
+    ]);
+
+    const { linked, refused, refusedFor } = refusedOnUniqueValues(
+      rows,
+      held,
+      (position) => new Set(position === 0 ? ['Email'] : []),
+    );
+
+    expect([...linked]).toEqual([1]);
+    expect([...refused]).toEqual([0]);
+    expect(refusedFor).toEqual([
+      expect.objectContaining({
+        code: 'DUPLICATE_VALUE',
+        rows: 1,
+        note: expect.stringContaining('the run links them to none'),
+      }),
+    ]);
+  });
+
   it('links no row another unique field refuses', () => {
     const rows = [{ Ext_Id__c: 'A', Code__c: 'X' }];
     const held = new Map([
