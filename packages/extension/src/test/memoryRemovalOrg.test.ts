@@ -35,6 +35,12 @@ const RELATIONSHIPS: Record<string, MemoryChild[]> = {
   ],
 };
 
+/** What the org answers for one record of a delete. */
+interface MemorySaved {
+  success: boolean;
+  errors: unknown[];
+}
+
 /** An org on a clock the test moves, from 20:17:20.966 on a day of the probes. */
 function orgAt(options: Omit<MemoryOrgOptions, 'now'> = {}, children = RELATIONSHIPS) {
   let now = Date.parse('2026-10-22T20:17:20.966Z');
@@ -1095,6 +1101,52 @@ describe('MemoryRemovalOrg', () => {
   describe('person accounts', () => {
     const PERSON = fakeId('001', 9);
     const PERSON_CONTACT = fakeId('003', 9);
+
+    it('refuses an account whose own contact holds a relation to another account, in the org’s words, and takes it once that relation went, on its own or with the other account (a rewind of three accounts, live)', async () => {
+      const RELATION = 'AccountContactRelation';
+      const { org } = orgAt(
+        {},
+        {
+          Account: [
+            { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+            { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+          ],
+          Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
+        },
+      );
+      const [first, second, third] = [1, 2, 3].map((n) => fakeId('001', n));
+      const [own, other] = [1, 2].map((n) => fakeId('07k', n));
+      const add = (): void => {
+        org.add('Account', { Id: first }, WHEN);
+        org.add('Contact', { Id: CONTACT, LastName: 'One', AccountId: first }, WHEN);
+        org.add(RELATION, { Id: own, AccountId: first, ContactId: CONTACT }, WHEN);
+        org.add(RELATION, { Id: other, AccountId: second, ContactId: CONTACT }, WHEN);
+      };
+      org.add('Account', { Id: second }, WHEN);
+      org.add('Account', { Id: third }, WHEN);
+      add();
+      const destroyed = async (object: string, ids: string[]): Promise<MemorySaved[]> =>
+        (await org.destroy(object, ids)) as MemorySaved[];
+
+      const answers = await destroyed('Account', [first, second, third]);
+
+      // One after the other: the second goes, and the relation with it.
+      expect(answers.map(({ success }) => success)).toEqual([false, true, true]);
+      expect(answers[0].errors).toEqual([
+        {
+          statusCode: 'DELETE_FAILED',
+          message:
+            "You can't delete this account because one or more of its direct contacts are " +
+            'related to other accounts. Remove the indirect relationships, then try deleting ' +
+            'the account again. Only contacts you have access to are listed.: One\n',
+        },
+      ]);
+      expect((await destroyed('Account', [first]))[0].success).toBe(true);
+
+      add();
+      expect((await destroyed(RELATION, [other]))[0].success).toBe(true);
+      expect((await destroyed('Account', [first]))[0].success).toBe(true);
+    });
 
     it('deletes and brings back a person account’s contact with its account, never on its own', async () => {
       // No relationship listed: the contact goes with its account as a person account's, not by a cascade.

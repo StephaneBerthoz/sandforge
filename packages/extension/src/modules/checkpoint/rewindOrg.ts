@@ -249,6 +249,7 @@ import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, RECORDS_PER_CALL, workedObjects } from '../dataops/RecordRemoval.js';
 import {
+  leadingReason,
   removalOrg,
   removeRunRecords,
   type RemovalOrg,
@@ -3197,6 +3198,7 @@ class Rewind {
         // The plan read what hangs from what it deletes, and what outside the
         // checkpoint goes along was accepted: see `alongAccepted`.
         alongAccepted: true,
+        sentLast: plan.sentLast,
         ...(Object.keys(removalStamps).length > 0 ? { removalStamps } : {}),
         ...(spans.length > 0 ? { removalSpans: spans } : {}),
         ...(this.carried.size + plan.carriers.size + plan.goesAlong.size > 0
@@ -5023,7 +5025,7 @@ class Rewind {
             : brick === 'recreate'
               ? tally.recreated.get(objectApiName)?.reasons
               : tally.deleted.get(objectApiName)?.reasons;
-      const words = reasons?.find((reason) => reason !== waited);
+      const words = leadingReason((reasons ?? []).filter((reason) => reason !== waited));
       if (words === undefined) continue;
       return waited ? `${words} — ${waited}` : words;
     }

@@ -266,6 +266,7 @@ import {
 } from './orgStreams.js';
 import { maskingEndOf, type MaskedAside } from './dataChangeMarks.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
+import { IndirectRelations, accountsByRound, type ContactRelation } from './rewindRelations.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
 
 /**
@@ -624,15 +625,15 @@ interface PendingUndo {
   /** Whether Salesforce undeletes it on its own. */
   undeletable: boolean;
   /**
-   * Of a relation between a contact and an account that its dates do not
-   * take along — older than T1: brought back since with its contact, or made
-   * while the checkpoint was taken —, unchanged in the second the read began
-   * in or since, the contact and the account it names, by key. The contact's
-   * relation to its own account, the direct one, goes with the contact all
-   * the same: Salesforce deletes it only with the contact, and refuses it
-   * sent on its own.
+   * Of a relation between a contact and an account, the two by key, and
+   * whether nobody changed it in the second the read began in or since. A
+   * contact's relation to its own account, the direct one, goes with the
+   * contact then, whatever its dates — older than T1: brought back since with
+   * its contact, or made while the checkpoint was taken: Salesforce deletes it
+   * only with the contact, and refuses it sent on its own. One to another
+   * account holds the contact's own: see `rewindRelations.ts`.
    */
-  relation?: { contact: string; account: string };
+  relation?: ContactRelation & { unchanged: boolean };
 }
 
 /** One object told: its diff, who changed it, and what Undo may not bring back of it. */
@@ -1694,12 +1695,8 @@ async function diffObject(
       const contact = keyOf(row.ContactId);
       const of = keyOf(row.AccountId);
       const relation =
-        objectApiName === ACCOUNT_CONTACT_RELATION &&
-        unchanged &&
-        !goesAlong &&
-        contact !== undefined &&
-        of !== undefined
-          ? { contact, account: of }
+        objectApiName === ACCOUNT_CONTACT_RELATION && contact !== undefined && of !== undefined
+          ? { contact, account: of, unchanged }
           : undefined;
       // Of an object that comes back on its own, only what hangs from or
       // points at a record is counted: it may go with that record, or be
@@ -2275,7 +2272,11 @@ const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
  *   account; a line, with its price entry. Salesforce no longer brings it back
  *   with its parent, whichever order the undelete goes in (probed live), so it
  *   is sent, as any record deleted before one it points at. What goes to the
- *   bin with the same record goes in the same delete, and strands nothing.
+ *   bin with the same record goes in the same delete, and strands nothing;
+ * - the relation of a contact that goes with its account to another account,
+ *   when that one stays, or no order of the accounts frees them: Salesforce
+ *   refuses the contact's account while the relation is there
+ *   (`rewindRelations.ts`).
  *
  * A line of the folder names its record, and why when it is not the first of
  * the reasons, `onlyWithParent`, as the diff's counts do.
@@ -2283,7 +2284,10 @@ const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
 async function withParentOf(
   previewDir: string,
   told: readonly Told[],
-): Promise<Pick<RewindDiff, 'undoCannot'> & Required<Pick<RewindDiff, 'withParentDeleted'>>> {
+): Promise<
+  Pick<RewindDiff, 'undoCannot'> &
+    Required<Pick<RewindDiff, 'withParentDeleted' | 'accountsAfterOthers'>>
+> {
   const wanted = new Set(
     told.flatMap(({ pending }) =>
       pending.flatMap(({ parents, restricts }) => [...parents, ...restricts]),
@@ -2306,7 +2310,7 @@ async function withParentOf(
   const accounts = new Map(told.flatMap(({ accounts: of }) => [...(of ?? [])]));
   /** Whether a record is the relation of a contact deleted to its own account, the direct one. */
   const direct = ({ relation }: PendingUndo): boolean =>
-    relation !== undefined &&
+    relation?.unchanged === true &&
     deleted.has(relation.contact) &&
     accounts.get(relation.contact) === relation.account;
   const goesWith = (record: PendingUndo): string | undefined =>
@@ -2320,6 +2324,15 @@ async function withParentOf(
     return parent === undefined ? key : rootOf(parent, new Set([...seen, key]));
   };
   const stranded = new Map<string, boolean>();
+  // The relations of the contacts that go with their account, to others.
+  const indirect = new IndirectRelations(
+    (key) => {
+      const contact = records.get(key);
+      const along = contact !== undefined && goesWith(contact) !== undefined;
+      return along && !strandedOf(key, contact) ? accounts.get(key) : undefined;
+    },
+    (account) => deleted.has(account),
+  );
   /**
    * Whether a record that goes with its parent would stay in the bin for good:
    * it points, through a lookup that restricts the delete, at a record that
@@ -2333,6 +2346,7 @@ async function withParentOf(
     const root = rootOf(key);
     const lost =
       record.restricts.some((pointed) => deleted.has(pointed) && rootOf(pointed) !== root) ||
+      (record.relation !== undefined && indirect.sentFirst(record.relation)) ||
       record.parents.some((parent) => {
         const above = records.get(parent);
         return above !== undefined && goesWith(above) !== undefined && strandedOf(parent, above);
@@ -2340,6 +2354,10 @@ async function withParentOf(
     stranded.set(key, lost);
     return lost;
   };
+  for (const { relation, goesAlong } of records.values()) {
+    if (relation && goesAlong) indirect.note(relation);
+  }
+  indirect.order();
   const undoCannot: RewindDiff['undoCannot'] = [];
   const withParentDeleted: NonNullable<RewindDiff['withParentDeleted']> = [];
   for (const { diff, pending } of told) {
@@ -2364,7 +2382,11 @@ async function withParentOf(
       undoCannot.push({ objectApiName, count: beforeParent.length, reason: 'deletedBeforeParent' });
     }
   }
-  return { undoCannot, withParentDeleted };
+  return {
+    undoCannot,
+    withParentDeleted,
+    accountsAfterOthers: accountsByRound(indirect.waiting()),
+  };
 }
 
 /**
@@ -2909,7 +2931,10 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     const outcome = outcomes.get(objectApiName);
     return outcome && 'told' in outcome ? [outcome.told] : [];
   });
-  const { undoCannot, withParentDeleted } = await withParentOf(previewDir, told);
+  const { undoCannot, withParentDeleted, accountsAfterOthers } = await withParentOf(
+    previewDir,
+    told,
+  );
   // Of an object read whole: one whose files' reads failed since is not.
   const toldNames = new Set(told.map(({ diff }) => diff.objectApiName));
   const stillUnseen = unseen.filter(({ objectApiName }) => toldNames.has(objectApiName));
@@ -2931,6 +2956,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     objects: told.map(({ diff }) => diff).filter(differs),
     undoCannot,
     ...(withParentDeleted.length > 0 ? { withParentDeleted } : {}),
+    ...(accountsAfterOthers.length > 0 ? { accountsAfterOthers } : {}),
     ...(outsideOfCheckpoint.requests > 0
       ? { parentsOutsideRequests: outsideOfCheckpoint.requests }
       : {}),

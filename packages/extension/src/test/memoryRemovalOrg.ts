@@ -52,6 +52,15 @@
  *   "associated with the following entitlements"), though the account's
  *   describe flags the lookup as one its delete takes along: seen live, an
  *   emptying of a scratch org, 13/11.
+ * - An account whose own contact holds a relation to another account
+ *   (`AccountContactRelation`, in an org with Contacts to Multiple Accounts)
+ *   is refused its delete (`DELETE_FAILED`, "one or more of its direct
+ *   contacts are related to other accounts"), though its describe says its
+ *   contacts and their relations go with it: seen live, a rewind of three
+ *   accounts, 27/12. The records of one call go one after the other: of
+ *   three accounts sent at once, the first was refused for its contact's
+ *   relation to the second, which the same call then deleted, relation with
+ *   it. A contact deleted takes all its relations along.
  * - An update that points a lookup at a record in the recycle bin is refused,
  *   `ENTITY_IS_DELETED` "entity is deleted", the record left as it was: a
  *   contact's account, a contact's `ReportsToId` and an account's parent,
@@ -422,6 +431,23 @@ const ACTIVATED_ORDER_REFUSAL = {
   message:
     'unable to modify activated order:  cannot delete order, or add or remove order products',
 };
+
+/**
+ * The org's answer to the delete of an account whose own `contacts` hold a
+ * relation to another account, in its words, the contacts named and a line
+ * break after them: seen live, the rewind of a seed's accounts (27/12).
+ */
+export function relatedElsewhereWords(contacts: readonly MemoryRow[]): string {
+  const nameOf = ({ Name, FirstName, LastName }: MemoryRow): string =>
+    typeof Name === 'string'
+      ? Name
+      : [FirstName, LastName].filter((part) => typeof part === 'string').join(' ');
+  return (
+    "You can't delete this account because one or more of its direct contacts are related to " +
+    'other accounts. Remove the indirect relationships, then try deleting the account again. ' +
+    `Only contacts you have access to are listed.: ${contacts.map(nameOf).join(', ')}\n`
+  );
+}
 
 /**
  * The org's answer when a person account's contact is deleted on its own,
@@ -1193,6 +1219,10 @@ export class MemoryRemovalOrg implements RemovalOrg {
           `with the following entitlements.: ${String(entitled.row.Id)}`,
       };
     }
+    const related = objectApiName === 'Account' ? this.relatedElsewhere(id) : [];
+    if (related.length > 0) {
+      return { statusCode: 'DELETE_FAILED', message: relatedElsewhereWords(related) };
+    }
     const active = taken.find(
       (held) => held.objectApiName === 'Order' && held.row.Status === 'Activated',
     );
@@ -1221,6 +1251,20 @@ export class MemoryRemovalOrg implements RemovalOrg {
       }
     }
     return undefined;
+  }
+
+  /** The live contacts of the account `id` that hold a live relation to another account. */
+  private relatedElsewhere(id: string): MemoryRow[] {
+    const relations = this.all('AccountContactRelation');
+    if (relations.length === 0) return [];
+    return this.all('Contact').filter(
+      (contact) =>
+        names(contact.AccountId, keyOf(id)) &&
+        relations.some(
+          (relation) =>
+            names(relation.ContactId, keyOf(contact.Id)) && !names(relation.AccountId, keyOf(id)),
+        ),
+    );
   }
 
   /** Delete `ids` as `by`, the parents of the call first unless the facts say otherwise. */

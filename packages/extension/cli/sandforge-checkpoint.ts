@@ -154,7 +154,7 @@ import {
 } from '../src/modules/checkpoint/takeCheckpoint.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
-import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { leadingReason, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
@@ -3722,7 +3722,7 @@ function followingLines(
       if (object.refused === 0) continue;
       lines.push(
         `  ${object.objectApiName} ${count(object.refused)} — refused: ` +
-          `${object.reasons[0] ?? 'the org gave no reason'}`,
+          `${leadingReason(object.reasons) ?? 'the org gave no reason'}`,
       );
     }
   }

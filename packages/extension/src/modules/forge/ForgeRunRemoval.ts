@@ -24,6 +24,8 @@ import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
   LOCKED_PAST_DRAFT,
   RECORD_CREATED_POST,
   STATUS_LIFECYCLES,
@@ -56,6 +58,7 @@ import {
   type BulkDeleteAnswer,
   type DeleteOutcome,
 } from '../../core/removal/deleteRecords.js';
+import { deleteRelationsToOthers } from '../../core/removal/contactRelations.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
@@ -720,6 +723,15 @@ export interface RunRemovalOptions {
    * down: the rewind's estimate prices the reads its removal sends.
    */
   alongAccepted?: true;
+  /**
+   * By key, the records of the plan deleted once the others of their object
+   * have gone, and the round each goes in, the first ones first, each round in
+   * calls of its own: of a rewind's accounts, those Salesforce refuses while
+   * a relation of one of their contacts to another account is there, which
+   * goes with that account. Sent in one call with it, the first of three
+   * accounts was refused, and sent again in a second try, live.
+   */
+  sentLast?: ReadonlyMap<string, number>;
   /**
    * Records outside the plan that go with a parent of the plan and are set to
    * Draft with its own, before any delete: an order past Draft keeps the
@@ -1431,6 +1443,22 @@ interface Refusal {
   limit?: true;
 }
 
+/** How the line that says what became of the records sent a second time begins. */
+const SECOND_TRY_WORDS = 'Refused at first, sent again once the rest had gone';
+
+/**
+ * Of what a removal says of an object (`reasons`), what is said where one
+ * reason alone is: the first — and the one after it when the first says the
+ * org refused records again, as that one holds the org's words. "3 refused
+ * again." alone was all a rewind said of three accounts the org had refused
+ * for the relations of their contacts, which a person could have removed.
+ */
+export function leadingReason(reasons: readonly string[]): string | undefined {
+  const [first, next] = reasons;
+  const again = first?.startsWith(SECOND_TRY_WORDS) === true && first.endsWith('refused again.');
+  return again && next !== undefined ? `${first} ${next}` : first;
+}
+
 /** Where a removal stands with one object's records. */
 class ObjectRemoval {
   readonly result: ForgeUndoObjectResult;
@@ -1596,7 +1624,7 @@ class ObjectRemoval {
       held > 0 ? `${held} kept for records that stay` : '',
       refused > 0 ? `${refused} refused again` : '',
     ].filter(Boolean);
-    return [`Refused at first, sent again once the rest had gone: ${parts.join(', ')}.`];
+    return [`${SECOND_TRY_WORDS}: ${parts.join(', ')}.`];
   }
 
   /** Of the records held that `among` takes, what is said of those the automation alone holds. */
@@ -2497,12 +2525,16 @@ export async function removeRunRecords(
       });
     };
     let at = 0;
+    /** Those of its records deleted once the others have gone, by their round, with the place of each. */
+    const last = new Map<number, Array<[id: string, place: number]>>();
+    let waiting = 0;
     for await (const page of records.pages(objectApiName)) {
       if (stopped()) return outcome(true);
-      const gatheredBefore = candidates.length;
+      const gatheredBefore = candidates.length + waiting;
       for (const id of page) {
         const key = recordKey(id);
         const place = at++;
+        const round = options.sentLast?.get(key);
         if (snapshot.missing.has(key)) {
           // Gone only when the recycle bin holds it: a record the session
           // cannot see comes back from a query no more than a deleted one, and
@@ -2519,6 +2551,11 @@ export async function removeRunRecords(
           if (during.has(key)) {
             removal.result.keptChangedDuring = (removal.result.keptChangedDuring ?? 0) + 1;
           }
+        } else if (round !== undefined) {
+          const ofRound = last.get(round) ?? [];
+          ofRound.push([id, place]);
+          last.set(round, ofRound);
+          waiting++;
         } else {
           candidates.push(id);
           placeOf.set(key, place);
@@ -2527,12 +2564,18 @@ export async function removeRunRecords(
       if (removal.notVisible > 0) {
         removal.notVisibleNote = notVisibleNoteOf(removal.notVisible, snapshot.binError);
       }
-      settled += page.length - (candidates.length - gatheredBefore);
+      settled += page.length - (candidates.length + waiting - gatheredBefore);
       if (gathers && candidates.length < BULK_DELETE_JOB_RECORDS) continue;
       if (await sendGathered()) return outcome(true);
     }
     if (gathers && candidates.length > 0) {
       if (stopped()) return outcome(true);
+      if (await sendGathered()) return outcome(true);
+    }
+    for (const [, ofRound] of [...last].sort(([a], [b]) => a - b)) {
+      if (stopped()) return outcome(true);
+      candidates = ofRound.map(([id]) => id);
+      placeOf = new Map(ofRound.map(([id, place]) => [recordKey(id), place]));
       if (await sendGathered()) return outcome(true);
     }
   }
@@ -3339,6 +3382,23 @@ async function removeCandidates(
   hooks.onHeld?.(heldNow.length);
 
   const toDelete = candidates.filter((id) => !verdict.held.has(recordKey(id)));
+  const contacts = dependents.contactsAlong(toDelete);
+  let relationsDeleted = 0;
+  if (contacts.length > 0) {
+    const relations = await deleteRelationsToOthers(org, contacts, {
+      stopped: hooks.stopped,
+      splitting: hooks.splitting,
+      // One to another account of the removal goes with that account, which an
+      // undelete brings it back with: the second try takes this one then. It
+      // is deleted there when it stays, as when each account waits for the other.
+      ...(hooks.placeOf ? { kept: (account: string) => dependents.removes(account) } : {}),
+    });
+    relationsDeleted = relations.deleted;
+    for (const reason of relations.reasons) {
+      removal.note(`Relations of its contacts to other accounts, deleted first: ${reason}`);
+    }
+    if (relations.stopped) return true;
+  }
   /** The files attached to the records of the delete under way that the run did not create. */
   let files = new Map<string, AttachedFile[]>();
   const settle = (sent: readonly string[], outcomes: readonly DeleteOutcome[]): void => {
@@ -3388,6 +3448,13 @@ async function removeCandidates(
     },
     settle,
   });
+  // They go with their contact when its account does; said when one stays.
+  if (relationsDeleted > 0 && toDelete.some((id) => removal.refused.has(id))) {
+    removal.note(
+      `${relationsDeleted} relation(s) of its contacts to other accounts were deleted first: ` +
+        'Salesforce refuses an account while one is there.',
+    );
+  }
   return stopped;
 }
 
@@ -4419,6 +4486,10 @@ class DependentsCheck {
    * describes ({@link ofOtherParts}).
    */
   private readonly cascadeEnds = new Map<string, Promise<string[]>>();
+  /** Whether the org keeps relations between contacts and accounts, as an account's describe lists them. */
+  private relatesContacts = false;
+  /** By the key of an account read, the ids of the contacts read under it that go along with it. */
+  private readonly contactsUnder = new Map<string, Set<string>>();
   /** Keys of the users {@link readWhoAdded} asked the org about. */
   private readonly creatorsRead = new Set<string>();
   /** Of those, someone else than the run's user, and not one the platform works as. */
@@ -4478,6 +4549,11 @@ class DependentsCheck {
     try {
       const described = describedObjectSchema.parse(await this.org.describe(objectApiName));
       const worked = await this.workedObjects();
+      if (objectApiName === 'Account') {
+        this.relatesContacts = (described.childRelationships ?? []).some(
+          (r) => r.childSObject === ACCOUNT_CONTACT_RELATION,
+        );
+      }
       // An account's describe lists the person flag only in an org with person accounts.
       const persons =
         objectApiName === 'Account' &&
@@ -4576,6 +4652,24 @@ class DependentsCheck {
     verdict.automationAfter = byAutomation.after;
     verdict.automationAlong = byAutomation.along;
     return verdict;
+  }
+
+  /**
+   * The ids of the contacts that go along with the accounts `ids`, as
+   * {@link heldAmong} read them, in an org that keeps relations between
+   * contacts and accounts: it refuses an account while one of them is related
+   * to another. None once what goes along was accepted before
+   * (`alongAccepted`): a rewind's plan deletes those relations itself, and
+   * says which Undo could not bring back.
+   */
+  contactsAlong(ids: readonly string[]): string[] {
+    if (!this.relatesContacts || this.context.alongAccepted === true) return [];
+    return ids.flatMap((id) => [...(this.contactsUnder.get(recordKey(id)) ?? [])]);
+  }
+
+  /** Whether the record `id` is one of those the removal was handed. */
+  removes(id: string): boolean {
+    return this.context.runRecords.has(recordKey(id));
   }
 
   /** When the part of the run wrote that `parent`, or the record of the run it goes with, is of. */
@@ -4948,6 +5042,10 @@ class DependentsCheck {
         const span = this.spanUnder(parent);
         const { restricted, personContacts } = relationship;
         if (!this.stays(row, child, span, restricted, personContacts, asked)) {
+          if (this.relatesContacts && child === CONTACT && field === 'AccountId') {
+            const under = this.contactsUnder.get(recordKey(parent)) ?? new Set<string>();
+            this.contactsUnder.set(recordKey(parent), under.add(row.Id));
+          }
           if (asked.onlyIncluded) along.push({ parent: recordKey(parent), key: recordKey(row.Id) });
           if (child !== FILE_LINK && this.goesAlongUnread(row, child, span)) {
             // What the platform adds to a record of the run on its own — a

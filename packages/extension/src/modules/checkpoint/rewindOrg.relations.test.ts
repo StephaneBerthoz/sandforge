@@ -29,7 +29,7 @@ import {
   RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
-import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
+import { MEMORY_ORG_USER, relatedElsewhereWords } from '../../test/memoryRemovalOrg.js';
 import { previewDirOf, rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { rewindStepsOf, selectionDiff } from './rewindBounds.js';
@@ -63,9 +63,10 @@ const relation = (n: number): string => id('07k', n);
 const survey = (n: number): string => id('a0S', n);
 
 /** An org whose contacts hold a relation to their account, and surveys the checkpoint does not hold. */
-function relationsOrg(notes = 0): RewindTestOrg {
-  /** Objects people work in whose records hang from a contact, `notes` of them. */
+function relationsOrg(notes = 0, accountNotes = 0): RewindTestOrg {
+  /** Objects people work in whose records hang from a contact, `notes` of them, or from an account. */
   const noted = Array.from({ length: notes }, (_, n) => `ContactNote${n}__c`);
+  const accountNoted = Array.from({ length: accountNotes }, (_, n) => `AccountNote${n}__c`);
   const org = new RewindTestOrg({
     fields: {
       ...FIELDS,
@@ -75,11 +76,18 @@ function relationsOrg(notes = 0): RewindTestOrg {
           [...STAMP_FIELDS, writable('Contact__c', 'reference', { referenceTo: ['Contact'] })],
         ]),
       ),
+      ...Object.fromEntries(
+        accountNoted.map((name) => [
+          name,
+          [...STAMP_FIELDS, writable('Account__c', 'reference', { referenceTo: ['Account'] })],
+        ]),
+      ),
       [RELATION]: [
         ...STAMP_FIELDS,
         writable('AccountId', 'reference', { referenceTo: ['Account'], updateable: false }),
         writable('ContactId', 'reference', { referenceTo: ['Contact'], updateable: false }),
         writable('Roles'),
+        writable('IsDirect', 'boolean', { createable: false, updateable: false }),
       ],
       [SURVEY]: [
         ...STAMP_FIELDS,
@@ -92,6 +100,11 @@ function relationsOrg(notes = 0): RewindTestOrg {
       Account: [
         ...(CHILDREN.Account ?? []),
         { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+        ...accountNoted.map((name) => ({
+          childSObject: name,
+          field: 'Account__c',
+          cascadeDelete: true,
+        })),
       ],
       Contact: [
         { childSObject: RELATION, field: 'ContactId', cascadeDelete: true },
@@ -750,5 +763,256 @@ describe('the estimate of a rewind that keeps a contact made since under an acco
       along.estimated - along.sent + 3,
     );
     expect(kept.estimated).toBeGreaterThanOrEqual(kept.sent);
+  });
+});
+
+describe('the contacts of the accounts a rewind deletes, related to other accounts', () => {
+  /** A relation of `of` to the account `to`, beside the one to its own. */
+  const relatedTo = (org: RewindTestOrg, n: number, of: number, to: number): void => {
+    org.add(RELATION, {
+      Id: relation(n),
+      AccountId: account(to),
+      ContactId: contact(of),
+      IsDirect: false,
+      LastModifiedById: COLLEAGUE,
+    });
+  };
+  const accountMade = (org: RewindTestOrg, n: number): void => {
+    org.add('Account', { Id: account(n), Name: 'Made since', LastModifiedById: COLLEAGUE });
+  };
+  /** The ids of each delete the rewind sent, in the order they went. */
+  const sent = (t: Taken): string[][] => t.org.deletes.map(({ ids }) => [...ids]);
+
+  describe('one that stays', () => {
+    /** The run's two contacts, each related to the account the checkpoint holds. */
+    const related = (org: RewindTestOrg): void => {
+      relatedTo(org, 14, 4, 1);
+      relatedTo(org, 15, 5, 1);
+    };
+
+    it('says, before it runs, that those relations are deleted first and Undo couldn’t bring them back, in the preview and in the plan of a selection alike', async () => {
+      const t = await afterTheRun(related);
+
+      const diff = await previewed(t);
+      const plan = await planOf(t, diff.previewId, diff.readAt, undefined, false);
+
+      expect(diff.undoCannot).toEqual([
+        { objectApiName: RELATION, count: 2, reason: 'deletedBeforeParent' },
+      ]);
+      expect(diff.withParentDeleted).toEqual([
+        { objectApiName: RELATION, count: 2 },
+        { objectApiName: 'Contact', count: 2 },
+      ]);
+      expect(plan.undoCannot).toEqual(diff.undoCannot);
+      expect(rewindStepsOf(diff).delete).toEqual([RELATION, 'Account']);
+    });
+
+    it('is refused before anything is written when that was not accepted, never tried and refused by the org', async () => {
+      const t = await afterTheRun(related);
+      const diff = await previewed(t);
+
+      const outcome = await rewound(t, diff.previewId);
+
+      expect(outcome.rewound).toBe(false);
+      if (outcome.rewound) return;
+      expect(outcome.refusal.code).toBe('NO_UNDO');
+      expect(outcome.refusal.message).toContain(`2 ${RELATION} record(s)`);
+      expect(t.org.deletes).toEqual([]);
+    });
+
+    it('deletes those relations, then the accounts, their contacts with them, and names the relations its undo cannot bring back', async () => {
+      const t = await afterTheRun(related);
+      const diff = await previewed(t);
+
+      const result = resultOf(
+        await rewound(t, diff.previewId, { request: { acceptNoUndo: true } }),
+      );
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      expect(sent(t)).toEqual([[relation(14), relation(15)], [account(4)]]);
+      expect(liveIdsOf(t, 'Account')).toEqual([account(1)]);
+      expect(liveIdsOf(t, 'Contact')).toEqual([contact(1)]);
+      expect(liveIdsOf(t, RELATION)).toEqual([relation(1)]);
+      expect(result.deleted.flatMap(({ refused }) => refused)).toEqual(result.deleted.map(() => 0));
+      expect(result.undo?.cannot).toEqual([
+        { objectApiName: RELATION, count: 2, reason: 'deletedBeforeParent' },
+      ]);
+
+      const undo = await undone(t, result.rewindId);
+
+      expect(liveIdsOf(t, 'Contact')).toEqual([contact(1), contact(4), contact(5)]);
+      // The relation of each to its own account comes back with it, and no other.
+      expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(4), relation(5)]);
+      expect(undo.status).toBe('partial');
+    });
+
+    it('does the same for the contacts and relations of a rewind limited to accounts, once taking them along was accepted', async () => {
+      const t = await afterTheRun(related);
+      const diff = await previewed(t);
+
+      const plan = await planOf(t, diff.previewId, diff.readAt, ['Account'], true);
+      expect(plan.undoCannot).toEqual([
+        { objectApiName: RELATION, count: 2, reason: 'deletedBeforeParent' },
+      ]);
+      const result = resultOf(
+        await rewound(t, diff.previewId, {
+          request: { objects: ['Account'], acceptOutside: true, acceptNoUndo: true },
+        }),
+      );
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      expect(sent(t)).toEqual([[relation(14), relation(15)], [account(4)]]);
+    });
+
+    it('sends a contact deleted on its own without its relations, which go with it', async () => {
+      const t = await afterTheRun(related);
+      const diff = await previewed(t);
+
+      const result = resultOf(
+        await rewound(t, diff.previewId, {
+          request: { objects: ['Contact'], acceptOutside: true },
+        }),
+      );
+
+      expect(result.status).toBe('success');
+      expect(sent(t)).toEqual([[contact(4), contact(5)]]);
+      expect(binIdsOf(t, RELATION)).toEqual([relation(4), relation(5), relation(14), relation(15)]);
+    });
+  });
+
+  describe('one it deletes too', () => {
+    /** Two more accounts of the run, to which the contacts of the first are related. */
+    const related = (org: RewindTestOrg): void => {
+      accountMade(org, 6);
+      accountMade(org, 7);
+      contactMade(org, 6, account(6));
+      relatedTo(org, 14, 4, 6);
+      relatedTo(org, 15, 5, 7);
+    };
+
+    it('deletes that one first, the relation with it, then the contact’s own: nothing refused, nothing to accept, and its undo brings all back', async () => {
+      const t = await afterTheRun(related);
+      const diff = await previewed(t);
+
+      expect(diff.undoCannot).toEqual([]);
+      const result = resultOf(await rewound(t, diff.previewId));
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      // The three sent in one call, the org refused the first.
+      expect(sent(t)).toEqual([[account(6), account(7)], [account(4)]]);
+      expect(result.deleted.flatMap(({ refused, reasons }) => [refused, ...reasons])).toEqual(
+        result.deleted.map(() => 0),
+      );
+      expect(result.undo?.cannot ?? []).toEqual([]);
+      // Each named beside the account it went with, for its undo.
+      const along = journalLinesOf(t, result.rewindId, 'goingAlong').find(
+        ({ objectApiName }) => objectApiName === RELATION,
+      );
+      const parentOf = Object.fromEntries(
+        (along?.ids ?? []).map((of, at) => [of, along?.parents?.[at]]),
+      );
+      expect(parentOf[relation(14)]).toBe(account(6).slice(0, 15));
+      expect(parentOf[relation(15)]).toBe(account(7).slice(0, 15));
+
+      const undo = await undone(t, result.rewindId);
+
+      expect(undo.status).toBe('success');
+      expect(liveIdsOf(t, RELATION)).toHaveLength(6);
+      expect(liveIdsOf(t, 'Account')).toHaveLength(4);
+    });
+
+    it('deletes one after the other accounts related in a chain, nothing to accept', async () => {
+      const t = await afterTheRun((org) => {
+        related(org);
+        relatedTo(org, 16, 6, 7);
+      });
+      const diff = await previewed(t);
+
+      expect(diff.undoCannot).toEqual([]);
+      const result = resultOf(await rewound(t, diff.previewId));
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      expect(sent(t)).toEqual([[account(7)], [account(6)], [account(4)]]);
+      expect(result.deleted.flatMap(({ refused, reasons }) => [refused, ...reasons])).toEqual(
+        result.deleted.map(() => 0),
+      );
+    });
+
+    it('deletes first, on their own, the relations of accounts whose contacts are related to each other, which no order of the accounts frees', async () => {
+      const t = await afterTheRun((org) => {
+        related(org);
+        relatedTo(org, 16, 6, 4);
+      });
+      const diff = await previewed(t);
+
+      // The contact of 6 is related to 4, and one of 4 to 6; the other of 4 to 7, which waits for none.
+      expect(diff.undoCannot).toEqual([
+        { objectApiName: RELATION, count: 2, reason: 'deletedBeforeParent' },
+      ]);
+      const plan = await planOf(t, diff.previewId, diff.readAt, undefined, false);
+      expect(plan.undoCannot).toEqual(diff.undoCannot);
+      const result = resultOf(
+        await rewound(t, diff.previewId, { request: { acceptNoUndo: true } }),
+      );
+
+      expect(result.status, JSON.stringify(result.residual)).toBe('success');
+      expect(sent(t)).toEqual([
+        [relation(14), relation(16)],
+        [account(6), account(7)],
+        [account(4)],
+      ]);
+      expect(result.deleted.flatMap(({ refused, reasons }) => [refused, ...reasons])).toEqual(
+        result.deleted.map(() => 0),
+      );
+    });
+  });
+
+  it('sends back to the recycle bin, in its undo, two accounts the rewind brought back, a contact of one related to the other: the relation goes with the account that brings it back', async () => {
+    const t = await taken(
+      (org) => {
+        atCheckpoint(org);
+        org.add('Account', { Id: account(2), Name: 'Account two' });
+        org.add('Account', { Id: account(3), Name: 'Account three' });
+        org.add('Contact', { Id: contact(2), LastName: 'Two', AccountId: account(2) });
+        org.add(RELATION, {
+          Id: relation(2),
+          AccountId: account(2),
+          ContactId: contact(2),
+          IsDirect: true,
+        });
+        relatedTo(org, 12, 2, 3);
+      },
+      relationsOrg(),
+      ['Account', 'Contact', RELATION],
+    );
+    clock.now = SINCE;
+    await t.org.destroy('Account', [account(3)]);
+    await t.org.destroy('Account', [account(2)]);
+    const diff = await previewed(t);
+    const rewind = resultOf(await rewound(t, diff.previewId));
+    expect(rewind.status, JSON.stringify(rewind.residual)).toBe('success');
+    expect(liveIdsOf(t, RELATION)).toEqual([relation(1), relation(2), relation(12)]);
+    t.org.deletes.length = 0;
+
+    const undo = await undone(t, rewind.rewindId);
+
+    expect(undo.status, JSON.stringify(undo)).toBe('success');
+    expect(liveIdsOf(t, 'Account')).toEqual([account(1)]);
+    expect(liveIdsOf(t, RELATION)).toEqual([relation(1)]);
+    // Never on its own: Salesforce would then keep it in the bin for good.
+    expect(sent(t).flat()).not.toContain(relation(12));
+  });
+
+  it('says the org’s own words when it still refuses an account once the rest has gone', async () => {
+    const t = await afterTheRun();
+    const diff = await previewed(t);
+    t.org.refuse.set(account(4), relatedElsewhereWords([{ Id: contact(4), LastName: 'Unseen' }]));
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    const left = result.residual.find((entry) => entry.objectApiName === 'Account');
+    expect(left?.message).toMatch(
+      /1 refused again\. DELETE_FAILED: You can't delete this account because one or more of its direct contacts are related to other accounts\. Remove the indirect relationships/,
+    );
   });
 });

@@ -188,6 +188,7 @@ export function selectionDiff(diff: RewindDiff, plan: RewindSelectionPlan): Rewi
     withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
       (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
     ),
+    accountsAfterOthers: plan.accountsAfterOthers ?? [],
   };
 }
 

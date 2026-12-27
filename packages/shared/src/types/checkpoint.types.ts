@@ -1687,6 +1687,13 @@ export interface RewindDiff {
    */
   withParentDeleted?: Array<{ objectApiName: string; count: number }>;
   /**
+   * Of the accounts it deletes, how many it deletes once others have gone,
+   * round after round: those whose contacts, deleted along with them, are
+   * related to other accounts it deletes, which Salesforce refuses while they
+   * are. Absent when none waits, and from a diff read before they were told.
+   */
+  accountsAfterOthers?: number[];
+  /**
    * The requests it sent to tell, of the records it holds deleted since,
    * those deleted with a parent of an object outside the checkpoint: that
    * parent's object described, what the records point at read from the
@@ -2153,6 +2160,8 @@ export interface RewindSelectionPlan {
    * parent is not picked among them. The rewind needs them accepted.
    */
   undoCannot: RewindUndoCannot[];
+  /** Of the accounts it deletes, those that wait for others: see {@link RewindDiff.accountsAfterOthers}. */
+  accountsAfterOthers?: number[];
 }
 
 // ─── The rewinds of an org, as the histories mark the runs they took back ────
