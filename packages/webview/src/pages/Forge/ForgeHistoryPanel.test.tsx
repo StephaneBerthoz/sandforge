@@ -535,6 +535,10 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
         'What the run wrote under a record that is kept goes all the same, such as the lines of an order in Draft someone changed; ' +
         'the lines of an activated order stay with it.',
     );
+    // Of a run removed a part at a time, the one thing its removal takes of another part.
+    expect(dialog.textContent).toContain(
+      'Of a run stopped and taken up, what its other part wrote under an order or a contract of this one that is no longer a draft goes with it, unless someone changed it since.',
+    );
     expect(
       within(screen.getByTestId('forge-removal-plan'))
         .getAllByRole('listitem')

@@ -1787,8 +1787,8 @@ export interface ForgeUndoObjectResult {
    * Of a run cut and taken up, removed a part at a time: the records another
    * part wrote under the ones counted in `deleted`, that the org deletes only
    * with them — the items the part that took the run up wrote under an order
-   * it then activated. How many, and their objects by API name; that part's
-   * own removal finds them already gone. Absent when none went so.
+   * it then activated. How many, and their objects by API name; that part
+   * counts them no more among what it left. Absent when none went so.
    */
   tookOfOtherParts?: { count: number; objects: string[] };
   /**
