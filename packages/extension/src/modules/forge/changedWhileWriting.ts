@@ -31,7 +31,8 @@
  * reacted to none of its records as it wrote: a colleague who changed the
  * last three tasks five seconds after their clone ended had them deleted for
  * having been so quick. It is no proof against anyone either: the records an
- * integration had not come to by then are left out of what it left alone.
+ * integration had not come to by then are left out of what it left alone, as
+ * long as half of the run is left to tell by ({@link STILL_TELLING}).
  *
  * Those the last rule takes are said, with the user, for a reader who knows
  * them for a colleague. It errs on keeping: a slower automation that wrote to
@@ -76,6 +77,13 @@ const NEARLY_ALL = 0.8;
 const REACTED_RECORDS = 3;
 /** The part of the run's records a user changed at any time for it to be the org's doing. */
 const EVERY_RECORD = 0.95;
+/**
+ * The part of the run's records that still tell, those a user changed too late
+ * to tell left out, for what they changed of these to be read as the org's: a
+ * colleague who changed five of 23 as the run wrote and the other eighteen
+ * twenty minutes later had changed all five of the five, and lost them.
+ */
+const STILL_TELLING = 0.5;
 /** Of a run of that many, whatever it wrote: nobody goes through so many while it writes. */
 const MANY_RECORDS = 20;
 /** Of a run of fewer, how many, over how many objects. */
@@ -346,6 +354,7 @@ export function automationAmong(
     const told = all - total.late;
     const everywhere =
       whole &&
+      told >= all * STILL_TELLING &&
       total.records >= told * EVERY_RECORD &&
       (told >= MANY_RECORDS ||
         (total.records >= FEW_RECORDS.records && sizes.length >= FEW_RECORDS.objects));

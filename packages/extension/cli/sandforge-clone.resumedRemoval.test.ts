@@ -3256,6 +3256,50 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         },
       );
 
+      it('keeps the five records a colleague changed as it wrote, though they changed all the others later', async () => {
+        const contacts = Array.from({ length: 11 }, (_, n) => copied('003', n + 1));
+        const cases = CASES.slice(0, 11);
+        const during = [...cases.slice(0, 4), contacts[0]];
+        await begin(sec(0));
+        await wrote('Account', sec(1), [[ACCOUNT, { Name: 'A' }]]);
+        await wrote(
+          'Contact',
+          sec(2),
+          contacts.map((one) => [one, inAccount]),
+        );
+        await wrote(
+          'Case',
+          sec(5),
+          cases.map((one) => [one, inAccount]),
+        );
+        const changedAt = (records: readonly Copied[], time: string) => {
+          for (const record of records) {
+            const object = record.target.startsWith('500') ? 'Case' : 'Contact';
+            edited(object, record, time, typed, COLLEAGUE);
+          }
+        };
+        changedAt(during, sec(60));
+        await wrote('Task', sec(200), TASKS_OF(1, 1));
+        end('success', sec(210));
+        changedAt(
+          [...contacts, ...cases].filter((record) => !during.includes(record)),
+          '10:23:30',
+        );
+        edited('Task', TASKS_OF(1, 1)[0][0], '10:23:30', typed, COLLEAGUE);
+        edited('Account', ACCOUNT, '10:23:30', typed, COLLEAGUE);
+        keepJournal();
+
+        const removed = await remove('10:31:00');
+
+        expect(removed.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(0);
+        expect(removed.objects.find((o) => o.objectApiName === 'Case')).toMatchObject({
+          keptChanged: 11,
+          keptChangedDuring: 4,
+        });
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Contact: 11, Case: 11, Task: 1 });
+      });
+
       it('goes but for that case once its removal was stopped, its tasks gone', async () => {
         await noisyClone(30);
         const once = vi.spyOn(process, 'once');

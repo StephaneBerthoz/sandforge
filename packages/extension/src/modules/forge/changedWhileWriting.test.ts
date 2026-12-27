@@ -231,6 +231,18 @@ describe('what a removal counts of the records it reads once the run had ended',
     // Another left ten of the first alone: they do not write to them all.
     expect(proven([...slow, ...several(10, changed(RUNNER, 1, 1))], INTEGRATION)).toBeUndefined();
   });
+
+  it('is no proof against who changed a few records as it wrote and the others long after, too few left to tell', () => {
+    // Five of the five they had not come to since: every record still telling.
+    const day = (soon: number, late: number) => [
+      ...several(soon, changed(COLLEAGUE, 1, 40)),
+      ...several(late, changed(COLLEAGUE, 1, 1_200)),
+    ];
+    expect(proven(day(5, 18), COLLEAGUE)).toBeUndefined();
+    expect(proven(day(20, 21), COLLEAGUE)).toBeUndefined();
+    // Half of the run tells: they wrote to them all.
+    expect(proven(day(20, 20), COLLEAGUE)).toBe('everywhere');
+  });
 });
 
 describe('what the removals of a run counted of its parts', () => {
