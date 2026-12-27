@@ -31,6 +31,7 @@ import {
   noteStorageWritten,
   writtenOfCounts,
 } from '../forge/storageWritten.js';
+import { LOADS_OF_A_SAS } from '../frozendataset/otherSasLoads.js';
 
 /** Entries kept; the oldest are dropped past it. */
 export { AUDIT_TRAIL_LIMIT };
@@ -341,6 +342,28 @@ const WRITING_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
 ]);
 
 /**
+ * The writes the audit trail alone keeps of: what no run file names, for the
+ * sweep of another module's run, which counts the run all the same. Each entry
+ * says when its run began ({@link noteRunBegun}), so one that wrote in the
+ * window is seen however long after it ended. An entry of a version before
+ * 1.96.0 dates the end alone, but for a load. A run that has not ended, or
+ * was killed, has no entry, and one of the panel has it in the editor's
+ * storage, which no command line reads: one that creates or deletes records is
+ * read as well where it was noted as it began (`runsNotedIn`).
+ */
+export const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
+  'autopilot_execute',
+  'anonymize_execute',
+  'subject_erase',
+  'backup_restore',
+  'checkpoint_rewind',
+  'checkpoint_undo',
+  // A load, a replay of a checkpoint among them, keeps its mapping in its sas
+  // folder, which another module's sweep does not know.
+  ...LOADS_OF_A_SAS,
+]);
+
+/**
  * Whether an entry is of a run that wrote to its org: an action that writes
  * ({@link WRITING_ACTIONS}), not stopped before its first write. A failed run
  * is one: it tried, and the org may hold part of it. What Home counts under
@@ -439,11 +462,14 @@ export interface RunEstimate {
  *
  * Its entry says when it began ({@link auditEntryOf}), a run no gate weighed
  * included, as a restore or a masking, given 0: the sweep of a run it wrote
- * beside tells by it that it did (`auditedRunsOf`).
+ * beside tells by it that it did (`auditedRunsOf`). That sweep is told of it by
+ * this note too, where no file of its own names it
+ * ({@link WRITES_WITH_NO_RUN_FILE}): with the sas it writes to, for a load
+ * (`sasMarkOf`), which tells its own from another's.
  * Never throws.
  */
 export function noteRunBegun(
-  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'>,
+  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'> & { sas?: string },
   estimate: number | RunEstimate,
   now: Date = new Date(),
 ): void {
@@ -461,6 +487,8 @@ export function noteRunBegun(
   noteStorageBegun(run.orgId, run.operationId, mb, {
     now,
     ...(rowBytes !== undefined ? { rowBytes } : {}),
+    ...(WRITES_WITH_NO_RUN_FILE.has(run.action) ? { action: run.action } : {}),
+    ...(run.sas !== undefined ? { sas: run.sas } : {}),
   });
 }
 

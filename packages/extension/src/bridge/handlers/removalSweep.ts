@@ -49,8 +49,9 @@ import {
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
 import { quoteSyncCopiesOf } from '../../modules/forge/quoteSyncCopies.js';
+import { runsNotedIn, type StorageWrittenOptions } from '../../modules/forge/storageWritten.js';
 import { LATE_WITHIN_MS, madeKept, TIE_LEAD_MS } from '../../modules/forge/sweepTies.js';
-import { LOADS_OF_A_SAS } from '../../modules/frozendataset/otherSasLoads.js';
+import { WRITES_WITH_NO_RUN_FILE } from '../../modules/audit/auditTrail.js';
 import type { SyncRunKept, SyncRunRemovalState } from '../../modules/sync/SyncRunCreations.js';
 
 /** A sweep that did not run, whose refusal or failure says why. */
@@ -373,26 +374,7 @@ export function inSweepWindow(
   );
 }
 
-/**
- * The writes the audit trail alone keeps of: what no run file names, for a
- * sweep of another module's run. Each entry says when its run began
- * (`noteRunBegun`), so one that wrote in the window is seen however long after
- * it ended; an entry of a version before 1.96.0 dates the end alone, but for a
- * load, and one killed before its end leaves none.
- */
-const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
-  'autopilot_execute',
-  'anonymize_execute',
-  'subject_erase',
-  'backup_restore',
-  'checkpoint_rewind',
-  'checkpoint_undo',
-  // A load, a replay of a checkpoint among them, keeps its mapping in its sas
-  // folder, which another module's sweep does not know.
-  ...LOADS_OF_A_SAS,
-]);
-
-/** Of those, the ones that create no record: a masking, and the erasure of a person. */
+/** Of the writes the audit trail alone keeps of, the ones that create no record: a masking, and the erasure of a person. */
 const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'anonymize_execute',
   'subject_erase',
@@ -405,7 +387,7 @@ const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
  * count all the same. Nothing of a run that was stopped before it wrote.
  *
  * @param own - The actions of the module the sweep is for, which tells its own runs apart:
- *   {@link LOADS_OF_A_SAS}, for a load's or a replay's.
+ *   `LOADS_OF_A_SAS`, for a load's or a replay's.
  */
 export function auditedRunsOf(
   entries: ReadonlyArray<Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details'>>,
@@ -429,6 +411,32 @@ export function auditedRunsOf(
         to: at,
       };
     });
+}
+
+/**
+ * The runs {@link auditedRunsOf} tells of, as each was noted where every
+ * window and terminal of this machine reads it (`runsNotedIn`): those that
+ * have not ended or were killed, which no entry names, and those whose entry
+ * is in another place's trail, the editor's for a command line. One the trail
+ * read names too is told twice, which counts as once.
+ *
+ * @param orgId - The org, by its Organization Id.
+ */
+export function notedRunsOn(
+  orgId: string,
+  own: readonly AuditAction[] = [],
+  options?: StorageWrittenOptions,
+): LocalRun[] {
+  const isIn = (actions: Iterable<string>, action: string) => new Set(actions).has(action);
+  return runsNotedIn(orgId, options)
+    .filter(({ action }) => isIn(WRITES_WITH_NO_RUN_FILE, action) && !isIn(own, action))
+    .map(({ action, from, to }) => ({
+      ids: [],
+      idsUntold: true,
+      ...(isIn(CREATES_NO_RECORD, action) ? { createsNone: true as const } : {}),
+      from,
+      to,
+    }));
 }
 
 /**

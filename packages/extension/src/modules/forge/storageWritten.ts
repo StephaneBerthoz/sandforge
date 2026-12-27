@@ -26,6 +26,11 @@
  * A run still writing is taken off by what it was let through to write less
  * what the org has counted since it began, for as long as its process runs,
  * or until whatever ran it is over ({@link noteStorageEnded}).
+ *
+ * The sweep of a run's removal reads there too which runs wrote beside it
+ * ({@link runsNotedIn}). One that keeps no file of its own is named in the
+ * audit trail alone, as it ends and never when it was killed, and the trail
+ * of the panel's runs is in the editor, where no command line reads it.
  */
 
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -44,7 +49,14 @@ export const UNCOUNTED_WINDOW_MINUTES = 10;
 /** How long what is noted is kept: what a gate said before a long run began is its baseline. */
 const KEPT_MS = 24 * 60 * 60_000;
 
-/** Lines past which the file is rewritten with what is still kept. */
+/** How long at least a run {@link runsNotedIn} tells of is kept, for the removal of a run beside it. */
+const RUNS_KEPT_MS = 90 * KEPT_MS;
+
+/**
+ * Lines past which the file is rewritten with what is still kept, those of
+ * the runs {@link runsNotedIn} tells of not counted: kept longer, they would
+ * have it rewritten at each note.
+ */
 const LINES_BEFORE_PRUNE = 200;
 
 /**
@@ -97,7 +109,12 @@ export function storageWrittenDirOf(env: NodeJS.ProcessEnv = process.env): strin
   const dir = env['SANDFORGE_JOURNAL_DIR'];
   const home =
     dir !== undefined && dir.trim() !== '' ? resolve(dir) : join(homedir(), '.sandforge');
-  return join(home, 'storage-written');
+  return storageWrittenDirIn(home);
+}
+
+/** The folder of the notes in the folder the runs' journals are kept in. */
+export function storageWrittenDirIn(journalDir: string): string {
+  return join(journalDir, 'storage-written');
 }
 
 /** An org's own id, as Salesforce gives it: 15 or 18 letters and digits. */
@@ -127,11 +144,13 @@ const noteSchema = z.union([
   }),
   z.object({
     at: z.string(),
-    begunMB: z.number().positive(),
+    begunMB: z.number().nonnegative(),
     run: runKeySchema,
     pid: z.number().int().positive(),
     host: z.string(),
     rowBytes: z.record(z.string(), z.number().nonnegative()).optional(),
+    action: z.string().min(1).max(60).optional(),
+    sas: z.string().min(1).max(100).optional(),
   }),
 ]);
 interface Said {
@@ -160,6 +179,10 @@ interface Begun {
    * is weighed by ({@link noteStorageBegun}).
    */
   rowBytes?: Readonly<Record<string, number>>;
+  /** What it does, of a run {@link runsNotedIn} tells of. */
+  action?: string;
+  /** The mark of the sas it writes to, of a load (`sasMarkOf`). */
+  sas?: string;
 }
 type Note = Said | Wrote | Begun;
 
@@ -201,6 +224,8 @@ function notesOf(file: string): Note[] {
               pid: data.pid,
               host: data.host,
               ...(data.rowBytes !== undefined ? { rowBytes: data.rowBytes } : {}),
+              ...(data.action !== undefined ? { action: data.action } : {}),
+              ...(data.sas !== undefined ? { sas: data.sas } : {}),
             },
     );
   }
@@ -221,18 +246,29 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
     makeOwnerOnlyDirSync(options.dir ?? storageWrittenDirOf());
     appendFileSync(file, `${JSON.stringify(note)}\n`, { encoding: 'utf8', mode: FILE_MODE });
     const notes = notesOf(file);
-    if (notes.length <= LINES_BEFORE_PRUNE) return;
-    const day = notes.filter((kept) => now - kept.at <= KEPT_MS);
-    const ended = new Set(
-      day.flatMap((kept) => ('wrote' in kept && kept.run !== undefined ? [kept.run] : [])),
+    const told = new Set(
+      notes.flatMap((note) => ('begunMB' in note && note.action !== undefined ? [note.run] : [])),
     );
+    const ofRunsTold = new Set(
+      notes.filter(
+        (note) =>
+          !('saidMB' in note) &&
+          note.run !== undefined &&
+          told.has(note.run) &&
+          now - note.at <= RUNS_KEPT_MS,
+      ),
+    );
+    if (notes.length - ofRunsTold.size <= LINES_BEFORE_PRUNE) return;
+    const day = notes.filter((kept) => !ofRunsTold.has(kept) && now - kept.at <= KEPT_MS);
+    const ended = endedIn(day);
     // A run still writing keeps what it began with, however many lines came since.
     const writing = day
       .slice(0, -LINES_BEFORE_PRUNE / 2)
       .filter((kept) => 'begunMB' in kept && !ended.has(kept.run));
-    const kept = [...writing, ...day.slice(-LINES_BEFORE_PRUNE / 2)].map((kept) =>
-      JSON.stringify({ ...kept, at: new Date(kept.at).toISOString() }),
-    );
+    const keep = new Set([...ofRunsTold, ...writing, ...day.slice(-LINES_BEFORE_PRUNE / 2)]);
+    const kept = notes
+      .filter((note) => keep.has(note))
+      .map((note) => JSON.stringify({ ...note, at: new Date(note.at).toISOString() }));
     const next = `${file}.${process.pid}.tmp`;
     writeFileSync(next, kept.length > 0 ? `${kept.join('\n')}\n` : '', {
       encoding: 'utf8',
@@ -260,7 +296,9 @@ export function noteStorageSaid(
  * on the command line — and the process that writes it: until its end is
  * noted under the same key ({@link noteStorageWritten}), or its process is
  * gone, the gates of that org take it off what `/limits` says. Nothing for
- * nothing to write.
+ * nothing to write, unless `action` says what the run does: a restore, which
+ * no gate weighs, is noted for the sweep of a run beside it alone
+ * ({@link runsNotedIn}), and taken off by no gate.
  *
  * `rowBytes`, what the gate weighed a record of each object at, weighs what
  * the run wrote once it ends, as the gate weighed it: run for real, a sync
@@ -271,9 +309,14 @@ export function noteStorageBegun(
   orgId: string,
   run: string,
   mb: number,
-  options: StorageWrittenOptions & { rowBytes?: Readonly<Record<string, number>> } = {},
+  options: StorageWrittenOptions & {
+    rowBytes?: Readonly<Record<string, number>>;
+    action?: string;
+    sas?: string;
+  } = {},
 ): void {
-  if (!Number.isFinite(mb) || mb <= 0 || !runKeySchema.safeParse(run).success) return;
+  if (!Number.isFinite(mb) || mb < 0 || !runKeySchema.safeParse(run).success) return;
+  if (mb === 0 && options.action === undefined) return;
   const at = (options.now ?? new Date()).toISOString();
   const rowBytes = Object.fromEntries(
     Object.entries(options.rowBytes ?? {}).filter(
@@ -289,8 +332,61 @@ export function noteStorageBegun(
       pid: process.pid,
       host: hostname(),
       ...(Object.keys(rowBytes).length > 0 ? { rowBytes } : {}),
+      ...(options.action !== undefined ? { action: options.action } : {}),
+      ...(options.sas !== undefined ? { sas: options.sas } : {}),
     },
     options,
+  );
+}
+
+/** A run noted with what it does, and when it wrote ({@link runsNotedIn}). */
+export interface RunNoted {
+  action: string;
+  /** The mark of the sas it writes to, of a load. */
+  sas?: string;
+  /** When it began, in epoch milliseconds. */
+  from: number;
+  /** When it ended, or up to when it may have written. */
+  to: number;
+}
+
+/**
+ * The runs noted as begun in an org with what they do ({@link noteStorageBegun}),
+ * from any window or terminal of this machine, in the last ninety days at
+ * least. One whose end is not noted is still writing, or was killed since and
+ * nothing says when: it is taken for having written up to now, for a day at
+ * most, as long as a gate takes a run for still writing.
+ */
+export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}): RunNoted[] {
+  const file = fileOf(orgId, options);
+  if (!file) return [];
+  const now = (options.now ?? new Date()).getTime();
+  const notes = notesOf(file);
+  const endOf = new Map(
+    notes.flatMap((note) =>
+      'wrote' in note && note.run !== undefined ? [[note.run, note.at] as const] : [],
+    ),
+  );
+  const seen = new Set<string>();
+  return notes.flatMap((note) => {
+    if (!('begunMB' in note) || note.action === undefined || seen.has(note.run)) return [];
+    // Noted again as it goes on, it began at the first.
+    seen.add(note.run);
+    return [
+      {
+        action: note.action,
+        ...(note.sas !== undefined ? { sas: note.sas } : {}),
+        from: note.at,
+        to: Math.max(note.at, endOf.get(note.run) ?? Math.min(now, note.at + KEPT_MS)),
+      },
+    ];
+  });
+}
+
+/** The runs whose end `notes` holds. */
+function endedIn(notes: readonly Note[]): Set<string> {
+  return new Set(
+    notes.flatMap((note) => ('wrote' in note && note.run !== undefined ? [note.run] : [])),
   );
 }
 
@@ -337,7 +433,28 @@ export function noteStorageEnded(
   const begun = notes.find((note): note is Begun => 'begunMB' in note && note.run === run);
   if (!begun) return;
   const at = (options.now ?? new Date()).toISOString();
-  append(orgId, { at, wrote: {}, run, mb: begun.begunMB }, options);
+  append(
+    orgId,
+    { at, wrote: {}, run, ...(begun.begunMB > 0 ? { mb: begun.begunMB } : {}) },
+    options,
+  );
+}
+
+/**
+ * `notes` less what no gate weighs: a run noted as begun with nothing to
+ * write, and its end when it wrote nothing.
+ */
+function weighed(notes: readonly Note[]): Note[] {
+  const unweighed = new Set(
+    notes.flatMap((note) => ('begunMB' in note && note.begunMB === 0 ? [note.run] : [])),
+  );
+  return notes.filter(
+    (note) =>
+      'saidMB' in note ||
+      note.run === undefined ||
+      !unweighed.has(note.run) ||
+      ('wrote' in note && Object.keys(note.wrote).length > 0),
+  );
 }
 
 /**
@@ -428,7 +545,7 @@ export function uncountedWritesOf(
   const file = fileOf(orgId, options);
   if (!file) return undefined;
   const now = (options.now ?? new Date()).getTime();
-  const notes = ownEndsFirst(notesOf(file));
+  const notes = weighed(ownEndsFirst(notesOf(file)));
   const window = UNCOUNTED_WINDOW_MINUTES * MINUTE_MS;
   const open = stillWriting(notes, now, options.alive ?? processRuns);
   // Back to the first run still writing: what ended since it began explains
@@ -511,9 +628,7 @@ function stillWriting(
   now: number,
   alive: (pid: number, host: string) => boolean,
 ): Begun[] {
-  const ended = new Set(
-    notes.flatMap((note) => ('wrote' in note && note.run !== undefined ? [note.run] : [])),
-  );
+  const ended = endedIn(notes);
   const seen = new Set<string>();
   return notes.filter((note): note is Begun => {
     if (!('begunMB' in note) || note.at > now || now - note.at > KEPT_MS) return false;

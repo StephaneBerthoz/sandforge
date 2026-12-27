@@ -5481,6 +5481,7 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
  */
 test('the Forge reference says --sweep-late leaves the records of the runs it is told the ids of, and is refused beside those the audit trail alone names', () => {
   const removalSweep = read(...EXT, 'src', 'bridge', 'handlers', 'removalSweep.ts');
+  const auditTrail = read(...EXT, 'src', 'modules', 'audit', 'auditTrail.ts');
   for (const named of [
     "'autopilot_execute'",
     "'backup_restore'",
@@ -5488,7 +5489,7 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
     '\\.\\.\\.LOADS_OF_A_SAS',
   ]) {
     assert.match(
-      removalSweep,
+      auditTrail,
       new RegExp(`WRITES_WITH_NO_RUN_FILE[^;]*${named}`),
       `${named} is no longer among the runs the audit trail alone names — re-point this gate`,
     );
@@ -5506,6 +5507,11 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
     /ids: \[\],\s*idsUntold: true/,
     'the runs the audit trail alone names now come with their ids — re-point this gate',
   );
+  assert.match(
+    exportedFunction(removalSweep, 'removalSweep.ts', 'notedRunsOn'),
+    /runsNotedIn\(.*WRITES_WITH_NO_RUN_FILE.*idsUntold: true/s,
+    'a run of theirs no entry names no longer counts — re-point this gate',
+  );
   const sweep = read('docs', 'forge-reference.md')
     .split('\n')
     .find((line) => line.startsWith('`--sweep` precedes the removal'));
@@ -5522,7 +5528,7 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
   );
   assert.match(
     sweep,
-    /an Autopilot copy, a restore, a rewind, a replay of a checkpoint or a Frozen load[^.]*the audit trail names them without their records[^.]*`--sweep-late` is refused/,
+    /an Autopilot copy, a restore, a rewind, a replay of a checkpoint or a Frozen load[^.]*the audit trail names them without their records[^.]*or with no end yet[^.]*`--sweep-late` is refused/,
     'the Forge reference no longer says --sweep-late is refused beside the runs the audit trail alone names',
   );
 });

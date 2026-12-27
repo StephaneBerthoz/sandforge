@@ -33,6 +33,7 @@ import type {
 import { forgeRunCreatedRecords, redatedInAll, withUnattributed } from '@sandforge/shared';
 import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
+import { storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import {
   SWEEP_LEAD_MS,
@@ -46,7 +47,11 @@ import {
   type SweepParts,
   type SweepTies,
 } from '../../src/modules/forge/ForgeRunSweep.js';
-import { auditedRunsOf, inSweepWindow } from '../../src/bridge/handlers/removalSweep.js';
+import {
+  auditedRunsOf,
+  inSweepWindow,
+  notedRunsOn,
+} from '../../src/bridge/handlers/removalSweep.js';
 import { diskAuditTrail } from '../../src/modules/audit/diskAuditTrail.js';
 import type { EarlierRemovals } from '../../src/modules/forge/cloneRunRemovals.js';
 import {
@@ -1594,11 +1599,16 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
 
   // What this machine's audit trail alone names — a Frozen load, a replay of a
   // checkpoint, an Autopilot run, a restore, a rewind —, from its start to its end: its records are not
-  // named, and it counts all the same, as the panel counts it.
+  // named, and it counts all the same, as the panel counts it. So does one of
+  // them the trail does not name: still writing, killed, or run by the extension.
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
-  for (const { from, to, createsNone } of auditedRunsOf(entries, input.own.actions)) {
+  const unnamed = [
+    ...auditedRunsOf(entries, input.own.actions),
+    ...notedRunsOn(input.organizationId, input.own.actions, { dir: storageWrittenDirIn(dir) }),
+  ];
+  for (const { from, to, createsNone } of unnamed) {
     if (inReach(from, to)) {
       others.push({
         ids: [],

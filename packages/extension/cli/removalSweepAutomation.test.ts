@@ -841,6 +841,43 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(org.ids('Task')).toHaveLength(1);
       expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
     });
+
+    describe.each([
+      'autopilot_execute',
+      'backup_restore',
+      'checkpoint_rewind',
+      'frozen_load',
+    ] as const)('a run no entry of its trail names (%s)', (action) => {
+      const run = { action, orgId: ORG_ID, operationId: 'beside-4' };
+      const lateToo = () => remove('--sweep', '--sweep-late', '--mute-automation');
+
+      it('takes none beside it, begun as this run wrote and still writing in another terminal, or killed since', async () => {
+        noteRunBegun(run, 0, new Date('2026-10-01T10:00:03.000Z'));
+
+        expect(await lateToo()).toBe(3);
+
+        expect(org.ids('Task')).toHaveLength(1);
+        expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+      });
+
+      it('takes none beside it once it ended, as one of the extension, whose entry is in the editor', async () => {
+        noteRunBegun(run, 0, new Date('2026-10-01T10:00:03.000Z'));
+        noteRunWritten({ ...run, objects: [] }, new Date('2026-10-01T10:00:09.000Z'));
+
+        expect(await lateToo()).toBe(3);
+
+        expect(org.ids('Task')).toHaveLength(1);
+      });
+
+      it('takes it all the same once it began and ended before this run', async () => {
+        noteRunBegun(run, 0, new Date('2026-10-01T08:00:00.000Z'));
+        noteRunWritten({ ...run, objects: [] }, new Date('2026-10-01T08:10:00.000Z'));
+
+        expect(await lateToo()).toBeUndefined();
+
+        expect(org.ids('Task')).toEqual([]);
+      });
+    });
   });
 
   describe('told to take what is tied to nothing while another run of this machine wrote in its window', () => {

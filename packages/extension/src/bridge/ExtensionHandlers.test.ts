@@ -19,7 +19,7 @@ import type { SfdxBridge, SfdxImportResult } from '../core/connection/SfdxBridge
 import { getJsforceConnection } from '../core/connection/ConnectionHelper';
 import { PipelineOrchestrator } from '../modules/automation/PipelineOrchestrator';
 import type { Services } from '../services';
-import { emptyCounts, recordWriteRun } from '../modules/audit/auditTrail';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../modules/audit/auditTrail';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -452,6 +452,33 @@ describe('ExtensionHandlers', () => {
         ]);
         vi.restoreAllMocks();
       });
+
+      it.each([
+        ['forgeHandler', ['backup_restore', 'frozen_load']],
+        ['syncRemovalHandler', ['backup_restore', 'frozen_load']],
+        // A load is told of the other loads by the sas each writes to.
+        ['frozenHandler', ['backup_restore']],
+      ])(
+        'tells %s of a run begun in another window or terminal whose end nothing says',
+        async (name, actions) => {
+          const org = '00D000000000071AAA';
+          for (const action of ['backup_restore', 'frozen_load', 'seed_execute'] as const) {
+            noteRunBegun({ action, orgId: org, operationId: `op-${action}` }, 0, new Date(during));
+          }
+
+          const runs = await parts()[name].otherModuleRuns(org, WRITTEN);
+
+          expect(runs.filter((one) => one.idsUntold)).toEqual(
+            actions.map(() => ({
+              ids: [],
+              idsUntold: true,
+              from: during,
+              to: expect.any(Number) as number,
+            })),
+          );
+          vi.restoreAllMocks();
+        },
+      );
 
       it.each([
         ['forgeHandler', 1],

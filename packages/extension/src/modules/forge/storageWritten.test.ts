@@ -16,6 +16,7 @@ import {
   noteStorageEnded,
   noteStorageSaid,
   noteStorageWritten,
+  runsNotedIn,
   storageWrittenDirOf,
   uncountedWritesOf,
   writtenOfCounts,
@@ -423,6 +424,81 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       noteStorageBegun(ORG, 'run-a', 0, { dir, now: at(0) });
 
       expect(() => readFileSync(join(dir, `${ORG.slice(0, 15)}.ndjson`), 'utf8')).toThrow();
+    });
+  });
+
+  describe('told what a run does, for the sweep of another run', () => {
+    it('says it from when it began to when it ended, or up to now while no end is noted', () => {
+      noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
+      const load = { action: 'frozen_load', sas: 'sha256:1' };
+      noteStorageBegun(ORG, 'run-l', 2, { dir, now: at(1), ...load });
+      // A run that keeps a file of its own is noted for the gates alone.
+      noteStorageBegun(ORG, 'run-s', 2, { dir, now: at(1) });
+
+      const time = (minutes: number): number => at(minutes).getTime();
+      expect(runsNotedIn(ORG.slice(0, 15), { dir, now: at(5) })).toEqual([
+        { action: 'backup_restore', from: time(0), to: time(5) },
+        { ...load, from: time(1), to: time(5) },
+      ]);
+      expect(runsNotedIn(OTHER, { dir, now: at(5) })).toEqual([]);
+
+      noteStorageWritten(ORG, {}, { dir, now: at(6), run: 'run-r' });
+      noteStorageEnded(ORG, 'run-l', { dir, now: at(8) });
+      expect(runsNotedIn(ORG, { dir, now: at(90) })).toEqual([
+        { action: 'backup_restore', from: time(0), to: time(6) },
+        { ...load, from: time(1), to: time(8) },
+      ]);
+    });
+
+    it('takes one killed before its end for having written no more than a day', () => {
+      const day = 24 * 60;
+      noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
+
+      expect(runsNotedIn(ORG, { dir, now: at(3 * day) })).toEqual([
+        { action: 'backup_restore', from: at(0).getTime(), to: at(day).getTime() },
+      ]);
+    });
+
+    it('keeps it for ninety days, past what the gates keep, and rewrites the file no oftener for it', () => {
+      const day = 24 * 60;
+      const file = join(dir, `${ORG.slice(0, 15)}.ndjson`);
+      const lines = (): number => readFileSync(file, 'utf8').trim().split('\n').length;
+      for (let run = 0; run < 150; run++) {
+        noteStorageBegun(ORG, `run-${run}`, 0, { dir, now: at(run), action: 'backup_restore' });
+        noteStorageWritten(ORG, {}, { dir, now: at(run + 1), run: `run-${run}` });
+      }
+      expect(lines()).toBe(300);
+      const say = (days: number, times: number): void => {
+        for (let line = 0; line < times; line++) {
+          noteStorageSaid(ORG, 5, { dir, now: at(days * day) });
+        }
+      };
+
+      say(3, 201);
+      expect(runsNotedIn(ORG, { dir, now: at(3 * day) })).toHaveLength(150);
+      expect(lines()).toBe(400);
+
+      say(100, 101);
+      expect(runsNotedIn(ORG, { dir, now: at(100 * day) })).toEqual([]);
+      expect(lines()).toBe(101);
+    });
+
+    it('leaves what a gate takes off as it was: a restore is weighed by none', () => {
+      noteStorageSaid(ORG, 100, { dir, now: at(0) });
+      noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(1), action: 'backup_restore' });
+      expect(uncountedWritesOf(ORG, 100, bytesOf, { dir, now: at(2) })).toBeUndefined();
+
+      noteStorageWritten(ORG, {}, { dir, now: at(2), run: 'run-r' });
+      // Read from the restore's end, the drop another user made would have
+      // counted the run after it, not counted yet.
+      noteStorageSaid(ORG, 98, { dir, now: at(3) });
+      noteStorageWritten(ORG, { Contact: 2 * RECORDS_PER_MB }, { dir, now: at(4) });
+
+      expect(uncountedWritesOf(ORG, 98, bytesOf, { dir, now: at(5) })).toEqual({
+        mb: 2,
+        runs: 1,
+        minutes: 1,
+      });
     });
   });
 

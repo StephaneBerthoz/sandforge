@@ -352,6 +352,7 @@ import {
 import {
   auditedLoadsOf,
   lastWriteOfLoad,
+  notedLoadsInto,
   otherSasRunsOf,
   sasMarkOf,
   type MarkedLoad,
@@ -4697,7 +4698,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       // only as it ended, a load read as room a run into the same org could
       // take while it wrote.
       noteRunBegun(
-        { action: audited.action, orgId: parsed.targetOrgId, operationId },
+        { action: audited.action, orgId: parsed.targetOrgId, operationId, sas: sasMark },
         (loadRecordsBytes(pilotWritten, sent) + Math.max(0, automationBytes)) / (1024 * 1024),
       );
       loadStarted = true;
@@ -7365,7 +7366,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     // The loads another sas wrote into the org, which this sas's mapping
     // does not know: the audit trail records them with the sas they wrote to.
     others.push(
-      ...otherSasRunsOf(this.auditedLoadsInto(load.orgId), {
+      ...otherSasRunsOf([...this.auditedLoadsInto(load.orgId), ...notedLoadsInto(load.orgId)], {
         sasMark,
         own: recorded.filter((other) => other.orgId === load.orgId),
       }),

@@ -16,7 +16,7 @@ import { FrozenDatasetHandler, type FrozenRemovalQuestion } from './FrozenDatase
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
-import { AuditTrailStore, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { AuditTrailStore, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { sasMarkOf } from '../../modules/frozendataset/otherSasLoads.js';
 import {
   buildFrozenManifest,
@@ -66,7 +66,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 /** A fake record id: the object's prefix, then a counter. */
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
-const TARGET_ORG = 'org-dev';
+const TARGET_ORG = '00D000000000072AAA';
 const ORGANIZATION = id('00D', 9);
 const USER = id('005', 1);
 const ACCOUNT = id('001', 1);
@@ -1030,6 +1030,34 @@ describe('a reload asked to sweep what the automation made for the loads it repl
         fs.rmSync(otherSas, { recursive: true, force: true });
       }
     });
+
+    it.each([
+      ['keeps it', 'another sas', () => path.join(sasDir, 'elsewhere'), [FIRST_TASK], 'partial'],
+      ['takes it', 'its own sas', () => sasDir, [], 'completed'],
+    ] as const)(
+      '%s while a load begun in the window, of %s, has no end noted',
+      async (_does, _of, folder, kept, status) => {
+        // Its entry comes as it ends: a load another terminal was still
+        // running, or one killed, was no other run of the window.
+        await reload({ sweep: true });
+        noteRunBegun(
+          {
+            action: 'frozen_load',
+            orgId: TARGET_ORG,
+            operationId: 'req-under-way',
+            sas: sasMarkOf(folder()),
+          },
+          0,
+          new Date(FIRST_WRITE),
+        );
+        vi.mocked(deps.broker.postToWebview).mockClear();
+
+        await reload({ sweep: true, sweepUntied: true });
+
+        expect(tied.ids('Task').filter((id) => id === FIRST_TASK)).toEqual(kept);
+        expect(report()?.status).toBe(status);
+      },
+    );
 
     it('takes it all the same when the load in the window is one of its own sas, its mapping naming it', async () => {
       await reload({ sweep: true });
