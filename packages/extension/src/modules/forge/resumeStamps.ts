@@ -113,7 +113,7 @@ interface PartUnderWay {
  * rows anew took a hundred times what it was let through for.
  *
  * @param writes - The rows of each of its Bulk API jobs, which last, and those sent by REST.
- * @param above - The objects above it whose records they read, at every level: see {@link ResumeStamps.withDatesRead}.
+ * @param above - The lookups through which they read the records above it, at every level: see {@link ResumeStamps.withDatesRead}.
  */
 export function datesReadRequests(
   { jobs, rest }: { jobs: readonly number[]; rest: number },
@@ -192,10 +192,11 @@ export class ResumeStamps {
   }
 
   /**
-   * `objects`, each with how many objects of the parts before its writes may
-   * read the dates of the records of, for the gate of the part under way to
-   * count: one at every level it is read at, an account and then its parent
-   * being two reads.
+   * `objects`, each with how many reads a call of its writes may take of the
+   * dates of the records of the parts before, for the gate of the part under
+   * way to count: one for each lookup and object it may name there, two
+   * lookups of a case to accounts naming four hundred of them in a call, at
+   * every level, an account and then its parent being two reads.
    */
   async withDatesRead<O extends { objectApiName: string }>(
     objects: readonly O[],
@@ -214,12 +215,11 @@ export class ResumeStamps {
         let below = new Set([object.objectApiName]);
         for (let level = 0; level < LEVELS_READ; level++) {
           const lookups = (await Promise.all([...below].map(lookupsOf))).flat();
-          below = new Set(
-            lookups
-              .flatMap(({ referenceTo = [] }) => referenceTo)
-              .filter((to) => part.journal.createdBefore.has(to)),
-          );
-          datesRead += below.size;
+          const named = lookups
+            .flatMap(({ referenceTo = [] }) => referenceTo)
+            .filter((to) => part.journal.createdBefore.has(to));
+          below = new Set(named);
+          datesRead += named.length;
         }
         return datesRead > 0 ? { ...object, datesRead } : object;
       }),

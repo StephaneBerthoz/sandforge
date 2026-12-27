@@ -359,6 +359,31 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     ]);
   });
 
+  it('counts for its gate each lookup of an object to one before it: both may name two hundred of its records', async () => {
+    const lookup = (name: string, ...referenceTo: string[]) => ({
+      name,
+      isReference: true,
+      referenceTo,
+    });
+    const fields: Record<string, ReturnType<typeof lookup>[]> = {
+      Case: [lookup('AccountId', 'Account'), lookup('PaidBy__c', 'Account')],
+      Task: [lookup('WhatId', 'Account', 'Order', 'Product2')],
+    };
+    const describing: StampedTarget = {
+      ...target,
+      describeFields: async (_org, object) => fields[object] ?? [],
+    };
+    const before = new Set(['Account', 'Order']);
+    await stamps.begin(journal({ createdBefore: before }), describing, TARGET);
+
+    const written = [{ objectApiName: 'Case' }, { objectApiName: 'Task' }];
+    expect(await stamps.withDatesRead(written)).toEqual([
+      { objectApiName: 'Case', datesRead: 2 },
+      // Its accounts and its orders, each read apart; not the products no part created.
+      { objectApiName: 'Task', datesRead: 2 },
+    ]);
+  });
+
   it.each<[string, (account: number) => Partial<Row>, number, number]>([
     ['accounts', () => ({}), 20, 20],
     // Its accounts, then their parents, and both after it: at one more level, theirs may be read.
