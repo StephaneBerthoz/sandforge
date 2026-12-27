@@ -50,6 +50,17 @@ vi.mock('../../hooks/useBridgeMutation', async (importOriginal) => {
           requestId: null,
         };
       }
+      // The removal's card asks through this hook too: nothing removed yet.
+      if (args[0] === 'seed:remove') {
+        return {
+          mutate: vi.fn(),
+          data: null,
+          loading: false,
+          error: null,
+          reset: vi.fn(),
+          requestId: null,
+        };
+      }
       return {
         mutate: saveTemplateMutate,
         data: saveTemplateState.data,

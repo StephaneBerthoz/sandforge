@@ -8070,7 +8070,9 @@
       "goneAlongLate_other": "{{formatted}} registros que llegaron tarde se fueron con los registros de la ejecución: ya no están en {{org}} ({{objects}}).",
       "goneAlongUntied_one": "{{formatted}} registro sin vínculo con la ejecución se fue con sus registros: ya no está en {{org}} ({{objects}}).",
       "goneAlongUntied_other": "{{formatted}} registros sin vínculo con la ejecución se fueron con sus registros: ya no están en {{org}} ({{objects}}).",
-      "leftTick": "Una casilla bajo la lista del barrido los toma."
+      "leftTick": "Una casilla bajo la lista del barrido los toma.",
+      "left_one": "La última lista del barrido muestra {{formatted}} registro en {{org}} que ninguna eliminación se ha llevado. Quítelo con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
+      "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme."
     },
     "automation": {
       "givenBack": "cuando la eliminación le devuelve sus valores de antes de la ejecución",

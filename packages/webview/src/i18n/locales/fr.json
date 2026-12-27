@@ -8070,7 +8070,9 @@
       "goneAlongLate_other": "{{formatted}} enregistrements arrivés tard sont partis avec les enregistrements de l'exécution : ils ne sont plus dans {{org}} ({{objects}}).",
       "goneAlongUntied_one": "{{formatted}} enregistrement sans lien avec l'exécution est parti avec ses enregistrements : il n'est plus dans {{org}} ({{objects}}).",
       "goneAlongUntied_other": "{{formatted}} enregistrements sans lien avec l'exécution sont partis avec ses enregistrements : ils ne sont plus dans {{org}} ({{objects}}).",
-      "leftTick": "Une case sous la liste du balayage les prend."
+      "leftTick": "Une case sous la liste du balayage les prend.",
+      "left_one": "La dernière liste du balayage montre {{formatted}} enregistrement dans {{org}} qu'aucun retrait n'a pris. Retirez-le en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
+      "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez."
     },
     "automation": {
       "givenBack": "quand le retrait lui rend ses valeurs d'avant l'exécution",

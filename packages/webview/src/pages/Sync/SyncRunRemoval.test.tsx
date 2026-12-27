@@ -406,6 +406,44 @@ describe('SyncRunRemoval', () => {
     );
   });
 
+  it('goes on offering what the sweep’s list showed once a removal without it took all the run created', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: {
+        looked: ['Task'],
+        found: [
+          {
+            objectApiName: 'Task',
+            count: 1,
+            names: [],
+            classes: { made: 1, madeOver: 0, late: 0, untied: 0 },
+          },
+        ],
+        unread: [],
+        handWork: [],
+      },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1' });
+    answer('sync:remove', 'sync:remove:response', { result: DONE });
+    answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, left: [] } });
+
+    expect(screen.getByTestId('sync-removal-sweep-left').textContent).toBe(
+      'The last list of the sweep shows 1 record in DEV-SANDBOX that no removal has taken. ' +
+        'Remove it with “Sweep first” ticked: the list is read again before you confirm.',
+    );
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
   it('says no record created is left when only a value it could not give back is', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });

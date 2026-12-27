@@ -235,6 +235,36 @@ export function useRemovalSweep(): RemovalSweepAsked {
   };
 }
 
+/** What a run's card remembers of its sweep's lists: see {@link useSweepLeft}. */
+export interface SweepLeft {
+  /** The records the last list read of the run showed, until a removal's sweep took them. */
+  left: number;
+  /** Told each list, as it is read. */
+  note: (listing: Pick<ForgeSweepListing, 'found'>) => void;
+}
+
+/**
+ * What the last list of a run's sweep showed that no removal has taken. A
+ * list can settle the call that alone had the card offer a removal: closed
+ * there without a confirmation, the card offered nothing more, and what the
+ * list had just named stayed in the org.
+ *
+ * @param runId - The run of the card: another run's list says nothing of it.
+ * @param swept - The sweep of the removal just answered: once it took all it was to, none are left.
+ */
+export function useSweepLeft(runId: string, swept: { status: string } | undefined): SweepLeft {
+  const [last, setLast] = useState<{ runId: string; left: number } | null>(null);
+  const note = useCallback(
+    ({ found }: Pick<ForgeSweepListing, 'found'>) =>
+      setLast({ runId, left: found.reduce((sum, { count }) => sum + count, 0) }),
+    [runId],
+  );
+  useEffect(() => {
+    if (swept?.status === 'success') setLast(null);
+  }, [swept]);
+  return { left: last?.runId === runId ? last.left : 0, note };
+}
+
 /**
  * Whether a sweep's list says nothing of the run is left to take: it found
  * nothing, and left no object nor flow unread that a read again could open.

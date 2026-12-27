@@ -37,6 +37,7 @@ import {
   ForgeSweepListingView,
   foundNothingLeft,
   useRemovalSweep,
+  useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
 import {
@@ -231,10 +232,6 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
    * seed names: whether that list says nothing else of the seed is left.
    */
   const [settledByList, setSettledByList] = useState<{ nothingLeft: boolean } | null>(null);
-  const takeListing = useCallback((listing: ForgeSweepListing | null, settled: boolean): void => {
-    setSweepListing(listing);
-    if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
-  }, []);
   /** The confirmation's box: the removal mutes what it fires, through the org's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{
@@ -247,6 +244,16 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     errorType: ERROR_CHANNEL,
     timeoutMs: REMOVAL_TIMEOUT_MS,
   });
+  /** What its sweep's last list showed that no removal has taken, offered while nothing else is. */
+  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result.sweep);
+  const takeListing = useCallback(
+    (listing: ForgeSweepListing | null, settled: boolean): void => {
+      setSweepListing(listing);
+      if (listing) noteListing(listing);
+      if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
+    },
+    [noteListing],
+  );
   // What the removal fires, read once the confirmation opens.
   const automationRead = useBridgeMutation<RunRemovalAutomationAnswer>('seed:remove:automation', {
     responseType: 'seed:remove:automation:response',
@@ -343,7 +350,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   // window, whatever is left of the seed's records. Offered only for those,
   // a seed removed once without the sweep had no way out, and stayed partial.
   const callNamed = kept.inFlight !== undefined && kept.inFlight.job !== true;
-  const offered = again || kept.left.length > 0 || callNamed;
+  /** Nothing of the seed left but what the sweep's last list showed. */
+  const sweepAlone = sweepLeft > 0 && !again && kept.left.length === 0 && !callNamed;
+  const offered = again || kept.left.length > 0 || callNamed || sweepAlone;
 
   let action: React.ReactNode = null;
   if (offered && kept.refusal) {
@@ -382,7 +391,8 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
         onClick={() => {
           setIncludeChanged(false);
           // Ticked for a seed that stopped during a call: its sweep is what settles it.
-          setSweep(callNamed);
+          // For what the last list showed alone too: nothing else takes it.
+          setSweep(callNamed || sweepAlone);
           setMuteAutomation(false);
           setConfirming(true);
         }}
@@ -474,6 +484,15 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       {callNamed && kept.inFlight && !kept.refusal && plan.length === 0 && !result && (
         <p className="text-[11px] text-status-warning" data-testid="seed-removal-call-alone">
           {t('seed.removal.callAlone', { call: callNamedOf(t, kept.inFlight), org })}
+        </p>
+      )}
+      {sweepAlone && !kept.refusal && (
+        <p className="text-[11px] text-status-warning" data-testid="seed-removal-sweep-left">
+          {t('runRemoval.sweep.left', {
+            count: sweepLeft,
+            formatted: formatNumber(sweepLeft),
+            org,
+          })}
         </p>
       )}
       {action}

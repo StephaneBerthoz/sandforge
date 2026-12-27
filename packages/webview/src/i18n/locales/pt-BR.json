@@ -8070,7 +8070,9 @@
       "goneAlongLate_other": "{{formatted}} registros que chegaram tarde se foram com os registros da execução: não estão mais em {{org}} ({{objects}}).",
       "goneAlongUntied_one": "{{formatted}} registro sem vínculo com a execução se foi com os registros dela: não está mais em {{org}} ({{objects}}).",
       "goneAlongUntied_other": "{{formatted}} registros sem vínculo com a execução se foram com os registros dela: não estão mais em {{org}} ({{objects}}).",
-      "leftTick": "Uma caixa sob a lista da varredura os inclui."
+      "leftTick": "Uma caixa sob a lista da varredura os inclui.",
+      "left_one": "A última lista da varredura mostra {{formatted}} registro em {{org}} que nenhuma remoção levou. Remova-o com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
+      "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar."
     },
     "automation": {
       "givenBack": "quando a remoção lhe devolve seus valores de antes da execução",

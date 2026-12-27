@@ -8070,7 +8070,9 @@
       "goneAlongLate_other": "{{formatted}} spät gekommene Datensätze sind mit den Datensätzen des Durchlaufs gegangen: Sie sind nicht mehr in {{org}} ({{objects}}).",
       "goneAlongUntied_one": "{{formatted}} Datensatz ohne Verbindung zum Durchlauf ist mit dessen Datensätzen gegangen: Er ist nicht mehr in {{org}} ({{objects}}).",
       "goneAlongUntied_other": "{{formatted}} Datensätze ohne Verbindung zum Durchlauf sind mit dessen Datensätzen gegangen: Sie sind nicht mehr in {{org}} ({{objects}}).",
-      "leftTick": "Ein Häkchen unter der Liste des Aufräumens nimmt sie mit."
+      "leftTick": "Ein Häkchen unter der Liste des Aufräumens nimmt sie mit.",
+      "left_one": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensatz in {{org}}, den noch kein Entfernen genommen hat. Entfernen Sie ihn mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen.",
+      "left_other": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensätze in {{org}}, die noch kein Entfernen genommen hat. Entfernen Sie sie mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen."
     },
     "automation": {
       "givenBack": "wenn das Entfernen ihm seine Werte von vor dem Lauf zurückgibt",

@@ -26,6 +26,7 @@ import {
   ForgeRunSweepResult,
   ForgeSweepListingView,
   useRemovalSweep,
+  useSweepLeft,
 } from './ForgeRemovalSweep';
 
 /** Every message of `type` the component sent through the bridge. */
@@ -202,6 +203,41 @@ describe('useRemovalSweep', () => {
     expect(result.current.ticks).toEqual({});
     act(() => result.current.setSweep(true));
     expect(result.current.asked).toEqual({ sweep: true });
+  });
+});
+
+describe('useSweepLeft', () => {
+  const found = [
+    { objectApiName: 'Task', count: 2, names: [] },
+    { objectApiName: 'Event', count: 1, names: [] },
+  ] as unknown as ForgeSweepListing['found'];
+
+  it('counts what the last list showed, until a list shows nothing or a sweep took it', () => {
+    const { result, rerender } = renderHook(
+      ({ swept }: { swept?: { status: string } }) => useSweepLeft('run-1', swept),
+      { initialProps: {} },
+    );
+    expect(result.current.left).toBe(0);
+    act(() => result.current.note({ found }));
+    expect(result.current.left).toBe(3);
+    act(() => result.current.note({ found: [] }));
+    expect(result.current.left).toBe(0);
+
+    act(() => result.current.note({ found }));
+    // A sweep that left some leaves them offered.
+    rerender({ swept: { status: 'partial' } });
+    expect(result.current.left).toBe(3);
+    rerender({ swept: { status: 'success' } });
+    expect(result.current.left).toBe(0);
+  });
+
+  it('says nothing of another run', () => {
+    const { result, rerender } = renderHook(({ runId }) => useSweepLeft(runId, undefined), {
+      initialProps: { runId: 'run-1' },
+    });
+    act(() => result.current.note({ found }));
+    rerender({ runId: 'run-2' });
+    expect(result.current.left).toBe(0);
   });
 });
 

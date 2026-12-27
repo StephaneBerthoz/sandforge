@@ -8070,7 +8070,9 @@
       "goneAlongLate_other": "{{formatted}} records that came late went with the run's records: they are no longer in {{org}} ({{objects}}).",
       "goneAlongUntied_one": "{{formatted}} record tied to nothing of the run went with the run's records: it is no longer in {{org}} ({{objects}}).",
       "goneAlongUntied_other": "{{formatted}} records tied to nothing of the run went with the run's records: they are no longer in {{org}} ({{objects}}).",
-      "leftTick": "A tick under the sweep's list takes them."
+      "leftTick": "A tick under the sweep's list takes them.",
+      "left_one": "The last list of the sweep shows {{formatted}} record in {{org}} that no removal has taken. Remove it with “Sweep first” ticked: the list is read again before you confirm.",
+      "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has taken. Remove them with “Sweep first” ticked: the list is read again before you confirm."
     },
     "automation": {
       "givenBack": "as the removal gives it back its values from before the run",

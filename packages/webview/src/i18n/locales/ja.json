@@ -7526,7 +7526,8 @@
       "leftUntied_other": "実行と結び付かない {{formatted}} 件のレコードが残っています ({{objects}})。",
       "goneAlongLate_other": "遅れて作成された {{formatted}} 件のレコードは実行のレコードと一緒に削除され、{{org}} にはもうありません ({{objects}})。",
       "goneAlongUntied_other": "実行と結び付かない {{formatted}} 件のレコードは実行のレコードと一緒に削除され、{{org}} にはもうありません ({{objects}})。",
-      "leftTick": "一掃の一覧の下のチェックで削除できます。"
+      "leftTick": "一掃の一覧の下のチェックで削除できます。",
+      "left_other": "一掃の最後の一覧には、まだどの削除でも取り除かれていないレコードが {{org}} に {{formatted}} 件あります。「先に一掃する」をオンにして削除してください。一覧は確認の前にもう一度読み取られます。"
     },
     "automation": {
       "givenBack": "実行前の値に戻すとき",

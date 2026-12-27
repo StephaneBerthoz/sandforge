@@ -49,6 +49,7 @@ import {
   ForgeSweepListingView,
   foundNothingLeft,
   useRemovalSweep,
+  useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
 import {
@@ -778,10 +779,6 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
    * run names: whether that list says nothing else of the run is left.
    */
   const [settledByList, setSettledByList] = useState<{ nothingLeft: boolean } | null>(null);
-  const takeListing = useCallback((listing: ForgeSweepListing | null, settled: boolean): void => {
-    setSweepListing(listing);
-    if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
-  }, []);
   /** The confirmation's box: the removal mutes what it fires, through the target's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{ info: SyncRunRemovalInfo | null }>(
@@ -794,6 +791,16 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     errorType: ERROR_CHANNEL,
     timeoutMs: REMOVAL_TIMEOUT_MS,
   });
+  /** What its sweep's last list showed that no removal has taken, offered while nothing else is. */
+  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result.sweep);
+  const takeListing = useCallback(
+    (listing: ForgeSweepListing | null, settled: boolean): void => {
+      setSweepListing(listing);
+      if (listing) noteListing(listing);
+      if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
+    },
+    [noteListing],
+  );
   // What the removal fires, read once the confirmation opens.
   const automationRead = useBridgeMutation<RunRemovalAutomationAnswer>('sync:remove:automation', {
     responseType: 'sync:remove:automation:response',
@@ -865,7 +872,14 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       org={org}
     />
   );
-  const offered = removing.length > 0 || putBack.length > 0 || bringBack.length > 0 || callNamed;
+  /** Nothing of the run left but what the sweep's last list showed. */
+  const sweepAlone =
+    sweepLeft > 0 &&
+    !kept.sweepRefused &&
+    removing.length + putBack.length + bringBack.length === 0 &&
+    !callNamed;
+  const offered =
+    removing.length > 0 || putBack.length > 0 || bringBack.length > 0 || callNamed || sweepAlone;
   const kind = kindOf(kept);
   const words = KIND_KEYS[kind];
   const keptUntil =
@@ -894,7 +908,8 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         onClick={() => {
           setIncludeChanged(false);
           // Ticked for a run that stopped during a call: its sweep is what settles it.
-          setSweep(callNamed && !kept.sweepRefused);
+          // For what the last list showed alone too: nothing else takes it.
+          setSweep((callNamed && !kept.sweepRefused) || sweepAlone);
           setMuteAutomation(false);
           setConfirming(true);
         }}
@@ -1024,6 +1039,15 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       {undoneOn !== undefined && (
         <p className="text-[11px] text-text-primary" data-testid="sync-removal-back">
           {t('runResults.rewound.undoneAfterRemoval', { date: undoneOn })}
+        </p>
+      )}
+      {sweepAlone && !kept.refusal && (
+        <p className="text-[11px] text-status-warning" data-testid="sync-removal-sweep-left">
+          {t('runRemoval.sweep.left', {
+            count: sweepLeft,
+            formatted: formatNumber(sweepLeft),
+            org,
+          })}
         </p>
       )}
       {action}
