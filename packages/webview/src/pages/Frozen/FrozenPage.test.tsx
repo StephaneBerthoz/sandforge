@@ -1684,6 +1684,35 @@ describe('FrozenPage', () => {
     );
   });
 
+  it('says apart the records already gone before a reload’s purge, never among those it deleted', async () => {
+    useFrozenStore.setState({
+      tab: 'load',
+      status: statusFixture(),
+      loadReport: {
+        status: 'completed',
+        orgId: 'org-2',
+        mode: { pilot: false, reload: true },
+        startedAt: '2026-10-16T11:00:00Z',
+        durationMs: 1_000,
+        alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+        placeholders: [],
+        requiredDefaults: [],
+        perObject: [],
+        pass2: { resolved: 0, unresolved: [] },
+        personContact: { restored: 0, unresolved: [] },
+        purge: { deleted: {}, deactivated: {}, failures: [], alreadyGone: { Product2: 1 } },
+        mappingPath: '/tmp/sas/referenceid-mapping.json',
+        contractPath: '/tmp/sas/counting-contract.json',
+      },
+    });
+    render(<FrozenPage />);
+    await loadTabShown();
+
+    expect(screen.getByTestId('frozen-report-purge-already-gone').textContent).toBe(
+      'Already gone from the org before the reload purged anything: Product2 (1)',
+    );
+  });
+
   it('says what a reload’s purge took along that the loads did not write, under the object it deleted', async () => {
     // Live (GC15 C2), the contact a trigger made with an account of a load
     // went with the account the purge deleted, and nothing named it.

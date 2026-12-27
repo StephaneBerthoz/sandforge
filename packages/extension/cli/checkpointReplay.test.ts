@@ -940,6 +940,27 @@ describe('sandforge checkpoint replay', () => {
     expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
   });
 
+  it('counts as deleted, of the replays before, what the org deleted, and says apart a record already gone', async () => {
+    const world = await made();
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    const [contact] = world.target.org.all('Contact');
+    world.target.org.hardDelete('Contact', String(contact.Id));
+
+    expect(await run(world, ...of(world, '--again', '--yes'))).toBe(0);
+
+    expect(stdout + stderr).toContain(
+      'purge of earlier replays: 8 deleted, 0 deactivated, 0 failed, 1 already gone',
+    );
+    expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+
+    // None gone since: the line says nothing of it, and --json holds no count of it.
+    expect(await run(world, ...of(world, '--again', '--yes', '--json'))).toBe(0);
+    expect(stderr).toContain('purge of earlier replays: 9 deleted, 0 deactivated, 0 failed\n');
+    const { result } = JSON.parse(stdout) as { result: { purge: Record<string, unknown> } };
+    expect(result.purge.deleted).toEqual({ Account: 3, Contact: 6 });
+    expect(result.purge).not.toHaveProperty('alreadyGone');
+  });
+
   it('says a replay again in a replay’s words, never as a reload of earlier loads', async () => {
     const world = await made();
     expect(await run(world, ...of(world, '--yes'))).toBe(0);

@@ -924,6 +924,11 @@ export interface FrozenLoadReportInfo {
   };
   purge: {
     deleted: Record<string, number>;
+    /**
+     * Per object, records earlier loads created that the target held no more
+     * before the purge deleted anything. Absent when none was.
+     */
+    alreadyGone?: Record<string, number>;
     deactivated: Record<string, number>;
     failures: Array<{ objectApiName: string; recordId: string; errors: string[] }>;
     /**

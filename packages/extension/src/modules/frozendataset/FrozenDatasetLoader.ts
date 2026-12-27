@@ -173,6 +173,7 @@ import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
+import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import {
   findByKeys as findRecordsByKeys,
@@ -2486,7 +2487,7 @@ export class FrozenDatasetLoader {
             progress: 24,
             did:
               `Purge: ${total(purge.deleted)} deleted, ${total(purge.deactivated)} deactivated, ` +
-              `${purge.failures.length} failed`,
+              `${purge.failures.length} failed${alreadyGoneNote(purge)}`,
             refused: purge.failures.length,
             notDone: notReached.residuals,
             done: 'purged',
@@ -4357,10 +4358,10 @@ export class FrozenDatasetLoader {
     const known = reverseOrder.filter((o) => residualsByObject.has(o));
     const unknown = [...residualsByObject.keys()].filter((o) => !reverseOrder.includes(o)).sort();
     const order = [...known, ...unknown];
-    /** Keys of the residuals the session could read before the purge deleted anything. */
-    let inSight = new Set<string>();
+    /** What the session read of the residuals before the purge deleted anything. */
+    let before: ReadBeforePurge = { inSight: new Set(), unread: new Set() };
     try {
-      inSight = await this.residualsInSight(options.orgId, residualsByObject);
+      before = await this.residualsInSight(options.orgId, residualsByObject);
       // An activated order keeps its products and itself from being deleted —
       // "unable to modify activated order" — and the last load activated them.
       // Back to a draft first, and the deletes below can do their work.
@@ -4406,7 +4407,7 @@ export class FrozenDatasetLoader {
             // one with errors.
             outcomes.forEach((outcome, i) => {
               if (purgedBy(outcome)) {
-                purge.deleted[objectApiName] = (purge.deleted[objectApiName] ?? 0) + 1;
+                countPurged(purge, objectApiName, recordKey(round[i]), outcome, before);
                 settled.add(recordKey(round[i]));
               } else {
                 purge.failures.push({ objectApiName, recordId: round[i], errors: outcome.errors });
@@ -4416,7 +4417,7 @@ export class FrozenDatasetLoader {
           }
         }
       }
-      await this.purgeAgain(options, order, purge, settled, stop, secondTry);
+      await this.purgeAgain(options, order, purge, settled, stop, secondTry, before);
     } catch (err: unknown) {
       await giveBack();
       countNotReached();
@@ -4425,7 +4426,7 @@ export class FrozenDatasetLoader {
     // Read once every delete went out, as the removal reads it, and not after
     // a cancel: stopped, the purge sends nothing more but its statuses back.
     if (!options.signal?.aborted) {
-      await this.settleTakenAlong(options.orgId, purge, settled, inSight);
+      await this.settleTakenAlong(options.orgId, purge, settled, before.inSight);
     }
     await giveBack();
     countNotReached();
@@ -4440,8 +4441,9 @@ export class FrozenDatasetLoader {
   private async residualsInSight(
     orgId: string,
     residuals: ReadonlyMap<string, readonly string[]>,
-  ): Promise<Set<string>> {
+  ): Promise<ReadBeforePurge> {
     const inSight = new Set<string>();
+    const unread = new Set<string>();
     for (const [objectApiName, ids] of residuals) {
       try {
         for (const row of await this.readRecords(orgId, objectApiName, [], ids)) {
@@ -4449,9 +4451,10 @@ export class FrozenDatasetLoader {
         }
       } catch {
         // Unread: no record of it is taken for gone by a read that misses it.
+        unread.add(objectApiName);
       }
     }
-    return inSight;
+    return { inSight, unread };
   }
 
   /**
@@ -4474,6 +4477,7 @@ export class FrozenDatasetLoader {
     settled: Set<string>,
     stop: () => Promise<void>,
     secondTry: PurgeSecondTry,
+    before: ReadBeforePurge,
   ): Promise<void> {
     for (const objectApiName of order) {
       if (this.config.undeletableObjects?.[objectApiName] !== undefined) continue;
@@ -4498,7 +4502,7 @@ export class FrozenDatasetLoader {
           secondTry.tried++;
           if (purgedBy(outcome)) {
             purge.failures.splice(at, 1);
-            purge.deleted[objectApiName] = (purge.deleted[objectApiName] ?? 0) + 1;
+            countPurged(purge, objectApiName, recordKey(round[i]), outcome, before);
             settled.add(recordKey(round[i]));
             secondTry.went++;
           } else {

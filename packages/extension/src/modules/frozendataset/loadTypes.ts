@@ -514,8 +514,16 @@ export interface PerObjectLoadResult {
 
 /** Purge accounting for reload mode (children before parents). */
 export interface PurgeReport {
-  /** Deleted record count per object. */
+  /**
+   * Deleted record count per object: a record a parent deleted a step earlier
+   * took along is one of them.
+   */
   deleted: Record<string, number>;
+  /**
+   * Per object, records earlier loads created that the target held no more
+   * before the purge deleted anything. Absent when none was.
+   */
+  alreadyGone?: Record<string, number>;
   /** Deactivated record count per undeletable object. */
   deactivated: Record<string, number>;
   failures: Array<{ objectApiName: string; recordId: string; errors: string[] }>;

@@ -35,6 +35,7 @@ import type {
   FrozenLoadReport,
   TargetFieldDescribe,
   TargetObjectDescribe,
+  PurgeReport,
 } from './loadTypes.js';
 
 /**
@@ -3987,9 +3988,28 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
     expect(report.purge.failures).toEqual([]);
   });
 
-  it('counts a residual already deleted as purged', async () => {
+  it.each<[string, () => Promise<Array<Record<string, unknown>>>, Partial<PurgeReport>]>([
+    [
+      'its parent took along, as deleted: it was there before the purge',
+      async () => [{ Id: '003OLD-CONTACT' }],
+      { deleted: { Contact: 1 } },
+    ],
+    [
+      'gone before the purge, apart from those it deleted',
+      async () => [],
+      { deleted: {}, alreadyGone: { Contact: 1 } },
+    ],
+    [
+      'it could not read before the purge, as deleted: whether it was gone is not known',
+      async () => {
+        throw new Error('INVALID_TYPE: sObject type is not supported');
+      },
+      { deleted: { Contact: 1 } },
+    ],
+  ])('counts a residual already deleted as purged: one %s', async (_which, read, purge) => {
     // A parent's deletion takes its cascading children with it; asked to
-    // delete them a step later, the target answers ENTITY_IS_DELETED.
+    // delete them a step later, the target answers ENTITY_IS_DELETED, as it
+    // does of a record deleted days before.
     const dataset = makeAccountContactDataset();
     const sasDir = makeTmpDir();
     await seedPreviousMapping(sasDir, { 'Contact-000001': '003OLD-CONTACT' });
@@ -3998,13 +4018,17 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
     writer.delete = vi.fn(async (_org: string, _object: string, ids: string[]) =>
       ids.map((id) => ({ id, success: false, errors: ['ENTITY_IS_DELETED: entité supprimée'] })),
     );
-    const deps = makeDeps({ dataset, sasDir, writer });
+    const deps = makeDeps({
+      dataset,
+      sasDir,
+      writer,
+      queryImpl: async (_org, soql) => (soql.includes("'003OLD-CONTACT'") ? read() : []),
+    });
     const loader = new FrozenDatasetLoader(deps);
 
     const report = await loader.load(makeOptions(deps, dataset, { reload: true }));
 
-    expect(report.purge.failures).toEqual([]);
-    expect(report.purge.deleted).toEqual({ Contact: 1 });
+    expect(report.purge).toEqual({ ...purge, deactivated: {}, failures: [] });
     expect(report.status).toBe('completed');
   });
 
@@ -7397,7 +7421,8 @@ describe("FrozenDatasetLoader — what a reload's purge is refused, and a parent
       makeOptions(deps2, dataset, { reload: true }),
     );
 
-    expect(report.purge.deleted).toEqual({ ContractItemPrice: 1 });
+    expect(report.purge.deleted).toEqual({});
+    expect(report.purge.alreadyGone).toEqual({ ContractItemPrice: 1 });
     expect(report.purge.failures).toEqual([]);
     expect(await namesThePrice(sasDir)).toBe(false);
   });

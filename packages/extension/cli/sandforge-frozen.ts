@@ -268,6 +268,7 @@ import {
 } from '../src/modules/frozendataset/otherSasLoads.js';
 import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
+import { alreadyGoneNote } from '../src/modules/frozendataset/purgedRecords.js';
 import { makeSasFolderSync } from '../src/modules/frozendataset/sasFolder.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf } from './invocation.js';
@@ -2121,6 +2122,7 @@ export function messageLines(
         };
         purge: {
           deleted: Record<string, number>;
+          alreadyGone?: Record<string, number>;
           deactivated?: Record<string, number>;
           failures: Array<{ objectApiName: string; errors: string[] }>;
           leftUnrecorded?: Record<string, number>;
@@ -2266,10 +2268,11 @@ export function messageLines(
         Object.values(counts).reduce((a, b) => a + b, 0);
       const deleted = total(r.purge.deleted);
       const deactivated = total(r.purge.deactivated ?? {});
-      if (deleted + deactivated + r.purge.failures.length > 0) {
+      const gone = alreadyGoneNote(r.purge);
+      if (deleted + deactivated + r.purge.failures.length > 0 || gone !== '') {
         lines.push(
           `purge of earlier ${words.run}s: ${deleted} deleted, ${deactivated} deactivated, ` +
-            `${r.purge.failures.length} failed`,
+            `${r.purge.failures.length} failed${gone}`,
         );
         for (const f of r.purge.failures.slice(0, 5)) {
           lines.push(`  ${f.objectApiName}: ${f.errors[0] ?? '?'}`);

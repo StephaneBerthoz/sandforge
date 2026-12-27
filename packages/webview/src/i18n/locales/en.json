@@ -7534,6 +7534,7 @@
         "title": "What the reload purged of earlier loads",
         "deleted": "Deleted",
         "deactivated": "Deactivated",
+        "alreadyGone": "Already gone from the org before the reload purged anything: {{objects}}",
         "leftUnrecorded": "Left in place — a load recorded before loads kept what they created may have linked them: {{objects}}",
         "keptByThePlatform": "Kept — the platform does not delete these records, which earlier loads created and this one does not find again: {{objects}}",
         "keptUnderDeactivated": "Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: {{objects}}",

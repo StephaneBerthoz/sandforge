@@ -770,6 +770,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   // report that named none.
   const purgeRows = loadReport ? purgedRows(loadReport.purge) : [];
   const purgeFailureRows = reasonRows(purgeFailureReasons(loadReport?.purge.failures ?? []));
+  const purgeAlreadyGone = Object.entries(loadReport?.purge.alreadyGone ?? {});
   const leftUnrecorded = Object.entries(loadReport?.purge.leftUnrecorded ?? {});
   // Never sent to be deleted, the platform deleting none of them: refused,
   // they ended every reload with errors.
@@ -1909,6 +1910,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               {/* A reload's purge of what earlier loads created: what went, what stayed, and why. */}
               {purgeRows.length +
                 purgeFailureRows.length +
+                purgeAlreadyGone.length +
                 leftUnrecorded.length +
                 keptByThePlatform.length +
                 keptUnderDeactivated.length >
@@ -1935,6 +1937,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       data={purgeRows}
                       keyExtractor={(row) => row.key as string}
                     />
+                  )}
+                  {purgeAlreadyGone.length > 0 && (
+                    <p
+                      className="text-[11px] text-text-secondary"
+                      data-testid="frozen-report-purge-already-gone"
+                    >
+                      {t('frozen.report.purge.alreadyGone', {
+                        objects: purgeAlreadyGone
+                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                          .join(', '),
+                      })}
+                    </p>
                   )}
                   {leftUnrecorded.length > 0 && (
                     <p

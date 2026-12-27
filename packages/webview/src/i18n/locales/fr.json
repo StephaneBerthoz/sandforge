@@ -7534,6 +7534,7 @@
         "title": "Ce que le rechargement a purgé des chargements précédents",
         "deleted": "Supprimés",
         "deactivated": "Désactivés",
+        "alreadyGone": "Déjà absents de l'org avant que le rechargement purge quoi que ce soit : {{objects}}",
         "leftUnrecorded": "Laissés en place — un chargement enregistré avant que les chargements gardent ce qu'ils créent a pu s'y lier : {{objects}}",
         "keptByThePlatform": "Conservés — la plateforme ne supprime pas ces enregistrements, que des chargements antérieurs ont créés et que celui-ci ne retrouve pas : {{objects}}",
         "keptUnderDeactivated": "Conservés à côté de ce que le rechargement insère — des enregistrements d'un objet qu'il désactive en dépendent, et leur suppression les emporterait, ou serait refusée : {{objects}}",

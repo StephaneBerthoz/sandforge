@@ -7534,6 +7534,7 @@
         "title": "O que a recarga expurgou das cargas anteriores",
         "deleted": "Excluídos",
         "deactivated": "Desativados",
+        "alreadyGone": "Já não estavam na org antes de a recarga expurgar qualquer coisa: {{objects}}",
         "leftUnrecorded": "Mantidos no lugar — uma carga registrada antes de as cargas guardarem o que criam pode tê-los vinculado: {{objects}}",
         "keptByThePlatform": "Mantidos — a plataforma não exclui estes registros, que cargas anteriores criaram e que esta não encontra de novo: {{objects}}",
         "keptUnderDeactivated": "Mantidos ao lado do que a recarga insere — deles dependem registros de um objeto que ela desativa, que a exclusão levaria junto ou que a impediriam: {{objects}}",
