@@ -242,12 +242,14 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
           'DEV refused the session sf holds for it (INVALID_SESSION_ID: Session expired), and sf ' +
             `could not renew it. The proxy HTTPS_PROXY names, http://127.0.0.1:${proxy.port}, ` +
             `refused the call to 127.0.0.1:${org.port}: it did not take the user and the password ` +
-            'it was given (HTTP 407 Proxy Authentication Required). sf goes through it whatever ' +
-            'NO_PROXY names. Check the user and the password in HTTPS_PROXY, each special ' +
+            'it was given (HTTP 407 Proxy Authentication Required). sf goes through the proxy ' +
+            'whatever NO_PROXY names. Check the user and the password in HTTPS_PROXY, each special ' +
             'character as its %XX code, or name a proxy there that takes this machine without ' +
             'them. Then try again. Nothing was read from DEV.',
         );
-        expect(orgNotReachedOf(refusal)?.said).toContain('sf goes through it whatever NO_PROXY');
+        expect(orgNotReachedOf(refusal)?.said).toContain(
+          'sf goes through the proxy whatever NO_PROXY',
+        );
         expect(proxy.asked).toEqual([`127.0.0.1:${org.port}`]);
       } finally {
         proxy.close();
@@ -265,7 +267,7 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
 
       expect(refusal.code).toBe('ORG_TEMPORARILY_UNREACHABLE');
       expect(refusal.message).toMatch(
-        /^DEV refused the session .* did not answer \(connect ECONNREFUSED .*\)\. sf goes through it whatever NO_PROXY names\. Check that address/,
+        /^DEV refused the session .* did not answer \(connect ECONNREFUSED .*\)\. sf goes through the proxy whatever NO_PROXY names\. Check that address/,
       );
     } finally {
       org.close();
@@ -292,7 +294,7 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
 
       expect(refusal.code).toBe('PROXY_REFUSED');
       expect(refusal.message).toMatch(
-        /^DEV was not reached\. The proxy .* \(HTTP 403 Forbidden\)\. sf goes through it whatever NO_PROXY names\. Ask whoever runs/,
+        /^DEV was not reached\. The proxy .* \(HTTP 403 Forbidden\)\. sf goes through the proxy whatever NO_PROXY names\. Ask whoever runs/,
       );
     } finally {
       proxy.close();
@@ -347,7 +349,7 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
 
       expect(refusal.code).toBe('PROXY_REFUSED');
       expect(refusal.message).toMatch(
-        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403 Forbidden\)\. sf goes through it whatever NO_PROXY names\. /,
+        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403 Forbidden\)\. sf goes through the proxy whatever NO_PROXY names\. /,
       );
       expect(proxy.asked).toEqual(['login.salesforce.com:443']);
     } finally {

@@ -159,7 +159,7 @@ async function refuseNotReached(
   const alone = env !== process.env && sfGoesAnotherWay(url);
   throw notReachedRefusal(
     alias,
-    alone ? alsoSaying(why, 'sf goes through it whatever NO_PROXY names.') : why,
+    alone ? alsoSaying(why, 'sf goes through the proxy whatever NO_PROXY names.') : why,
     before,
   );
 }
