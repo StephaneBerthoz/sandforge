@@ -8,6 +8,9 @@ vi.mock('../../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+import { erasedSinceRefusal } from '../../src/modules/checkpoint/dataChangeMarks.js';
+import { commandOf } from '../invocation.js';
+import { changedSinceLines } from '../sandforge-checkpoint.js';
 import type { CommandRun, CommandRunner } from '../scriptRunner.js';
 import type { EnvStepDeps } from './envApply.js';
 import { readEnvFile, type EnvFileResolved } from './envFile.js';
@@ -20,6 +23,7 @@ import {
   rewindEnvironment,
   rewindQuestionOf,
   rewindRefusalOf,
+  rewindRelayLine,
   rewindResultLines,
   rewindTargetOf,
   type EnvRewindInput,
@@ -551,8 +555,9 @@ describe('a rewind of the environment', () => {
         '--max-records that holds it. No record was written.',
     };
 
+    const at = { target: TARGET, checkpoint: AFTER, journalDir };
     expect(
-      envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }).message,
+      envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }, at).message,
     ).toBe(
       'The rewind of pool-1 would rewind 9 records (5 to delete, 4 to give back, 0 to bring ' +
         'back), past checkpoint.reset.maxRecords, 4. reset refused; raise ' +
@@ -560,18 +565,45 @@ describe('a rewind of the environment', () => {
         'what it takes back. No record was written.',
     );
     expect(
-      envRewindRefusal('destroy', refusal, {
-        refuseWhenActive: false,
-        maxRecords: 4,
-        fromPreview: true,
-      }).message,
+      envRewindRefusal(
+        'destroy',
+        refusal,
+        { refuseWhenActive: false, maxRecords: 4, fromPreview: true },
+        at,
+      ).message,
     ).toContain(
       'past the 4 its preview counted. destroy --rewind refused; the org changed since its ' +
         'preview: destroy --rewind again previews it again.',
     );
     // Any other refusal as it came.
     const other = { code: 'EMAILS_DELIVERED', message: 'pool-1 delivers every email.' };
-    expect(envRewindRefusal('reset', other, { refuseWhenActive: true })).toEqual(other);
+    expect(envRewindRefusal('reset', other, { refuseWhenActive: true }, at)).toEqual(other);
+  });
+
+  it('names no flag it does not take: what the preview says of an erasure, a masking and records outside, each by the command that lifts it', () => {
+    const rewind = `${commandOf('checkpoint')} rewind`;
+    const relayed = changedSinceLines({
+      maskedSince: { fields: ['Account.Phone'], at: '2026-10-25T09:30:00.000Z' },
+      erasedSince: { objects: ['Contact'], at: '2026-10-25T09:40:00.000Z' },
+    }).map((line) => rewindRelayLine(line));
+
+    expect(relayed[0]).toContain(`${rewind} --accept-unmask gives back the values`);
+    expect(relayed[0]).not.toContain(`rewind ${rewind}`);
+    expect(relayed[1]).toContain('Contact; a rewind to it would bring them back');
+    expect(relayed.join(' ')).not.toContain('--accept-erased');
+    expect(
+      rewindRelayLine(
+        '  without --accept-outside, the records they hang from stay, and so do they: each is ' +
+          'said once the rewind is through',
+      ),
+    ).toContain(`without ${rewind} --accept-outside, the records`);
+    // Its refusal is said once, in this command's words.
+    const { message } = erasedSinceRefusal(
+      'pool-1',
+      { objects: ['Contact'], at: '2026-10-25T09:40:00.000Z' },
+      'No record was written.',
+    );
+    expect(rewindRelayLine(message)).toBeUndefined();
   });
 
   it('asks its preview what a rewind held to the same bounds would be refused for, before the question', async () => {

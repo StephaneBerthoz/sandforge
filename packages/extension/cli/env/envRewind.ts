@@ -45,6 +45,8 @@ import type {
   EnvStepResult,
 } from '@sandforge/shared';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
+import { ERASED_LIFTED_BY } from '../../src/modules/checkpoint/dataChangeMarks.js';
+import { commandOf, typedWord } from '../invocation.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { isStopCode, removeResource, usersStepLines, type EnvStepDeps } from './envApply.js';
 import {
@@ -141,30 +143,74 @@ const PEOPLE_ACTIVE_WORDS =
 const TOO_MANY_WORDS =
   'Rewind refused; read its preview (--dry-run), then give a --max-records that holds it.';
 
+/** How it ends one whose checkpoint predates an erasure, by the panel and its own flag. */
+const ERASED_WORDS = `Rewind refused; ${ERASED_LIFTED_BY}.`;
+
+/** What its preview says a rewind does of the person erased, and the flag it names. */
+const ERASED_NOTE_WORDS = '; a rewind brings them back, and is refused without --accept-erased';
+
+/** The flags its preview names that `sandforge env` does not take: named with the command that does. */
+const CHECKPOINT_FLAGS = /(?:rewind )?(--accept-unmask|--accept-outside)/g;
+
 /**
  * A line the checkpoint script says as the rewind or its preview runs,
  * relayed: held back when it refuses the rewind for its bounds in the
  * script's words, which this command says itself in the environment's
- * (`envRewindRefusal`); every other line as it came. Relayed, a reset
+ * (`envRewindRefusal`); a flag `sandforge env` does not take, named with the
+ * command that takes it; every other line as it came. Relayed, a reset
  * refused for the people at work said first "or without
  * --refuse-when-active", a flag `sandforge env` does not take, then the same
  * refusal again in its own words.
  */
 export function rewindRelayLine(line: string): string | undefined {
-  return line.includes(PEOPLE_ACTIVE_WORDS) || line.includes(TOO_MANY_WORDS) ? undefined : line;
+  if ([PEOPLE_ACTIVE_WORDS, TOO_MANY_WORDS, ERASED_WORDS].some((words) => line.includes(words))) {
+    return undefined;
+  }
+  return line
+    .replace(ERASED_NOTE_WORDS, '; a rewind to it would bring them back')
+    .replace(CHECKPOINT_FLAGS, `${commandOf('checkpoint')} rewind $1`);
 }
 
+/** The checkpoint a verb rewinds to, and where: what the line that rewinds it by hand names. */
+export type RewindPlace = Pick<EnvRewindInput, 'target'> & {
+  checkpoint: string;
+  journalDir: string;
+};
+
 /**
- * A refusal of the rewind's bounds in the environment's words: the line's
- * flag and the file's key lift it, where the checkpoint script names its own
- * flags. Any other refusal as it came.
+ * A refusal of the rewind in the environment's words: the line's flag and the
+ * file's key lift its bounds, where the checkpoint script names its own
+ * flags. One whose checkpoint predates an erasure is lifted by none here, an
+ * environment bringing back no one erased: an apply that writes takes a
+ * checkpoint after the erasure, a destroy without `--rewind` needs none, and
+ * who means it rewinds by hand. Any other refusal as it came.
  */
 export function envRewindRefusal(
   verb: EnvRewindInput['verb'],
   refusal: { code: string; message: string },
   bounds: EnvRewindBounds & { fromPreview?: boolean },
+  at: RewindPlace,
 ): { code: string; message: string } {
   const name = verb === 'reset' ? 'reset' : 'destroy --rewind';
+  if (refusal.code === 'REWIND_PREDATES_ERASURE') {
+    const byHand =
+      `${commandOf('checkpoint')} rewind --org ${typedWord(at.target.alias)} --checkpoint ` +
+      `${at.checkpoint} --store ${typedWord(envCheckpointStoreOf(at.journalDir))} --accept-erased`;
+    const way =
+      verb === 'reset'
+        ? 'Apply again with --replace and one of its resources, and once more if that ends in ' +
+          'exit 3, then reset: an apply that writes takes a checkpoint after the erasure, one ' +
+          'that writes nothing keeps the one from before'
+        : 'destroy without --rewind takes back what the environment wrote and brings back no one';
+    return {
+      ...refusal,
+      message: refusal.message.replace(
+        ERASED_WORDS,
+        `${name} refused: an environment brings back no one erased. ${way}. To rewind it all the ` +
+          `same, rewind by hand (${byHand}).`,
+      ),
+    };
+  }
   if (refusal.code === 'PEOPLE_ACTIVE') {
     return {
       ...refusal,
@@ -315,10 +361,19 @@ export async function previewEnvRewind(
     { relayLine: rewindRelayLine },
   );
   const preview = rewindPreviewOf(ran);
-  // Refused for its bounds, it is said before the question, in the file's words.
-  return 'bounded' in preview && preview.bounded !== undefined
-    ? { ...preview, bounded: envRewindRefusal(input.verb, preview.bounded, bounds) }
-    : preview;
+  if (!('differs' in preview)) return preview;
+  // Its own refusal and its bounds' are said before the question, in the file's words.
+  const at = { target: input.target, checkpoint: to.checkpoint, journalDir: deps.journalDir };
+  const { refusal, bounded } = preview;
+  return {
+    ...preview,
+    ...(refusal !== undefined
+      ? { refusal: envRewindRefusal(input.verb, refusal, bounds, at) }
+      : {}),
+    ...(bounded !== undefined
+      ? { bounded: envRewindRefusal(input.verb, bounded, bounds, at) }
+      : {}),
+  };
 }
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -620,7 +675,11 @@ export async function rewindEnvironment(
           ? `${ran.refusal.message} ${verb === 'reset' ? 'reset' : 'destroy --rewind'} never ` +
             'makes records again with new Ids, which the state would no longer name: rewind with ' +
             'sandforge checkpoint itself, then apply again.'
-          : envRewindRefusal(verb, ran.refusal, bounds).message;
+          : envRewindRefusal(verb, ran.refusal, bounds, {
+              target,
+              checkpoint: to.checkpoint,
+              journalDir: deps.journalDir,
+            }).message;
     return {
       result: {
         ...base,

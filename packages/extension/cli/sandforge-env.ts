@@ -537,8 +537,8 @@ checkpoint the file asks that its script refuses, a
 production source without anonymize or accept: { realData: true }, no checkpoint to reset or
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 --accept-unseen, a rewind refused for people at work without --accept-people-at-work
-(PEOPLE_ACTIVE) or past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND), a plan --plan
-names that no longer holds, is a day old or was refused when it was made, no state for output to
+(PEOPLE_ACTIVE), past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from
+before DataOps erased a person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds, is a day old or was refused when it was made, no state for output to
 read, a state recover of a state that reads, of another org or of a later SandForge, of a summary
 of another org or that does not read, of two runs of one rank, or of no run at all —, or nothing
 written; 2 a bad command line, a file that does not validate, or for init one that is there

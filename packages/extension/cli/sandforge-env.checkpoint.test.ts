@@ -29,6 +29,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { openEnvStore } from './env/envState.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
@@ -432,6 +433,114 @@ describe('checkpoint.after, and reset', () => {
     expect(stdout.join('')).toContain(
       '0 to delete · 0 to give back · 0 to bring back — nothing differs',
     );
+  });
+
+  describe('once DataOps erased a person after the checkpoint', () => {
+    /** Applied, its checkpoint taken, then a person erased and a record renamed. */
+    const erased = async (checkpoint: Record<string, unknown>): Promise<string> => {
+      writeFile(file(checkpoint));
+      const applied = await run(line('apply', '--yes'));
+      expect(applied.code, applied.said).toBe(0);
+      vi.setSystemTime(Date.now() + 60_000);
+      await markDataChange(
+        ORG_ID,
+        { kind: 'erased', objects: ['Contact'] },
+        { root: join(journalDir, 'checkpoints'), now: new Date() },
+      );
+      const [first] = world.records('Account');
+      world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+      vi.setSystemTime(Date.now() + 60_000);
+      return String(first?.['Id']);
+    };
+    const nameOf = (id: string) => world.records('Account').find((r) => r['Id'] === id)?.['Name'];
+
+    it('refuses the reset, sending to an apply that writes, after which the reset goes', async () => {
+      const id = await erased({ after: 'baseline' });
+
+      const refused = await run(line('reset', '--yes', '--json'));
+
+      expect(refused.code, refused.said).toBe(1);
+      const answer = envRewindResultSchema.parse(refused.answer) as EnvRewindResult;
+      expect(answer.refusalCodes).toEqual(['REWIND_PREDATES_ERASURE']);
+      expect(answer.refusal).toContain(
+        'reset refused: an environment brings back no one erased. Apply again with --replace and ' +
+          'one of its resources, and once more if that ends in exit 3, then reset: an apply that ' +
+          'writes takes a checkpoint after the erasure, one that writes nothing keeps the one ' +
+          'from before. To rewind it all the same, rewind by hand (',
+      );
+      expect(answer.refusal).not.toContain('Checkpoint panel');
+      // Said once, never first in the words of a command that takes another flag.
+      expect(refused.said.match(/refused \(REWIND_PREDATES_ERASURE\)/g)).toHaveLength(1);
+      expect(nameOf(id)).toBe('Renamed by a test');
+
+      // An apply that writes nothing keeps the checkpoint, as the refusal says.
+      expect((await run(line('apply', '--yes'))).code).toBe(0);
+      expect((await run(line('reset', '--yes'))).code).toBe(1);
+
+      // The renamed record is kept, exit 3: applied once more, the reset goes.
+      const replaced = await run(line('apply', '--yes', '--replace', 'accounts'));
+      expect(replaced.code, replaced.said).toBe(3);
+      expect((await run(line('apply', '--yes'))).code).toBe(0);
+      const last = String(world.records('Account').at(-1)?.['Id']);
+      world.org.edit('Account', last, { Name: 'Renamed again' }, COLLEAGUE);
+      const reset = await run(line('reset', '--yes'));
+      expect(reset.code, reset.said).toBe(0);
+      expect(nameOf(last)).toBe('SFENV account');
+    });
+
+    it('names the line that rewinds it all the same, which goes as a shell reads it', async () => {
+      const id = await erased({ after: 'baseline' });
+      const refused = await run(line('reset', '--yes', '--json'));
+      const { refusal = '' } = envRewindResultSchema.parse(refused.answer) as EnvRewindResult;
+
+      const byHand = /rewind by hand \((.+?)\)\. No record/.exec(refusal)?.[1] ?? '';
+      expect(byHand.startsWith(`${commandOf('checkpoint')} rewind `)).toBe(true);
+      const words = (
+        byHand.slice(commandOf('checkpoint').length).match(/"[^"]*"|'[^']*'|\S+/g) ?? []
+      ).map((word) => word.replace(/^["']|["']$/g, ''));
+      const rewound = await runner(
+        'sandforge-checkpoint',
+        [...words, '--yes', '--json'],
+        new AbortController().signal,
+      );
+
+      expect(rewound.code, rewound.stderr).toBe(0);
+      expect(nameOf(id)).toBe('SFENV account');
+    });
+
+    it('says so on a terminal before it asks for the alias', async () => {
+      await erased({ after: 'baseline' });
+      const asked: string[] = [];
+
+      const refused = await run(line('reset'), {
+        ask: async (question) => {
+          asked.push(question);
+          return 'POOL';
+        },
+      });
+
+      expect(refused.code).toBe(1);
+      expect(asked).toEqual([]);
+      const said = stdout.join('') + refused.said;
+      expect(said).toContain('refused (REWIND_PREDATES_ERASURE)');
+      expect(said).toContain('reset refused: an environment brings back no one erased.');
+      expect(said).not.toContain('Checkpoint panel');
+    });
+
+    it('sends a destroy --rewind to the destroy that rewinds nothing, which goes', async () => {
+      await erased({ before: true });
+
+      const refused = await run(line('destroy', '--rewind', '--yes', '--json'));
+
+      expect(refused.code, refused.said).toBe(1);
+      expect((envRewindResultSchema.parse(refused.answer) as EnvRewindResult).refusal).toContain(
+        'destroy --rewind refused: an environment brings back no one erased. destroy without ' +
+          '--rewind takes back what the environment wrote and brings back no one.',
+      );
+      const destroyed = await run(line('destroy', '--yes', '--include-changed'));
+      expect(destroyed.code, destroyed.said).toBe(0);
+      expect(world.records('Account')).toEqual([]);
+    });
   });
 
   describe('on a sandbox people work in', () => {
