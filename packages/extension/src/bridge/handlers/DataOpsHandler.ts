@@ -59,7 +59,7 @@ import type { Connection, QueryOptions, QueryResult } from 'jsforce';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { articleReads } from '../../core/common/articleReads.js';
-import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
@@ -85,8 +85,7 @@ import {
   rowsById,
   throughArchive,
 } from '../../modules/dataops/archivedActivities.js';
-import { queryAll, queryAllBounded } from '../../core/common/soqlQueryHelper.js';
-import type { BoundedRecords } from '../../core/common/soqlQueryHelper.js';
+import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import {
   oneStampOf,
   readOtherColumns,
@@ -206,6 +205,12 @@ import {
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
+import {
+  maskingPage,
+  pageEnd,
+  RECORD_ID,
+  rowsOfTheRun,
+} from '../../modules/dataops/maskingPages.js';
 import {
   damageOfLeft,
   SNAPSHOT_DAMAGED,
@@ -941,9 +946,6 @@ const MASKING_BATCH_SIZE = 200;
  */
 const MASKING_API_STOP_PERCENT = 95;
 
-/** A record id, as the last row of a page hands it on: 15 or 18 letters and digits. */
-const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
-
 /** One object of a masking run: its rules, its counts, and how far the run got through it. */
 interface MaskingWork {
   objectName: string;
@@ -1082,59 +1084,6 @@ function previewValue(value: unknown): AnonymizePreviewValue {
   return JSON.stringify(value);
 }
 
-/**
- * One page of the rows a masking run reads: the first `pageSize` by Id after
- * `afterId`, or from the first.
- *
- * By Id rather than down one cursor followed with `queryMore`: each page is a
- * statement of its own, so no query locator stays open on the org while the
- * page before is masked and written back — an org keeps a few per user and
- * drops the oldest, and one left idle expires — and each page starts after the
- * last row of the one before, whatever was written in between.
- * `queryAllBounded`, which the backup reads with, reads the page whole,
- * following the batches the org splits a wide one into, and says when it came
- * back full: only then can more rows follow.
- *
- * @param afterId - The last row of the page before, as {@link pageEnd} checked
- *   it: letters and digits only, so it goes into the statement as it is.
- * @param where - The run's filter, as the payload schema let it through.
- */
-async function maskingPage(
-  conn: Connection,
-  objectApiName: string,
-  fields: string,
-  pageSize: number,
-  afterId: string | undefined,
-  where?: string,
-): Promise<BoundedRecords<Record<string, unknown>>> {
-  const rows = rowsOfTheRun(maskedRowsOf(objectApiName, where), afterId);
-  return queryAllBounded<Record<string, unknown>>(
-    throughArchive(conn, objectApiName),
-    `SELECT ${fields} FROM ${objectApiName}${rows} ORDER BY Id LIMIT ${pageSize}`,
-    pageSize,
-  );
-}
-
-/**
- * The WHERE of a masking run's statements: its filter, and past the row it
- * reached. The filter goes in parentheses, so an `OR` in it does not reach
- * past the row the run reached; it is checked again here, as every builder of
- * a filter checks it, for one that leaves a parenthesis open or goes on past
- * the condition.
- *
- * @param where - The run's filter; absent or blank for every row.
- * @param afterId - The last row handled, letters and digits only.
- * @throws When the filter does more than filter.
- */
-function rowsOfTheRun(where: string | undefined, afterId: string | undefined): string {
-  const filter = where?.trim();
-  const conditions = [
-    ...(filter ? [`(${assertSoqlWhere(filter)})`] : []),
-    ...(afterId === undefined ? [] : [`Id > '${afterId}'`]),
-  ];
-  return conditions.length === 0 ? '' : ` WHERE ${conditions.join(' AND ')}`;
-}
-
 /** A run's filter as it was given, or undefined for none: a blank one filters nothing. */
 function filterOf(payload: { where?: string }): string | undefined {
   const where = payload.where?.trim();
@@ -1210,28 +1159,6 @@ async function everyRow(
     rows.push(...page.records);
   }
   return rows;
-}
-
-/**
- * Where the next page of a masking run starts: after the last row of this one.
- *
- * @throws When that row carries no record id, or the one the page started
- *   after: the org did not move past it, and going on would write the same
- *   rows again and never reach the end.
- */
-function pageEnd(
-  records: ReadonlyArray<Record<string, unknown>>,
-  afterId: string | undefined,
-  objectApiName: string,
-): string {
-  const lastId = records[records.length - 1]?.Id;
-  if (typeof lastId !== 'string' || !RECORD_ID.test(lastId) || lastId === afterId) {
-    throw new Error(
-      `The org answered a page of ${objectApiName} that does not end past the page before it: ` +
-        'masking stopped there rather than write the same rows again.',
-    );
-  }
-  return lastId;
 }
 
 /** Whether the org refused an update of a row because the row was deleted since it was read. */

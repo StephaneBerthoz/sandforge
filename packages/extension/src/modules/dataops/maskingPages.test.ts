@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { maskingPage, pageEnd, rowsOfTheRun } from './maskingPages.js';
+
+const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+
+/** An org that answers every statement with these records, and keeps what it was asked. */
+function orgOf(records: Array<Record<string, unknown>>): {
+  conn: PagedReads;
+  query: ReturnType<typeof vi.fn>;
+} {
+  const query = vi.fn(async () => ({ records, done: true, totalSize: records.length }));
+  return { conn: { query, queryMore: vi.fn() } as unknown as PagedReads, query };
+}
+
+describe('maskingPage', () => {
+  it('reads the first records by Id, past the last one of the page before, under the filter', async () => {
+    const { conn, query } = orgOf([{ Id: idOf(1) }]);
+
+    await maskingPage(conn, 'Contact', 'Id, Email', 2, undefined);
+    await maskingPage(conn, 'Contact', 'Id, Email', 2, idOf(1), "Email != null OR Name = 'A'");
+
+    expect(query.mock.calls.map(([soql]: unknown[]) => soql)).toEqual([
+      'SELECT Id, Email FROM Contact ORDER BY Id LIMIT 2',
+      `SELECT Id, Email FROM Contact WHERE (Email != null OR Name = 'A') AND Id > '${idOf(1)}' ` +
+        'ORDER BY Id LIMIT 2',
+    ]);
+  });
+
+  it('says a page that came back full may have more behind it, and a short one has not', async () => {
+    const full = orgOf([{ Id: idOf(1) }, { Id: idOf(2) }]);
+    const short = orgOf([{ Id: idOf(1) }]);
+
+    expect((await maskingPage(full.conn, 'Contact', 'Id', 2, undefined)).truncated).toBe(true);
+    expect((await maskingPage(short.conn, 'Contact', 'Id', 2, undefined)).truncated).toBe(false);
+  });
+
+  it('reads the archived tasks with the others, the deleted ones left out', async () => {
+    const { conn, query } = orgOf([]);
+
+    await maskingPage(conn, 'Task', 'Id', 2, undefined);
+
+    expect(query).toHaveBeenCalledWith(
+      'SELECT Id FROM Task WHERE (IsDeleted = false) ORDER BY Id LIMIT 2',
+      expect.objectContaining({ scanAll: true }),
+    );
+  });
+});
+
+describe('rowsOfTheRun', () => {
+  it('keeps every row without a filter, and refuses one that does more than filter', () => {
+    expect(rowsOfTheRun(undefined, undefined)).toBe('');
+    expect(rowsOfTheRun('  ', undefined)).toBe('');
+    expect(() => rowsOfTheRun("Name = 'A') OR (Id != null", undefined)).toThrow();
+  });
+});
+
+describe('pageEnd', () => {
+  it('gives the last record of a page', () => {
+    expect(pageEnd([{ Id: idOf(1) }, { Id: idOf(2) }], undefined, 'Contact')).toBe(idOf(2));
+  });
+
+  it('stops on a page that does not go past the one before, or whose last record has no Id', () => {
+    expect(() => pageEnd([{ Id: idOf(1) }], idOf(1), 'Contact')).toThrow('does not end past');
+    expect(() => pageEnd([{ Email: 'a@corp-sample.test' }], undefined, 'Contact')).toThrow(
+      'a page of Contact',
+    );
+  });
+});
