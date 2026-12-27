@@ -29,6 +29,9 @@
  *   `IsLatestVersion = false`, which the org refuses without a filter on `Id`
  *   or `KnowledgeArticleId` (P2.4), and without one on
  *   `PublishStatus = 'Archived'` (G-F2).
+ * - A read of versions names their ids or one status of theirs: by their
+ *   article alone, a scratch org refuses it (API 62 to 68), which the
+ *   Developer Edition of the probes took.
  * - A `CaseArticle` is created with the article's id, never the version's;
  *   the platform fills the version it was linked at, and counts the link on
  *   the article and the version (P3.2). It goes with its case, `IsDeleted` in
@@ -85,6 +88,19 @@ export const ARCHIVED_FILTER_REFUSAL = {
   errorCode: 'MALFORMED_QUERY',
   message:
     "Implementation restriction: When filtering by isLatestVersion=false, you also filter by PublishStatus = 'archived'",
+};
+
+/**
+ * What a scratch org answers a read of versions that names neither their ids
+ * nor one status of theirs, by their article included.
+ */
+export const VERSION_FILTER_REFUSAL = {
+  errorCode: 'MALFORMED_QUERY',
+  message:
+    'Implementation restriction: When querying or searching the Knowledge__kav object, you must ' +
+    "filter using the following syntax: Id = [single ID], Id IN [list of ID's] or " +
+    'PublishStatus = [status]. In addition PublishStatus is only permitted in a top-level AND ' +
+    'condition.',
 };
 
 /** The fields of a version as a base turned on afresh describes them (P1). */
@@ -546,6 +562,9 @@ export class MemoryKnowledgeOrg extends MemoryRemovalOrg {
     }
     if (archived && !/\bPublishStatus\s*=\s*'Archived'/i.test(soql)) {
       return orgError(ARCHIVED_FILTER_REFUSAL.errorCode, ARCHIVED_FILTER_REFUSAL.message);
+    }
+    if (!/\bId\s*(?:=|IN\b)/i.test(soql) && !/\bPublishStatus\s*=\s*'/i.test(soql)) {
+      return orgError(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
     }
     return undefined;
   }

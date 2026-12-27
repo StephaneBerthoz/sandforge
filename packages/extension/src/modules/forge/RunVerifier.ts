@@ -47,6 +47,7 @@ import { LIVE_ROWS, archivesRows, byIdReadsOf } from '../dataops/archivedActivit
 import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.js';
 import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { articleStatusFilters } from '../seed/articleRemoval.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
 import { ownValueReplaced } from './stages/mappedNames.js';
@@ -981,10 +982,14 @@ export class RunVerifier {
         `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${CREATED_BY} = '${user}' ` +
         `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
         (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '');
-      const answer = all
-        ? await this.deps.target.queryAll(`${count} AND ${LIVE_ROWS}`)
-        : await this.deps.target.query(count);
-      return answer.totalSize;
+      let counted = 0;
+      for (const status of articleStatusFilters(objectApiName)) {
+        const answer = all
+          ? await this.deps.target.queryAll(`${count} AND ${LIVE_ROWS}`)
+          : await this.deps.target.query(`${count}${status}`);
+        counted += answer.totalSize;
+      }
+      return counted;
     } catch {
       return undefined;
     }

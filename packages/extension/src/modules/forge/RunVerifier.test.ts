@@ -1081,6 +1081,55 @@ describe('RunVerifier — lookups the target explains', () => {
       expect(objectOf(verification, 'Contact').moreInTheWindow).toBeUndefined();
     });
 
+    it('counts Knowledge articles one status at a time, the org refusing a count of them all', async () => {
+      const [first, second] = [tid('ka0', 1), tid('ka0', 2)];
+      const created = { CreatedById: RUN_USER, CreatedDate: '2026-10-01T09:30:00.000+0000' };
+      const target = fakeOrg({
+        Knowledge__kav: {
+          fields: [
+            { name: 'Id', type: 'id' },
+            { name: 'Title', type: 'string', createable: true, updateable: true },
+          ],
+          rows: new Map([
+            [first, targetRow(first, created)],
+            [second, targetRow(second, created)],
+          ]),
+        },
+      });
+      const byStatus: Record<string, number> = { Online: 2, Draft: 1, Archived: 0 };
+      const answered = target.query;
+      target.query = vi.fn(async (soql: string) => {
+        if (!soql.startsWith('SELECT COUNT()')) return answered(soql);
+        const status = / AND PublishStatus = '(\w+)'$/.exec(soql)?.[1];
+        if (status === undefined) {
+          throw new Error(
+            'MALFORMED_QUERY: Implementation restriction: When querying or searching the ' +
+              'Knowledge__kav object, you must filter using the following syntax: Id = [single ' +
+              "ID], Id IN [list of ID's] or PublishStatus = [status].",
+          );
+        }
+        return { totalSize: byStatus[status], records: [] };
+      });
+
+      const verification = await new RunVerifier({
+        target,
+        source: { unavailable: 'not kept' },
+      }).verify(
+        {
+          records: [{ objectApiName: 'Knowledge__kav', ids: [first, second] }],
+          remapTable: {},
+          runStartedAt: new Date(RUN_START),
+          runEndedAt: new Date(RUN_END),
+        },
+        NO_WAIT,
+      );
+
+      expect(objectOf(verification, 'Knowledge__kav')).toMatchObject({
+        present: 2,
+        moreInTheWindow: 1,
+      });
+    });
+
     it('counts nothing when the run’s first write is not known', async () => {
       const { target, source, run, counts } = withCopies(200);
 

@@ -61,6 +61,22 @@ const VERSION_GONE = {
 /** The filter that reads archived versions, which no other read shows: see {@link versionsOf}. */
 const ARCHIVED = " AND IsLatestVersion = false AND PublishStatus = 'Archived'";
 
+/** The filters that read the latest version of an article, one status each. */
+const BY_STATUS: readonly string[] = ['Online', 'Draft', 'Archived'].map(
+  (status) => ` AND PublishStatus = '${status}'`,
+);
+
+/**
+ * The filters a read of `objectApiName` that names no record's id is sent
+ * with, a statement each, its answers put together: a status of an article
+ * version object's, which some orgs read by nothing else (`MALFORMED_QUERY …
+ * you must filter using the following syntax: Id = [single ID], Id IN [list
+ * of ID's] or PublishStatus = [status]`), and none for any other object.
+ */
+export function articleStatusFilters(objectApiName: string): readonly string[] {
+  return isArticleVersionObject(objectApiName) ? BY_STATUS : [''];
+}
+
 /** Why a version is never sent by a Bulk API job. */
 const NOT_BY_JOB = 'An article version is deleted through its article, over REST.';
 
@@ -149,7 +165,9 @@ async function describedAsItsArticle(org: RemovalOrg, versionObject: string): Pr
  * the article and `PublishStatus = 'Archived'` gave none). The org takes
  * that filter only with a filter on `Id` or `KnowledgeArticleId` (P2) and on
  * `PublishStatus = 'Archived'`: without the second, `MALFORMED_QUERY`, every
- * version of the removal refused before any article was deleted (G-F2).
+ * version of the removal refused before any article was deleted (G-F2). By
+ * the article, each status is read on its own: a scratch org refused the read
+ * that names none, and its articles all stayed published.
  */
 async function versionsOf(
   org: RemovalOrg,
@@ -180,10 +198,10 @@ async function versionsOf(
     }
   }
   const articles = [...new Set(articleOf.values())];
-  for (const latest of ['', ARCHIVED]) {
+  for (const status of [...BY_STATUS, ARCHIVED]) {
     for (const list of idLists(articles)) {
       const answer = await org.query(
-        `SELECT Id, KnowledgeArticleId FROM ${object} WHERE KnowledgeArticleId IN (${list})${latest}`,
+        `SELECT Id, KnowledgeArticleId FROM ${object} WHERE KnowledgeArticleId IN (${list})${status}`,
       );
       keep(answer.records);
     }

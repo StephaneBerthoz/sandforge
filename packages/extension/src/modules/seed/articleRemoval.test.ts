@@ -6,6 +6,7 @@ import { ARTICLE, ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryK
 import {
   OTHER_VERSIONS_KEPT,
   articleObjectOf,
+  articleStatusFilters,
   isArticleVersionObject,
   withArticleRemoval,
 } from './articleRemoval';
@@ -111,6 +112,51 @@ describe('the removal of a run that wrote Knowledge articles', () => {
     expect(org.all(ARTICLE_VERSION)).toEqual([]);
     expect(org.inBin(ARTICLE).map((row) => row.Id)).toEqual(articles);
     expect(versions).toHaveLength(3);
+  });
+
+  it('reads the versions of an article one status at a time: by the article alone, the org refuses the read and every article stayed published', async () => {
+    const org = new MemoryKnowledgeOrg();
+    const { run } = await runOfArticles(org, 2);
+    later(60);
+    const asked = vi.spyOn(org, 'query');
+
+    const { result } = await removeSyncRun({
+      run,
+      org,
+      includeChanged: false,
+      store: stateStore(),
+    });
+
+    expect(result.objects[0]).toMatchObject({ deleted: 2, refused: 0 });
+    const byArticle = asked.mock.calls
+      .map(([soql]) => soql)
+      .filter((soql) => /KnowledgeArticleId IN /.test(soql));
+    expect(byArticle.map((soql) => soql.replace(/^.*?\)/, ''))).toEqual([
+      " AND PublishStatus = 'Online'",
+      " AND PublishStatus = 'Draft'",
+      " AND PublishStatus = 'Archived'",
+      " AND IsLatestVersion = false AND PublishStatus = 'Archived'",
+    ]);
+  });
+
+  it('keeps an article archived whole since with a version of it the run did not write', async () => {
+    const org = new MemoryKnowledgeOrg();
+    const { run, versions } = await runOfArticles(org, 1);
+    later(60);
+    const other = org.editOnline(versions[0], { Title: 'SF-T 0, another edition' });
+    // Archived as the article's latest version, which only its status tells.
+    org.all(ARTICLE_VERSION).find((row) => row.Id === other)!.PublishStatus = 'Archived';
+
+    const { result } = await removeSyncRun({
+      run,
+      org,
+      includeChanged: false,
+      store: stateStore(),
+    });
+
+    expect(result.objects[0]).toMatchObject({ deleted: 0, refused: 1 });
+    expect(result.objects[0].reasons).toContain(OTHER_VERSIONS_KEPT);
+    expect(org.all(ARTICLE)).toHaveLength(1);
   });
 
   it('previews the articles as records it deletes, never as ones the user may not delete', async () => {
@@ -303,6 +349,17 @@ describe('the removal of a run that wrote Knowledge articles', () => {
 
     expect(outcome.objects[0]).toMatchObject({ deleted: 1, alreadyGone: 1, refused: 0 });
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('articleStatusFilters', () => {
+  it('names one status a read for an article version object, and nothing for any other', () => {
+    expect(articleStatusFilters('Knowledge__kav')).toEqual([
+      " AND PublishStatus = 'Online'",
+      " AND PublishStatus = 'Draft'",
+      " AND PublishStatus = 'Archived'",
+    ]);
+    expect(articleStatusFilters('Account')).toEqual(['']);
   });
 });
 

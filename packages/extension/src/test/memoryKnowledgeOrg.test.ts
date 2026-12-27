@@ -7,6 +7,7 @@ import {
   LATEST_FILTER_REFUSAL,
   MemoryKnowledgeOrg,
   VERSION_DELETE_REFUSAL,
+  VERSION_FILTER_REFUSAL,
 } from './memoryKnowledgeOrg.js';
 import { orgStamp, type MemoryRow } from './memoryRemovalOrg.js';
 
@@ -164,6 +165,27 @@ describe('MemoryKnowledgeOrg', () => {
       `SELECT Id FROM ${ARTICLE_VERSION} WHERE Id = '${id}' AND IsLatestVersion = false AND PublishStatus = 'Archived'`,
     );
     expect(read.records.map((row) => row.Id)).toEqual([id]);
+  });
+
+  it('refuses a read of versions by their article alone, and takes one that names their ids or a status', async () => {
+    const org = new MemoryKnowledgeOrg();
+    const id = await inserted(org);
+    const article = org.all(ARTICLE)[0].Id;
+    const byArticle = `SELECT Id FROM ${ARTICLE_VERSION} WHERE KnowledgeArticleId IN ('${article}')`;
+
+    for (const refused of [
+      byArticle,
+      `${byArticle} AND IsLatestVersion = true`,
+      `SELECT COUNT() FROM ${ARTICLE_VERSION}`,
+    ]) {
+      await expect(org.query(refused)).rejects.toMatchObject(VERSION_FILTER_REFUSAL);
+    }
+    for (const taken of [
+      `${byArticle} AND PublishStatus = 'Draft'`,
+      `SELECT Id FROM ${ARTICLE_VERSION} WHERE Id IN ('${id}')`,
+    ]) {
+      expect((await org.query(taken)).records.map((row) => row.Id)).toEqual([id]);
+    }
   });
 
   it('refuses the delete of a version, a draft or an online one, and deletes nothing (P2.3, P2.5)', async () => {
