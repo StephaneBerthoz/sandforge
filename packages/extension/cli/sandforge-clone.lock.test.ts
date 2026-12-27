@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -156,6 +164,13 @@ function aSummaryOf(journal: string): string {
   return file;
 }
 
+/** A copy of `journal` kept out of the journals folder, under another name. */
+function aCopyOf(journal: string): string {
+  const copy = join(journalDir, 'ticket.ndjson');
+  copyFileSync(journal, copy);
+  return copy;
+}
+
 /** Hold the lock of `journal` as `self` does, for the test's length. */
 function writtenBy(journal: string, self: LockSelf, target = 'TGT'): void {
   const taken = lockForgeRun(
@@ -171,6 +186,7 @@ describe('a removal of a run that still writes its journal', () => {
   it.each([
     ['its summary', (journal: string) => aSummaryOf(journal)],
     ['its journal', (journal: string) => journal],
+    ['a copy of its journal, kept elsewhere', (journal: string) => aCopyOf(journal)],
   ])('is refused by %s, the run named, before any org is reached', async (_label, named) => {
     const journal = await aJournal();
     writtenBy(journal, ANOTHER_RUN);
@@ -202,9 +218,12 @@ describe('a removal of a run that still writes its journal', () => {
     const journal = await aJournal();
     writtenBy(journal, ANOTHER_RUN);
 
-    expect(await run(['--remove', aSummaryOf(journal), '--target', 'TGT', '--preview'])).toBe(1);
+    for (const named of [aSummaryOf(journal), aCopyOf(journal)]) {
+      stderr = [];
+      expect(await run(['--remove', named, '--target', 'TGT', '--preview'])).toBe(1);
 
-    expect(stderr.join('')).toContain('refused (RUN_WRITING)');
+      expect(stderr.join('')).toContain('refused (RUN_WRITING)');
+    }
     expect(loadOrg).not.toHaveBeenCalled();
   });
 
@@ -266,6 +285,24 @@ describe('a removal, which holds the lock of the run’s journal while it delete
     }
     expect(forgeRunWriting(journal)).toBeUndefined();
     expect(existsSync(forgeRunLockFileOf(journal))).toBe(false);
+  });
+
+  it('takes it too, given a copy of that journal, and lets both go', async () => {
+    const journal = await aJournalThatCreated();
+    const copy = aCopyOf(journal);
+    const whileReaching: Array<ForgeRunLockHolder | undefined> = [];
+    vi.mocked(loadOrg).mockImplementation(async () => {
+      whileReaching.push(forgeRunWriting(journal), forgeRunWriting(copy));
+      throw new Error('an org was reached');
+    });
+
+    expect(await run(['--remove', copy, '--target', 'TGT'])).toBeInstanceOf(Error);
+
+    expect(whileReaching).toEqual([
+      expect.objectContaining({ journalId: JOURNAL_ID, removes: true }),
+      expect.objectContaining({ removes: true }),
+    ]);
+    for (const file of [journal, copy]) expect(forgeRunWriting(file)).toBeUndefined();
   });
 
   it('refuses a --resume given while it deletes, naming the removal, and nothing is written', async () => {

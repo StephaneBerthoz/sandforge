@@ -622,8 +622,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     return found;
   }
 
-  /** What `sandforge audit --left` says the run still has in the target, per object. */
-  async function inventoried(): Promise<Record<string, number>> {
+  /** What `sandforge audit --left` says of the runs that wrote to the target. */
+  async function inventoryRows() {
     const { rows } = await readOrgInventory(
       {
         panelIds: [],
@@ -639,8 +639,15 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         trail: [],
       },
     );
+    return rows;
+  }
+
+  /** What it says the run still has there, per object. */
+  async function inventoried(): Promise<Record<string, number>> {
     return Object.fromEntries(
-      rows.flatMap((row) => row.objects.map((o) => [o.objectApiName, o.left] as const)),
+      (await inventoryRows()).flatMap((row) =>
+        row.objects.map((o) => [o.objectApiName, o.left] as const),
+      ),
     );
   }
 
@@ -1953,6 +1960,21 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       // And by the copy, what the journal's removal took.
       given = copy;
       expect((await remove('10:07:00')).objects).toEqual([]);
+    });
+
+    it('is nothing once a copy of its journal took it back, the run killed during a call', async () => {
+      await begin('10:00:00');
+      await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+      await killedDuring('Contact', ['10:00:03', '10:00:05'], contacts);
+      keepJournal();
+      given = join(dir, 'copy of the run.ndjson');
+      copyFileSync(journal, given);
+      expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 2 } }]);
+
+      expect((await remove('10:05:00')).status).toBe('success');
+
+      expect(left()).toEqual({});
+      expect(await inventoryRows()).toEqual([]);
     });
 
     it('is left to the journal of another run that has the name of the copy’s', async () => {

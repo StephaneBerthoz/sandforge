@@ -1364,22 +1364,20 @@ export async function keepBesideItsJournal(
  *
  * The lock of the run's journal is held while the removal deletes, and let
  * go once it ends, however it ends: a run that would take the journal up
- * meanwhile is refused, the removal named.
+ * meanwhile is refused, the removal named. Given a copy of that journal, it
+ * holds the one of the journals folder too, which the run itself writes.
  */
 export async function removeMain(argv: string[] = process.argv): Promise<void> {
-  const held: { lock?: { release(): void } } = {};
+  const held: Array<{ release(): void }> = [];
   try {
     await removeUnderItsLock(argv, held);
   } finally {
-    held.lock?.release();
+    for (const lock of held) lock.release();
   }
 }
 
-/** {@link removeMain}, the lock of the run's journal kept in `held` once taken. */
-async function removeUnderItsLock(
-  argv: string[],
-  held: { lock?: { release(): void } },
-): Promise<void> {
+/** {@link removeMain}, each lock kept in `held` once taken. */
+async function removeUnderItsLock(argv: string[], held: Array<{ release(): void }>): Promise<void> {
   const t0 = Date.now();
   const args = parseRemoveArgs(argv);
   // In --json mode stdout carries the outcome alone, for a parser to read.
@@ -1403,21 +1401,28 @@ async function removeUnderItsLock(
       `${forgeRunWritingWords(writing)}. A removal now would delete under it what it goes on ` +
       `writing: ${forgeRunStopWords(writing)}, then remove it. Nothing was read or deleted.`,
   });
-  const journalToHold = read.summary.journal;
+  const journalsHere = nodeRunJournal(journalDirOf());
+  const itsJournal = read.summary.journal;
+  /** The journal of the folder the one it is given is a copy of: the one the run writes. */
+  const copiedFrom =
+    itsJournal === undefined ? undefined : await journalCopiedFrom(itsJournal, journalsHere);
+  const toHold = [itsJournal, copiedFrom].filter((journal) => journal !== undefined);
   if (args.preview) {
-    const writing = journalToHold !== undefined ? forgeRunWriting(journalToHold) : undefined;
-    if (writing) refuseBeforeAnyRead(writingRefusal(writing));
+    for (const journal of toHold) {
+      const writing = forgeRunWriting(journal);
+      if (writing) refuseBeforeAnyRead(writingRefusal(writing));
+    }
     return previewRemoval(args, read.summary, say, t0);
   }
-  if (journalToHold !== undefined) {
-    const taken = lockForgeRun(journalToHold, {
-      journalId: basename(journalToHold).replace(/\.ndjson$/, ''),
+  for (const journal of toHold) {
+    const taken = lockForgeRun(journal, {
+      journalId: basename(journal).replace(/\.ndjson$/, ''),
       ranFrom: 'commandLine',
       target: args.target,
       removes: true,
     });
     if ('busy' in taken) refuseBeforeAnyRead(writingRefusal(taken.busy));
-    held.lock = taken.lock;
+    held.push(taken.lock);
   }
   /** The org, reached once: before the plan when the run's journal has calls to look for. */
   let reached: { session: SfOrg; conn: Connection; org: TypedOrg } | undefined;
@@ -1457,6 +1462,11 @@ async function removeUnderItsLock(
       recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, summary);
     const had = await recordsOf(read.summary);
     reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
+    // In the journal it is a copy of too, while the target still holds them:
+    // it went on naming the call as one to look for, once nothing was left.
+    if (copiedFrom !== undefined && journals.callsInFlightAt(copiedFrom) > 0) {
+      await journals.reconcileAt(copiedFrom, inFlightTargetOf(conn));
+    }
     for (const line of inFlightLines(reconciled, args.target, 'removal')) say(line);
     // What a job that ended wrote is in the journal, whichever row each
     // record is: removed with the run's. Live, the line said the journal
