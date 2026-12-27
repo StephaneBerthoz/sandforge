@@ -388,14 +388,16 @@ describe('undoRewind, on the memory org', () => {
   it(
     'returns the org to how it was before the rewind under every hypothesis the probes left about stamps, cascades and cleared lookups',
     async () => {
+      // An undelete makes its user the last modifier, as probed live: the undo
+      // tells a colleague's change made during the rewind by it, and a record
+      // brought back under another's name would read as theirs.
       const combinations = factCombinations([
         'deleteStamps',
         'childDeletedAloneStays',
-        'undeleterIsLastModifier',
         'clearedLookupRestamps',
         'undeleteRestoresLookups',
       ]);
-      expect(combinations).toHaveLength(32);
+      expect(combinations).toHaveLength(16);
       for (const facts of combinations) {
         const org = orgBeforeTheRewind(facts);
         const before = stateOf(org);

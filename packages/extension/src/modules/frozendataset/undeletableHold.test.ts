@@ -110,6 +110,21 @@ describe('leftByRemovalOf', () => {
     expect(leftByRemovalOf(inPlace, false, DECLARED)).toEqual([]);
   });
 
+  it('tells what someone else changed as the load wrote from what changed since', () => {
+    const changed = [{ objects: [previewed('Contact', { keptChanged: 3, keptChangedDuring: 1 })] }];
+
+    expect(leftByRemovalOf(changed)).toEqual([
+      {
+        objectApiName: 'Contact',
+        left: 3,
+        why: [
+          '2 changed since the load',
+          '1 changed by someone else while the load was still writing',
+        ],
+      },
+    ]);
+  });
+
   it('counts what the target’s automation holds unless a sweep takes it first', () => {
     const automation = [
       {

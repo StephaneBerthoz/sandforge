@@ -2073,6 +2073,13 @@ export interface SpooledUndoPlans {
    * when the rewind wrote no link, or an undo before took all of it back.
    */
   links?: UndoLinkPlans;
+  /**
+   * How many records of each object the rewind brought back on their own or
+   * made again, whatever the undos before sent back to the bin: what tells an
+   * integration, which was the last to change nearly all of them, from a
+   * colleague (`RunPartNamed.created`). Read from the journal when asked.
+   */
+  broughtBack(): Promise<Array<{ objectApiName: string; count: number }>>;
   /** Remove the plans' files. Once is enough. */
   dispose(): Promise<void>;
 }
@@ -2422,22 +2429,28 @@ export async function spoolUndoPlans(
       }
     }
     const gone = (key: string): boolean => deleted.has(key) || compensated.has(key);
-    const removing = (key: string): boolean => !notBack.has(key) && !gone(key) && removeLeft(key);
+    /** Whether what the rewind brought back or made again is not in the bin again by its doing. */
+    const cameToStay = (key: string): boolean => !notBack.has(key) && !gone(key);
+    const removing = (key: string): boolean => cameToStay(key) && removeLeft(key);
 
     // What came back with a record the undo sends back to the bin goes with
     // it; what came back with one it does not — deleted again since, or left
     // by an undo before — is sent on its own, as it always was.
     // Each record by the first line that names it beside a parent.
-    const along = new RecordKeySet();
-    const named = new RecordKeySet();
-    await eachLine(journalFile, (line) => {
-      if (line.kind !== 'withParent' || line.parents === undefined) return;
-      line.ids.forEach((id, at) => {
-        if (!named.add(id)) return;
-        const parent = recordKey(line.parents?.[at] ?? '');
-        if (removing(recordKey(id)) && cameBack(parent) && removing(parent)) along.add(id);
+    const alongOf = async (going: (key: string) => boolean): Promise<RecordKeySet> => {
+      const along = new RecordKeySet();
+      const named = new RecordKeySet();
+      await eachLine(journalFile, (line) => {
+        if (line.kind !== 'withParent' || line.parents === undefined) return;
+        line.ids.forEach((id, at) => {
+          if (!named.add(id)) return;
+          const parent = recordKey(line.parents?.[at] ?? '');
+          if (going(recordKey(id)) && cameBack(parent) && going(parent)) along.add(id);
+        });
       });
-    });
+      return along;
+    };
+    const along = await alongOf(removing);
     // Of what came back with a carrier, what the rewind moved off it goes on
     // its own, unless it still hangs from a record of the plan.
     const carriedAlone = new RecordKeySet();
@@ -2484,6 +2497,27 @@ export async function spoolUndoPlans(
       });
     });
     const giveBack = await given.finish();
+    /**
+     * What the rewind brought back on its own or made again, by key and per
+     * object how many, whatever the undos before sent back to the bin: read
+     * again from the journal, as the plans hold what they left alone.
+     */
+    const broughtBack = async (): Promise<{ keys: RecordKeySet; counts: Map<string, number> }> => {
+      const withTheirParent =
+        facts.undo.removalLeft === undefined ? along : await alongOf(cameToStay);
+      const keys = new RecordKeySet();
+      const counts = new Map<string, number>();
+      await eachLine(journalFile, (line) => {
+        const made = line.kind === 'recreated';
+        if (!made && line.kind !== 'bringingBack' && line.kind !== 'withParent') return;
+        for (const id of line.ids) {
+          const key = recordKey(id);
+          if (!cameToStay(key) || (!made && withTheirParent.has(key)) || !keys.add(id)) continue;
+          counts.set(line.objectApiName, (counts.get(line.objectApiName) ?? 0) + 1);
+        }
+      });
+      return { keys, counts };
+    };
     const links = await spoolLinkPlans(journalFile, dir);
     const held = new RecordKeySet();
     const heldCounts = new Map<string, number>();
@@ -2525,6 +2559,11 @@ export async function spoolUndoPlans(
         objects: [...carriedCounts].map(([objectApiName, count]) => ({ objectApiName, count })),
       },
       ...(links ? { links } : {}),
+      broughtBack: async () =>
+        [...(await broughtBack()).counts].map(([objectApiName, count]) => ({
+          objectApiName,
+          count,
+        })),
       dispose,
     };
   } catch (err: unknown) {

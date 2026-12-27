@@ -37,6 +37,7 @@ import {
 import * as path from 'node:path';
 import * as z from 'zod';
 import type {
+  ForgeLastModified,
   ForgeRemovalSpan,
   ForgeUndoMark,
   RunCheckpointTaken,
@@ -56,6 +57,7 @@ import {
   makeOwnerOnlyDir,
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
+import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
@@ -747,7 +749,15 @@ const removalSchema = z.object({
     .optional(),
   removalStamps: z.record(idSchema, dateSchema).optional(),
   removalSpans: z
-    .array(z.object({ first: dateSchema, last: dateSchema, userId: idSchema }))
+    .array(
+      z.object({
+        first: dateSchema,
+        last: dateSchema,
+        userId: idSchema,
+        // Read as anything else, it is left out alone: the next removal keeps more.
+        counted: removalCountSchema.optional().catch(undefined),
+      }),
+    )
     .optional(),
   removalLeft: z.array(idSchema).optional(),
   restoreLeft: z.array(idSchema).optional(),
@@ -770,6 +780,7 @@ const removalSchema = z.object({
     .max(MADE_KEPT_PER_OBJECT * MADE_OBJECTS_READ)
     .optional()
     .catch(undefined),
+  countedEarlier: lastModifiedSchema.optional().catch(undefined),
 });
 
 /**
@@ -792,6 +803,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     undeleteGone,
     madeEarlier,
     lateEarlier,
+    countedEarlier,
   } = parsed.data;
   return {
     ...(undo ? { undo } : {}),
@@ -805,6 +817,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     ...(undeleteGone ? { undeleteGone } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
+    ...(countedEarlier ? { countedEarlier } : {}),
   };
 }
 
@@ -855,6 +868,12 @@ export interface SyncRunRemovalState {
    * tie went with the run's record, and the next sweep found it in no class.
    */
   lateEarlier?: string[];
+  /**
+   * Who had last modified what the first sweep of its removals found, as it
+   * counted it (`SweepTies.countedEarlier`): what a sweep left no longer
+   * tells whether someone changed it or the target's automation did.
+   */
+  countedEarlier?: ForgeLastModified[];
 }
 
 /** The run a file names. */

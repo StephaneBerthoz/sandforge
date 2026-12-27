@@ -1129,9 +1129,9 @@ export class SyncRemovalHandler implements DomainHandler {
           details: { ...details, runId: run.runId },
         });
       },
-      keepMade: async (made, late, gone) => {
+      keepMade: async (...found) => {
         await this.creations
-          ?.updateRemoval(run.runId, (state) => withSweepFinds(state, made, late, gone))
+          ?.updateRemoval(run.runId, (state) => withSweepFinds(state, ...found))
           .catch((err: unknown) => {
             this.deps.log(
               `[WARN] sync:remove ${context.operationId}: what the sweep found made for the run ` +

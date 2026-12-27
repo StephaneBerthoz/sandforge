@@ -965,6 +965,94 @@ describe('a sweep asked with the removal of a Seed run', () => {
       expect(tied.ids('Task')).toEqual([LOOSE]);
     });
 
+    describe('five calls the flow opened, dated anew four seconds after, the seed still writing', () => {
+      const SOMEONE = id('005', 2);
+      const CALLS = [FLOW_TASK, ...[11, 12, 13, 14].map((n) => id('00T', n))];
+      const said = () => answer()?.sweep?.objects.find((o) => o.objectApiName === 'Task');
+      const sweep = async () => {
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await handler.handle(buildMsg('seed:remove', { runId: 'op-seed', sweep: true }));
+        expect(errors()).toEqual([]);
+      };
+
+      beforeEach(async () => {
+        // The seed wrote for a minute: the calls were opened and changed under it.
+        const opened = '2026-09-20T10:02:30.000+0000';
+        const changed = '2026-09-20T10:02:34.000+0000';
+        const more = id('001', 2);
+        const last = '2026-09-20T10:03:00.000+0000';
+        tied.add('Account', { ...rec(more, 'Last Co', USER, last), SystemModstamp: last });
+        await keep(
+          'op-seed',
+          [
+            ['Account', [ACCOUNT, more]],
+            ['Contact', [CONTACT]],
+          ],
+          USER,
+        );
+        tied.rows.set('Task', []);
+        tied.add(
+          'Task',
+          ...CALLS.map((call) => ({
+            ...rec(call, 'Welcome call', USER, opened, { WhoId: CONTACT }),
+            LastModifiedDate: changed,
+            SystemModstamp: changed,
+          })),
+        );
+        tied.add('User', {
+          ...rec(SOMEONE, 'Someone', USER, SEEDED),
+          UserType: 'Standard',
+          SystemModstamp: SEEDED,
+        });
+      });
+
+      it('keeps the one a colleague took up, and says why', async () => {
+        Object.assign(tied.row('Task', FLOW_TASK) ?? {}, { LastModifiedById: SOMEONE });
+
+        await sweep();
+
+        expect(said()).toMatchObject({ deleted: 4, keptChanged: 1, keptChangedDuring: 1 });
+        expect(tied.ids('Task')).toEqual([FLOW_TASK]);
+      });
+
+      it('takes those the target’s automation dated, and at the next sweep the one the org had refused', async () => {
+        for (const call of CALLS) {
+          Object.assign(tied.row('Task', call) ?? {}, { LastModifiedById: SOMEONE });
+        }
+        // A colleague edited the contact after the seed: its removal leaves it.
+        Object.assign(tied.row('Contact', CONTACT) ?? {}, {
+          LastModifiedDate: LONG_AFTER,
+          SystemModstamp: LONG_AFTER,
+          LastModifiedById: id('005', 3),
+        });
+        const { sobject } = tied.conn;
+        const refusal = { statusCode: 'DELETE_FAILED', message: 'This task cannot be deleted.' };
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          ...tied.conn,
+          sobject: (object: string) => ({
+            ...sobject(object),
+            destroy: async (asked: string[]) => {
+              const taken = await sobject(object).destroy(asked.filter((x) => x !== FLOW_TASK));
+              return asked.map((x) =>
+                x === FLOW_TASK
+                  ? { id: x, success: false, errors: [refusal] }
+                  : taken.find((result) => result.id === x),
+              );
+            },
+          }),
+        } as never);
+
+        await sweep();
+        expect(said()).toMatchObject({ deleted: 4, keptChanged: 0, refused: 1 });
+
+        // What is left no longer tells who writes to them all: the first sweep counted it.
+        vi.mocked(getJsforceConnection).mockResolvedValue(tied.conn as never);
+        await sweep();
+        expect(said()).toMatchObject({ deleted: 1, keptChanged: 0 });
+        expect(tied.ids('Task')).toEqual([]);
+      });
+    });
+
     it('keeps what it found made late and left, and takes it with what came late once the record that told the tie is gone', async () => {
       // Five minutes after the contact: what a scheduled path of its flow opens.
       const LATE = '2026-09-20T10:07:00.000+0000';

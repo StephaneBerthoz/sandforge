@@ -265,6 +265,20 @@ function runTimes(run: SyncRunKept): { runRecordedAt?: Date; runDurationMs?: num
   };
 }
 
+/**
+ * What has a removal of the run, and its preview, keep a record someone else
+ * changed while the run was still writing (`changedWhileWriting`), told by all
+ * the run created, whatever its removals took since: the first of them keeps
+ * what it counted for the next, by the run's id.
+ */
+function whoChanged(run: SyncRunKept): Pick<RunRemovalOptions, 'readWhoChanged' | 'ofPart'> {
+  const created = syncRemovalPlan(run, true).map(({ objectApiName, ids }) => ({
+    objectApiName,
+    count: ids.length,
+  }));
+  return { readWhoChanged: true, ofPart: { part: run.runId, created } };
+}
+
 /** The objects whose records or files the removal took, deleted or found gone. */
 function objectsTaken(objects: readonly ForgeUndoObjectResult[]): string[] {
   return objects.filter((o) => o.deleted + o.alreadyGone > 0).map((o) => o.objectApiName);
@@ -394,6 +408,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       : undefined;
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
+    ...whoChanged(run),
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged,
@@ -503,6 +518,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       ? await changedBetweenRuns(input.org, run, input.earlierRuns ?? [])
       : new Map<string, Set<string>>();
   const earlierStamped: Array<{ runId: string; records: number }> = [];
+  // When it ran, without what it counted: that is of this run's records.
+  const ranAs =
+    outcome.span && (({ first, last, userId }) => ({ first, last, userId }))(outcome.span);
   for (const { runId, keys } of earlier) {
     const between = changedBetween.get(runId);
     const picked = Object.fromEntries(
@@ -516,7 +534,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       await input.store.updateRemoval(runId, (state) => ({
         ...state,
         removalStamps: { ...state.removalStamps, ...picked },
-        ...(outcome.span ? { removalSpans: [...(state.removalSpans ?? []), outcome.span] } : {}),
+        ...(ranAs ? { removalSpans: [...(state.removalSpans ?? []), ranAs] } : {}),
       }));
       earlierStamped.push({ runId, records });
     } catch (err: unknown) {
@@ -643,6 +661,7 @@ export async function previewSyncRun(
   const plan = syncRemovalPlan(run);
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
+    ...whoChanged(run),
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged: input.includeChanged,

@@ -4149,6 +4149,7 @@ async function syncRemovalSweepInput(
     ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),
     ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
     ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
+    ...(earlier?.countedEarlier ? { counted: earlier.countedEarlier } : {}),
   });
   // From the run's first write to its own last, as the panel's sweep looks:
   // an update before its first creation or after its last is the run's
@@ -4737,7 +4738,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const gone = parts?.gone ?? new Set<string>();
     if (made.size > 0 || late.size > 0 || gone.size > 0) {
       await subject
-        .updateRemoval((earlierState) => withSweepFinds(earlierState, made, late, gone))
+        .updateRemoval((earlierState) =>
+          withSweepFinds(earlierState, made, late, gone, parts?.counted),
+        )
         .catch((err: unknown) => {
           process.stderr.write(
             `What the sweep found made for the run could not be kept (${err instanceof Error ? err.message : String(err)}): ` +

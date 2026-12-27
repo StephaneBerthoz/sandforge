@@ -14,6 +14,7 @@ type PreviewedObject = Pick<
   RemovalPreviewObject,
   | 'objectApiName'
   | 'keptChanged'
+  | 'keptChangedDuring'
   | 'undeletable'
   | 'notVisible'
   | 'unread'
@@ -30,7 +31,7 @@ function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: s
 /**
  * What a removal of the loads a reload replaces would leave in the org, per
  * object, from the preview of each: the records it keeps as changed since,
- * those it keeps for records that stay under them, those of an object the
+ * or by someone else as the load wrote, those it keeps for records that stay under them, those of an object the
  * user may not delete, those it cannot see and those it could not read.
  * Empty when it would take them all.
  *
@@ -55,9 +56,12 @@ export function leftByRemovalOf(
       const byAutomation = object.heldByAutomation ?? 0;
       const held = Math.max(0, (object.keptDependents ?? 0) - (swept ? byAutomation : 0));
       const undeletable = isDeclared(declared, object.objectApiName) ? 0 : object.undeletable;
+      const during = object.keptChangedDuring ?? 0;
+      const since = object.keptChanged - during;
       const holders = object.heldBy && object.heldBy.length > 0 ? object.heldBy.join(', ') : '';
       const parts = [
-        object.keptChanged > 0 ? `${object.keptChanged} changed since the load` : '',
+        since > 0 ? `${since} changed since the load` : '',
+        during > 0 ? `${during} changed by someone else while the load was still writing` : '',
         held > 0
           ? (holders
               ? `${held} kept for records that stay under them (${holders})`

@@ -618,6 +618,32 @@ describe('a sweep asked with the removal of a Frozen load', () => {
       expect(load?.madeEarlier).toEqual([id('00T', 1)]);
     });
 
+    it('keeps the task a colleague took up while the load still wrote, and takes it once an earlier sweep counted that user the target’s automation', async () => {
+      const [CALL, SOMEONE] = [id('00T', 1), id('005', 2)];
+      Object.assign(org.rows.get('Task')?.[0] ?? {}, {
+        LastModifiedDate: '2026-09-20T10:04:56.000+0000',
+        LastModifiedById: SOMEONE,
+      });
+      const swept = () => answer()?.sweep?.objects.find((o) => o.objectApiName === 'Task');
+
+      await remove({ sweep: true });
+
+      expect(swept()).toMatchObject({ keptChanged: 1, keptChangedDuring: 1 });
+      expect(ids('Task')).toContain(CALL);
+
+      // As the first sweep of a load would have kept it, had that user dated them all.
+      await loadedAs(USER);
+      const by = [{ userId: SOMEONE, records: 9, soon: 9 }];
+      const counted = [{ objectApiName: 'Task', records: 9, by }];
+      await mapping().recordMade(LAST_WRITE, [CALL], [], [], counted);
+      vi.mocked(deps.broker.postToWebview).mockClear();
+
+      await remove({ sweep: true });
+
+      expect(swept()).toMatchObject({ keptChanged: 0, deleted: 1 });
+      expect(ids('Task')).not.toContain(CALL);
+    });
+
     it('keeps no more what came late once the sweep said it gone', async () => {
       // Run for real on the trap org: the mapping kept as made late the items
       // the same removal said no longer in the org, for a later --sweep-late.

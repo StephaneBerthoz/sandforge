@@ -3511,6 +3511,7 @@ async function seedRemovalSweepInput(
     ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),
     ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
     ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
+    ...(earlier?.countedEarlier ? { counted: earlier.countedEarlier } : {}),
   });
   const removal = removalOrg(conn, 'sandforge seed --sweep');
   // A run that stopped part way is dated by the writes its file names too.
@@ -3958,7 +3959,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const gone = parts?.gone ?? new Set<string>();
     if (made.size > 0 || late.size > 0 || gone.size > 0) {
       await subject
-        .updateRemoval((earlierState) => withSweepFinds(earlierState, made, late, gone))
+        .updateRemoval((earlierState) =>
+          withSweepFinds(earlierState, made, late, gone, parts?.counted),
+        )
         .catch((err: unknown) => {
           process.stderr.write(
             `What the sweep found made for the run could not be kept (${err instanceof Error ? err.message : String(err)}): ` +

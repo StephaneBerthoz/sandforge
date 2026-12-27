@@ -223,4 +223,24 @@ describe('besideTheRunFile', () => {
       lateEarlier: [A3],
     });
   });
+
+  it('keeps who had last modified the run’s records, and what its first sweep found, as they were counted', () => {
+    const counted = (records: number) => [
+      { objectApiName: 'Task', records, by: [{ userId: '005000000000001AAA', records, soon: 0 }] },
+    ];
+    const span = (at: string, records: number) => ({
+      first: at,
+      last: at,
+      userId: '005000000000001AAA',
+      counted: { parts: ['run-1'], lastModified: counted(records) },
+    });
+    const spans = [span('2026-12-05T10:00:00.000Z', 9), span('2026-12-06T10:00:00.000Z', 8)];
+
+    expect(
+      besideTheRunFile(
+        { removalSpans: [spans[0]], countedEarlier: counted(5) },
+        { ...tookAll, removalSpans: [spans[1]], countedEarlier: counted(1) },
+      ),
+    ).toMatchObject({ removalSpans: spans, countedEarlier: counted(5) });
+  });
 });

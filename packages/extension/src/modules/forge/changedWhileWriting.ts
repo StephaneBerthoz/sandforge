@@ -201,6 +201,19 @@ export class LastModifiedCount {
 
   private byAnother = false;
 
+  /**
+   * @param runUsers - The keys of the users the run wrote as, where all are
+   *   known and the records are older than the run: who created one then says
+   *   nothing of who wrote it. Absent, its creator stands for the run.
+   */
+  constructor(private readonly runUsers?: ReadonlySet<string>) {}
+
+  /** Whether the run was the last to modify a record. */
+  private byTheRun(change: LastChange): boolean {
+    if (!this.runUsers) return byItsCreator(change);
+    return change.modifier === undefined || this.runUsers.has(keyOf(change.modifier));
+  }
+
   /** Count `records` of an object, changed by nobody the org names. */
   records(objectApiName: string, records: number): void {
     this.of(objectApiName).records += records;
@@ -230,17 +243,17 @@ export class LastModifiedCount {
     this.records(objectApiName, 1);
     if (!(change.modified >= since)) return;
     this.changed(objectApiName, change, true);
-    if (!byItsCreator(change)) this.byAnother = true;
+    if (!this.byTheRun(change)) this.byAnother = true;
   }
 
   /** Count who last modified a record {@link records} counted, read once the run had ended. */
   since(objectApiName: string, change: LastChange, { start, end }: Wrote): void {
     if (!(change.modified >= start)) return;
     this.changed(objectApiName, change, change.modified <= end);
-    if (!byItsCreator(change)) this.byAnother = true;
+    if (!this.byTheRun(change)) this.byAnother = true;
   }
 
-  /** What is kept of what it counted: nothing when the user who made each record was the last to modify it. */
+  /** What is kept of what it counted: nothing when the run was the last to modify each record. */
   get kept(): { lastModified?: ForgeLastModified[] } {
     return this.byAnother ? { lastModified: this.counted } : {};
   }
@@ -456,21 +469,34 @@ export class ChangesWhileWriting {
   private readonly asked = new Map<string, boolean>();
   private user?: string;
   private readonly readUser: () => Promise<string | undefined>;
+  private readonly runUsers?: ReadonlySet<string>;
 
   /**
    * @param counted - What each count made of the run's records says, the
    *   run's own and the removal's.
    * @param run - The key of the user the run wrote as; where the run kept
-   *   none, `read` tells it, asked once someone else shows.
+   *   none, `read` tells it, asked once someone else shows. Of a rewind,
+   *   which another user may have taken up, the keys of all it wrote as.
    */
   constructor(
     private readonly org: Pick<OrgSession, 'query'>,
     counted: ReadonlyArray<{ records: readonly ForgeLastModified[]; whole: boolean }>,
-    run: { runUser?: string | undefined; read: () => Promise<string | undefined> },
+    run: {
+      runUser?: string | undefined;
+      read: () => Promise<string | undefined>;
+      runUsers?: ReadonlySet<string>;
+    },
   ) {
     this.automation = counted.map(({ records, whole }) => automationAmong(records, whole));
     this.user = run.runUser;
     this.readUser = run.read;
+    if (run.runUsers) this.runUsers = run.runUsers;
+  }
+
+  /** {@link byAnother}, of a run that wrote as several too. */
+  private anothers(change: LastChange, wrote: Wrote): boolean {
+    if (change.modifier !== undefined && this.runUsers?.has(keyOf(change.modifier))) return false;
+    return byAnother(change, wrote, this.user);
   }
 
   /**
@@ -485,7 +511,7 @@ export class ChangesWhileWriting {
     for (const [change, objectApiName, wrote] of changes) {
       const { modifier } = change;
       if (modifier === undefined || this.asked.has(keyOf(modifier))) continue;
-      if (!byAnother(change, wrote, this.user) || this.reacted(change, objectApiName)) continue;
+      if (!this.anothers(change, wrote) || this.reacted(change, objectApiName)) continue;
       unknown.set(keyOf(modifier), modifier);
     }
     if (unknown.size === 0) return;
@@ -515,13 +541,17 @@ export class ChangesWhileWriting {
    * for all the counts say, and the change one of its: right after the record
    * was created, or on an object it changed nearly whole. Never the user who
    * created the record: the one the run wrote as, where the run kept none,
-   * was the last to modify each record it had just created.
+   * was the last to modify each record it had just created. But for a run all
+   * of whose users are known: an integration brings in the records it then
+   * goes on writing to.
    */
   reacted(change: LastChange, objectApiName: string): boolean {
     if (change.modifier === undefined) return false;
     const user = keyOf(change.modifier);
-    if (user === this.user) return false;
-    if (change.creator !== undefined && keyOf(change.creator) === user) return false;
+    if (user === this.user || this.runUsers?.has(user)) return false;
+    if (!this.runUsers && change.creator !== undefined && keyOf(change.creator) === user) {
+      return false;
+    }
     return this.automation.some((users) => {
       const of = users.get(user);
       return (
@@ -543,7 +573,7 @@ export class ChangesWhileWriting {
 
   /** The change of a record as the run wrote, once {@link learn} was told of it. */
   whose(change: LastChange, objectApiName: string, wrote: Wrote): 'run' | 'automation' | 'someone' {
-    if (!byAnother(change, wrote, this.user)) return 'run';
+    if (!this.anothers(change, wrote)) return 'run';
     if (this.asked.get(keyOf(change.modifier ?? '')) === true) return 'run';
     return this.reacted(change, objectApiName) ? 'automation' : 'someone';
   }

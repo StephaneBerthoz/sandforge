@@ -86,7 +86,6 @@ import {
   setBackToDraftOf,
   type RemovalOrg,
   type RemovalPreviewObject,
-  type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import {
@@ -163,6 +162,7 @@ import {
   type BeforeRunCheckpoints,
   type BeforeRunOwn,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
+import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { callInfoOf, calledOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
 import {
@@ -1281,51 +1281,6 @@ function removalRefusalOf(
   return kept
     ? { message: `This load created no record a removal takes.${kept}`, code: 'NOTHING_TO_REMOVE' }
     : { message: 'This load created no record to remove.', code: 'NOTHING_TO_REMOVE' };
-}
-
-/**
- * The load's span as the target dated its writes, read back as it ended,
- * and what earlier removals left on its records: what its removal, and the
- * preview of one, read it by. This machine's clock is never compared with
- * the org's. A load the target did not date — recorded before loads kept it,
- * or whose dates could not all be read back — is dated by this machine's
- * clock, as it began and as it wrote its last record, read on the org's clock
- * as the removal starts, and ends with its last write as the org dated it
- * (`endedByItsWrites`): ten seconds of leeway after its end took a contact
- * made by hand under its account five seconds after for the load's, and it
- * went with the account.
- */
-function removalSpanOf(
-  load: RecordedLoad,
-): Pick<
-  RunRemovalOptions,
-  | 'runStartedAt'
-  | 'runEndedAt'
-  | 'runDurationMs'
-  | 'runRecordedAt'
-  | 'endedByItsWrites'
-  | 'removalStamps'
-  | 'removalSpans'
-  | 'runUserId'
-> {
-  const span = load.writtenBetween;
-  const began = load.startedAt === undefined ? Number.NaN : Date.parse(load.startedAt);
-  const ended = Date.parse(load.endedAt);
-  return {
-    ...(span
-      ? { runStartedAt: new Date(span.first), runEndedAt: new Date(span.last) }
-      : {
-          ...(Number.isFinite(began) && Number.isFinite(ended)
-            ? { runDurationMs: Math.max(0, ended - began) }
-            : {}),
-          ...(Number.isFinite(ended)
-            ? { runRecordedAt: new Date(ended), endedByItsWrites: true }
-            : {}),
-        }),
-    removalStamps: load.removalStamps,
-    removalSpans: load.removalSpans,
-    ...(load.runUserId ? { runUserId: load.runUserId } : {}),
-  };
 }
 
 /**
@@ -6433,19 +6388,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     return {
       ...this.unreadPreviewOf(load, includeChanged),
       planned: plan.reduce((sum, object) => sum + object.ids.length, 0),
-      objects: outcome.preview.objects.map((object): FrozenRemovalPreview['objects'][number] => ({
-        objectApiName: object.objectApiName,
-        planned: object.planned,
-        toDelete: object.toDelete,
-        alreadyGone: object.alreadyGone,
-        changedSince: object.changedSince,
-        keptChanged: object.keptChanged,
-        changedBy: object.changedBy,
-        undeletable: object.undeletable,
-        notVisible: object.notVisible,
-        unread: object.unread,
-        reasons: object.reasons,
-      })),
+      objects: previewedObjects(outcome.preview.objects),
       userNames: outcome.preview.userNames,
     };
   }
@@ -7256,8 +7199,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           ...(muted ? { muted: auditMutedOf(muted) } : {}),
         });
       },
-      keepMade: async (made, late, gone) => {
-        await context.store.recordMade(load.endedAt, made, late, gone);
+      keepMade: async (...found) => {
+        await context.store.recordMade(load.endedAt, ...found);
       },
     });
   }
@@ -7322,6 +7265,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         automation: sweepAutomationOf(automation),
         ...(load.runUserId ? { runUserId: load.runUserId } : {}),
         ...calledOf(load),
+        readWhoChanged: true,
         ties,
         ...(signal ? { signal } : {}),
       },
@@ -7406,6 +7350,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(began ? { removalBegan: began } : {}),
         ...(load.madeEarlier ? { madeEarlier: load.madeEarlier } : {}),
         ...(load.lateEarlier ? { lateEarlier: load.lateEarlier } : {}),
+        ...(load.countedEarlier ? { countedEarlier: load.countedEarlier } : {}),
       },
       sweptAlong,
     };

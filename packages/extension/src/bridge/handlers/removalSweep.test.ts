@@ -19,6 +19,7 @@ import {
   sweepOrgOf,
   sweepRefusalCode,
   withoutPlatformCopies,
+  withSweepFinds,
   type RemovalSweepRequest,
 } from './removalSweep.js';
 
@@ -470,6 +471,10 @@ describe('keptRunOf', () => {
 });
 
 describe('the runs of this machine on an org', () => {
+  /** Who had last modified what a sweep found, as it counted it. */
+  const COUNTED = [
+    { objectApiName: 'Task', records: 5, by: [{ userId: id('005', 9), records: 5, soon: 5 }] },
+  ];
   const WRITTEN = { first: FIRST_WRITE, last: LAST_WRITE };
   const during = Date.parse(FIRST_WRITE) + 60_000;
   const kept = (runId: string, overrides: Partial<SyncRunKept> = {}): SyncRunKept => ({
@@ -577,6 +582,7 @@ describe('the runs of this machine on an org', () => {
       kept('run-1', {
         removal: {
           madeEarlier: [made],
+          countedEarlier: COUNTED,
           removalSpans: [{ first: LAST_WRITE, last: LAST_WRITE, userId: USER }],
         },
       }),
@@ -593,7 +599,19 @@ describe('the runs of this machine on an org', () => {
       otherRuns: [{ ids: [TASK] }, { ids: [], idsUntold: true }],
       removalBegan: LAST_WRITE,
       madeEarlier: [made],
+      countedEarlier: COUNTED,
     });
+  });
+
+  it('keeps who had last modified what the first sweep found, whatever the next one counts', () => {
+    const first = withSweepFinds({}, [TASK], [], [], COUNTED);
+    expect(first).toEqual({ madeEarlier: [TASK], countedEarlier: COUNTED });
+
+    const [{ objectApiName, by }] = COUNTED;
+    expect(withSweepFinds(first, [TASK], [], [], [{ objectApiName, records: 1, by }])).toEqual(
+      first,
+    );
+    expect(withSweepFinds({}, [TASK], [])).not.toHaveProperty('countedEarlier');
   });
 
   it('goes on with its own module’s runs when the others could not be read, and names no find of none', async () => {

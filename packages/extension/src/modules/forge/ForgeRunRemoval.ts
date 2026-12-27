@@ -670,8 +670,15 @@ export interface RunRemovalOptions {
    * a record the rewind brought back: older than the rewind, such a record
    * would hold its parent; sent on its own before it, Salesforce would keep
    * it in the recycle bin for good once its parent went after it.
+   *
+   * `theirs` says, with `readWhoChanged`, whether someone else than the run's
+   * user changed it while the run was still writing.
    */
-  goesWithParent?: (row: Readonly<Record<string, unknown>>, runEnd: number) => boolean;
+  goesWithParent?: (
+    row: Readonly<Record<string, unknown>>,
+    runEnd: number,
+    theirs: boolean,
+  ) => boolean;
   /**
    * With {@link goesWithParent}: what it names is read in turn for what hangs
    * from it, by the run's dates, as what came with the run is — it goes
@@ -755,6 +762,13 @@ export interface RunRemovalOptions {
    * kind of the users found, asked once.
    */
   readWhoChanged?: true;
+  /**
+   * With `readWhoChanged`: the users the run wrote as, given for that alone,
+   * where `runUserId` is not: a rewind may be taken up by another user, and
+   * what it brought back was created long before, by anyone, which tells
+   * nothing of who brought it back.
+   */
+  wroteAs?: readonly string[];
   /**
    * With `readWhoChanged`: who was the last to modify the run's records as it
    * ended, where it counted it (`ForgeWrittenBetween.lastModified`).
@@ -1955,7 +1969,8 @@ export async function removeRunRecords(
   // it read before the first: see `changedWhileWriting`.
   const { changes, counted: countedNow } = options.readWhoChanged
     ? await changesWhileWriting(session, taken, spans, copies, {
-        runUser,
+        runUser: runUser ?? options.wroteAs?.map(recordKey)[0],
+        ...(options.wroteAs ? { runUsers: new Set(options.wroteAs.map(recordKey)) } : {}),
         read: writtenAs,
         removals: options.removalSpans ?? [],
         untouched:
@@ -3609,6 +3624,7 @@ async function changesWhileWriting(
   copies: PlatformCopies,
   from: {
     runUser: string | undefined;
+    runUsers?: ReadonlySet<string>;
     read: () => Promise<string | undefined>;
     removals: readonly ForgeRemovalSpan[];
     untouched: boolean;
@@ -3638,7 +3654,7 @@ async function changesWhileWriting(
   const untold = parts.filter(
     (part) => !told.has(nameOf(part)) && (from.untouched || part.ofPart?.created !== undefined),
   );
-  const now = new LastModifiedCount();
+  const now = new LastModifiedCount(from.runUsers);
   for (const { records, ofPart } of untold) {
     const created = new Map(
       records.objects.map(({ objectApiName, count }) => [objectApiName, count]),
@@ -3927,7 +3943,7 @@ interface DependentsContext {
   /** Whether what changed since the run, and what was added since, goes too. */
   includeChanged: boolean;
   /** As {@link RunRemovalOptions.goesWithParent}. */
-  goesWithParent?: (row: Readonly<Record<string, unknown>>, runEnd: number) => boolean;
+  goesWithParent?: RunRemovalOptions['goesWithParent'];
   /** As {@link RunRemovalOptions.goesWithParentReadBelow}. */
   goesWithParentReadBelow?: true;
   /** As {@link RunRemovalOptions.alongAccepted}. */
@@ -4463,6 +4479,16 @@ class DependentsCheck {
     return this.context.changes?.whose(lastChangeOf(row), object, wrote) === 'someone';
   }
 
+  /** Whether the removal is told the record goes with its parent: see {@link RunRemovalOptions.goesWithParent}. */
+  private toldToGo(
+    row: Readonly<Record<string, unknown>>,
+    object: string,
+    span: PartSpan,
+  ): boolean {
+    const { goesWithParent } = this.context;
+    return goesWithParent?.(row, span.end, this.theirs(row, object, span)) === true;
+  }
+
   /** Note that the record `id` goes with `parent`, before what hangs from it is read. */
   private noteGoesWith(id: string, parent: string): void {
     const [key, with_] = [recordKey(id), recordKey(parent)];
@@ -4800,7 +4826,7 @@ class DependentsCheck {
         const { restricted, personContacts } = relationship;
         if (!this.stays(row, child, span, restricted, personContacts, asked)) {
           if (asked.onlyIncluded) along.push({ parent: recordKey(parent), key: recordKey(row.Id) });
-          if (child !== FILE_LINK && this.goesAlongUnread(row, span)) {
+          if (child !== FILE_LINK && this.goesAlongUnread(row, child, span)) {
             // What the platform adds to a record of the run on its own — a
             // duplicate rule's report on it (`PLATFORM_ADDED`) —, and a person
             // account's own contact, are that record's own: read below as the
@@ -4813,7 +4839,7 @@ class DependentsCheck {
               !half &&
               !asked.onlyIncluded &&
               asked.byRemoval !== true &&
-              this.context.goesWithParent?.(row, span.end) !== true;
+              !this.toldToGo(row, child, span);
             goes.push({ parent: recordKey(parent), id: row.Id, came });
           }
           continue;
@@ -4919,15 +4945,15 @@ class DependentsCheck {
    * (`goesWithParentReadBelow`); nor any of it once what goes along was read
    * and accepted before (`alongAccepted`).
    */
-  private goesAlongUnread(row: Record<string, unknown>, span: PartSpan): boolean {
+  private goesAlongUnread(row: Record<string, unknown>, object: string, span: PartSpan): boolean {
     const key = recordKey(row.Id as string);
-    const { runRecords, otherPartRecords, automationMade, goesWithParent } = this.context;
+    const { runRecords, otherPartRecords, automationMade } = this.context;
     return (
       this.context.alongAccepted !== true &&
       !runRecords.has(key) &&
       otherPartRecords?.has(key) !== true &&
       automationMade?.has(key) !== true &&
-      (this.context.goesWithParentReadBelow === true || goesWithParent?.(row, span.end) !== true)
+      (this.context.goesWithParentReadBelow === true || !this.toldToGo(row, object, span))
     );
   }
 
@@ -5169,7 +5195,7 @@ class DependentsCheck {
     return (
       preview.unlocking.has(key) ||
       inPlace?.has(key) === true ||
-      goesWithParent?.(row, spans[0].end) === true
+      goesWithParent?.(row, spans[0].end, false) === true
     );
   }
 
@@ -5461,7 +5487,7 @@ class DependentsCheck {
     // What a granted sweep found made for the run goes with the record it
     // hangs from, whatever its dates: the sweep deletes it anyway.
     if (this.context.automationMade?.has(key) === true) return false;
-    if (this.context.goesWithParent?.(row, runEnd) === true) return false;
+    if (this.toldToGo(row, object, span)) return false;
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;
     if (PLATFORM_ADDED[object]?.cameWithRun(row, this.platformAddsTo())) return false;

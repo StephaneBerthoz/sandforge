@@ -32,7 +32,13 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
-import type { ForgeRemovalSpan, ForgeUndoMark, ForgeWrittenBetween } from '@sandforge/shared';
+import type {
+  ForgeLastModified,
+  ForgeRemovalSpan,
+  ForgeUndoMark,
+  ForgeWrittenBetween,
+} from '@sandforge/shared';
+import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { SasPathGuard, orgFileKey } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
@@ -508,6 +514,8 @@ interface LoadPayload {
    * what came late.
    */
   lateEarlier?: string[];
+  /** Who had last modified what the first of those sweeps found, as it counted it. */
+  countedEarlier?: ForgeLastModified[];
   /**
    * The call the load had under way when its process stopped, read from its
    * journal and kept once the mapping holds the load (`readJournal`), with
@@ -561,7 +569,13 @@ const removalMarkSchema = z.object({
 });
 const removalStampsSchema = z.record(z.string(), z.string());
 const removalSpansSchema = z.array(
-  z.object({ first: z.string(), last: z.string(), userId: z.string() }),
+  z.object({
+    first: z.string(),
+    last: z.string(),
+    userId: z.string(),
+    // Read as anything else, it is left out alone: the next removal keeps more.
+    counted: removalCountSchema.optional().catch(undefined),
+  }),
 );
 /** Keys of the mapping, each with the key of the record it goes with. */
 const keyLinksSchema = z.record(z.string(), z.string());
@@ -615,6 +629,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const runUserId = readAs(recordIdSchema, raw.runUserId);
   const madeEarlier = readAs(z.array(recordIdSchema), raw.madeEarlier);
   const lateEarlier = readAs(z.array(recordIdSchema), raw.lateEarlier);
+  const countedEarlier = readAs(lastModifiedSchema, raw.countedEarlier);
   const inFlight = readAs(journalCallSchema, raw.inFlight);
   const calls = readAs(callsSpanSchema, raw.calls);
   return {
@@ -632,6 +647,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(runUserId ? { runUserId } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
+    ...(countedEarlier ? { countedEarlier } : {}),
     ...(inFlight ? { inFlight } : {}),
     ...(calls ? { calls } : {}),
   };
@@ -718,6 +734,8 @@ export interface RecordedLoad {
   madeEarlier?: readonly string[];
   /** What they found made late for it and left, by record id: see `recordMade`. */
   lateEarlier?: readonly string[];
+  /** Who had last modified what the first of them found: see `recordMade`. */
+  countedEarlier?: readonly ForgeLastModified[];
   /** Set for a load before the last one, which the last load kept. */
   earlier?: true;
 }
@@ -1331,6 +1349,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.runUserId ? { runUserId: load.runUserId } : {}),
       ...(load.madeEarlier ? { madeEarlier: load.madeEarlier } : {}),
       ...(load.lateEarlier ? { lateEarlier: load.lateEarlier } : {}),
+      ...(load.countedEarlier ? { countedEarlier: load.countedEarlier } : {}),
     };
   }
 
@@ -1635,6 +1654,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * real on the trap org, the mapping kept as made late 25 duplicate record
    * items the same removal said no longer in the org.
    *
+   * Who had last modified what the first sweep found (`counted`) stays as
+   * that one counted it: it alone read all there was.
+   *
    * @param endedAt - When the load wrote its last record, as {@link recorded}
    *   named it.
    * @param gone - What the sweep said gone (`SweepParts.gone`).
@@ -1645,6 +1667,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     made: Iterable<string>,
     late: Iterable<string> = [],
     gone: Iterable<string> = [],
+    counted?: readonly ForgeLastModified[],
   ): Promise<boolean> {
     const { payload, journals } = await this.readWithJournals();
     const last = loadPartsOf(payload);
@@ -1659,10 +1682,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       const rest = { ...load };
       delete rest.madeEarlier;
       delete rest.lateEarlier;
+      const countedEarlier = load.countedEarlier ?? counted;
       return {
         ...rest,
         ...(madeEarlier.length > 0 ? { madeEarlier } : {}),
         ...(lateEarlier.length > 0 ? { lateEarlier } : {}),
+        ...(countedEarlier ? { countedEarlier: [...countedEarlier] } : {}),
       };
     };
     const [nextLast, ...nextEarlier] = loads.map((load, index) =>

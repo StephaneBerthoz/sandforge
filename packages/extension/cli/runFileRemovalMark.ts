@@ -65,6 +65,8 @@ export function besideTheRunFile(
   );
   const made = both(kept.madeEarlier, state.madeEarlier, key);
   const late = both(kept.lateEarlier, state.lateEarlier, key);
+  // The count of the first sweep, which alone read all there was.
+  const counted = kept.countedEarlier ?? state.countedEarlier;
   const stamps =
     kept.removalStamps || state.removalStamps
       ? { ...kept.removalStamps, ...state.removalStamps }
@@ -76,6 +78,7 @@ export function besideTheRunFile(
     ...(spans ? { removalSpans: spans } : {}),
     ...(made ? { madeEarlier: made } : {}),
     ...(late ? { lateEarlier: late } : {}),
+    ...(counted ? { countedEarlier: counted } : {}),
   };
 }
 

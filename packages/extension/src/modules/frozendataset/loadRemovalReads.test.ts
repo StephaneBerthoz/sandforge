@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
+import { previewedObjects, removalSpanOf } from './loadRemovalReads.js';
+import type { RecordedLoad } from './SasReferenceIdMappingStore.js';
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** A load that created two contacts and an account, and linked a price book. */
+const LOAD: RecordedLoad = {
+  orgId: 'org-dev',
+  mapping: new Map([
+    ['Pricebook2-000001', fakeId('01s', 1)],
+    ['Account-000001', fakeId('001', 1)],
+    ['Contact-000001', fakeId('003', 1)],
+    ['Contact-000002', fakeId('003', 2)],
+  ]),
+  created: [
+    { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+    { objectApiName: 'Contact', referenceIds: ['Contact-000001', 'Contact-000002'] },
+  ],
+  startedAt: '2026-09-20T10:00:00.000Z',
+  endedAt: '2026-09-20T10:05:00.000Z',
+  removalStamps: {},
+  removalSpans: [],
+};
+
+describe('removalSpanOf', () => {
+  it('dates a load by what the target said of it, and by this machine where it said nothing', () => {
+    expect(
+      removalSpanOf({
+        ...LOAD,
+        writtenBetween: { first: '2026-09-20T10:01:00.000Z', last: '2026-09-20T10:04:00.000Z' },
+      }),
+    ).toMatchObject({
+      runStartedAt: new Date('2026-09-20T10:01:00.000Z'),
+      runEndedAt: new Date('2026-09-20T10:04:00.000Z'),
+    });
+    expect(removalSpanOf(LOAD)).toMatchObject({
+      runDurationMs: 300_000,
+      runRecordedAt: new Date('2026-09-20T10:05:00.000Z'),
+      endedByItsWrites: true,
+    });
+  });
+
+  it('says all the load created until a removal took some, and not what is left after', () => {
+    expect(removalSpanOf(LOAD).ofPart).toEqual({
+      part: 'load',
+      created: [
+        { objectApiName: 'Contact', count: 2 },
+        { objectApiName: 'Account', count: 1 },
+      ],
+    });
+    const span = {
+      first: '2026-09-21T10:00:00.000Z',
+      last: '2026-09-21T10:00:05.000Z',
+      userId: fakeId('005', 1),
+    };
+    expect(removalSpanOf({ ...LOAD, removalSpans: [span] }).ofPart).toEqual({ part: 'load' });
+    expect(
+      removalSpanOf({
+        ...LOAD,
+        removal: { removedAt: span.last, deleted: 1, alreadyGone: 0, kept: 2, refused: 0 },
+      }).ofPart,
+    ).toEqual({ part: 'load' });
+  });
+});
+
+describe('previewedObjects', () => {
+  it('says what someone changed as the load wrote, and what the automation dated, only when there is some', () => {
+    const read: RemovalPreviewObject = {
+      objectApiName: 'Contact',
+      planned: 6,
+      toDelete: 5,
+      alreadyGone: 0,
+      changedSince: 0,
+      keptChanged: 1,
+      changedBy: {},
+      undeletable: 0,
+      notVisible: 0,
+      unread: 0,
+      reasons: [],
+    };
+    const redated = { count: 2, users: [fakeId('005', 6)] };
+
+    expect(previewedObjects([read])).toEqual([read]);
+    expect(
+      previewedObjects([{ ...read, keptChangedDuring: 1, redatedByAutomation: redated }]),
+    ).toEqual([{ ...read, keptChangedDuring: 1, redatedByAutomation: redated }]);
+  });
+});

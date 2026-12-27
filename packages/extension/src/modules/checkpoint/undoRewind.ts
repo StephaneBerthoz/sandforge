@@ -971,13 +971,17 @@ async function undoFrom(
   };
 
   // What came back with a record it sends back to the bin goes with that
-  // record, unless someone changed it since the rewind: older than the
-  // rewind, it would hold its parent for the removal; changed since, it
-  // does, and both stay. What this undo gave back of it is its own write.
+  // record, unless someone changed it since the rewind, or while it was
+  // still writing: older than the rewind, it would hold its parent for the
+  // removal; changed since, it does, and both stay. What this undo gave back of it is its own write.
   /** Read once the sweep is through, as the removal reads what hangs from its records. */
   let swept: { stamps: Map<string, number>; notGiven: RecordKeySet } | undefined;
-  const goesWithParent = (row: Readonly<Record<string, unknown>>, runEnd: number): boolean => {
-    if (typeof row.Id !== 'string' || !along.keys.has(row.Id)) return false;
+  const goesWithParent = (
+    row: Readonly<Record<string, unknown>>,
+    runEnd: number,
+    theirs: boolean,
+  ): boolean => {
+    if (typeof row.Id !== 'string' || !along.keys.has(row.Id) || theirs) return false;
     if (swept === undefined) {
       const notGiven = new RecordKeySet();
       for (const id of restored?.left ?? []) notGiven.add(id);
@@ -1041,6 +1045,11 @@ async function undoFrom(
       ...(stamps ? { removalStamps: stamps } : {}),
       ...(spansBefore.length > 0 ? { removalSpans: spansBefore } : {}),
       includeChanged: false,
+      // What someone changed while the rewind was still writing stays theirs,
+      // told by all it brought back, whatever the undos before took of it.
+      readWhoChanged: true,
+      wroteAs: writersOf(read),
+      ofPart: { part: input.rewindId, created: await plans.broughtBack() },
       // Read below as the removal reads what came with its records: what
       // someone hung under them since does not go with them.
       ...(along.count > 0 ? { goesWithParent, goesWithParentReadBelow: true as const } : {}),
@@ -1286,6 +1295,13 @@ async function undoFrom(
     notes,
     finishedAt,
   };
+}
+
+/** The users the rewind wrote as, by id: the one each pass ran as, and the org's Automated Process. */
+function writersOf(read: Pick<RewindJournalFacts, 'head' | 'passes'>): string[] {
+  const users = [read.head.userId, ...read.passes.map((pass) => pass.userId)];
+  const process = read.head.automatedProcessUserId;
+  return [...new Set([...users, ...(process !== undefined ? [process] : [])])];
 }
 
 /** The keys of the records what went with them hangs from, as `along` names them. */

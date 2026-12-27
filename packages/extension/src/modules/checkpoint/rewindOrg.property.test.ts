@@ -805,6 +805,9 @@ describe('a rewind on the memory org, over random histories since the checkpoint
           facts: said(facts, carried),
           carrying: RUNS,
         });
+        // Whose a change made during the rewind is, its undo reads from who last
+        // modified the record: the user of an undelete, as probed live.
+        if (!facts.undeleterIsLastModifier) continue;
         await fc.assert(
           fc.property(historyArb(), async (random) => {
             await undoneAfter(facts, [...carried, ...random], 'orSaysWhy');
@@ -891,7 +894,8 @@ describe('a rewind on the memory org, over random histories since the checkpoint
               expect(journals, message).toEqual(again.undo === undefined ? [] : [again.rewindId]);
               const deleted = t.org.deletes.flatMap(({ ids }) => ids);
               expect(new Set(deleted).size, message).toBe(deleted.length);
-              if (again.undo === undefined) return;
+              // Its undo tells whose a change is as the live probes saw an undelete date it.
+              if (again.undo === undefined || !facts.undeleterIsLastModifier) return;
               const undo = await undone(t, again.rewindId);
               const cannot = new Set(again.undo.cannot.map(({ objectApiName }) => objectApiName));
               const after = keptOf(t.org, t.checkpoint);

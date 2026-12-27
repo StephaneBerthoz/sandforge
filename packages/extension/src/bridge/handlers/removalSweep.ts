@@ -18,6 +18,7 @@
 import type {
   AuditAction,
   AuditLogEntry,
+  ForgeLastModified,
   ForgeSweepListing,
   ForgeSweepResult,
   ForgeWrittenBetween,
@@ -179,12 +180,14 @@ export interface RemovalSweepRequest {
    * Keep what it found made for the run, for the next sweep
    * (`SweepTies.madeEarlier`), and what it found made late
    * (`SweepTies.lateEarlier`), but what it said gone (`SweepParts.gone`),
-   * found now or kept before: no next sweep looks for it.
+   * found now or kept before: no next sweep looks for it. And who had last
+   * modified what it found (`SweepTies.countedEarlier`).
    */
   keepMade?: (
     made: ReadonlySet<string>,
     late: ReadonlySet<string>,
     gone: ReadonlySet<string>,
+    counted: readonly ForgeLastModified[] | undefined,
   ) => Promise<void>;
 }
 
@@ -269,7 +272,9 @@ export async function removalSweepOf(request: RemovalSweepRequest): Promise<Remo
         // tied to nothing — or, made late, found it in no class. What it
         // said gone leaves what is kept.
         if (parts && (parts.made.size > 0 || parts.late.size > 0 || parts.gone.size > 0)) {
-          await request.keepMade?.(parts.made, parts.late, parts.gone).catch(() => undefined);
+          await request
+            .keepMade?.(parts.made, parts.late, parts.gone, parts.counted)
+            .catch(() => undefined);
         }
         return result;
       })();
@@ -475,6 +480,7 @@ export async function keptRunTies(
     ...(began ? { removalBegan: began } : {}),
     ...(made && made.length > 0 ? { madeEarlier: made } : {}),
     ...(late && late.length > 0 ? { lateEarlier: late } : {}),
+    ...(run.removal?.countedEarlier ? { countedEarlier: run.removal.countedEarlier } : {}),
   };
 }
 
@@ -484,13 +490,15 @@ export async function keptRunTies(
  * `SweepTies.lateEarlier`), as a Frozen load keeps both: what came late and
  * was left, its tie gone with the run's record, was found in no class by the
  * next sweep, and `--sweep-late` took nothing of it. What the sweep said gone
- * is kept no more.
+ * is kept no more. Who had last modified what the first of them found is kept
+ * as that one counted it: it alone read all there was (`countedEarlier`).
  */
 export function withSweepFinds(
   state: SyncRunRemovalState,
   made: Iterable<string>,
   late: Iterable<string>,
   gone: Iterable<string> = [],
+  counted?: readonly ForgeLastModified[],
 ): SyncRunRemovalState {
   const said = [...gone];
   const madeEarlier = madeKept(state.madeEarlier, made, said);
@@ -498,10 +506,12 @@ export function withSweepFinds(
   const rest = { ...state };
   delete rest.madeEarlier;
   delete rest.lateEarlier;
+  const countedEarlier = state.countedEarlier ?? counted;
   return {
     ...rest,
     ...(madeEarlier.length > 0 ? { madeEarlier } : {}),
     ...(lateEarlier.length > 0 ? { lateEarlier } : {}),
+    ...(countedEarlier ? { countedEarlier: [...countedEarlier] } : {}),
   };
 }
 

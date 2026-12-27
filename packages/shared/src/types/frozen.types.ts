@@ -21,6 +21,7 @@ import type { MutedAutomation } from '../utils/automation-mute.js';
 import type {
   ForgeEmailLimit,
   ForgeFieldRefusal,
+  ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepListing,
   ForgeSweepResult,
@@ -1522,6 +1523,10 @@ export interface FrozenRemovalPreviewObject {
   changedSince: number;
   /** Of those, the ones a removal keeps: all of them, unless changed records are included. */
   keptChanged: number;
+  /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptChangedDuring`. Absent when none. */
+  keptChangedDuring?: number;
+  /** As the removal counts them: see `ForgeUndoObjectResult.redatedByAutomation`. Absent when none. */
+  redatedByAutomation?: ForgeRedatedByAutomation;
   /** Who last modified the records changed since, by user Id: how many each. */
   changedBy: Record<string, number>;
   /** Of an object the user the removal runs as may not delete: left, never sent. */
@@ -1548,7 +1553,7 @@ export interface FrozenRemovalPreview {
   planned: number;
   /** Per object, in the order a removal takes them: children before their parents. */
   objects: FrozenRemovalPreviewObject[];
-  /** The names of the users `changedBy` counts, by user Id, where the org said them. */
+  /** The names of the users `changedBy` and `redatedByAutomation` name, by user Id, where the org said them. */
   userNames: Record<string, string>;
   /** Set when an earlier removal left these records: when it ended. */
   leftBy?: string;

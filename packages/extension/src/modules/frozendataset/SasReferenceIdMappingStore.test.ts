@@ -1180,6 +1180,26 @@ describe('SasReferenceIdMappingStore', () => {
       expect(recorded).not.toHaveProperty('lateEarlier');
     });
 
+    it('keeps who had last modified what the first sweep found, as that one counted it', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      await loaded(dir);
+      const counted = (records: number) => [
+        { objectApiName: 'Task', records, by: [{ userId: USER, records, soon: records }] },
+      ];
+
+      await store.recordMade(ENDED, [TASK], [], [], counted(5));
+      await store.recordMade(ENDED, [TASK], [], [], counted(1));
+
+      expect((await store.recorded())?.countedEarlier).toEqual(counted(5));
+
+      // Read as anything else, it is left out alone.
+      const file = JSON.parse(fs.readFileSync(store.filePath, 'utf8')) as Record<string, unknown>;
+      fs.writeFileSync(store.filePath, JSON.stringify({ ...file, countedEarlier: 'five' }));
+      expect(await store.recorded()).toMatchObject({ madeEarlier: [TASK] });
+      expect(await store.recorded()).not.toHaveProperty('countedEarlier');
+    });
+
     it('keeps it through the removal that follows the sweep', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);

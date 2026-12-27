@@ -841,6 +841,9 @@ export async function seedSweepInput(
     ...(read
       ? { createdReadWhole: read.complete && !listsSkipped(created, datingStatements) }
       : {}),
+    // What someone else changed as the run still wrote is no more the run's
+    // here than in its removal.
+    readWhoChanged: true,
     ties: { ...kept.ties, ...(over.length > 0 ? { writtenOver: over } : {}) },
     ...(signal ? { signal } : {}),
   };
