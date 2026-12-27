@@ -350,10 +350,43 @@ describe('ForgeExecutor, run again with --upsert, over records that hold a field
     });
     await clone(graph, rooted);
 
-    const { summary } = await clone(graph, rooted);
+    const { summary, lines } = await clone(graph, rooted);
 
     expect(summary).toMatchObject({ updatedCount: 1, failedCount: 2 });
-    expect(JSON.stringify(summary.errors)).toContain('INVALID_FIELD_FOR_INSERT_UPDATE');
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^Which Lot__c records the target already holds could not be read/),
+    );
+    const samples = summary.errors.flatMap((error) => error.samples);
+    expect(samples).toHaveLength(2);
+    for (const { messages } of samples) {
+      expect(messages).toEqual([
+        expect.stringContaining('INVALID_FIELD_FOR_INSERT_UPDATE'),
+        expect.stringMatching(/QUERY_TIMEOUT.*Run the clone again once the target answers/),
+      ]);
+    }
+  });
+
+  it('finds the children of a master by a Number key past 2,147,483,647, and refuses none', async () => {
+    const numbered = {
+      ...fields,
+      Lot__c: [
+        idField,
+        key('double'),
+        text('Area__c'),
+        lookup('Site__c', 'Site__c', { nillable: false, ...createOnly }),
+      ],
+    };
+    const tables = source();
+    tables['Lot__c'] = [1, 2].map((n) => ({ ...lot(n, `${n}0`), Ext__c: 900000000000 + n }));
+    const { clone, asked } = twoOrgs(numbered, tables);
+    await clone(graph, rooted);
+
+    const { summary } = await clone(graph, rooted);
+
+    expect(summary).toMatchObject({ updatedCount: 3, failedCount: 0, errors: [] });
+    expect(asked).toContain(
+      'SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN (900000000001.0, 900000000002.0)',
+    );
   });
 
   it('asks the target nothing of an object whose every field an update sets', async () => {

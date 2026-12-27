@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   sanitizeSoqlValue,
+  soqlNumber,
   validateSoqlIdentifier,
   assertSoqlIdentifier,
   isSafeSoqlOrderBy,
@@ -49,6 +50,60 @@ describe('sanitizeSoqlValue', () => {
     // All single quotes are now escaped, so no unescaped quote can break out of a SOQL string literal
     expect(sanitized).not.toMatch(/(?<!\\)'/);
   });
+});
+
+describe('soqlNumber', () => {
+  it.each<[number | string, string]>([
+    [0, '0'],
+    [-0, '0'],
+    [1001, '1001'],
+    ['1002.0', '1002'],
+    [2147483647, '2147483647'],
+    [-2147483647, '-2147483647'],
+    [12.5, '12.5'],
+    [-0.05, '-0.05'],
+    ['.5', '0.5'],
+    ['+7', '7'],
+    ['0042', '42'],
+    [900000000001.25, '900000000001.25'],
+  ])('writes %s as %s', (value, literal) => {
+    expect(soqlNumber(value)).toBe(literal);
+  });
+
+  it.each<[number | string, string]>([
+    [2147483648, '2147483648.0'],
+    [-2147483648, '-2147483648.0'],
+    [900000000001, '900000000001.0'],
+    [-900000000001, '-900000000001.0'],
+    ['900000000001', '900000000001.0'],
+    ['900000000001.00', '900000000001.0'],
+  ])('writes the integer %s with a point, which the org refuses bare', (value, literal) => {
+    expect(soqlNumber(value)).toBe(literal);
+  });
+
+  it('keeps every digit of a number past 2^53 given as text', () => {
+    expect(soqlNumber('9007199254740993')).toBe('9007199254740993.0');
+    expect(soqlNumber('-123456789012345678')).toBe('-123456789012345678.0');
+  });
+
+  it.each<[number | string, string]>([
+    [1e21, '1000000000000000000000.0'],
+    [-1.5e22, '-15000000000000000000000.0'],
+    [1e-7, '0.0000001'],
+    ['9.00000000001E11', '900000000001.0'],
+    ['1.25e+1', '12.5'],
+    ['2E3', '2000'],
+    ['1e-400', '0'],
+  ])('writes the exponent of %s out', (value, literal) => {
+    expect(soqlNumber(value)).toBe(literal);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, '', ' ', '.', '-', 'A-1', '1,5', '0x1F', '1e999'])(
+    'takes %s for no number',
+    (value) => {
+      expect(soqlNumber(value)).toBeUndefined();
+    },
+  );
 });
 
 describe('validateSoqlIdentifier', () => {

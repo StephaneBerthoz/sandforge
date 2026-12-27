@@ -24,7 +24,11 @@
  */
 
 import type { BulkOperation } from '../../core/engine/BulkApiExecutor.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
@@ -271,7 +275,8 @@ export function textKeyCharacters(length: number = TEXT_KEY_LENGTH): number {
 /**
  * What the keeper names an object's records by as a write keyed on
  * `keyField` sends them, from the target's describe of it: an id; a number,
- * by its digits, a sign and a point; any other key by the characters its
+ * by its digits, a sign, a point and the zero a long one takes after it
+ * (`soqlNumber`); any other key by the characters its
  * field holds escaped, between quotes ({@link textKeyCharacters}). Counted
  * at its length alone, a key of quotes or backslashes filled more
  * statements than counted: 200 keys of 80 such characters were read in nine,
@@ -288,7 +293,7 @@ export function overwriteKeyOf(
   if (keyField.toLowerCase() === 'id') return { characters: ID_KEY_CHARACTERS, wide };
   const field = target?.fields?.find((f) => f.name.toLowerCase() === keyField.toLowerCase());
   if (field && ['double', 'int', 'long', 'currency', 'percent'].includes(field.type ?? '')) {
-    return { characters: (field.precision ?? field.digits ?? 18) + 2, wide };
+    return { characters: (field.precision ?? field.digits ?? 18) + 3, wide };
   }
   return { characters: textKeyCharacters(field?.length ?? TEXT_KEY_LENGTH), wide };
 }
@@ -340,7 +345,8 @@ function keyOf(value: unknown, byId: boolean): string | undefined {
 
 /** A key's value as an `IN` list carries it. */
 function literalOf(value: unknown): string {
-  return typeof value === 'number' ? String(value) : `'${sanitizeSoqlValue(String(value))}'`;
+  const number = typeof value === 'number' ? soqlNumber(value) : undefined;
+  return number ?? `'${sanitizeSoqlValue(String(value))}'`;
 }
 
 /** Values in lists one statement each, by count and by length. */

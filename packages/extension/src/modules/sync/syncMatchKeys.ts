@@ -20,7 +20,11 @@
  */
 
 import { sanitizeSoqlObjectName, type SyncSimulatedRefusal } from '@sandforge/shared';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import { keyBatches } from './SyncSimulation.js';
 import type { MatchKeyField, MatchKeyKind } from './targetWriteFields.js';
@@ -104,7 +108,8 @@ export function keyPartOf(kind: MatchKeyKind, value: unknown): KeyPart | null {
     case 'number': {
       const number = typeof value === 'number' ? value : Number(value);
       if (typeof value === 'boolean' || value === '' || !Number.isFinite(number)) return null;
-      return { compared: String(number), literal: String(number) };
+      const literal = soqlNumber(typeof value === 'number' ? value : String(value));
+      return literal === undefined ? null : { compared: String(number), literal };
     }
     case 'boolean': {
       const flag =
@@ -302,17 +307,26 @@ export function matchKeyNotReadMessage(objectApiName: string, fields: readonly s
 /**
  * The sentence every record of an object matched on fields is refused with
  * when the org refused the read of its key — a field it cannot filter, a
- * read too long on an object too large —, in the org's words.
+ * read too long on an object too large —, in the org's words. An External ID
+ * is advised only for a key that holds none.
+ *
+ * @param externalIds - The target's External ID fields of the object, in lower case.
  */
 export function matchKeyRefusedReadMessage(
   objectApiName: string,
   fields: readonly MatchKeyField[],
   err: unknown,
+  externalIds?: ReadonlySet<string>,
 ): string {
+  const indexed = fields.find((field) => externalIds?.has(field.name.toLowerCase()));
   return (
     `${objectApiName} is matched on ${fields.map((field) => field.name).join(', ')}, and the ` +
     `target org refused the read of its key (${err instanceof Error ? err.message : String(err)}). ` +
-    'Match it on an External ID field, which the org indexes. None of its records were sent.'
+    (indexed
+      ? `${indexed.name} is an External ID field already: run it again once the org answers, or ` +
+        'match it on another field.'
+      : 'Match it on an External ID field, which the org indexes.') +
+    ' None of its records were sent.'
   );
 }
 

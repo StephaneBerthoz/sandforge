@@ -569,7 +569,7 @@ export class DataSync {
           config,
           sourceRecords,
           run,
-          matchKeyRefusedReadMessage(config.objectApiName, key, err),
+          matchKeyRefusedReadMessage(config.objectApiName, key, err, target.externalIds),
         );
       }
       const createOnly = createOnlyFieldsOf(target);

@@ -103,6 +103,14 @@ describe('the target’s records read by the keys of the rows about to be writte
     expect(statements[0]).toMatch(/ IN \(12, 13\)$/);
   });
 
+  it('writes a number key past 2,147,483,647 with a point, bare refused by the org', async () => {
+    const { read, statements } = org([]);
+
+    await read('tgt-org', account(), 'Ext_Id__c', [900000000001, 13]);
+
+    expect(statements[0]).toMatch(/ IN \(900000000001\.0, 13\)$/);
+  });
+
   it('sends as many statements as its price says, of a wide object too', async () => {
     const rows = Array.from({ length: 500 }, (_, n) => ({
       Id: fakeId('001', n + 1),

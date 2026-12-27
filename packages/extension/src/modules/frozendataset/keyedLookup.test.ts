@@ -190,6 +190,24 @@ describe('findByKeys, as the target types its fields', () => {
     expect(found.get('Contact-000001')).toBe(contact.Id);
   });
 
+  it.each([
+    ['a number', 900000000001],
+    ['text', '900000000001'],
+  ])('finds a number key past 2,147,483,647 the dataset holds as %s', async (_case, value) => {
+    const legacy = { ...CONTACT.fields[0], name: 'Legacy__c', type: 'double' };
+
+    const found = await findByKeys(
+      holding([{ Id: contact.Id, Legacy__c: 900000000001 }]),
+      { ...CONTACT, fields: [legacy] },
+      'Contact',
+      ['Legacy__c'],
+      perrin({ Legacy__c: value }),
+      new Map(),
+    );
+
+    expect(found.get('Contact-000001')).toBe(contact.Id);
+  });
+
   it('asks nothing of a record whose lookup names a record the load has not matched', async () => {
     const target = holding([contact]);
 

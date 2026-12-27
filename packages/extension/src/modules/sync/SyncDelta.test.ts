@@ -731,6 +731,18 @@ describe('orgDeltaReads', () => {
     );
   });
 
+  it('asks both by a number key past 2,147,483,647 written with a point, refused bare', async () => {
+    const source = connection(() => []);
+    const target = connection(() => []);
+    const reads = orgDeltaReads(source.conn, target.conn);
+
+    await reads.heldInSource('Account', 'Legacy__c', [900000000001]);
+    await reads.targetIdsByKey('Account', 'Legacy__c', [900000000001]);
+
+    expect(source.asked[0].soql).toMatch(/ IN \(900000000001\.0\)$/);
+    expect(target.asked[0].soql).toMatch(/ IN \(900000000001\.0\)$/);
+  });
+
   it('stops between two lookups once the run is cancelled', async () => {
     const stop = new AbortController();
     stop.abort();

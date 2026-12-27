@@ -7,7 +7,11 @@ import type {
 } from '@sandforge/shared';
 import { ORPHAN_FILL_THRESHOLD } from '@sandforge/shared';
 
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   countFills,
@@ -259,7 +263,7 @@ export function soqlLiteral(type: string, value: string | number | boolean): str
     case 'double':
     case 'currency':
     case 'percent':
-      return typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined;
+      return typeof value === 'number' ? soqlNumber(value) : undefined;
     case 'boolean':
       return typeof value === 'boolean' ? String(value) : undefined;
     case 'date':

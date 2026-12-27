@@ -3039,7 +3039,7 @@ export class SyncOrchestrator {
       return { fields: fields.fields, resolution };
     } catch (err: unknown) {
       if (err instanceof MatchKeyReadCancelled) throw err;
-      return { refusal: matchKeyRefusedReadMessage(name, fields.fields, err) };
+      return { refusal: matchKeyRefusedReadMessage(name, fields.fields, err, target?.externalIds) };
     }
   }
 

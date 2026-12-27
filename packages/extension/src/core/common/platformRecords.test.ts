@@ -1371,6 +1371,16 @@ describe('recordsByNaturalKey', () => {
     expect(found).toEqual(['0jPEXISTING', '0jPEXISTING']);
   });
 
+  it('names a number past 2,147,483,647 as the org reads one', async () => {
+    const query = vi.fn<SoqlQuery>(async () => []);
+
+    await recordsByNaturalKey(query, 'Lot__c', ['Number__c'], [{ Number__c: 900000000001 }]);
+
+    expect(query).toHaveBeenCalledWith(
+      'SELECT Id FROM Lot__c WHERE Number__c = 900000000001.0 LIMIT 2',
+    );
+  });
+
   it('names nothing when the key matches two records', async () => {
     const query = vi.fn<SoqlQuery>(async () => [{ Id: '0jPA' }, { Id: '0jPB' }]);
 

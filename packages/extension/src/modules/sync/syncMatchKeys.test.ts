@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MatchKeyReadCancelled,
+  matchKeyRefusedReadMessage,
   resolveMatchKeys,
   type MatchKeyRowOutcome,
 } from './syncMatchKeys.js';
 import type { MatchKeyField } from './targetWriteFields.js';
 import { to18 } from '../../core/common/salesforceId.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 
 /** Fake target record ids, shaped as 18 characters. */
 const T1 = 'a0Bxx0000000001AAA';
@@ -186,6 +188,19 @@ describe('resolveMatchKeys', () => {
     );
   });
 
+  it('finds a number past 2,147,483,647, given as a number or as text, which the org refuses bare', async () => {
+    const held = [{ Id: T1, Legacy__c: 900000000001 }];
+
+    const resolved = await resolveMatchKeys({
+      objectApiName: 'Account',
+      fields: [{ name: 'Legacy__c', kind: 'number' }],
+      rows: [{ Legacy__c: '900000000001' }, { Legacy__c: 900000000002 }],
+      query: async (soql) => selectFrom(held, parseSoql(soql)),
+    });
+
+    expect(resolved.rows).toEqual([{ found: T1 }, { notFound: true }]);
+  });
+
   it('reads 201 values in two statements, and splits long literals at 4,000 characters', async () => {
     const target = fakeTarget([]);
     const many = Array.from({ length: 201 }, (_, at) => ({ ProductCode: `P-${at}` }));
@@ -297,5 +312,27 @@ describe('resolveMatchKeys', () => {
         query: target.query,
       }),
     ).rejects.toThrow("INVALID_FIELD: field 'ProductCode' can not be filtered");
+  });
+});
+
+describe('matchKeyRefusedReadMessage', () => {
+  const refused = (externalIds?: ReadonlySet<string>): string =>
+    matchKeyRefusedReadMessage(
+      'Account',
+      [{ name: 'Legacy__c', kind: 'number' }],
+      new Error('QUERY_TIMEOUT'),
+      externalIds,
+    );
+
+  it('advises an External ID only for a key that holds none', () => {
+    const advice = 'Match it on an External ID field, which the org indexes.';
+
+    expect(refused()).toContain(advice);
+    expect(refused(new Set(['other__c']))).toContain(advice);
+    expect(refused(new Set(['legacy__c']))).toBe(
+      'Account is matched on Legacy__c, and the target org refused the read of its key ' +
+        '(QUERY_TIMEOUT). Legacy__c is an External ID field already: run it again once the org ' +
+        'answers, or match it on another field. None of its records were sent.',
+    );
   });
 });

@@ -3,7 +3,11 @@
  * reload, or a load that links by keys, reuses instead of writing again.
  */
 
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import type { FrozenKeysShared } from '@sandforge/shared';
 import type { TargetObjectDescribe } from './loadTypes.js';
@@ -100,6 +104,9 @@ function wheresOf(select: string, clauses: readonly string[]): string[] {
   return wheres;
 }
 
+/** The field types compared with a number. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['int', 'long', 'double', 'currency', 'percent']);
+
 /** A record id, 15 or 18 letters and digits. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
@@ -121,17 +128,31 @@ function literalOf(
     return id === '' ? null : `'${sanitizeSoqlValue(id)}'`;
   }
   if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
-  if (typeof value === 'number') return String(value);
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-  return `'${sanitizeSoqlValue(String(value))}'`;
+  const text = String(value);
+  // A number field takes no quotes, whichever way the dataset holds its value.
+  const number =
+    typeof value === 'number' || (type !== undefined && NUMBER_TYPES.has(type))
+      ? soqlNumber(text)
+      : undefined;
+  return number ?? `'${sanitizeSoqlValue(text)}'`;
 }
 
-/** A tuple of key values as one string: an id by its first fifteen characters, as the org compares it. */
+/**
+ * A tuple of key values as one string, as the org compares them: an id by its
+ * first fifteen characters, a number by its value though the dataset holds it
+ * as text.
+ */
 function tupleOf(values: readonly unknown[], types: ReadonlyArray<string | undefined>): string {
   return JSON.stringify(
-    values.map((v, i) =>
-      v === undefined ? null : types[i] === 'reference' ? String(v).slice(0, 15) : v,
-    ),
+    values.map((v, i) => {
+      if (v === undefined) return null;
+      const type = types[i];
+      if (type === 'reference') return String(v).slice(0, 15);
+      const number =
+        typeof v === 'string' && type !== undefined && NUMBER_TYPES.has(type) && soqlNumber(v);
+      return number ? Number(number) : v;
+    }),
   );
 }
 

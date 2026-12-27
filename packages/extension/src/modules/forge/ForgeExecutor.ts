@@ -156,7 +156,7 @@ import {
   type QuoteLineToPair,
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
-import { fitToTheRecordsHeld } from './stages/UpsertedOver.js';
+import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
 import { simulatedWrites } from './stages/SimulatedWrites.js';
 import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
@@ -20024,7 +20024,7 @@ export class ForgeExecutor {
 
       // An upsert over a record the target holds is an update, which refuses
       // what only an insert sets: see `fitToTheRecordsHeld`.
-      const statusAsSent = config.dryRun
+      const fitted = config.dryRun
         ? undefined
         : await fitToTheRecordsHeld({
             objectApiName: node.objectApiName,
@@ -20034,13 +20034,14 @@ export class ForgeExecutor {
             statuses: () => this.lifecycleOf(state, node.objectApiName),
             query: (soql) => this.deps.queryRecords(targetOrgId, soql),
           });
+      sayHeldUnread(onProgress, node.objectApiName, fitted?.unread);
       // An order past Draft goes in as a draft, and gets its status back once
       // every node is written: see `restoreStatuses`.
       const startedAsDrafts = await this.startAsDrafts(
         state,
         node.objectApiName,
         recordsToInsert,
-        statusAsSent,
+        fitted?.statusAsSent,
       );
       await draftsAgainFor(state, this.statusOrg(state), node.objectApiName, cleanedRecords);
       /**
@@ -20230,6 +20231,7 @@ export class ForgeExecutor {
         // what the calls before had created in the remap table — the removal
         // takes them back — and out of what the run said it created, with
         // the rows they had refused out of what it said it lost.
+        explainRefusedUnread(writeResult.errorSamples, node.objectApiName, fitted?.unread);
         this.countWrites(state, node.objectApiName, writeResult);
         if (upsertKey)
           state.wouldUpsertCount = (state.wouldUpsertCount ?? 0) + writeResult.successCount;

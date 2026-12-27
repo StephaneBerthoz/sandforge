@@ -24,7 +24,12 @@ import type { AccountKind, ForgeGraph, ForgeGraphEdge } from '@sandforge/shared'
 // Seed wizard reads them too: the step that sets an account's rules lists
 // what the run sends. Exported here for the modules that write accounts.
 export { accountKindRequiring, isPersonAccountField, leftOutForAccountKind, type AccountKind };
-import { assertSoqlIdentifier, assertSoqlWhere, sanitizeSoqlValue } from './soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  assertSoqlWhere,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from './soqlValidator.js';
 
 /** A SOQL query against the target org, answering the rows it read. */
 export type SoqlQuery = (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
@@ -2068,8 +2073,9 @@ export { STATUS_NEEDS_CHILDREN, type ChildrenAStatusNeeds } from '@sandforge/sha
 /** A value as a SOQL literal. */
 function soqlLiteral(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'null';
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return `'${sanitizeSoqlValue(String(value))}'`;
+  if (typeof value === 'boolean') return String(value);
+  const number = typeof value === 'number' ? soqlNumber(value) : undefined;
+  return number ?? `'${sanitizeSoqlValue(String(value))}'`;
 }
 
 /**

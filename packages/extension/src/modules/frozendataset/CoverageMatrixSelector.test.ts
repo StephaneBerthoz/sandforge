@@ -423,6 +423,8 @@ describe('axisValueLiteral', () => {
     expect(axisValueLiteral('False', 'boolean')).toBe('false');
     expect(axisValueLiteral('12.5', 'double')).toBe('12.5');
     expect(axisValueLiteral('-3', 'int')).toBe('-3');
+    // Bare, the org refuses an integer past 2,147,483,647.
+    expect(axisValueLiteral('5000000000', 'currency')).toBe('5000000000.0');
     expect(axisValueLiteral('2026-03-31', 'date')).toBe('2026-03-31');
     expect(axisValueLiteral('2026-03-31T10:00:00.000+0000', 'datetime')).toBe(
       '2026-03-31T10:00:00.000+0000',

@@ -74,6 +74,46 @@ export function sanitizeSoqlValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+/** The largest integer SOQL reads written bare: 2^31 - 1. */
+const SOQL_BARE_INTEGER_MAX = 2_147_483_647n;
+
+/** A number as text: a sign, digits with a point or none, an exponent or none. */
+const NUMBER_TEXT = /^([+-]?)(?=\.?\d)(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/;
+
+/**
+ * A number as a SOQL statement compares it, or `undefined` when `value` is
+ * none: what every statement naming a number writes.
+ *
+ * An integer past 2,147,483,647, either side of zero, carries a `.0`: bare,
+ * the org refuses the whole statement (`MALFORMED_QUERY … For input string:
+ * "900000000001"`), and a customer number of ten digits is past it. An
+ * exponent is written out. Text keeps the digits it has: past 2^53, a
+ * JavaScript number no longer holds them all.
+ *
+ * @example
+ * ```ts
+ * soqlNumber(1001); // '1001'
+ * soqlNumber(900000000001); // '900000000001.0'
+ * soqlNumber('-12.50'); // '-12.5'
+ * ```
+ */
+export function soqlNumber(value: number | string): string | undefined {
+  const text = String(value).trim();
+  const match = NUMBER_TEXT.exec(text);
+  if (!match || !Number.isFinite(Number(text))) return undefined;
+  if (Number(text) === 0) return '0';
+  const [, sign, whole, fraction, exponent] = match;
+  const digits = `${whole}${fraction}`;
+  const point = whole.length + Number(exponent || 0);
+  const integer = BigInt(point > 0 ? digits.slice(0, point).padEnd(point, '0') : '0');
+  const decimals = (
+    point >= 0 ? digits.slice(point) : digits.padStart(digits.length - point, '0')
+  ).replace(/0+$/, '');
+  const minus = sign === '-' ? '-' : '';
+  if (decimals !== '') return `${minus}${integer}.${decimals}`;
+  return `${minus}${integer}${integer > SOQL_BARE_INTEGER_MAX ? '.0' : ''}`;
+}
+
 /**
  * Check whether a string is a valid Salesforce API name.
  *

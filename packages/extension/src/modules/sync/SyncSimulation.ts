@@ -33,7 +33,11 @@ import type {
 } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { leftToThePlatformNote, type RowsLeftOut } from '../../core/common/platformRecords.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { queryAllPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
@@ -113,11 +117,12 @@ export async function askedByKey<T>(
  * A key as a SOQL literal: a number or a checkbox bare, as the field compares
  * it, and text quoted and escaped. A number field compared with a quoted
  * value is refused by the platform, and text left bare is not a value.
+ * The number itself is {@link soqlNumber}'s to write.
  */
 export function soqlLiteral(value: string | number | boolean): string {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return `'${sanitizeSoqlValue(String(value))}'`;
+  const number = typeof value === 'number' ? soqlNumber(value) : undefined;
+  return number ?? `'${sanitizeSoqlValue(String(value))}'`;
 }
 
 /**

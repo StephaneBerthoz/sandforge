@@ -21,6 +21,10 @@
  * `LastModifiedDate >= 2026-11-13` with `INVALID_FIELD`, in the words kept
  * here.
  *
+ * And an integer past 2,147,483,647 written bare, in the words the same org
+ * answered `W75_Legacy_Num__c IN (900000000001, …)` with
+ * ({@link refuseBareIntegers}).
+ *
  * A statement names its fields clause by clause (`filters`, `orderBy`), for
  * a fake org to ask of the real org's describes (`realDescribes.ts`, through
  * {@link namedIn}) whether the org would read it at all.
@@ -62,7 +66,7 @@ type Literal =
 const ID_SHAPE = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const NUMBER = /^-?\d+(?:\.\d+)?$/;
+const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
 /** The fields every object's describe types `datetime`, lower-cased: a date alone is no value of theirs. */
@@ -76,8 +80,34 @@ const DATE_TIME_FIELDS: ReadonlySet<string> = new Set([
 function refusedByTheOrg(errorCode: string, message: string): Error {
   return Object.assign(new Error(message), { name: errorCode, errorCode });
 }
+
+/** A quoted text, a word, a date, or a number as a statement writes one. */
+const LITERALS =
+  /'(?:[^'\\]|\\.)*'|[A-Za-z_][\w.]*|\d{4}-\d{2}-\d{2}(?:T[\d:.]+)?|-?\d+(\.\d+)?([eE][+-]?\d+)?/g;
+
+/** How much of a statement the org shows before the literal it refuses, and after its start. */
+const SHOWN_BEFORE = 36;
+const SHOWN_AFTER = 40;
+
+/**
+ * Refuse `soql` as an org does when it names an integer past 2^31 - 1 with
+ * neither a point nor an exponent, the org's words on their four lines. For a
+ * fake org that does not read its statements through {@link parseSoql}.
+ */
+export function refuseBareIntegers(soql: string): void {
+  for (const { 0: token, 1: point, 2: exponent, index } of soql.matchAll(LITERALS)) {
+    if (point !== undefined || exponent !== undefined || !/^-?\d+$/.test(token)) continue;
+    if (Math.abs(Number(token)) <= 2_147_483_647) continue;
+    const from = Math.max(0, index - SHOWN_BEFORE);
+    throw refusedByTheOrg(
+      'MALFORMED_QUERY',
+      `\n${soql.slice(from, index + SHOWN_AFTER)}\n${' '.repeat(index - from)}^\n` +
+        `ERROR at Row:1:Column:${index + 1}\nFor input string: "${token}"`,
+    );
+  }
+}
 const TOKENS =
-  /'(?:[^'\\]|\\.)*'|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})|\d{4}-\d{2}-\d{2}|-?\d+(?:\.\d+)?|!=|<>|<=|>=|[=<>(),]|[A-Za-z_][\w.]*|\S/g;
+  /'(?:[^'\\]|\\.)*'|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})|\d{4}-\d{2}-\d{2}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|!=|<>|<=|>=|[=<>(),]|[A-Za-z_][\w.]*|\S/g;
 
 /** A row's value as a date-time, in ms, or NaN when it is none. */
 function dateTimeOf(value: unknown): number {
@@ -180,6 +210,7 @@ function ordering(a: unknown, b: unknown): number {
  * @throws Error when the statement is not one this reader understands.
  */
 export function parseSoql(soql: string): SoqlStatement {
+  refuseBareIntegers(soql);
   const tokens = soql.match(TOKENS) ?? [];
   let at = 0;
   const peek = (): string | undefined => tokens[at];

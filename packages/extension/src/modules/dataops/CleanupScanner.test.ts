@@ -406,6 +406,9 @@ describe('resolveRecommendation', () => {
   it('writes each value of a key as SOQL writes its type, and refuses a date and time', () => {
     expect(soqlLiteral('email', "o'hara@example.com")).toBe("'o\\'hara@example.com'");
     expect(soqlLiteral('double', 4.5)).toBe('4.5');
+    // Bare, the org refuses an integer past 2,147,483,647.
+    expect(soqlLiteral('double', 900000000001)).toBe('900000000001.0');
+    expect(soqlLiteral('double', Number.NaN)).toBeUndefined();
     expect(soqlLiteral('boolean', true)).toBe('true');
     expect(soqlLiteral('date', '2026-01-02')).toBe('2026-01-02');
     expect(soqlLiteral('date', "2026-01-02' OR Id != '")).toBeUndefined();

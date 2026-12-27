@@ -11,6 +11,7 @@ import {
 } from './syncOverwrites';
 import { viewsEncryptedDataOnce } from './encryptedFields';
 import type { TargetWriteFields } from './targetWriteFields';
+import { parseSoql, selectFrom } from '../../test/memorySoql';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -129,6 +130,23 @@ describe('syncOverwriteKeeper', () => {
       `overwriting Account ${BACKUP} ${A1}`,
       'overwrote Account not written: ',
     ]);
+  });
+
+  it('keeps what an upsert writes over by a number key past 2,147,483,647, which the org refuses bare', async () => {
+    const held = [{ Id: A1, Legacy__c: 900000000001, Name: 'Before 1' }];
+    const { kept, backup, recorder } = keeping();
+    const keeper = syncOverwriteKeeper({
+      query: async (soql) => selectFrom(held, parseSoql(soql)).map((row) => ({ ...row })),
+      backup,
+      recorder,
+    });
+    const rows = [
+      { Legacy__c: 900000000001, Name: 'After 1' },
+      { Legacy__c: 900000000002, Name: 'Created' },
+    ];
+
+    expect(await keeper.before('Account', 'upsert', rows, 'Legacy__c')).toBeUndefined();
+    expect(kept).toEqual([{ objectApiName: 'Account', records: [{ Id: A1, Name: 'Before 1' }] }]);
   });
 
   it('keeps each field of a record once, as it was before the run first wrote it', async () => {
@@ -508,7 +526,7 @@ describe('overwriteKeyOf', () => {
     // Forty characters, each of which may be a quote or a backslash the
     // statement escapes into two, between quotes.
     expect(overwriteKeyOf('ext__c', described(10))).toEqual({ characters: 82, wide: false });
-    expect(overwriteKeyOf('Number__c', described(10))).toEqual({ characters: 12, wide: false });
+    expect(overwriteKeyOf('Number__c', described(10))).toEqual({ characters: 13, wide: false });
   });
 
   it('takes a call that may write more than a hundred columns for a wide one, and the longest key when not described', () => {

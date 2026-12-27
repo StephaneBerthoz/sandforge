@@ -28,7 +28,11 @@
 
 import type { FrozenSelectProgress, FrozenSelectionStop } from '@sandforge/shared';
 import { ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { renderQueryTemplate } from './queryTemplates.js';
 
 /** One configurable coverage axis. */
@@ -647,7 +651,7 @@ export function axisValueLiteral(value: string, fieldType: string | undefined): 
         : quoted;
     default:
       if (fieldType !== undefined && NUMBER_TYPES.has(fieldType)) {
-        return /^-?\d+(\.\d+)?$/.test(value) ? value : quoted;
+        return soqlNumber(value) ?? quoted;
       }
       return quoted;
   }

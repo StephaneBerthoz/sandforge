@@ -14,8 +14,13 @@
  * `LIMIT`. Anything else throws, so
  * a statement it cannot read never passes for one that selects nothing.
  *
+ * An integer past 2,147,483,647 written bare is refused as the org refuses it
+ * (`refuseBareIntegers`).
+ *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
+
+import { refuseBareIntegers } from './memorySoql.js';
 
 /** A row of the fake org, field by field. */
 export type FakeRow = Record<string, string | number | boolean | null>;
@@ -33,10 +38,11 @@ export function selectRows(
   tables: Readonly<Record<string, readonly FakeRow[]>>,
   soql: string,
 ): FakeRow[] {
+  refuseBareIntegers(soql);
   const statement = /^SELECT .+? FROM (\w+) WHERE (.+?)(?: LIMIT (\d+))?$/.exec(soql);
   if (!statement) throw new Error(`Not a statement the fake org reads: ${soql}`);
   const [, object, where, limit] = statement;
-  const tokens = where.match(/'(?:[^'\\]|\\.)*'|[(),=]|\w+/g) ?? [];
+  const tokens = where.match(/'(?:[^'\\]|\\.)*'|[(),=]|-?\d+(?:\.\d+)?|\w+/g) ?? [];
   let at = 0;
 
   const take = (): string => {
@@ -49,7 +55,11 @@ export function selectRows(
     if (token !== wanted) throw new Error(`Expected ${wanted}, found ${token}: ${soql}`);
   };
   const literal = (token: string): string =>
-    token.startsWith("'") ? token.slice(1, -1).replace(/\\(.)/g, '$1') : token;
+    token.startsWith("'")
+      ? token.slice(1, -1).replace(/\\(.)/g, '$1')
+      : /^-?\d+\.\d+$/.test(token)
+        ? String(Number(token))
+        : token;
 
   const term = (): RowTest => {
     if (tokens[at] === '(') {

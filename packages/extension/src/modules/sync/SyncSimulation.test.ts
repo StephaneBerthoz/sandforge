@@ -12,6 +12,7 @@ import {
   writeCallsOf,
   type ObjectSimulationInput,
 } from './SyncSimulation';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 
 function objectConfig(overrides: Partial<SyncObjectConfig> = {}): SyncObjectConfig {
   return {
@@ -70,6 +71,7 @@ describe('soqlLiteral and keyBatches', () => {
   it('quotes and escapes text, and leaves a number bare as its field compares it', () => {
     expect(soqlLiteral("O'Brien")).toBe("'O\\'Brien'");
     expect(soqlLiteral(7)).toBe('7');
+    expect(soqlLiteral(-900000000001)).toBe('-900000000001.0');
     expect(soqlLiteral(true)).toBe('true');
   });
 
@@ -101,6 +103,19 @@ describe('targetLookup', () => {
       "SELECT Ext_Id__c FROM Account WHERE Ext_Id__c IN ('A-1', 'A-2')",
     );
     expect([...held]).toEqual([['a-1', 1]]);
+  });
+
+  it('finds a number key past 2,147,483,647, which the org refuses written bare', async () => {
+    const rows = [{ Number__c: 900000000001 }, { Number__c: 12 }];
+    const query = vi.fn(async (soql: string) => ({
+      done: true,
+      records: selectFrom(rows, parseSoql(soql)),
+    }));
+    const lookup = targetLookup({ query, queryMore: vi.fn() });
+
+    const held = await lookup('tgt', objectConfig(), 'Number__c', [900000000001, 900000000002]);
+
+    expect([...held]).toEqual([['900000000001', 1]]);
   });
 
   it('counts the target records each key matches, since an External ID need not be unique', async () => {

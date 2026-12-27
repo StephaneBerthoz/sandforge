@@ -17,7 +17,7 @@
  * creates keep every field, and their start as a draft.
  */
 
-import type { FieldInfo } from '../ForgeExecutor.js';
+import type { ExecutionErrorSample, FieldInfo, ForgeProgressEvent } from '../ForgeExecutor.js';
 import { holdsNumbers, upsertKeyValue } from '../uniquePersonalFields.js';
 import { keyBatches, soqlLiteral } from '../../sync/SyncSimulation.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
@@ -26,7 +26,7 @@ import {
   draftStartOf,
   type StatusCategories,
 } from '../../../core/common/platformRecords.js';
-import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
+import { assertSoqlIdentifier, soqlNumber } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
 
 /**
@@ -71,18 +71,66 @@ export interface UpsertedOverInput {
   query: (soql: string) => Promise<Record<string, unknown>[]>;
 }
 
+/** What fitting the rows of one upsert came to. */
+export interface FittedToHeld {
+  /**
+   * The rows, by index, whose status goes as it now stands: they are not to
+   * start as drafts, and owe no status.
+   */
+  statusAsSent: ReadonlySet<number>;
+  /** Why the target would not say which of the rows it holds, in its words, when it would not. */
+  unread?: string;
+}
+
+/** Say, before the rows of `objectApiName` go, that the target would not say which it holds. */
+export function sayHeldUnread(
+  onProgress: (event: ForgeProgressEvent) => void,
+  objectApiName: string,
+  unread: string | undefined,
+): void {
+  if (unread === undefined) return;
+  onProgress({
+    objectName: objectApiName,
+    status: 'running',
+    progress: 50,
+    message:
+      `Which ${objectApiName} records the target already holds could not be read (${unread}): ` +
+      'its rows go as read, and the target may refuse those it holds',
+  });
+}
+
+/** What the target refuses an update with for what only an insert sets, or a status set back. */
+const REFUSED_FOR_WANT_OF_THE_READ = /INVALID_FIELD_FOR_INSERT_UPDATE|FAILED_ACTIVATION/;
+
+/**
+ * Add to each of `samples` the target refused for a value the read would have
+ * had taken out why that value was sent, and what to do about it.
+ */
+export function explainRefusedUnread(
+  samples: readonly ExecutionErrorSample[],
+  objectApiName: string,
+  unread: string | undefined,
+): void {
+  if (unread === undefined) return;
+  for (const { messages } of samples) {
+    if (!messages.some((message) => REFUSED_FOR_WANT_OF_THE_READ.test(message))) continue;
+    messages.push(
+      `The run could not read which ${objectApiName} records the target already holds ` +
+        `(${unread}), so it sent this one with a value only a new record takes. Run the clone ` +
+        'again once the target answers that read.',
+    );
+  }
+}
+
 /**
  * Take out of `rows` what the records the target holds would refuse: see the
- * module's header. A read the target refuses is logged, and the rows go as
- * they are: what it then refuses of them is reported as any refusal is.
- *
- * @returns The rows, by index, whose status goes as it now stands: they are
- *   not to start as drafts, and owe no status.
+ * module's header. A read the target refuses is answered as `unread`, and the
+ * rows go as they are.
  */
-export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<ReadonlySet<number>> {
+export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<FittedToHeld> {
   const { objectApiName, key, rows, fields } = input;
   const statusAsSent = new Set<number>();
-  if (key === undefined || !fields) return statusAsSent;
+  if (key === undefined || !fields) return { statusAsSent };
   const insertOnly = fields.filter((f) => f.updateable === false && f.name !== key);
   const statuses = DELETED_PAST_DRAFT.has(objectApiName) ? await input.statuses() : undefined;
   const pastDraft = (status: unknown): boolean =>
@@ -90,7 +138,7 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Rea
   const concerned = rows.filter(
     (row) => insertOnly.some((f) => row[f.name] !== undefined) || pastDraft(row['Status']),
   );
-  if (concerned.length === 0) return statusAsSent;
+  if (concerned.length === 0) return { statusAsSent };
 
   const field = fields.find((f) => f.name === key);
   // A statement compares a number bare.
@@ -104,13 +152,14 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Rea
   };
   const held = new Map<string, Record<string, unknown>>();
   const values = concerned.flatMap((row) => upsertKeyValue(row[key]) ?? []);
-  const keys: Array<string | number> = isNumber ? values.map(Number) : values;
+  const literal = (value: string): string =>
+    (isNumber ? soqlNumber(value) : undefined) ?? soqlLiteral(value);
   try {
-    for (const batch of keyBatches(keys)) {
+    for (const batch of keyBatches(values)) {
       const found = await input.query(
         `SELECT Id, ${assertSoqlIdentifier(key)}${statuses ? ', Status' : ''} ` +
           `FROM ${assertSoqlIdentifier(objectApiName)} ` +
-          `WHERE ${key} IN (${batch.map(soqlLiteral).join(', ')})`,
+          `WHERE ${key} IN (${batch.map(literal).join(', ')})`,
       );
       for (const record of found) {
         const value = compared(record[key]);
@@ -118,11 +167,12 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Rea
       }
     }
   } catch (err) {
+    const unread = extractErrorMessage(err);
     logger.warn(
       `[forge] upsert: which records of ${objectApiName} the target holds could not be read — ` +
-        `its rows go as read: ${extractErrorMessage(err)}`,
+        `its rows go as read: ${unread}`,
     );
-    return statusAsSent;
+    return { statusAsSent, unread };
   }
 
   rows.forEach((row, index) => {
@@ -134,5 +184,5 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Rea
     statusAsSent.add(index);
     if (row['Status'] === record['Status']) delete row['Status'];
   });
-  return statusAsSent;
+  return { statusAsSent };
 }

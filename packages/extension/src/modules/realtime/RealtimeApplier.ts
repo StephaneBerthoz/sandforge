@@ -11,7 +11,11 @@ import type {
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { lookupsThePlatformFills } from '../../core/common/platformRecords.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { FieldMappingService } from '../sync/FieldMapping.js';
@@ -1019,7 +1023,10 @@ export class RealtimeApplier {
     for (let i = 0; i < keys.length; i += READ_CHUNK) {
       const chunk = keys.slice(i, i + READ_CHUNK);
       const list = chunk
-        .map((k) => (numeric ? String(Number(k)) : `'${sanitizeSoqlValue(String(k))}'`))
+        .map(
+          (k) =>
+            (numeric ? soqlNumber(String(k)) : undefined) ?? `'${sanitizeSoqlValue(String(k))}'`,
+        )
         .join(', ');
       const where = `WHERE ${keyField} IN (${list})`;
       let found: Record<string, unknown>[];

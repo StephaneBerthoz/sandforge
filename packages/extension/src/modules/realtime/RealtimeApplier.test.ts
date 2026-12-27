@@ -11,6 +11,7 @@ import {
 import type { ChangeEvent } from './changeEvent';
 import { DataSync, type OperationOutcome } from '../sync/DataSync';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields';
+import { parseSoql, selectFrom } from '../../test/memorySoql';
 
 /** The fields of a Lead as a describe reports them, trimmed to what the tests use. */
 const LEAD_FIELDS: DescribedField[] = [
@@ -42,7 +43,10 @@ class MemoryOrg implements OrgReader {
     private readonly options: { caseInsensitive?: boolean } = {},
   ) {}
 
-  async query(soql: string, options?: { includeDeleted?: boolean }) {
+  async query(
+    soql: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<Array<Record<string, unknown>>> {
     const includeDeleted = options?.includeDeleted === true;
     this.queries.push({ soql, includeDeleted });
     const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
@@ -190,6 +194,27 @@ describe('RealtimeApplier — writing a change', () => {
     expect(calls[0].config).toMatchObject({ operation: 'upsert', externalIdField: 'Ext__c' });
     // An audit field the target will not take is not sent.
     expect(calls[0].records).toEqual([{ Title: 'Buyer', Ext__c: 'K1' }]);
+  });
+
+  it('finds its record by a number key past 2,147,483,647, which the org refuses written bare', async () => {
+    class NumberedOrg extends MemoryOrg {
+      async query(soql: string) {
+        return selectFrom(this.rows, parseSoql(soql)).map((row) => ({ ...row }));
+      }
+      async describe() {
+        const legacy = { name: 'Legacy__c', type: 'double', createable: true, updateable: true };
+        return { fields: [...LEAD_FIELDS, legacy] };
+      }
+    }
+    const source = new NumberedOrg([{ ...sourceLead, Legacy__c: 900000000001 }]);
+    const target = new NumberedOrg([{ ...targetTwin, Legacy__c: 900000000001 }]);
+    const { write, calls } = recordingWrite();
+    const byNumber = { plan: { keyField: 'Legacy__c', keySource: 'Legacy__c' } };
+
+    const { results } = await applier(source, target, write, byNumber).apply([event()]);
+
+    expect(results).toEqual([{ outcome: 'applied' }]);
+    expect(calls[0].records).toEqual([{ Title: 'Buyer', Legacy__c: 900000000001 }]);
   });
 
   it('creates a record the target does not have yet from a creation', async () => {

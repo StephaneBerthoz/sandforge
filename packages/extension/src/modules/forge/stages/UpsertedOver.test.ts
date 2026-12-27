@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
 import { logger } from '../../../logger.js';
+import { refuseBareIntegers } from '../../../test/memorySoql.js';
 import {
   asksWhatIsHeld,
+  explainRefusedUnread,
   fitToTheRecordsHeld,
   heldReadsOf,
+  sayHeldUnread,
   type UpsertedOverInput,
 } from './UpsertedOver.js';
 
@@ -33,7 +36,7 @@ const STATUSES: StatusCategories = {
 async function fit(rows: Row[], held: Row[], more: Partial<UpsertedOverInput> = {}) {
   const asked: string[] = [];
   const statuses = vi.fn(async (): Promise<StatusCategories | undefined> => STATUSES);
-  const statusAsSent = await fitToTheRecordsHeld({
+  const { statusAsSent, unread } = await fitToTheRecordsHeld({
     objectApiName: 'Lot__c',
     key: 'Ext__c',
     rows,
@@ -41,11 +44,12 @@ async function fit(rows: Row[], held: Row[], more: Partial<UpsertedOverInput> = 
     statuses,
     query: async (soql) => {
       asked.push(soql);
+      refuseBareIntegers(soql);
       return held;
     },
     ...more,
   });
-  return { rows, asked, statuses, statusAsSent: [...statusAsSent] };
+  return { rows, asked, statuses, statusAsSent: [...statusAsSent], unread };
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -95,6 +99,27 @@ describe('fitToTheRecordsHeld', () => {
     expect(rows).toEqual([{ Ext__c: 1001 }, { Ext__c: '1002.0' }]);
   });
 
+  it('finds a number key past 2,147,483,647, which the org refuses written bare', async () => {
+    const fields = [{ ...KEY, type: 'double' }, MASTER];
+    const { rows, asked, unread } = await fit(
+      [
+        { Ext__c: 900000000001, Site__c: 'a01T' },
+        { Ext__c: '9007199254740993', Site__c: 'a01T' },
+      ],
+      [{ Id: 'a02T1', Ext__c: 900000000001 }],
+      { fields },
+    );
+
+    expect(unread).toBeUndefined();
+    expect(asked).toEqual([
+      'SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN (900000000001.0, 9007199254740993.0)',
+    ]);
+    expect(rows).toEqual([
+      { Ext__c: 900000000001 },
+      { Ext__c: '9007199254740993', Site__c: 'a01T' },
+    ]);
+  });
+
   it('never takes the key itself out, though only an insert set it', async () => {
     const fields = [{ ...KEY, updateable: false }, NAME];
 
@@ -115,7 +140,7 @@ describe('fitToTheRecordsHeld', () => {
   });
 
   it('leaves the rows as they are, and says so, when the target refuses the read', async () => {
-    const { rows, statusAsSent } = await fit([{ Ext__c: 'L-1', Site__c: 'a01T' }], [], {
+    const { rows, statusAsSent, unread } = await fit([{ Ext__c: 'L-1', Site__c: 'a01T' }], [], {
       query: async () => {
         throw new Error('QUERY_TIMEOUT');
       },
@@ -123,6 +148,7 @@ describe('fitToTheRecordsHeld', () => {
 
     expect(rows).toEqual([{ Ext__c: 'L-1', Site__c: 'a01T' }]);
     expect(statusAsSent).toEqual([]);
+    expect(unread).toBe('QUERY_TIMEOUT');
     expect(vi.mocked(logger.warn).mock.calls).toEqual([
       [
         expect.stringMatching(
@@ -210,5 +236,34 @@ describe('fitToTheRecordsHeld', () => {
       const unread = { ...contracts, statuses: async () => undefined };
       expect((await fit(sent('Activated'), [], unread)).asked).toEqual([]);
     });
+  });
+});
+
+describe('what a run says when the target would not say what it holds', () => {
+  it('names the object and the refusal before its rows go, and nothing when it was read', () => {
+    const said: string[] = [];
+    sayHeldUnread((event) => said.push(event.message ?? ''), 'Lot__c', undefined);
+    sayHeldUnread((event) => said.push(event.message ?? ''), 'Lot__c', 'QUERY_TIMEOUT');
+
+    expect(said).toEqual([
+      'Which Lot__c records the target already holds could not be read (QUERY_TIMEOUT): its rows ' +
+        'go as read, and the target may refuse those it holds',
+    ]);
+  });
+
+  it('explains a row refused for a value only a new record takes, and leaves any other refusal alone', () => {
+    const samples = [
+      { recordSummary: 'a', messages: ['INVALID_FIELD_FOR_INSERT_UPDATE: Site__c'] },
+      { recordSummary: 'b', messages: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] },
+    ];
+
+    explainRefusedUnread(samples, 'Lot__c', undefined);
+    expect(samples[0].messages).toHaveLength(1);
+
+    explainRefusedUnread(samples, 'Lot__c', 'QUERY_TIMEOUT');
+    expect(samples[0].messages[1]).toMatch(
+      /could not read which Lot__c records .*\(QUERY_TIMEOUT\).*Run the clone again/,
+    );
+    expect(samples[1].messages).toHaveLength(1);
   });
 });

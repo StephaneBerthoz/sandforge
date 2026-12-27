@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSoql, selectFrom, type SoqlRow } from './memorySoql';
+import { parseSoql, refuseBareIntegers, selectFrom, type SoqlRow } from './memorySoql';
 
 const A1 = '001000000000001AAA';
 const A2 = '001000000000002AAA';
@@ -119,5 +119,33 @@ describe('parseSoql and selectFrom', () => {
       A3,
     ]);
     expect(() => parseSoql('SELECT Id FROM Task WHERE ActivityDate >= 2026-11-13')).not.toThrow();
+  });
+
+  it('refuses an integer past 2,147,483,647 written bare, in the code and words of a scratch org', () => {
+    const list = '(900000000001, 900000000002, 900000000003)';
+    const soql = `SELECT Legacy_Num__c FROM Account WHERE Legacy_Num__c IN ${list}`;
+
+    expect(() => parseSoql(soql)).toThrow(
+      expect.objectContaining({
+        errorCode: 'MALFORMED_QUERY',
+        message: expect.stringMatching(
+          /^\n.*900000000001, .*\n {36}\^\nERROR at Row:1:Column:59\nFor input string: "900000000001"$/,
+        ),
+      }),
+    );
+    expect(() => refuseBareIntegers('SELECT Id FROM Account WHERE N__c = -2147483648')).toThrow(
+      'For input string: "-2147483648"',
+    );
+  });
+
+  it('reads such a number written with a point or an exponent, a smaller one bare, and digits in a text', () => {
+    const rows: SoqlRow[] = [{ Id: A1, N__c: 900000000001 }];
+    for (const literal of ['900000000001.0', '9.00000000001E11']) {
+      const soql = `SELECT Id FROM Account WHERE N__c = ${literal}`;
+      expect(selectFrom(rows, parseSoql(soql)), literal).toHaveLength(1);
+    }
+    for (const literal of ['2147483647', "'900000000001'", '2026-10-20T18:59:04.500Z']) {
+      expect(() => refuseBareIntegers(`SELECT Id FROM X WHERE N__c > ${literal}`)).not.toThrow();
+    }
   });
 });
