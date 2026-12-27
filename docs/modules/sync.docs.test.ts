@@ -407,7 +407,11 @@ describe('docs/modules/sync.md', () => {
     const KEEPER = source('packages/extension/src/modules/sync/syncOverwrites.ts');
     const REMOVAL = source('packages/extension/src/modules/sync/SyncRunRemoval.ts');
     const DATAOPS = source('packages/extension/src/bridge/handlers/DataOpsHandler.ts');
-    expect(SYNC_HANDLER).toContain('calls: syncWriterCalls(creations, keeper)');
+    // The panel's, each told of a call that broke once out beside the run's file.
+    expect(SYNC_HANDLER).toContain(
+      'const calls = creations ? syncWriterCalls(creations, keeper) : undefined;',
+    );
+    expect(SYNC_HANDLER).toMatch(/calls: \{\s*\.\.\.calls,\s*broken:/);
     // The command's calls, each line a call awaits watched (`watchingCalls`).
     expect(SYNC_CLI).toContain('watchingCalls(syncWriterCalls(recorder, keeper))');
     expect(SYNC_CLI).toContain('calls: writerCalls,');

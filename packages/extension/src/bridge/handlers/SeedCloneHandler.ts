@@ -63,7 +63,7 @@ import {
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
-import { endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -2438,7 +2438,14 @@ export class SeedCloneHandler implements DomainHandler {
       const said = contactPointsReport();
       // A clone the cancel stopped did not write every object it was for.
       const incomplete = cancelled || lookupsLeftEmpty || statuses.leftDraft.size > 0;
-      const status = incomplete && reached === 'success' ? 'partial' : reached;
+      /** Why its own file stopped the clone, no cancel asked for; undefined otherwise. */
+      const stoppedByFile = cancelled ? stops.said()[0] : undefined;
+      const status =
+        stoppedByFile !== undefined
+          ? endedByItsFile(totalInserted > 0, kept?.callBroke?.())
+          : incomplete && reached === 'success'
+            ? 'partial'
+            : reached;
       // Kept whole before the page is answered, a stopped clone's too: what
       // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, { status, cancelled });
@@ -2453,8 +2460,6 @@ export class SeedCloneHandler implements DomainHandler {
       );
       taken = undefined;
       stops.tell(objectResults);
-      /** Why its own file stopped the clone, no cancel asked for; undefined otherwise. */
-      const stoppedByFile = cancelled ? stops.said()[0] : undefined;
       const result: CloneExecutionResult = {
         status,
         objectResults,
@@ -2504,7 +2509,7 @@ export class SeedCloneHandler implements DomainHandler {
           operationId,
           {
             why: stoppedByFile,
-            wrote: totalInserted > 0,
+            wrote: status !== 'failure',
             counts: { totalInserted, totalFailed },
           },
         );

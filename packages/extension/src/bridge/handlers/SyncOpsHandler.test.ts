@@ -3622,6 +3622,14 @@ describe('SyncOpsHandler', () => {
       );
     }
 
+    /** What the page is answered of the run. */
+    function answered(): Record<string, unknown> | undefined {
+      return vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+        .find((m) => m.type === 'sync:execute:response')?.payload;
+    }
+
     /** Why a run its own file stopped did, as the orchestrator says it. */
     const fileRefused =
       "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
@@ -3677,14 +3685,38 @@ describe('SyncOpsHandler', () => {
         listed: 'partial',
       },
       {
+        as: 'partial once it deleted what the source had, every record it sent refused',
+        ran: {
+          ...stoppedByItsFile({
+            processed: 2,
+            failed: 2,
+            errors: ['REQUIRED_FIELD_MISSING'],
+            delta: {
+              read: 'delta',
+              changed: 2,
+              deletionsChecked: true,
+              deleted: 1,
+              deleteFailed: 0,
+            },
+          }),
+          // As the orchestrator reads its objects' records alone.
+          status: 'failure',
+          totalFailed: 2,
+        },
+        status: 'partial',
+        listed: 'partial',
+      },
+      {
         as: 'failed when it wrote nothing',
         ran: stoppedByItsFile(),
         status: 'failure',
         listed: 'failed',
       },
     ])(
-      'lists a sync its own file stopped as $as, with why, and draws no bar at 100%',
+      'lists a sync its own file stopped as $as, with why, the same wherever a run is said, and draws no bar at 100%',
       async ({ ran, status, listed }) => {
+        const history = new SyncHistoryStore(deps.configStore);
+        handler.setHistoryLogger(new SyncExecutionLogger(history));
         const registry = new BackgroundOperationRegistry();
         const registryEvents: string[] = [];
         registry.onEvent((_id, type) => registryEvents.push(type));
@@ -3714,9 +3746,64 @@ describe('SyncOpsHandler', () => {
           .mock.calls.map(([m]) => (m as { payload?: { currentStep?: string } }).payload);
         expect(steps.some((step) => step?.currentStep === 'Sync complete')).toBe(false);
         expect(registryEvents).not.toContain('aborted');
+        // The page, its History and the audit trail, as Home and Live Operations.
+        await vi.waitFor(() =>
+          expect(registry.get('sync-file-refused')?.status).toBe(
+            status === 'failure' ? 'failed' : 'completed',
+          ),
+        );
+        expect(answered()).toMatchObject({ status, stoppedByFile: true, error: fileRefused });
+        expect(history.list().map(({ result }) => [result.status, result.error])).toEqual([
+          [status, fileRefused],
+        ]);
+        expect(
+          new AuditTrailStore(deps.configStore)
+            .list()
+            .entries.map(({ outcome, details }) => [outcome, details?.code]),
+        ).toEqual([[status, 'RUN_FILE_UNWRITTEN']]);
         tracker.dispose();
       },
     );
+
+    it('lists as partial a sync its own file stopped after a call whose answer never came back, whose records the target may hold', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-broken-'));
+      const creations = nodeSyncRunCreations(dir);
+      handler.setRunCreations(creations);
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      deps.services = {
+        getSandforgeSetting: vi.fn(() => 200),
+        syncOrchestrator: vi.fn((d: { creations?: SyncCreationRecorder }) => ({
+          execute: vi.fn(async () => {
+            // What the run's writer tells of a call the connection dropped.
+            const { calls } = vi.mocked(BulkDataWriter).mock.calls[0][0];
+            calls?.sending('Account', 'insert', 2);
+            calls?.broken?.('Account', 'insert', 2);
+            await d.creations?.flush();
+            return {
+              ...stoppedByItsFile({ processed: 2, failed: 2, errors: ['ECONNRESET'] }),
+              status: 'failure',
+              totalFailed: 2,
+            };
+          }),
+        })),
+      } as unknown as HandlerDeps['services'];
+      mockWorkingConnection();
+
+      await startSync('sync-answer-lost');
+      await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
+
+      expect(runEnds()[0]).toMatchObject({ payload: { result: { status: 'partial' } } });
+      expect(tracker.get('sync-answer-lost')).toMatchObject({ status: 'partial' });
+      expect(answered()).toMatchObject({ status: 'partial' });
+      // Told to the run's file all the same, which names the call to its removal.
+      expect(await creations.get('sync-answer-lost')).toMatchObject({
+        end: { status: 'partial' },
+        brokenCalls: [{ objectApiName: 'Account', rows: 2 }],
+      });
+      tracker.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    });
 
     it('hands the orchestrator the signal Live Operations aborts', async () => {
       const registry = new BackgroundOperationRegistry();

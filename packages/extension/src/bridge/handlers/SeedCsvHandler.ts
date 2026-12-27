@@ -78,7 +78,7 @@ import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
-import { endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
@@ -944,10 +944,14 @@ export class SeedCsvHandler implements DomainHandler {
         parsed.externalIdField ? 'upsert' : 'insert',
       );
       const reached = failedCount === 0 ? 'success' : insertedCount > 0 ? 'partial' : 'failure';
-      /** How the import ended: one stopped short is never a success. */
-      const ended = cancelled && reached === 'success' ? 'partial' : reached;
       /** Whether its file stopped it, which refused the line of a call, and no cancel. */
       const stoppedByItsFile = cancelled && stops.said().length > 0;
+      /** How the import ended: one stopped short is never a success. */
+      const ended = stoppedByItsFile
+        ? endedByItsFile(insertedCount > 0, kept?.callBroke?.())
+        : cancelled && reached === 'success'
+          ? 'partial'
+          : reached;
       // What it did with the rows' emails and phone numbers, in its result
       // and its audit entry: counts, never an address or a number.
       const contactPointsSaid = contactPoints.report(insertedCount > 0);
@@ -1034,7 +1038,7 @@ export class SeedCsvHandler implements DomainHandler {
           operationId,
           {
             why: stoppedFor,
-            wrote: insertedCount > 0,
+            wrote: ended !== 'failure',
             counts: { insertedCount, failedCount },
           },
         );

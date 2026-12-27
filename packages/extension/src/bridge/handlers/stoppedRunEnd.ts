@@ -20,10 +20,25 @@ export interface RunLists {
 export interface StoppedRun {
   /** Why it stopped by itself, in a sentence; undefined when the person cancelled it. */
   why: string | undefined;
-  /** Whether it wrote anything before it stopped. */
+  /** Whether it wrote anything before it stopped, or may have: see {@link endedByItsFile}. */
   wrote: boolean;
   /** What it wrote, counted, as the completion of a run that reached its end says it. */
   counts?: Record<string, number>;
+}
+
+/**
+ * How a run its own file stopped ended: partial once it wrote, or sent a call
+ * whose answer never came back, whose records the org may hold; failed
+ * otherwise, as the command lines say theirs (`runFileStopOf`). Read once, as
+ * the run ends, for its page, its history, the audit trail and the lists of
+ * runs to say the same: an object with no result left a run that wrote
+ * nothing partial in some of them.
+ *
+ * @param wrote - Whether the org took anything of it.
+ * @param callBroke - Whether a call of it broke once it was out.
+ */
+export function endedByItsFile(wrote: boolean, callBroke = false): 'partial' | 'failure' {
+  return wrote || callBroke ? 'partial' : 'failure';
 }
 
 /**

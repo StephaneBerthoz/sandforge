@@ -187,7 +187,7 @@ import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObj
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
-import { endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import { aiSentence, noAssistantSentence } from './ai/aiSentences.js';
 import { isUncopyableObject } from '@sandforge/shared';
 import type { ToolingQueries } from '../../modules/seed/scenario/scenarioOrg.js';
@@ -2968,6 +2968,10 @@ export class SeedOpsHandler implements DomainHandler {
       const stoppedWhy = stoppedByFile
         ? runFileStoppedWords((await kept?.unwritten?.()) ?? 'no reason given')
         : undefined;
+      if (stoppedByFile) {
+        const status = endedByItsFile(result.totalRecordsCreated > 0, kept?.callBroke?.());
+        result = { ...result, status };
+      }
       // Kept whole before the lists are cut for the page, a stopped run's too:
       // what it wrote before the cancel can be taken back from its results,
       // or after a reload from the list of earlier seeds. A store that cannot
@@ -3006,7 +3010,7 @@ export class SeedOpsHandler implements DomainHandler {
           operationId,
           {
             why: stoppedWhy,
-            wrote: totalRecords > 0,
+            wrote: result.status !== 'failure',
             counts: { totalRecords },
           },
         );

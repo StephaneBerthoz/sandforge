@@ -65,8 +65,8 @@ import {
   guardBlockedError,
   guardRefusalCode,
 } from './HandlerTypes.js';
-import { endStoppedRun } from './stoppedRunEnd.js';
-import { runFileStoppedWords } from '../../core/engine/callLines.js';
+import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
+import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
@@ -1189,6 +1189,8 @@ export class SyncOpsHandler implements DomainHandler {
    * carried a deletion or had one refused, its counts saying which; stopped,
    * under the code of a run cancelled before it wrote, when it had done none.
    * It was recorded as partial, or failed, as a run the org cut short is.
+   * One its own file stopped, which nobody cancelled, is recorded as it ended,
+   * under the code that names why.
    */
   private recordRun(
     config: SyncConfig,
@@ -1206,7 +1208,11 @@ export class SyncOpsHandler implements DomainHandler {
       operationId,
       orgId: config.targetOrgId,
       outcome,
-      ...(outcome === 'stopped' ? { code: RUN_CANCELLED } : {}),
+      ...(result.stoppedByFile
+        ? { code: RUN_FILE_UNWRITTEN }
+        : outcome === 'stopped'
+          ? { code: RUN_CANCELLED }
+          : {}),
       guard: guardDecision,
       objects,
       source: { origin: 'org', orgId: config.sourceOrgId },
@@ -2781,6 +2787,8 @@ export class SyncOpsHandler implements DomainHandler {
      * deleted when it never did.
      */
     let wrote = false;
+    /** Whether a call of it broke once it was out: the target may hold its records. */
+    let callBroke = false;
     /** What became of its emails at its gate: what its audit entry says of them. */
     let emails: RunEmailsSaid | undefined;
     /**
@@ -2894,6 +2902,7 @@ export class SyncOpsHandler implements DomainHandler {
       const bulkManager = bulkManagerOf(this.deps);
       // Build the record writer: mutualizes insert/upsert/update/delete across
       // the streaming, Bulk API, and REST batch paths (see BulkDataWriter).
+      const calls = creations ? syncWriterCalls(creations, keeper) : undefined;
       const writer = new BulkDataWriter({
         connection: targetConn,
         bulkExecutor,
@@ -2911,7 +2920,17 @@ export class SyncOpsHandler implements DomainHandler {
         // a Bulk API job with its id once the org opened it: see
         // `syncWriterCalls`. The object's write notes what no call answered
         // once it returns (`noteUnanswered`).
-        ...(creations ? { calls: syncWriterCalls(creations, keeper) } : {}),
+        ...(calls
+          ? {
+              calls: {
+                ...calls,
+                broken: (objectName, operation, rows) => {
+                  callBroke = true;
+                  calls.broken?.(objectName, operation, rows);
+                },
+              },
+            }
+          : {}),
         // A call a limit of the target's automation refuses goes again
         // smaller, within what the run's gate allows (`writerOfTheRun`).
         splitOnLimits: true,
@@ -3098,11 +3117,13 @@ export class SyncOpsHandler implements DomainHandler {
       // with a toast that closed itself the only word of the cut. A failure
       // stays one; the cut is named beside it.
       const cut = [...readers.cutAtReadCap];
+      const status = ran.stoppedByFile ? endedByItsFile(syncRunWrote(ran), callBroke) : ran.status;
       const result: SyncExecutionResult = {
         ...ran,
+        status,
         ...(cut.length > 0
           ? {
-              status: ran.status === 'success' ? 'partial' : ran.status,
+              status: status === 'success' ? 'partial' : status,
               readCap: readers.readCap,
               cutAtReadCap: cut,
             }
@@ -3122,7 +3143,7 @@ export class SyncOpsHandler implements DomainHandler {
           operationId,
           {
             why: result.error ?? runFileStoppedWords('no reason given'),
-            wrote: syncRunWrote(result),
+            wrote: result.status !== 'failure',
           },
         );
       } else {

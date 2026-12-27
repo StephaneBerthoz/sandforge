@@ -2646,7 +2646,11 @@ describe('SeedOpsHandler', () => {
     });
 
     /** A seed that ends as `result` with no cancel, its run file refusing every line as `refusal` says. */
-    function seedItsFileStops(result: SeedExecutionResult, refusal: string): LiveOperationTracker {
+    function seedItsFileStops(
+      result: SeedExecutionResult,
+      refusal: string,
+      callBroke = false,
+    ): LiveOperationTracker {
       const tracker = new LiveOperationTracker();
       handler.setLiveOperationTracker(tracker);
       handler.setRunCreations({
@@ -2655,6 +2659,7 @@ describe('SeedOpsHandler', () => {
           sending: () => undefined,
           answered: () => undefined,
           unwritten: async () => refusal,
+          callBroke: () => callBroke,
           end: async () => undefined,
         }),
       } as unknown as Parameters<typeof handler.setRunCreations>[0]);
@@ -2722,6 +2727,32 @@ describe('SeedOpsHandler', () => {
         error: expect.stringContaining('EACCES: permission denied'),
       });
       await vi.waitFor(() => expect(registry.get('seed-file-first')?.status).toBe('failed'));
+      // The page is answered the same: it was told partial of a seed listed failed.
+      expect(posted().find((m) => m.type === 'seed:execute:response')?.payload).toMatchObject({
+        status: 'failure',
+        cancelled: true,
+      });
+      tracker.dispose();
+    });
+
+    it('lists as partial a seed its own file stopped after a call whose answer never came back, whose records the org may hold', async () => {
+      const registry = new BackgroundOperationRegistry();
+      handler.setRegistry(registry);
+      const tracker = seedItsFileStops(
+        { ...seedResult(0), status: 'failure', cancelled: true },
+        'ENOSPC: no space left on device',
+        true,
+      );
+
+      await startSeed('seed-answer-lost');
+      await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
+
+      expect(runEnds()[0]).toMatchObject({ payload: { result: { status: 'partial' } } });
+      expect(tracker.get('seed-answer-lost')).toMatchObject({ status: 'partial' });
+      expect(posted().find((m) => m.type === 'seed:execute:response')?.payload).toMatchObject({
+        status: 'partial',
+      });
+      await vi.waitFor(() => expect(registry.get('seed-answer-lost')?.status).toBe('completed'));
       tracker.dispose();
     });
 

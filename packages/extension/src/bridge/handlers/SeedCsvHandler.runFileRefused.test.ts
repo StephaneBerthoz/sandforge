@@ -179,6 +179,45 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
     },
   );
 
+  it.each([
+    {
+      as: 'partial, everywhere, once a call before the stop broke once it was out: the org may hold its rows',
+      status: 'partial',
+      callBroke: true,
+    },
+    {
+      as: 'failed, everywhere, when the org refused every row before the stop',
+      status: 'failure',
+      callBroke: false,
+    },
+  ])('is $as', async ({ status, callBroke }) => {
+    const tracker = new LiveOperationTracker();
+    handler.setLiveOperationTracker(tracker);
+    const end = vi.fn(async () => undefined);
+    handler.setRunCreations({
+      recorder: () => ({
+        note: () => undefined,
+        sending: () => undefined,
+        answered: () => undefined,
+        callBroke: () => callBroke,
+        end,
+      }),
+    } as unknown as Parameters<typeof handler.setRunCreations>[0]);
+    writer.insert.mockRejectedValue(
+      new WriteCancelledError('Account', [{ success: false, errors: ['ECONNRESET'] }], [WHY]),
+    );
+
+    await handler.handle(buildMsg('seed:csv:execute', twoRows));
+
+    expect(endOf(deps)).toMatchObject({ status, insertedCount: 0, failedCount: 1 });
+    expect(tracker.get(OPERATION_ID)?.status).toBe(status === 'partial' ? 'partial' : 'failed');
+    expect(end).toHaveBeenCalledWith(expect.objectContaining({ status }));
+    expect(new AuditTrailStore(store).list().entries.map(({ outcome }) => outcome)).toEqual([
+      status,
+    ]);
+    tracker.dispose();
+  });
+
   it('says why when it stopped as it sent refused rows again, in another form of their address', async () => {
     vi.mocked(getJsforceConnection).mockResolvedValue({
       describe: vi.fn().mockResolvedValue({

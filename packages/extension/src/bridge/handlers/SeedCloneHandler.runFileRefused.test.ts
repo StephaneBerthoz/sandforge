@@ -191,9 +191,46 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
       });
       expect(tracker.get(OPERATION_ID)).toMatchObject({ status: listed, error: WHY });
       await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
+      // The page is answered the same: it was told partial of a clone listed failed.
+      expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({ status });
       tracker.dispose();
     },
   );
+
+  it('is partial everywhere once a call before the stop broke once it was out, whose records the target may hold', async () => {
+    const tracker = new LiveOperationTracker();
+    handler.setLiveOperationTracker(tracker);
+    const end = vi.fn(async () => undefined);
+    handler.setRunCreations({
+      recorder: () => ({
+        note: () => undefined,
+        sending: () => undefined,
+        answered: () => undefined,
+        callBroke: () => true,
+        end,
+      }),
+    } as unknown as Parameters<typeof handler.setRunCreations>[0]);
+    writer.insert.mockRejectedValue(
+      new WriteCancelledError('Account', [{ success: false, errors: ['ECONNRESET'] }], [WHY]),
+    );
+
+    await handler.handle(buildMsg('seed:clone:execute', payload(['Account'])));
+
+    const [ended] = posted(deps, 'operation:completed');
+    expect((ended?.payload as unknown as { result: unknown }).result).toMatchObject({
+      status: 'partial',
+      totalInserted: 0,
+    });
+    expect(tracker.get(OPERATION_ID)?.status).toBe('partial');
+    expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({
+      status: 'partial',
+    });
+    expect(end).toHaveBeenCalledWith(expect.objectContaining({ status: 'partial' }));
+    expect(new AuditTrailStore(store).list().entries.map(({ outcome }) => outcome)).toEqual([
+      'partial',
+    ]);
+    tracker.dispose();
+  });
 
   it('says why when it stopped before any object had a result', async () => {
     writer.insert.mockRejectedValue(new WriteCancelledError('Account', [], [WHY]));

@@ -3,7 +3,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { HandlerDeps } from './HandlerTypes.js';
-import { endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 
 /** A run under way, listed wherever a run is: the registry, Live Operations and Home. */
 function underWay(): {
@@ -42,6 +42,16 @@ function underWay(): {
     },
   };
 }
+
+describe('endedByItsFile', () => {
+  it('is partial once the run wrote, or sent a call whose answer never came back, and failed otherwise', () => {
+    expect(endedByItsFile(true)).toBe('partial');
+    expect(endedByItsFile(false, true)).toBe('partial');
+    expect(endedByItsFile(false, false)).toBe('failure');
+    // A host that keeps no run knows of no call that broke.
+    expect(endedByItsFile(false, undefined)).toBe('failure');
+  });
+});
 
 describe('endStoppedRun', () => {
   it('lists as cancelled a run the person cancelled, with what it wrote before', () => {
