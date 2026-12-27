@@ -449,6 +449,34 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(loaderLoad).toHaveBeenCalledTimes(1);
     });
 
+    it('goes on when someone changed since the account a contact it deactivates hangs from: the purge keeps both', async () => {
+      // Refused for the change, the reload had no way out: a removal told to
+      // include it keeps the account all the same, for the contact its user
+      // may not delete.
+      Object.assign(tied.row('Account', ACCOUNT)!, {
+        LastModifiedDate: SINCE,
+        SystemModstamp: SINCE,
+      });
+
+      await reload();
+
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('is refused still for an account changed since that no such contact hangs from, which its purge deletes', async () => {
+      tied.row('Contact', CONTACT)!.AccountId = null;
+      Object.assign(tied.row('Account', ACCOUNT)!, {
+        LastModifiedDate: SINCE,
+        SystemModstamp: SINCE,
+      });
+
+      await reload();
+
+      expect(loaderLoad).not.toHaveBeenCalled();
+      expect(errors()[0]?.message).toContain('Account (1: 1 changed since the load)');
+    });
+
     describe('one of whose accounts holds a contact made by hand since', () => {
       beforeEach(() => {
         // The load's own contact hangs from no account: only the contact made

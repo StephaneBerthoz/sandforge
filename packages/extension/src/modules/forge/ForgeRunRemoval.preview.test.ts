@@ -384,6 +384,49 @@ describe('a removal asked for a preview, with what hangs from the records', () =
       }
     });
 
+    it('counts apart one changed since that one of them hangs from, with what it hangs from in turn', async () => {
+      // Counted as kept for its change, which nothing the request can ask for
+      // undoes, it held its region too: what asked to keep the contact in
+      // place keeps the three whatever changed.
+      const { org, plan: whole } = regions();
+      org.edit('Account', ACCOUNTS[0], { Name: 'Changed since' }, COLLEAGUE);
+
+      const objects = await previewed(org, whole);
+
+      expect(objects.Account).toMatchObject({
+        planned: 2,
+        toDelete: 1,
+        changedSince: 1,
+        keptChanged: 0,
+        keptInPlace: 1,
+        changedBy: { [COLLEAGUE]: 1 },
+      });
+      expect(objects.Region__c).toMatchObject({ planned: 2, toDelete: 1, keptInPlace: 1 });
+      expect(objects.Region__c).not.toHaveProperty('keptDependents');
+    });
+
+    it('still keeps for its change one that none of them hangs from, or that a record that stays hangs from too', async () => {
+      const free = regions();
+      free.org.edit('Account', ACCOUNTS[1], { Name: 'Changed since' }, COLLEAGUE);
+      const held = regions();
+      held.org.edit('Account', ACCOUNTS[0], { Name: 'Changed since' }, COLLEAGUE);
+      held.org.add(
+        'Contact',
+        { Id: fakeId('003', 9), AccountId: ACCOUNTS[0], CreatedById: COLLEAGUE },
+        minutesAgo(2),
+      );
+
+      expect((await previewed(free.org, free.plan)).Account).toMatchObject({
+        toDelete: 0,
+        keptChanged: 1,
+        keptInPlace: 1,
+      });
+      const { Account, Region__c } = await previewed(held.org, held.plan);
+      expect(Account).toMatchObject({ toDelete: 1, keptChanged: 1 });
+      expect(Account).not.toHaveProperty('keptInPlace');
+      expect(Region__c).toMatchObject({ toDelete: 1, keptDependents: 1 });
+    });
+
     it('still holds what a record that stays, and is not named, hangs from too', async () => {
       const { org, plan: whole } = regions();
       org.add(

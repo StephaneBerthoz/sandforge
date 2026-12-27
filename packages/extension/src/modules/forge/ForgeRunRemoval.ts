@@ -751,8 +751,10 @@ export interface RunRemovalOptions {
    * not, with the record of the run each hangs from, and with what that one
    * hangs from in turn, up to the top. Those of the run are counted apart
    * (`RemovalPreviewObject.keptInPlace`), neither held nor deleted, unless a
-   * record that stays and is not named here hangs from them too. A Frozen
-   * reload names so what its purge deactivates instead of deleting.
+   * record that stays and is not named here hangs from them too; one changed
+   * since the run is counted so as well, its change taking nothing more from
+   * it. A Frozen reload names so what its purge deactivates instead of
+   * deleting.
    */
   keptInPlace?: ReadonlySet<string>;
   /**
@@ -837,7 +839,10 @@ export interface RemovalPreviewObject {
    * not write, which deleting the article would take with it.
    */
   changedSince: number;
-  /** Of those, the ones the removal keeps: all of them, unless changed records are included. */
+  /**
+   * Of those, the ones the removal keeps for their change: all of them, unless
+   * changed records are included, but those counted under `keptInPlace`.
+   */
   keptChanged: number;
   /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptRedated`. */
   keptRedated?: number;
@@ -894,9 +899,10 @@ export interface RemovalPreviewObject {
    */
   tookAlong?: { count: number; objects: string[] };
   /**
-   * Of the records it would send, those named as kept in place, or that stay
-   * with one that is (`RunRemovalOptions.keptInPlace`), counted here and no
-   * longer in `toDelete`. Absent when none does.
+   * Of the records it would send, or keep as changed since, those named as
+   * kept in place, or that stay with one that is
+   * (`RunRemovalOptions.keptInPlace`), counted here and no longer in
+   * `toDelete` or `keptChanged`. Absent when none does.
    */
   keptInPlace?: number;
   /** Why records stay, or could not be told, in the org's words where it gave them. */
@@ -2692,6 +2698,42 @@ export function whoChangedUnread(reason: string): string {
   );
 }
 
+/**
+ * Count under `keptInPlace` those of `ids`, records of `object` it counted as
+ * kept for their change, that a record staying in place hangs from, and none
+ * that holds them: they stay with that one whatever changed, and what
+ * they hang from stays with them, neither held. Kept for its change, an
+ * account of a load refused every reload of it, with no way out where its
+ * contact is one the user may not delete: a removal told to include the
+ * change keeps that account for that contact.
+ */
+async function inPlaceThoughChanged(
+  object: RemovalPreviewObject,
+  ids: readonly string[],
+  held: NonNullable<PreviewReading['held']>,
+  reading: Pick<PreviewReading, 'redated' | 'during'>,
+): Promise<void> {
+  const verdict = await held.check.heldAmong(object.objectApiName, ids);
+  const staying = ids
+    .map(recordKey)
+    .filter((key) => verdict.inPlace.has(key) && !verdict.held.has(key));
+  if (staying.length === 0) return;
+  object.keptChanged -= staying.length;
+  object.keptInPlace = (object.keptInPlace ?? 0) + staying.length;
+  for (const [count, keys] of [
+    ['keptRedated', reading.redated],
+    ['keptChangedDuring', reading.during],
+  ] as const) {
+    const left = (object[count] ?? 0) - staying.filter((key) => keys.has(key)).length;
+    if (left > 0) object[count] = left;
+    else delete object[count];
+  }
+  for (const key of staying) {
+    held.notSent.delete(key);
+    held.inPlace.add(key);
+  }
+}
+
 async function previewOf(
   org: RemovalOrg,
   records: RunRecords,
@@ -2742,6 +2784,8 @@ async function previewOf(
         ? await articlesReadOf(org, records, objectApiName, snapshot.missing, reading)
         : undefined;
     const changedIds: string[] = [];
+    /** Of those, the ones it would keep for their change. */
+    const changedKept: string[] = [];
     /** The records it would send, read for what hangs from them when asked. */
     const sent: string[] = [];
     const notSent = (key: string): void => {
@@ -2767,6 +2811,7 @@ async function previewOf(
             sent.push(id);
           } else {
             object.keptChanged++;
+            changedKept.push(id);
             if (reading.redated.has(key)) object.keptRedated = (object.keptRedated ?? 0) + 1;
             if (reading.during.has(key)) {
               object.keptChangedDuring = (object.keptChangedDuring ?? 0) + 1;
@@ -2784,6 +2829,10 @@ async function previewOf(
           sent.push(id);
         }
       }
+    }
+    if (reading.held && reading.held.inPlace.size > 0 && changedKept.length > 0) {
+      if (reading.stopped()) return undefined;
+      await inPlaceThoughChanged(object, changedKept, reading.held, reading);
     }
     if (reading.held && sent.length > 0) {
       if (reading.stopped()) return undefined;
@@ -2808,7 +2857,7 @@ async function previewOf(
         .filter((key) => inPlace.has(key) && !verdict.held.has(key));
       if (staying.length > 0) {
         object.toDelete -= staying.length;
-        object.keptInPlace = staying.length;
+        object.keptInPlace = (object.keptInPlace ?? 0) + staying.length;
         for (const key of staying) reading.kept?.add(key);
       }
       const came = new Map<string, string>();
