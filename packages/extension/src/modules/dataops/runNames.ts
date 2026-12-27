@@ -489,16 +489,21 @@ export class RunNames {
 
   /**
    * The first names a text is read for alone: of the people its record is
-   * about, itself among them, and of whoever wrote in about it.
+   * about, itself among them, then of whoever wrote in about it. A contact who
+   * wrote in themselves is both, and takes the first name of their record.
    */
   private calledAbout(about: ReadonlySet<string>): Called[] {
     const called: Called[] = [];
     for (const id of about) {
       for (let one = this.called.get(id); one !== undefined; one = one.next) called.push(one);
-      for (const { theirs, firsts, kept } of this.wroteIn.get(id) ?? []) {
-        if (theirs && firsts.join('').length >= ALONE_FEWEST) {
-          called.push({ words: firsts, written: firstOfWhole(kept.whole) });
-        }
+    }
+    if (this.wroteIn.size === 0) return called;
+    for (const id of about) {
+      for (const { theirs, firsts, lasts, kept } of this.wroteIn.get(id) ?? []) {
+        if (!theirs || firsts.join('').length < ALONE_FEWEST) continue;
+        // As their full name is written: of a record of that name before the one they gave.
+        const { first, whole } = person(this.everywhere, keyOf(firsts, lasts), about) ?? kept;
+        called.push({ words: firsts, written: whole === undefined ? first : firstOfWhole(whole) });
       }
     }
     return called;

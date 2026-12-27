@@ -307,6 +307,50 @@ describe('RunNames, the people of a run in a text', () => {
     expect(read(names, 'Marie Dupont', { ContactId: OTHER })).toBe('Alex Birch');
   });
 
+  it('gives one first name to a contact who wrote in themselves, whichever lookup of the record comes first', () => {
+    const marie = (names: RunNames): void =>
+      names.addPerson({ id: CONTACT, first: 'Marie', last: 'Dupont' }, () => ({
+        first: 'Alex',
+        last: 'Ashbury',
+      }));
+    const wrote = (names: RunNames): void =>
+      names.addSender([CASE], 'Marie Dupont', () => 'Riley Fox', 'marie.dupont@mail.example');
+    const text = 'Marie Dupont a écrit. Rappeler Marie demain.';
+    for (const take of [
+      [marie, wrote],
+      [wrote, marie],
+    ]) {
+      const names = new RunNames();
+      for (const each of take) each(names);
+      for (const record of [
+        { Id: CASE, ContactId: CONTACT },
+        { ContactId: CONTACT, Id: CASE },
+        // The case points at no contact: her full name is still the one of her record.
+        { Id: CASE },
+        { ParentId: CASE },
+      ]) {
+        expect(read(names, text, record)).toBe('Alex Ashbury a écrit. Rappeler Alex demain.');
+        // The form's own field, which its case is read for beside them.
+        const known = [{ original: 'Marie Dupont', masked: 'Riley Fox', field: 'SuppliedName' }];
+        for (const redact of [redactText, redactShortText]) {
+          expect(redact(text, { known, names: names.around(record), digest })).toBe(
+            'Alex Ashbury a écrit. Rappeler Alex demain.',
+          );
+        }
+      }
+    }
+  });
+
+  it('takes a first name alone for the contact of the record before whoever wrote in under the same one', () => {
+    const names = naming('Marie', 'Dupont');
+    names.addSender([CASE], 'Marie Bell', () => 'Riley Fox', 'marie.bell@mail.example');
+
+    expect(read(names, 'Marie Bell, puis Marie', { Id: CASE, ContactId: CONTACT })).toBe(
+      'Riley Fox, puis Alex',
+    );
+    expect(read(names, 'Marie Bell, puis Marie', { Id: CASE })).toBe('Riley Fox, puis Riley');
+  });
+
   it('says it left people or companies out where more records were left unread than it reads', () => {
     const names = new RunNames();
     names.leftOut({ whole: [] });

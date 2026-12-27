@@ -46,6 +46,7 @@ import {
 import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { isTypedByASender } from './everyPersonalField.js';
 import { addressesIn } from './webAddresses.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
@@ -693,6 +694,21 @@ export function isPlaceholder(original: string): boolean {
   return PLACEHOLDERS.has(bare) || PLACEHOLDERS.has(bare.replace(/\./g, ''));
 }
 
+/**
+ * What the run writes, on the record it copies of them, for whoever wrote in:
+ * a contact who opened the case by a web form has one made-up name in its
+ * texts, not the one of the form's field beside the one of their record.
+ */
+function nameOfTheirRecord(
+  { original, field = '' }: KnownValue,
+  names: NamesAround | undefined,
+): string | undefined {
+  if (!names || !isTypedByASender(field)) return undefined;
+  const name = original.trim();
+  const [found] = names.foundIn(name, []);
+  return found?.start === 0 && found.end === name.length ? found.replacement : undefined;
+}
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): Known {
   const known: Known = {
@@ -710,7 +726,7 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
   for (const value of names ? [...own, ...names.companies] : own) {
     const original = value.original.trim();
     if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
-    const replacement = replacementOf(value);
+    const replacement = nameOfTheirRecord(value, names) ?? replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
       continue;
