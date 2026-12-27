@@ -241,6 +241,67 @@ describe('initForgeComposition', () => {
     }
   });
 
+  it('publishes in the target a Knowledge article the source holds published', async () => {
+    DESCRIBES['Knowledge__kav'] = {
+      name: 'Knowledge__kav',
+      createable: true,
+      fields: [
+        field('Id', 'id'),
+        field('Title', 'string'),
+        { ...field('PublishStatus', 'picklist'), createable: false },
+      ],
+      childRelationships: [],
+    };
+    const inSource = 'ka0S00000000001AAA';
+    const inTarget = 'ka0T00000000001AAA';
+    const requests: Array<{ orgId: string; request: unknown }> = [];
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
+      const connection = fakeConnection(orgId);
+      return {
+        ...connection,
+        query: async (soql: string): Promise<QueryResult> => {
+          if (!soql.includes('FROM Knowledge__kav')) return connection.query(soql);
+          if (/COUNT\(\)/i.test(soql)) return { totalSize: 1, done: true, records: [] };
+          const article =
+            orgId === 'src'
+              ? { Id: inSource, Title: 'Reset', PublishStatus: 'Online' }
+              : { Id: inTarget, PublishStatus: 'Draft' };
+          return { totalSize: 1, done: true, records: [article] };
+        },
+        request: async (request: unknown) => {
+          requests.push({ orgId, request });
+        },
+        sobject: () => ({
+          create: async () => [{ id: inTarget, success: true, errors: [] }],
+        }),
+      } as unknown as Connection;
+    });
+    try {
+      const { orchestrator } = await compose();
+      const result = await orchestrator.execute(buildSyntheticForgeGraph(['Knowledge__kav']), {
+        ...SOQL_CONFIG,
+        soqlQuery: 'SELECT Id FROM Knowledge__kav',
+      });
+
+      expect(requests).toEqual([
+        {
+          orgId: 'tgt',
+          request: {
+            method: 'PATCH',
+            url: `/knowledgeManagement/articleVersions/masterVersions/${inTarget}`,
+            body: '{"publishStatus":"Online"}',
+            headers: { 'Content-Type': 'application/json' },
+          },
+        },
+      ]);
+      expect(result.articles).toEqual([
+        { objectApiName: 'Knowledge__kav', published: 1, asInSource: 0 },
+      ]);
+    } finally {
+      delete DESCRIBES['Knowledge__kav'];
+    }
+  });
+
   it('counts for a discovery the requests its reads send each org, and none of what it found held', async () => {
     const { orchestrator } = await compose();
 

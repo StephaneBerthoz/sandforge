@@ -4913,7 +4913,7 @@
       "unreadable": "それぞれにソースの応答を示しています。ソースが読み取りを許可したら、探索し直してください。",
       "notDescribed": "探索し直してください。説明がもう一度読み取られます。",
       "customSetting": "ターゲット組織の設定で値を設定してください: カスタム設定を開き、それぞれの横の「管理」から設定します。",
-      "knowledge": "{{object}} などの Knowledge 記事は、API で下書きとして作成されます。公開済みの記事は、SOQL タブで SELECT Id FROM {{object}} WHERE PublishStatus = 'Online' としてクエリからクローンするとコピーされます（ターゲットのユーザーに Knowledge ユーザー権限が必要です）。",
+      "knowledge": "{{object}} などの Knowledge 記事は、API で下書きとして作成されます。公開済みの記事は、SOQL タブで SELECT Id FROM {{object}} WHERE PublishStatus = 'Online' としてクエリからクローンするとコピーされ、ターゲットで公開されます（ターゲットのユーザーに Knowledge ユーザー権限が必要です）。",
       "admin": {
         "heading": "SandForge が組織全体のこれらのオブジェクトをクローンするために、設定で行う変更:",
         "inTarget": "ターゲット組織:",
@@ -7897,6 +7897,13 @@
       "byRestrictedPicklist": "制限付き選択リストが値を拒否",
       "byLookupFilter": "ルックアップ検索条件が参照先のレコードを拒否",
       "byInactiveOwner": "ターゲット組織が無効な所有者を拒否"
+    },
+    "articles": {
+      "title": "Knowledge 記事",
+      "published_other": "{{count}} 件の記事を、ソース組織と同じく公開しました。",
+      "toPublish_other": "ソース組織で公開中の記事 {{count}} 件: 実行では、すべてを書き込んだ後に 1 件につき 1 回の要求で公開します。ターゲット組織で記事のチャネルから閲覧できる人が読めるようになります。",
+      "asInSource_other": "{{count}} 件は下書きのままです: ソース組織では下書きまたはアーカイブ済みです。",
+      "untold_other": "{{count}} 件の記事が公開中かどうかを、ソース組織は答えませんでした ({{reason}})。実行時にもう一度確認します。"
     },
     "sentAgainForALock": {
       "title": "レコードロックのため再送",

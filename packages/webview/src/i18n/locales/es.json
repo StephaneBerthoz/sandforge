@@ -5253,7 +5253,7 @@
       "unreadable": "Cada uno viene con lo que respondió el origen: vuelva a descubrir cuando el origen deje leerlo.",
       "notDescribed": "Vuelva a descubrir: su descripción se vuelve a leer.",
       "customSetting": "Defina sus valores en la Configuración del destino: Configuraciones personalizadas y luego Gestionar junto a cada una.",
-      "knowledge": "Los artículos de Knowledge como {{object}} se crean por API como borradores: una clonación desde una consulta copia los publicados, en la pestaña SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', para un usuario de destino con Usuario de Knowledge.",
+      "knowledge": "Los artículos de Knowledge como {{object}} se crean por API como borradores: una clonación desde una consulta copia los publicados y los publica en el destino, en la pestaña SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', para un usuario de destino con Usuario de Knowledge.",
       "admin": {
         "heading": "Cambios por hacer en la Configuración para que SandForge clone estos objetos de toda la org:",
         "inTarget": "En la org de destino:",
@@ -8552,6 +8552,17 @@
       "byRestrictedPicklist": "valor rechazado por una lista de selección restringida",
       "byLookupFilter": "registro indicado rechazado por un filtro de búsqueda",
       "byInactiveOwner": "propietario rechazado por la org de destino, donde está inactivo"
+    },
+    "articles": {
+      "title": "Artículos de Knowledge",
+      "published_one": "{{count}} artículo publicado, como en la org de origen.",
+      "published_other": "{{count}} artículos publicados, como en la org de origen.",
+      "toPublish_one": "{{count}} artículo publicado en la org de origen: la ejecución lo publicaría una vez escrito todo, con una solicitud propia, y lo leería quien lo vea por sus canales en la org de destino.",
+      "toPublish_other": "{{count}} artículos publicados en la org de origen: la ejecución los publicaría una vez escrito todo, con una solicitud cada uno, y los leería quien los vea por sus canales en la org de destino.",
+      "asInSource_one": "{{count}} dejado como borrador: la org de origen lo tiene como borrador o archivado.",
+      "asInSource_other": "{{count}} dejados como borradores: la org de origen los tiene como borradores o archivados.",
+      "untold_one": "La org de origen no dijo si {{count}} artículo está publicado ({{reason}}): la ejecución lo vuelve a preguntar.",
+      "untold_other": "La org de origen no dijo si {{count}} artículos están publicados ({{reason}}): la ejecución lo vuelve a preguntar."
     },
     "sentAgainForALock": {
       "title": "Enviados de nuevo por un bloqueo de registro",

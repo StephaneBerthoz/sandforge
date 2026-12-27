@@ -179,8 +179,8 @@ ForgeOrchestrator.execute(graph, config)
        └─ summary { successCount, failedCount, skippedCount, errors[],
                     readByObject[], failedReads[], files?,
                     fileContentFieldsLeftOut?, picklistValuesChanged?,
-                    writtenWithoutFields?, sentAgainForALock?, contactPoints,
-                    writtenBetween? }
+                    writtenWithoutFields?, sentAgainForALock?, articles?,
+                    contactPoints, writtenBetween? }
 ```
 
 ### Emails and phone numbers
@@ -271,6 +271,17 @@ activated order a retry had not set back to Draft when its target went, or when
 you cancelled it, is not one of them: it keeps its status, and Resume sets it
 back. Those left drafts because the run excludes what their status needs are
 named the same way, unmarked: the run does not end partial for what you chose.
+
+A Knowledge article (`Knowledge__kav`) is created as a draft whatever its row
+says: the platform takes its publication from no insert and no update. Once
+everything is written, the run asks the source which of the articles it wrote it
+holds published, and the target which of those are still drafts, and publishes
+each, a request of its own: whoever its channels show it to in the target reads
+it. Those the source holds as drafts or archived stay drafts. A dry run counts
+both, and the result says them per object (`articles`). An article the target
+does not publish, for want of the right to, stays a draft and is said as an
+order left one is, `leftDraft` and the reason: `--resume`, or a retry, publishes
+it once the target lets it. A removal deletes the article, published or not.
 
 A call that throws can leave rows of an object unsent while the run goes on to
 its end. The rows that cannot go without one of them are held back with it,

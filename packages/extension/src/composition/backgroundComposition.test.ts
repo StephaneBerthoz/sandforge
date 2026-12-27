@@ -600,6 +600,20 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it('names what fires as the clone publishes the Knowledge articles it wrote', () => {
+    expect(
+      runQuestionDetail({
+        ...automation,
+        fired: [],
+        bypass: [],
+        firedOnUpdate: [{ objectApiName: 'Knowledge__kav', kind: 'flow', name: 'Tell readers' }],
+        updateSteps: ['publications'],
+      }).split('\n')[0],
+    ).toBe(
+      'DEV runs automation as this clone updates records it inserted (a Knowledge article the source holds published, published once it went in as a draft):',
+    );
+  });
+
   it('gives the command that assigns the smallest permission set holding a bypass, and says when none holds one', () => {
     const lines = runQuestionDetail({
       ...automation,

@@ -1517,7 +1517,8 @@ export interface ForgeExecutionError {
   /**
    * Set on the report of records written as drafts, as the platform wants an
    * order or a contract, that the run could not give the status they have in
-   * the source: the target refused it, or the run stopped first. They are in
+   * the source, or of Knowledge articles, which it creates as drafts, that the
+   * run could not publish: the target refused it, or the run stopped first. They are in
    * the target and counted among the created: `failedCount` counts how many
    * stay drafts, which the run counts as failed nowhere. Absent from every
    * other report.
@@ -2694,6 +2695,22 @@ export interface ForgeRefusedField {
 }
 
 /**
+ * Of one article version object (`Knowledge__kav`), what became of the
+ * articles a clone wrote: the platform creates each as a draft, and the clone
+ * publishes those the source holds published once everything is written. Those
+ * the target did not publish are among the errors, as records left drafts.
+ */
+export interface ForgeArticles {
+  objectApiName: string;
+  /** Published in the target; of a dry run, those a run would publish. */
+  published: number;
+  /** Left drafts, or, of a dry run, that would stay so: the source holds them as drafts, or archived. */
+  asInSource: number;
+  /** Of a dry run, those the source would not say it holds published, and why: a run asks again. */
+  untold?: { count: number; reason: string };
+}
+
+/**
  * Of one object, the rows a clone sent again because the target could not
  * lock a record their write needed, by the operation they went by: the rows
  * it inserted or upserted, or the updates of rows it had written — the
@@ -3713,6 +3730,12 @@ export interface ForgeExecutionResult {
    * met the lock, and from runs recorded before it was kept.
    */
   sentAgainForALock?: ForgeSentAgainForALock[];
+  /**
+   * Per article version object, the Knowledge articles the run published, or,
+   * of a dry run, would publish, and those it left drafts as the source holds
+   * them. Absent when it wrote none, and from runs recorded before it was kept.
+   */
+  articles?: ForgeArticles[];
   /**
    * Whether the run neutralized the email addresses and phone numbers it
    * wrote, and how many fields and values. Absent from runs recorded before it

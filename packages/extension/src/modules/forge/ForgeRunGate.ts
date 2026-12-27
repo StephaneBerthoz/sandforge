@@ -1282,7 +1282,9 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   ({@link WHOLE_ORG_TARGET_READS_PER_OBJECT}); of a run that takes another
  *   up, the reads of how each write finds and leaves the records of that run
  *   above it, at most (`datesReadRequests`); a call per file it copies
- *   (`files`); and what was sent the target before the gate (`sentBefore`):
+ *   (`files`); a call per Knowledge article, each published on its own, and
+ *   the read of which are still drafts, at most; and what was sent the
+ *   target before the gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
  *   target's automation, its record types and limits read for the run, and
@@ -1359,6 +1361,10 @@ export function forgeRequestPartsOf(input: {
   const { bulk } = input;
   const duplicates = requestsForRuledRows(writes, input.mayBlock);
   const files = input.files !== undefined && input.files > 0 ? input.files : 0;
+  // Published one at a time, those of them the source holds published: which are, no count says.
+  const publications = input.plan.objects
+    .filter(({ objectApiName }) => ARTICLE_OBJECT.test(objectApiName))
+    .reduce((sum, { rows }) => sum + rows, 0);
   const reads = bulk
     ? WHOLE_ORG_TARGET_READS_PER_OBJECT * writes.filter(({ rows }) => rows > 0).length
     : writes
@@ -1383,6 +1389,7 @@ export function forgeRequestPartsOf(input: {
           )
         : runRequestsEstimate([...writes, ...updates])) +
       files +
+      publications +
       reads +
       dates +
       Math.max(0, input.sentBefore ?? 0),
@@ -3855,6 +3862,7 @@ const UPDATE_STEPS: readonly RunUpdateStep[] = [
   'lookups',
   'statuses',
   'invitees',
+  'publications',
   'retry',
   'upsert',
 ];
@@ -3876,6 +3884,7 @@ const UPDATE_STEPS: readonly RunUpdateStep[] = [
  *   insert sets, nor one no write sets.
  * - `statuses`: the orders and contracts the run writes.
  * - `invitees`: the invitees of events the run writes.
+ * - `publications`: the Knowledge articles the run writes.
  * - `retry`: on a retry, every object holding a lookup at another the run
  *   writes: the run it retries may have left that lookup empty.
  * - `upsert`: with `--upsert`, every object the run writes.
@@ -3932,6 +3941,7 @@ export function objectsUpdatedAfterInsert(
   }
   for (const object of Object.keys(STATUS_LIFECYCLES)) add(object, 'statuses');
   for (const object of Object.keys(FLAGS_THE_PLATFORM_LEAVES)) add(object, 'invitees');
+  for (const object of written) if (ARTICLE_OBJECT.test(object)) add(object, 'publications');
   if (options.retry === true) {
     for (const { sourceObject, targetObject } of updatable) {
       if (sourceObject !== targetObject) add(targetObject, 'retry');
@@ -4516,6 +4526,8 @@ const UPDATE_STEP_WORDS: Readonly<Record<RunUpdateStep, string>> = {
   lookups: 'a lookup filled in once its record exists',
   statuses: 'an order or a contract given back its status after it went in as a draft',
   invitees: "an event's invitee given its answer",
+  publications:
+    'a Knowledge article the source holds published, published once it went in as a draft',
   retry: 'a lookup the run it retries left empty filled in',
   upsert: 'a record the target holds written over by --upsert',
 };

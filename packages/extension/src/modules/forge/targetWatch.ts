@@ -27,6 +27,7 @@ export const TARGET_WRITES: ReadonlySet<PropertyKey> = new Set([
   'insertAlone',
   'upsertRecords',
   'updateRecords',
+  'publishArticle',
   'insertFile',
   'bulkWriteRecords',
 ]);

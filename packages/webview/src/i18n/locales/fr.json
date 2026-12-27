@@ -5253,7 +5253,7 @@
       "unreadable": "Chacun vient avec ce que la source a répondu : relancez la découverte une fois que la source le laisse lire.",
       "notDescribed": "Relancez la découverte : leur description est relue.",
       "customSetting": "Définissez leurs valeurs dans la Configuration de la cible : Paramètres personnalisés, puis Gérer à côté de chacun.",
-      "knowledge": "Les articles Knowledge comme {{object}} sont créés par une API en brouillon : un clonage depuis une requête copie ceux qui sont publiés, sur l'onglet SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', pour un utilisateur cible qui a Utilisateur Knowledge.",
+      "knowledge": "Les articles Knowledge comme {{object}} sont créés par une API en brouillon : un clonage depuis une requête copie ceux qui sont publiés et les publie dans la cible, sur l'onglet SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', pour un utilisateur cible qui a Utilisateur Knowledge.",
       "admin": {
         "heading": "Modifications à faire dans la Configuration pour que SandForge clone ces objets de toute l'org :",
         "inTarget": "Dans l'org cible :",
@@ -8552,6 +8552,17 @@
       "byRestrictedPicklist": "valeur refusée par une liste de sélection restreinte",
       "byLookupFilter": "enregistrement désigné refusé par un filtre de recherche",
       "byInactiveOwner": "propriétaire refusé par l'org cible, où il est inactif"
+    },
+    "articles": {
+      "title": "Articles Knowledge",
+      "published_one": "{{count}} article publié, comme dans l'org source.",
+      "published_other": "{{count}} articles publiés, comme dans l'org source.",
+      "toPublish_one": "{{count}} article publié dans l'org source : l'exécution le publierait une fois tout écrit, par une requête à part, et ceux à qui ses canaux le montrent dans l'org cible le liraient.",
+      "toPublish_other": "{{count}} articles publiés dans l'org source : l'exécution les publierait une fois tout écrit, une requête chacun, et ceux à qui leurs canaux les montrent dans l'org cible les liraient.",
+      "asInSource_one": "{{count}} laissé en brouillon : l'org source l'a en brouillon ou archivé.",
+      "asInSource_other": "{{count}} laissés en brouillon : l'org source les a en brouillon ou archivés.",
+      "untold_one": "L'org source n'a pas dit si {{count}} article est publié ({{reason}}) : l'exécution le redemande.",
+      "untold_other": "L'org source n'a pas dit si {{count}} articles sont publiés ({{reason}}) : l'exécution le redemande."
     },
     "sentAgainForALock": {
       "title": "Renvoyés pour un verrou d'enregistrement",

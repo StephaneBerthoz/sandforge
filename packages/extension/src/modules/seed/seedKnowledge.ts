@@ -39,6 +39,11 @@ import type {
   SeedKnowledgeOutcome,
   SeedKnowledgeStep,
 } from '@sandforge/shared';
+import {
+  publishArticleVersion,
+  RECORD_ID,
+  type PublishingOrg,
+} from '../../core/common/articlePublication.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -60,9 +65,6 @@ const SUMMARY = 'Summary';
 
 /** The longest a plain text area holds: a field no longer is no field for a body. */
 const TEXT_AREA_LENGTH = 255;
-
-/** A record id, as one goes into an address: letters and digits, 15 or 18 of them. */
-const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
 /** A field of the article version object a body can go to, as its describe gives it. */
 export interface ArticleBodyField {
@@ -151,15 +153,8 @@ export interface SeedKnowledgePlan {
 }
 
 /** The part of a connection the articles need: a read, a request, and a create. */
-export interface KnowledgeOrg {
+export interface KnowledgeOrg extends PublishingOrg {
   query(soql: string): PromiseLike<{ records: unknown[] }>;
-  /** A request of the REST API, its address under the API's version, as jsforce sends one. */
-  request(request: {
-    method: string;
-    url: string;
-    body?: string;
-    headers?: Record<string, string>;
-  }): Promise<unknown>;
   sobject(objectApiName: string): {
     create(
       records: Record<string, unknown>[],
@@ -271,12 +266,7 @@ async function publish(
       continue;
     }
     try {
-      await deps.org.request({
-        method: 'PATCH',
-        url: `/knowledgeManagement/articleVersions/masterVersions/${versionId}`,
-        body: JSON.stringify({ publishStatus: 'Online' }),
-        headers: { 'Content-Type': 'application/json' },
-      });
+      await publishArticleVersion(deps.org, versionId);
       step.done++;
     } catch (err: unknown) {
       step.notDone.push({ key, reason: `Left a draft: ${extractErrorMessage(err)}` });

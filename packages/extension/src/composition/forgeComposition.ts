@@ -26,6 +26,7 @@ import {
   saveErrorDetail,
   toSaveOutcomes,
 } from '../core/common/existingRecordMatch.js';
+import { publishArticleVersion } from '../core/common/articlePublication.js';
 import { insertAlone } from '../core/common/insertAlone.js';
 import { withZeroKeysTaken } from '../core/common/zeroKeys.js';
 import {
@@ -630,6 +631,11 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
               errors: (r.errors ?? []).map(formatSaveError),
               errorDetails: (r.errors ?? []).map(saveErrorDetail),
             }));
+          },
+          publishArticle: async (orgId, _objectName, version) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            countExecutorRequest(orgId);
+            await publishArticleVersion(conn, version.Id);
           },
           upsertRecords: async (orgId, objectName, externalIdField, records) => {
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);

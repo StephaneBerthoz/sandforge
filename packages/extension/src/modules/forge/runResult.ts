@@ -231,6 +231,8 @@ export function forgeRunResult(
     // The rows the target could not lock a record for, sent again: written,
     // or among the failures.
     ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
+    // The Knowledge articles published, and those left drafts as the source holds them.
+    ...(summary.articles ? { articles: summary.articles } : {}),
     // The lookups a lookup filter refused that the run left empty, by record:
     // a verification counts them as such, never as broken.
     ...(summary.lookupsLeftEmptyByFilter

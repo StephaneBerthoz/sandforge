@@ -3455,6 +3455,22 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('forge-results-sent-again')).toBeNull();
   });
 
+  it('says the Knowledge articles published, and of a simulation those a run would publish', () => {
+    const articles = [{ objectApiName: 'Knowledge__kav', published: 12, asInSource: 0 }];
+    mockResult = Object.assign(makeMockResult(), { articles });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('forge-results-articles').textContent).toContain(
+      '12 articles published, as the source org holds them.',
+    );
+    unmount();
+
+    mockResult = Object.assign(makeMockResult(), { articles, dryRun: true });
+    render(<ForgeResults />);
+    expect(screen.getByTestId('forge-results-articles').textContent).toContain(
+      '12 articles the source org holds published: the run would publish them',
+    );
+  });
+
   it('names each field records went in without, how many, what refused it and why', () => {
     mockResult = Object.assign(makeMockResult(), {
       writtenWithoutFields: [

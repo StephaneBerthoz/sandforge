@@ -115,12 +115,20 @@ export interface FiredOnInsert {
  *   its items can go under it, and is given its status back last;
  * - `invitees`: an event's invitee the platform wrote for its who is given the
  *   answer the source holds;
+ * - `publications`: a Knowledge article, which the platform creates as a
+ *   draft, is published when the source holds it published;
  * - `retry`: a retry fills in the lookups the run it retries left empty at the
  *   records it writes now;
  * - `upsert`: an upsert by an external id writes over a record the target
  *   holds (the clone command's `--upsert`).
  */
-export type RunUpdateStep = 'lookups' | 'statuses' | 'invitees' | 'retry' | 'upsert';
+export type RunUpdateStep =
+  | 'lookups'
+  | 'statuses'
+  | 'invitees'
+  | 'publications'
+  | 'retry'
+  | 'upsert';
 
 /**
  * A custom permission that keeps quiet some of what fires, which the user the

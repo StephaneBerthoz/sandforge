@@ -28,6 +28,7 @@ import type {
   ForgeRootsQuery,
   ForgeRunRoots,
   ForgeWrittenBetween,
+  ForgeArticles,
   ForgeSentAgainForALock,
   ForgeWrittenWithoutFields,
   RecordTypeGiven,
@@ -217,6 +218,7 @@ import {
   type PriceCurrencyInput,
   type PriceCurrencySaid,
 } from './stages/PriceCurrencies.js';
+import { ArticlePublisher, type PublishArticle } from './stages/ArticlePublisher.js';
 import {
   BatchWriter,
   addWrittenWithoutFields,
@@ -1498,6 +1500,8 @@ export interface ForgeExecutorDeps extends InsertsAlone {
     objectName: string,
     records: Record<string, unknown>[],
   ) => Promise<UpdateResult[]>;
+  /** Publish a Knowledge article written as a draft: left out by a rehearsal, which publishes none. */
+  publishArticle?: PublishArticle;
   /**
    * Upsert records on a Salesforce org via an external Id field. Used by
    * the upsert path (`ExecuteOptions.upsertMode = 'auto'`) so re-runs
@@ -1956,6 +1960,8 @@ export interface ExecutionSummary extends UnattributedSaid {
   writtenWithoutFields?: ForgeWrittenWithoutFields[];
   /** What the run sent again for a record lock: see `ForgeExecutionResult.sentAgainForALock`. */
   sentAgainForALock?: ForgeSentAgainForALock[];
+  /** The Knowledge articles it published: see `ForgeExecutionResult.articles`. */
+  articles?: ForgeArticles[];
   /**
    * The lookups a lookup filter of the target refused, which the run left
    * empty — the row written again without them, or the second pass refused —
@@ -2826,6 +2832,8 @@ interface ExecutionState {
   secondPassInStore: boolean;
   /** Whether the statuses owed have been taken off for the run to give back: see `restoreStatuses`. */
   statusesGiven: boolean;
+  /** Publishes the articles the source holds published, once everything is written. */
+  readonly articles: ArticlePublisher;
   /**
    * The target ids of records left drafts because the user excluded what
    * their status needs: no status is given back to them. See
@@ -6023,6 +6031,7 @@ export class ForgeExecutor {
       ...(store ? { store } : {}),
       secondPassInStore: false,
       statusesGiven: false,
+      articles: new ArticlePublisher(),
       leftDrafts: new Set<string>(),
       statusesLookedAt: new StatusesLookedAt(),
       statusChildren: forStatuses.added,
@@ -7061,6 +7070,10 @@ export class ForgeExecutor {
     // save those the user's exclusions leave no rows under, which stay drafts.
     this.reportDraftsExclusionsLeave(state);
     await this.restoreStatuses(state);
+    this.target.stopIfUnreached();
+
+    const { publishArticle } = this.deps;
+    await state.articles.publish(state, { ...this.statusOrg(state), publishArticle });
     this.target.stopIfUnreached();
 
     // The last write is through: the bypass the gate's lease holds is held no
@@ -11278,6 +11291,7 @@ export class ForgeExecutor {
    * kept nowhere else.
    */
   private reportDraftsLeft(state: ExecutionState): void {
+    state.errors.push(...state.articles.leftAtAStop(state));
     if (state.store && state.statusesGiven) return;
     state.statusesGiven = true;
     state.errors.push(...draftsLeftAtAStop(state));
@@ -12206,6 +12220,7 @@ export class ForgeExecutor {
           }
         : {}),
       ...state.batchWriter.lockedSends.summary(),
+      ...state.articles.summary(),
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
         : { neutralized: false, fields: [], values: 0 },

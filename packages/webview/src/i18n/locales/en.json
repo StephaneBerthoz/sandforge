@@ -5253,7 +5253,7 @@
       "unreadable": "Each comes with what the source answered: discover again once the source lets it be read.",
       "notDescribed": "Discover again: their description is read again.",
       "customSetting": "Set their values in the target's own Setup: Custom Settings, then Manage beside each.",
-      "knowledge": "Knowledge articles such as {{object}} are created by an API as drafts: a clone from a query copies the published ones, on the SOQL tab, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', for a target user with Knowledge User.",
+      "knowledge": "Knowledge articles such as {{object}} are created by an API as drafts: a clone from a query copies the published ones and publishes them in the target, on the SOQL tab, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', for a target user with Knowledge User.",
       "admin": {
         "heading": "Changes to make in Setup for SandForge to clone these objects of the whole org:",
         "inTarget": "In the target org:",
@@ -8552,6 +8552,17 @@
       "byRestrictedPicklist": "a restricted picklist refused its value",
       "byLookupFilter": "a lookup filter refused the record it names",
       "byInactiveOwner": "the target refused its owner, inactive there"
+    },
+    "articles": {
+      "title": "Knowledge articles",
+      "published_one": "{{count}} article published, as the source org holds it.",
+      "published_other": "{{count}} articles published, as the source org holds them.",
+      "toPublish_one": "{{count}} article the source org holds published: the run would publish it once everything is written, a request of its own, and whoever its channels show it to in the target org reads it.",
+      "toPublish_other": "{{count}} articles the source org holds published: the run would publish them once everything is written, a request each, and whoever their channels show them to in the target org reads them.",
+      "asInSource_one": "{{count}} left a draft: the source org holds it as a draft or archived.",
+      "asInSource_other": "{{count}} left drafts: the source org holds them as drafts or archived.",
+      "untold_one": "The source org did not say whether {{count}} article is published ({{reason}}): the run asks again.",
+      "untold_other": "The source org did not say whether {{count}} articles are published ({{reason}}): the run asks again."
     },
     "sentAgainForALock": {
       "title": "Sent again for a record lock",

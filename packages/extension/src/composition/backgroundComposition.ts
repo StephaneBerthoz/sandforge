@@ -285,6 +285,10 @@ function updateStepWords(step: RunUpdateStep): string {
       );
     case 'invitees':
       return vscode.l10n.t('an invitee of an event given its answer');
+    case 'publications':
+      return vscode.l10n.t(
+        'a Knowledge article the source holds published, published once it went in as a draft',
+      );
     case 'retry':
       return vscode.l10n.t('a lookup the run it retries left empty filled in');
     case 'upsert':

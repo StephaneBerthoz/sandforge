@@ -5253,7 +5253,7 @@
       "unreadable": "Cada um vem com o que a origem respondeu: descubra de novo quando a origem deixar lê-lo.",
       "notDescribed": "Descubra de novo: a descrição deles é lida de novo.",
       "customSetting": "Defina os valores deles na Configuração do destino: Configurações personalizadas e depois Gerenciar ao lado de cada uma.",
-      "knowledge": "Os artigos do Knowledge como {{object}} são criados por API como rascunhos: um clone a partir de uma consulta copia os publicados, na aba SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', para um usuário do destino com Usuário do Knowledge.",
+      "knowledge": "Os artigos do Knowledge como {{object}} são criados por API como rascunhos: um clone a partir de uma consulta copia os publicados e os publica no destino, na aba SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', para um usuário do destino com Usuário do Knowledge.",
       "admin": {
         "heading": "Alterações a fazer na Configuração para que o SandForge clone estes objetos da org inteira:",
         "inTarget": "Na org de destino:",
@@ -8552,6 +8552,17 @@
       "byRestrictedPicklist": "valor recusado por uma lista de opções restrita",
       "byLookupFilter": "registro indicado recusado por um filtro de pesquisa",
       "byInactiveOwner": "proprietário recusado pela org de destino, onde está inativo"
+    },
+    "articles": {
+      "title": "Artigos do Knowledge",
+      "published_one": "{{count}} artigo publicado, como na org de origem.",
+      "published_other": "{{count}} artigos publicados, como na org de origem.",
+      "toPublish_one": "{{count}} artigo publicado na org de origem: a execução o publicaria depois de tudo gravado, com uma solicitação própria, e o leria quem o vê pelos canais dele na org de destino.",
+      "toPublish_other": "{{count}} artigos publicados na org de origem: a execução os publicaria depois de tudo gravado, com uma solicitação cada, e os leria quem os vê pelos canais deles na org de destino.",
+      "asInSource_one": "{{count}} deixado como rascunho: a org de origem o tem como rascunho ou arquivado.",
+      "asInSource_other": "{{count}} deixados como rascunhos: a org de origem os tem como rascunhos ou arquivados.",
+      "untold_one": "A org de origem não disse se {{count}} artigo está publicado ({{reason}}): a execução pergunta de novo.",
+      "untold_other": "A org de origem não disse se {{count}} artigos estão publicados ({{reason}}): a execução pergunta de novo."
     },
     "sentAgainForALock": {
       "title": "Enviados de novo por um bloqueio de registro",

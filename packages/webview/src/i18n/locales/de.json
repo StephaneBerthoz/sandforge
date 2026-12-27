@@ -5253,7 +5253,7 @@
       "unreadable": "Bei jedem steht, was die Quelle geantwortet hat: Erkennen Sie erneut, sobald die Quelle es lesen lässt.",
       "notDescribed": "Erkennen Sie erneut: Ihre Beschreibung wird neu gelesen.",
       "customSetting": "Legen Sie ihre Werte im Setup des Ziels fest: Benutzerdefinierte Einstellungen, dann Verwalten neben jeder.",
-      "knowledge": "Knowledge-Artikel wie {{object}} legt eine API als Entwürfe an: Ein Klon aus einer Abfrage kopiert die veröffentlichten, auf der Registerkarte SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', für einen Zielbenutzer mit Knowledge-Benutzer.",
+      "knowledge": "Knowledge-Artikel wie {{object}} legt eine API als Entwürfe an: Ein Klon aus einer Abfrage kopiert die veröffentlichten und veröffentlicht sie im Ziel, auf der Registerkarte SOQL, SELECT Id FROM {{object}} WHERE PublishStatus = 'Online', für einen Zielbenutzer mit Knowledge-Benutzer.",
       "admin": {
         "heading": "Änderungen im Setup, damit SandForge diese Objekte der ganzen Org klont:",
         "inTarget": "In der Ziel-Org:",
@@ -8552,6 +8552,17 @@
       "byRestrictedPicklist": "Wert von einer eingeschränkten Auswahlliste abgelehnt",
       "byLookupFilter": "genannter Datensatz von einem Suchfilter abgelehnt",
       "byInactiveOwner": "Inhaber von der Ziel-Org abgelehnt, da dort inaktiv"
+    },
+    "articles": {
+      "title": "Knowledge-Artikel",
+      "published_one": "{{count}} Artikel veröffentlicht, wie in der Quell-Org.",
+      "published_other": "{{count}} Artikel veröffentlicht, wie in der Quell-Org.",
+      "toPublish_one": "{{count}} in der Quell-Org veröffentlichter Artikel: Der Durchlauf würde ihn veröffentlichen, sobald alles geschrieben ist, mit einer eigenen Anfrage; wem seine Kanäle ihn in der Ziel-Org zeigen, der liest ihn.",
+      "toPublish_other": "{{count}} in der Quell-Org veröffentlichte Artikel: Der Durchlauf würde sie veröffentlichen, sobald alles geschrieben ist, mit je einer Anfrage; wem ihre Kanäle sie in der Ziel-Org zeigen, der liest sie.",
+      "asInSource_one": "{{count}} als Entwurf belassen: Die Quell-Org hat ihn als Entwurf oder archiviert.",
+      "asInSource_other": "{{count}} als Entwürfe belassen: Die Quell-Org hat sie als Entwürfe oder archiviert.",
+      "untold_one": "Die Quell-Org hat nicht gesagt, ob {{count}} Artikel veröffentlicht ist ({{reason}}): Der Durchlauf fragt erneut.",
+      "untold_other": "Die Quell-Org hat nicht gesagt, ob {{count}} Artikel veröffentlicht sind ({{reason}}): Der Durchlauf fragt erneut."
     },
     "sentAgainForALock": {
       "title": "Wegen einer Datensatzsperre erneut gesendet",

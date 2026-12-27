@@ -229,6 +229,7 @@ import {
   saveErrorDetail,
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
+import { publishArticleVersion } from '../src/core/common/articlePublication.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
 import { withZeroKeysTaken } from '../src/core/common/zeroKeys.js';
 import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
@@ -521,6 +522,7 @@ import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
+import { articleLines } from './clone/publishedArticles.js';
 import { keepRemapCsv } from './clone/remapCsv.js';
 import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
@@ -2173,6 +2175,7 @@ export function summaryLines(
     }
   }
   lines.push(...sentAgainForALockLines(summary.sentAgainForALock));
+  lines.push(...articleLines(summary.articles, dryRun));
   if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));
   if (summary.contactPoints) lines.push('', ...contactPointLines(summary.contactPoints, dryRun));
   // A call whose answer never came back may have written its rows: the target
@@ -2666,6 +2669,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.writtenWithoutFields ? { writtenWithoutFields: summary.writtenWithoutFields } : {}),
     // Per object, the rows sent again for a record lock, and what became of them.
     ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
+    // Per article object, the Knowledge articles published, or that would be, and those left drafts.
+    ...(summary.articles ? { articles: summary.articles } : {}),
     // Per object and field, the records whose lookup a lookup filter refused
     // and the run left empty: --verify tells them from a lookup that broke.
     ...(summary.lookupsLeftEmptyByFilter
@@ -6956,6 +6961,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         })),
       );
     },
+    publishArticle: (orgId, _name, version) =>
+      publishArticleVersion(connOf(conns, orgId), version.Id),
     describeFields: async (orgId, name) => fieldInfosOf(await describe(orgId, name)),
     isObjectCreatable: async (orgId, name) => (await describe(orgId, name)).createable !== false,
     // The key prefix a duplicate's id must carry, and the record types the

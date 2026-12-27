@@ -10,7 +10,9 @@
  * those fields empty. Its answer was read without them, so an apply that
  * filled an org short of the permission set of its fields said "applied" and
  * no more. The plan names those the dry run knows, the apply names them all
- * under the step that ran the clone, and its `--json` keeps them there.
+ * under the step that ran the clone, and its `--json` keeps them there. With
+ * them, the Knowledge articles it published, or would
+ * (`clone/publishedArticles.ts`).
  */
 import { z } from 'zod';
 import type { ForgeFieldNotWritten, ForgeFieldNotWrittenReason } from '@sandforge/shared';
@@ -23,6 +25,7 @@ import {
 } from '../../clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenNotes } from '../../clone/fieldsNotWritten.js';
 import { cloneReportsSchema, linksLeftEmptyNotes } from '../../clone/linksLeftEmpty.js';
+import { articleNotes, articlesSchema } from '../../clone/publishedArticles.js';
 import { countSchema } from './common.js';
 
 /** Each reason a clone gives, all of them: one added to its type is one to add here. */
@@ -54,6 +57,8 @@ export const forgeFieldsLeftOut = {
   writtenWithoutFields: writtenWithoutFieldsSchema.optional(),
   // The ids of the records are the clone's to verify, no one else's to read.
   lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema.omit({ recordIds: true })).optional(),
+  // Not fields: the articles published, or that would be, said under the same step.
+  articles: articlesSchema.optional(),
 };
 
 const resultSchema = z.object({
@@ -66,6 +71,7 @@ const notesOf = (result: z.infer<typeof resultSchema>, dryRun: boolean): string[
   ...fieldsNotWrittenNotes(result.fieldsNotWritten, dryRun),
   ...fieldsLeftEmptyNotes(result, dryRun),
   ...linksLeftEmptyNotes(result.errors, dryRun),
+  ...articleNotes(result.articles, dryRun),
 ];
 
 /** What a plan says of them, from the result of the resource's dry run: nothing when it names none. */

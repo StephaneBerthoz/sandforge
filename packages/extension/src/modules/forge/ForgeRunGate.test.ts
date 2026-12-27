@@ -1672,6 +1672,15 @@ describe('the objects a run updates after inserting them', () => {
     ).toEqual([{ objectApiName: 'EventRelation', steps: ['invitees'] }]);
   });
 
+  it('counts the Knowledge articles, published once they went in as drafts', () => {
+    expect(
+      objectsUpdatedAfterInsert({
+        nodes: [graphNode('Case'), graphNode('Knowledge__kav')],
+        edges: [],
+      }),
+    ).toEqual([{ objectApiName: 'Knowledge__kav', steps: ['publications'] }]);
+  });
+
   it('counts, on a retry, every object holding a lookup at another the run writes', () => {
     expect(
       objectsUpdatedAfterInsert(
@@ -2570,6 +2579,18 @@ describe('the named parts of a run’s API requests', () => {
     // accounts, whose every field an update sets.
     expect(forgeRequestPartsOf({ plan, readFirst: new Set(['Contact']) })).toEqual({
       run: run + 3,
+    });
+  });
+
+  it('counts a request per Knowledge article, and the read of which are still drafts', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Case', rows: rows(400) },
+      { objectApiName: 'Knowledge__kav', rows: rows(250) },
+    ]);
+
+    // Two calls of cases and two of articles, two reads, and 250 publications.
+    expect(forgeRequestPartsOf({ plan, updatedAfterInsert: ['Knowledge__kav'] })).toEqual({
+      run: 2 + 2 + 2 + 250,
     });
   });
 
