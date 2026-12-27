@@ -10,7 +10,8 @@
  * - present: read, unchanged since the run ended;
  * - changed since: read, modified after the run ended — on the org's clock
  *   where the store kept when the org dated the run's writes, otherwise on this
- *   machine's, with the leeway a removal grants it (`CLOCK_LEEWAY_MS`);
+ *   machine's, with the leeway a removal grants it (`CLOCK_LEEWAY_MS`) —, and
+ *   later than the save that created it (`SAME_SAVE_MS`);
  * - not found: not read — deleted, or out of the sight of the user the
  *   recount reads as. No recycle bin is read.
  *
@@ -23,6 +24,7 @@
 import type { InventoryObject } from '@sandforge/shared';
 import { readRecordsById, RECORDS_PER_CALL, type OrgSession } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
+import { SAME_SAVE_MS } from '../forge/sweepTies.js';
 import type { HeldInventory, HeldRow } from './orgInventory.js';
 
 /** The requests a recount sends when none is named: 10 000 records. */
@@ -37,6 +39,14 @@ const NO_MODIFIED_DATE: ReadonlySet<string> = new Set([
   'GroupMember',
   'PermissionSetLicenseAssign',
 ]);
+
+/** The dates an object's records keep: a share says when it last changed, never when it was made. */
+function datesOf(objectApiName: string): string[] {
+  if (NO_MODIFIED_DATE.has(objectApiName)) return [];
+  return objectApiName.endsWith('Share')
+    ? ['LastModifiedDate']
+    : ['CreatedDate', 'LastModifiedDate'];
+}
 
 /** What a recount is told. */
 export interface RecountOptions {
@@ -67,7 +77,13 @@ function changedSince(record: Record<string, unknown>, until: HeldRow['until']):
   );
   if (until === undefined || !Number.isFinite(modified)) return false;
   const ended = Date.parse(until.at) + (until.clock === 'machine' ? CLOCK_LEEWAY_MS : 0);
-  return Number.isFinite(ended) && modified > ended;
+  if (!Number.isFinite(ended) || modified <= ended) return false;
+  // Created past the end this machine knows of, by a call that landed long
+  // after it went: as old as its last change, nobody changed it.
+  const created = Date.parse(
+    typeof record['CreatedDate'] === 'string' ? record['CreatedDate'] : '',
+  );
+  return !(modified <= created + SAME_SAVE_MS);
 }
 
 /**
@@ -115,7 +131,7 @@ export async function recountInventory(
           notRecounted += list.length;
           continue;
         }
-        const fields = NO_MODIFIED_DATE.has(object.objectApiName) ? [] : ['LastModifiedDate'];
+        const fields = datesOf(object.objectApiName);
         let records: Array<Record<string, unknown>>;
         try {
           records = await readRecordsById(counted, object.objectApiName, fields, list);

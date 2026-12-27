@@ -70,7 +70,7 @@ import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
 import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
-import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
+import { nodeRunJournal, withUnattributed, type ForgeRunJournal } from '../forge/ForgeRunJournal.js';
 import { forgeRunWriting } from '../forge/ForgeRunLock.js';
 import { nodeRunFile } from '../forge/ForgeRunStore.js';
 import {
@@ -338,6 +338,28 @@ function cloneCallsOpen(path: string): OpenInsertCall[] {
   } catch (err: unknown) {
     if (absent(err)) return [];
     throw err;
+  }
+}
+
+/**
+ * When a clone that never said it ended last wrote, as its journal at `path`
+ * tells it: its last call, or, later, the end of a Bulk API job that went on
+ * after it. Never the file's own date, which a copy, a restore or a
+ * reconciliation moves. Undefined when the journal tells of no call, or does
+ * not read, which the reading of its records says.
+ */
+function lastWroteAt(
+  path: string,
+  journals: Pick<ForgeRunJournal, 'writeBoundsAt'>,
+): string | undefined {
+  try {
+    const { stoppedAt, jobEnded } = journals.writeBoundsAt(path);
+    return [stoppedAt, jobEnded]
+      .filter((at) => at !== undefined)
+      .sort()
+      .at(-1);
+  } catch {
+    return undefined;
   }
 }
 
@@ -625,7 +647,7 @@ async function cliForgeRows(
     unread.push({ store: 'forge-runs', folder, reason: reasonOf(err) });
     return [];
   }
-  const journals = nodeRunJournal(journalRoot);
+  const journals = nodeRunJournal(journalRoot, { readOnly: true });
   const rows: HeldRow[] = [];
   let failed: string | undefined;
   for (const name of names) {
@@ -651,7 +673,9 @@ async function cliForgeRows(
         removalLeft: 'refusal' in earlier ? undefined : earlier.earlier?.removalLeft,
       });
       const { objects, ids } = objectsOf(left);
-      const end = await journals.lastEndAt(path);
+      // The end a window gives a clone it finds interrupted is when it found it.
+      const lastEnd = await journals.lastEndAt(path);
+      const end = lastEnd?.status === 'interrupted' ? undefined : lastEnd;
       const state =
         matched === 'before'
           ? 'beforeRefresh'
@@ -668,7 +692,8 @@ async function cliForgeRows(
       // A removal that kept records changed since the run asks, the next
       // time, what its plan said takes them: its line asks it too.
       const last = 'refusal' in earlier ? undefined : earlier.earlier?.lastRemoval;
-      const until = end?.at ?? (await stat(path)).mtime.toISOString();
+      const until =
+        end?.at ?? lastWroteAt(path, journals) ?? (await stat(path)).mtime.toISOString();
       rows.push({
         kind: 'forge',
         module: 'forge',
@@ -737,7 +762,7 @@ async function panelForgeRows(
   const kept: ForgeRemovalPlan[] = await plans.list();
   if (failed !== undefined)
     unread.push({ store: 'forge-removal-plans', folder: storage, reason: failed });
-  const journals = nodeRunJournal(storage);
+  const journals = nodeRunJournal(storage, { readOnly: true });
   const named = [
     ...history.flatMap((entry) =>
       entry.remapInJournal && entry.journalId ? [entry.journalId] : [],
@@ -803,7 +828,14 @@ async function panelForgeRows(
       ids: records ? objectsOf(records).ids : new Map(),
       until: of.writtenBetween
         ? { at: of.writtenBetween.last, clock: 'org' }
-        : { at: of.timestamp, clock: 'machine' },
+        : {
+            // One a closed window left is dated in the history by when its part began.
+            at:
+              (of.interrupted && journalId !== undefined
+                ? lastWroteAt(journals.pathOf(journalId), journals)
+                : undefined) ?? of.timestamp,
+            clock: 'machine',
+          },
     });
   };
   for (const entry of history) {
@@ -855,7 +887,10 @@ async function panelForgeRows(
         ...(running ? {} : openCallsOnRow(open)),
         takeBack: running ? { none: 'running' } : { page: 'forge' },
         ids,
-        until: { at: read.partStartedAt, clock: 'machine' },
+        until: {
+          at: lastWroteAt(journals.pathOf(read.journalId), journals) ?? read.partStartedAt,
+          clock: 'machine',
+        },
       });
     }
   } catch (err: unknown) {

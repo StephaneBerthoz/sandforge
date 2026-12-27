@@ -96,9 +96,13 @@ const RUNS_DIR_MODE = 0o700;
 /**
  * The journal of runs over Node's file system, under the extension's storage
  * directory, in `forge-runs/`: the folder and each file in it their owner's
- * alone (`RUN_FILE_MODE`), where the platform keeps POSIX modes.
+ * alone (`RUN_FILE_MODE`), where the platform keeps POSIX modes. `readOnly`
+ * opens each file as it is, for a listing that writes nothing.
  */
-export function nodeRunJournal(storagePath: string): ForgeRunJournal {
+export function nodeRunJournal(
+  storagePath: string,
+  options: { readOnly?: true } = {},
+): ForgeRunJournal {
   return new ForgeRunJournal({
     storagePath,
     appendFile: (filePath, content) =>
@@ -122,7 +126,7 @@ export function nodeRunJournal(storagePath: string): ForgeRunJournal {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
       }),
-    openRunFile: (filePath) => nodeRunFile(filePath),
+    openRunFile: (filePath) => nodeRunFile(filePath, options),
     rmDir: (dirPath) => rm(dirPath, { recursive: true, force: true }),
   });
 }

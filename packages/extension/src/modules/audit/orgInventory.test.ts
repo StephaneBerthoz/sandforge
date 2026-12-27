@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
@@ -741,6 +742,59 @@ describe('readOrgInventory: a clone stopped during a call', () => {
     expect(sent).not.toHaveProperty('inFlightCall');
   });
 
+  it('dates a clone killed by what its journal says of its last call, whenever its file was last touched', async () => {
+    const path = await cloneKilledDuringCall(journal, 'clone-first', ORG, CALL, [
+      ['Account', fakeId('001', 1)],
+    ]);
+    const touched = async (at: string): Promise<HeldInventory['rows'][number]['until']> => {
+      utimesSync(path, new Date(at), new Date(at));
+      return (await read()).rows[0]?.until;
+    };
+
+    const asItEnded = await touched('2026-12-02T09:01:31.000Z');
+
+    expect(asItEnded).toEqual({ at: CALL.at, clock: 'machine' });
+    // Copied, restored, or added to by a reconciliation.
+    expect(await touched('2026-12-02T10:01:31.000Z')).toEqual(asItEnded);
+
+    // Read by a listing that writes nothing, one a user may only read included.
+    chmodSync(path, 0o400);
+    expect((await read()).rows[0]?.until).toEqual(asItEnded);
+  });
+
+  it('dates one whose Bulk API job went on after it by the end of the job, read back since', async () => {
+    const job = fakeId('750', 1);
+    const path = await cloneKilledDuringCall(journal, 'clone-job', ORG, { ...CALL, job }, [
+      ['Account', fakeId('001', 1)],
+    ]);
+    const callId = /^\["x","([^"]+)"/m.exec(readFileSync(path, 'utf8'))?.[1];
+    const said = ['d', callId, job, '2026-12-02T09:20:00.000Z', '2026-12-02T09:20:01.000Z'];
+    writeFileSync(path, `${readFileSync(path, 'utf8')}${JSON.stringify(said)}\n`);
+
+    expect((await read()).rows[0]?.until?.at).toBe('2026-12-02T09:20:00.000Z');
+  });
+
+  it('dates one by the file when its journal tells of no call, as nothing else does', async () => {
+    const path = await cloneRan(journal, 'clone-cut', ORG, [['Account', fakeId('001', 1)]], false);
+    const at = new Date('2026-12-02T09:01:31.000Z');
+    utimesSync(path, at, at);
+
+    expect((await read()).rows[0]?.until).toEqual({ at: at.toISOString(), clock: 'machine' });
+  });
+
+  it('takes the end a window gave a clone it found interrupted for no end of it', async () => {
+    const path = await cloneKilledDuringCall(journal, 'clone-first', ORG, CALL, [
+      ['Account', fakeId('001', 1)],
+    ]);
+    const end = { status: 'interrupted', forgeId: 'clone-first#0', at: '2026-12-03T08:00:00.000Z' };
+    writeFileSync(path.replace(/\.ndjson$/, '.end.json'), `${JSON.stringify({ end })}\n`);
+
+    const [row] = (await read()).rows;
+
+    expect(row).toMatchObject({ state: 'unfinished', until: { at: CALL.at, clock: 'machine' } });
+    expect(row).not.toHaveProperty('endedAt');
+  });
+
   it('names no call of a clone that ended, nor of one of the org before its refresh', async () => {
     await cloneRan(journal, 'clone-ended', ORG, [['Account', fakeId('001', 1)]]);
     await cloneKilledDuringCall(journal, 'clone-former', FORMER, CALL);
@@ -777,6 +831,8 @@ describe('readOrgInventory: a clone stopped during a call', () => {
         objects: [],
         inFlightCall: CALL,
         takeBack: { page: 'forge' },
+        // Not when its part began: every record written later read as changed since.
+        until: { at: CALL.at, clock: 'machine' },
       });
     }
   });

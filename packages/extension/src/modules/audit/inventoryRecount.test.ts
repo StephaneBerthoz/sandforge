@@ -137,7 +137,36 @@ describe('recountInventory', () => {
     expect(recounted.rows[1]?.objects).toEqual([
       { objectApiName: 'Contact', left: 2, present: 1, changedSince: 1 },
     ]);
-    expect(asked.sent[0]).toMatch(/^SELECT Id, LastModifiedDate FROM Account WHERE Id IN \(/);
+    expect(asked.sent[0]).toMatch(
+      /^SELECT Id, CreatedDate, LastModifiedDate FROM Account WHERE Id IN \(/,
+    );
+  });
+
+  it('takes a record no older than its last change for one nobody changed, however long the last call took', async () => {
+    // Killed during a call the org took a minute over: its records are dated
+    // past the run's last word, the second changed by hand since.
+    const landed = '2026-12-01T10:01:00.000+0000';
+    const asked = org((id) => ({
+      Id: id,
+      CreatedDate: landed,
+      LastModifiedDate:
+        id === fakeId('003', 2) ? '2026-12-01T10:03:00.000+0000' : '2026-12-01T10:01:01.000+0000',
+    }));
+
+    const recounted = await recountInventory(
+      inventory(
+        row('killed', 'Contact', [fakeId('003', 1), fakeId('003', 2)], {
+          at: '2026-12-01T10:00:00.000Z',
+          clock: 'machine',
+        }),
+      ),
+      asked,
+      { maxRequests: 50 },
+    );
+
+    expect(recounted.rows[0]?.objects).toEqual([
+      { objectApiName: 'Contact', left: 2, present: 1, changedSince: 1 },
+    ]);
   });
 
   it('reads an assignment for whether it is there alone, it keeps no date of change', async () => {
@@ -156,6 +185,18 @@ describe('recountInventory', () => {
     ]);
   });
 
+  it('reads no creation date of a share, which keeps none', async () => {
+    const asked = org();
+
+    await recountInventory(inventory(row('sync', 'AccountShare', [fakeId('00r', 1)])), asked, {
+      maxRequests: 50,
+    });
+
+    expect(asked.sent).toEqual([
+      `SELECT Id, LastModifiedDate FROM AccountShare WHERE Id IN ('${fakeId('00r', 1)}')`,
+    ]);
+  });
+
   it('sends no query for an object whose name is not one, and counts its records not recounted', async () => {
     const asked = org();
 
@@ -169,7 +210,7 @@ describe('recountInventory', () => {
     );
 
     expect(asked.sent).toEqual([
-      `SELECT Id, LastModifiedDate FROM Case WHERE Id IN ('${fakeId('500', 1)}')`,
+      `SELECT Id, CreatedDate, LastModifiedDate FROM Case WHERE Id IN ('${fakeId('500', 1)}')`,
     ]);
     expect(recounted.rows[0]?.objects[0]).toMatchObject({ notRecounted: 1, present: 0 });
     expect(recounted.recount?.failedObjects).toEqual(['Account WHERE Id != null']);
