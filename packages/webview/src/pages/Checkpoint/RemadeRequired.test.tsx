@@ -16,11 +16,11 @@ describe('RemadeRequired', () => {
   it('counts the records made with a made-up value, and names the box that writes what the checkpoint holds', () => {
     expect(
       said(
-        { required: { madeUp: { count: 1200, fields: ['LastName'] } } },
+        { required: { madeUp: { count: 1200, fields: ['LastName', 'Nickname__c'] } } },
         'checkpoint-preview-made-up-Contact',
       ),
     ).toBe(
-      'Made with a made-up value in LastName: 1,200. Salesforce makes no such record without it, and DataOps masked it since this checkpoint. The made-up value names no one, and the org stays masked. To write what the checkpoint holds instead, tick ' +
+      'Made with a made-up value in LastName and Nickname__c: 1,200. Salesforce requires a value there, and DataOps has since masked, in the org, what this checkpoint holds. What is made up names no one, and the org stays masked. To write what the checkpoint holds instead, tick ' +
         `${TICK} in the preview.`,
     );
   });
