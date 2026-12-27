@@ -38,6 +38,12 @@ export interface StoredFile {
   modifiedMs: number;
 }
 
+/**
+ * What a removal found of an object's records: gone from here, never here —
+ * as those of a backup taken on another host —, or left, a file refused.
+ */
+export type RecordsRemoval = 'removed' | 'absent' | 'left';
+
 /** A record of a backup, as it was read from the org. */
 export type BackupRecord = Record<string, unknown>;
 
@@ -285,10 +291,8 @@ export class BackupRecordStore {
   /**
    * Remove one object's records, in whichever form they were written. Missing
    * files are not an error.
-   *
-   * @returns Whether a file of them was here, and none is left.
    */
-  async delete(operationId: string, objectApiName: string): Promise<boolean> {
+  async delete(operationId: string, objectApiName: string): Promise<RecordsRemoval> {
     let here = false;
     let left = false;
     for (const form of ['lines', 'array'] as const) {
@@ -298,7 +302,8 @@ export class BackupRecordStore {
         left = true;
       });
     }
-    return here && !left;
+    if (left) return 'left';
+    return here ? 'removed' : 'absent';
   }
 
   /**

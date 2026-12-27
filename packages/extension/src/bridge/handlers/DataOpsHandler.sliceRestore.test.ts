@@ -15,6 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -838,6 +839,27 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(config.getKeysByPrefix('backup:bk-1')).toEqual([]);
     expect(new BackupSetStore(config).get('bk-1')).toBeUndefined();
     expect([...files.keys()].filter((f) => f.includes('bk-1'))).toEqual([]);
+  });
+
+  it('sweeps later the list of the rows a slice was refused, when its removal with the set is refused', async () => {
+    orgOf(contactsOf(2500));
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+    const side = path.join('/storage', 'backups', `bk-1-s0002__${refusedSideOf('Contact')}.ndjson`);
+    files.set(side, '{"Id":"003"}\n');
+    // Held open by another process.
+    const remove = files.delete.bind(files);
+    const held = vi.spyOn(files, 'delete').mockImplementation((p) => {
+      if (p === side) throw new Error('EBUSY: resource busy or locked');
+      return remove(p);
+    });
+
+    await send('backup:delete', { orgId: 'org-1', operationIds: ['bk-1'] }, 'del-1');
+
+    expect([...files.keys()]).toEqual([side]);
+    held.mockRestore();
+    await handler.sweepBackupFiles(Date.now() + 2 * 24 * 60 * 60_000);
+    expect([...files.keys()]).toEqual([]);
+    expect(config.getKeysByPrefix('backupUnlisted:')).toEqual([]);
   });
 
   it('expires a set whole by when it last moved, an open one among them', async () => {

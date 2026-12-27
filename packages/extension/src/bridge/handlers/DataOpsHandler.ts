@@ -2974,7 +2974,7 @@ export class DataOpsHandler implements DomainHandler {
       // the one they already have; the records are on disk either way and the
       // listing finds them. Only the pruning is lost, and it retries on the
       // next backup of this org.
-      this.pruneAfterBackup(payload.orgId);
+      await this.pruneAfterBackup(payload.orgId);
 
       sendOperationCompleted(this.deps, operationId, {
         objects: taken.map((r) => ({
@@ -3458,7 +3458,7 @@ export class DataOpsHandler implements DomainHandler {
       const organizationId = conn ? await this.organizationIdOf(conn) : undefined;
       const saved = { ...backup, organizationId, readAs: await readAsOf(conn) };
       const meta = this.saveBackupMeta(saved, objects, writer, true);
-      this.pruneAfterBackup(backup.orgId);
+      await this.pruneAfterBackup(backup.orgId);
       return { ...meta, objects };
     } catch (err: unknown) {
       this.deps.log(
@@ -3548,7 +3548,9 @@ export class DataOpsHandler implements DomainHandler {
     for (const entry of set.objects) {
       for (const slice of entry.slices) {
         await this.removeBackup(`backup:${slice.snapshotId}`);
-        await this.backupRecords?.delete(slice.snapshotId, refusedSideOf(entry.objectApiName));
+        const side = refusedSideOf(entry.objectApiName);
+        const refused = await this.backupRecords?.delete(slice.snapshotId, side);
+        if (refused === 'left') this.unlisted.note(slice.snapshotId);
       }
     }
     this.sliceSets.delete(set.setId);
@@ -3601,7 +3603,7 @@ export class DataOpsHandler implements DomainHandler {
     for (const obj of objects) {
       const inList = this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
       const removed = await this.backupRecords?.delete(operationId, obj.objectApiName);
-      if (!inList && removed !== true) whole = false;
+      if (!inList && removed !== 'removed') whole = false;
     }
     if (!whole) this.unlisted.note(operationId);
     this.deps.configStore.delete(metaKey);
@@ -3692,9 +3694,9 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /** Prune the org's backups past the retention, logging rather than failing a backup kept. */
-  private pruneAfterBackup(orgId: string): void {
+  private async pruneAfterBackup(orgId: string): Promise<void> {
     try {
-      this.pruneBackups(orgId);
+      await this.pruneBackups(orgId);
     } catch (pruneErr: unknown) {
       this.deps.log(
         `[WARN] backup retention failed after the snapshot was written: ${extractErrorMessage(pruneErr)}`,
@@ -4007,7 +4009,7 @@ export class DataOpsHandler implements DomainHandler {
     });
   }
 
-  private pruneBackups(orgId: string): void {
+  private async pruneBackups(orgId: string): Promise<void> {
     const maxCount = this.deps.services?.getSandforgeSetting?.('backup.maxCount', 10) ?? 10;
     const metas: Array<{ key: string; timestamp: string }> = [];
     for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
@@ -4032,7 +4034,7 @@ export class DataOpsHandler implements DomainHandler {
     if (metas.length <= maxCount) return;
     metas.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     for (const { key } of metas.slice(0, metas.length - maxCount)) {
-      void this.removeBackup(key);
+      await this.removeBackup(key);
       this.deps.log(`[INFO] Pruned backup ${key} (retention: ${maxCount} per org)`);
     }
   }

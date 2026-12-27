@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -835,6 +835,41 @@ describe('against an org', () => {
       expect(json).toMatchObject({
         sets: [{ setId: 'set-1', slicesGone: [2], nothingLeft: true }],
       });
+    });
+  });
+
+  it('has removed the backup an eleventh pushes out, its file too, by the time it ends', async () => {
+    // The process leaves as soon as the command resolves: what it had not
+    // removed by then stayed, listed, though the log said it was pruned.
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      orgOf(contactsOf(2));
+      const list = fileConfigStore(join(store, 'snapshots.json'));
+      mkdirSync(join(store, 'backups'), { recursive: true });
+      for (let day = 10; day < 20; day += 1) {
+        list.set(
+          `backup:old-${day}`,
+          {
+            operationId: `old-${day}`,
+            orgId: 'ORG',
+            timestamp: `2026-10-${day}T08:00:00.000Z`,
+            totalRecords: 1,
+            objects: [{ objectApiName: 'Contact', recordCount: 1 }],
+          },
+          'backups',
+        );
+        writeFileSync(join(store, 'backups', `old-${day}__Contact.ndjson`), '{"Id":"003"}\n');
+      }
+
+      const taken = snapshotOf((await run(store, '--org', 'ORG', '--object', 'Contact')).posted);
+
+      const listed = fileConfigStore(join(store, 'snapshots.json')).getKeysByPrefix('backup:');
+      const files = readdirSync(join(store, 'backups'));
+      expect(listed).toHaveLength(10);
+      expect(listed).toContain(`backup:${taken}`);
+      expect(listed).not.toContain('backup:old-10');
+      expect(files).toHaveLength(10);
+      expect(files).not.toContain('old-10__Contact.ndjson');
     });
   });
 
