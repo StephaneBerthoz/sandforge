@@ -64,6 +64,12 @@ export interface CsvFileRows {
   rows: Record<string, string>[];
   /** The rows with fewer cells than the header, when there are any: the missing ones are empty. */
   shortRows?: NamedRows;
+  /**
+   * The rows that hold nothing, left out, with a record under them: the
+   * records are counted without them, and those after one stand lower in the
+   * file than their number says. Absent when there is none.
+   */
+  blankRows?: NamedRows;
 }
 
 /** Why none of a file is kept. */
@@ -85,38 +91,75 @@ function lineBreaksIn(text: string): number {
   return text.match(LINE_BREAK)?.length ?? 0;
 }
 
+/** A text as the parser splits it: from the line of the file it starts on, by its separator. */
+interface SplitText {
+  text: string;
+  firstLine: number;
+  delimiter: string;
+}
+
 /**
- * The rows at `indexes`, counted as the parser counts them — the header and
- * the blank lines aside —, named by their lines: both, and the line breaks
- * inside a value, move a row away from its index.
+ * The line each row starts on, and whether the row holds nothing: Excel
+ * writes a row emptied of its values as separators alone.
  */
-function namedRows(text: string, delimiter: string, indexes: readonly number[]): NamedRows {
-  const wanted = new Set(indexes.slice(0, LINES_NAMED));
-  const lines: number[] = [];
-  let line = 1;
-  let index = -1;
+function* linedRows({ text, firstLine, delimiter }: SplitText): Generator<{
+  line: number;
+  blank: boolean;
+}> {
+  let line = firstLine;
   for (const cells of Papa.parse<string[]>(text, { delimiter }).data) {
-    const blank = cells.length === 1 && cells[0] === '';
-    if (!blank && wanted.has(index++)) lines.push(line);
+    yield { line, blank: cells.every((cell) => cell.trim() === '') };
     line += 1 + cells.reduce((breaks, cell) => breaks + lineBreaksIn(cell), 0);
   }
+}
+
+/**
+ * The rows at `indexes`, counted as the parser counts them — the header and
+ * the blank rows aside —, named by their lines: both, and the line breaks
+ * inside a value, move a row away from its index.
+ */
+function namedRows(split: SplitText, indexes: readonly number[]): NamedRows {
+  const wanted = new Set(indexes.slice(0, LINES_NAMED));
+  const lines: number[] = [];
+  let index = -1;
+  for (const { line, blank } of linedRows(split)) {
+    if (!blank && wanted.has(index++)) lines.push(line);
+  }
   return { count: indexes.length, lines };
+}
+
+/** The blank rows between the header and the last of `records` records, or undefined for none. */
+function blankRowsIn(split: SplitText, records: number): NamedRows | undefined {
+  // No more lines than rows: none is blank, and the file is not read again.
+  if (lineBreaksIn(split.text.trimEnd()) <= records) return undefined;
+  const found: NamedRows = { count: 0, lines: [] };
+  let toCome = records + 1;
+  for (const { line, blank } of linedRows(split)) {
+    if (!blank) toCome--;
+    else if (toCome > 0) {
+      found.count++;
+      if (found.lines.length < LINES_NAMED) found.lines.push(line);
+    }
+  }
+  return found.count > 0 ? found : undefined;
 }
 
 /** What stands between the cells of a row, in the files taken for a CSV. */
 const SEPARATORS = [',', ';', '\t', '|'];
 
+/** The blank rows above the header: the parser would name the columns after the first of them. */
+const ABOVE_HEADER = /^[\s,;|]*(?:[\r\n]|$)/;
+
 /**
- * The separator that parts the header of a text into columns, when the parser
- * read it as `header` alone, or undefined for one column. The parser goes by
- * the first rows, and a short one among them hides the separator of a file of
- * two columns, which was then read as one.
+ * The separator that parts the header a text starts with into columns, when
+ * the parser read it as `header` alone, or undefined for one column. The
+ * parser goes by the first rows, and a short one among them hides the
+ * separator of a file of two columns, which was then read as one.
  */
 function separatorIn(header: string, text: string): string | undefined {
-  const fromHeader = text.replace(/^[\r\n]+/, '');
   let found: { separator: string; cells: number } | undefined;
   for (const separator of SEPARATORS.filter((each) => header.includes(each))) {
-    const { data } = Papa.parse<string[]>(fromHeader, { delimiter: separator, preview: 1 });
+    const { data } = Papa.parse<string[]>(text, { delimiter: separator, preview: 1 });
     const cells = data[0]?.length ?? 0;
     if (cells > (found?.cells ?? 1)) found = { separator, cells };
   }
@@ -135,7 +178,8 @@ function rowsUnderHeader(
   return Papa.parse(text, {
     header: true,
     dynamicTyping: false,
-    skipEmptyLines: true,
+    // A row of separators alone is as empty as a line with nothing on it.
+    skipEmptyLines: 'greedy',
     preview: most,
     ...(delimiter !== undefined ? { delimiter } : {}),
   });
@@ -146,7 +190,10 @@ function rowsUnderHeader(
  * more rows than one import takes is read one line past them, and whole when
  * blank lines alone take it there.
  */
-export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
+export function parseCsv(file: string): CsvFileRows | CsvFileRefusal {
+  const header = ABOVE_HEADER.exec(file)?.[0].length ?? 0;
+  const text = file.slice(header);
+  const firstLine = 1 + lineBreaksIn(file.slice(0, header));
   let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1);
   const [only, ...others] = parsed.meta.fields ?? [];
   const delimiter = only !== undefined && others.length === 0 ? separatorIn(only, text) : undefined;
@@ -161,21 +208,22 @@ export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
 
   const quotes = errors.find((error) => error.type === 'Quotes');
   if (quotes) {
-    return { refused: 'quotes', line: 1 + lineBreaksIn(text.slice(0, quotes.index ?? 0)) };
+    return { refused: 'quotes', line: firstLine + lineBreaksIn(text.slice(0, quotes.index ?? 0)) };
   }
   const headers = meta.fields ?? [];
   if (headers.every((header) => header.trim() === '')) return { refused: 'empty' };
   if (data.length === 0) return { refused: 'noRows' };
   const rowsOf = (code: string): number[] =>
     errors.flatMap((error) => (error.code === code && error.row !== undefined ? [error.row] : []));
+  const split: SplitText = { text, firstLine, delimiter: meta.delimiter };
   const long = rowsOf('TooManyFields');
-  if (long.length > 0) {
-    return { refused: 'tooManyCells', rows: namedRows(text, meta.delimiter, long) };
-  }
+  if (long.length > 0) return { refused: 'tooManyCells', rows: namedRows(split, long) };
   const short = rowsOf('TooFewFields');
+  const blankRows = blankRowsIn(split, data.length);
   return {
     headers,
     rows: data,
-    ...(short.length > 0 ? { shortRows: namedRows(text, meta.delimiter, short) } : {}),
+    ...(short.length > 0 ? { shortRows: namedRows(split, short) } : {}),
+    ...(blankRows ? { blankRows } : {}),
   };
 }

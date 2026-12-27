@@ -43,12 +43,42 @@ describe('decodeCsv', () => {
 
 describe('parseCsv', () => {
   it('reads the header and the rows, with the quotation marks and line breaks a value may hold', () => {
-    expect(parseCsv('Name,Notes\n"Chez ""Paul"", SARL","two\nlines"\n\nBeta,\n')).toEqual({
+    expect(parseCsv('Name,Notes\n"Chez ""Paul"", SARL","two\nlines"\nBeta,\n')).toEqual({
       headers: ['Name', 'Notes'],
       rows: [
         { Name: 'Chez "Paul", SARL', Notes: 'two\nlines' },
         { Name: 'Beta', Notes: '' },
       ],
+    });
+  });
+
+  it('reads no record in the rows of separators alone Excel leaves, and names those among the records', () => {
+    // Each went into the org as a record with nothing in it.
+    expect(
+      parseCsv('Name;City;Phone\r\nAcme;Lyon;1\r\n;;\r\n\r\nBeta;Nice;2\r\n;;\r\n ; ;\r\n;;;\r\n'),
+    ).toEqual({
+      headers: ['Name', 'City', 'Phone'],
+      rows: [
+        { Name: 'Acme', City: 'Lyon', Phone: '1' },
+        { Name: 'Beta', City: 'Nice', Phone: '2' },
+      ],
+      blankRows: { count: 2, lines: [3, 4] },
+    });
+  });
+
+  it('counts the rows left blank in the lines it names, and keeps a row with one cell filled', () => {
+    expect(parseCsv(';;\nName;City;Phone\n;;\n;;0\n;;\nAcme;Lyon\n')).toEqual({
+      headers: ['Name', 'City', 'Phone'],
+      rows: [
+        { Name: '', City: '', Phone: '0' },
+        { Name: 'Acme', City: 'Lyon' },
+      ],
+      shortRows: { count: 1, lines: [6] },
+      blankRows: { count: 2, lines: [3, 5] },
+    });
+    expect(parseCsv('Name;City\n;;;\nAcme;Lyon\nBeta;Nice;3\n')).toEqual({
+      refused: 'tooManyCells',
+      rows: { count: 1, lines: [4] },
     });
   });
 
@@ -94,7 +124,9 @@ describe('parseCsv', () => {
   it.each([
     ['empty', 'nothing', ''],
     ['empty', 'blank lines alone', '\r\n  \r\n'],
+    ['empty', 'rows of separators alone', ';;\r\n;;\r\n'],
     ['noRows', 'its header alone', 'Name;City\r\n\r\n'],
+    ['noRows', 'its header over rows of separators alone', 'Name;City\r\n;\r\n;\r\n'],
   ])('refuses as %s a file that holds %s', (refused, _, text) => {
     expect(parseCsv(text)).toEqual({ refused });
   });
@@ -141,10 +173,18 @@ describe('parseCsv', () => {
 
   it('keeps every row of a file that blank lines make longer than the rows one import takes', () => {
     const rows = CSV_IMPORT_MAX_ROWS - 10;
-    const read = parseCsv(
-      `Name\n${'Acme\n'.repeat(100)}${'\n'.repeat(500)}${'Acme\n'.repeat(rows - 100)}`,
-    );
+    for (const [header, row, blank] of [
+      ['Name', 'Acme', ''],
+      ['Name;City', 'Acme;Lyon', ';'],
+    ]) {
+      const read = parseCsv(
+        `${header}\n${`${row}\n`.repeat(100)}${`${blank}\n`.repeat(500)}${`${row}\n`.repeat(rows - 100)}`,
+      );
 
-    expect('refused' in read ? read : read.rows.length).toBe(rows);
+      expect('refused' in read ? read : [read.rows.length, read.blankRows]).toEqual([
+        rows,
+        { count: 500, lines: [102, 103, 104, 105, 106] },
+      ]);
+    }
   });
 });

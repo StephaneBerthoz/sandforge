@@ -428,6 +428,27 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(screen.queryByTestId('csv-file-notes')).toBeNull();
   });
 
+  it('sends no blank row Excel left in the file, and says above the preview which ones it leaves out', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('City')]);
+    await pickFile('Name;City\r\nAcme;Lyon\r\n;\r\nBeta;Nice\r\n;\r\n;\r\n', 'Beta');
+
+    // The ones under the last record move no number, and are not named.
+    expect(screen.getByTestId('csv-file-notes').textContent).toBe(
+      '1 blank row is left out (line 3): the rows after it are numbered without it.',
+    );
+    fireEvent.click(next());
+    fireEvent.click(next());
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(1));
+    expect(sent('seed:csv:validate')[0].payload).toMatchObject({
+      records: [
+        { Name: 'Acme', City: 'Lyon' },
+        { Name: 'Beta', City: 'Nice' },
+      ],
+    });
+  });
+
   it('reads the CSV Excel saves in Western Europe with its accents, says so, and imports them', async () => {
     // Read as UTF-8, each accent went into the org as a replacement character.
     render(<CsvUploadWizard onBack={vi.fn()} />);
