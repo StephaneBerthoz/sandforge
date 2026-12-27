@@ -112,6 +112,85 @@ function makeInput(deps: ExpanderDeps, overrides?: Partial<OrphanExpansionInput>
 }
 
 describe('OrphanExpander', () => {
+  it('sends a parent its owner when both orgs take one, neither excluded nor renamed', async () => {
+    const TARGET_USER = '005TGT000000001AAA';
+    const fields = await makeDeps().describeFields('src', 'Account');
+    const ownerOf = vi.fn(async () => ({ id: TARGET_USER, mapped: false }));
+    const sentWith = async (more: Partial<OrphanExpansionInput>, ofTheTarget = fields) => {
+      const deps = makeDeps({
+        describeFields: vi
+          .fn<ExpanderDeps['describeFields']>()
+          .mockImplementation(async (org) => (org === 'src' ? fields : ofTheTarget)),
+      });
+      await new OrphanExpander(deps).expandForNode(makeInput(deps, { ownerOf, ...more }).input);
+      return vi.mocked(deps.insertRecords).mock.calls[0][2];
+    };
+
+    expect(await sentWith({})).toEqual([{ Name: 'Acme Insurance', OwnerId: TARGET_USER }]);
+    expect(ownerOf).toHaveBeenCalledWith(
+      'Account',
+      expect.objectContaining({ OwnerId: '005USER' }),
+      expect.objectContaining({ name: 'OwnerId' }),
+    );
+    ownerOf.mockClear();
+    const without = [{ Name: 'Acme Insurance' }];
+    expect(await sentWith({ fieldExclusions: { Account: ['OwnerId'] } })).toEqual(without);
+    expect(await sentWith({ fieldMappings: { Account: { OwnerId: 'Rep__c' } } })).toEqual(without);
+    expect(
+      await sentWith(
+        {},
+        fields.map((f) => (f.name === 'OwnerId' ? { ...f, createable: false } : f)),
+      ),
+    ).toEqual(without);
+    expect(ownerOf).not.toHaveBeenCalled();
+  });
+
+  it('writes a parent again without an owner the target holds inactive, unless the user mapped it', async () => {
+    const OWNER = '005TGT000000001AAA';
+    const inactive = toSaveOutcome(
+      {
+        success: false,
+        errors: [
+          {
+            statusCode: 'INACTIVE_OWNER_OR_USER',
+            message: `operation performed with inactive user [${OWNER.slice(0, 15)}] as owner of account`,
+            fields: [],
+          },
+        ],
+      },
+      'Account',
+    );
+    const run = async (mapped: boolean) => {
+      const deps = makeDeps({
+        insertRecords: vi
+          .fn<ExpanderDeps['insertRecords']>()
+          .mockResolvedValueOnce([inactive])
+          .mockResolvedValue([{ id: '001NEW', success: true, errors: [] }]),
+      });
+      const onWrittenWithoutFields = vi.fn();
+      const ownerOf = async () => ({ id: OWNER, mapped });
+      const { input } = makeInput(deps, { ownerOf, onWrittenWithoutFields });
+      const expander = new OrphanExpander(deps);
+      await expander.expandForNode(input);
+      return { deps, input, expander, onWrittenWithoutFields };
+    };
+
+    const again = await run(false);
+    expect(vi.mocked(again.deps.insertRecords).mock.calls.map(([, , [row]]) => row)).toEqual([
+      { Name: 'Acme Insurance', OwnerId: OWNER },
+      { Name: 'Acme Insurance' },
+    ]);
+    expect(again.input.remapper.get(ORPHAN_ID)).toBe('001NEW');
+    expect(again.onWrittenWithoutFields).toHaveBeenCalledWith('Account', {
+      rows: 1,
+      fields: [expect.objectContaining({ field: 'OwnerId', refusedBy: 'inactive-owner' })],
+    });
+
+    const kept = await run(true);
+    expect(kept.deps.insertRecords).toHaveBeenCalledTimes(1);
+    expect(kept.expander.buildErrorReport()?.samples[0].messages[0]).toContain('inactive user');
+  });
+
   it('fetches+inserts a missing required parent and registers the mapping', async () => {
     const deps = makeDeps();
     const { input } = makeInput(deps);

@@ -335,6 +335,75 @@ describe('ForgeExecutor, a case owned by a queue', () => {
   });
 });
 
+describe('ForgeExecutor, the owner of a parent brought from outside the graph', () => {
+  const ASSET = '02iSRC000000001AAA';
+  const ASSET_FIELDS = [idField, text('Name'), lookup('AccountId', 'Account', { required: true })];
+  const ACCOUNT_FIELDS = [
+    ...FIELDS['Account'],
+    { ...lookup('OwnerId', 'User', { required: true }), defaultedOnCreate: true },
+  ];
+
+  /** The table of assets, whose account the clone never reads, a rep's own in each of the two orgs. */
+  async function cloneTheAsset(options: ExecuteOptions) {
+    const { deps, target } = dealOrgs();
+    const account = { Id: ACCOUNT, Name: 'Customer', OwnerId: SOURCE_REP };
+    const tables: Record<string, FakeRow[]> = {
+      ...sourceRows(),
+      Account: [account],
+    };
+    const assets = [{ Id: ASSET, Name: 'Boiler', AccountId: ACCOUNT }];
+    const { queryRecords } = deps;
+    const summary = await new ForgeExecutor({
+      ...deps,
+      describeFields: async (_org, object) =>
+        ({ Asset: ASSET_FIELDS, Account: ACCOUNT_FIELDS })[object] ?? [idField],
+      queryRecords: async (org, soql) => {
+        if (org !== 'src') return queryRecords(org, soql);
+        return soql.includes('FROM Asset') ? assets : selectRows(tables, soql);
+      },
+    }).execute(
+      {
+        nodes: [node('Asset', 0)],
+        edges: [],
+        totalRecords: 0,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      },
+      'src',
+      'tgt',
+      () => undefined,
+      { expandOrphanParents: true, ...options },
+    );
+    return { summary, sent: target.sent['Account']?.[0] };
+  }
+
+  it('is the same user in the target under same, as a row’s is, and is counted with theirs', async () => {
+    const { summary, sent } = await cloneTheAsset({ owners: 'same' });
+    expect(sent).toEqual({ Name: 'Customer', OwnerId: TARGET_REP });
+    expect(summary.owners).toMatchObject({ kept: 1, byUsername: 1, toRunningUser: 0 });
+  });
+
+  it('is the user the owner mapping names, which is not said to own none of the records', async () => {
+    const ownerMappings = { [SOURCE_REP]: SOURCE_OWNER };
+    const { summary, sent } = await cloneTheAsset({ owners: 'me', ownerMappings });
+    expect(sent?.['OwnerId']).toBe(SOURCE_OWNER);
+    expect(summary.owners).toMatchObject({ choice: 'me', kept: 1 });
+    expect(summary.owners).not.toHaveProperty('mappedNotMet');
+  });
+
+  it('is the user the run writes as under me, and when the user excluded the owner', async () => {
+    const mine = await cloneTheAsset({ owners: 'me' });
+    expect(mine.sent).toEqual({ Name: 'Customer' });
+    expect(mine.summary.owners).toMatchObject({ kept: 0, toRunningUser: 1 });
+    const excluded = await cloneTheAsset({
+      owners: 'same',
+      fieldExclusions: { Account: ['OwnerId'] },
+    });
+    expect(excluded.sent).toEqual({ Name: 'Customer' });
+    expect(excluded.summary.owners).toBeUndefined();
+  });
+});
+
 describe('ForgeExecutor, an owner mapped that owns none of the records of a clone', () => {
   const ADA = '005SRC000000001AAA';
   const BEN = '005SRC000000002AAA';

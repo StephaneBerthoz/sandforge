@@ -24,8 +24,8 @@
  * failed there.
  *
  * The owner is left out only by a caller that asks for it (`inactiveOwner`):
- * Forge's batch writer, and nothing else — not the parents it copies from
- * outside the graph, nor Sync, Seed or Frozen. A target that holds the row's
+ * Forge's batch writer and the parents it copies from outside the graph, not
+ * Sync, Seed or Frozen. A target that holds the row's
  * owner inactive refuses it (`INACTIVE_OWNER_OR_USER`) and names no field: a
  * sandbox made from a production holds the production's users, its inactive
  * ones inactive, and refused so every record such a user owned, and every
@@ -200,7 +200,7 @@ export function heldKeyOf(payload: Record<string, unknown>, named: string): stri
  *   the payload's name for it: what says a lookup a filter refused can be left
  *   out. Without it, none is.
  * @param options - `inactiveOwner`: whether an inactive owner's refusal has
- *   the row go again without its owner. Forge's batch writer alone asks.
+ *   the row go again without its owner. Forge alone asks.
  */
 export function refusedFields(
   details: readonly SaveErrorDetail[] | undefined,

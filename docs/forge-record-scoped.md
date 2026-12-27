@@ -863,7 +863,10 @@ what points at it is written against that one; such a contact is copied on its
 own only where the target wrote none with its account, and a person account
 the target takes as a business one goes in as one. The user's choices for its
 object hold too: a field excluded is left out, a renamed one goes under the
-name the target has.
+name the target has. Its owner is decided and counted as a row's is
+([owners](forge-reference.md#whose-the-records-go-in-as)): the user the owner
+mapping names, the same user or queue under `--owners same`, else the user the
+run writes as. Its other lookups are left empty.
 
 The platform deletes two more records with one the run created, which the run
 links to and never writes: a contact's direct relation to its account — "To
@@ -1022,7 +1025,8 @@ value the refusal may hang on too.
 
 A required parent copied from outside the graph is written again on the same
 rule, once — without the fields a validation rule or a restricted picklist
-refused, never without a lookup a filter refused — and counted under its object
+refused, or an owner the target holds inactive that you did not map, never
+without a lookup a filter refused — and counted under its object
 in `writtenWithoutFields`; it goes in an insert of its own, and neither reads
 nor adds to the values kept for the run. Refused, it is reported in the
 `__expandOrphanParents__` report with what the target answered, and with its

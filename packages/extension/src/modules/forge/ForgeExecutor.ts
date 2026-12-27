@@ -129,6 +129,7 @@ import {
   type NodeQueryInput,
   type NodeQueryResult,
 } from './stages/ScopeResolver.js';
+import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
@@ -19702,6 +19703,21 @@ export class ForgeExecutor {
         // the contact of one goes on its own.
         fieldExclusions: config.fieldExclusions,
         fieldMappings: config.fieldMappings,
+        // Whose it goes in as, counted with the rows' owners.
+        ownerOf: async (objectApiName, parent, field) => {
+          const found = await ownerOfAParent(objectApiName, parent, field, {
+            config,
+            remapper,
+            sameOwners: state.sameOwners,
+            neverCopied: (name) => neverCopiedIn(state, name),
+            lacking: (fields, rows) => this.idsTheTargetLacks(state, fields, rows, () => true),
+            inactive: (rows) => this.inactiveOwnersToLeaveOut(state, rows, true),
+          });
+          state.ownersRead.add([parent]);
+          countOwners(state.ownersSent, [found]);
+          noteOwnersInactive(state, objectApiName, [found]);
+          return found;
+        },
         // Nor are the encrypted fields the source's user reads masked: named
         // on the run's result with the rows'.
         maskedFieldsOf: (objectApiName) => state.maskedSourceFields(objectApiName),

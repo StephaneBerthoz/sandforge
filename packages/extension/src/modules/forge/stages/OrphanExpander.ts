@@ -280,6 +280,18 @@ export interface OrphanExpansionInput {
    * none is.
    */
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * The target's owner of a parent, as the run finds it for its own rows
+   * (`ownerOfAParent`), and whether the user mapped it; no id for the user the
+   * run writes as. Asked only of a parent whose insert sends its owner:
+   * createable in both orgs, neither excluded nor renamed. Absent, every
+   * parent goes to that user.
+   */
+  ownerOf?: (
+    objectApiName: string,
+    parent: Readonly<Record<string, unknown>>,
+    field: FieldInfo,
+  ) => Promise<{ readonly id?: string; readonly mapped: boolean }>;
   /** Whether the run upserts: see `CleanNodeRecordsInput.upserts`. Absent, it does not. */
   upserts?: boolean;
   /**
@@ -721,6 +733,20 @@ export class OrphanExpander {
       if (leftOutForAccountKind(objectName, key, kind)) continue;
       cleaned[key] = value;
     }
+    // Its owner alone of its lookups: the run's rows keep theirs, or go to the
+    // user their mapping names, and a parent brought with them went to the
+    // user the run writes as, nothing said.
+    const ownerField = fields.find((field) => field.name === 'OwnerId');
+    const sendsOwner =
+      ownerField !== undefined &&
+      r['OwnerId'] !== null &&
+      r['OwnerId'] !== undefined &&
+      effectiveCreatable.has('OwnerId') &&
+      !excluded.has('OwnerId') &&
+      !masked.has('OwnerId') &&
+      rename['OwnerId'] === undefined;
+    const owner = sendsOwner ? await input.ownerOf?.(objectName, r, ownerField) : undefined;
+    if (owner?.id !== undefined) cleaned['OwnerId'] = owner.id;
     // The parent as read, before any stage writes it: what a duplicate refusal
     // is read against, as a row's `cleaned` is. Taken after the stages, a
     // value one of them removed — a number past the 10 000 fictional ones, a
@@ -790,9 +816,14 @@ export class OrphanExpander {
     if (!written) return null;
     // Refused by a validation rule on fields it named — a phone the target
     // wants in another format — or on a restricted picklist's value its record
-    // type does not take, the parent goes once more without them, as a row of
-    // the run does; never a third time.
-    const leftOut = written.success ? undefined : fieldsToLeaveOut(written, payload, undefined);
+    // type does not take, or for an owner it holds inactive and the user did
+    // not choose, the parent goes once more without them, as a row of the run
+    // does; never a third time.
+    const leftOut = written.success
+      ? undefined
+      : fieldsToLeaveOut(written, payload, undefined, undefined, {
+          inactiveOwner: owner?.mapped === false,
+        });
     const firstRefusal = written.errors;
     if (leftOut) {
       sent = without(payload, leftOut);

@@ -907,9 +907,8 @@ function ownerMapped(write: NodeWrite, payload: Record<string, unknown>): boolea
  * fields the row gives a value to, on the rules of `refusedFields`. A result
  * whose details do not answer its errors one for one says less than the row
  * was refused for, and nothing is left out. A parent copied from outside the
- * graph is written again on the same rule (`OrphanExpander`), its owner kept:
- * only the node's own write (`BatchWriter.settle`) asks for an inactive
- * owner's refusal to leave the owner out.
+ * graph is written again on the same rule (`OrphanExpander`), an inactive
+ * owner's refusal among them, as the node's own write (`BatchWriter.settle`).
  *
  * @param keep - A field the row cannot go without: the external id an upsert matches it by.
  * @param mayBeEmpty - Whether the target lets a row leave a field empty; without it, no lookup is left out.
