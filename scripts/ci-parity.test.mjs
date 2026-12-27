@@ -935,7 +935,7 @@ test('Open VSX takes the released package after the release, and cannot fail it'
 });
 
 test('a blocking workflow packages the VSIX and runs the pre-publish gates', () => {
-  // The VSIX payload, size and locale gates live in pre-publish-check.sh, which
+  // The VSIX payload and locale gates live in pre-publish-check.sh, which
   // until now ran on release day only. Every one of them fails on a tree that
   // built and tested clean — a missing lazy chunk, a locale bundle the copy
   // step dropped — so release day was the first moment anything looked.

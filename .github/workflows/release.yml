@@ -187,7 +187,7 @@ jobs:
         run: pnpm package
 
       # Fast pre-publish gates (version consistency, required manifest fields,
-      # icon/README/CHANGELOG presence, VSIX size < 5 MB, bundle size).
+      # icon/README/CHANGELOG presence, the VSIX and what it carries).
       # Heavy steps are skipped — Validate and Package VSIX already ran above.
       - name: Pre-publish checks
         run: SKIP_BUILD_CHECKS=1 bash scripts/pre-publish-check.sh

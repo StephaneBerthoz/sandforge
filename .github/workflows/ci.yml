@@ -441,7 +441,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
 
-  # The VSIX payload, size, locale and listing gates all live in
+  # The VSIX payload, locale and listing gates all live in
   # pre-publish-check.sh, and until now the release workflow was the only thing
   # that ran it — so release day was the first moment anything looked at what
   # `vsce package` had actually produced. Every one of those gates can fail on a

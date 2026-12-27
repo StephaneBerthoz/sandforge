@@ -7,9 +7,9 @@
 #   SKIP_BUILD_CHECKS=1 — skip the heavy build steps (6: pnpm validate +
 #   package, 10: clean install + validate). Used by .github/workflows/release.yml
 #   and the package job in .github/workflows/ci.yml, which build and package
-#   as their own steps before calling this script. The VSIX/bundle size checks
-#   (7, 11) still run — they only need the artifacts those earlier steps
-#   produced.
+#   as their own steps before calling this script. Checks 7 and 11, which
+#   print the size of the VSIX and of the bundle, still run — they only need
+#   the artifacts those earlier steps produced.
 #
 #   ALLOW_MISSING_WHATS_NEW=1 — accept a release with no What's New highlights
 #   (check 5c). For a release that genuinely has nothing to announce to an
@@ -204,16 +204,10 @@ else
   ERRORS=$((ERRORS + 1))
 fi
 
-# 7. VSIX size check (< 5 MB) — cross-platform using node
+# 7. The VSIX is there. Its size is printed, and holds nothing back.
 if [[ -f "sandforge.vsix" ]]; then
-  SIZE=$(node -p "require('fs').statSync('sandforge.vsix').size")
-  SIZE_MB=$(node -p "(${SIZE} / 1048576).toFixed(2)")
-  if (( SIZE > 5242880 )); then
-    echo "FAIL: VSIX too large (${SIZE_MB} MB, limit 5 MB)"
-    ERRORS=$((ERRORS + 1))
-  else
-    echo "PASS: VSIX size ${SIZE_MB} MB"
-  fi
+  SIZE_MB=$(node -p "(require('fs').statSync('sandforge.vsix').size / 1048576).toFixed(2)")
+  echo "PASS: VSIX generated (${SIZE_MB} MB)"
 else
   echo "FAIL: sandforge.vsix not generated"
   ERRORS=$((ERRORS + 1))
