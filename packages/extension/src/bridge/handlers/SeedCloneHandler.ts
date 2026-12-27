@@ -47,6 +47,11 @@ import {
 } from '../../core/common/governorLimit.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
+import {
+  holdsAValueSet,
+  objectsToOffer,
+  type CloneListedObject,
+} from '../../modules/seed/cloneFields.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
@@ -656,13 +661,12 @@ export class SeedCloneHandler implements DomainHandler {
       const result = await conn.describeGlobal();
       checkApiLimits(conn.limitInfo, 'seed:clone:describe-source');
 
-      const objects = result.sobjects
-        .filter((s: { createable: boolean; queryable: boolean }) => s.createable && s.queryable)
+      const objects = (await this.offeredBy(result.sobjects, parsed.targetOrgId))
         // `createable` says the API accepts an insert, not that a copy can make
         // one: a user costs a licence and a unique username, a record type is
         // metadata. Offering one sends the user into a run that cannot finish.
-        .filter((s: { name: string }) => !isUncopyableObject(s.name))
-        .map((s: { name: string; label: string }) => ({
+        .filter((s) => !isUncopyableObject(s.name))
+        .map((s) => ({
           apiName: s.name,
           label: s.label,
           recordCount: RECORD_COUNT_NOT_COMPUTED,
@@ -675,6 +679,38 @@ export class SeedCloneHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${objects.length}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'seed:clone:describe-source', 'seed:clone:error', msg, err);
+    }
+  }
+
+  /**
+   * Of the objects the source lists, those the clone can offer into the
+   * target: see {@link objectsToOffer}. A target that will not list its own
+   * leaves the source's word alone, unless it offers nothing: the source's
+   * user may then only read, and the target's failure is why the list is
+   * empty.
+   */
+  private async offeredBy<T extends CloneListedObject>(
+    listed: readonly T[],
+    targetOrgId: string | undefined,
+  ): Promise<T[]> {
+    if (targetOrgId === undefined) return objectsToOffer(listed);
+    try {
+      const target = await getJsforceConnection(
+        targetOrgId,
+        this.deps.orgRegistry,
+        this.deps.orgManager,
+      );
+      const there = await target.describeGlobal();
+      checkApiLimits(target.limitInfo, 'seed:clone:describe-source target');
+      return objectsToOffer(listed, there.sobjects);
+    } catch (err: unknown) {
+      const fromTheSource = objectsToOffer(listed);
+      if (fromTheSource.length === 0) throw err;
+      this.deps.log(
+        `[WARN] seed:clone:describe-source the target did not list its objects: ` +
+          `${extractErrorMessage(err)}; listed as the source's user may create them`,
+      );
+      return fromTheSource;
     }
   }
 
@@ -714,7 +750,6 @@ export class SeedCloneHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const fetcher = new CloneRecordFetcher({ log: this.deps.log });
       const linker = new CloneReferenceLinker();
       const objectNames = parsed.objects.map((o) => o.objectApiName);
       /** Every object of the clone, with the filter it is read by. */
@@ -722,6 +757,10 @@ export class SeedCloneHandler implements DomainHandler {
 
       /** The target's describes, which the run orders and writes by. */
       const describeMap = new Map<string, DescribeSObjectResultLike>();
+      const fetcher = new CloneRecordFetcher({
+        log: this.deps.log,
+        writtenIn: (name) => describeMap.get(name)?.fields,
+      });
       /** The source's, which the rows are read by: the fetcher's own, asked once. */
       const sourceDescribes = new Map<string, DescribeSObjectResultLike>();
       /** Each object counted and sampled; its dependencies come with the order, below. */
@@ -873,6 +912,12 @@ export class SeedCloneHandler implements DomainHandler {
         sourceDescribes,
       );
 
+      // Shown by the target and closed to creation there: it refuses every
+      // record of the object, which only the run said, one by one.
+      const notCreateableInTarget = insertOrder.filter(
+        (name) => describeMap.get(name)?.createable === false,
+      );
+
       // Written as drafts and given their status at the end: an update the
       // target's automation runs on too, named before anything is written.
       const draftsFirst = insertOrder.filter(
@@ -887,6 +932,7 @@ export class SeedCloneHandler implements DomainHandler {
         ...(draftsFirst.length > 0 ? { draftsFirst } : {}),
         ...(sourceOnlyLookups.length > 0 ? { sourceOnlyLookups } : {}),
         ...(targetOnlyRequiredLookups.length > 0 ? { targetOnlyRequiredLookups } : {}),
+        ...(notCreateableInTarget.length > 0 ? { notCreateableInTarget } : {}),
       };
       const response = buildResponse(this.deps, msg, 'seed:clone:preview:response', payload);
       this.deps.broker.postToWebview(response);
@@ -1562,7 +1608,6 @@ export class SeedCloneHandler implements DomainHandler {
       // for them; past it, each comes out of the smaller calls it allowed.
       writer.limitSmallerCallsBy(api);
 
-      const fetcher = new CloneRecordFetcher({ log: this.deps.log });
       const linker = new CloneReferenceLinker();
       const objectNames = parsed.objects.map((o) => o.objectApiName);
       const objectSet = new Set(objectNames);
@@ -1572,6 +1617,10 @@ export class SeedCloneHandler implements DomainHandler {
       // the rows by — the insert order. A failure names the object and the
       // org, as the preview does: the org's answer names neither.
       const describeMap = new Map<string, DescribeSObjectResultLike>();
+      const fetcher = new CloneRecordFetcher({
+        log: this.deps.log,
+        writtenIn: (name) => describeMap.get(name)?.fields,
+      });
       const sourceDescribes = new Map<string, DescribeSObjectResultLike>();
       /** The source's record types, by object: the target's are matched to them by API name. */
       const sourceRecordTypes = new Map<string, RecordTypeAvailability[]>();
@@ -2823,8 +2872,7 @@ function lookupsOnlyTheSourceHas(
     if (!inTarget) return [];
     return (sourceDescribes.get(objectApiName)?.fields ?? [])
       .filter(
-        (field) =>
-          field.type === 'reference' && field.createable !== false && !inTarget.has(field.name),
+        (field) => field.type === 'reference' && holdsAValueSet(field) && !inTarget.has(field.name),
       )
       .flatMap((field) =>
         (field.referenceTo ?? [])

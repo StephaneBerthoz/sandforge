@@ -903,7 +903,11 @@ export const seedCloneObjectPayloadSchema = z
   })
   .loose();
 
-export const seedCloneDescribeSourcePayloadSchema = z.object({ sourceOrgId: orgIdSchema });
+/** The source to list, and the target chosen, whose user creates the records: none chosen yet, none. */
+export const seedCloneDescribeSourcePayloadSchema = z.object({
+  sourceOrgId: orgIdSchema,
+  targetOrgId: orgIdSchema.optional(),
+});
 
 /**
  * Clone config as sent by the webview: a clone inserts every record. A run

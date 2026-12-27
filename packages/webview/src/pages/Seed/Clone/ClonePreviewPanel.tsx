@@ -47,9 +47,10 @@ export interface ClonePreviewPanelProps {
  * 3. Sample records per object in expandable accordions
  *
  * and, above Execute, the records held back for a record type the target
- * does not take, the lookups the target requires that the source does not
- * have, whose records the target will refuse, and whether the clone keeps the
- * email addresses and phone numbers as the source holds them.
+ * does not take, the objects the target does not let its user create and the
+ * lookups it requires that the source does not have, whose records it will
+ * refuse, and whether the clone keeps the email addresses and phone numbers
+ * as the source holds them.
  */
 export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   previewResult,
@@ -62,6 +63,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const requiredWarningId = useId();
+  const notCreateableId = useId();
 
   const totalRecords = previewResult.objects.reduce((sum, obj) => sum + obj.recordCount, 0);
   const totalRelationships = previewResult.objects.reduce(
@@ -72,6 +74,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   const draftsFirst = previewResult.draftsFirst ?? [];
   const sourceOnlyLookups = previewResult.sourceOnlyLookups ?? [];
   const targetOnlyRequired = previewResult.targetOnlyRequiredLookups ?? [];
+  const notCreateable = previewResult.notCreateableInTarget ?? [];
   const heldBack = previewResult.objects.flatMap((object) =>
     object.heldBack ? [{ objectApiName: object.objectApiName, ...object.heldBack }] : [],
   );
@@ -286,6 +289,20 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
         </div>
       )}
 
+      {/* An object the target shows and does not let its user create: it
+          refuses each of its records, which only the results said. */}
+      {notCreateable.length > 0 && (
+        <div
+          id={notCreateableId}
+          className="flex flex-col gap-1 rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning"
+          role="alert"
+          data-testid="clone-preview-not-createable"
+        >
+          <span>{t('seed.clone.preview.notCreateable')}</span>
+          <span className="font-mono text-(--sf-text-primary)">{notCreateable.join(', ')}</span>
+        </div>
+      )}
+
       {/* A lookup the target requires and the source does not have: the
           clone has no value for it, and the target refuses every record of
           its object, which it did after a preview that said nothing of it.
@@ -347,7 +364,12 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
             variant="primary"
             size="sm"
             onClick={onExecute}
-            aria-describedby={targetOnlyRequired.length > 0 ? requiredWarningId : undefined}
+            aria-describedby={
+              [
+                ...(notCreateable.length > 0 ? [notCreateableId] : []),
+                ...(targetOnlyRequired.length > 0 ? [requiredWarningId] : []),
+              ].join(' ') || undefined
+            }
             data-testid="clone-preview-execute"
           >
             {t('seed.clone.preview.execute')}

@@ -278,4 +278,10 @@ export interface ClonePreviewResult {
    * none.
    */
   targetOnlyRequiredLookups?: CloneLookup[];
+  /**
+   * The objects the target shows and does not let its user create: it refuses
+   * every record of them. In the order they are written; absent when there
+   * are none.
+   */
+  notCreateableInTarget?: string[];
 }

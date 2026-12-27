@@ -264,6 +264,28 @@ describe('ClonePreviewPanel', () => {
     expect(execute.getAttribute('aria-describedby')).toBe(warning.id);
   });
 
+  it('names, before Execute, the objects the target does not let its user create, and what to do', () => {
+    render(
+      <ClonePreviewPanel
+        previewResult={{ ...mockPreview, notCreateableInTarget: ['Contact', 'Case'] }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    const warning = screen.getByTestId('clone-preview-not-createable');
+    expect(warning.textContent).toContain(en.seed.clone.preview.notCreateable);
+    expect(warning.textContent).toContain('Contact, Case');
+    expect(screen.getByTestId('clone-preview-execute').getAttribute('aria-describedby')).toBe(
+      warning.id,
+    );
+  });
+
+  it('warns of no object when the target lets its user create every one', () => {
+    render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.queryByTestId('clone-preview-not-createable')).toBeNull();
+  });
+
   it('warns of no lookup the target requires when the source has every one', () => {
     render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
     expect(screen.queryByTestId('clone-preview-target-only-required')).toBeNull();

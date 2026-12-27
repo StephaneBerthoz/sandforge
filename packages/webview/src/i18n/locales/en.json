@@ -1288,7 +1288,8 @@
         "heldBackWhole": "No {{object}} record goes in until then, whatever its record type.",
         "heldBackAgain": "Once you have changed the target org, preview again: the preview then counts the records that go in.",
         "recordTypesUnread": "The records of {{object}} could not be counted per record type ({{reason}}): the target org does not take some of their types, and the run will hold back the records that carry them. Preview again to count them.",
-        "execute": "Execute Clone"
+        "execute": "Execute Clone",
+        "notCreateable": "The user SandForge writes as may not create these objects in the target org, so it will refuse every one of their records. Untick them on the previous step, or give that user Create on them in the target org, then preview again:"
       },
       "results": {
         "summary": "Source records",

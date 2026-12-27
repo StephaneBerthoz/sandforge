@@ -849,7 +849,10 @@ describe('SeedPage', () => {
 
     expect(screen.getByTestId('clone-wizard-container')).toBeDefined();
     expect((screen.getByTestId('clone-source-select') as HTMLSelectElement).value).toBe('org-2');
-    expect(mockCloneDescribeMutate).toHaveBeenCalledWith({ sourceOrgId: 'org-2' });
+    expect(mockCloneDescribeMutate).toHaveBeenCalledWith({
+      sourceOrgId: 'org-2',
+      targetOrgId: 'org-1',
+    });
     // Nothing runs: the preview and the production guard still come first.
     expect(mockCloneExecuteMutate).not.toHaveBeenCalled();
     expect(useAppStore.getState().navigationIntent).toBeNull();

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
@@ -25,6 +25,11 @@ export interface SourceObjectInfo {
   name: string;
   /** Human-readable label. */
   label: string;
+}
+
+/** What `seed:clone:describe-source` answers. */
+interface SourceListing {
+  objects: Array<{ apiName: string; label: string; recordCount: number }>;
 }
 
 /** Execution status for the clone pipeline. */
@@ -196,7 +201,7 @@ export interface UseCloneReturn {
   sourceOrgId: string;
   /** Target org ID (from context). */
   targetOrgId: string;
-  /** Objects available on the source org. */
+  /** Objects of the source org the clone can copy, and any picked that it no longer lists. */
   sourceObjects: SourceObjectInfo[];
   /** Objects selected for cloning with optional WHERE clauses. */
   selectedObjects: CloneObjectConfig[];
@@ -281,6 +286,8 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   const { t } = useTranslation();
   const [sourceOrgId, setSourceOrgId] = useState('');
   const [sourceObjects, setSourceObjects] = useState<SourceObjectInfo[]>([]);
+  /** The answer `sourceObjects` was made of: the next one takes its place, an empty one included. */
+  const [listedFrom, setListedFrom] = useState<SourceListing | null>(null);
   const [selectedObjects, setSelectedObjects] = useState<CloneObjectConfig[]>([]);
   const [previewResult, setPreviewResult] = useState<ClonePreviewResult | null>(null);
   const [executionStatus, setExecutionStatus] = useState<CloneExecutionStatus>('idle');
@@ -302,9 +309,9 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     said: string;
   } | null>(null);
 
-  const describeMutation = useBridgeMutation<{
-    objects: Array<{ apiName: string; label: string; recordCount: number }>;
-  }>('seed:clone:describe-source', { errorType: 'seed:clone:error' });
+  const describeMutation = useBridgeMutation<SourceListing>('seed:clone:describe-source', {
+    errorType: 'seed:clone:error',
+  });
 
   const previewMutation = useBridgeMutation<ClonePreviewResult>('seed:clone:preview', {
     errorType: 'seed:clone:error',
@@ -324,11 +331,8 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   /* ------------------------------------------------------------------ */
   /* Sync mutation results into local state                              */
   /* ------------------------------------------------------------------ */
-  if (
-    describeMutation.data &&
-    sourceObjects.length === 0 &&
-    describeMutation.data.objects.length > 0
-  ) {
+  if (describeMutation.data && describeMutation.data !== listedFrom) {
+    setListedFrom(describeMutation.data);
     setSourceObjects(
       describeMutation.data.objects.map((o) => ({ name: o.apiName, label: o.label })),
     );
@@ -520,11 +524,28 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   /* Handlers                                                            */
   /* ------------------------------------------------------------------ */
 
+  /** The target the source's objects were listed for: see the effect below. */
+  const listedFor = useRef<string | null>(null);
+  /**
+   * Ask what the clone can copy from an org into the target selected. The
+   * target goes with it: of a source its user only reads, what can be copied
+   * is what the target lets its own user create.
+   */
+  const listSourceObjects = useCallback(
+    (orgId: string) => {
+      listedFor.current = targetOrgId;
+      describeMutation.reset();
+      describeMutation.mutate({ sourceOrgId: orgId, ...(targetOrgId ? { targetOrgId } : {}) });
+    },
+    [describeMutation, targetOrgId],
+  );
+
   /** Select a source org and fetch its describable objects. */
   const handleSourceOrgSelected = useCallback(
     (orgId: string) => {
       setSourceOrgId(orgId);
       setSourceObjects([]);
+      setListedFrom(null);
       setSelectedObjects([]);
       setPreviewResult(null);
       setPreviewedFor(null);
@@ -532,13 +553,36 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
       setStoppedCheckpoint(undefined);
       setExecutionStatus('idle');
       setError(null);
-      describeMutation.reset();
       previewMutation.reset();
       executeMutation.reset();
-      describeMutation.mutate({ sourceOrgId: orgId });
+      listSourceObjects(orgId);
     },
-    [describeMutation, previewMutation, executeMutation],
+    [listSourceObjects, previewMutation, executeMutation],
   );
+
+  // Another target is another list: the objects are asked for again, and
+  // those picked stay picked. The list on show stays there until the answer
+  // comes, or when none does. A target gone, its org removed, asks nothing.
+  const listingError = describeMutation.error;
+  useEffect(() => {
+    if (!sourceOrgId || !targetOrgId || listedFor.current === targetOrgId) return;
+    // Why the list before this one failed is not why this one would.
+    setError((shown) => (shown !== null && shown === listingError ? null : shown));
+    listSourceObjects(sourceOrgId);
+  }, [sourceOrgId, targetOrgId, listingError, listSourceObjects]);
+
+  // A pick the new list leaves out is shown above it: out of sight, it went
+  // with the clone and could not be unticked.
+  const offeredObjects = useMemo(() => {
+    const listed = new Set(sourceObjects.map((object) => object.name));
+    const unlisted = selectedObjects.filter((object) => !listed.has(object.objectApiName));
+    return unlisted.length === 0
+      ? sourceObjects
+      : [
+          ...unlisted.map(({ objectApiName }) => ({ name: objectApiName, label: objectApiName })),
+          ...sourceObjects,
+        ];
+  }, [sourceObjects, selectedObjects]);
 
   // Opened on a recommended source: select it once, which describes its
   // objects. The user still picks objects, previews, and passes the production
@@ -657,6 +701,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   const reset = useCallback(() => {
     setSourceOrgId('');
     setSourceObjects([]);
+    setListedFrom(null);
     setSelectedObjects([]);
     setPreviewResult(null);
     setPreviewedFor(null);
@@ -675,7 +720,7 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
   return {
     sourceOrgId,
     targetOrgId,
-    sourceObjects,
+    sourceObjects: offeredObjects,
     selectedObjects,
     previewResult,
     executionStatus,

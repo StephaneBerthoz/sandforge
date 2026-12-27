@@ -239,7 +239,8 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
               selectedObjects={clone.selectedObjects}
               onObjectToggle={clone.handleObjectToggle}
               onWhereClauseChange={clone.handleWhereClauseChange}
-              loading={clone.loadingSource}
+              // Asked for again for another target, the list and its ticks stay on show.
+              loading={clone.loadingSource && clone.sourceObjects.length === 0}
             />
             {/* Why Next stays off: the preview it sends needs both orgs, and
                 the target was lost since the first step (the org removed). */}

@@ -6,6 +6,7 @@
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { fieldsACloneReads, type CloneField } from './cloneFields.js';
 import { personAccountFlagOf } from './clonePersonAccounts.js';
 import { parseRecordTypeCounts } from '../../core/metadata/recordTypeAvailability.js';
 
@@ -29,6 +30,13 @@ export type CloneLogFn = (msg: string) => void;
 export interface CloneRecordFetcherDeps {
   /** Log function for info/debug output. */
   log: CloneLogFn;
+  /**
+   * The fields of an object as the target describes them, once it is asked:
+   * what its user may create with is read of the source even where the
+   * source's own user may not (`fieldsACloneReads`). Without it, or with
+   * nothing for the object, the source's word stands alone.
+   */
+  writtenIn?: (objectApiName: string) => readonly CloneField[] | undefined;
 }
 
 /**
@@ -38,6 +46,7 @@ export interface CloneRecordFetcherDeps {
  */
 export class CloneRecordFetcher {
   private readonly log: CloneLogFn;
+  private readonly writtenIn: NonNullable<CloneRecordFetcherDeps['writtenIn']>;
   /** Per org, each object's describe as first asked: see {@link describe}. */
   private readonly described = new WeakMap<
     Connection,
@@ -47,6 +56,7 @@ export class CloneRecordFetcher {
   /** @param deps - Injected dependencies. */
   constructor(deps: CloneRecordFetcherDeps) {
     this.log = deps.log;
+    this.writtenIn = deps.writtenIn ?? ((): undefined => undefined);
   }
 
   /**
@@ -182,21 +192,10 @@ export class CloneRecordFetcher {
     );
   }
 
-  /**
-   * Get the list of fields to query: all createable fields plus Id and reference fields.
-   */
+  /** The fields a query of the object names: see {@link fieldsACloneReads}. */
   private async getQueryFields(conn: Connection, objectApiName: string): Promise<string[]> {
-    const describe = await this.describe(conn, objectApiName);
-    const fieldNames = new Set<string>();
-    fieldNames.add('Id');
-
-    for (const field of describe.fields) {
-      if (field.createable || field.type === 'reference') {
-        fieldNames.add(field.name);
-      }
-    }
-
-    return Array.from(fieldNames);
+    const { fields } = await this.describe(conn, objectApiName);
+    return fieldsACloneReads(fields, this.writtenIn(objectApiName));
   }
 
   /** Build SOQL query string. */

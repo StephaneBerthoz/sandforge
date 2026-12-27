@@ -639,10 +639,14 @@ export interface SeedClonePreviewResponse extends BaseMessage {
   payload: ClonePreviewResult;
 }
 
-/** Request to describe objects available on a source org for cloning. */
+/**
+ * Request to list the objects a clone can copy from a source org. With the
+ * target, those its user may create are listed too, for a source its own user
+ * only reads.
+ */
 export interface SeedCloneDescribeSourceRequest extends BaseMessage {
   type: 'seed:clone:describe-source';
-  payload: { sourceOrgId: string };
+  payload: { sourceOrgId: string; targetOrgId?: string };
 }
 
 /** Response containing describable objects from the source org. */

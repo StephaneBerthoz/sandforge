@@ -1288,7 +1288,8 @@
         "heldBackWhole": "Hasta entonces no se escribe ningún registro de {{object}}, sea cual sea su tipo de registro.",
         "heldBackAgain": "Cuando haya cambiado la org de destino, vuelva a pedir la vista previa: entonces cuenta los registros que se escriben.",
         "recordTypesUnread": "Los registros de {{object}} no se pudieron contar por tipo de registro ({{reason}}): la org de destino no acepta algunos tipos, y la ejecución retendrá los registros que los lleven. Vuelva a pedir la vista previa para contarlos.",
-        "execute": "Ejecutar clonación"
+        "execute": "Ejecutar clonación",
+        "notCreateable": "El usuario con el que escribe SandForge no puede crear estos objetos en la org de destino, que rechazará todos sus registros. Desmárquelos en el paso anterior, u otorgue a ese usuario Crear sobre ellos en la org de destino, y vuelva a pedir la vista previa:"
       },
       "results": {
         "summary": "Registros de origen",

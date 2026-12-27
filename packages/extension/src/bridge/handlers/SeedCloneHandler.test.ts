@@ -213,6 +213,65 @@ describe('SeedCloneHandler', () => {
       });
     });
 
+    describe('asked with the target', () => {
+      const listed = (name: string, createable: boolean) => ({
+        name,
+        label: name,
+        createable,
+        queryable: true,
+      });
+      /** The two orgs as each lists its objects to its user; a target of `null` does not answer. */
+      function orgs(
+        source: ReturnType<typeof listed>[],
+        target: ReturnType<typeof listed>[] | null,
+      ): void {
+        mockGetConn.mockImplementation((async (id: string) => ({
+          describeGlobal: async () => {
+            if (id === 'src-org') return { sobjects: source };
+            if (target === null) throw new Error('target unreachable');
+            return { sobjects: target };
+          },
+          limitInfo: undefined,
+        })) as unknown as typeof getJsforceConnection);
+      }
+      async function offered(): Promise<string[] | string> {
+        await handler.handle(
+          buildMsg('seed:clone:describe-source', {
+            sourceOrgId: 'src-org',
+            targetOrgId: 'tgt-org',
+          }),
+        );
+        const [answer] = posted(deps, 'seed:clone:describe-source:response');
+        if (!answer) {
+          return (posted(deps, 'seed:clone:error')[0].payload as { message: string }).message;
+        }
+        const { objects } = answer.payload as { objects: Array<{ apiName: string }> };
+        return objects.map((object) => object.apiName);
+      }
+
+      it('offers what a user who only reads the source can copy into the target', async () => {
+        // An account handed over to read a production was offered no object.
+        orgs(
+          [listed('Account', false), listed('AccountHistory', false), listed('User', false)],
+          [listed('Account', true), listed('AccountHistory', false), listed('User', true)],
+        );
+
+        expect(await offered()).toEqual(['Account']);
+      });
+
+      it('lists what the source creates when the target does not answer', async () => {
+        orgs([listed('Account', true), listed('Case', false)], null);
+
+        expect(await offered()).toEqual(['Account']);
+      });
+
+      it('says why it lists nothing when the source creates nothing either', async () => {
+        orgs([listed('Account', false)], null);
+
+        expect(await offered()).toContain('target unreachable');
+      });
+    });
+
     it('reports connection failures on seed:clone:error', async () => {
       mockGetConn.mockRejectedValue(new Error('org unreachable'));
 

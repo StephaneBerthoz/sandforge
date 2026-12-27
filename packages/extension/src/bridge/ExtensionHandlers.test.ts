@@ -2494,23 +2494,6 @@ describe('ExtensionHandlers', () => {
       expect(created[0][0]).toEqual({ Name: 'Acme' });
     });
 
-    it('seed:clone:execute should reject upsert without externalIdField', async () => {
-      broker['dispatch'](
-        msg('seed:clone:execute', {
-          sourceOrgId: 'org-1',
-          targetOrgId: 'org-2',
-          objects: [{ objectApiName: 'Account' }],
-          upsert: true,
-        }),
-      );
-      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
-
-      const errMsg = posted.find((p) => p.type === 'seed:clone:error');
-      expect(errMsg).toBeDefined();
-      const payload = (errMsg as BaseMessage & { payload: { code: string } }).payload;
-      expect(payload.code).toBe('INVALID_PAYLOAD');
-    });
-
     it('seed:clone:execute should reject a SOQL-injection whereClause', async () => {
       broker['dispatch'](
         msg('seed:clone:execute', {

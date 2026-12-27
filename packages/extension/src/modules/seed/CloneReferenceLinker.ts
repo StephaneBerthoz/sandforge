@@ -21,6 +21,10 @@ interface DescribeField {
   nillable?: boolean;
   /** Whether a record can be created with it set; unknown reads as createable. */
   createable?: boolean;
+  /** Whether it is a custom field, and one the org computes or numbers itself. */
+  custom?: boolean;
+  calculated?: boolean;
+  autoNumber?: boolean;
   /** Whether an update can set it; unknown reads as updateable. */
   updateable?: boolean;
   /** Whether the platform sets it when a record is created without it, as an owner. */
@@ -30,6 +34,8 @@ interface DescribeField {
 /** Describe result shape for buildEdgesFromDescribe. */
 export interface DescribeSObjectResultLike {
   fields: DescribeField[];
+  /** Whether the org lets its user create the object's records; unknown reads as let. */
+  createable?: boolean;
 }
 
 /**

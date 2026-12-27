@@ -225,7 +225,114 @@ describe('useClone', () => {
     });
 
     expect(result.current.sourceOrgId).toBe('source-1');
-    expect(mockDescribeMutate).toHaveBeenCalledWith({ sourceOrgId: 'source-1' });
+    // With the target: of a source its user only reads, what can be copied is
+    // what the target lets its own user create.
+    expect(mockDescribeMutate).toHaveBeenCalledWith({
+      sourceOrgId: 'source-1',
+      targetOrgId: 'target-1',
+    });
+  });
+
+  describe('the source listed for the target selected', () => {
+    const listing = (...names: string[]) => ({
+      ...mockDescribeState,
+      data: { objects: names.map((name) => ({ apiName: name, label: name, recordCount: -1 })) },
+    });
+
+    it('is listed without one until a target is chosen, then again with it', () => {
+      const hook = renderHook(({ target }) => useClone(target), { initialProps: { target: '' } });
+      act(() => hook.result.current.handleSourceOrgSelected('source-1'));
+      expect(mockDescribeMutate).toHaveBeenCalledWith({ sourceOrgId: 'source-1' });
+
+      hook.rerender({ target: 'target-1' });
+
+      expect(mockDescribeMutate).toHaveBeenCalledTimes(2);
+      expect(mockDescribeMutate).toHaveBeenLastCalledWith({
+        sourceOrgId: 'source-1',
+        targetOrgId: 'target-1',
+      });
+      hook.rerender({ target: 'target-1' });
+      expect(mockDescribeMutate).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the list and the picks on show until another target answers, and when none does', () => {
+      const hook = renderHook(({ target }) => useClone(target), {
+        initialProps: { target: 'target-1' },
+      });
+      act(() => hook.result.current.handleSourceOrgSelected('source-1'));
+      mockDescribeState = listing('Account', 'Case');
+      hook.rerender({ target: 'target-1' });
+      act(() => hook.result.current.handleObjectToggle('Case'));
+      const shown = () => hook.result.current.sourceObjects.map((object) => object.name);
+
+      mockDescribeState = { ...mockDescribeState, data: null, loading: true };
+      hook.rerender({ target: 'target-2' });
+      expect(mockDescribeMutate).toHaveBeenCalledTimes(2);
+      expect(shown()).toEqual(['Account', 'Case']);
+
+      mockDescribeState = { ...mockDescribeState, loading: false, error: 'The org did not answer' };
+      hook.rerender({ target: 'target-2' });
+      expect(hook.result.current.error).toBe('The org did not answer');
+      expect(shown()).toEqual(['Account', 'Case']);
+      expect(hook.result.current.selectedObjects).toEqual([{ objectApiName: 'Case' }]);
+    });
+
+    it('asks nothing once the target is gone, and shows a target that lists nothing as it is', () => {
+      const hook = renderHook(({ target }) => useClone(target), {
+        initialProps: { target: 'target-1' },
+      });
+      act(() => hook.result.current.handleSourceOrgSelected('source-1'));
+      mockDescribeState = listing('Account');
+      hook.rerender({ target: 'target-1' });
+      act(() => hook.result.current.handleObjectToggle('Account'));
+
+      hook.rerender({ target: '' });
+      expect(mockDescribeMutate).toHaveBeenCalledTimes(1);
+      expect(hook.result.current.sourceObjects).toHaveLength(1);
+
+      hook.rerender({ target: 'target-2' });
+      mockDescribeState = listing();
+      hook.rerender({ target: 'target-2' });
+      const shown = () => hook.result.current.sourceObjects.map((object) => object.name);
+      expect(shown()).toEqual(['Account']);
+      act(() => hook.result.current.handleObjectToggle('Account'));
+      expect(shown()).toEqual([]);
+    });
+
+    it('drops why the list failed with no target once it is asked for with one', () => {
+      const hook = renderHook(({ target }) => useClone(target), { initialProps: { target: '' } });
+      act(() => hook.result.current.handleSourceOrgSelected('source-1'));
+      mockDescribeState = { ...mockDescribeState, error: 'The org did not answer' };
+      hook.rerender({ target: '' });
+      expect(hook.result.current.error).toBe('The org did not answer');
+      mockDescribeReset.mockImplementationOnce(() => {
+        mockDescribeState = { ...mockDescribeState, error: null };
+      });
+
+      hook.rerender({ target: 'target-1' });
+
+      expect(mockDescribeMutate).toHaveBeenCalledTimes(2);
+      expect(hook.result.current.error).toBeNull();
+    });
+
+    it('keeps the picks another target does not list on show, to be unticked', () => {
+      const hook = renderHook(({ target }) => useClone(target), {
+        initialProps: { target: 'target-1' },
+      });
+      act(() => hook.result.current.handleSourceOrgSelected('source-1'));
+      mockDescribeState = listing('Account', 'Case');
+      hook.rerender({ target: 'target-1' });
+      act(() => hook.result.current.handleObjectToggle('Case'));
+
+      hook.rerender({ target: 'target-2' });
+      mockDescribeState = listing('Account');
+      hook.rerender({ target: 'target-2' });
+
+      const shown = () => hook.result.current.sourceObjects.map((object) => object.name);
+      expect(shown()).toEqual(['Case', 'Account']);
+      act(() => hook.result.current.handleObjectToggle('Case'));
+      expect(shown()).toEqual(['Account']);
+    });
   });
 
   it('should add and remove objects via handleObjectToggle', () => {
@@ -1404,7 +1511,10 @@ describe('useClone', () => {
     const { result } = renderHook(() => useClone('target-1', 'source-9'));
 
     expect(result.current.sourceOrgId).toBe('source-9');
-    expect(mockDescribeMutate).toHaveBeenCalledWith({ sourceOrgId: 'source-9' });
+    expect(mockDescribeMutate).toHaveBeenCalledWith({
+      sourceOrgId: 'source-9',
+      targetOrgId: 'target-1',
+    });
     expect(mockPreviewMutate).not.toHaveBeenCalled();
     expect(mockExecuteMutate).not.toHaveBeenCalled();
   });

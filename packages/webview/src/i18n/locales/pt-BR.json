@@ -1288,7 +1288,8 @@
         "heldBackWhole": "Até lá, nenhum registro de {{object}} é gravado, seja qual for o seu tipo de registro.",
         "heldBackAgain": "Depois de alterar a org de destino, refaça a pré-visualização: ela então conta os registros que serão gravados.",
         "recordTypesUnread": "Os registros de {{object}} não puderam ser contados por tipo de registro ({{reason}}): a org de destino não aceita alguns tipos, e a execução reterá os registros que os carregam. Refaça a pré-visualização para contá-los.",
-        "execute": "Executar clonagem"
+        "execute": "Executar clonagem",
+        "notCreateable": "O usuário com que o SandForge grava não pode criar estes objetos na org de destino, que recusará todos os registros deles. Desmarque-os na etapa anterior, ou conceda a esse usuário Criar neles na org de destino, e peça a prévia de novo:"
       },
       "results": {
         "summary": "Registros de origem",

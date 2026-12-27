@@ -25,6 +25,7 @@ interface Field {
   updateable?: boolean;
   nillable?: boolean;
   referenceTo?: string[];
+  custom?: boolean;
 }
 
 interface SaveResult {
@@ -90,6 +91,8 @@ interface Org {
   recordTypes?: Record<string, Array<ReturnType<typeof recordType>>>;
   /** What it answers a count per record type with, when it refuses one. */
   refusesTheCountPerType?: string;
+  /** The objects its user may not create the records of. */
+  closedToCreation?: string[];
 }
 
 const KEY_PREFIX: Readonly<Record<string, string>> = {
@@ -123,6 +126,7 @@ function connectionTo(org: Org, takes?: (objectApiName: string, row: Row) => Sav
     describe: vi.fn(async (name: string) => ({
       name,
       keyPrefix: KEY_PREFIX[name],
+      createable: !(org.closedToCreation ?? []).includes(name),
       fields: org.fields[name] ?? [],
       recordTypeInfos: org.recordTypes?.[name] ?? [],
     })),
@@ -815,5 +819,78 @@ describe('a target whose validation rule takes no address under .invalid', () =>
     expect(run.result.contactPoints?.refusedForms).toEqual([
       expect.objectContaining({ objectApiName: 'Contact', field: 'Email', otherForm: 1 }),
     ]);
+  });
+});
+
+describe('a source whose user only reads it', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  /** The fields as described to a user who may write no record with them. */
+  const readOnly = (fields: Record<string, Field[]>): Record<string, Field[]> =>
+    Object.fromEntries(
+      Object.entries(fields).map(([name, all]) => [
+        name,
+        all.map((field) => ({ ...field, createable: false, updateable: false })),
+      ]),
+    );
+  const FIELDS: Record<string, Field[]> = {
+    Contact: [{ name: 'Id', type: 'id', createable: false }, custom('LastName')],
+    Case: [
+      { name: 'Id', type: 'id', createable: false },
+      custom('Subject'),
+      { name: 'CaseNumber', type: 'string', createable: false },
+      { name: 'ContactId', type: 'reference', createable: true, referenceTo: ['Contact'] },
+    ],
+  };
+  const source = (): Org => ({
+    fields: readOnly(FIELDS),
+    rows: {
+      Contact: [{ Id: '003S00000000001AAA', LastName: 'Doe' }],
+      Case: [
+        {
+          Id: '500S00000000001AAA',
+          Subject: 'Late order',
+          CaseNumber: '00001026',
+          ContactId: '003S00000000001AAA',
+        },
+      ],
+    },
+    closedToCreation: ['Contact', 'Case'],
+  });
+
+  it('copies the fields the target lets be written, and shows them on the preview', async () => {
+    // Read by what the source lets be written, the records came with their
+    // ids and lookups alone, and went in with nothing else.
+    const run = await clone(source(), { fields: FIELDS, rows: {} }, ['Contact', 'Case']);
+
+    expect(run.preview.objects.map((object) => object.sampleRecords)).toEqual([
+      [{ Id: '003S00000000001AAA', LastName: 'Doe' }],
+      [{ Id: '500S00000000001AAA', Subject: 'Late order', ContactId: '003S00000000001AAA' }],
+    ]);
+    expect(run.preview.notCreateableInTarget).toBeUndefined();
+    expect(run.result).toMatchObject({ status: 'success', totalInserted: 2, totalFailed: 0 });
+    expect(run.created('Contact')).toEqual([{ LastName: 'Doe' }]);
+    expect(run.created('Case')).toEqual([
+      { Subject: 'Late order', ContactId: expect.stringMatching(/^003T/) },
+    ]);
+  });
+
+  it('names a custom field the target does not have, as for a source its user writes', async () => {
+    const from = source();
+    from.fields['Case'].push({ ...custom('Channel__c'), createable: false, custom: true });
+    from.rows['Case'][0]['Channel__c'] = 'Web';
+
+    const run = await clone(from, { fields: FIELDS, rows: {} }, ['Case']);
+
+    expect(run.of('Case')?.fieldsNotInTarget).toEqual(['Channel__c']);
+  });
+
+  it('says on the preview the objects the target does not let its user create', async () => {
+    const run = await clone(source(), { fields: FIELDS, rows: {}, closedToCreation: ['Case'] }, [
+      'Contact',
+      'Case',
+    ]);
+
+    expect(run.preview.notCreateableInTarget).toEqual(['Case']);
   });
 });

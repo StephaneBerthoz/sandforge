@@ -1288,7 +1288,8 @@
         "heldBackWhole": "Bis dahin wird kein {{object}}-Datensatz geschrieben, gleich welchen Datensatztyps.",
         "heldBackAgain": "Rufen Sie die Vorschau erneut auf, sobald Sie die Ziel-Org geändert haben: Sie zählt dann die Datensätze, die geschrieben werden.",
         "recordTypesUnread": "Die {{object}}-Datensätze konnten nicht nach Datensatztyp gezählt werden ({{reason}}): Manche Typen nimmt die Ziel-Org nicht an, und der Lauf hält die Datensätze damit zurück. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
-        "execute": "Klonen ausführen"
+        "execute": "Klonen ausführen",
+        "notCreateable": "Der Benutzer, mit dem SandForge schreibt, darf diese Objekte in der Ziel-Org nicht erstellen, daher lehnt sie jeden ihrer Datensätze ab. Wählen Sie sie im vorherigen Schritt ab oder gewähren Sie diesem Benutzer in der Ziel-Org Erstellen für sie, und rufen Sie die Vorschau erneut auf:"
       },
       "results": {
         "summary": "Quelldatensätze",
