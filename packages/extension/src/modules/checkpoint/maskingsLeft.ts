@@ -25,7 +25,8 @@
  * once another was masked, a person account's fields being its contact's. A
  * masking brought back keeps when it had held: what was read of the org
  * meanwhile holds the masked values, and gives none back from before it
- * ({@link endedAfterRead}).
+ * ({@link endedAfterRead}). One a rewind brought back goes with the undo of
+ * that rewind, once the undo says it took back all of it.
  */
 
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
@@ -111,11 +112,24 @@ export function endedByNow(mark: DataChangeMark, now: Date = new Date()): DataCh
 export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMark[] {
   let standing: Standing[] = [];
   let givenBack: GivenBack[] = [];
+  /** Of each rewind undone, when its first undo began to write. */
+  const undoing = new Map<string, string>();
   /** End what `run` began: the line that ends it stands for those of its way. When it began. */
   const ended = (run: string | undefined): string | undefined => {
     const began = standing.find((one) => one.begun && run !== undefined && one.of.run === run);
     standing = standing.filter((one) => !one.begun || run === undefined || one.of.run !== run);
     return began?.since;
+  };
+  /** The rewind `undoes` is being undone, or was, at `at`: what it brought back may be given back. */
+  const undone = (undoes: string | undefined, at: string): void => {
+    if (undoes === undefined) return;
+    const began = undoing.get(undoes) ?? at;
+    undoing.set(undoes, began);
+    const back = standing.filter(({ mark }) => broughtBackBy(mark, undoes));
+    // One line of it says more than the one before, of an undo gone on with.
+    givenBack = givenBack
+      .filter(({ one }) => !back.includes(one))
+      .concat(back.map((one) => givenBackOf(one, at, began)));
   };
   for (const line of lines) {
     if (line.kind === 'erased' || line.kind === 'erasing') {
@@ -132,7 +146,6 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
       standing = standing.map((one) => (goesOnFrom(one, line.of) ? endedAt(one, line.at) : one));
     } else if (line.kind === 'restoring') {
       const back = givenBack.map((one) => ({ one, fields: fieldsBroughtBack(one, line) }));
-      const undone = standing.filter(({ mark }) => broughtBackBy(mark, line.undoes));
       standing.push(
         ...back.flatMap(({ one, fields }) =>
           fields.length > 0 ? [broughtBack(one, fields, line)] : [],
@@ -140,13 +153,15 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
       );
       // It holds from here: what is written back after says no more of it. But
       // the undo of the rewind that brought it back may take it away.
-      givenBack = [
-        ...back.flatMap(({ one, fields }) => {
-          const left = one.fields.filter((field) => !fields.includes(field));
-          return left.length > 0 ? [{ ...one, fields: left }] : [];
-        }),
-        ...undone.map((one) => givenBackOf(one, line.at)),
-      ];
+      givenBack = back.flatMap(({ one, fields }) => {
+        const left = one.fields.filter((field) => !fields.includes(field));
+        return left.length > 0 ? [{ ...one, fields: left }] : [];
+      });
+      undone(line.undoes, line.at);
+    } else if (line.kind === 'undone') {
+      // Read while the undo wrote, a record may hold the masked values still.
+      undone(line.undoes, line.at);
+      standing = standing.filter(({ mark }) => !broughtBackBy(mark, line.undoes));
     } else if (line.kind === 'restored') {
       standing = standing.flatMap((one) => {
         const fields = fieldsGivenBack(one, line);
@@ -249,14 +264,19 @@ function broughtBackBy(mark: DataChangeMark, rewindId: string | undefined): bool
   return rewindId !== undefined && mark.kind === 'masked' && mark.broughtBackBy === rewindId;
 }
 
-/** Of a masking given back, the fields that values read while it held bring back, once written. */
+/**
+ * Of a masking given back, the fields that values read while it held bring
+ * back, once written. Those an undo writes were read before its rewind wrote
+ * over them, so before the time that rewind had it hold.
+ */
 function fieldsBroughtBack(
-  { fields, held }: GivenBack,
+  { one: { mark }, fields, held }: GivenBack,
   line: Extract<DataChangeLine, { kind: 'restoring' }>,
 ): string[] {
   const from = Date.parse(line.from);
   const to = Date.parse(line.to ?? line.from);
-  if (!held.some((one) => Date.parse(one.since) < to && Date.parse(one.until) > from)) return [];
+  const times = broughtBackBy(mark, line.undoes) ? held.slice(0, -1) : held;
+  if (!times.some((one) => Date.parse(one.since) < to && Date.parse(one.until) > from)) return [];
   const names = lowered((line.fields ?? []).flatMap((field) => [field, onTheAccount(field)]));
   const objects = lowered(line.objects ?? []);
   return fields.filter(

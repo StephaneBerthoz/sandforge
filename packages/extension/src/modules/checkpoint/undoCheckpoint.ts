@@ -20,7 +20,9 @@
  * accepted, what a DataOps masking or erasure of the org since the rewind
  * took away (`undoPredates.ts`, `REWIND_PREDATES_ERASURE`). Each refusal
  * names why, and writes nothing. A masking given back since, that held as the
- * rewind ran, counts again from its first write (`markUndoBegun`).
+ * rewind ran, counts again from its first write (`markUndoBegun`); one the
+ * rewind itself brought back counts no more once the undo took back all of it,
+ * read again (`markUndoEnded`).
  *
  * What the undo writes is what the rewind's journal says it did, read before
  * the gates: what it deleted comes back from the recycle bin, what it wrote
@@ -74,7 +76,7 @@ import { setBackToDraftOf, type RunRemovalOptions } from '../forge/ForgeRunRemov
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import { guardCheckpoint, type CheckpointGuardConnection } from './checkpointGuard.js';
 import { OrgReadStopped, compositeReader } from './compositeQueries.js';
-import { markUndoBegun, type ChangedSince } from './dataChangeMarks.js';
+import { markUndoBegun, markUndoEnded, type ChangedSince } from './dataChangeMarks.js';
 import type { CheckpointFolder, OrgCheckpointStore, OrgLockHolder } from './OrgCheckpointStore.js';
 import { actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount } from './rewindBounds.js';
@@ -777,6 +779,17 @@ export async function undoCheckpoint(
         undoneAt,
       });
       if (note !== undefined) notes.push(note);
+    }
+    if (outcome.takenBackWhole) {
+      try {
+        await markUndoEnded(folder, rewindId, { now: now() });
+      } catch (err: unknown) {
+        notes.push(
+          'That the undo took back all the rewind did could not be kept on this machine ' +
+            `(${extractErrorMessage(err)}): a later rewind may name fields as masked by DataOps ` +
+            'that hold their values from before again.',
+        );
+      }
     }
     const used = count.used();
     return {

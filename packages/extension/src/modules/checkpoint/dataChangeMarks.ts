@@ -24,7 +24,8 @@
  * What puts back values kept before — a restore, a rewind and its undo, the
  * removal of a Sync run — keeps one before it writes, for the maskings those
  * values may bring back; a restore, another once it proved it put back all a
- * masking wrote over, that nothing of it is left (`maskingsLeft.ts`).
+ * masking wrote over, that nothing of it is left, and an undo, once it proved
+ * it took back all its rewind did (`maskingsLeft.ts`).
  *
  * ```
  * <store>/<organizationId>/data-changes.ndjson
@@ -139,6 +140,8 @@ const lineSchema = z.discriminatedUnion('kind', [
     /** The rewind they undo. */
     undoes: runIdSchema.optional(),
   }),
+  // The rewind `undoes` is taken back whole, each value read again.
+  z.object({ kind: z.literal('undone'), at: atSchema, undoes: runIdSchema }),
   // The values the snapshot of the run `run`, or every slice of the set
   // `set`, kept of `fields` are back in the org, each read again.
   z.object({
@@ -200,6 +203,7 @@ export type DataChange =
       rewind?: string;
       undoes?: string;
     }
+  | { kind: 'undone'; undoes: string }
   | {
       kind: 'restored';
       fields: readonly string[];
@@ -323,6 +327,21 @@ export async function markUndoBegun(
 ): Promise<void> {
   const change = { from, to, objects: writtenTogether(objects, held), undoes };
   await markWrittenBack(folder, { kind: 'restoring', ...change }, where);
+}
+
+/**
+ * Keep that the rewind `undoes` is taken back whole, each value its undo gave
+ * back read again: the maskings it had brought back hold no more. Never kept
+ * of an undo that left something, which may be a masked value.
+ *
+ * @throws When it cannot be written: those maskings are still counted.
+ */
+export async function markUndoEnded(
+  folder: OrgFolder,
+  undoes: string,
+  where: KeptWhere = {},
+): Promise<void> {
+  await markWrittenBack(folder, { kind: 'undone', undoes }, where);
 }
 
 /** Keep `change` in each store the changes of the org of `folder` are read from. */

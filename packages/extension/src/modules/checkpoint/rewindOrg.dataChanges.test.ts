@@ -26,6 +26,7 @@ import {
   rewound,
   stateOf,
   taken,
+  takenBeside,
   writable,
   type Taken,
 } from '../../test/rewindTestOrg.js';
@@ -507,6 +508,54 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
 
     expect(outcome).toMatchObject({ undone: true, result: { status: 'success' } });
     expect(stateOf(t.org).live).toEqual(beforeRewind);
+  });
+
+  describe('and undone', () => {
+    /** The rewind undone once `then` was done since, beside a checkpoint of the real values taken before it. */
+    async function undoneOnce(then: (t: Taken) => void = () => undefined) {
+      const t = await givenBack();
+      clock.now += 60_000;
+      const later = await takenBeside(t, 'Once restored');
+      const { rewindId } = resultOf(await rewound(t, (await previewed(t)).previewId));
+      clock.now += 60_000;
+      then(t);
+      const undo = async () => {
+        const read = await t.store.read(t.checkpoint.checkpointId);
+        const outcome = await undoCheckpoint(
+          { org: t.org, undelete: (ids) => t.org.undelete(ids), store: t.store },
+          {
+            ...request(t),
+            checkpoint: read?.checkpoint ?? t.checkpoint,
+            rewindId,
+            acceptAutomation: false,
+          },
+        );
+        if (!outcome.undone) throw new Error(outcome.refusal.message);
+        clock.now += 60_000;
+        return outcome.result.status;
+      };
+      return { t, undo, asked: async () => (await previewed(later)).maskedSince };
+    }
+
+    it('asks nothing of a checkpoint of the real values: the undo took the masked ones back', async () => {
+      const { t, undo, asked } = await undoneOnce();
+      expect((await asked())?.fields).toEqual(FIELDS_MASKED);
+
+      await expect(undo()).resolves.toBe('success');
+
+      await expect(asked()).resolves.toBeUndefined();
+      await expect(dataChangesOf(t.folder, t.store.root)).resolves.toEqual([]);
+    });
+
+    it('still asks when the undo left a record someone changed since', async () => {
+      const { undo, asked } = await undoneOnce((t) =>
+        t.org.edit('Account', account(1), { Name: 'Renamed since' }, COLLEAGUE),
+      );
+
+      await expect(undo()).resolves.toBe('partial');
+
+      expect((await asked())?.fields).toEqual(FIELDS_MASKED);
+    });
   });
 
   it('counts it for the objects it is limited to alone', async () => {

@@ -44,6 +44,11 @@ const unmasked = (minute: number, run: string): DataChangeLine => ({
   at: at(minute),
   run,
 });
+const undoneWhole = (minute: number, undoes: string): DataChangeLine => ({
+  kind: 'undone',
+  at: at(minute),
+  undoes,
+});
 
 describe('endedByNow', () => {
   it('takes a masking killed on its way for one that ended as it is read, and leaves the others their date', () => {
@@ -376,6 +381,55 @@ describe('changesStanding', () => {
         expect(countsFor(again, { from: 32 })).toBe(false);
         expect(countsFor(again, { from: 15 })).toBe(false);
         expect(countsFor(again, { from: 39, rewindId: 'rw-2' })).toBe(false);
+      });
+
+      it('counts it no more once the undo of that rewind took everything back, its first pass or a later one, and until then does', () => {
+        const undoing = (minute: number) =>
+          restoring(minute, 30, { objects: ['Contact'], to: at(31), undoes: RW });
+
+        expect(changesStanding([...brought, undoing(33), undoneWhole(34, RW)])).toEqual([]);
+        expect(
+          changesStanding([...brought, undoing(33), undoing(36), undoneWhole(37, RW)]),
+        ).toEqual([]);
+        expect(changesStanding([...brought, undoing(33)])).toMatchObject([{ broughtBackBy: RW }]);
+        expect(changesStanding([...brought, undoing(33), undoneWhole(34, 'rw-0')])).toMatchObject([
+          { broughtBackBy: RW },
+        ]);
+      });
+
+      it('keeps a masking made since that rewind once it is undone, and one its undo itself brings back', () => {
+        const undoing = restoring(33, 30, { objects: ['Contact'], to: at(31), undoes: RW });
+        const since = masked(32, FIELDS, { run: 'run-2' });
+        expect(changesStanding([...brought, since, undoing, undoneWhole(34, RW)])).toMatchObject([
+          { at: at(32) },
+        ]);
+        // It held as the rewind ran, and was given back before the undo.
+        const rows = { Contact: '3-a1' };
+        const held = [
+          masked(5, FIELDS, { run: 'run-3', rows }),
+          restoring(30, 2, { objects: ['Contact'], rewind: RW }),
+          { kind: 'restored', at: at(32), fields: FIELDS, run: 'run-3', rows } as const,
+        ];
+        expect(changesStanding([...held, undoing, undoneWhole(34, RW)])).toMatchObject([
+          { at: at(33) },
+        ]);
+      });
+
+      it('counts it anew once values read while that undo was still writing are written back', () => {
+        const over = [
+          ...brought,
+          restoring(33, 30, { objects: ['Contact'], to: at(31), undoes: RW }),
+          restoring(36, 30, { objects: ['Contact'], to: at(31), undoes: RW }),
+          undoneWhole(38, RW),
+        ];
+        for (const from of [34, 37]) {
+          const again = [...over, restoring(40, from, { objects: ['Contact'], rewind: 'rw-2' })];
+          expect(changesStanding(again)).toMatchObject([{ at: at(40), broughtBackBy: 'rw-2' }]);
+          // Half given back when it was read, it says nothing of what it holds.
+          expect(countsFor(again, { from })).toBe(true);
+        }
+        const after = [...over, restoring(40, 39, { objects: ['Contact'], rewind: 'rw-2' })];
+        expect(changesStanding(after)).toEqual([]);
       });
 
       it('counts an erasure, and a masking never given back, by when it ended alone, and every one against what has no date', () => {

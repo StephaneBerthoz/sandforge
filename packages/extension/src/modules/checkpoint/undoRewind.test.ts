@@ -1154,6 +1154,76 @@ describe('undoRewind, on the memory org', () => {
     expect(org.inBin('Contact').map((row) => row.Id)).toEqual([N1C]);
   });
 
+  describe('says the org is as it was before the rewind', () => {
+    /** An undo whose bring-back of NC, and of R's manager with it, the org refuses. */
+    const undoRefusedNC = (folder: CheckpointFolder, rewindId: string, org: MemoryRestoreOrg) =>
+      undoRewind({
+        folder,
+        rewindId,
+        lock,
+        objects: READ_ORDER,
+        org,
+        undelete: async (ids) => {
+          const others = ids.filter((each) => each !== NC);
+          const answers = others.length > 0 ? ((await org.undelete(others)) as unknown[]) : [];
+          const errors = [{ statusCode: 'UNABLE_TO_LOCK_ROW', message: 'unable to lock' }];
+          return ids.map((each) =>
+            each === NC ? { id: NC, success: false, errors } : answers[others.indexOf(each)],
+          );
+        },
+      });
+
+    it('once each value it gave back was read again, and not when that read failed', async () => {
+      for (const failing of [false, true]) {
+        const org = orgBeforeTheRewind();
+        const folder = await checkpointFolder();
+        const rewindId = await rewound(folder, org);
+        const query = org.query.bind(org);
+        vi.spyOn(org, 'query').mockImplementation(async (soql, ...rest) => {
+          if (failing && /^SELECT Id, LastModifiedById, .* FROM Account WHERE Id IN/.test(soql)) {
+            throw new Error('the connection was cut');
+          }
+          return query(soql, ...rest);
+        });
+
+        vi.setSystemTime(TR + 10 * 60_000);
+        const outcome = await undo(folder, rewindId, org);
+
+        expect(outcome.status).toBe('success');
+        expect(outcome.notes.some((note) => note.includes('the connection was cut'))).toBe(failing);
+        expect(outcome.takenBackWhole).toBe(failing ? undefined : true);
+      }
+    });
+
+    it('at the undo that takes back what one before it could not, unless what that one gave back had changed again', async () => {
+      for (const flow of [false, true]) {
+        const org = orgBeforeTheRewind();
+        const folder = await checkpointFolder();
+        const rewindId = await rewound(folder, org);
+        const update = org.update.bind(org);
+        let running = flow;
+        vi.spyOn(org, 'update').mockImplementation(async (objectApiName, records) => {
+          const answer = await update(objectApiName, records);
+          if (running && objectApiName === 'Account' && records.some(({ Id }) => Id === A1)) {
+            org.edit('Account', A1, { Name: 'Named by a flow' }, AUTOMATED_PROCESS);
+          }
+          return answer;
+        });
+
+        vi.setSystemTime(TR + 10 * 60_000);
+        const first = await undoRefusedNC(folder, rewindId, org);
+        running = false;
+        vi.setSystemTime(TR + 11 * 60_000);
+        const second = await undo(folder, rewindId, org);
+
+        expect(first.status).toBe('partial');
+        expect(first.takenBackWhole).toBeUndefined();
+        expect(second.status).toBe('success');
+        expect(second.takenBackWhole).toBe(flow ? undefined : true);
+      }
+    });
+  });
+
   it('gives back, of a record written over by two passes, the values it held before the first', async () => {
     vi.setSystemTime(LONG_AGO);
     const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });

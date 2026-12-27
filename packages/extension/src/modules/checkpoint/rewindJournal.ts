@@ -386,6 +386,8 @@ const undoLineSchema = z.object({
   kind: z.literal('undo'),
   state: z.unknown(),
   status: z.enum(['success', 'partial', 'failure', 'cancelled']),
+  /** What it gave back holds its values from before the rewind, read again. */
+  readAgain: z.literal(true).optional(),
   at: instantSchema,
 });
 
@@ -544,8 +546,8 @@ export interface RewindJournalRead {
   rewind: SyncRunRemovalState;
   /** What its undos did, for the next one: absent fields until one did each. */
   undo: SyncRunRemovalState;
-  /** Each undo that ended, and how. */
-  undos: Array<{ status: ForgeUndoStatus; at: string }>;
+  /** Each undo that ended, and how; `readAgain` when what it gave back was read as it was before. */
+  undos: Array<{ status: ForgeUndoStatus; at: string; readAgain?: true }>;
 }
 
 // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -668,8 +670,8 @@ export interface RewindJournal {
   wrote(orgAheadMs?: number): Promise<void>;
   /** The rewind went through: the next rewind of the checkpoint starts a journal of its own. */
   end(orgAheadMs?: number): Promise<void>;
-  /** An undo ended: what it did, for the next one, and how it ended. */
-  undone(change: SyncRunRemovalState, status: ForgeUndoStatus): Promise<void>;
+  /** An undo ended: what it did, for the next one, how it ended, and whether what it gave back was read as before. */
+  undone(change: SyncRunRemovalState, status: ForgeUndoStatus, readAgain?: boolean): Promise<void>;
   /** The journal as it stands on disk, what the rewind did held in memory. */
   read(): Promise<RewindJournalRead>;
   /** What the journal says beside the ids it names, as it stands on disk: small, whatever it holds. */
@@ -1114,8 +1116,17 @@ class JournalFile implements RewindJournal {
     await this.append({ kind: 'end', ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) });
   }
 
-  async undone(change: SyncRunRemovalState, status: ForgeUndoStatus): Promise<void> {
-    await this.append({ kind: 'undo', state: { version: 1, ...change }, status });
+  async undone(
+    change: SyncRunRemovalState,
+    status: ForgeUndoStatus,
+    readAgain = false,
+  ): Promise<void> {
+    await this.append({
+      kind: 'undo',
+      state: { version: 1, ...change },
+      status,
+      ...(readAgain ? { readAgain } : {}),
+    });
   }
 
   async read(): Promise<RewindJournalRead> {
@@ -1362,7 +1373,11 @@ class FactsFold {
         break;
       case 'undo':
         this.undoStates.push(stateOf(line.state));
-        this.undos.push({ status: line.status, at: line.at });
+        this.undos.push({
+          status: line.status,
+          at: line.at,
+          ...(line.readAgain ? { readAgain: true } : {}),
+        });
         break;
       default:
         break;

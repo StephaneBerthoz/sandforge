@@ -244,6 +244,12 @@ export interface UndoRewindOutcome {
   notes: string[];
   /** Set when it stopped before its first write, as asked of objects the user may not delete. */
   stoppedForUndeletable?: true;
+  /**
+   * Set when all the rewind did is taken back, by this undo and those before
+   * it, and each value they gave back was read again as it was before the
+   * rewind: a read that failed, or a stop, leaves it unsaid.
+   */
+  takenBackWhole?: true;
   finishedAt: string;
 }
 
@@ -1210,6 +1216,7 @@ async function undoFrom(
     undeleted,
   );
   let residual: UndoResidual[] = [];
+  const said = notes.length;
   if (restored && status !== 'cancelled') {
     const notGiven = new RecordKeySet();
     for (const id of restored.left) notGiven.add(id);
@@ -1222,6 +1229,8 @@ async function undoFrom(
     const short = await setsBackShort(org, plans.bringBack, undeleteLeft, notes);
     if (short) residual.push(short);
   }
+  // What these reads could not read, they say in a note.
+  const readAgain = status !== 'cancelled' && residual.length === 0 && notes.length === said;
   if (residual.length > 0 && status === 'success') status = 'partial';
   if ((files?.linksRefused ?? 0) > 0 && status === 'success') status = 'partial';
 
@@ -1244,16 +1253,19 @@ async function undoFrom(
     ...(undeleted && !undeleted.cancelled ? { undeletedAt: finishedAt } : {}),
   };
   try {
-    await journal.undone(change, status);
+    await journal.undone(change, status, readAgain);
   } catch (err: unknown) {
     notes.push(
       `What this undo did could not be kept in the rewind’s journal (${extractErrorMessage(err)}): ` +
         'an undo after it may set out to take back what it took back already.',
     );
   }
+  const takenBackWhole =
+    status === 'success' && readAgain && read.undos.every((before) => before.readAgain === true);
   return {
     rewindId: input.rewindId,
     status,
+    ...(takenBackWhole ? { takenBackWhole } : {}),
     deleted: removed,
     ...(remade.length > 0 ? { remade } : {}),
     ...(carriedAlone.length > 0 ? { carriedAlone } : {}),
