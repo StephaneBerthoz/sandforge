@@ -1,4 +1,5 @@
 import { extractErrorMessage } from './extractErrorMessage.js';
+import { proxyRefusalOf } from './orgNotReached.js';
 
 /**
  * Transport-level error codes meaning "the org could not be reached" (DNS,
@@ -25,6 +26,10 @@ const NETWORK_ERROR_CODES: readonly string[] = [
  * (name-based), undici fetch failures (`TypeError: fetch failed` wrapping the
  * real system error in `cause`, matched recursively) and, as a fallback, the
  * well-known codes / "timed out" wording inside the error message.
+ *
+ * A proxy that refused the call is none of them: connected again, it refuses
+ * it again, and a write queued to go later would go unasked the day it lets
+ * it through. {@link networkFailureOf} names it.
  *
  * @param err - The caught error value (may be anything).
  * @returns true when the error looks like a connectivity failure.
@@ -59,12 +64,15 @@ export function isNetworkError(err: unknown): boolean {
 /**
  * The network's word for why the org could not be reached — `EAI_AGAIN`,
  * `ENOTFOUND`, `socket hang up`… — when `err` (an error or its message) says
- * it could not ({@link isNetworkError}); nothing when the org answered. Its
+ * it could not ({@link isNetworkError}), or what the proxy it goes through
+ * refused the call with; nothing when the org answered. Its
  * message is never the word: a failed request's names its URL, the org's host
  * among it, twice ("request to https://… failed, reason: getaddrinfo
  * EAI_AGAIN …").
  */
 export function networkFailureOf(err: unknown): string | undefined {
+  const refused = proxyRefusalOf(err);
+  if (refused !== undefined) return `the proxy answered HTTP ${refused}`;
   const { code } = (typeof err === 'object' && err !== null ? err : {}) as { code?: unknown };
   if (typeof code === 'string' && NETWORK_ERROR_CODES.includes(code)) return code;
   const message = extractErrorMessage(err);

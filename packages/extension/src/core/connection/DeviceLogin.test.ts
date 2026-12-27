@@ -180,6 +180,26 @@ describe('DeviceLogin.authorize', () => {
     });
   });
 
+  it('names the proxy that refused the call in the place of Salesforce, not the login URL', async () => {
+    const tunnel = new TypeError('fetch failed', {
+      cause: new Error('Request was cancelled.', {
+        cause: new Error('Proxy response (403) !== 200 when HTTP Tunneling'),
+      }),
+    });
+    for (const [answer, status] of [
+      [tunnel, 403],
+      [{ status: 407, page: '<html>Denied</html>' }, 407],
+    ] as const) {
+      const { login } = harness([answer]);
+
+      await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toMatchObject({
+        errorCode: 'PROXY_REFUSED',
+        status,
+        message: expect.not.stringContaining('login URL') as unknown,
+      });
+    }
+  });
+
   it('sends nothing once the sign-in is already cancelled', async () => {
     const { login, sent } = harness([{ json: CODE_ANSWER }]);
     const controller = new AbortController();

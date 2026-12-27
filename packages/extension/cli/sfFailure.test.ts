@@ -58,6 +58,19 @@ describe('what sf said when it could not show an org', () => {
     expect(refusal.message).not.toMatch(/Command failed/);
   });
 
+  it('quotes no web page sf was answered in the place of Salesforce', () => {
+    const page =
+      '<!DOCTYPE html>\n<html><head><title>Denied</title></head>\n<body>No</body></html>';
+    for (const failed of [
+      sfFailed(JSON.stringify({ status: 1, name: 'ERROR_HTTP_403', message: page })),
+      sfFailed('', page),
+    ]) {
+      const refusal = sfDisplayFailure('DEV', failed);
+      expect(refusal.reason).toMatch(/^sf could not show DEV: \[a web page\]\. /);
+      expect(refusal.message).not.toMatch(/[<>\n]/);
+    }
+  });
+
   it('reads the document past a warning and colours sf printed before it, or on stderr', () => {
     const document = JSON.stringify({
       status: 1,

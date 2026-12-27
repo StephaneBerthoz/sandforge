@@ -23,8 +23,10 @@ import { constants as fsConstants } from 'node:fs';
 import { access, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { SF_CLI_INSTALL_URL } from '@sandforge/shared';
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import {
   WATCHED_VARIABLES,
@@ -207,8 +209,12 @@ function escaped(value: string): string {
 const SALESFORCE_HOST =
   /(?<![\w.-])(?:[a-z0-9-]+\.)+(?:(?:salesforce|force|visualforce|salesforce-setup|salesforce-sites|cloudforce|documentforce)\.com|my\.site\.com)(?![\w-])/gi;
 
-/** The hosts every org signs in at, which name nobody. */
-const PUBLIC_HOSTS: ReadonlySet<string> = new Set(['login.salesforce.com', 'test.salesforce.com']);
+/** The hosts every org signs in at, and the one that says how Salesforce is, which name nobody. */
+const PUBLIC_HOSTS: ReadonlySet<string> = new Set([
+  'login.salesforce.com',
+  'test.salesforce.com',
+  'status.salesforce.com',
+]);
 
 /**
  * The host or address Node names after the call that failed, its port apart:
@@ -699,8 +705,20 @@ async function orgLine(
       },
     };
   } catch (err: unknown) {
+    // Neither sf nor the org spoke: a proxy did, or nothing.
+    const notReached = orgNotReachedOf(err);
+    if (notReached !== undefined) {
+      return {
+        line: {
+          check: 'org',
+          status: 'fix',
+          said: fitToPaste(`${named} was not reached. ${notReached.said}`, hidden),
+          fix: fitToPaste(notReached.fix, hidden),
+        },
+      };
+    }
     // A refusal of sf names this report, which needs not name itself.
-    const message = withoutDoctor(err instanceof Error ? err.message : String(err));
+    const message = withoutDoctor(extractErrorMessage(err));
     return {
       line: {
         check: 'org',

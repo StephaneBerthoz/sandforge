@@ -215,7 +215,7 @@ describe('the code and the words of a failure', () => {
       '    at ClientRequest.<anonymous> (file:///home/jane/.npm/_npx/0a1b/node_modules/sandforge/lib/chunk.mjs:12:7)\n' +
       '    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)\n';
     expect(answer(1, stack)).toEqual({
-      code: 'FAILED',
+      code: 'ORG_TEMPORARILY_UNREACHABLE',
       message:
         'FATAL: FetchError: request to https://127.0.0.1:9/services/data failed, reason: ' +
         'connect ECONNREFUSED 127.0.0.1:9',
@@ -223,6 +223,48 @@ describe('the code and the words of a failure', () => {
     expect(
       answer(1, 'reading\nError: the run stopped:\n  3 records left\n    at main (/x/a.mjs:1:2)\n'),
     ).toEqual({ code: 'FAILED', message: 'Error: the run stopped:' });
+  });
+
+  it('names a call a proxy refused, in its sentence alone, and one that nothing answered', () => {
+    const said =
+      'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, refused the call to ' +
+      'acme.my.salesforce.com (HTTP 403 Forbidden). Ask whoever runs that proxy to allow ' +
+      '*.salesforce.com on port 443. Then try again.';
+    for (const line of [
+      `PROXY_REFUSED: ${said}`,
+      `FATAL: the read failed: PROXY_REFUSED: ${said}`,
+    ]) {
+      expect(answer(1, `reading\n${line}\n`)).toEqual({ code: 'PROXY_REFUSED', message: said });
+    }
+    const down =
+      'acme.my.salesforce.com could not be reached (getaddrinfo ENOTFOUND acme.my.salesforce.com). Check the network.';
+    expect(answer(1, `${down}\n`)).toEqual({ code: 'ORG_TEMPORARILY_UNREACHABLE', message: down });
+    // A refusal under a code of its own keeps it, and a stopped run is stopped.
+    expect(answer(1, `refused (ORG_UNTYPED): DEV was not reached. ${down}\n`)).toMatchObject({
+      code: 'ORG_UNTYPED',
+    });
+    expect(answer(130, `${down}\n`)).toMatchObject({ code: 'STOPPED' });
+  });
+
+  it('says no line of a web page, nor takes its tags for paths of this machine', () => {
+    const page =
+      '<!DOCTYPE html>\n<html><head><title>Access Denied</title></head>\n<body><h1>Denied by the ' +
+      'company proxy</h1></body>\n</html>';
+    expect(answer(1, `reading\nsf could not show DEV: ${page}\n`)).toEqual({
+      code: 'FAILED',
+      message: 'sf could not show DEV: [a web page]',
+    });
+    expect(
+      answer(
+        1,
+        'HTTP response contains html content.\nCheck that the org exists and can be reached.\n\n' +
+          'HTTP status code: 502.\nREST API Status Codes and Error Responses:\nhttps://x.test/a\n\n' +
+          'See `error.data` for the full html response.\n',
+      ),
+    ).toEqual({
+      code: 'FAILED',
+      message: 'HTTP 502 Bad Gateway, with a web page in place of an answer',
+    });
   });
 
   it('reads past what Node prints around an error nobody caught', () => {
@@ -308,16 +350,12 @@ function loadedBy(file: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('what the hook loads as every command line starts', () => {
-  it('is Node’s own modules and files that load nothing else: no zod, nothing of an environment', () => {
-    // Where a connection notes that its org refused the session, and what it wrote: their
-    // imports are followed too.
-    const connection = join(__dirname, '../src/core/connection');
-    const noted = ['refusedSession.ts', 'writeTaken.ts'].map((file) => join(connection, file));
+  it('is Node’s own modules and files that load no package: no zod, nothing of an environment', () => {
     for (const entry of ['jsonFailure.ts', 'wholeOutput.ts', 'sandforge.ts']) {
-      const loaded = [...loadedBy(join(__dirname, entry))].filter((each) => !noted.includes(each));
+      const loaded = [...loadedBy(join(__dirname, entry))];
       const files = loaded.filter((each) => each.startsWith(__dirname));
       expect(
-        loaded.filter((each) => !each.startsWith(__dirname) && !each.startsWith('node:')),
+        loaded.filter((each) => !each.endsWith('.ts') && !each.startsWith('node:')),
         entry,
       ).toEqual([]);
       expect(

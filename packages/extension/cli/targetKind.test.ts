@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import * as live from '../src/core/precheck/orgKindLive.js';
+import { OrgNotReachedError, refusedByProxy } from '../src/core/common/orgNotReached.js';
 import { failureAnswer } from './jsonFailure.js';
 import {
   isProductionTarget,
   productionTargetRefusal,
   refuseProductionTarget,
+  targetRefusal,
   typeTarget,
   untypedTargetRefusal,
 } from './targetKind.js';
@@ -126,6 +128,43 @@ describe('the refusal before a command writes or deletes', () => {
         '--alias CI-TARGET" signs in again, with "--instance-url https://test.salesforce.com" ' +
         'added for a sandbox or a scratch org (in a CI job, "sf org login jwt" or "sf org login ' +
         'sfdx-url"); then run the command again. Nothing was written.\n',
+    );
+  });
+
+  it('says what the proxy refused and what to do about it, under a code of its own', async () => {
+    const proxy = refusedByProxy(407, 'acme.my.salesforce.com', {
+      namedBy: 'HTTPS_PROXY',
+      address: 'http://proxy.example.test:8080',
+      signsIn: false,
+    });
+
+    const { code, stderr } = await refused(failing(proxy), WRITE);
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /^CI-TARGET was not reached, and sandforge seed writes to no org it cannot tell from a production one\. The proxy HTTPS_PROXY names, http:\/\/proxy\.example\.test:8080, refused the call .* \(HTTP 407 Proxy Authentication Required\)\. Put the user and the password .* Nothing was written\.\n$/,
+    );
+    expect(stderr).not.toMatch(/PROXY_REFUSED|sf org login|did not say/);
+    expect(failureAnswer({ tool: 'sandforge-seed', exitCode: 1, stderr }).refused.code).toBe(
+      'PROXY_REFUSED',
+    );
+    expect(await targetRefusal(failing(proxy), 'CI-TARGET', WRITE)).toMatchObject({
+      code: 'PROXY_REFUSED',
+    });
+  });
+
+  it('keeps the code of an org it could not type where the network did not reach it', async () => {
+    const down = new OrgNotReachedError('acme.my.salesforce.com could not be reached.', 'Check.', {
+      code: 'ENOTFOUND',
+    });
+
+    const { stderr } = await refused(failing(down), DELETE);
+
+    expect(stderr).toContain(
+      'acme.my.salesforce.com could not be reached. Check. Nothing was deleted.',
+    );
+    expect(failureAnswer({ tool: 'sandforge-cleanup', exitCode: 1, stderr }).refused.code).toBe(
+      'ORG_UNTYPED',
     );
   });
 

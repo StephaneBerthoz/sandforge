@@ -26,6 +26,14 @@ describe('sfDocumentOf', () => {
   });
 });
 
+describe('the reason of a failure', () => {
+  it('holds no web page sf was answered in the place of Salesforce', () => {
+    const page = '<html><head><title>Denied</title></head><body>No</body></html>';
+    const printed = JSON.stringify({ status: 1, name: 'ERROR_HTTP_403', message: `No: ${page}` });
+    expect(sfDocumentOf(printed)?.message).toBe('No: [a web page]');
+  });
+});
+
 describe('sessionNotRenewed', () => {
   it.each([
     ['sf org display', 'unable to refresh auth for org'],

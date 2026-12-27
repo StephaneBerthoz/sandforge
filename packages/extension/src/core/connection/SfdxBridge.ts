@@ -9,6 +9,7 @@ import {
 import * as z from 'zod';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { withoutSecrets } from '../common/withoutSecrets.js';
+import { withoutWebPage } from '../common/webPage.js';
 import { typeTarget } from '../precheck/orgKindLive.js';
 import type { TypedTarget } from '../precheck/orgKindLive.js';
 import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './ConnectionHelper.js';
@@ -220,7 +221,7 @@ function cliFailureOf(
       failure: { code: 'signInTimedOut', params: { seconds: timeoutMs / 1000 } },
     });
   }
-  const firstStderrLine = run.stderr
+  const firstStderrLine = withoutWebPage(run.stderr)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => line.length > 0);

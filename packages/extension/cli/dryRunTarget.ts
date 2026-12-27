@@ -18,6 +18,7 @@ import {
   REFUSED_EXIT,
   productionTargetRefusal,
   typeTarget,
+  untypedTargetCode,
   untypedTargetRefusal,
   type RefusingCommand,
   type TypedTarget,
@@ -40,7 +41,8 @@ export interface DryRunSaid {
 /**
  * Type the org a dry run reads, as the real run types it. An org that will
  * not say what it is ends the dry run as it ends the real run: its line on
- * stderr under `ORG_UNTYPED`, with `--json` its refused summary on stdout,
+ * stderr under `ORG_UNTYPED` (`PROXY_REFUSED` where a proxy refused the
+ * call), with `--json` its refused summary on stdout,
  * exit {@link REFUSED_EXIT}, before anything else is read.
  */
 export async function typeDryRunTarget(
@@ -54,7 +56,7 @@ export async function typeDryRunTarget(
     org = await typeTarget(conn);
   } catch (err: unknown) {
     const refused: RunRefusal = {
-      code: 'ORG_UNTYPED',
+      code: untypedTargetCode(err),
       message: untypedTargetRefusal(alias, err, command),
     };
     process.stderr.write(`${refusedLine(refused)}\n`);

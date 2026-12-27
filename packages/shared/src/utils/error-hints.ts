@@ -510,6 +510,13 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
       'errors.orgTemporarilyUnreachable.action',
     ],
   },
+  // The proxy of the machine refused the call: the message names the proxy, the
+  // HTTP code it answered and the host, which the words here do not.
+  PROXY_REFUSED: {
+    severity: 'error',
+    own: true,
+    keys: ['errors.proxyRefused.explanation', 'errors.proxyRefused.action'],
+  },
   // An import from the Salesforce CLI that found no org: Organizations opens
   // the browser sign-in on it.
   NO_CLI_ORGS: {

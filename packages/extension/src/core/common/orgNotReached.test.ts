@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { extractErrorCode, extractErrorMessage } from './extractErrorMessage.js';
+import { isNetworkError, networkFailureOf } from './isNetworkError.js';
+import {
+  notReached,
+  orgNotReachedOf,
+  OrgNotReachedError,
+  proxyHungUp,
+  proxyRefusalOf,
+  refusedByProxy,
+  type NamedProxy,
+} from './orgNotReached.js';
+import { isPassingFailure, mayPassByTheNextRun } from './passingFailure.js';
+import { whatTheWriteLeft } from './thrownWrite.js';
+
+const HOST = 'acme.my.salesforce.com';
+const URL_OF_THE_CALL = `https://${HOST}/services/data/v66.0/query?q=SELECT+Id`;
+const PROXY: NamedProxy = {
+  namedBy: 'HTTPS_PROXY',
+  address: 'http://proxy.example.test:8080',
+  signsIn: false,
+};
+
+/** What node-fetch throws of a call that failed for `reason`, under `code`. */
+function failed(reason: string, code?: string): Error {
+  return Object.assign(new Error(`request to ${URL_OF_THE_CALL} failed, reason: ${reason}`), {
+    name: 'FetchError',
+    ...(code === undefined ? {} : { code }),
+  });
+}
+
+describe('a call a proxy refused', () => {
+  it('says what a 407 asks for, by whether the address of the proxy signs in', () => {
+    expect(refusedByProxy(407, HOST, PROXY)).toMatchObject({
+      said:
+        'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, refused the call to ' +
+        'acme.my.salesforce.com: it asks for a user and a password (HTTP 407 Proxy ' +
+        'Authentication Required).',
+      fix:
+        'Put the user and the password it asks for in HTTPS_PROXY, before its host ' +
+        '(http://<user>:<password>@<host>:<port>, each special character as its %XX code), or ' +
+        'name a proxy there that takes this machine without them. Then try again.',
+      status: 407,
+    });
+    const signed = refusedByProxy(407, HOST, { ...PROXY, signsIn: true });
+    expect(signed.said).toContain('did not take the user and the password it was given');
+    expect(signed.fix).toMatch(/^Check the user and the password in HTTPS_PROXY/);
+  });
+
+  it('says the host a 403 is to allow, and that a proxy answering 502 does not reach Salesforce', () => {
+    expect(refusedByProxy(403, HOST, PROXY).fix).toBe(
+      'Ask whoever runs that proxy to allow *.salesforce.com on port 443, acme.my.salesforce.com ' +
+        'among them. Then try again.',
+    );
+    expect(refusedByProxy(502, HOST, PROXY)).toMatchObject({
+      said:
+        'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, could not reach ' +
+        'acme.my.salesforce.com (HTTP 502 Bad Gateway).',
+      fix: expect.stringMatching(/^Try again in a moment\./) as unknown,
+    });
+  });
+
+  it('is said of a proxy nothing names, or whose address cannot be told from its password', () => {
+    expect(refusedByProxy(407, HOST, undefined).message).toMatch(
+      /^PROXY_REFUSED: The proxy this machine goes through refused the call to acme/,
+    );
+    expect(refusedByProxy(403, HOST, { namedBy: 'https_proxy', signsIn: true }).said).toBe(
+      'The proxy https_proxy names refused the call to acme.my.salesforce.com (HTTP 403 Forbidden).',
+    );
+  });
+
+  it('is read under its code by every reader of an error, whole or by its message', () => {
+    const refused = refusedByProxy(403, HOST, PROXY);
+    const inWords = new Error(`Connection failed for "Acme (UAT)": ${refused.message}`);
+    expect(extractErrorMessage(refused)).toBe(refused.message);
+    expect(extractErrorCode(refused.message)).toBe('PROXY_REFUSED');
+    for (const err of [refused, inWords, inWords.message, new Error('x', { cause: refused })]) {
+      expect(proxyRefusalOf(err)).toBe(403);
+      expect(networkFailureOf(err)).toBe('the proxy answered HTTP 403');
+      // Not queued to go again when the network is back: it never went.
+      expect(isNetworkError(err)).toBe(false);
+      // The org holds none of what the call carried.
+      expect(whatTheWriteLeft(err)).toBe('not-received');
+    }
+    expect(isPassingFailure(refused)).toBe(false);
+    expect(mayPassByTheNextRun(refused)).toBe(true);
+    for (const err of [undefined, null, new Error('no'), 'PROXY_REFUSED', { message: 407 }]) {
+      expect(proxyRefusalOf(err)).toBeUndefined();
+    }
+  });
+});
+
+describe('a call that found no way to its host', () => {
+  it('says the host, less the address of the call and what is in it', () => {
+    const err = notReached(
+      failed(`getaddrinfo EAI_AGAIN ${HOST}`, 'EAI_AGAIN'),
+      URL_OF_THE_CALL,
+      undefined,
+    );
+    expect(err?.message).toBe(
+      'acme.my.salesforce.com could not be reached (getaddrinfo EAI_AGAIN acme.my.salesforce.com). ' +
+        'Check the network of this machine, then try again. Where it goes out through a proxy, ' +
+        'HTTPS_PROXY names it.',
+    );
+    expect(err?.code).toBe('EAI_AGAIN');
+    expect(err?.cause).toBeUndefined();
+    expect(isNetworkError(err)).toBe(true);
+    expect(whatTheWriteLeft(err)).toBe('not-received');
+  });
+
+  it('names the proxy when it is the one that was not found or did not answer', () => {
+    for (const [reason, code] of [
+      ['getaddrinfo ENOTFOUND proxy.example.test', 'ENOTFOUND'],
+      ['connect ECONNREFUSED 10.0.0.9:8080', 'ECONNREFUSED'],
+      ['', 'ECONNREFUSED'],
+    ] as const) {
+      expect(notReached(failed(reason, code), URL_OF_THE_CALL, PROXY)).toMatchObject({
+        said:
+          'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, did not answer ' +
+          `(${reason === '' ? code : reason}).`,
+        code,
+      });
+    }
+    // The org's own name, or its port: the proxy was not on the way.
+    for (const reason of [`getaddrinfo ENOTFOUND ${HOST}`, 'connect ETIMEDOUT 13.110.0.1:443']) {
+      expect(notReached(failed(reason), URL_OF_THE_CALL, PROXY)?.said).toMatch(
+        /^acme\.my\.salesforce\.com could not be reached/,
+      );
+    }
+    expect(
+      notReached(
+        new Error('Proxy connection ended before receiving CONNECT response'),
+        URL_OF_THE_CALL,
+        PROXY,
+      )?.message,
+    ).toBe(proxyHungUp(PROXY).message);
+  });
+
+  it('leaves alone what broke once the call was out, and what the org said', () => {
+    for (const err of [
+      failed('read ECONNRESET', 'ECONNRESET'),
+      failed('socket hang up', 'ECONNRESET'),
+      Object.assign(new Error('INVALID_SESSION_ID: expired'), { errorCode: 'INVALID_SESSION_ID' }),
+      'connect ECONNREFUSED 127.0.0.1:9',
+    ]) {
+      expect(notReached(err, URL_OF_THE_CALL, PROXY)).toBeUndefined();
+    }
+    expect(notReached(failed('connect ECONNREFUSED ::1:443'), '/services', PROXY)).toBeUndefined();
+  });
+
+  it('is found in an error made of it', () => {
+    const cause = new OrgNotReachedError('Not reached.', 'Try again.');
+    expect(orgNotReachedOf(cause)).toBe(cause);
+    expect(orgNotReachedOf(new Error('Connection failed', { cause }))).toBe(cause);
+    expect(orgNotReachedOf(new Error('no', { cause: new Error('other') }))).toBeUndefined();
+    expect(orgNotReachedOf('Not reached.')).toBeUndefined();
+  });
+});

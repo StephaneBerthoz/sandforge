@@ -8,8 +8,9 @@
  *
  * - it never reached the target — no connection (`ECONNREFUSED`), no address
  *   for the host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org
- *   that it is unavailable (503) or that the call came too soon (429): the
- *   target holds none of its rows, and sent again they cannot be written twice;
+ *   that it is unavailable (503) or that the call came too soon (429), a proxy
+ *   that refused the call before it left (`PROXY_REFUSED`): the target holds
+ *   none of its rows, and sent again they cannot be written twice;
  * - the target answered and refused the call whole — an error code of its own,
  *   the edge refusing the request (4xx) — or the call threw before any request
  *   went out: nothing was written;
@@ -34,6 +35,7 @@
  */
 
 import { extractErrorMessage } from './extractErrorMessage.js';
+import { proxyRefusalOf } from './orgNotReached.js';
 
 /** What a write call that threw left in the target: see the module's header. */
 export type ThrownWrite = 'not-received' | 'not-written' | 'request-limit' | 'may-have-written';
@@ -110,6 +112,7 @@ function partsOf(err: unknown): {
  * no count of the run's, nor in what its removal takes back.
  */
 export function whatTheWriteLeft(err: unknown): ThrownWrite {
+  if (proxyRefusalOf(err) !== undefined) return 'not-received';
   const { errorCode, code, name, cause } = partsOf(err);
   if (errorCode !== undefined) {
     if (errorCode === REQUEST_LIMIT) return 'request-limit';

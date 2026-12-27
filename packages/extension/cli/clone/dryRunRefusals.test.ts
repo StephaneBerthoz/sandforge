@@ -255,11 +255,9 @@ describe('typeCloneTarget', () => {
       ),
     );
     const message =
-      'TGT did not say what org it is (HTTP response contains html content. Check that the org ' +
-      'exists and can be reached. HTTP status code: 404. REST API Status Codes and Error ' +
-      'Responses: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/' +
-      'errorcodes.htm See `error.data` for the full html response.), and sandforge clone ' +
-      'writes to no org it cannot tell from a production one. Nothing was written.';
+      'TGT did not say what org it is (HTTP 404 Not Found, with a web page in place of an ' +
+      'answer), and sandforge clone writes to no org it cannot tell from a production one. ' +
+      'Nothing was written.';
 
     expect(ended).toEqual({ code: 1, stderr: [`refused (ORG_UNTYPED): ${message}\n`] });
     // Read on eight lines, the last one taken for the reason, it was FAILED.

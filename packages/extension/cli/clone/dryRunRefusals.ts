@@ -14,8 +14,7 @@
 import type { Connection } from 'jsforce';
 import { productionRefusal, typeOrg, type TypedOrg } from './remove.js';
 import { refusedLine, wouldBeRefusedLine, type RunRefusal } from '../runRefused.js';
-import { ORG_UNTYPED } from '../jsonFailure.js';
-import { REFUSED_EXIT, untypedTargetRefusal } from '../targetKind.js';
+import { REFUSED_EXIT, untypedTargetCode, untypedTargetRefusal } from '../targetKind.js';
 import { storageShortfall } from '../../src/modules/forge/stages/FileCopier.js';
 import type { ExecutionSummary } from '../../src/modules/forge/ForgeExecutor.js';
 import type { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
@@ -42,7 +41,8 @@ const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dr
  * The target of a clone, typed by `typeOrg`. One it cannot type ends the
  * clone before anything else is read of it, as Seed and Sync end on an org
  * they cannot tell from a production one: their words (`untypedTargetRefusal`),
- * which say what lifts it, on a `refused (ORG_UNTYPED): …` line, exit
+ * which say what lifts it, on a `refused (ORG_UNTYPED): …` line
+ * (`PROXY_REFUSED` where a proxy refused the call), exit
  * {@link REFUSED_EXIT}. Asked for JSON, it answers as a run refused before its
  * first read does, its orgs and whether it was a dry run named (`asked`), its
  * exit code beside them: the answer its exit wrote for it said neither, and a
@@ -58,10 +58,9 @@ export async function typeCloneTarget(
   try {
     return await typeOrg(conn);
   } catch (err: unknown) {
-    // On one line: jsforce says an org that answers a page of HTML in eight,
-    // and the answer of the exit took the last of them for the reason, FAILED.
+    // On one line: the answer of the exit takes the last one for the reason.
     const message = untypedTargetRefusal(alias, err, CLONE_WRITES).replace(/\s*\n\s*/g, ' ');
-    const refused: RunRefusal = { code: ORG_UNTYPED, message };
+    const refused: RunRefusal = { code: untypedTargetCode(err), message };
     process.stderr.write(`${refusedLine(refused)}\n`);
     if (asked?.json) {
       const answer = {

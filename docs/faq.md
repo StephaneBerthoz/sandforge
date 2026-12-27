@@ -298,6 +298,16 @@ Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, t
 
 On a terminal it lists the aliases of your orgs, and an alias can name a client: hide them before you paste the output. `npx sandforge doctor --json` holds no alias, username, URL or Organization Id: a bug report asks for it.
 
+### SandForge says the proxy refused the call
+
+A company proxy answered in the place of Salesforce, and the org never received the call. The message starts with `PROXY_REFUSED` and names the setting the proxy is read from, `HTTPS_PROXY` or the `http.proxy` setting of VS Code, the HTTP code it answered and the host. It never shows the user or the password of the proxy's address.
+
+- **HTTP 407**: the proxy asks who calls. Put the user and the password in its address, `http://<user>:<password>@<host>:<port>`, each special character as its `%XX` code (`@` is `%40`), or name a proxy that takes this machine without them.
+- **HTTP 403**: the proxy does not let the host through. Ask whoever runs it to allow `*.salesforce.com` on port 443.
+- **HTTP 502, 503 or 504**: the proxy does not reach Salesforce. Try again in a moment, then ask whoever runs it.
+
+`npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce itself: `status.salesforce.com` says whether it is down.
+
 ### Extension not activating
 
 **Symptoms:** SandForge icon does not appear in the Activity Bar, or the WebView panel is blank.

@@ -1,11 +1,13 @@
 import * as z from 'zod';
+import { withoutWebPage } from '../common/webPage.js';
 
 /** The `--json` document every `sf` command prints, on success and on failure alike. */
 const sfDocumentSchema = z
   .object({
     status: z.number().optional(),
     result: z.unknown().optional(),
-    message: z.string().optional(),
+    /** Its reason on a failure, less the web page sf was answered and quotes. */
+    message: z.string().transform(withoutWebPage).optional(),
     /** The error's name on a failure: `NamedOrgNotFoundError` for a user the CLI does not hold. */
     name: z.string().optional(),
   })

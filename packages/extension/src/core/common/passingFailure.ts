@@ -8,6 +8,7 @@
 
 import { extractErrorMessage } from './extractErrorMessage.js';
 import { isNetworkError } from './isNetworkError.js';
+import { PROXY_REFUSED } from './orgNotReached.js';
 
 /** How many times a read is asked again before it fails. */
 export const READ_RETRIES = 3;
@@ -42,12 +43,14 @@ const OF_THE_MOMENT = [
   'QUERY_TIMEOUT',
   'INVALID_SESSION_ID',
   'UNKNOWN_EXCEPTION',
+  PROXY_REFUSED,
 ];
 
 /**
  * Whether a read that failed for good in a run may be answered in the next
  * one: a failure that may pass, a cursor the org let expire each time, its
- * daily quota spent, a query it gave up on, a session that ended. Not what it
+ * daily quota spent, a query it gave up on, a session that ended, a proxy on
+ * the way that refused the call. Not what it
  * refuses the user: an object, a field or a record not theirs to read.
  */
 export function mayPassByTheNextRun(err: unknown): boolean {

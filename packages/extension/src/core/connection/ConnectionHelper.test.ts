@@ -13,6 +13,7 @@ import {
   resetConnectionValidation,
   sessionRenewalWords,
 } from './ConnectionHelper';
+import { orgNotReachedOf, OrgNotReachedError, refusedByProxy } from '../common/orgNotReached';
 import { OrgConnectionError } from './OrgConnectionError';
 import { resetSfReading } from './sfRun';
 import { connectionCheckRequests } from './connectionChecks';
@@ -523,6 +524,62 @@ describe('ConnectionHelper', () => {
         'Connection failed for "test-org": NETWORK_ERROR',
       );
       expect(mockExec).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['its session is checked', () => undefined],
+      [
+        'the renewed session is checked',
+        () => {
+          const fresh = JSON.stringify({ result: { accessToken: 'new-token' } });
+          mockIdentity.mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+          mockCliInvoker
+            .mockResolvedValueOnce({ stdout: fresh, stderr: '' } as never)
+            .mockResolvedValueOnce({ stdout: fresh, stderr: '' } as never);
+        },
+      ],
+    ])(
+      'names the proxy that refused the call as %s, under its code, and marks nothing expired',
+      async (_when, before) => {
+        const orgManager = createMockOrgManager(makeOrg());
+        const orgRegistry = createMockOrgRegistry(makeCreds());
+        before();
+        mockIdentity.mockRejectedValueOnce(
+          refusedByProxy(403, 'acme.my.salesforce.com', undefined),
+        );
+
+        const failure = await getJsforceConnection('org-1', orgRegistry, orgManager).catch(
+          (err: unknown) => err,
+        );
+
+        expect(failure).toBeInstanceOf(OrgConnectionError);
+        expect(failure).toMatchObject({
+          code: 'PROXY_REFUSED',
+          message: expect.stringMatching(
+            /^PROXY_REFUSED: "test-org" was not reached\. The proxy this machine goes through refused the call to acme\.my\.salesforce\.com \(HTTP 403 Forbidden\)\. Ask whoever runs/,
+          ) as unknown,
+        });
+        expect(orgManager.updateStatus).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says what to do about a network that is down, for whoever words the failure again', async () => {
+      mockIdentity.mockRejectedValueOnce(
+        new OrgNotReachedError('acme could not be reached.', 'Check the network.', {
+          code: 'ENOTFOUND',
+        }),
+      );
+
+      const failure = await getJsforceConnection(
+        'org-1',
+        createMockOrgRegistry(makeCreds()),
+        createMockOrgManager(makeOrg()),
+      ).catch((err: unknown) => err as Error);
+
+      expect((failure as Error).message).toBe(
+        'Connection failed for "test-org": acme could not be reached. Check the network.',
+      );
+      expect(orgNotReachedOf(failure)?.fix).toBe('Check the network.');
     });
 
     it('should recover from INVALID_AUTH_HEADER (HTTP 401) via a single CLI refresh', async () => {

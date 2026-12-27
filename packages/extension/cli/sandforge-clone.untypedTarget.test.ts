@@ -113,13 +113,13 @@ const LINE = [
   '--skip-preflight',
 ];
 
-/** The refusal, the error's own words aside: what lifts it, and that nothing was written. */
+/** The refusal of an org nothing answers for: what lifts it, and that nothing was written. */
 const REFUSED =
-  /^refused \(ORG_UNTYPED\): DEV did not answer \(request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED.*\), and sandforge clone writes to no org it cannot tell from a production one\. Run the command again once it answers\. Nothing was written\.$/m;
+  /^refused \(ORG_UNTYPED\): DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. 127\.0\.0\.1:9 could not be reached \(connect ECONNREFUSED 127\.0\.0\.1:9\)\. Check the network of this machine, then try again\. .* Nothing was written\.$/m;
 
-/** The refusal of an org that answered HTML, jsforce's eight lines said on one. */
+/** The refusal of an org that answered HTML, jsforce's eight lines said in one sentence. */
 const HTML_REFUSED =
-  /^refused \(ORG_UNTYPED\): DEV did not say what org it is \(HTTP response contains html content\. Check that the org exists and can be reached\. HTTP status code: 404\. .* See `error\.data` for the full html response\.\), and sandforge clone writes to no org it cannot tell from a production one\. Nothing was written\.$/;
+  /^refused \(ORG_UNTYPED\): DEV did not say what org it is \(HTTP 404 Not Found, with a web page where the API of Salesforce answers data\. Check that the org still exists, at this address\.\), and sandforge clone writes to no org it cannot tell from a production one\. Nothing was written\.$/;
 
 // The test's sf is a shell script, which Windows does not run.
 describe.skipIf(process.platform === 'win32')(
@@ -160,7 +160,7 @@ describe.skipIf(process.platform === 'win32')(
     );
 
     it(
-      'is refused under ORG_UNTYPED on one line when the org answers a page of HTML, its reason in eight lines',
+      'is refused under ORG_UNTYPED on one line when the org answers a page of HTML, its status and what to do',
       async () => {
         const [dry, real] = await Promise.all([
           clone([...LINE, '--dry-run', '--json'], htmlSf),
@@ -169,8 +169,7 @@ describe.skipIf(process.platform === 'win32')(
 
         for (const ran of [dry, real]) {
           expect(ran.code, ran.stderr).toBe(1);
-          // The refusal on one line: a reader of lines took the last of its
-          // eight for the reason, and answered FAILED.
+          // The refusal on one line: a reader of lines takes the last one for the reason.
           const said = ran.stderr.split('\n').filter((line) => line.startsWith('refused ('));
           expect(said).toEqual([expect.stringMatching(HTML_REFUSED)]);
           expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);

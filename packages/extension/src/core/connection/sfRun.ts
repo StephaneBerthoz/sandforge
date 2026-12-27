@@ -14,6 +14,7 @@ import type { ChildProcess } from 'child_process';
 import { SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { withoutWebPage } from '../common/webPage.js';
 import {
   firstLineOf,
   locateSf,
@@ -265,9 +266,9 @@ export function fileRunSaid(second: FileRun): string {
   );
 }
 
-/** `text`'s first line, without personal details and at most 200 characters, or undefined. */
+/** `text`'s first line, without personal details nor a web page, 200 characters at most, or undefined. */
 export function quoted(text: string): string | undefined {
-  const line = firstLineOf(text);
+  const line = firstLineOf(withoutWebPage(text));
   return line === undefined ? undefined : withoutPersonalDetails(line).slice(0, 200);
 }
 

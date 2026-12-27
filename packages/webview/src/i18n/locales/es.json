@@ -9140,6 +9140,10 @@
       "explanation": "Esta org falló varias veces seguidas, así que SandForge espera un momento antes de volver a llamarla.",
       "action": "Vuelva a intentarlo en un minuto."
     },
+    "proxyRefused": {
+      "explanation": "El proxy por el que pasa este equipo rechazó la llamada: la org nunca la recibió.",
+      "action": "HTTP 407: ponga el usuario y la contraseña que pide el proxy en su dirección, en HTTPS_PROXY o en el ajuste «http.proxy» de VS Code. HTTP 403: pida a quien administra el proxy que permita *.salesforce.com. HTTP 502 o 504: el proxy no llega a Salesforce; vuelva a intentarlo en un momento."
+    },
     "noCliOrgs": {
       "explanation": "La Salesforce CLI aún no tiene ninguna org.",
       "action": "Inicie sesión en el navegador en su lugar: se abre la página de inicio de sesión de Salesforce."

@@ -11,6 +11,8 @@
  * display`) before SandForge sends a call, whatever NO_PROXY says.
  */
 
+import type { NamedProxy } from '../common/orgNotReached.js';
+
 /** A variable of the environment as curl reads it: the lowercase name first, then the uppercase one. */
 function variableOf(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const value = (env[name.toLowerCase()] ?? env[name.toUpperCase()] ?? '').trim();
@@ -62,4 +64,53 @@ export function proxyFor(url: string, env: NodeJS.ProcessEnv = process.env): str
       : variableOf(env, 'http_proxy');
   if (proxy === undefined) return undefined;
   return bypassesProxy(target, variableOf(env, 'no_proxy')) ? undefined : proxy;
+}
+
+/** An address as a proxy's is written, less what comes before its last `@`: a host, and a port. */
+const HOST_AND_PORT = /^((?:[\w-]+\.)*[\w-]+|\[[\da-f:.]+\])(?::(\d+))?\/?$/i;
+
+/**
+ * The proxy at `address`, named by `namedBy`, as it can be said. Its user and
+ * its password are all that stands before the last `@`, a password written
+ * with a `/`, a `#` or an `@` of its own among them; an address that reads as
+ * none after it is not said at all.
+ */
+export function namedProxy(namedBy: string, address: string): NamedProxy {
+  const [, scheme, rest = ''] = /^([a-z][\w+.-]*:\/\/)?(.*)$/is.exec(address) ?? [];
+  const at = rest.lastIndexOf('@');
+  const [, host, port] = HOST_AND_PORT.exec(rest.slice(at + 1)) ?? [];
+  return {
+    namedBy,
+    signsIn: at !== -1,
+    ...(scheme === undefined || host === undefined
+      ? {}
+      : { address: `${scheme}${host}${port === undefined ? '' : `:${port}`}` }),
+  };
+}
+
+/** What reads the proxy of the editor's settings, which its own calls go through first. */
+let editorProxy: () => string | undefined = () => undefined;
+
+/**
+ * Read the editor's proxy through `read` from now on. VS Code sends the calls
+ * of its extensions through the proxy of its `http.proxy` setting before the
+ * environment's: a refusal is then that proxy's, whatever HTTPS_PROXY names.
+ */
+export function readEditorProxyBy(read: () => string | undefined): void {
+  editorProxy = read;
+}
+
+/** The proxy the calls to `url` go through, as a failure of it is said; nothing when none is named. */
+export function namedProxyFor(
+  url: string,
+  env: NodeJS.ProcessEnv = process.env,
+): NamedProxy | undefined {
+  const editors = String(editorProxy() ?? '').trim();
+  if (editors !== '') return namedProxy('the "http.proxy" setting of VS Code', editors);
+  const proxy = proxyFor(url, env);
+  if (proxy === undefined) return undefined;
+  const variable = ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'].find(
+    (name) => (env[name] ?? '').trim() === proxy,
+  );
+  return namedProxy(variable ?? 'HTTPS_PROXY', proxy);
 }

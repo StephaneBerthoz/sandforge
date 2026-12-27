@@ -2,6 +2,8 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { refusedByProxy } from '../src/core/common/orgNotReached.js';
+import { refusedWithoutAnAnswer } from '../src/core/common/webPage.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import {
   fitToPaste,
@@ -583,6 +585,54 @@ describe('sandforge doctor', () => {
       );
       return answer().checks.find((line) => line.check === 'org');
     }
+
+    it('says the proxy that refused the call and what to do about it, its address and the host hidden', async () => {
+      const host = new URL(UAT.instanceUrl).host;
+      const proxy = {
+        namedBy: 'HTTPS_PROXY',
+        address: 'http://proxy.acme-corp.example:8080',
+        signsIn: false,
+      };
+      for (const [status, words, fix] of [
+        [
+          407,
+          'refused the call to <host>: it asks for a user and a password (HTTP 407 Proxy ' +
+            'Authentication Required).',
+          /^Put the user and the password it asks for in HTTPS_PROXY/,
+        ],
+        [
+          403,
+          'refused the call to <host> (HTTP 403 Forbidden).',
+          /^Ask whoever runs that proxy to allow \*\.salesforce\.com on port 443, <host> among them\./,
+        ],
+        [502, 'could not reach <host> (HTTP 502 Bad Gateway).', /^Try again in a moment\./],
+      ] as const) {
+        const line = await orgFailing(refusedByProxy(status, host, proxy));
+
+        expect(line?.said).toBe(
+          `<alias> was not reached. The proxy HTTPS_PROXY names, <url>, ${words}`,
+        );
+        expect(line?.fix).toMatch(fix);
+        expect(answer().next.line).toBe(line?.fix);
+        const printed = `${answered.join('')}\n${said.join('\n')}`;
+        for (const secret of [...PRIVATE, 'acme-corp']) expect(printed).not.toContain(secret);
+      }
+    });
+
+    it('says a page Salesforce answered in one sentence, never its markup', async () => {
+      const down = Object.assign(new Error(refusedWithoutAnAnswer(503, '<html>Down</html>')), {
+        name: 'ERROR_HTTP_503',
+        errorCode: 'ERROR_HTTP_503',
+      });
+      expect((await orgFailing(down))?.said).toBe(
+        'ERROR_HTTP_503: HTTP 503 Service Unavailable, with a web page where the API of ' +
+          'Salesforce answers data. Salesforce is not available for now: status.salesforce.com ' +
+          'says when it is. Try again then.',
+      );
+      expect((await orgFailing(new Error('<html><head><title>Denied</title>')))?.said).toBe(
+        '[a web page]',
+      );
+    });
 
     it('sends an org it could not reach back to the network, where a sign-in changes nothing', async () => {
       const host = new URL(UAT.instanceUrl).host;

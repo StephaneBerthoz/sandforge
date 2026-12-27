@@ -23,6 +23,9 @@
  *   `SF_TIMEOUT`, `ORG_UNKNOWN` and `SESSION_REFUSED` for an org sf could not
  *   show, `PRODUCTION_TARGET` and `ORG_UNTYPED` for an org a write or a delete
  *   is refused on;
+ * - `PROXY_REFUSED` and `ORG_TEMPORARILY_UNREACHABLE`, for a call that never
+ *   reached an org, read from its words, whichever part of a run it stopped:
+ *   the proxy of the machine refused it, or nothing answered;
  * - by the exit codes' table (`exitCodes.ts`): exit 2 is a bad command line,
  *   `USAGE`, or a question with no terminal to answer it, `NO_TERMINAL`; a
  *   stop signal's code is `STOPPED`;
@@ -30,17 +33,19 @@
  *
  * Its message is the reason the script gave: the line it said why on, or,
  * under a stack it printed, the first line of the error, never a frame of
- * it nor a path of this machine. A clone that could not reach its org ended
+ * it, a web page nor a path of this machine. A clone that could not reach its org ended
  * on `FATAL: FetchError: … ECONNREFUSED` and its stack, and the answer said
  * `at process.processTicksAndRejections (node:internal/…)`; on another stack,
  * the file the package ran from, under the user's home.
  *
  * Every script and the dispatcher load this file as they start: it imports
- * nothing but Node's own modules and files that import nothing either. The
+ * nothing but Node's own modules and files that load no package either. The
  * answer is read back by `jsonFailureRead.ts`, which loads zod.
  */
 
 import { basename, extname } from 'node:path';
+import { PROXY_REFUSED } from '../src/core/common/orgNotReached.js';
+import { withoutWebPage } from '../src/core/common/webPage.js';
 import { saysWhy } from './reasonLine.js';
 import { withoutRecordIds } from './relayedLines.js';
 import { STOP_SIGNALS, stopExitCode } from './stopSignals.js';
@@ -61,6 +66,10 @@ export const SESSION_REFUSED = 'SESSION_REFUSED';
 export const PRODUCTION_TARGET = 'PRODUCTION_TARGET';
 /** A write or a delete refused on an org that could not be told from a production one. */
 export const ORG_UNTYPED = 'ORG_UNTYPED';
+/** The proxy of the machine refused the call: the org never had it. */
+export { PROXY_REFUSED };
+/** No answer from the org: no network, a name that does not resolve, a proxy that is down. */
+export const ORG_TEMPORARILY_UNREACHABLE = 'ORG_TEMPORARILY_UNREACHABLE';
 /** A question asked with no terminal to answer it: `--yes` answers it ahead. */
 const NO_TERMINAL = 'NO_TERMINAL';
 /** A Ctrl-C, a SIGTERM or a SIGHUP stopped the run. */
@@ -77,7 +86,9 @@ export type NotedCode =
   | typeof ORG_UNKNOWN
   | typeof SESSION_REFUSED
   | typeof PRODUCTION_TARGET
-  | typeof ORG_UNTYPED;
+  | typeof ORG_UNTYPED
+  | typeof PROXY_REFUSED
+  | typeof ORG_TEMPORARILY_UNREACHABLE;
 
 /** What stdout carries of a failure the command printed no JSON for. */
 export interface JsonFailure {
@@ -128,6 +139,13 @@ export function isStopExit(exitCode: number): boolean {
 
 /** The words of a question asked with no terminal (`prompt.ts`), or of a typed alias none can type. */
 const NO_TERMINAL_WORDS = /\bno terminal\b/;
+
+/** A call a proxy refused, in the words of its error, whatever a script says before them. */
+const REFUSED_BY_A_PROXY = /\bPROXY_REFUSED: (.+)$/;
+
+/** A call that found no way to its host, in Node's words, which SandForge's keep. */
+const NO_WAY_OUT =
+  /\bgetaddrinfo E[A-Z_]+|\bconnect E(?:CONNREFUSED|TIMEDOUT|NETUNREACH|HOSTUNREACH|HOSTDOWN|NETDOWN)\b|\bhung up without an answer\b/;
 
 /** A frame of a stack, as Node prints it under an error: `    at main (file:///…:88:3)`. */
 const FRAME = /^\s+at\s/;
@@ -195,7 +213,8 @@ function refusalOf(
   stderr: string,
   noted: readonly NotedRefusal[],
 ): { code: string; message: string } {
-  const lines = stderr.split('\n');
+  // A page first: its lines give reasons of their own, and its tags read as paths.
+  const lines = withoutWebPage(stderr).split('\n');
   const line = reasonOf(lines);
   if (line === undefined) {
     return {
@@ -220,6 +239,11 @@ function refusalOf(
     latest.find(({ words }) => words.slice(0, 1).some(saysIt)) ??
     latest.find(({ words }) => words.some(saysIt));
   if (note) return { code: note.code, message: note.words[0] ?? line };
+  if (!STOP_EXITS.has(exitCode)) {
+    const refused = REFUSED_BY_A_PROXY.exec(line)?.[1];
+    if (refused !== undefined) return { code: PROXY_REFUSED, message: refused };
+    if (NO_WAY_OUT.test(line)) return { code: ORG_TEMPORARILY_UNREACHABLE, message: line };
+  }
   if (exitCode === 2) {
     return { code: NO_TERMINAL_WORDS.test(line) ? NO_TERMINAL : USAGE, message: line };
   }

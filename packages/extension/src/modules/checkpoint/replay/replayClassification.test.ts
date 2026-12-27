@@ -106,24 +106,29 @@ describe('the classification a take keeps', () => {
   });
 
   it('clips a long refusal to the length the annex keeps, so the take is not lost when it is written', async () => {
-    // An edge page sent as `text/html; charset=utf-8` reaches jsforce whole,
-    // as the error's message: thousands of characters.
-    const page = `ERROR_HTTP_502: <html>${'<p>Bad gateway</p>'.repeat(400)}</html>`;
-    const read: ToolingRead = {
-      query: async () => {
-        throw new Error(page);
-      },
+    // A refusal quotes the statement it is of: thousands of characters.
+    const long = `MALFORMED_QUERY: SELECT ${'QualifiedApiName, '.repeat(400)}`;
+    const refusalOf = async (said: string): Promise<string> => {
+      const read: ToolingRead = {
+        query: async () => {
+          throw new Error(said);
+        },
+      };
+      const { classification } = await readCheckpointClassification(read, [
+        { objectApiName: 'Contact', fields: ['Id', 'Email'] },
+      ]);
+      expect(classification.refused).toHaveLength(1);
+      return classification.refused[0].message;
     };
 
-    const { classification } = await readCheckpointClassification(read, [
-      { objectApiName: 'Contact', fields: ['Id', 'Email'] },
-    ]);
-
-    expect(classification.refused).toHaveLength(1);
-    const { message } = classification.refused[0];
+    const message = await refusalOf(long);
     expect(message.length).toBeLessThanOrEqual(500);
-    expect(message.startsWith('ERROR_HTTP_502: <html><p>Bad gateway</p>')).toBe(true);
+    expect(message.startsWith('MALFORMED_QUERY: SELECT QualifiedApiName, ')).toBe(true);
     expect(message.endsWith('…')).toBe(true);
+    // A web page in the place of an answer is not kept at all.
+    expect(
+      await refusalOf(`ERROR_HTTP_502: <html>${'<p>Bad gateway</p>'.repeat(400)}</html>`),
+    ).toBe('ERROR_HTTP_502: [a web page]');
   });
 
   it('counts a statement for ten objects, and Contact behind person accounts, before the take', () => {

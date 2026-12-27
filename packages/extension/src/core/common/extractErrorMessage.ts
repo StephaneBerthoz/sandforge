@@ -1,5 +1,6 @@
 import { onOneLine } from './onOneLine.js';
 import { withoutSecrets } from './withoutSecrets.js';
+import { withoutWebPage } from './webPage.js';
 
 /**
  * Salesforce / jsforce error codes are `SCREAMING_SNAKE` (`INVALID_SESSION_ID`,
@@ -126,12 +127,14 @@ function readRawMessage(err: unknown): string {
  * No secret comes with it ({@link withoutSecrets}): what is read here is shown
  * in the panel, printed in the log of a CI job, or kept in a run's file, and
  * an error of the network quotes the address it failed on, whatever is in it.
+ * Nor does the markup of a web page answered in the place of the API
+ * ({@link withoutWebPage}).
  *
  * @param err - The caught error value (may be anything).
  * @returns A string message suitable for logging or user-facing display.
  */
 export function extractErrorMessage(err: unknown): string {
-  return withoutSecrets(errorText(err));
+  return withoutSecrets(withoutWebPage(errorText(err)));
 }
 
 /** A line that points, by a caret alone, at a word of the query above it. */

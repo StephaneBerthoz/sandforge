@@ -2,6 +2,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import jsforce from 'jsforce';
 import type { Connection } from 'jsforce';
+import { refusedByProxy } from '../common/orgNotReached.js';
 import {
   countRequests,
   IDENTITY_REQUESTS,
@@ -71,6 +72,9 @@ describe('why an org could not be typed', () => {
       untypedCauseOf(failing('Session expired or invalid', { errorCode: 'INVALID_SESSION_ID' })),
     ).toBe('auth');
     expect(untypedCauseOf(failing('socket hang up', { code: 'ECONNRESET' }))).toBe('network');
+    expect(untypedCauseOf(refusedByProxy(407, 'acme.my.salesforce.com', undefined))).toBe(
+      'network',
+    );
     expect(
       untypedCauseOf(
         failing('INSUFFICIENT_ACCESS: insufficient access rights on object id', {
@@ -94,6 +98,14 @@ describe('why an org could not be typed', () => {
     );
     expect(untypedWords('DEV-SB', failing('socket hang up'), 'network')).toBe(
       'DEV-SB did not answer (socket hang up): try again once it answers.',
+    );
+    // A proxy that refused the call is not an org that will answer in a while.
+    expect(
+      untypedWords('DEV-SB', refusedByProxy(403, 'acme.my.salesforce.com', undefined), 'network'),
+    ).toBe(
+      'DEV-SB was not reached. The proxy this machine goes through refused the call to ' +
+        'acme.my.salesforce.com (HTTP 403 Forbidden). Ask whoever runs that proxy to allow ' +
+        '*.salesforce.com on port 443, acme.my.salesforce.com among them. Then try again.',
     );
     expect(untypedWords('DEV-SB', failing('INSUFFICIENT_ACCESS'), 'organizationRefused')).toBe(
       'DEV-SB would not show its Organization record (INSUFFICIENT_ACCESS): reading it takes ' +

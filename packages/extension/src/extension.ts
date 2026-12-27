@@ -67,6 +67,7 @@ import { validateOrgsOnStartup } from './core/connection/startupValidation';
 import { readSfDefaultOrg } from './core/connection/sfDefaultOrg';
 import { countCliOrgs, listCliOrgs } from './core/connection/sfCliOrgs';
 import { markDevHubs } from './core/connection/devHubMarks';
+import { readEditorProxyBy } from './core/connection/proxyFor.js';
 import { extractErrorMessage } from './core/common/extractErrorMessage.js';
 import { catalogueTextOf, uiLocaleOf } from './core/i18n/catalogueText.js';
 import type { SupportedLocaleCode } from './core/i18n/localeBundles.js';
@@ -213,6 +214,12 @@ export function activate(context: vscode.ExtensionContext): void {
   // without this its warn/error lines are silently dropped.
   logger.init(outputChannel);
   log('SandForge is now active.');
+  readEditorProxyBy(() => {
+    const settings = vscode.workspace.getConfiguration();
+    return settings.get<string>('http.proxySupport') === 'off'
+      ? undefined
+      : settings.get<string>('http.proxy');
+  });
 
   // 1b. Composition root — wires core adapters (telemetry, storage, fs)
   // and exposes orchestrator factories. Also kicks off SecretStorage migration.

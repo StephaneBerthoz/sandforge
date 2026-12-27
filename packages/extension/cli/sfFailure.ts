@@ -9,6 +9,7 @@
 
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { withoutWebPage } from '../src/core/common/webPage.js';
 import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
@@ -185,7 +186,9 @@ export function sfDisplayFailure(
   }
   const stderrLine =
     typeof failed.stderr === 'string'
-      ? failed.stderr.split(/\r?\n/).find((line) => line.trim() !== '')
+      ? withoutWebPage(failed.stderr)
+          .split(/\r?\n/)
+          .find((line) => line.trim() !== '')
       : undefined;
   const said =
     document?.message?.trim() ||

@@ -1,7 +1,9 @@
 import * as z from 'zod';
 import { SF_DEVICE_CODE_LIFETIME_MS, isSalesforceLoginHost } from '@sandforge/shared';
+import { refusedByProxy } from '../common/orgNotReached.js';
 import { parseHttpsUrl } from '../common/parseHttpsUrl.js';
 import { PanelWordedError } from './orgFailure.js';
+import { namedProxyFor } from './proxyFor.js';
 
 /**
  * The OAuth 2.0 device flow, spoken to Salesforce directly.
@@ -113,6 +115,15 @@ class RefusedByHostError extends PanelWordedError {
 /** An answer of Salesforce's that no sign-in can go on from; the log keeps what was wrong with it. */
 function unusableAnswer(message: string): PanelWordedError {
   return new PanelWordedError(message, { failure: { code: 'deviceAnswerUnusable' } });
+}
+
+/** The status a proxy refused a `fetch` with, which Node says under the error, two causes down. */
+function refusedTunnelStatus(err: unknown): number | undefined {
+  for (let at = err; at instanceof Error; at = at.cause) {
+    const status = /^Proxy response \((\d{3})\)/.exec(at.message)?.[1];
+    if (status !== undefined) return Number(status);
+  }
+  return undefined;
 }
 
 /** Wait `ms`, or stop at once when `signal` aborts. */
@@ -298,7 +309,13 @@ export class DeviceLogin {
       });
     } catch (err: unknown) {
       if (signal?.aborted) throw new DeviceLoginCancelledError();
-      throw err;
+      const status = refusedTunnelStatus(err);
+      if (status === undefined) throw err;
+      throw refusedByProxy(status, new URL(loginUrl).host, namedProxyFor(loginUrl));
+    }
+    // No login host says 407: a proxy that answers in its place does.
+    if (response.status === 407) {
+      throw refusedByProxy(407, new URL(loginUrl).host, namedProxyFor(loginUrl));
     }
     const text = await response.text();
     try {

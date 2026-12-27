@@ -1,7 +1,11 @@
+import { PROXY_REFUSED } from '../common/orgNotReached.js';
+
 /** The codes a connection failure the user can act on is named by. */
 export type OrgConnectionErrorCode =
   | 'ORG_AUTH_EXPIRED'
   | 'ORG_TEMPORARILY_UNREACHABLE'
+  /** The proxy of the machine refused the call: the org never had it. */
+  | typeof PROXY_REFUSED
   /** A scratch org past its expiration date: Salesforce deleted it, and no reconnect brings it back. */
   | 'SCRATCH_ORG_EXPIRED';
 
@@ -20,13 +24,15 @@ export class OrgConnectionError extends Error {
    * @param code - What failed.
    * @param orgId - The org it failed for.
    * @param detail - What the user reads after the code.
+   * @param options.cause - The error it was made of, when a reader has more to take from it.
    */
   constructor(
     readonly code: OrgConnectionErrorCode,
     readonly orgId: string,
     detail: string,
+    options?: { cause: unknown },
   ) {
-    super(`${code}: ${detail}`);
+    super(`${code}: ${detail}`, options);
     this.name = 'OrgConnectionError';
   }
 }

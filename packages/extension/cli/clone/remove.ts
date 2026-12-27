@@ -125,6 +125,7 @@ import {
   type InFlightReconciliation,
 } from '../../src/modules/forge/ForgeInFlight.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { orgNotReachedOf } from '../../src/core/common/orgNotReached.js';
 import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
 import {
   OTHER_ORG,
@@ -135,8 +136,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from '../runRefused.js';
-import { ORG_UNTYPED } from '../jsonFailure.js';
-import { REFUSED_EXIT, untypedTargetRefusal } from '../targetKind.js';
+import { REFUSED_EXIT, untypedTargetCode, untypedTargetRefusal } from '../targetKind.js';
 import { UNDELETABLE_NOT_LEFT, undeletableAnswer } from '../undeletableAnswer.js';
 import {
   targetAutomationReader,
@@ -314,7 +314,8 @@ export async function typeOrg(conn: Connection): Promise<TypedOrg> {
 /**
  * The org a run is removed from, previewed or verified in, typed by
  * {@link typeOrg}. One that does not say what it is ends the command on a
- * `refused (ORG_UNTYPED): …` line, exit {@link REFUSED_EXIT}, as a clone ends:
+ * `refused (ORG_UNTYPED): …` line, `PROXY_REFUSED` where a proxy refused the
+ * call, exit {@link REFUSED_EXIT}, as a clone ends:
  * what `typeOrg` threw ended it on "FATAL:" and the error's stack.
  */
 export async function typeRunOrg(
@@ -325,6 +326,7 @@ export async function typeRunOrg(
   try {
     return await typeOrg(conn);
   } catch (err: unknown) {
+    const notReached = orgNotReachedOf(err);
     const words =
       does === 'delete'
         ? untypedTargetRefusal(alias, err, {
@@ -332,12 +334,14 @@ export async function typeRunOrg(
             action: 'delete',
             readOnly: '--preview',
           })
-        : `${alias} did not say what org it is (${extractErrorMessage(err)}), and a run is read ` +
-          `in the org it wrote to only. "sf org display --target-org ${alias}" says what sf ` +
-          'holds for it. Nothing of the run was read.';
+        : notReached !== undefined
+          ? `${alias} was not reached. ${notReached.said} ${notReached.fix} Nothing of the run was read.`
+          : `${alias} did not say what org it is (${extractErrorMessage(err)}), and a run is read ` +
+            `in the org it wrote to only. "sf org display --target-org ${alias}" says what sf ` +
+            'holds for it. Nothing of the run was read.';
     // On one line: jsforce says an org that answers a page of HTML in eight.
     const message = words.replace(/\s*\n\s*/g, ' ');
-    process.stderr.write(`${refusedLine({ code: ORG_UNTYPED, message })}\n`);
+    process.stderr.write(`${refusedLine({ code: untypedTargetCode(err), message })}\n`);
     return process.exit(REFUSED_EXIT);
   }
 }

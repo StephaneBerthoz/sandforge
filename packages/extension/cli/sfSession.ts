@@ -37,10 +37,11 @@ import {
   sfDisplayFailure,
   SfSessionError,
 } from './sfFailure.js';
-import { proxyFor } from '../src/core/connection/proxyFor.js';
+import { namedProxyFor, proxyFor } from '../src/core/connection/proxyFor.js';
 import { hearRefusedSession, noteRefusedSession } from '../src/core/connection/refusedSession.js';
 import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
+import { sayingWhoAnswered } from '../src/core/connection/whoAnswered.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
 /** The version of the API every connection of the command lines speaks. */
@@ -326,7 +327,7 @@ function connectionOf(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connect
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   startFirstCountAt(conn, takeLoadingRequests(org));
-  return withTokenFreeIdentity(conn);
+  return withTokenFreeIdentity(sayingWhoAnswered(conn, (url) => namedProxyFor(url, env)));
 }
 
 /**

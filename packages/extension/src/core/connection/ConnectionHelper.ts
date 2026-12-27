@@ -7,7 +7,8 @@ import { ConnectionPool } from './ConnectionPool';
 import { CircuitBreaker } from './CircuitBreaker';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
-import { isNetworkError } from '../common/isNetworkError.js';
+import { isNetworkError, networkFailureOf } from '../common/isNetworkError.js';
+import { orgNotReachedOf, PROXY_REFUSED, proxyRefusalOf } from '../common/orgNotReached.js';
 import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
@@ -548,6 +549,28 @@ interface SessionCheck {
 /** The check of each org's session under way, by org id. */
 const checksInFlight = new Map<string, SessionCheck>();
 
+/**
+ * The error of an org that could not be asked for its session: under its code
+ * where the proxy of the machine refused the call, for the panel to say so in
+ * the user's language.
+ */
+function connectionFailed(orgId: string, alias: string, err: unknown): Error {
+  const cause = orgNotReachedOf(err);
+  if (proxyRefusalOf(err) === undefined) {
+    return new Error(
+      `Connection failed for "${alias}": ${extractErrorMessage(err)}`,
+      cause === undefined ? undefined : { cause },
+    );
+  }
+  const said =
+    cause === undefined
+      ? extractErrorMessage(err).replace(`${PROXY_REFUSED}: `, '')
+      : `${cause.said} ${cause.fix}`;
+  return new OrgConnectionError(PROXY_REFUSED, orgId, `"${alias}" was not reached. ${said}`, {
+    cause,
+  });
+}
+
 /** Steps 2 to 4 of {@link getJsforceConnection}, for the credentials stored of `org`. */
 async function checkedConnection(
   orgId: string,
@@ -679,13 +702,11 @@ async function checkedConnection(
         // nothing of the login: the org is not marked expired for it.
         if (
           expiredOn === undefined &&
-          (isNetworkError(recoveryErr) ||
+          (networkFailureOf(recoveryErr) !== undefined ||
             extractErrorMessage(recoveryErr) === identityTimeoutMessage)
         ) {
           circuitBreaker.recordFailure();
-          throw new Error(
-            `Connection failed for "${org.alias}": ${extractErrorMessage(recoveryErr)}`,
-          );
+          throw connectionFailed(orgId, org.alias, recoveryErr);
         }
         // Refresh failed or the new token was rejected too: this DOES count
         // as a breaker failure, and the user gets an actionable message.
@@ -732,7 +753,7 @@ async function checkedConnection(
           `(cause: ${message})`,
       );
     }
-    throw new Error(`Connection failed for "${org.alias}": ${message}`);
+    throw connectionFailed(orgId, org.alias, err);
   } finally {
     // Always release the half-open permit, on every success/failure/refresh
     // path. Without this a failure in half-open leaves halfOpenInFlight stuck

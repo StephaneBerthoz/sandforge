@@ -785,6 +785,7 @@ describe('translateError in every other module', () => {
       'DUPLICATE_USERNAME',
       'ORG_AUTH_EXPIRED',
       'ORG_TEMPORARILY_UNREACHABLE',
+      'PROXY_REFUSED',
       'NO_CLI_ORGS',
       'CLI_LOGIN_ENDED',
     ]) {
@@ -924,6 +925,17 @@ describe('translateError in every other module', () => {
 });
 
 describe('the connection errors a panel words by their code', () => {
+  it('explains a call a proxy refused under its message, which names the proxy and the host', () => {
+    expect(
+      translateError('PROXY_REFUSED: "UAT" was not reached. The proxy refused the call.'),
+    ).toMatchObject({
+      severity: 'error',
+      explanationKey: 'errors.proxyRefused.explanation',
+      actionKey: 'errors.proxyRefused.action',
+    });
+    expect(panelWordingOf('PROXY_REFUSED')).toBeUndefined();
+  });
+
   it('gives the keys the panel words an expired session, an unreachable org and an empty CLI with', () => {
     expect(panelWordingOf('ORG_AUTH_EXPIRED')).toEqual({
       explanationKey: 'errors.orgAuthExpired.explanation',

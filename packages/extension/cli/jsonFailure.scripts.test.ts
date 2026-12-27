@@ -402,10 +402,10 @@ describe('a script that ends on a failure with --json', () => {
       ],
       // Its dry run types the target first, as its real run does: an org
       // that does not answer is one it cannot tell from a production one,
-      // refused in the words Seed and Sync refuse theirs in, the error's own
-      // within them, on its line and with no stack.
+      // refused in the words Seed and Sync refuse theirs in, what to do about
+      // the network within them, on its line and with no stack.
       'ORG_UNTYPED',
-      /^DEV did not answer \(request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED.*\), and sandforge clone writes to no org it cannot tell from a production one\./,
+      /^DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. 127\.0\.0\.1:9 could not be reached \(connect ECONNREFUSED 127\.0\.0\.1:9\)\. Check the network .* Nothing was written\.$/,
       false,
     ],
     [

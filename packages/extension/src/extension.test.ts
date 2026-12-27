@@ -195,6 +195,7 @@ import type { SidebarViewProvider } from './providers/SidebarViewProvider';
 import { ExtensionHandlers } from './bridge/ExtensionHandlers';
 import type { StatusBarOrg } from './extension';
 import type { MessageBrokerOptions } from './bridge/MessageBroker';
+import { namedProxyFor, readEditorProxyBy } from './core/connection/proxyFor.js';
 
 function createMockMemento(): import('vscode').Memento {
   const store = new Map<string, unknown>();
@@ -651,6 +652,42 @@ describe('extension', () => {
       expect(ran).not.toContain('workbench.view.extension.sandforge');
       expect(ran).not.toContain('sandforge.openHome');
     } finally {
+      vi.mocked(vscode.workspace.getConfiguration).mockImplementation(
+        () =>
+          ({
+            get: vi.fn((_key: string, fallback: unknown) => fallback),
+          }) as unknown as ReturnType<typeof vscode.workspace.getConfiguration>,
+      );
+    }
+  });
+
+  it('names the proxy of the settings for a call it refuses, unless the editor goes through none', async () => {
+    const vscode = await import('vscode');
+    const settings = (proxySupport: string): void => {
+      vi.mocked(vscode.workspace.getConfiguration).mockImplementation(
+        () =>
+          ({
+            get: vi.fn(
+              (key: string, fallback: unknown) =>
+                ({
+                  'http.proxy': 'http://proxy.example.test:8080',
+                  'http.proxySupport': proxySupport,
+                })[key] ?? fallback,
+            ),
+          }) as unknown as ReturnType<typeof vscode.workspace.getConfiguration>,
+      );
+    };
+    try {
+      settings('override');
+      activate(createContext());
+      expect(namedProxyFor('https://acme.my.salesforce.com', {})).toMatchObject({
+        namedBy: 'the "http.proxy" setting of VS Code',
+        address: 'http://proxy.example.test:8080',
+      });
+      settings('off');
+      expect(namedProxyFor('https://acme.my.salesforce.com', {})).toBeUndefined();
+    } finally {
+      readEditorProxyBy(() => undefined);
       vi.mocked(vscode.workspace.getConfiguration).mockImplementation(
         () =>
           ({

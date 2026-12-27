@@ -8485,6 +8485,10 @@
       "explanation": "この組織への呼び出しが続けて何度か失敗したため、SandForge は少し待ってから再度呼び出します。",
       "action": "1 分後にもう一度お試しください。"
     },
+    "proxyRefused": {
+      "explanation": "このマシンが経由するプロキシが呼び出しを拒否したため、組織には届いていません。",
+      "action": "HTTP 407: プロキシが求めるユーザー名とパスワードを、HTTPS_PROXY または VS Code の「http.proxy」設定にあるプロキシのアドレスに入れてください。HTTP 403: プロキシの管理者に *.salesforce.com を許可するよう依頼してください。HTTP 502 または 504: プロキシが Salesforce に到達できません。しばらくしてからもう一度お試しください。"
+    },
     "noCliOrgs": {
       "explanation": "Salesforce CLI にはまだ組織がありません。",
       "action": "代わりにブラウザでログインしてください。Salesforce のログイン画面が開きます。"

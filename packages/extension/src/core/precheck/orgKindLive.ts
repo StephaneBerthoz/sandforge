@@ -15,7 +15,9 @@
 import type { Connection } from 'jsforce';
 import { orgTypeOf, orgTypeToGuardTier } from '@sandforge/shared';
 import { isAuthError } from '../common/isAuthError.js';
-import { isNetworkError } from '../common/isNetworkError.js';
+import { networkFailureOf } from '../common/isNetworkError.js';
+import { orgNotReachedOf } from '../common/orgNotReached.js';
+import { withoutWebPage } from '../common/webPage.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../connection/signInLine.js';
 
 /** An org as a live read types it: a sandbox, or not and its edition. */
@@ -87,7 +89,7 @@ export type UntypedCause = 'auth' | 'network' | 'organizationRefused';
 /** The cause of a failed {@link typeTarget}, when one lifts it. */
 export function untypedCauseOf(err: unknown): UntypedCause | undefined {
   if (isAuthError(err)) return 'auth';
-  if (isNetworkError(err)) return 'network';
+  if (networkFailureOf(err) !== undefined) return 'network';
   if (organizationRefused(err)) return 'organizationRefused';
   return undefined;
 }
@@ -99,7 +101,11 @@ export function untypedCauseOf(err: unknown): UntypedCause | undefined {
  * looking for a production org that was not there.
  */
 export function untypedWords(orgName: string, err: unknown, cause: UntypedCause): string {
-  const why = err instanceof Error ? err.message : String(err);
+  const why = withoutWebPage(err instanceof Error ? err.message : String(err));
+  const notReached = orgNotReachedOf(err);
+  if (notReached !== undefined) {
+    return `${orgName} was not reached. ${notReached.said} ${notReached.fix}`;
+  }
   switch (cause) {
     case 'auth':
       return (
