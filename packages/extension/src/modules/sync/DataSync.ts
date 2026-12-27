@@ -20,6 +20,7 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import { lookupsAmong } from '../../core/common/ruleMatchedFields.js';
 import {
   addressedBy,
   applyMappingsAndAddOns,
@@ -654,12 +655,15 @@ export class DataSync {
       );
     };
     const described = target?.fields
-      ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
+      ? {
+          described: new Set(target.fields.map(({ name }) => name.toLowerCase())),
+          lookups: lookupsAmong(target.fields),
+        }
       : undefined;
     /** A row the target refused, sent as `sent`, `place` its own among `prepared.payloads`. */
     const refusedRow = (place: number, sent: Record<string, unknown>): RuledSyncRow => ({
       ...rowAt(prepared.sentAt[place], sent),
-      ...(described ? { described } : {}),
+      ...described,
     });
     /**
      * The calls of a write of `payloads`, told to the run ({@link toldOf}). A

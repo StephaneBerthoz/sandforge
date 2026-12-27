@@ -53,6 +53,8 @@ export interface RuledSyncRow {
   contactPoint: (field: string) => boolean;
   /** The target's fields of the object, lowercased; absent, any name passes for one. */
   described?: ReadonlySet<string>;
+  /** The lookups among them, lowercased: one the row went without is blank in the target. */
+  lookups?: ReadonlySet<string>;
 }
 
 /** Two values of a field alike, an empty field being empty however it is told. */
@@ -133,7 +135,7 @@ export function onAFictionalNumber(
  * linked.
  */
 function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
-  const { sent, made, source, described } = row;
+  const { sent, made, source, described, lookups } = row;
   const { read, written, drawn } = readOf(row);
   const matchedOn = fieldsMatchedOn(answer.duplicateMatch);
   const own =
@@ -145,6 +147,7 @@ function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | und
       drawn,
       source: { ...source, ...made },
       ...(described ? { described } : {}),
+      ...(lookups ? { lookups } : {}),
     });
   const fields = own ?? anonymizedOfTheRow(written, sent, read);
   if (fields.length === 0) return undefined;

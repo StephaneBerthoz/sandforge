@@ -151,6 +151,25 @@ describe('ruledRowLink', () => {
     ]);
   });
 
+  it('links nothing the rule matched on a lookup the row went without and an empty field, unless it matched a value beside them', () => {
+    const source = { LastName: 'Roe', Email: null, AccountId: '001000000000001AAA' };
+    const withoutIt = row({
+      source,
+      made: source,
+      sent: { LastName: 'Roe', Email: null },
+      described: new Set(['lastname', 'email', 'accountid']),
+      lookups: new Set(['accountid']),
+    });
+
+    const answer = ruledRowLink(withoutIt, refusedOn('AccountId', 'Email'));
+
+    expect(answer.existingId).toBeUndefined();
+    expect(answer.errors[0]).toContain(
+      'the rule matched this one on AccountId, Email, which it holds no value in.',
+    );
+    expect(ruledRowLink(withoutIt, refusedOn('AccountId', 'LastName')).existingId).toBe(HELD);
+  });
+
   it('links a row matched on a fictional number its source held only to the record of its own name', async () => {
     const source = { FirstName: 'Jane', LastName: 'Roe', Phone: '+33 6 39 98 12 34' };
     const asRead = row({ source, made: source, sent: source });

@@ -63,6 +63,14 @@ function syncInto(
           { name: 'Phone', type: 'phone', createable: true, updateable: true },
           { name: 'Department', type: 'string', createable: true, updateable: true },
           { name: 'Key__c', type: 'string', createable: true, updateable: true, externalId: true },
+          { name: 'Email', type: 'email', createable: true, updateable: true },
+          {
+            name: 'AccountId',
+            type: 'reference',
+            referenceTo: ['Account'],
+            createable: true,
+            updateable: true,
+          },
         ],
       }),
   });
@@ -236,6 +244,47 @@ describe('a row of an insert a blocking duplicate rule refuses', () => {
     expect(anothers.outcome.existingId).toBeUndefined();
     expect(anothers.told).toBe(0);
     expect(anothers.outcome.errors[0]).toContain("does not carry this one's name");
+  });
+
+  it('stays refused when, sent again without an account the target lacks, the rule matched it on that and an empty email', async () => {
+    const sources = contacts(1, [0], { AccountId: fakeId('001', 5), Email: null });
+    const into = async (compares: string[]) => {
+      const org = duplicateRuleOrg({ blocks: true, twinOf: HELD, compares });
+      const { sobject } = org.connection;
+      org.connection.sobject = (name) => {
+        const calls = sobject(name);
+        return {
+          ...calls,
+          // An account the target does not hold: the row is refused for it first.
+          create: ((rows: Record<string, unknown>[], options?: never) =>
+            Array.isArray(rows) && rows.some((row) => row['AccountId'] !== undefined)
+              ? Promise.resolve(
+                  rows.map(() => ({
+                    success: false,
+                    errors: [
+                      {
+                        statusCode: 'INVALID_CROSS_REFERENCE_KEY',
+                        message: 'invalid cross reference id',
+                        fields: ['AccountId'],
+                      },
+                    ],
+                  })),
+                )
+              : calls.create(rows, options)) as typeof calls.create,
+        };
+      };
+      const { outcomes } = await syncInto(org).write(sources);
+      return { outcome: outcomes[0], sent: alone(org).map((call) => call.rows[0]) };
+    };
+
+    const onNothing = await into(['AccountId', 'Email']);
+    const onItsName = await into(['AccountId', 'LastName']);
+
+    expect(onNothing.sent).toHaveLength(1);
+    expect(onNothing.sent[0]).not.toHaveProperty('AccountId');
+    expect(onNothing.outcome.existingId).toBeUndefined();
+    expect(onNothing.outcome.errors[0]).toContain('AccountId, Email, which it holds no value in');
+    expect(onItsName.outcome.existingId).toBe(HELD);
   });
 
   it('is linked whatever number the run drew it, unless the rule matched it on that number', async () => {
