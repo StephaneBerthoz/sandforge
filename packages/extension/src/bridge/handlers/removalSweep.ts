@@ -49,7 +49,11 @@ import {
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
 import { quoteSyncCopiesOf } from '../../modules/forge/quoteSyncCopies.js';
-import { runsNotedIn, type StorageWrittenOptions } from '../../modules/forge/storageWritten.js';
+import {
+  isOfTheOtherSide,
+  runsNotedIn,
+  type StorageWrittenOptions,
+} from '../../modules/forge/storageWritten.js';
 import { LATE_WITHIN_MS, madeKept, TIE_LEAD_MS } from '../../modules/forge/sweepTies.js';
 import { WRITES_WITH_NO_RUN_FILE } from '../../modules/audit/auditTrail.js';
 import type { SyncRunKept, SyncRunRemovalState } from '../../modules/sync/SyncRunCreations.js';
@@ -413,23 +417,47 @@ export function auditedRunsOf(
     });
 }
 
+/** What {@link notedRunsOn} is told of the run removed. */
+export interface NotedBeside {
+  /** The actions of the module the sweep is for, as {@link auditedRunsOf} is told them. */
+  own?: readonly AuditAction[];
+  /**
+   * The run removed, when the side that ran it is not known: a run of the
+   * other side that may be it, of its kind and of a span that holds its own,
+   * is taken for it.
+   */
+  itself?: { actions: readonly AuditAction[]; from: number; to: number };
+}
+
 /**
- * The runs {@link auditedRunsOf} tells of, as each was noted where every
- * window and terminal of this machine reads it (`runsNotedIn`): those that
- * have not ended or were killed, which no entry names, and those whose entry
- * is in another place's trail, the editor's for a command line. One the trail
- * read names too is told twice, which counts as once.
+ * The runs of this machine on an org that neither the files nor the audit
+ * trail of this side name, as each was noted where the extension and the
+ * command lines both read it (`runsNotedIn`): of the writes the trail alone
+ * keeps of, those still writing or killed since, up to now; and every run of
+ * the other side, a clone, a Sync or a seed among them, whose files and trail
+ * it alone reads. What they wrote is not named, and they count all the same.
  *
  * @param orgId - The org, by its Organization Id.
  */
 export function notedRunsOn(
   orgId: string,
-  own: readonly AuditAction[] = [],
+  { own = [], itself }: NotedBeside = {},
   options?: StorageWrittenOptions,
 ): LocalRun[] {
   const isIn = (actions: Iterable<string>, action: string) => new Set(actions).has(action);
   return runsNotedIn(orgId, options)
-    .filter(({ action }) => isIn(WRITES_WITH_NO_RUN_FILE, action) && !isIn(own, action))
+    .filter((run) => {
+      if (isIn(own, run.action)) return false;
+      if (!isOfTheOtherSide(run)) {
+        return run.ended !== true && isIn(WRITES_WITH_NO_RUN_FILE, run.action);
+      }
+      return !(
+        itself !== undefined &&
+        isIn(itself.actions, run.action) &&
+        run.from <= itself.from + OTHER_RUN_LEEWAY_MS &&
+        run.to >= itself.to - OTHER_RUN_LEEWAY_MS
+      );
+    })
     .map(({ action, from, to }) => ({
       ids: [],
       idsUntold: true,

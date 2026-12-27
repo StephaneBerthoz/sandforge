@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BaseMessage, SyncConfig } from '@sandforge/shared';
+import type { AuditAction, BaseMessage, SyncConfig } from '@sandforge/shared';
 import { DEFAULT_ROBUSTNESS_CONFIG, OrgSafetyTier, PROTOCOL_VERSION } from '@sandforge/shared';
 import { ExtensionHandlers } from './ExtensionHandlers';
 import type { ExtensionHandlersDeps } from './ExtensionHandlers';
@@ -19,7 +19,13 @@ import type { SfdxBridge, SfdxImportResult } from '../core/connection/SfdxBridge
 import { getJsforceConnection } from '../core/connection/ConnectionHelper';
 import { PipelineOrchestrator } from '../modules/automation/PipelineOrchestrator';
 import type { Services } from '../services';
-import { emptyCounts, noteRunBegun, recordWriteRun } from '../modules/audit/auditTrail';
+import {
+  emptyCounts,
+  noteRunBegun,
+  noteRunWritten,
+  recordWriteRun,
+} from '../modules/audit/auditTrail';
+import { noteRunsAs } from '../modules/forge/storageWritten';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -454,29 +460,43 @@ describe('ExtensionHandlers', () => {
       });
 
       it.each([
-        ['forgeHandler', ['backup_restore', 'frozen_load']],
-        ['syncRemovalHandler', ['backup_restore', 'frozen_load']],
+        ['forgeHandler', 4],
+        ['syncRemovalHandler', 4],
         // A load is told of the other loads by the sas each writes to.
-        ['frozenHandler', ['backup_restore']],
+        ['frozenHandler', 3],
       ])(
-        'tells %s of a run begun in another window or terminal whose end nothing says',
-        async (name, actions) => {
+        'tells %s of the %i runs no history of the extension names: with no end, or of a terminal',
+        async (name, count) => {
           const org = '00D000000000071AAA';
-          for (const action of ['backup_restore', 'frozen_load', 'seed_execute'] as const) {
-            noteRunBegun({ action, orgId: org, operationId: `op-${action}` }, 0, new Date(during));
+          const began = (action: AuditAction, ended: boolean): void => {
+            const one = { action, orgId: org, operationId: `op-${action}-${ended}` };
+            noteRunBegun(one, 0, new Date(during));
+            if (ended) noteRunWritten({ ...one, objects: [] }, new Date(during + 1000));
+          };
+          began('seed_execute', true);
+          began('checkpoint_rewind', true);
+          noteRunsAs('extension');
+          try {
+            began('backup_restore', false);
+            began('frozen_load', false);
+            // Named by its own history, or by its trail once it ended.
+            began('sync_execute', false);
+            began('autopilot_execute', true);
+
+            const runs = await parts()[name].otherModuleRuns(org, WRITTEN);
+
+            expect(runs.filter((one) => one.idsUntold)).toEqual(
+              Array.from({ length: count }, () => ({
+                ids: [],
+                idsUntold: true,
+                from: during,
+                to: expect.any(Number) as number,
+              })),
+            );
+          } finally {
+            noteRunsAs('terminal');
+            vi.restoreAllMocks();
           }
-
-          const runs = await parts()[name].otherModuleRuns(org, WRITTEN);
-
-          expect(runs.filter((one) => one.idsUntold)).toEqual(
-            actions.map(() => ({
-              ids: [],
-              idsUntold: true,
-              from: during,
-              to: expect.any(Number) as number,
-            })),
-          );
-          vi.restoreAllMocks();
         },
       );
 

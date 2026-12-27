@@ -29,8 +29,9 @@
  *
  * The sweep of a run's removal reads there too which runs wrote beside it
  * ({@link runsNotedIn}). One that keeps no file of its own is named in the
- * audit trail alone, as it ends and never when it was killed, and the trail
- * of the panel's runs is in the editor, where no command line reads it.
+ * audit trail alone, as it ends and never when it was killed; and what the
+ * extension keeps of its runs, their files and their trail, is in the
+ * editor's storage, which no command line reads, nor it what theirs keep.
  */
 
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -150,6 +151,7 @@ const noteSchema = z.union([
     host: z.string(),
     rowBytes: z.record(z.string(), z.number().nonnegative()).optional(),
     action: z.string().min(1).max(60).optional(),
+    side: z.enum(['extension', 'terminal']).optional(),
     sas: z.string().min(1).max(100).optional(),
   }),
 ]);
@@ -181,6 +183,8 @@ interface Begun {
   rowBytes?: Readonly<Record<string, number>>;
   /** What it does, of a run {@link runsNotedIn} tells of. */
   action?: string;
+  /** Which side ran it ({@link noteRunsAs}). */
+  side?: RunSide;
   /** The mark of the sas it writes to, of a load (`sasMarkOf`). */
   sas?: string;
 }
@@ -225,6 +229,7 @@ function notesOf(file: string): Note[] {
               host: data.host,
               ...(data.rowBytes !== undefined ? { rowBytes: data.rowBytes } : {}),
               ...(data.action !== undefined ? { action: data.action } : {}),
+              ...(data.side !== undefined ? { side: data.side } : {}),
               ...(data.sas !== undefined ? { sas: data.sas } : {}),
             },
     );
@@ -280,6 +285,21 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
   }
 }
 
+/** Which side of SandForge runs a run: each keeps its runs where the other does not read them. */
+export type RunSide = 'extension' | 'terminal';
+
+let thisSide: RunSide = 'terminal';
+
+/** Have the runs this process notes said to be of `side`: the extension's, told as it starts. */
+export function noteRunsAs(side: RunSide): void {
+  thisSide = side;
+}
+
+/** Whether a run was run by the other side than this process's. */
+export function isOfTheOtherSide(run: Pick<RunNoted, 'side'>): boolean {
+  return run.side !== undefined && run.side !== thisSide;
+}
+
 /** Note what `/limits` of an org said it had left, in MB, as a gate read it. */
 export function noteStorageSaid(
   orgId: string,
@@ -332,7 +352,7 @@ export function noteStorageBegun(
       pid: process.pid,
       host: hostname(),
       ...(Object.keys(rowBytes).length > 0 ? { rowBytes } : {}),
-      ...(options.action !== undefined ? { action: options.action } : {}),
+      ...(options.action !== undefined ? { action: options.action, side: thisSide } : {}),
       ...(options.sas !== undefined ? { sas: options.sas } : {}),
     },
     options,
@@ -348,6 +368,9 @@ export interface RunNoted {
   from: number;
   /** When it ended, or up to when it may have written. */
   to: number;
+  /** Its end is noted. */
+  ended?: true;
+  side?: RunSide;
 }
 
 /**
@@ -375,9 +398,11 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     return [
       {
         action: note.action,
+        ...(note.side !== undefined ? { side: note.side } : {}),
         ...(note.sas !== undefined ? { sas: note.sas } : {}),
         from: note.at,
         to: Math.max(note.at, endOf.get(note.run) ?? Math.min(now, note.at + KEPT_MS)),
+        ...(endOf.has(note.run) ? { ended: true as const } : {}),
       },
     ];
   });

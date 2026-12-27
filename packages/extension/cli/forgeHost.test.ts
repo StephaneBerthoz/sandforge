@@ -15,6 +15,8 @@ vi.mock(
 );
 
 import { createForgeHost, goOn, hostVscode, type HostQuestion } from './forgeHost.js';
+import { noteRunBegun } from '../src/modules/audit/auditTrail.js';
+import { runsNotedIn } from '../src/modules/forge/storageWritten.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 
@@ -71,6 +73,11 @@ describe('createForgeHost', () => {
       const history = await host.request({ type: 'forge:history:list' });
       expect(history.outcome).toBe('answered');
       expect(history.message?.payload).toMatchObject({ history: [] });
+
+      // Its runs stay a command line's, whose removals the extension's do not read.
+      const orgId = '00D000000000009AAA';
+      noteRunBegun({ action: 'forge_execute', orgId, operationId: 'forge-of-the-host' }, 1);
+      expect(runsNotedIn(orgId).map(({ side }) => side)).toEqual(['terminal']);
 
       // The orchestrator is in: a discovery runs, where a host without it is
       // refused as not initialized. Of an org nobody registered, it reads nothing.

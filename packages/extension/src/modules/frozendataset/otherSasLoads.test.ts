@@ -8,10 +8,13 @@ import {
   indexLoad,
   indexedLoadsOf,
   lastWriteOfLoad,
+  notedLoadsInto,
   otherSasRunsOf,
   sasMarkOf,
 } from './otherSasLoads.js';
 import { inSweepWindow } from '../../bridge/handlers/removalSweep.js';
+import { noteRunBegun, noteRunWritten } from '../audit/auditTrail.js';
+import { noteRunsAs } from '../forge/storageWritten.js';
 
 const ORG = '00D000000000009AAA';
 const START = '2026-10-01T10:00:00.000Z';
@@ -210,5 +213,30 @@ describe('the index of the command line’s loads', () => {
     indexLoad(dir, { organizationId: ORG, sas: 'sha256:b', endedAt: END });
 
     expect(indexedLoadsOf(dir, ORG)).toEqual([{ sas: 'sha256:b', endedAt: END }]);
+  });
+});
+
+describe('notedLoadsInto', () => {
+  const begin = (operationId: string, sas: string | undefined, ended?: string) => {
+    const run = { action: 'frozen_load', orgId: ORG, operationId } as const;
+    noteRunBegun({ ...run, ...(sas ? { sas } : {}) }, 1, new Date(START));
+    if (ended !== undefined) noteRunWritten({ ...run, objects: [] }, new Date(ended));
+  };
+
+  it('gives the loads no trail or index of this side names: with no end, or of the other side', () => {
+    begin('ended-here', 'sha256:a', END);
+    begin('under-way', 'sha256:b');
+    begin('unmarked', undefined);
+    noteRunsAs('extension');
+    try {
+      begin('ended-there', 'sha256:c', END);
+    } finally {
+      noteRunsAs('terminal');
+    }
+
+    expect(notedLoadsInto(ORG)).toEqual([
+      { sas: 'sha256:b', startedAt: START, endedAt: expect.any(String) as string },
+      { sas: 'sha256:c', startedAt: START, endedAt: END },
+    ]);
   });
 });

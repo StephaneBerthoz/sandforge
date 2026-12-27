@@ -15,6 +15,7 @@ import { installSchemeOf, readConfiguredLanguage } from './providers/webviewHtml
 import { postGrappeEvent, readGrappeConfig } from './bridge/handlers/HandlerTypes';
 import { PipelineMarketplace } from './modules/automation/PipelineMarketplace';
 import { LiveOperationTracker } from './modules/monitor/LiveOperationTracker';
+import { noteRunsAs } from './modules/forge/storageWritten';
 import { BackupRecordStore, nodeBackupFiles } from './modules/dataops/BackupRecordStore';
 import {
   createdCount,
@@ -220,6 +221,10 @@ export function activate(context: vscode.ExtensionContext): void {
       ? undefined
       : settings.get<string>('http.proxy');
   });
+  // The runs this window notes as they begin are said to be the extension's:
+  // a removal from a terminal reads neither their files nor their audit trail,
+  // both in the editor's storage. Here and nowhere the command lines share.
+  noteRunsAs('extension');
 
   // 1b. Composition root — wires core adapters (telemetry, storage, fs)
   // and exposes orchestrator factories. Also kicks off SecretStorage migration.

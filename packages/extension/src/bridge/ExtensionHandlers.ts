@@ -662,8 +662,8 @@ export class ExtensionHandlers {
    * beside those it keeps itself: what Forge, Sync and Seed keep of theirs,
    * the writes the audit trail alone names, a Frozen load and a replay of a
    * checkpoint among them, for the sweep of one of which its sas tells, each
-   * from its start to its end (`auditedRunsOf`), those of them this trail
-   * does not name, still writing, killed, or of a command line
+   * from its start to its end (`auditedRunsOf`), the runs no history of the
+   * extension names, still writing, killed, or of a command line
    * (`notedRunsOn`), and a run of a handler that writes to the org now, which
    * no history holds yet.
    */
@@ -687,7 +687,7 @@ export class ExtensionHandlers {
         ...(module === 'sync' ? [] : await this.syncRemovalHandler.localRunsOn(orgId)),
         ...(module === 'seed' ? [] : await this.seedRemovalHandler.localRunsOn(orgId)),
         ...auditedRunsOf(entries, module === 'frozen' ? LOADS_OF_A_SAS : []),
-        ...notedRunsOn(orgId, module === 'frozen' ? LOADS_OF_A_SAS : []),
+        ...notedRunsOn(orgId, module === 'frozen' ? { own: LOADS_OF_A_SAS } : {}),
       ];
       if (writers().some((writer) => writer !== own && writer.isWritingTo(orgId))) {
         const now = Date.now();

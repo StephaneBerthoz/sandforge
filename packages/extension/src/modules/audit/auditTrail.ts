@@ -347,9 +347,8 @@ const WRITING_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
  * says when its run began ({@link noteRunBegun}), so one that wrote in the
  * window is seen however long after it ended. An entry of a version before
  * 1.96.0 dates the end alone, but for a load. A run that has not ended, or
- * was killed, has no entry, and one of the panel has it in the editor's
- * storage, which no command line reads: one that creates or deletes records is
- * read as well where it was noted as it began (`runsNotedIn`).
+ * was killed, has no entry: one that creates or deletes records is read where
+ * it was noted as it began (`notedRunsOn`).
  */
 export const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'autopilot_execute',
@@ -361,6 +360,21 @@ export const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAc
   // A load, a replay of a checkpoint among them, keeps its mapping in its sas
   // folder, which another module's sweep does not know.
   ...LOADS_OF_A_SAS,
+]);
+
+/**
+ * The runs that keep a file of the records they create, each where the side
+ * that ran it does: in the editor's storage for the extension's, in the
+ * journal folder for a command line's. The sweep of a run's removal reads the
+ * files of its own side, and is told of the others' by the note each made as it
+ * began (`notedRunsOn`).
+ */
+export const WRITES_WITH_A_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
+  'forge_execute',
+  'sync_execute',
+  'seed_execute',
+  'seed_csv_import',
+  'seed_clone',
 ]);
 
 /**
@@ -462,10 +476,10 @@ export interface RunEstimate {
  *
  * Its entry says when it began ({@link auditEntryOf}), a run no gate weighed
  * included, as a restore or a masking, given 0: the sweep of a run it wrote
- * beside tells by it that it did (`auditedRunsOf`). That sweep is told of it by
- * this note too, where no file of its own names it
- * ({@link WRITES_WITH_NO_RUN_FILE}): with the sas it writes to, for a load
- * (`sasMarkOf`), which tells its own from another's.
+ * beside tells by it that it did (`auditedRunsOf`). While no entry and no file
+ * that sweep reads names it, it is told of it by this note (`notedRunsOn`):
+ * with the sas it writes to, for a load (`sasMarkOf`), which tells its own
+ * from another's.
  * Never throws.
  */
 export function noteRunBegun(
@@ -487,7 +501,9 @@ export function noteRunBegun(
   noteStorageBegun(run.orgId, run.operationId, mb, {
     now,
     ...(rowBytes !== undefined ? { rowBytes } : {}),
-    ...(WRITES_WITH_NO_RUN_FILE.has(run.action) ? { action: run.action } : {}),
+    ...(WRITES_WITH_NO_RUN_FILE.has(run.action) || WRITES_WITH_A_RUN_FILE.has(run.action)
+      ? { action: run.action }
+      : {}),
     ...(run.sas !== undefined ? { sas: run.sas } : {}),
   });
 }

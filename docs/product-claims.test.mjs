@@ -5531,6 +5531,16 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
     /an Autopilot copy, a restore, a rewind, a replay of a checkpoint or a Frozen load[^.]*the audit trail names them without their records[^.]*or with no end yet[^.]*`--sweep-late` is refused/,
     'the Forge reference no longer says --sweep-late is refused beside the runs the audit trail alone names',
   );
+  assert.match(
+    exportedFunction(removalSweep, 'removalSweep.ts', 'notedRunsOn'),
+    /isOfTheOtherSide\(run\)/,
+    'the runs of the extension no longer count beside a removal of a command line — re-point this gate',
+  );
+  assert.match(
+    sweep,
+    /So is it beside any run of the extension, a clone, a Sync or a Seed run included/,
+    'the Forge reference no longer says --sweep-late is refused beside a run of the extension',
+  );
 });
 
 /*

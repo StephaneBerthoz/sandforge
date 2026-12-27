@@ -1472,6 +1472,13 @@ export function syncRunSpanOf(
     : undefined;
 }
 
+/** The actions a run removed may have been noted with: a Sync's or a seed's by its run id, else a clone's. */
+function kindOf(own: OwnRun): readonly AuditAction[] {
+  return own.runId === undefined
+    ? ['forge_execute']
+    : ['sync_execute', 'seed_execute', 'seed_csv_import', 'seed_clone'];
+}
+
 /** Whether two org ids name the same org, an 18-character id and its first 15 alike. */
 function sameOrgId(a: string | undefined, b: string): boolean {
   return a !== undefined && a.length >= 15 && a.slice(0, 15) === b.slice(0, 15);
@@ -1488,9 +1495,9 @@ function sameOrgId(a: string | undefined, b: string): boolean {
  * every session writes to as one user, two runs a minute apart, or the
  * resources of one environment applied back to back, swept each other's
  * records. Bounded to the window alone, a seed made minutes later under the
- * run's records was deleted as what the run's automation made late. The
- * panel's runs, kept in the editor's storage, and the runs of another machine
- * or of a CI are not seen. Each run is told by the span this machine's clock
+ * run's records was deleted as what the run's automation made late. A run of
+ * the extension, kept in the editor's storage, counts without its records
+ * (`notedRunsOn`); the runs of another machine or of a CI are not seen. Each run is told by the span this machine's clock
  * gave it. A file that does not read is passed over. Exported so it can be
  * tested.
  */
@@ -1526,6 +1533,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     others.push({ ids, ...(outside(from, to) ? { outsideWindow: true } : {}) });
   };
 
+  /** Whether the run is one of this machine's command lines: its journal or its file is among theirs. */
+  let ownIsHere = false;
+
   // The clones, each by its journal.
   const forgeRuns = joinPath(dir, 'forge-runs');
   let names: string[] = [];
@@ -1538,6 +1548,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   for (const name of names) {
     const path = joinPath(forgeRuns, name);
     if (input.own.journal !== undefined && resolvePath(input.own.journal) === resolvePath(path)) {
+      ownIsHere = true;
       continue;
     }
     try {
@@ -1577,7 +1588,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       continue;
     }
     for (const run of listed) {
-      if (input.own.runId !== undefined && run.runId === input.own.runId) continue;
+      if (input.own.runId !== undefined && run.runId === input.own.runId) {
+        ownIsHere = true;
+        continue;
+      }
       const toTheOrg =
         sameOrgId(run.targetOrganizationId, input.organizationId) ||
         (run.targetOrganizationId === undefined &&
@@ -1599,14 +1613,21 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
 
   // What this machine's audit trail alone names — a Frozen load, a replay of a
   // checkpoint, an Autopilot run, a restore, a rewind —, from its start to its end: its records are not
-  // named, and it counts all the same, as the panel counts it. So does one of
-  // them the trail does not name: still writing, killed, or run by the extension.
+  // named, and it counts all the same, as the panel counts it. So does a run
+  // neither it nor a file here names: still writing, killed, or the extension's.
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
   const unnamed = [
     ...auditedRunsOf(entries, input.own.actions),
-    ...notedRunsOn(input.organizationId, input.own.actions, { dir: storageWrittenDirIn(dir) }),
+    ...notedRunsOn(
+      input.organizationId,
+      {
+        ...(input.own.actions ? { own: input.own.actions } : {}),
+        ...(span && !ownIsHere ? { itself: { actions: kindOf(input.own), ...span } } : {}),
+      },
+      { dir: storageWrittenDirIn(dir) },
+    ),
   ];
   for (const { from, to, createsNone } of unnamed) {
     if (inReach(from, to)) {

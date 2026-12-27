@@ -21,7 +21,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { AuditAction, AuditLogEntry } from '@sandforge/shared';
 import type { LocalRun } from '../../bridge/handlers/removalSweep.js';
-import { runsNotedIn } from '../forge/storageWritten.js';
+import { isOfTheOtherSide, runsNotedIn } from '../forge/storageWritten.js';
 import {
   OWNER_ONLY_DIR_MODE,
   OWNER_ONLY_FILE_MODE,
@@ -241,16 +241,23 @@ export function auditedLoadsOf(
 }
 
 /**
- * The loads into an org as each was noted, by the mark of its sas, where every
- * window and terminal of this machine reads it (`noteRunBegun`): those still
- * writing or killed since, which no entry of the audit trail and no line of
- * the index names, up to now, and those the trail or the index read does not
- * hold, the extension's for a command line.
+ * The loads into an org that neither the audit trail nor the index this side
+ * reads names, as each was noted with the mark of its sas where the extension
+ * and the command lines both read it (`noteRunBegun`): those still writing or
+ * killed since, up to now, and those of the other side.
  */
 export function notedLoadsInto(orgId: string): MarkedLoad[] {
-  return runsNotedIn(orgId).flatMap(({ action, sas, from, to }) =>
-    sas !== undefined && LOADS_OF_A_SAS.some((load) => load === action)
-      ? [{ sas, startedAt: new Date(from).toISOString(), endedAt: new Date(to).toISOString() }]
+  return runsNotedIn(orgId).flatMap((run) =>
+    run.sas !== undefined &&
+    LOADS_OF_A_SAS.some((load) => load === run.action) &&
+    (run.ended !== true || isOfTheOtherSide(run))
+      ? [
+          {
+            sas: run.sas,
+            startedAt: new Date(run.from).toISOString(),
+            endedAt: new Date(run.to).toISOString(),
+          },
+        ]
       : [],
   );
 }

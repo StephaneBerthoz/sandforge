@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   UNCOUNTED_WINDOW_MINUTES,
+  noteRunsAs,
   noteStorageBegun,
   noteStorageEnded,
   noteStorageSaid,
@@ -428,25 +429,32 @@ describe('what runs from this machine wrote to an org that its /limits has not c
   });
 
   describe('told what a run does, for the sweep of another run', () => {
-    it('says it from when it began to when it ended, or up to now while no end is noted', () => {
+    it('says it from when it began to when it ended, or up to now while no end is noted, and which side ran it', () => {
       noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
       const load = { action: 'frozen_load', sas: 'sha256:1' };
-      noteStorageBegun(ORG, 'run-l', 2, { dir, now: at(1), ...load });
-      // A run that keeps a file of its own is noted for the gates alone.
+      noteRunsAs('extension');
+      try {
+        noteStorageBegun(ORG, 'run-l', 2, { dir, now: at(1), ...load });
+      } finally {
+        noteRunsAs('terminal');
+      }
+      // Noted for the gates alone, as nothing says what it does.
       noteStorageBegun(ORG, 'run-s', 2, { dir, now: at(1) });
 
       const time = (minutes: number): number => at(minutes).getTime();
+      const restored = { action: 'backup_restore', side: 'terminal', from: time(0) };
+      const loaded = { ...load, side: 'extension', from: time(1) };
       expect(runsNotedIn(ORG.slice(0, 15), { dir, now: at(5) })).toEqual([
-        { action: 'backup_restore', from: time(0), to: time(5) },
-        { ...load, from: time(1), to: time(5) },
+        { ...restored, to: time(5) },
+        { ...loaded, to: time(5) },
       ]);
       expect(runsNotedIn(OTHER, { dir, now: at(5) })).toEqual([]);
 
       noteStorageWritten(ORG, {}, { dir, now: at(6), run: 'run-r' });
       noteStorageEnded(ORG, 'run-l', { dir, now: at(8) });
       expect(runsNotedIn(ORG, { dir, now: at(90) })).toEqual([
-        { action: 'backup_restore', from: time(0), to: time(6) },
-        { ...load, from: time(1), to: time(8) },
+        { ...restored, to: time(6), ended: true },
+        { ...loaded, to: time(8), ended: true },
       ]);
     });
 
@@ -455,7 +463,12 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
 
       expect(runsNotedIn(ORG, { dir, now: at(3 * day) })).toEqual([
-        { action: 'backup_restore', from: at(0).getTime(), to: at(day).getTime() },
+        {
+          action: 'backup_restore',
+          side: 'terminal',
+          from: at(0).getTime(),
+          to: at(day).getTime(),
+        },
       ]);
     });
 

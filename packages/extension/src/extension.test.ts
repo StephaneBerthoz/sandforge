@@ -191,6 +191,8 @@ import { WebviewStateSync } from './bridge/WebviewStateSync';
 import { BackgroundOperationRegistry } from './core/engine/BackgroundOperationRegistry';
 import { packCatalogue } from './core/i18n/packedCatalogue';
 import { MODULE_COMMANDS } from './composition/moduleCommands';
+import { noteRunBegun } from './modules/audit/auditTrail';
+import { noteRunsAs, runsNotedIn } from './modules/forge/storageWritten';
 import type { SidebarViewProvider } from './providers/SidebarViewProvider';
 import { ExtensionHandlers } from './bridge/ExtensionHandlers';
 import type { StatusBarOrg } from './extension';
@@ -240,6 +242,19 @@ describe('extension', () => {
     expect(mockOutputChannel.appendLine).toHaveBeenCalledWith(
       expect.stringContaining('SandForge is now active.'),
     );
+  });
+
+  it('notes the runs of its window as the extension’s, once started', () => {
+    const orgId = '00D000000000009AAA';
+    noteRunsAs('terminal');
+    try {
+      activate(createContext());
+      noteRunBegun({ action: 'forge_execute', orgId, operationId: 'forge-of-a-window' }, 1);
+
+      expect(runsNotedIn(orgId).map(({ side }) => side)).toEqual(['extension']);
+    } finally {
+      noteRunsAs('terminal');
+    }
   });
 
   it('should register sidebar webview view provider', async () => {

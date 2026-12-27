@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
-import type { ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
+import type { AuditAction, ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -20,6 +20,7 @@ import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { auditCliRun } from './auditTrail.js';
 import { main as cloneMain } from './sandforge-clone.js';
 import { main as seedMain } from './sandforge-seed.js';
@@ -842,41 +843,82 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
     });
 
-    describe.each([
-      'autopilot_execute',
-      'backup_restore',
-      'checkpoint_rewind',
-      'frozen_load',
-    ] as const)('a run no entry of its trail names (%s)', (action) => {
-      const run = { action, orgId: ORG_ID, operationId: 'beside-4' };
-      const lateToo = () => remove('--sweep', '--sweep-late', '--mute-automation');
+    /** A run noted as the extension, or as another terminal, runs it. */
+    const begunIn = (
+      side: 'extension' | 'terminal',
+      action: AuditAction,
+      began: string,
+      ended?: string,
+    ): void => {
+      const run = { action, orgId: ORG_ID, operationId: `beside-${action}` };
+      noteRunsAs(side);
+      try {
+        noteRunBegun(run, 0, new Date(began));
+        if (ended !== undefined) noteRunWritten({ ...run, objects: [] }, new Date(ended));
+      } finally {
+        noteRunsAs('terminal');
+      }
+    };
+    const lateToo = () => remove('--sweep', '--sweep-late', '--mute-automation');
 
-      it('takes none beside it, begun as this run wrote and still writing in another terminal, or killed since', async () => {
-        noteRunBegun(run, 0, new Date('2026-10-01T10:00:03.000Z'));
+    it.each(['autopilot_execute', 'backup_restore', 'checkpoint_rewind', 'frozen_load'] as const)(
+      'takes none beside a run another terminal began as this run wrote and is still running, or that was killed (%s)',
+      async (action) => {
+        // No entry of the audit trail names it yet, or ever.
+        begunIn('terminal', action, '2026-10-01T10:00:03.000Z');
 
         expect(await lateToo()).toBe(3);
 
         expect(org.ids('Task')).toHaveLength(1);
         expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
-      });
+      },
+    );
 
-      it('takes none beside it once it ended, as one of the extension, whose entry is in the editor', async () => {
-        noteRunBegun(run, 0, new Date('2026-10-01T10:00:03.000Z'));
-        noteRunWritten({ ...run, objects: [] }, new Date('2026-10-01T10:00:09.000Z'));
+    it.each([
+      'autopilot_execute',
+      'backup_restore',
+      'frozen_load',
+      'forge_execute',
+      'sync_execute',
+      'seed_csv_import',
+    ] as const)(
+      'takes none beside a run of the extension, whose files and trail no terminal reads (%s)',
+      async (action) => {
+        begunIn('extension', action, '2026-10-01T10:08:00.000Z', '2026-10-01T10:09:00.000Z');
 
         expect(await lateToo()).toBe(3);
 
         expect(org.ids('Task')).toHaveLength(1);
-      });
+      },
+    );
 
-      it('takes it all the same once it began and ended before this run', async () => {
-        noteRunBegun(run, 0, new Date('2026-10-01T08:00:00.000Z'));
-        noteRunWritten({ ...run, objects: [] }, new Date('2026-10-01T08:10:00.000Z'));
+    it('takes it all the same beside one that ended before this run, and one of a terminal its files or trail name', async () => {
+      begunIn('extension', 'sync_execute', '2026-10-01T08:00:00.000Z', '2026-10-01T08:10:00.000Z');
+      begunIn('terminal', 'seed_execute', '2026-10-01T10:00:03.000Z');
+      begunIn('terminal', 'backup_restore', '2026-10-01T10:00:03.000Z', '2026-10-01T10:00:09.000Z');
 
-        expect(await lateToo()).toBeUndefined();
+      expect(await lateToo()).toBeUndefined();
 
-        expect(org.ids('Task')).toEqual([]);
-      });
+      expect(org.ids('Task')).toEqual([]);
+    });
+
+    it('takes it beside the run removed itself, which the extension ran', async () => {
+      const action = {
+        clone: 'forge_execute',
+        seed: 'seed_execute',
+        sync: 'sync_execute',
+      } as const;
+      const kind = (['clone', 'seed', 'sync'] as const).find((one) => name.includes(one));
+      begunIn(
+        'extension',
+        action[kind ?? 'clone'],
+        '2026-10-01T09:59:50.000Z',
+        '2026-10-01T10:01:00.000Z',
+      );
+
+      expect(await lateToo()).toBeUndefined();
+
+      expect(org.ids('Task')).toEqual([]);
     });
   });
 
