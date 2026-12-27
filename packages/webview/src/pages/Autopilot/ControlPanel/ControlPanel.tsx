@@ -6,6 +6,7 @@ import type {
   AutopilotRunStatus,
   AutopilotStatusesNotApplied,
   AutopilotStopLeftover,
+  ForgeContactPointsReport,
   ForgeFieldsAnonymized,
   FrozenSmallerCalls,
   MutedAutomation,
@@ -25,6 +26,7 @@ import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
+import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
@@ -80,6 +82,8 @@ export interface ControlPanelProps {
   smallerCalls?: readonly FrozenSmallerCalls[];
   /** Once the run ended, the target's duplicate rules on the objects it wrote records of. */
   duplicateRules?: AutopilotPlanDuplicateRules;
+  /** Once the run ended, what it did with the emails and phone numbers it wrote. */
+  contactPoints?: ForgeContactPointsReport;
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -98,6 +102,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   statusesNotApplied = [],
   smallerCalls = [],
   duplicateRules,
+  contactPoints,
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -424,6 +429,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         {activeTab === 'stats' && (
           <div className="flex flex-col gap-4">
             <LiveStats />
+            {/* A line per field: in the tab, which scrolls. */}
+            {contactPoints && <ForgeContactPointsResult report={contactPoints} />}
             {anonymizes && (
               <section className="flex flex-col gap-2">
                 <h4 className="text-xs font-semibold text-text-primary">

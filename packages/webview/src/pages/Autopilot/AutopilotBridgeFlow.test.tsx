@@ -852,6 +852,41 @@ describe('Autopilot bridge flow', () => {
     ...over,
   });
 
+  it('says on the results what the run did with the emails and phone numbers, as the host sends it', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    expect(screen.queryByTestId('forge-results-contact-points')).toBeNull();
+
+    dispatchBridgeMessage(
+      'autopilot:completed',
+      ended({
+        contactPoints: {
+          neutralized: true,
+          fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 80 }],
+          values: 80,
+          refusedForms: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              kind: 'email',
+              otherForm: 3,
+              withoutField: 1,
+            },
+          ],
+        },
+      }),
+      lastRequestOfType('autopilot:execute').id,
+    );
+
+    expect(screen.getByTestId('forge-results-contact-points-row').textContent).toBe(
+      'Contact.Email — 80 values',
+    );
+    expect(screen.getByTestId('forge-results-contact-points-refused-row').textContent).toBe(
+      'Contact.Email — 3 records under another form, 1 record without the field',
+    );
+  });
+
   it('goes back to the wizard for another run once one has ended, between the same two orgs', () => {
     // The run's end was the page's last view: every button of it led to the
     // report, and another run took closing the panel.

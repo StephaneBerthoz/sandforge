@@ -234,7 +234,10 @@ describe('AutopilotHandler — what each node came to', () => {
   };
 
   /** Scan (five Accounts counted), plan, then execute with the given executePlan. */
-  async function execute(executePlan: Mock): Promise<Array<BaseMessage & { payload: unknown }>> {
+  async function execute(
+    executePlan: Mock,
+    payload: Record<string, unknown> = {},
+  ): Promise<Array<BaseMessage & { payload: unknown }>> {
     const orchestrator = createMockOrchestrator(executePlan);
     (orchestrator.scanSchemas as Mock).mockResolvedValue({
       objectDescribes: new Map(),
@@ -281,7 +284,7 @@ describe('AutopilotHandler — what each node came to', () => {
         id: 'exec-1',
         type: 'autopilot:execute',
         timestamp: Date.now(),
-        payload: { grappeThreshold: 0 },
+        payload: { grappeThreshold: 0, ...payload },
       } as BaseMessage),
     );
     return postedMessages(deps).filter((m) => m.type === 'autopilot:node-progress') as Array<
@@ -516,6 +519,42 @@ describe('AutopilotHandler — what each node came to', () => {
       totalApiCalls: 9,
       smallerCalls,
     });
+  });
+
+  it('ends the run on what it did with the emails and phone numbers, neutralized or kept as asked', async () => {
+    const wrote = (records: number, more: Record<string, unknown> = {}) =>
+      vi.fn().mockResolvedValue({
+        totalSuccess: records,
+        totalFailure: 5 - records,
+        totalSkipped: 0,
+        elapsedMs: 1,
+        completedObjects: ['Account'],
+        failedObjects: [],
+        skippedObjects: [],
+        objectOutcomes: {
+          Account: { written: records, linked: 0, failed: 5 - records, refusals: [] },
+        },
+        ...more,
+      });
+    const saidOf = async (executePlan: Mock, payload?: Record<string, unknown>) => {
+      await execute(executePlan, payload);
+      const completed = postedMessages(deps).find((m) => m.type === 'autopilot:completed');
+      return (completed?.payload as { contactPoints?: unknown } | undefined)?.contactPoints;
+    };
+    const contactPoints = {
+      neutralized: true,
+      fields: [{ objectApiName: 'Account', field: 'Phone', kind: 'phone', values: 5 }],
+      values: 5,
+    };
+
+    expect(await saidOf(wrote(5, { contactPoints }))).toEqual(contactPoints);
+    expect(await saidOf(wrote(5), { keepContactPoints: true })).toEqual({
+      neutralized: false,
+      fields: [],
+      values: 0,
+    });
+    // Nothing went in: no address of the source reached the target.
+    expect(await saidOf(wrote(0), { keepContactPoints: true })).toBeUndefined();
   });
 
   it('ends a node on the records it left to the platform, which it neither wrote nor failed', async () => {

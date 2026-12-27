@@ -23,7 +23,11 @@ import type {
 } from '../common.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
-import type { ForgeFieldsAnonymized, NamesInTexts } from '../forge.types.js';
+import type {
+  ForgeContactPointsReport,
+  ForgeFieldsAnonymized,
+  NamesInTexts,
+} from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
 
 /**
@@ -364,6 +368,13 @@ export interface AutopilotCompleted extends BaseMessage {
      * one. Absent when no limit refused a call.
      */
     smallerCalls?: FrozenSmallerCalls[];
+    /**
+     * What the run did with the emails and phone numbers of what it wrote, as
+     * a Forge run reports it: neutralized, field by field, or kept as the
+     * source holds them, as it was asked. Absent when it wrote no record and
+     * kept them.
+     */
+    contactPoints?: ForgeContactPointsReport;
     /**
      * The target's active duplicate rules on the objects the run wrote
      * records of, whose duplicate record sets stay once those records are

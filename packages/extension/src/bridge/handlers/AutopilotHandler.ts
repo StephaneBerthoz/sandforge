@@ -1998,6 +1998,13 @@ export class AutopilotHandler implements DomainHandler {
           : status,
         result.contactPoints,
       );
+      // Neutralized, field by field, or kept as the page asked: the audit had
+      // them, and the results said nothing of either.
+      const contactPoints: ForgeContactPointsReport | undefined =
+        result.contactPoints ??
+        (payload.keepContactPoints === true && result.totalSuccess > 0
+          ? { neutralized: false, fields: [], values: 0 }
+          : undefined);
       // The rules its plan named, on what it wrote: nothing is asked again.
       const { duplicateRulesOnWritten } =
         await import('../../modules/autopilot/autopilotDuplicateRules.js');
@@ -2020,6 +2027,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
         ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
         ...(duplicateRules ? { duplicateRules } : {}),
+        ...(contactPoints ? { contactPoints } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...(result.stopped

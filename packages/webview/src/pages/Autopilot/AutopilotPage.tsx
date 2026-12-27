@@ -390,6 +390,7 @@ export const AutopilotPage: React.FC = () => {
               statusesNotApplied={outcome?.statusesNotApplied}
               smallerCalls={outcome?.smallerCalls}
               duplicateRules={outcome?.duplicateRules}
+              contactPoints={outcome?.contactPoints}
             />
           </div>
         </div>
