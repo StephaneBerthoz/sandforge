@@ -10,9 +10,11 @@ export type SfNoAnswer = 'missing' | 'silent' | 'timeout';
  * the first one, where it went on to the others and waited for each.
  */
 export class SfNoAnswerError extends Error {
+  /** @param timeoutMs - The limit it was stopped at, for `timeout`. */
   constructor(
     readonly why: SfNoAnswer,
     message: string,
+    readonly timeoutMs?: number,
   ) {
     super(message);
     this.name = 'SfNoAnswerError';

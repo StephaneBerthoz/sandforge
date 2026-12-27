@@ -396,6 +396,8 @@ export interface MessageResponseHandler<T> {
    * {@link RUN_OUTLIVED_WAIT}: the run is not known to have failed.
    */
   errorCode: string | null;
+  /** What the handler's error carried, for a page that words it itself; null as `errorCode` is. */
+  errorPayload: Record<string, unknown> | null;
   /** Whether the response has been waiting longer than 10 seconds without a reply. */
   timedOut: boolean;
   /** Manually set the loading state. */
@@ -435,6 +437,7 @@ export function useMessageResponse<T>(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [errorPayload, setErrorPayload] = useState<Record<string, unknown> | null>(null);
   const [timedOut, setTimedOut] = useState(false);
 
   const mountedRef = useRef(true);
@@ -456,6 +459,7 @@ export function useMessageResponse<T>(
       activeRequestId.current = messageId;
       setTimedOut(false);
       setErrorCode(null);
+      setErrorPayload(null);
 
       // Start feedback timer — sets timedOut after 10s if still waiting
       if (feedbackTimerRef.current !== null) {
@@ -528,6 +532,7 @@ export function useMessageResponse<T>(
         // channel (see below): this request's own answer is the last word.
         setError(null);
         setErrorCode(null);
+        setErrorPayload(null);
         setTimedOut(false);
       }
 
@@ -568,6 +573,7 @@ export function useMessageResponse<T>(
 
           const { code, words } = handlerErrorWords(requestType, errorType, eventData.payload);
           setErrorCode(code);
+          setErrorPayload((eventData.payload as Record<string, unknown> | undefined) ?? null);
           setError(words);
           setLoading(false);
           setTimedOut(false);
@@ -637,8 +643,20 @@ export function useMessageResponse<T>(
     setLoading(false);
     setError(null);
     setErrorCode(null);
+    setErrorPayload(null);
     setTimedOut(false);
   }, []);
 
-  return { listen, data, loading, error, errorCode, timedOut, setLoading, setError, reset };
+  return {
+    listen,
+    data,
+    loading,
+    error,
+    errorCode,
+    errorPayload,
+    timedOut,
+    setLoading,
+    setError,
+    reset,
+  };
 }

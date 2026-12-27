@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { OrgFailureFacts } from './org.messages.js';
 import type { ActiveOperation } from '../execution.types.js';
 import type { ForgeGraphView } from '../forge.types.js';
 import type {
@@ -88,7 +89,7 @@ export interface I18nLocaleResponse extends BaseMessage {
 /** Notification message */
 export interface NotificationMessage extends BaseMessage {
   type: 'notification';
-  payload: {
+  payload: OrgFailureFacts & {
     level: 'info' | 'success' | 'warning' | 'error';
     title: string;
     message: string;

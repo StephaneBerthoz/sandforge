@@ -322,6 +322,9 @@ describe('askSf', () => {
           expect.objectContaining({
             username: 'slow@example.com',
             reason: 'sf did not answer within 30 s — check the Salesforce CLI',
+            said: expect.objectContaining({ code: 'cliTimedOut', params: { seconds: 30 } }),
+            // It says nothing of the login, which may stand.
+            why: 'noToken',
           }),
         ],
       ]);

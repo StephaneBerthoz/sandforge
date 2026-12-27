@@ -4,6 +4,7 @@ import type {
   NotificationAction,
   PayloadOf,
   NotificationMessage,
+  OrgFailureFacts,
   GrappeConfig,
   OperationProgress,
   RobustnessConfig,
@@ -422,6 +423,8 @@ export interface NotificationOptions {
   code?: string;
   /** What the panel's wording of `code` says of this one: a count, an org's name. */
   params?: Record<string, string | number>;
+  /** Why an import or a sign-in failed, for the panel to say it in place of the message. */
+  facts?: OrgFailureFacts;
 }
 
 /**
@@ -457,6 +460,7 @@ export function sendNotification(
       ...(options.actions ? { actions: options.actions } : {}),
       ...(options.code ? { code: options.code } : {}),
       ...(options.params ? { params: options.params } : {}),
+      ...options.facts,
     },
   };
   deps.broker.postToWebview(notification);

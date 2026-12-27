@@ -1,4 +1,4 @@
-import type { SalesforceOrg, ConnectionConfig } from '@sandforge/shared';
+import type { SalesforceOrg, ConnectionConfig, OrgReason } from '@sandforge/shared';
 import {
   SF_CLI_MISSING_MESSAGE,
   SF_LIMITS,
@@ -13,6 +13,7 @@ import { typeTarget } from '../precheck/orgKindLive.js';
 import type { TypedTarget } from '../precheck/orgKindLive.js';
 import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './ConnectionHelper.js';
 import type { CliCredentials } from './ConnectionHelper.js';
+import { PanelWordedError, orgReasonOf } from './orgFailure.js';
 import {
   describeSfVariables,
   locateSf,
@@ -212,18 +213,23 @@ function cliFailureOf(
   const cliMessage = document?.message?.trim();
   if (cliMessage) return new Error(cliMessage);
   if (sfIsMissing({ ...run.failure, stderr: run.stderr })) {
-    return new Error(SF_CLI_MISSING_MESSAGE);
+    return new PanelWordedError(SF_CLI_MISSING_MESSAGE, { failure: { code: 'cliMissing' } });
   }
   if (run.failure?.killed) {
-    return new Error(`${command} did not finish within ${timeoutMs / 1000} s.`);
+    return new PanelWordedError(`${command} did not finish within ${timeoutMs / 1000} s.`, {
+      failure: { code: 'signInTimedOut', params: { seconds: timeoutMs / 1000 } },
+    });
   }
   const firstStderrLine = run.stderr
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => line.length > 0);
-  return new Error(
-    firstStderrLine ?? run.failure?.message ?? `${command} failed without saying why.`,
-  );
+  const said = firstStderrLine ?? run.failure?.message;
+  if (said !== undefined) return new Error(said);
+  return new PanelWordedError(`${command} failed without saying why.`, {
+    failure: { code: 'signInNoReason' },
+    reason: { code: 'cliNoReason' },
+  });
 }
 
 /**
@@ -273,15 +279,16 @@ function readLogin(
   run: SfRun,
   command: string,
   timeoutMs = CLI_LOGIN_TIMEOUT_MS,
-  unread?: string,
+  unread?: OrgReason,
 ): CliLogin {
   const document = sfDocumentOf(run.stdout);
   // A sign-in is never run again to be read: it may have gone through.
   if (!run.failure && run.stdout.trim() === '') {
-    throw new Error(
+    throw new PanelWordedError(
       `${command} ended without an error and printed nothing, so SandForge cannot tell which org ` +
         'it signed in to. If the sign-in went through, "Import from Salesforce CLI" adds the org.' +
-        (unread === undefined ? '' : ` Reading the org back failed: ${unread}`),
+        (unread === undefined ? '' : ` Reading the org back failed: ${unread.text}`),
+      { failure: { code: 'signInOrgUnsaid', ...(unread ? { reason: unread } : {}) } },
     );
   }
   if (run.failure || document?.status !== 0) {
@@ -290,7 +297,9 @@ function readLogin(
 
   const login = cliLoginResultSchema.safeParse(document.result);
   if (!login.success) {
-    throw new Error(`${command} succeeded but did not say which org it signed in to.`);
+    throw new PanelWordedError(`${command} succeeded but did not say which org it signed in to.`, {
+      failure: { code: 'signInOrgUnsaid' },
+    });
   }
   return {
     username: login.data.username,
@@ -494,19 +503,37 @@ function isUsable(entry: SfdxOrgEntry): boolean {
 }
 
 /**
- * Why the CLI's entry is not an org it can reach, in its own words: what its
- * ping answered, or what its Dev Hub says of a scratch org.
+ * Why the CLI's entry is not an org it can reach: what its ping answered, or
+ * what its Dev Hub says of a scratch org.
  */
-function notUsableReason(entry: SfdxOrgEntry): string {
-  if (entry.connectedStatus !== undefined) return `the CLI reports ${entry.connectedStatus}`;
-  if (entry.isScratch === true && (entry.isExpired === true || entry.status === 'Expired')) {
-    return entry.expirationDate
-      ? `a scratch org that expired on ${entry.expirationDate}`
-      : 'a scratch org that expired';
+function notUsableReason(entry: SfdxOrgEntry): OrgReason {
+  const { connectedStatus, isScratch, isExpired, status, expirationDate } = entry;
+  if (connectedStatus !== undefined) {
+    return {
+      text: `the CLI reports ${connectedStatus}`,
+      code: 'cliStatus',
+      params: { status: connectedStatus },
+    };
   }
-  return entry.isScratch === true
-    ? `a scratch org its Dev Hub reports ${entry.status ?? 'without a status'}`
-    : 'the CLI did not say it is connected';
+  if (isScratch !== true) {
+    return { text: 'the CLI did not say it is connected', code: 'notSaidConnected' };
+  }
+  if (isExpired === true || status === 'Expired') {
+    return expirationDate
+      ? {
+          text: `a scratch org that expired on ${expirationDate}`,
+          code: 'scratchExpired',
+          params: { date: expirationDate },
+        }
+      : { text: 'a scratch org that expired', code: 'scratchExpiredUndated' };
+  }
+  return status
+    ? {
+        text: `a scratch org its Dev Hub reports ${status}`,
+        code: 'scratchStatus',
+        params: { status },
+      }
+    : { text: 'a scratch org its Dev Hub reports without a status', code: 'scratchNoStatus' };
 }
 
 /** Result of importing orgs from SF CLI */
@@ -559,6 +586,8 @@ export interface SfdxUnreadableOrg {
   orgId: string;
   /** Why, as the failed read, or the CLI's listing, worded it. */
   reason: string;
+  /** The same as the panel says it, in the interface language when it has a code. */
+  said?: OrgReason;
   /** Which of the two; `noToken` when absent. */
   why?: 'noToken' | 'notConnected';
 }
@@ -729,35 +758,38 @@ export class SfdxBridge {
     const reachable = new Set(connected.map((entry) => entry.orgId));
     for (const entry of this.dedupeByOrgId(entries.filter((e) => !isUsable(e)))) {
       if (reachable.has(entry.orgId)) continue;
+      const said = notUsableReason(entry);
       onUnreadable?.({
         username: entry.username,
         ...(entry.alias ? { alias: entry.alias } : {}),
         orgId: entry.orgId,
-        reason: notUsableReason(entry),
+        reason: said.text,
+        said,
         why: 'notConnected',
       });
     }
     const outcomes = await inPool(
-      connected.map((entry) => async (): Promise<{ entry: SfdxOrgEntry; reason?: string }> => {
+      connected.map((entry) => async (): Promise<{ entry: SfdxOrgEntry; failed?: unknown }> => {
         try {
           return { entry: await this.withUsableToken(entry) };
         } catch (err: unknown) {
-          return { entry, reason: extractErrorMessage(err) };
+          return { entry, failed: err };
         }
       }),
       TOKEN_READS_AT_ONCE,
     );
 
     const imported: SfdxImportResult[] = [];
-    for (const { entry, reason } of outcomes) {
-      if (reason === undefined) {
+    for (const { entry, failed } of outcomes) {
+      if (failed === undefined) {
         imported.push(this.mapToSalesforceOrg(entry));
       } else {
         onUnreadable?.({
           username: entry.username,
           alias: entry.alias,
           orgId: entry.orgId,
-          reason,
+          reason: extractErrorMessage(failed),
+          said: orgReasonOf(failed),
         });
       }
     }
@@ -789,8 +821,9 @@ export class SfdxBridge {
     try {
       entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
-      throw new Error(
+      throw new PanelWordedError(
         `The Salesforce CLI gave no access token for ${shown.username}: ${extractErrorMessage(err)}`,
+        { reason: orgReasonOf(err) },
       );
     }
     return this.mapToSalesforceOrg(await this.typedByTheOrg(entry));
@@ -840,6 +873,7 @@ export class SfdxBridge {
   private async lookUpOrg(username: string): Promise<OrgLookUp> {
     const leftOut = (
       reason: string,
+      said: OrgReason,
       why: SfdxUnreadableOrg['why'],
       entry?: SfdxOrgEntry,
     ): { unreadable: SfdxUnreadableOrg } => ({
@@ -848,6 +882,7 @@ export class SfdxBridge {
         ...(entry?.alias ? { alias: entry.alias } : {}),
         orgId: entry?.orgId ?? '',
         reason,
+        said,
         why,
       },
     });
@@ -857,15 +892,23 @@ export class SfdxBridge {
     } catch (err: unknown) {
       // No sf, or one that prints nothing, is so for every org: said once.
       if (err instanceof SfNoAnswerError && err.why !== 'timeout') throw err;
-      return leftOut(extractErrorMessage(err), 'notConnected');
+      // An sf out of its time said nothing of the org, whose login may stand.
+      const why = err instanceof SfNoAnswerError ? 'noToken' : 'notConnected';
+      return leftOut(extractErrorMessage(err), orgReasonOf(err), why);
     }
-    if (!shown) return leftOut('the Salesforce CLI no longer holds this user', 'notConnected');
-    if (!isUsable(shown)) return leftOut(notUsableReason(shown), 'notConnected', shown);
+    if (!shown) {
+      const text = 'the Salesforce CLI no longer holds this user';
+      return leftOut(text, { text, code: 'userGone' }, 'notConnected');
+    }
+    if (!isUsable(shown)) {
+      const said = notUsableReason(shown);
+      return leftOut(said.text, said, 'notConnected', shown);
+    }
     let entry: SfdxOrgEntry;
     try {
       entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
-      return leftOut(extractErrorMessage(err), 'noToken', shown);
+      return leftOut(extractErrorMessage(err), orgReasonOf(err), 'noToken', shown);
     }
     return { found: this.mapToSalesforceOrg(await this.typedByTheOrg(entry)) };
   }
@@ -893,7 +936,9 @@ export class SfdxBridge {
     }
     const shown = cliDisplayResultSchema.safeParse(document.result);
     if (!shown.success) {
-      throw new Error('sf org display succeeded but did not say which org it shows.');
+      throw new PanelWordedError('sf org display succeeded but did not say which org it shows.', {
+        reason: { code: 'cliUnreadable' },
+      });
     }
     const org = shown.data;
     const scratch = typeof org.devHubId === 'string' && org.devHubId !== '';
@@ -956,7 +1001,7 @@ export class SfdxBridge {
     name: string | undefined,
     timeoutMs?: number,
   ): Promise<CliLogin> {
-    let unread: string | undefined;
+    let unread: OrgReason | undefined;
     if (run.stdout.trim() === '') {
       // Or there may be no CLI any more: the next check asks for it again.
       this.cliCheck = undefined;
@@ -965,7 +1010,7 @@ export class SfdxBridge {
           ? undefined
           : await this.displayOrg(name).catch((err: unknown) => {
               // Said after what to do: alone, it hid that the sign-in may have gone through.
-              unread = extractErrorMessage(err);
+              unread = orgReasonOf(err);
               return undefined;
             });
       if (shown) {
@@ -1148,7 +1193,9 @@ export class SfdxBridge {
     // The same characters the payload schema allows, checked again where the
     // alias reaches a command line.
     if (alias && !/^[\w.-]+$/.test(alias)) {
-      throw new Error(`Invalid alias format: "${alias}"`);
+      throw new PanelWordedError(`Invalid alias format: "${alias}"`, {
+        failure: { code: 'aliasRefused', params: { alias } },
+      });
     }
     const args = [
       { value: 'org', role: 'command' },
@@ -1197,7 +1244,9 @@ export class SfdxBridge {
       ? this.readToken(entry.username, shown)
       : this.readToken(entry.username));
     if (!isUsableAccessToken(live.accessToken)) {
-      throw new Error('the Salesforce CLI showed no usable access token');
+      throw new PanelWordedError('the Salesforce CLI showed no usable access token', {
+        reason: { code: 'noToken' },
+      });
     }
     // The token goes with the instance it was read for, which the CLI reports
     // afresh; the listed URL is the one its auth file held.

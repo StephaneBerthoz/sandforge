@@ -411,6 +411,14 @@ describe("the launcher's import of one org of the CLI", () => {
 
     expect(outcome).toEqual({
       error: expect.stringContaining('old-scratch (the Salesforce CLI no longer holds this user)'),
+      // For the launcher to say it in its language.
+      leftOut: [
+        {
+          org: 'old-scratch',
+          reason: { text: 'the Salesforce CLI no longer holds this user' },
+          next: 'logIn',
+        },
+      ],
     });
     expect(h.orgManager.getAllOrgs()).toEqual([]);
   });
@@ -435,6 +443,7 @@ describe("the launcher's import of one org of the CLI", () => {
 
     expect(outcome).toEqual({
       error: expect.stringContaining('within 120 s; nothing was imported'),
+      failure: { code: 'importTimedOut', params: { seconds: 120 } },
     });
     expect(h.orgManager.getAllOrgs()).toEqual([]);
   });
@@ -445,7 +454,10 @@ describe("the launcher's import of one org of the CLI", () => {
 
     const outcome = await handlerOf(h, []).importCliOrg('scratch@acme.test');
 
-    expect(outcome).toEqual({ error: expect.stringContaining('Salesforce CLI') });
+    expect(outcome).toEqual({
+      error: expect.stringContaining('Salesforce CLI'),
+      failure: { code: 'cliMissing' },
+    });
     expect(h.bridge.findOrgs).not.toHaveBeenCalled();
   });
 

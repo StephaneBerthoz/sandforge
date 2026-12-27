@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SfdxBridge } from './SfdxBridge';
 import type { CliTokenReader, SfdxImportResult, SfdxUnreadableOrg } from './SfdxBridge';
+import { SfNoAnswerError } from './SfNoAnswerError';
 import { logger } from '../../logger.js';
 
 vi.mock('child_process', () => ({
@@ -876,7 +877,11 @@ describe('SfdxBridge', () => {
       listing(UAT, DEV);
       readToken.mockImplementation(async (username) => {
         if (username === 'admin@uat.example') {
-          throw new Error('sf did not answer within 30 s — check the Salesforce CLI');
+          throw new SfNoAnswerError(
+            'timeout',
+            'sf did not answer within 30 s — check the Salesforce CLI',
+            30_000,
+          );
         }
         return { accessToken: liveTokenOf(username) };
       });
@@ -893,6 +898,11 @@ describe('SfdxBridge', () => {
           alias: 'uat',
           orgId: '00D000000000001AAA',
           reason: 'sf did not answer within 30 s — check the Salesforce CLI',
+          said: {
+            text: 'sf did not answer within 30 s — check the Salesforce CLI',
+            code: 'cliTimedOut',
+            params: { seconds: 30 },
+          },
         },
       ]);
     });
@@ -907,8 +917,8 @@ describe('SfdxBridge', () => {
       });
 
       expect(results).toEqual([]);
-      expect(unreadable.map((org) => org.reason)).toEqual([
-        'the Salesforce CLI showed no usable access token',
+      expect(unreadable.map((org) => org.said)).toEqual([
+        { text: 'the Salesforce CLI showed no usable access token', code: 'noToken' },
       ]);
     });
 
@@ -1201,11 +1211,21 @@ describe('SfdxBridge', () => {
         expect.objectContaining({
           alias: 'acme-old',
           reason: 'the CLI reports RefreshTokenAuthError',
+          said: {
+            text: 'the CLI reports RefreshTokenAuthError',
+            code: 'cliStatus',
+            params: { status: 'RefreshTokenAuthError' },
+          },
           why: 'notConnected',
         }),
         expect.objectContaining({
           alias: 'spent',
           reason: 'a scratch org that expired on 2026-09-26',
+          said: {
+            text: 'a scratch org that expired on 2026-09-26',
+            code: 'scratchExpired',
+            params: { date: '2026-09-26' },
+          },
           why: 'notConnected',
         }),
       ]);

@@ -14,6 +14,7 @@ import { OrgRegistry } from '../../core/connection/OrgRegistry';
 import { ConfigStore } from '../../core/storage/ConfigStore';
 import { SandboxRefreshDetector } from '../../modules/monitor/SandboxRefreshDetector';
 import type { SfdxUnreadableOrg } from '../../core/connection/SfdxBridge';
+import { PanelWordedError } from '../../core/connection/orgFailure';
 import type { InboundRequest } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -781,7 +782,14 @@ describe('OrgHandler', () => {
       alias: 'uat',
       orgId: '00D000000000002AAA',
       reason: 'sf did not answer within 30 s — check the Salesforce CLI',
+      said: {
+        text: 'sf did not answer within 30 s — check the Salesforce CLI',
+        code: 'cliTimedOut',
+        params: { seconds: 30 },
+      },
     };
+    /** What the panel words the uat org by: its login may stand, so it is imported again. */
+    const UAT_LEFT_OUT = { org: 'uat', reason: UAT_UNREADABLE.said, next: 'importAgain' };
 
     /** A CLI listing `orgs`, and reporting `unreadable` as orgs it gave no token for. */
     function cliListing(
@@ -863,8 +871,9 @@ describe('OrgHandler', () => {
 
     it('fails the browser sign-in, saying why, when the CLI gave no token for the org signed in to', async () => {
       signedInThroughTheBrowser(async () => {
-        throw new Error(
+        throw new PanelWordedError(
           'The Salesforce CLI gave no access token for admin@uat.example: sf did not answer within 30 s',
+          { reason: UAT_UNREADABLE.said },
         );
       });
 
@@ -878,6 +887,8 @@ describe('OrgHandler', () => {
         code: 'OAUTH_WEB_FAILED',
         message:
           'The Salesforce CLI gave no access token for admin@uat.example: sf did not answer within 30 s',
+        // Said by the page in its language, the username left out.
+        failure: { code: 'notAddedCliHolds', reason: UAT_UNREADABLE.said },
       });
     });
 
@@ -887,9 +898,11 @@ describe('OrgHandler', () => {
       await handler.handle(browserSignIn);
 
       expect(posted().some((m) => m.type === 'org:statusChanged')).toBe(false);
-      expect(posted().find((m) => m.type === 'org:error')?.payload.message).toBe(
-        'Signed in as admin@uat.example, but "sf org display" does not show that org as connected.',
-      );
+      expect(posted().find((m) => m.type === 'org:error')?.payload).toMatchObject({
+        message:
+          'Signed in as admin@uat.example, but "sf org display" does not show that org as connected.',
+        failure: { code: 'notAddedCliHolds', reason: { code: 'notSaidConnected' } },
+      });
     });
 
     it('imports the orgs the CLI gave a token for, and says which it left out and why', async () => {
@@ -913,7 +926,7 @@ describe('OrgHandler', () => {
           message:
             'No access token from the Salesforce CLI, so not imported: uat (sf did not answer within 30 s — check the Salesforce CLI)',
           code: 'ORGS_NOT_IMPORTED',
-          params: { orgs: 'uat (sf did not answer within 30 s — check the Salesforce CLI)' },
+          leftOut: [UAT_LEFT_OUT],
         },
       ]);
       expect(posted().find((m) => m.type === 'org:statusChanged')?.correlationId).toBe('req-99');
@@ -930,6 +943,7 @@ describe('OrgHandler', () => {
         code: 'SFDX_IMPORT_FAILED',
         message:
           'No access token from the Salesforce CLI, so not imported: uat (sf did not answer within 30 s — check the Salesforce CLI)',
+        leftOut: [UAT_LEFT_OUT],
       });
     });
   });
@@ -975,7 +989,10 @@ describe('OrgHandler', () => {
 
   describe('the Reconnect of one org whose login the CLI can no longer renew', () => {
     /** The CLI leaves the org asked for out, for `reason`. */
-    const reconnect = async (reason: string): Promise<Array<BaseMessage & { payload: object }>> => {
+    const reconnect = async (
+      reason: string,
+      said?: SfdxUnreadableOrg['said'],
+    ): Promise<Array<BaseMessage & { payload: object }>> => {
       deps.sfdxBridge = {
         isCliAvailable: vi.fn().mockResolvedValue(true),
         cliTimedOut: () => false,
@@ -986,6 +1003,7 @@ describe('OrgHandler', () => {
               alias: 'acme-dev',
               orgId: '00D000000000003AAA',
               reason,
+              ...(said ? { said } : {}),
               why: 'notConnected',
             });
             return [];
@@ -1021,6 +1039,33 @@ describe('OrgHandler', () => {
       expect(error).toMatchObject({ code: 'SFDX_IMPORT_FAILED' });
       expect(JSON.stringify(error)).toContain('expired on 2026-10-01');
       expect(JSON.stringify(error)).toContain('create a new one');
+    });
+
+    it('sends the log-in advice to an org out of reach, the new-org one to an expired scratch org alone', async () => {
+      const expired = {
+        text: 'a scratch org that expired on 2026-10-01',
+        code: 'scratchExpired',
+        params: { date: '2026-10-01' },
+      } as const;
+      const refused = {
+        text: 'the CLI reports DomainNotFoundError',
+        code: 'cliStatus',
+        params: { status: 'DomainNotFoundError' },
+      } as const;
+
+      for (const [said, next] of [
+        [expired, 'createNew'],
+        [refused, 'logIn'],
+      ] as const) {
+        (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mockClear();
+        const posted = await reconnect(said.text, said);
+        const leftOut = [{ org: 'acme-dev', reason: said, next }];
+        expect(posted.find((m) => m.type === 'org:error')?.payload).toMatchObject({ leftOut });
+        expect(posted.find((m) => m.type === 'notification')?.payload).toMatchObject({
+          code: 'ORGS_NOT_IMPORTED',
+          leftOut,
+        });
+      }
     });
   });
 

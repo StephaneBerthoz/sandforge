@@ -50,6 +50,7 @@ import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLo
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
+import { orgFailureWords } from '../../utils/orgFailure';
 import { orgToFill } from '../../utils/orgToFill';
 import { scratchExpiredOn } from '../../utils/orgFormatters';
 import { fillIntentOf } from '../../navigation/heroFor';
@@ -518,6 +519,12 @@ export const OrgManagerPage: React.FC = () => {
   const connectErrorCode = connectMutation.error
     ? connectMutation.errorCode
     : deviceMutation.errorCode;
+  // The host's message stays what the hint and the report read their signs in.
+  const connectErrorSaid =
+    orgFailureWords(
+      (connectMutation.error ? connectMutation : deviceMutation).errorPayload ?? {},
+      t,
+    ) ?? connectError;
   /** The way in last tried: a report of its failure names its button. */
   const [triedMethod, setTriedMethod] = useState<AuthMethod | null>(null);
   const passwordFailed = Boolean(connectError) && triedMethod === 'usernamePassword';
@@ -1124,7 +1131,8 @@ export const OrgManagerPage: React.FC = () => {
             role="alert"
             data-testid="org-connect-error"
           >
-            <span className="font-semibold">{t('common.orgStatus_error')}</span> — {connectError}
+            <span className="font-semibold">{t('common.orgStatus_error')}</span> —{' '}
+            {connectErrorSaid}
             {/* An org whose edition has no API, or a user without API
                 Enabled, is refused as soon as SandForge calls it: said by
                 the error catalogue, with what to do. */}

@@ -261,17 +261,19 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.loginJwt', () => {
   it('says the login did not finish when the CLI is killed on its timeout', async () => {
     scriptCli([{ error: Object.assign(new Error('Command failed'), { killed: true }) }]);
 
-    await expect(new SfdxBridge().loginJwt(JWT_REQUEST)).rejects.toThrow(
-      'sf org login jwt did not finish within 60 s.',
-    );
+    await expect(new SfdxBridge().loginJwt(JWT_REQUEST)).rejects.toMatchObject({
+      message: 'sf org login jwt did not finish within 60 s.',
+      words: { failure: { code: 'signInTimedOut', params: { seconds: 60 } } },
+    });
   });
 
   it('refuses a success that does not name the org it signed in to', async () => {
     scriptCli([{ stdout: JSON.stringify({ status: 0, result: {} }) }]);
 
-    await expect(new SfdxBridge().loginJwt(JWT_REQUEST)).rejects.toThrow(
-      'sf org login jwt succeeded but did not say which org it signed in to.',
-    );
+    await expect(new SfdxBridge().loginJwt(JWT_REQUEST)).rejects.toMatchObject({
+      message: 'sf org login jwt succeeded but did not say which org it signed in to.',
+      words: { failure: { code: 'signInOrgUnsaid' } },
+    });
   });
 
   describe('when a CLI child keeps the run open past its timeout', () => {
@@ -759,9 +761,13 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrg', () => {
 
     await expect(
       new SfdxBridge(noToken, aSandbox).findOrg('integration@example.com'),
-    ).rejects.toThrow(
-      'The Salesforce CLI gave no access token for integration@example.com: sf did not answer within 30 s',
-    );
+    ).rejects.toMatchObject({
+      message: expect.stringContaining(
+        'The Salesforce CLI gave no access token for integration@example.com: sf did not answer within 30 s',
+      ) as unknown,
+      // The page names the org its own way, never by the username.
+      words: { reason: { text: 'sf did not answer within 30 s — check the Salesforce CLI' } },
+    });
   });
 
   it('refuses a username the CLI would read as a flag before it runs', async () => {
@@ -915,6 +921,8 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
         username: 'gone@acme.test',
         orgId: '',
         reason: 'the Salesforce CLI no longer holds this user',
+        // Under a code as well, for the page to say it in its language.
+        said: { text: 'the Salesforce CLI no longer holds this user', code: 'userGone' },
         why: 'notConnected',
       },
       {
@@ -922,6 +930,11 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
         alias: 'stale',
         orgId: '00D000000000003AAA',
         reason: 'a scratch org that expired on 2026-11-01',
+        said: {
+          text: 'a scratch org that expired on 2026-11-01',
+          code: 'scratchExpired',
+          params: { date: '2026-11-01' },
+        },
         why: 'notConnected',
       },
     ]);

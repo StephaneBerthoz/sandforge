@@ -26,6 +26,8 @@ export interface BridgeMutationState<T> {
    * code, a timeout or a rejection at the bridge.
    */
   errorCode: string | null;
+  /** What the handler's error carried, for a page that words it itself. */
+  errorPayload?: Record<string, unknown> | null;
   /** Reset the mutation state back to idle. */
   reset: () => void;
   /**
@@ -78,6 +80,7 @@ export function useBridgeMutation<T>(
     loading,
     error,
     errorCode,
+    errorPayload,
     setLoading,
     setError,
     reset: resetResponse,
@@ -147,7 +150,7 @@ export function useBridgeMutation<T>(
   // memoised components as a prop, and a fresh object each render re-rendered
   // them every time.
   return useMemo(
-    () => ({ mutate, data, loading, error, errorCode, reset, requestId }),
-    [mutate, data, loading, error, errorCode, reset, requestId],
+    () => ({ mutate, data, loading, error, errorCode, errorPayload, reset, requestId }),
+    [mutate, data, loading, error, errorCode, errorPayload, reset, requestId],
   );
 }

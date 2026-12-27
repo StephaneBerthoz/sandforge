@@ -9,7 +9,7 @@ import { useNotificationStore } from '../stores/useNotificationStore';
 import { useForgeViewStore } from '../stores/useForgeViewStore';
 import i18n, { changeLanguageLazy } from '../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
-import type { SalesforceOrg } from '@sandforge/shared';
+import type { OrgFailureFacts, OrgLeftOut, SalesforceOrg } from '@sandforge/shared';
 import { answerCapturedLocaleRequests } from '../i18n/testing/mockLocaleBridge';
 
 const mockPostMessage = vi.fn();
@@ -387,8 +387,6 @@ describe('BridgeProvider', () => {
       'Org connectée',
       'uat est connectée.',
     ]);
-    expect(toastOf('ORGS_NOT_IMPORTED', { orgs: 'uat (expired)' })[1]).toContain('uat (expired)');
-    expect(toastOf('ORG_UNREADABLE', { detail: 'No rows' })[1]).toContain('No rows');
     expect(
       toastOf('SF_CLI_NOT_FOUND', undefined, [
         { label: 'Install the CLI', command: 'sf-cli-install', url: 'https://example.com' },
@@ -402,6 +400,78 @@ describe('BridgeProvider', () => {
     // What Salesforce or the CLI answered is theirs: the title alone is worded.
     expect(toastOf('ORG_IMPORT_FAILED')).toEqual(["Échec de l'import", 'Host words']);
     expect(toastOf('ORG_SIGN_IN_FAILED')).toEqual(['Échec de la connexion', 'Host words']);
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
+  it('says of each org an import left out why, and what brings it in, in the language of the page', async () => {
+    // One sentence sent every org to log in again, the ones a slow CLI gave no
+    // token for among them, and called each a scratch org past its date.
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    const TOO_SLOW: OrgLeftOut = {
+      org: 'uat',
+      reason: {
+        text: 'sf did not answer within 30 s — check the Salesforce CLI',
+        code: 'cliTimedOut',
+        params: { seconds: 30 },
+      },
+      next: 'importAgain',
+    };
+    const EXPIRED: OrgLeftOut = {
+      org: 'feature-x',
+      reason: {
+        text: 'a scratch org that expired on 2026-12-01',
+        code: 'scratchExpired',
+        params: { date: '2026-12-01' },
+      },
+      next: 'createNew',
+    };
+    const messageOf = (code: string, facts: OrgFailureFacts): string => {
+      fireMessage({
+        id: `n-${code}`,
+        type: 'notification',
+        timestamp: Date.now(),
+        payload: { level: 'warning', title: 'Host title', message: 'Host words', code, ...facts },
+      });
+      return useNotificationStore.getState().notifications[0].message;
+    };
+
+    expect(messageOf('ORGS_NOT_IMPORTED', { leftOut: [TOO_SLOW] })).toBe(
+      'The Salesforce CLI gave no access token for uat (the CLI did not answer within 30 s). ' +
+        'Import again; if it still fails, log in again, with the CLI or with Log in with your browser.',
+    );
+    expect(messageOf('ORGS_NOT_IMPORTED', { leftOut: [EXPIRED] })).toBe(
+      'No longer there: feature-x (this scratch org expired on 2026-12-01). Salesforce deletes a ' +
+        'scratch org when it expires, and no login brings it back. Create a new one, then import it.',
+    );
+
+    const switched = changeLanguageLazy('fr');
+    await act(async () => {
+      await answerCapturedLocaleRequests(mockPostMessage);
+      expect(await switched).toBe(true);
+    });
+    expect(messageOf('ORGS_NOT_IMPORTED', { leftOut: [TOO_SLOW] })).toBe(
+      "La Salesforce CLI n'a donné aucun jeton d'accès pour uat (la CLI n'a pas répondu en 30 s). " +
+        "Relancez l'import ; s'il échoue encore, reconnectez-vous, avec la CLI ou par Se connecter dans le navigateur.",
+    );
+    expect(messageOf('ORGS_NOT_IMPORTED', { leftOut: [EXPIRED] })).toBe(
+      "N'existe plus : feature-x (cette scratch org a expiré le 2026-12-01). Salesforce supprime une " +
+        'scratch org à son expiration, et aucune connexion ne la ramène. Créez-en une nouvelle, puis importez-la.',
+    );
+    // A sign-in too: SandForge's own sentence is worded, an answer is not.
+    expect(messageOf('ORG_SIGN_IN_FAILED', { failure: { code: 'deviceCodeExpired' } })).toBe(
+      "Le code a expiré avant d'être approuvé. Relancez la connexion pour en obtenir un nouveau.",
+    );
+    expect(
+      messageOf('ORG_UNREADABLE', { failure: { code: 'notAdded', reason: { text: 'No rows' } } }),
+    ).toBe("La connexion a réussi, mais l'org n'a pas pu être ajoutée : No rows");
+    expect(messageOf('ORG_SIGN_IN_FAILED', {})).toBe('Host words');
 
     await act(async () => {
       await i18n.changeLanguage('en');

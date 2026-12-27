@@ -79,6 +79,89 @@ export interface OrgCliOrgsMessage extends BaseMessage {
   payload: { orgs: CliOrgChoice[] };
 }
 
+/** Why one org was left out of an import, in words of SandForge's own: what stands in brackets after its name. */
+export type OrgReasonCode =
+  | 'scratchExpired'
+  | 'scratchExpiredUndated'
+  | 'scratchStatus'
+  | 'scratchNoStatus'
+  | 'cliStatus'
+  | 'notSaidConnected'
+  | 'userGone'
+  | 'cliTimedOut'
+  | 'cliSilent'
+  | 'cliUnreadable'
+  | 'cliNoReason'
+  | 'noToken';
+
+/** Why an org is not there: SandForge's own words under a code, or an answer as it came. */
+export interface OrgReason {
+  /** In English when it has a code, else in the words of the CLI, Salesforce or the network. */
+  text: string;
+  /** The code the panel words it by, in the interface language. */
+  code?: OrgReasonCode;
+  /** What that wording says of this one: a date (`YYYY-MM-DD`), a status, seconds. */
+  params?: Record<string, string | number>;
+}
+
+/** What brings in an org an import left out. */
+export type OrgLeftOutNext =
+  /** Its login ended, or the CLI does not reach it. */
+  | 'logIn'
+  /** The CLI gave no answer or no token, which says nothing of the login. */
+  | 'importAgain'
+  /** The network failed: a login goes through it too. */
+  | 'checkNetwork'
+  /** A scratch org that expired or was deleted: no login brings it back. */
+  | 'createNew';
+
+/** An org an import from the CLI left out. */
+export interface OrgLeftOut {
+  /** The org, as SandForge calls it. */
+  org: string;
+  reason: OrgReason;
+  next: OrgLeftOutNext;
+}
+
+/** Why an import or a sign-in failed, in a sentence of SandForge's own. */
+export type OrgFailureCode =
+  | 'cliMissing'
+  | 'cliTimedOut'
+  | 'signInTimedOut'
+  | 'signInOrgUnsaid'
+  | 'signInNoReason'
+  /** The sign-in went through, and the org was not added: `reason` says why. */
+  | 'notAdded'
+  /** The same of a sign-in the CLI keeps, which an import then brings in. */
+  | 'notAddedCliHolds'
+  | 'aliasRefused'
+  /** The launcher imports one org at a time, and waits for it so long. */
+  | 'importRunning'
+  | 'importTimedOut'
+  | 'deviceCodeExpired'
+  | 'deviceNoRefreshToken'
+  | 'deviceRefused'
+  | 'deviceAnsweredPage'
+  | 'deviceAnswerUnusable';
+
+/** A failure the panel words in the interface language, by its code. */
+export interface OrgFailure {
+  code: OrgFailureCode;
+  /** What that wording says of this one: seconds, an HTTP status, Salesforce's refusal. */
+  params?: Record<string, string | number>;
+  reason?: OrgReason;
+}
+
+/**
+ * What a notification or an `org:error` says of an import or a sign-in beside
+ * its English message, for the panel to say it in the interface language.
+ * Neither is there when the message is what the CLI or Salesforce answered.
+ */
+export interface OrgFailureFacts {
+  failure?: OrgFailure;
+  leftOut?: OrgLeftOut[];
+}
+
 /**
  * What a device-flow sign-in shows while it waits for approval: the code to
  * type, the Salesforce page to type it on, and when the code stops working.
@@ -222,5 +305,5 @@ export interface OrgSelected extends BaseMessage {
 /** Error response for org connect/disconnect failures (emitted via sendHandlerError). */
 export interface OrgErrorResponse extends BaseMessage {
   type: 'org:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean } & OrgFailureFacts;
 }

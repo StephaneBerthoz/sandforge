@@ -327,6 +327,10 @@ describe('useBridgeMutation', () => {
       });
 
       expect(result.current.errorCode).toBe('TEMPLATE_NOT_FOUND');
+      // For a page that words the failure itself.
+      expect(result.current.errorPayload).toMatchObject({
+        message: 'Template "tpl-gone" not found.',
+      });
       // A code with no translation of its own leaves the host's words as they are.
       expect(result.current.error).toBe(
         'The masking template was not found: it may have been deleted. Pick another template.',
@@ -336,6 +340,7 @@ describe('useBridgeMutation', () => {
         result.current.mutate({ orgId: 'org-1', templateId: 'tpl-1' });
       });
       expect(result.current.errorCode).toBeNull();
+      expect(result.current.errorPayload).toBeNull();
     });
 
     it('says a write Production Guard refused in the panel’s language, the guard’s reason after it, not the English sentence', async () => {

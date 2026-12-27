@@ -1,6 +1,8 @@
 import * as z from 'zod';
 import type {
   CliOrgChoice,
+  OrgFailureFacts,
+  OrgReason,
   SalesforceOrg,
   OrgConnectRequest,
   SfCliState,
@@ -16,12 +18,7 @@ import {
   orgTypeOf,
   parseSalesforceLoginUrl,
 } from '@sandforge/shared';
-import type {
-  HandlerDeps,
-  DomainHandler,
-  InboundRequest,
-  NotificationOptions,
-} from './HandlerTypes.js';
+import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendNotification, sendHandlerError } from './HandlerTypes.js';
 import {
   validatePayload,
@@ -53,6 +50,12 @@ import type {
 } from '../../core/connection/SfdxBridge.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { cliLoginEnded } from '../../core/connection/cliLoginEnded.js';
+import {
+  PanelWordedError,
+  nextOf,
+  orgFailureOf,
+  orgReasonOf,
+} from '../../core/connection/orgFailure.js';
 import { isDevHubOnFile } from '../../core/connection/devHubMarks.js';
 import { countCliOrgs, registeredIn, type CliOrgOnFile } from '../../core/connection/sfCliOrgs.js';
 import { sandboxTypesOf } from '../../core/connection/sandboxTypes.js';
@@ -113,6 +116,8 @@ const TYPE_ON_IMPORT_TIMEOUT_MS = 15_000;
  */
 const CLI_IMPORT_ONE_TIMEOUT_MS = 120_000;
 
+const CLI_IMPORT_ONE_LATE_MESSAGE = `the Salesforce CLI did not give the org within ${CLI_IMPORT_ONE_TIMEOUT_MS / 1000} s; nothing was imported`;
+
 /**
  * What an import that found nothing says. It named a terminal command, on the
  * page whose Log in with your browser button runs that very command; the page
@@ -146,7 +151,7 @@ const importUsernamesSchema = z
   .transform((usernames) => [...new Set(usernames)]);
 
 /** What an import of one org of the CLI ended on: the org saved, or why none was. */
-export type CliOrgImport = { org: SalesforceOrg } | { error: string };
+export type CliOrgImport = { org: SalesforceOrg } | ({ error: string } & OrgFailureFacts);
 
 /**
  * An org an import left out, named as the CLI's files name it when the CLI's
@@ -161,6 +166,11 @@ function namedFromFiles(
   const file = onFile.find((entry) => entry.username.toLowerCase() === org.username.toLowerCase());
   if (!file) return org;
   return { ...org, orgId: file.orgId, ...(file.alias !== undefined ? { alias: file.alias } : {}) };
+}
+
+/** A sign-in the CLI keeps, whose org was not added: `reason` is what the panel says of why. */
+function signedInNotAdded(message: string, reason: OrgReason): PanelWordedError {
+  return new PanelWordedError(message, { failure: { code: 'notAddedCliHolds', reason } });
 }
 
 /**
@@ -387,11 +397,19 @@ export class OrgHandler implements DomainHandler {
    * 30 s timeout, and until then every auth button stays disabled — a toast
    * is not an answer, because `useMessageResponse` correlates on the request
    * id and ignores anything else.
+   *
+   * @param facts - What the page words the message by, when it is SandForge's own.
    */
-  private failConnect(request: InboundRequest, message: string, code: string): void {
+  private failConnect(
+    request: InboundRequest,
+    message: string,
+    code: string,
+    facts: OrgFailureFacts = {},
+  ): void {
     sendHandlerError(this.deps, 'org:connect', 'org:error', request, new Error(message), {
       code,
       retryable: false,
+      extraPayload: { ...facts },
     });
   }
 
@@ -473,7 +491,7 @@ export class OrgHandler implements DomainHandler {
           ? await this.deps.sfdxBridge.listOrgs(leftOut)
           : await this.deps.sfdxBridge.findOrgs(chosen, leftOut);
       if (results.length === 0 && unreadable.length > 0) {
-        const { message, toast } = this.reportUnreadable(unreadable);
+        const { message, facts } = this.reportUnreadable(unreadable);
         // One org whose login ended is no failure of the import: the page opens
         // the browser sign-in on it and says why, where a red error named the
         // command to type.
@@ -481,8 +499,11 @@ export class OrgHandler implements DomainHandler {
           this.failConnect(msg, CLI_LOGIN_ENDED_MESSAGE, 'CLI_LOGIN_ENDED');
           return;
         }
-        sendNotification(this.deps, 'error', 'Import Failed', message, toast);
-        this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
+        sendNotification(this.deps, 'error', 'Import Failed', message, {
+          code: 'ORGS_NOT_IMPORTED',
+          facts,
+        });
+        this.failConnect(msg, message, 'SFDX_IMPORT_FAILED', facts);
         return;
       }
       if (results.length === 0) {
@@ -518,9 +539,10 @@ export class OrgHandler implements DomainHandler {
       );
       if (unreadable.length > 0) {
         // It stays up: it names orgs the user expected, and why they are missing.
-        const { message, toast } = this.reportUnreadable(unreadable);
+        const { message, facts } = this.reportUnreadable(unreadable);
         sendNotification(this.deps, 'warning', 'Import', message, {
-          ...toast,
+          code: 'ORGS_NOT_IMPORTED',
+          facts,
           autoDismissMs: null,
         });
       }
@@ -530,8 +552,12 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:sfdx-import: ${message}`);
-      sendNotification(this.deps, 'error', 'Import Failed', message, { code: 'ORG_IMPORT_FAILED' });
-      this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
+      const facts = orgFailureOf(err);
+      sendNotification(this.deps, 'error', 'Import Failed', message, {
+        code: 'ORG_IMPORT_FAILED',
+        facts,
+      });
+      this.failConnect(msg, message, 'SFDX_IMPORT_FAILED', facts);
     }
   }
 
@@ -593,11 +619,9 @@ export class OrgHandler implements DomainHandler {
     if (!parsed.success) return { error: `Not a username: "${username}".` };
     try {
       if (!(await this.deps.sfdxBridge.isCliAvailable())) {
-        return {
-          error: this.deps.sfdxBridge.cliTimedOut()
-            ? SF_CLI_TIMED_OUT_MESSAGE
-            : SF_CLI_MISSING_MESSAGE,
-        };
+        return this.deps.sfdxBridge.cliTimedOut()
+          ? { error: SF_CLI_TIMED_OUT_MESSAGE, failure: { code: 'cliTimedOut' } }
+          : { error: SF_CLI_MISSING_MESSAGE, failure: { code: 'cliMissing' } };
       }
       const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
       const unreadable: SfdxUnreadableOrg[] = [];
@@ -606,15 +630,12 @@ export class OrgHandler implements DomainHandler {
           unreadable.push(namedFromFiles(org, onFile));
         }),
         CLI_IMPORT_ONE_TIMEOUT_MS,
-        `the Salesforce CLI did not give the org within ${CLI_IMPORT_ONE_TIMEOUT_MS / 1000} s; nothing was imported`,
+        CLI_IMPORT_ONE_LATE_MESSAGE,
       );
       if (!found) {
-        return {
-          error:
-            unreadable.length > 0
-              ? this.reportUnreadable(unreadable).message
-              : 'The Salesforce CLI did not show this org.',
-        };
+        if (unreadable.length === 0) return { error: 'The Salesforce CLI did not show this org.' };
+        const { message, facts } = this.reportUnreadable(unreadable);
+        return { error: message, ...facts };
       }
       const [savedId] = await this.saveImported([found]);
       this.syncOrgState();
@@ -623,7 +644,15 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:import: ${message}`);
-      return { error: message };
+      return message === CLI_IMPORT_ONE_LATE_MESSAGE
+        ? {
+            error: message,
+            failure: {
+              code: 'importTimedOut',
+              params: { seconds: CLI_IMPORT_ONE_TIMEOUT_MS / 1000 },
+            },
+          }
+        : { error: message, ...orgFailureOf(err) };
     }
   }
 
@@ -631,11 +660,12 @@ export class OrgHandler implements DomainHandler {
    * Log each org an import left out because the CLI gave no access token for
    * it, and word them for the user.
    *
-   * @returns What the user reads: which orgs, and why.
+   * @returns Which orgs, why, and what brings each in: in English, and as the
+   *   panel says it.
    */
   private reportUnreadable(unreadable: readonly SfdxUnreadableOrg[]): {
     message: string;
-    toast: Pick<NotificationOptions, 'code' | 'params'>;
+    facts: OrgFailureFacts;
   } {
     for (const org of unreadable) {
       this.deps.log(
@@ -661,10 +691,12 @@ export class OrgHandler implements DomainHandler {
         ? [`No access token from the Salesforce CLI, so not imported: ${named(noToken)}`]
         : []),
     ].join(' ');
-    return {
-      message,
-      toast: { code: 'ORGS_NOT_IMPORTED', params: { orgs: named([...notConnected, ...noToken]) } },
-    };
+    const leftOut = [...notConnected, ...noToken].map((org) => ({
+      org: orgDisplayName(org),
+      reason: org.said ?? { text: org.reason },
+      next: nextOf(org.reason, org.said, org.why === 'notConnected'),
+    }));
+    return { message, facts: { leftOut } };
   }
 
   /**
@@ -887,17 +919,19 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:username-password: ${message}`);
+      const facts: OrgFailureFacts = { failure: { code: 'notAdded', reason: orgReasonOf(err) } };
       sendNotification(
         this.deps,
         'error',
         'Validation Failed',
         `Auth succeeded but org validation failed: ${message}`,
-        { code: 'ORG_UNREADABLE', params: { detail: message } },
+        { code: 'ORG_UNREADABLE', facts },
       );
       this.failConnect(
         msg,
         `Auth succeeded but org validation failed: ${message}`,
         'ORG_VALIDATION_FAILED',
+        facts,
       );
     }
   }
@@ -958,8 +992,12 @@ export class OrgHandler implements DomainHandler {
       }
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:oauth-web: ${message}`);
-      sendNotification(this.deps, 'error', 'OAuth Failed', message, { code: 'ORG_SIGN_IN_FAILED' });
-      this.failConnect(msg, message, 'OAUTH_WEB_FAILED');
+      const facts = orgFailureOf(err);
+      sendNotification(this.deps, 'error', 'OAuth Failed', message, {
+        code: 'ORG_SIGN_IN_FAILED',
+        facts,
+      });
+      this.failConnect(msg, message, 'OAUTH_WEB_FAILED', facts);
     } finally {
       this.pendingSignIns.delete(msg.id);
     }
@@ -991,10 +1029,12 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:jwt: ${message}`);
+      const facts = orgFailureOf(err);
       sendNotification(this.deps, 'error', 'JWT Sign-in Failed', message, {
         code: 'ORG_SIGN_IN_FAILED',
+        facts,
       });
-      this.failConnect(msg, message, 'JWT_LOGIN_FAILED');
+      this.failConnect(msg, message, 'JWT_LOGIN_FAILED', facts);
     }
   }
 
@@ -1066,10 +1106,12 @@ export class OrgHandler implements DomainHandler {
       }
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:oauth-device: ${message}`);
+      const facts = orgFailureOf(err);
       sendNotification(this.deps, 'error', 'Device Sign-in Failed', message, {
         code: 'ORG_SIGN_IN_FAILED',
+        facts,
       });
-      this.failConnect(msg, message, 'OAUTH_DEVICE_FAILED');
+      this.failConnect(msg, message, 'OAUTH_DEVICE_FAILED', facts);
     } finally {
       this.pendingSignIns.delete(msg.id);
     }
@@ -1136,11 +1178,14 @@ export class OrgHandler implements DomainHandler {
       if (signal?.aborted) throw new Error('Sign-in cancelled.');
     };
     stopIfCancelled();
-    const imported = await this.deps.sfdxBridge.findOrg(login.username);
+    const imported = await this.deps.sfdxBridge.findOrg(login.username).catch((err: unknown) => {
+      throw signedInNotAdded(extractErrorMessage(err), orgReasonOf(err));
+    });
     stopIfCancelled();
     if (!imported) {
-      throw new Error(
+      throw signedInNotAdded(
         `Signed in as ${login.username}, but "sf org display" does not show that org as connected.`,
+        { text: 'the CLI did not say it is connected', code: 'notSaidConnected' },
       );
     }
     // A sandbox signed into again after a refresh keeps its entry, as an

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
 import { OrgSafetyTier, SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -38,6 +38,7 @@ let mockConnectState = {
   loading: false,
   error: null as string | null,
   errorCode: null as string | null,
+  errorPayload: null as Record<string, unknown> | null,
   reset: mockConnectReset,
 };
 
@@ -194,6 +195,7 @@ describe('OrgManagerPage', () => {
       loading: false,
       error: null,
       errorCode: null,
+      errorPayload: null,
       reset: mockConnectReset,
     };
     mockDisconnectState = {
@@ -564,6 +566,40 @@ describe('OrgManagerPage', () => {
     const banner = screen.getByTestId('org-connect-error');
     expect(banner.textContent).toContain('sf CLI not found on PATH');
     expect(banner.textContent).toContain('Connection Error');
+  });
+
+  it('says why the import or the sign-in failed in the language of the page, as its toast does', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    try {
+      mockConnectState = {
+        ...mockConnectState,
+        error: 'No access token from the Salesforce CLI, so not imported: uat (sf did not answer)',
+        errorCode: 'SFDX_IMPORT_FAILED',
+        errorPayload: {
+          leftOut: [
+            {
+              org: 'uat',
+              reason: { text: 'sf did not answer', code: 'cliTimedOut', params: { seconds: 30 } },
+              next: 'importAgain',
+            },
+          ],
+        },
+      };
+      render(<OrgManagerPage />);
+
+      const banner = screen.getByTestId('org-connect-error');
+      expect(banner.textContent).toContain(
+        "uat (la CLI n'a pas répondu en 30 s). Relancez l'import",
+      );
+      expect(banner.textContent).not.toContain('No access token');
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('links to the CLI install page when the connect failed on a missing CLI', () => {

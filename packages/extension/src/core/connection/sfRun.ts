@@ -453,6 +453,7 @@ function refuseNoAnswer(
     throw new SfNoAnswerError(
       'timeout',
       `sf did not answer within ${timeoutMs / 1000} s — check the Salesforce CLI`,
+      timeoutMs,
     );
   }
 }
