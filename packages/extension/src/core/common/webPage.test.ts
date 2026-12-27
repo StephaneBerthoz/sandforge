@@ -37,6 +37,27 @@ describe('a web page in the place of an answer', () => {
     expect(withoutWebPage('a sentence, <b>formatted</b>')).toBe('a sentence, <b>formatted</b>');
   });
 
+  it('ends at its last tag when it was cut, never at a word of a sentence in brackets', () => {
+    expect(
+      withoutWebPage(
+        'sf said: <html><head><title>Denied</title></head><body class="x"><h1>Denied by\n' +
+          'Nothing was written.\nRun it again with --target <alias>, its --object <object>.',
+      ),
+    ).toBe(
+      'sf said: [a web page]Denied by\nNothing was written.\n' +
+        'Run it again with --target <alias>, its --object <object>.',
+    );
+    expect(withoutWebPage('<!DOCTYPE html>\n<link rel="x" href="y">\n<p>Give <alias>')).toBe(
+      '[a web page]Give <alias>',
+    );
+  });
+
+  it('leaves what is said between two pages', () => {
+    expect(withoutWebPage(`SRC: ${PAGE}\n200 records were read.\nDEV: ${PAGE}\nStopped.`)).toBe(
+      'SRC: [a web page]\n200 records were read.\nDEV: [a web page]\nStopped.',
+    );
+  });
+
   it('is said in one line where jsforce says it in eight, its status kept', () => {
     expect(withoutWebPage(`Failed: ${JSFORCE_WORDS} Nothing was read.`)).toBe(
       'Failed: HTTP 503 Service Unavailable, with a web page in place of an answer Nothing was read.',
