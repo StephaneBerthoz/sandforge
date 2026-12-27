@@ -278,6 +278,11 @@ export function rewindEndedRecord(
     endedAt: ended.endedAt ?? clock.orgNow().toISOString(),
     ...(ahead !== undefined ? { orgAheadMs: ahead } : {}),
     status: result.status,
+    // Unstable for a change it may have written over alone, it left nothing:
+    // the histories sent people to look for what was left, and nothing was.
+    ...(result.status === 'unstable'
+      ? { stillDiffers: result.residual.length > 0 || (result.unread ?? []).length > 0 }
+      : {}),
     totals: rewindTotalsOf(result),
   };
 }

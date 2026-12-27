@@ -559,6 +559,7 @@ export const checkpointRewindEndedSchema = z.object({
   endedAt: instantSchema,
   orgAheadMs: z.number().int().min(-MAX_ORG_AHEAD_MS).max(MAX_ORG_AHEAD_MS).optional(),
   status: rewindStatusSchema,
+  stillDiffers: z.boolean().optional(),
   totals: rewindTotalsSchema,
 });
 

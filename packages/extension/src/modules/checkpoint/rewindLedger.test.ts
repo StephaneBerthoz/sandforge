@@ -333,6 +333,42 @@ describe('the lines of a rewind and of an undo', () => {
     expect(whole).not.toHaveProperty('limitedTo');
   });
 
+  it('says of an unstable rewind whether records still differed at its end, and nothing of it of any other', () => {
+    const line = (change: Partial<RewindResult>) =>
+      rewindEndedRecord({
+        checkpoint: {
+          checkpointId: ENDED.checkpointId,
+          name: ENDED.checkpointName,
+          org: { organizationId: ORG },
+          scope: { mode: 'picked' },
+          objects: [{ objectApiName: 'Account' }],
+          readFrom: ENDED.readFrom,
+          takenAt: ENDED.takenAt,
+        } as never,
+        result: { ...RESULT, residual: [], ...change },
+        startedAt: ENDED.startedAt,
+        endedAt: ENDED.endedAt,
+        clock: new OrgClockWatch(() => Date.parse(ENDED.endedAt)),
+      });
+    const left = {
+      objectApiName: 'Account',
+      reason: 'changedDuringRewind' as const,
+      count: 1,
+      ids: [],
+    };
+
+    expect(line({ status: 'unstable' }).stillDiffers).toBe(false);
+    expect(line({ status: 'unstable', residual: [left] }).stillDiffers).toBe(true);
+    // An object its last read could not read is never taken for one that matches.
+    expect(
+      line({ status: 'unstable', unread: [{ objectApiName: 'Case', reason: 'refused' }] })
+        .stillDiffers,
+    ).toBe(true);
+    for (const status of ['success', 'partial', 'failure', 'cancelled'] as const) {
+      expect(line({ status })).not.toHaveProperty('stillDiffers');
+    }
+  });
+
   it('turns a ledger that cannot be written into a note, never a failure', async () => {
     const folder = store.folderOf(ORG, ENDED.checkpointId);
     // A folder where the ledger's file should be: it cannot be opened to append.

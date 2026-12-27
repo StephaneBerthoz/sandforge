@@ -89,6 +89,13 @@ describe('the rewind ledger’s lines and their schemas', () => {
     expect(checkpointRewindRecordSchema.safeParse({ ...ENDED, kind: 'take' }).success).toBe(false);
   });
 
+  it('reads whether records still differed at the end of an unstable rewind, and a line without it as before', () => {
+    const unstable = { ...ENDED, status: 'unstable', stillDiffers: false };
+
+    expect(checkpointRewindRecordSchema.parse(unstable)).toEqual(unstable);
+    expect(checkpointRewindRecordSchema.parse(ENDED)).not.toHaveProperty('stillDiffers');
+  });
+
   it('reads the objects a rewind was limited to, and a line without them as before', () => {
     const limited = { ...ENDED, limitedTo: ['Contact'] };
 

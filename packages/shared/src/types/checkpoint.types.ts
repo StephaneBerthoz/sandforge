@@ -2192,6 +2192,13 @@ export interface CheckpointRewindEnded {
   /** Absent when the rewind never read the org's clock: the marks then read the two clocks as one. */
   orgAheadMs?: number;
   status: RewindStatus;
+  /**
+   * Of an `unstable` rewind, whether records still differed at its end, or an
+   * object could not be read: one that may have written over someone's change
+   * ends so with nothing left. Absent from any other, and from a line written
+   * before it was kept, read as true.
+   */
+  stillDiffers?: boolean;
   totals: CheckpointRewindTotals;
 }
 

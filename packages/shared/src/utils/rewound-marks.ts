@@ -73,7 +73,11 @@ export interface RewoundMark {
   checkpointName: string;
   /** When the rewind ended, on this machine's clock. */
   at: string;
-  /** The rewind left records that still differ: partial, unstable, or ended before it was through. */
+  /**
+   * The rewind left records that still differ: partial, ended before it was
+   * through, or unstable — but for one whose line says nothing differed at
+   * its end (`CheckpointRewindEnded.stillDiffers`).
+   */
   leftSome: boolean;
   /** When an undo took the rewind back, on this machine's clock: the run's records came back. */
   undoneAt?: string;
@@ -236,7 +240,9 @@ export function rewoundMarkOf(
     checkpointName: rewind.checkpointName,
     at: new Date(bounds.end).toISOString(),
     leftSome:
-      rewind.status === 'partial' || rewind.status === 'unstable' || rewind.status === 'failure',
+      rewind.status === 'partial' ||
+      rewind.status === 'failure' ||
+      (rewind.status === 'unstable' && rewind.stillDiffers !== false),
     ...(undo ? { undoneAt: undo.undoneAt } : {}),
     outside,
     ...(notPicked.length > 0 ? { notPicked } : {}),

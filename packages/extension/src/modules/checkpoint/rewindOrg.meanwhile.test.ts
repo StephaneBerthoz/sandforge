@@ -18,6 +18,7 @@ import {
   taken,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { readRewindLedger, rewindLedgerBeside } from './rewindLedger.js';
 import { undoCheckpoint } from './undoCheckpoint.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -92,6 +93,12 @@ function onceRead(org: RewindTestOrg, then: () => void): void {
 const industryOf = (t: Taken, n: number): unknown =>
   t.org.all('Account').find((row) => row.Id === account(n))?.Industry;
 
+/** Whether the line the histories mark their runs by says the rewind left records that differ. */
+const ledgerSaysLeft = async (t: Taken): Promise<unknown> => {
+  const { records } = await readRewindLedger(rewindLedgerBeside(t.folder));
+  return records.map((line) => line.kind === 'rewind' && line.stillDiffers);
+};
+
 describe('a rewind, while someone else works in the org', () => {
   it('leaves as they made it a record someone changes while the rewind writes the 200 before it, and names them, whom the preview had not read', async () => {
     const t = await taken(manyAccounts);
@@ -124,6 +131,7 @@ describe('a rewind, while someone else works in the org', () => {
     expect(result.restored).toEqual([
       expect.objectContaining({ planned: COUNT, restored: COUNT - 2, keptChanged: 2 }),
     ]);
+    expect(await ledgerSaysLeft(t)).toEqual([true]);
   });
 
   it('leaves one changed between the read of its values and the write right after it', async () => {
@@ -232,6 +240,8 @@ describe('a rewind, once it wrote over what someone changed in the moment before
         ids: [account(1)],
       },
     ]);
+    // Nothing differs: no history sends anyone to look for what is left.
+    expect(await ledgerSaysLeft(t)).toEqual([false]);
   });
 
   it('names no one for a field it does not give back', async () => {

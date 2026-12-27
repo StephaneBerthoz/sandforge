@@ -171,6 +171,18 @@ describe('rewoundMarkOf', () => {
     expect(rewoundMarkOf(between, [rewind()], NOW)?.leftSome).toBe(false);
   });
 
+  it('says an unstable rewind left records only when some still differed at its end, and as before of a line that does not say', () => {
+    const between = run(ms(at('11:00')), ms(at('11:05')));
+    const unstable = (change: Partial<CheckpointRewindEnded>) =>
+      rewoundMarkOf(between, [rewind({ status: 'unstable', ...change })], NOW)?.leftSome;
+
+    // Someone's change was maybe written over, and nothing differs since.
+    expect(unstable({ stillDiffers: false })).toBe(false);
+    // Someone's change was left as they made it.
+    expect(unstable({ stillDiffers: true })).toBe(true);
+    expect(unstable({})).toBe(true);
+  });
+
   it('says when an undo took the rewind back', () => {
     const mark = rewoundMarkOf(run(ms(at('11:00')), ms(at('11:05'))), [rewind(), undo()], NOW);
 
