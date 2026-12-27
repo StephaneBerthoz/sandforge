@@ -6,6 +6,7 @@ import type { FieldInfo, ForgeExecutorDeps, InsertResult } from '../ForgeExecuto
 import type { ForgeGraphNode } from '@sandforge/shared';
 import { RowsLeftToThePlatform } from '../../../core/common/platformRecords.js';
 import {
+  RELAYED_DUPLICATE_NOTE,
   canonicalRecordId,
   toSaveOutcome,
   toSaveOutcomes,
@@ -290,6 +291,32 @@ describe('OrphanExpander', () => {
       expect(input.remapper.isExisting(ORPHAN_ID)).toBe(true);
       expect(oweStatus).not.toHaveBeenCalled();
     });
+  });
+
+  it('never links the child to the record a trigger of the target met itself', async () => {
+    const refusal =
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Account_After: execution of AfterInsert caused by: ' +
+      'System.DmlException: Insert failed. First exception on row 0; first error: ' +
+      'DUPLICATE_VALUE, duplicate value found: Key__c duplicates value on record with id: ' +
+      '001Fk00000AbCdE: []';
+    const deps = {
+      ...makeDeps({
+        insertRecords: vi
+          .fn<ExpanderDeps['insertRecords']>()
+          .mockResolvedValue([{ id: '', success: false, errors: [refusal] }]),
+      }),
+      describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+    };
+    const { input } = makeInput(deps);
+    const expander = new OrphanExpander(deps);
+
+    await expander.expandForNode(input);
+
+    expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+    expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+      refusal,
+      RELAYED_DUPLICATE_NOTE,
+    ]);
   });
 
   it('reports the expansion as failed when the refusal names a record of another object', async () => {

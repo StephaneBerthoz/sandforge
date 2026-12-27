@@ -170,13 +170,8 @@ const options = (graph: ForgeGraph, more: Partial<ExecuteOptions> = {}): Execute
     personalFieldsByApiName(new PIIDetector(), fields),
   ),
   recordTypeMappings: [
-    {
-      sourceId: PATIENT,
-      targetId: PATIENT_IN_THE_TARGET,
-      developerName: 'Patient',
-      objectApiName: 'Patient__c',
-    },
-  ] as ExecuteOptions['recordTypeMappings'],
+    { sourceId: PATIENT, targetId: PATIENT_IN_THE_TARGET, developerName: 'Patient' },
+  ],
   ...more,
 });
 

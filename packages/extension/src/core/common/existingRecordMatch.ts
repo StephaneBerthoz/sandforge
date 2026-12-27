@@ -105,7 +105,8 @@ export interface DuplicateMatch {
  * - `unidentified`: refused as a duplicate, but without one record that can be
  *   trusted — `<unknown>` in place of the id, several candidates, an id of
  *   another object.
- * - `none`: not refused as a duplicate at all.
+ * - `none`: not refused as a duplicate at all, a duplicate of another record
+ *   that a trigger or a flow of the target relays included.
  */
 export type ExistingRecordVerdict =
   | { kind: 'linked'; id: string }
@@ -466,11 +467,53 @@ export function toSaveOutcomes(raw: unknown, objectApiName: string): SaveOutcome
   return (Array.isArray(raw) ? raw : [raw]).map((entry) => toSaveOutcome(entry, objectApiName));
 }
 
+/** The code an error's text opens with, as the writers and a Bulk API job write it. */
+const LEADING_CODE = /^\s*([A-Z][A-Z0-9_]*)\s*:/;
+
+/** The code of a refused row's error itself, never one its message quotes; nothing when it has none. */
+function ownCodeOf(
+  outcome: Pick<SaveOutcome, 'errors' | 'errorDetails'>,
+  index: number,
+): string | undefined {
+  const code = outcome.errorDetails?.[index]?.statusCode;
+  if (code !== undefined && code !== NO_STATUS_CODE) return code;
+  return LEADING_CODE.exec(outcome.errors[index])?.[1];
+}
+
+/** Whether an error's own code is a duplicate's: a unique index's, or a duplicate rule's. */
+const isDuplicateCode = (code: string): boolean =>
+  code === ALREADY_EXISTS_ERROR || code === DUPLICATE_RULE_ERROR;
+
+/**
+ * Whether a row was refused under another code than a duplicate's, by a
+ * message that quotes a duplicate all the same. A trigger or a flow of the
+ * target relays so what refused a record it wrote itself: the record named is
+ * the one that automation met, which may be of the row's own object.
+ */
+export function relaysADuplicate(
+  outcome: Pick<SaveOutcome, 'success' | 'errors' | 'errorDetails'>,
+): boolean {
+  if (outcome.success) return false;
+  return outcome.errors.some((message, i) => {
+    if (!isAlreadyExistsError(message) && !isDuplicateRuleError(message)) return false;
+    const code = ownCodeOf(outcome, i);
+    return code !== undefined && !isDuplicateCode(code);
+  });
+}
+
+/** What a row refused so says besides the target's words. */
+export const RELAYED_DUPLICATE_NOTE =
+  'Not linked to the record this refusal names: a trigger or a flow of the target relays it, and ' +
+  'that record is the one the automation met, which may not be this one.';
+
 /**
  * What a refused row says about the record the target already holds.
  *
  * Every error must be a duplicate refusal: a row refused for anything else as
- * well is a row that could not have been written, whatever else exists. Every
+ * well is a row that could not have been written, whatever else exists. It is
+ * read by the error's own code: the duplicate a trigger or a flow relays
+ * ({@link relaysADuplicate}) named the record that automation met, and the
+ * children of the row went under it. Every
  * id named must pass {@link canonicalRecordId}, a rule refusal must name at
  * least one record of the object, and all of them together must come down to
  * one record — two candidates is a guess.
@@ -479,19 +522,21 @@ export function toSaveOutcomes(raw: unknown, objectApiName: string): SaveOutcome
  * @param keyPrefix - Key prefix of the object written, when known.
  */
 export function existingRecordOf(
-  outcome: Pick<SaveOutcome, 'success' | 'errors' | 'duplicateMatchIds'>,
+  outcome: Pick<SaveOutcome, 'success' | 'errors' | 'errorDetails' | 'duplicateMatchIds'>,
   keyPrefix?: string | null,
 ): ExistingRecordVerdict {
   if (outcome.success || outcome.errors.length === 0) return { kind: 'none' };
   const isDuplicate = (message: string): boolean =>
     isAlreadyExistsError(message) || isDuplicateRuleError(message);
-  if (!outcome.errors.every(isDuplicate)) return { kind: 'none' };
+  if (!outcome.errors.every(isDuplicate) || relaysADuplicate(outcome)) return { kind: 'none' };
 
   const candidates = new Set<string>();
   let untrusted = false;
-  for (const message of outcome.errors) {
+  for (const [i, message] of outcome.errors.entries()) {
     if (!message.includes(ALREADY_EXISTS_ERROR)) continue;
-    const named = recordIdInDuplicateValue(message);
+    // Without a code of its own, the message may quote another's refusal.
+    const named =
+      ownCodeOf(outcome, i) === undefined ? undefined : recordIdInDuplicateValue(message);
     const id = named ? canonicalRecordId(named, keyPrefix) : undefined;
     if (id) candidates.add(id);
     else untrusted = true;

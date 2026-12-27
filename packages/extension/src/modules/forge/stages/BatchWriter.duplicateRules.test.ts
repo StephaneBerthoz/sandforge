@@ -2,7 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { forgeWriteHeaders, recordWriteHeaders, type ForgeGraphNode } from '@sandforge/shared';
 import { BatchWriter, emptyBatchWriteResult, type WriteNodeInput } from './BatchWriter.js';
 import { IdRemapper } from '../IdRemapper.js';
-import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
+import {
+  RELAYED_DUPLICATE_NOTE,
+  canonicalRecordId,
+  toSaveOutcomes,
+} from '../../../core/common/existingRecordMatch.js';
 import { limitSplitting } from '../../../core/common/governorLimit.js';
 import { insertAlone } from '../../../core/common/insertAlone.js';
 import { notLinkedNote } from '../uniquePersonalFields.js';
@@ -430,29 +434,41 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
 });
 
 describe('BatchWriter — a unique value a trigger of the target relays the refusal of', () => {
-  it('never links the row to the record that holds the value the run anonymized', async () => {
-    const deps = {
-      insertRecords: async () => [
-        {
-          id: '',
-          success: false,
-          errors: [
-            'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Contact_After: execution of AfterInsert caused ' +
-              'by: System.DmlException: Insert failed. First exception on row 0; first error: ' +
-              'DUPLICATE_VALUE, duplicate value found: LastName duplicates value on record with ' +
-              `id: ${ANOTHERS}: []`,
-          ],
-        },
-      ],
-    };
-    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+  it.each([
+    ['anonymized', ANONYMIZED, new Set(['LastName'])],
+    ['wrote as read', AS_READ, undefined],
+  ])(
+    'never links the row to the record that holds the value the run %s',
+    async (_how, sent, writtenByTheRun) => {
+      const deps = {
+        insertRecords: async () => [
+          {
+            id: '',
+            success: false,
+            errors: [
+              'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Contact_After: execution of AfterInsert caused ' +
+                'by: System.DmlException: Insert failed. First exception on row 0; first error: ' +
+                'DUPLICATE_VALUE, duplicate value found: LastName duplicates value on record with ' +
+                `id: ${ANOTHERS}: []`,
+            ],
+          },
+        ],
+      };
+      const input = contact(sent, AS_READ, { writtenByTheRun });
 
-    const result = await new BatchWriter(deps).writeNode(input);
+      const result = await new BatchWriter(deps).writeNode(input);
 
-    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
-    expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
-    expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('LastName', 'anonymized'));
-  });
+      expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+      // Nor is the row in the target: what hangs from it has lost its parent.
+      expect(result).toMatchObject({
+        linkedExistingCount: 0,
+        failureCount: 1,
+        alreadyExistsCount: 0,
+        unidentifiedExistingCount: 0,
+      });
+      expect(result.errorSamples[0]?.messages).toContain(RELAYED_DUPLICATE_NOTE);
+    },
+  );
 });
 
 /** Rows of contacts written as read, one a last name. */

@@ -323,6 +323,29 @@ describe('BulkDataWriter', () => {
       expect(outcomes[0].existingId).toBeUndefined();
     });
 
+    it('names no record a trigger of the target met, when it relays what refused it', async () => {
+      const h = createHarness();
+      h.deps.keyPrefixOf = () => '001';
+      h.sobject.create.mockResolvedValue([
+        {
+          success: false,
+          errors: [
+            {
+              statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+              message:
+                'Account_After: execution of AfterInsert caused by: System.DmlException: Insert ' +
+                'failed. First exception on row 0; first error: DUPLICATE_VALUE, duplicate value ' +
+                'found: Code__c duplicates value on record with id: 001Fk00000AbCdE: []',
+            },
+          ],
+        },
+      ]);
+
+      const outcomes = await h.writer.insert('Account', makeRecords(1), 200);
+
+      expect(outcomes[0].existingId).toBeUndefined();
+    });
+
     it('keeps the status code of a refusal ahead of its message', async () => {
       // The code reads the same in every org; the message is in the org's
       // language. Kept to the message, a French org's duplicate never

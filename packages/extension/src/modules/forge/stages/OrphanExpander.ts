@@ -38,7 +38,11 @@ import type {
 } from '../ForgeExecutor.js';
 import type { ForgeGraphNode, ForgeOrphanParentsCapped } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
-import { existingRecordOf } from '../../../core/common/existingRecordMatch.js';
+import {
+  RELAYED_DUPLICATE_NOTE,
+  existingRecordOf,
+  relaysADuplicate,
+} from '../../../core/common/existingRecordMatch.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
 import { isExcludedFromCopy } from '../excludedObjects.js';
@@ -900,6 +904,7 @@ export class OrphanExpander {
               }),
             ]
           : []),
+        ...(relaysADuplicate(written) ? [RELAYED_DUPLICATE_NOTE] : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };

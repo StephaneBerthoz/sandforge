@@ -56,7 +56,12 @@ import {
   limitCauseOf,
   type GovernorLimitCause,
 } from '@sandforge/shared';
-import { codeAndMessage, existingRecordOf } from '../../../core/common/existingRecordMatch.js';
+import {
+  RELAYED_DUPLICATE_NOTE,
+  codeAndMessage,
+  existingRecordOf,
+  relaysADuplicate,
+} from '../../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   BULK_CHUNK,
@@ -2557,8 +2562,13 @@ export class BatchWriter {
     // Counted apart because it says something different from a failure:
     // the target already holds the row, so nothing downstream of it is
     // orphaned. See `isAlreadyExistsError`. Not one the run wrote the value of:
-    // the record named is another's, and the row's is nowhere.
-    if (written === undefined && result.errors.every((m) => isAlreadyExistsError(m))) {
+    // the record named is another's, and the row's is nowhere. Nor one a
+    // trigger or a flow relays: the row it refused is not there either.
+    if (
+      written === undefined &&
+      existing.kind !== 'none' &&
+      result.errors.every((m) => isAlreadyExistsError(m))
+    ) {
       tally.alreadyExistsCount++;
     }
     this.sample(tally, {
@@ -2603,6 +2613,7 @@ export class BatchWriter {
             ]
           : []),
         ...(notAlone ? [notSentAloneNote(notAlone)] : []),
+        ...(relaysADuplicate(result) ? [RELAYED_DUPLICATE_NOTE] : []),
         ...sentAgainNotes(row.refusals),
         ...(locked
           ? [

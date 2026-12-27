@@ -8,6 +8,7 @@ import {
   existingRecordOf,
   formatSaveError,
   recordIdInDuplicateValue,
+  relaysADuplicate,
   saveErrorDetail,
   toSaveOutcome,
   toSaveOutcomes,
@@ -747,6 +748,62 @@ describe('existingRecordOf', () => {
         '001',
       ),
     ).toEqual({ kind: 'linked', id: ACCOUNT_18 });
+  });
+
+  /** What a trigger of the target says of a record it wrote itself, refused by a unique index. */
+  const RELAYED =
+    'Account_After: execution of AfterInsert caused by: System.DmlException: Insert failed. ' +
+    'First exception on row 0; first error: DUPLICATE_VALUE, duplicate value found: Key__c ' +
+    `duplicates value on record with id: ${ACCOUNT_18}: []`;
+  /** The same, as a flow words it. */
+  const RELAYED_BY_A_FLOW =
+    "We can't save this record because the “Follow up” process failed. This error occurred when " +
+    'the flow tried to create records: DUPLICATE_VALUE: duplicate value found: Key__c duplicates ' +
+    `value on record with id: ${ACCOUNT_18}`;
+
+  it.each([
+    ['a trigger', RELAYED],
+    ['a flow', RELAYED_BY_A_FLOW],
+  ])('links nothing to the record %s of the target met itself', (_by, message) => {
+    const outcome = toSaveOutcome(
+      {
+        success: false,
+        errors: [{ statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', message, fields: [] }],
+      },
+      'Account',
+    );
+
+    expect(existingRecordOf(outcome, '001')).toEqual({ kind: 'none' });
+    expect(relaysADuplicate(outcome)).toBe(true);
+    // Formatted alone, as a caller that keeps no detail holds it, and as a
+    // Bulk API job writes it in `sf__Error`.
+    expect(existingRecordOf({ success: false, errors: outcome.errors }, '001')).toEqual({
+      kind: 'none',
+    });
+    const bulk = {
+      success: false,
+      errors: [`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:${message}:--`],
+    };
+    expect(existingRecordOf(bulk, '001')).toEqual({ kind: 'none' });
+    expect(relaysADuplicate(bulk)).toBe(true);
+  });
+
+  it('identifies nothing by a duplicate without a code of its own', () => {
+    const outcome = {
+      success: false,
+      errors: [RELAYED],
+      errorDetails: [{ statusCode: 'UNKNOWN_ERROR', message: RELAYED, fields: [] }],
+    };
+
+    expect(existingRecordOf(outcome, '001')).toEqual({ kind: 'unidentified' });
+  });
+
+  it('says no refusal of the target’s own is relayed', () => {
+    expect(relaysADuplicate(toSaveOutcome(uniqueIndexRefusal(ACCOUNT_18), 'Account'))).toBe(false);
+    expect(
+      relaysADuplicate({ success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: Bad'] }),
+    ).toBe(false);
+    expect(relaysADuplicate({ success: true, errors: [] })).toBe(false);
   });
 
   it('does not read a message that only names the code without the record', () => {
