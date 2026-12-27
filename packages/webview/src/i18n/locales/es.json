@@ -10002,6 +10002,7 @@
         "fieldsNotInTarget": "{{object}}: campos que faltan en {{target}}, omitidos: {{fields}}.",
         "customSettings": "Ajustes personalizados: {{inserted}} filas montadas; {{already}} ya en {{target}}, conservadas.",
         "currencyRefused": "{{code}} ({{records}}): {{target}} no la ha activado, y estos registros se rechazan antes de escribir nada. Actívela, o déjelos fuera.",
+        "currencyNone": "{{code}} ({{records}}): no es una divisa válida, y estos registros se rechazan antes de escribir nada. Asígneles una en la org del punto de control y tome un nuevo punto de control, o déjelos fuera.",
         "singleCurrency": "{{target}} tiene una sola divisa: los importes se conservan tal cual, en su divisa.",
         "standardPricebook": {
           "annex": "Las entradas de la lista de precios estándar se reconocen por lo que guardó el punto de control.",

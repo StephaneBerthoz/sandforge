@@ -9239,6 +9239,7 @@
         "fieldsNotInTarget": "{{object}}: {{target}} にない項目を除外します: {{fields}}。",
         "customSettings": "カスタム設定: {{inserted}} 行を用意し、{{already}} 行は {{target}} に既にあるため残します。",
         "currencyRefused": "{{code}} ({{records}}): {{target}} で有効になっていないため、これらのレコードは書き込み前に拒否します。有効にするか、除外してください。",
+        "currencyNone": "{{code}} ({{records}}): 有効な通貨ではないため、これらのレコードは書き込み前に拒否します。チェックポイントの組織でレコードに通貨を設定し、新しいチェックポイントを取得するか、除外してください。",
         "singleCurrency": "{{target}} の通貨は 1 つです。金額はそのまま、その通貨で残ります。",
         "standardPricebook": {
           "annex": "標準価格表のエントリは、チェックポイントが保持した情報から判別します。",

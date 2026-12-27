@@ -51,6 +51,7 @@ import {
   PRICEBOOK_ENTRY_OBJECT,
   PRICEBOOK_ENTRY_PRODUCT_FIELD,
   STANDARD_PRICEBOOK_SOQL,
+  isCurrencyCode,
   isPlatformRequiredField,
   type CheckpointReplayAnnex,
   type CheckpointReplayAnnexPart,
@@ -1111,9 +1112,14 @@ export async function checkpointToDataset(
         if (value === null || value === undefined || value === '') continue;
         if (field === CURRENCY_FIELD && typeof value === 'string') {
           if (target.currencies !== undefined && !target.currencies.has(value)) {
+            // No org can activate what names no currency: the record is to be
+            // set right where it was read.
             refuse(
               'inactiveCurrency',
-              `activate ${value} in ${input.targetName}, or leave ${objectApiName} out`,
+              isCurrencyCode(value)
+                ? `activate ${value} in ${input.targetName}, or leave ${objectApiName} out`
+                : `the checkpoint’s org gives them no valid currency (${value}): set one on them ` +
+                    `there and take the checkpoint again, or leave ${objectApiName} out`,
             );
             currencyRefused.add(value);
           }
@@ -1275,7 +1281,8 @@ export async function checkpointToDataset(
     object: string;
     reason: CheckpointReplayRefusedReason;
     path?: string;
-  }>((k) => `${k.object}|${k.reason}`);
+    // Each currency has its own way out: activated there, or set right here.
+  }>((k) => `${k.object}|${k.reason}|${k.reason === 'inactiveCurrency' ? k.path : ''}`);
 
   const records = new Map<string, FrozenRecord[]>();
   const personContactSidecar: PersonContactLink[] = [];

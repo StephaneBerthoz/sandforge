@@ -10002,6 +10002,7 @@
         "fieldsNotInTarget": "{{object}}: campos ausentes de {{target}}, deixados de fora: {{fields}}.",
         "customSettings": "Configurações personalizadas: {{inserted}} linhas montadas; {{already}} já em {{target}}, mantidas.",
         "currencyRefused": "{{code}} ({{records}}): {{target}} não a ativou, e estes registros são recusados antes de qualquer gravação. Ative-a, ou deixe-os de fora.",
+        "currencyNone": "{{code}} ({{records}}): não é uma moeda válida, e estes registros são recusados antes de qualquer gravação. Atribua uma a eles na org do ponto de verificação e crie um novo ponto de verificação, ou deixe-os de fora.",
         "singleCurrency": "{{target}} tem uma única moeda: os valores são mantidos como estão, na moeda dela.",
         "standardPricebook": {
           "annex": "As entradas da tabela de preços padrão são reconhecidas pelo que o ponto de verificação guardou.",

@@ -767,6 +767,38 @@ describe('sandforge checkpoint replay', () => {
     );
   });
 
+  it('says a currency the other org has not activated is to activate there, and one that is none to set in the checkpoint’s org', async () => {
+    const spec = replayCheckpointSpec({ accounts: 3, perAccount: 0, mark: 'currency' });
+    const world = await made({
+      spec: {
+        objects: spec.objects.map((object) =>
+          object.objectApiName === 'Account'
+            ? {
+                ...object,
+                rows: object.rows.map((row, at) => ({
+                  ...row,
+                  CurrencyIsoCode: ['USD', 'GBP', '000'][at],
+                })),
+              }
+            : object,
+        ),
+      },
+      target: { currencies: ['USD', 'EUR'] },
+    });
+
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(0);
+
+    expect(stdout).toContain(
+      'GBP: 1 record(s) refused — the currency is not active in DEV2: activate it there, or ' +
+        'leave those records out',
+    );
+    expect(stdout).toContain(
+      '000: 1 record(s) refused — no valid currency: set one on them in the checkpoint’s org and ' +
+        'take the checkpoint again, or leave those records out',
+    );
+    expect(stdout).not.toContain('activate 000');
+  });
+
   it('stops at its question with no terminal, its plan said and nothing written: exit 2', async () => {
     const world = await made();
 

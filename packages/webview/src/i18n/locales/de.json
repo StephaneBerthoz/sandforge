@@ -10002,6 +10002,7 @@
         "fieldsNotInTarget": "{{object}}: Felder, die {{target}} fehlen, ausgelassen: {{fields}}.",
         "customSettings": "Benutzerdefinierte Einstellungen: {{inserted}} Zeilen eingerichtet; {{already}} schon in {{target}}, beibehalten.",
         "currencyRefused": "{{code}} ({{records}}): {{target}} hat sie nicht aktiviert, und diese Datensätze werden vor jedem Schreiben abgelehnt. Aktivieren Sie sie oder lassen Sie sie aus.",
+        "currencyNone": "{{code}} ({{records}}): keine gültige Währung, und diese Datensätze werden vor jedem Schreiben abgelehnt. Geben Sie ihnen in der Org des Prüfpunkts eine und erstellen Sie den Prüfpunkt neu, oder lassen Sie sie aus.",
         "singleCurrency": "{{target}} hat eine einzige Währung: Beträge bleiben unverändert, in ihrer Währung.",
         "standardPricebook": {
           "annex": "Die Einträge des Standardpreisbuchs werden an dem erkannt, was der Prüfpunkt aufbewahrt hat.",

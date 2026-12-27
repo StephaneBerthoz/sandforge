@@ -34,6 +34,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   checkpointIdSchema,
   checkpointReplayChoicesSchema,
+  isCurrencyCode,
   type CheckpointArchiveHeader,
   type CheckpointListEntry,
   type CheckpointReplayChoices,
@@ -793,8 +794,11 @@ export function replayDetailLines(info: FrozenReplayInfo): string[] {
   }
   for (const currency of summary.currencies.refused) {
     lines.push(
-      `${currency.code}: ${count(currency.records)} record(s) refused — the currency is not ` +
-        `active in ${target}: activate it there, or leave those records out`,
+      `${currency.code}: ${count(currency.records)} record(s) refused — ` +
+        (isCurrencyCode(currency.code)
+          ? `the currency is not active in ${target}: activate it there, or leave those records out`
+          : 'no valid currency: set one on them in the checkpoint’s org and take the checkpoint ' +
+            'again, or leave those records out'),
     );
   }
   if (summary.currencies.singleCurrencyTarget) {

@@ -10002,6 +10002,7 @@
         "fieldsNotInTarget": "{{object}} : champs absents de {{target}}, écartés : {{fields}}.",
         "customSettings": "Paramètres personnalisés : {{inserted}} lignes remises en place ; {{already}} déjà dans {{target}}, conservées.",
         "currencyRefused": "{{code}} ({{records}}) : {{target}} ne l'a pas activée, et ces enregistrements sont refusés avant toute écriture. Activez-la, ou écartez-les.",
+        "currencyNone": "{{code}} ({{records}}) : ce n'est pas une devise valide, et ces enregistrements sont refusés avant toute écriture. Donnez-leur-en une dans l'org du point de contrôle, puis prenez un nouveau point de contrôle, ou écartez-les.",
         "singleCurrency": "{{target}} n'a qu'une devise : les montants sont gardés tels quels, dans sa devise.",
         "standardPricebook": {
           "annex": "Les entrées du catalogue de prix standard sont reconnues par ce que le point de contrôle a gardé.",

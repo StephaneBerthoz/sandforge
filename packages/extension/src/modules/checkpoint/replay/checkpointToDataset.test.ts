@@ -585,6 +585,46 @@ describe('a checkpoint becomes the dataset a replay loads', () => {
     expect(summary.records.refusedBeforeWrite).toBe(2);
   });
 
+  it('says a record whose own org gives it no currency is to be set right there, never to activate what is none', async () => {
+    const spec = sandboxCheckpoint();
+    const { conversion } = await converted({
+      ...spec,
+      objects: spec.objects.map((object) =>
+        object.objectApiName === 'Account'
+          ? {
+              ...object,
+              rows: object.rows.map((row) =>
+                row.Id === P1 ? { ...row, CurrencyIsoCode: '000' } : row,
+              ),
+            }
+          : object,
+      ),
+    });
+
+    expect(conversion.summary.currencies).toEqual({
+      refused: [
+        { code: 'GBP', records: 1 },
+        { code: '000', records: 1 },
+      ],
+    });
+    expect(conversion.summary.refused.filter(({ object }) => object === 'Account')).toEqual([
+      {
+        object: 'Account',
+        records: 1,
+        reason: 'inactiveCurrency',
+        path: 'activate GBP in UAT, or leave Account out',
+      },
+      {
+        object: 'Account',
+        records: 1,
+        reason: 'inactiveCurrency',
+        path:
+          'the checkpoint’s org gives them no valid currency (000): set one on them there and ' +
+          'take the checkpoint again, or leave Account out',
+      },
+    ]);
+  });
+
   it('matches the standard price book to the other org’s through the annex, never making one', async () => {
     const { conversion } = await converted();
     const { dataset, summary } = conversion;

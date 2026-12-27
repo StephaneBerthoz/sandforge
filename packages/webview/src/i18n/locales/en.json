@@ -10002,6 +10002,7 @@
         "fieldsNotInTarget": "{{object}}: fields {{target}} lacks, left out: {{fields}}.",
         "customSettings": "Custom settings: {{inserted}} rows set up; {{already}} already in {{target}}, kept.",
         "currencyRefused": "{{code}} ({{records}}): {{target}} has not activated it, and these records are refused before anything is written. Activate it, or leave them out.",
+        "currencyNone": "{{code}} ({{records}}): no valid currency, and these records are refused before anything is written. Set one on them in the checkpoint’s org and take the checkpoint again, or leave them out.",
         "singleCurrency": "{{target}} has one currency: amounts are kept as they are, in its currency.",
         "standardPricebook": {
           "annex": "The standard price book’s entries are told by what the checkpoint kept.",

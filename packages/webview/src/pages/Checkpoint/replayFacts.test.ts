@@ -263,10 +263,18 @@ describe('what a replay says beside its plan', () => {
               records: 70,
               reason: 'personAccountsUnsupported',
             },
+            { object: 'Account', records: 5, reason: 'inactiveCurrency', path: 'activate GBP' },
+            { object: 'Account', records: 2, reason: 'inactiveCurrency', path: 'set one' },
           ],
           fieldsNotInTarget: [{ object: 'Account', fields: ['Tier__c'] }],
           customSettings: { inserted: 1, alreadyThere: 2 },
-          currencies: { refused: [{ code: 'GBP', records: 5 }], singleCurrencyTarget: true },
+          currencies: {
+            refused: [
+              { code: 'GBP', records: 5 },
+              { code: '000', records: 2 },
+            ],
+            singleCurrencyTarget: true,
+          },
           standardPricebook: 'ambiguous',
           masked: { fields: ['Contact.Email'], unmaskedFreeText: ['Case.Description'] },
           contactPoints: 'kept',
@@ -305,7 +313,19 @@ describe('what a replay says beside its plan', () => {
     );
     expect(said['fields-Account'].text).toBe('Account: fields QA lacks, left out: Tier__c.');
     expect(said['custom-settings'].text).toContain('1 rows set up; 2 already in QA');
-    expect(said['currency-GBP'].warn).toBe(true);
+    expect(said['currency-GBP']).toMatchObject({
+      text:
+        'GBP (5): QA has not activated it, and these records are refused before anything is ' +
+        'written. Activate it, or leave them out.',
+      warn: true,
+    });
+    expect(said['currency-000']).toMatchObject({
+      text:
+        '000 (2): no valid currency, and these records are refused before anything is written. ' +
+        'Set one on them in the checkpoint’s org and take the checkpoint again, or leave them out.',
+      warn: true,
+    });
+    expect(new Set(lines.map((line) => line.id)).size).toBe(lines.length);
     expect(said['single-currency']).toBeDefined();
     expect(said['standard-pricebook'].warn).toBe(true);
     expect(said['masked'].text).toBe('Masked: Contact.Email.');

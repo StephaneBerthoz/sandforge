@@ -10,7 +10,7 @@ import type {
   RunAnonymizationMode,
   SalesforceOrg,
 } from '@sandforge/shared';
-import { copiesProductionData, guardTierOf } from '@sandforge/shared';
+import { copiesProductionData, guardTierOf, isCurrencyCode } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, megabytes, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
@@ -423,9 +423,13 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
       warn: true,
     });
   }
-  for (const refused of summary.refused) {
+  for (const [at, refused] of summary.refused.entries()) {
+    // Two currencies refused of an object are two lines of one reason.
+    const before = summary.refused
+      .slice(0, at)
+      .filter(({ object, reason }) => object === refused.object && reason === refused.reason);
     lines.push({
-      id: `refused-${refused.object}-${refused.reason}`,
+      id: [`refused-${refused.object}-${refused.reason}`, before.length || ''].join(''),
       text: [
         t(`checkpoint.replay.plan.refused.${refused.reason}`, {
           object: refused.object,
@@ -463,11 +467,12 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
   for (const currency of summary.currencies.refused) {
     lines.push({
       id: `currency-${currency.code}`,
-      text: t('checkpoint.replay.plan.currencyRefused', {
-        code: currency.code,
-        records: n(currency.records),
-        target,
-      }),
+      text: t(
+        isCurrencyCode(currency.code)
+          ? 'checkpoint.replay.plan.currencyRefused'
+          : 'checkpoint.replay.plan.currencyNone',
+        { code: currency.code, records: n(currency.records), target },
+      ),
       warn: true,
     });
   }
