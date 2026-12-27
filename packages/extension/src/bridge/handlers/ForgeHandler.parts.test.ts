@@ -13,6 +13,7 @@ import {
   type ForgeUndoObjectResult,
   type ForgeSweepListing,
   type ForgeUndoResult,
+  type ForgeWrittenBetween,
 } from '@sandforge/shared';
 
 vi.mock('../../logger.js', () => ({
@@ -1008,6 +1009,46 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       setClock(at('10:08:00'));
       await handler.handle(buildMsg('forge:undo', { forgeId: 'run-cut', includeChanged: true }));
       expect(there()).toEqual([0, 0, 0]);
+    });
+
+    /** The resume as its entry dates it when it activated the record last, at `last`. */
+    function activatedLast(last: string, dates: Partial<ForgeWrittenBetween> = {}): void {
+      setClock(last);
+      org.edit(locked.parent, PARENT.target, { Status: 'Activated' });
+      const [resumed, cut] = history();
+      const writtenBetween = { first: at('10:02:01'), last, ...dates };
+      store.set('forge:history', [{ ...resumed, writtenBetween }, cut], 'forge');
+    }
+
+    /** That the cut part's removal keeps the record for the resume's one changed under it, and takes neither. */
+    async function staysWithAll(): Promise<void> {
+      const cut = await remove('run-cut', at('10:05:00'));
+
+      expect(cut?.objects[0]).toMatchObject({
+        objectApiName: locked.parent,
+        deleted: 0,
+        keptDependents: 1,
+        heldBy: [locked.child],
+      });
+      expect(cut?.objects[0]).not.toHaveProperty('tookOfOtherParts');
+      expect(there()).toEqual([1, 1, 2]);
+      expect(leftOfTheResume()).toEqual([{ objectApiName: locked.child, count: 2 }]);
+    }
+
+    it('stays for one of them a colleague changed while the resume was still writing', async () => {
+      setClock(at('10:02:30'));
+      org.edit(locked.child, ROWS[0].target, { Description: 'Typed' }, COLLEAGUE);
+      activatedLast(at('10:02:40'));
+
+      await staysWithAll();
+    });
+
+    it('stays for one of them changed by hand, as the run’s user even, once the resume was killed and before its last call landed', async () => {
+      setClock(at('10:02:30'));
+      org.edit(locked.child, ROWS[0].target, { Description: 'Typed' });
+      activatedLast(at('10:02:40'), { stoppedAt: at('10:02:05') });
+
+      await staysWithAll();
     });
   });
 
