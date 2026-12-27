@@ -1221,6 +1221,8 @@ export interface DataOpsEmptyPreviewResponse extends BaseMessage {
     automation: DataOpsAutomationAnswer;
     /** What the run would meet now, as asked: the first stops it, the others beside it. */
     refusals: DataOpsEmptyRefusal[];
+    /** The requests the dry run sent the org, counted as sent: `--json` of the command says them. */
+    requestsSent?: number;
   };
 }
 

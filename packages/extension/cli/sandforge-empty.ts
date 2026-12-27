@@ -37,11 +37,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type {
-  DataOpsAutomationAnswer,
   DataOpsEmptyCounted,
   DataOpsEmptyLeftOutReason,
   DataOpsEmptyLikelyRefusalCode,
-  DataOpsEmptyPreviewKept,
+  DataOpsEmptyPreviewResponse,
   DataOpsEmptyRefusal,
   DataOpsEmptyRunResult,
   DataOpsEmptyScopeRequest,
@@ -534,12 +533,7 @@ const LIKELY_WORDS: Readonly<Record<DataOpsEmptyLikelyRefusalCode, string>> = {
 };
 
 /** What a dry run answers, as the page reads it. */
-export type EmptyPreviewAnswer = DataOpsEmptyPreviewKept & {
-  automation: DataOpsAutomationAnswer;
-  refusals: DataOpsEmptyRefusal[];
-  /** The requests the dry run sent the org, counted as sent. */
-  requestsSent?: number;
-};
+export type EmptyPreviewAnswer = DataOpsEmptyPreviewResponse['payload'];
 
 /**
  * What `--json` says of the API requests: `estimate`, what the dry run priced

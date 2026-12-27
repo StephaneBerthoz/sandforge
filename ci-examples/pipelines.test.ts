@@ -384,6 +384,7 @@ describe('the pipelines a Salesforce project copies', () => {
         variables: [],
         approvals: [],
         rewinds: [],
+        copiedAsHeld: [],
       }).text,
     );
     expect([...exported.keys()]).toEqual([

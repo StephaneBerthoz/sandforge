@@ -540,6 +540,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
         ...keptForPage(answer.kept),
         automation: answer.automation,
         refusals: answer.refusals,
+        ...(answer.requestsSent !== undefined ? { requestsSent: answer.requestsSent } : {}),
       });
     } catch (err: unknown) {
       this.fail(msg, err, 'EMPTY_PREVIEW_ERROR');
