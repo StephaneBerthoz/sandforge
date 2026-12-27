@@ -659,3 +659,46 @@ describe('a phone number typed two ways, in a field the target alone holds uniqu
     for (const number of written) expect(NUMBERS).not.toContain(number);
   });
 });
+
+describe('a second clone that anonymizes a contact whose number is one kept for fiction', () => {
+  const PHONE = field('Phone', { type: 'phone', length: 40, unique: true });
+  const of: Contacts = {
+    fields: [...contactFields(false), PHONE],
+    rows: [{ Id: contactId('S', 1), LastName: 'Martinez', Phone: '06 39 98 11 22' }],
+  };
+  const graph: ForgeGraph = {
+    ...GRAPH,
+    nodes: [
+      { ...node(), piiFields: ['LastName', 'Phone'], anonymizeFields: ['LastName', 'Phone'] },
+    ],
+  };
+  const options = (): ExecuteOptions => ({ anonymization: runAnonymization(true, graph) });
+
+  it('is refused for the name the run replaces, in the dry run as in the run, and says the ways out', async () => {
+    const target = uniqueTarget(false, of.fields);
+    await run(target, false, options(), {}, of);
+    // As read, though the run anonymizes the field.
+    expect([...target.records.values()].map((record) => record['Phone'])).toEqual([
+      '06 39 98 11 22',
+    ]);
+
+    const dry = await run(target, false, { ...options(), dryRun: true }, {}, of);
+    const again = await run(target, false, options(), {}, of);
+
+    for (const { summary } of [dry, again]) {
+      expect(summary).toMatchObject({ successCount: 0, linkedCount: 0, failedCount: 1 });
+      const said = JSON.stringify(summary.errors);
+      expect(said).toContain("this run replaces this one's name");
+      expect(said).not.toContain('anonymizes or cuts');
+    }
+    expect(JSON.stringify(again.summary.errors)).toContain('give it another number in the source');
+    expect(dry.summary.gaps).toContainEqual(
+      expect.objectContaining({
+        kind: 'unique_value_collision',
+        field: 'Phone',
+        severity: 'blocking',
+        detail: { colliding: 1, nameReplaced: true },
+      }),
+    );
+  });
+});

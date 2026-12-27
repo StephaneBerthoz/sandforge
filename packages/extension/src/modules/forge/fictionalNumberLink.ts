@@ -13,6 +13,11 @@
  * is read, and the row is linked when it is the row's own. Of two clones that
  * both replace the name, each with one of its own, nothing tells it: the row
  * is refused, and says so.
+ *
+ * A run that anonymizes names every phone field among those it writes itself,
+ * and keeps such a number in it: read as a value of the run's own, the row was
+ * refused for a field "the run anonymizes or cuts", though the number went as
+ * read, and nothing said what would have it written ({@link ownValuesOf}).
  */
 
 import type { MatchedField } from '../../core/common/ruleMatchedFields.js';
@@ -22,7 +27,7 @@ import { idLists } from '../dataops/RecordRemoval.js';
 import { REDACTED_VALUE_TOKEN } from '../dataops/textRedaction.js';
 import { namedFields } from './refusalWaysOut.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
-import { uniqueFieldsNamed } from './uniquePersonalFields.js';
+import { uniqueFieldsNamed } from './uniqueRefusal.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -79,6 +84,34 @@ export function fictionalNumbersNamed(
   return numbers.length > 0 && numbers.length === read.length ? numbers : undefined;
 }
 
+/**
+ * Whether a row went with the number kept for fiction its source held in
+ * `field`: not one the run drew on it (`drawn`), nor one a value of another
+ * kind became.
+ */
+export function numberKeptAsRead(
+  field: string,
+  { payload, read }: Pick<RowOfANumber, 'payload' | 'read'>,
+  drawn?: Iterable<string>,
+): boolean {
+  const value = payload[field];
+  if (typeof value !== 'string' || value !== read[field] || !isFictionalNumber(value)) return false;
+  return ![...(drawn ?? [])].includes(field);
+}
+
+/**
+ * Of the fields the run writes itself (`written`), those whose value on a row
+ * is its own, whatever the value: all but one that went with the number kept
+ * for fiction the source held, which the name decides.
+ */
+export function ownValuesOf(
+  written: ReadonlySet<string> | undefined,
+  row: Pick<RowOfANumber, 'payload' | 'read'>,
+  drawn?: Iterable<string>,
+): ReadonlySet<string> {
+  return new Set([...(written ?? [])].filter((field) => !numberKeptAsRead(field, row, drawn)));
+}
+
 /** The two fields a person's name is written in, whose `Name` no one writes. */
 const PERSON_NAME = ['FirstName', 'LastName'] as const;
 
@@ -111,6 +144,11 @@ function replacesTheName({ payload, read }: RowOfANumber, fields: readonly strin
     (field) =>
       !isEmpty(payload[field]) && !nameKey(read[field]).startsWith(nameKey(payload[field])),
   );
+}
+
+/** Whether the run writes another name on a row than the one read: no copy of it can be told by its name. */
+export function nameReplaced(row: RowOfANumber): boolean {
+  return replacesTheName(row, nameFieldsOf(row));
 }
 
 /**

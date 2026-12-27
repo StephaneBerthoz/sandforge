@@ -43,9 +43,16 @@ import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js'
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 import { keyShortAddressOf } from './stages/contactPointForms.js';
+import {
+  fictionalNumberNote,
+  nameReplaced,
+  numberKeptAsRead,
+  type RowOfANumber,
+} from './fictionalNumberLink.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { namedFields, waysOut, type WaysOutFacts } from './refusalWaysOut.js';
+import { namesTheField } from './uniqueRefusal.js';
 
 /** A field as a describe gives it, with whether it is a key. */
 export interface KeyedField {
@@ -609,7 +616,9 @@ export interface AnonymizedRepeat {
    * cut, or drawn by the contact point stage (`CleanedRecord.contactPointsDrawn`) —:
    * then counted refused, as the writer leaves it
    * (`refusedOnAValueWritten`), never linked to the record that holds it.
-   * False for a field written as read, which meets another as it did without
+   * So is one that went, as read, with a number kept for fiction in a field
+   * the run anonymizes, when it writes another name on the row than the one
+   * read (`fictionalNumberLink.ts`). False for a field written as read, which meets another as it did without
    * anonymization, and when there is no field.
    *
    * @param written - The fields the run writes itself on the node
@@ -650,35 +659,50 @@ export function anonymizedRepeat(options: {
   const under = new Map<string, number>();
   /** Of them, the contact points the run drew, the field not anonymized. */
   const drew = new Map<string, number>();
+  /** The numbers kept for fiction written as read, on the rows whose name the run replaces. */
+  const asRead = new Map<string, number>();
   return {
     refused: (payload, built, field, written) => {
       if (field === undefined) return false;
       const drawn = built.contactPointsDrawn?.includes(field) === true && !written?.has(field);
       if (!drawn && !writtenItself(field, payload[field], built.cleaned, written)) return false;
-      const counted = drawn ? drew : under;
+      const row = { payload, read: built.cleaned };
+      const kept = numberKeptAsRead(field, row, built.contactPointsDrawn);
+      if (kept && !nameReplaced(row)) return false;
+      const counted = kept ? asRead : drawn ? drew : under;
       counted.set(field, (counted.get(field) ?? 0) + 1);
       const { tally } = options;
       tally.failureCount++;
       if (tally.errorSamples.length < 3) {
         tally.errorSamples.push({
           recordSummary: options.summarize(payload),
-          messages: drawn
+          messages: kept
             ? [
-                `DUPLICATE_VALUE: the contact point the run drew in ${field} meets one the ` +
-                  'target would hold, and the target holds the field unique',
-                notLinkedNote(field, 'contact-point'),
+                `DUPLICATE_VALUE: the phone number kept for fiction in ${field}, written as read, ` +
+                  'meets one the target would hold, and the target holds the field unique',
+                fictionalNumberNote([field], 'replaced'),
               ]
-            : [
-                `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, meets ` +
-                  'one the target would hold, and the target holds the field unique',
-                notLinkedNote(field),
-              ],
+            : drawn
+              ? [
+                  `DUPLICATE_VALUE: the contact point the run drew in ${field} meets one the ` +
+                    'target would hold, and the target holds the field unique',
+                  notLinkedNote(field, 'contact-point'),
+                ]
+              : [
+                  `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, meets ` +
+                    'one the target would hold, and the target holds the field unique',
+                  notLinkedNote(field),
+                ],
         });
       }
       return true;
     },
     say: (tell) => {
-      const line = (counted: ReadonlyMap<string, number>, what: (fields: string) => string) => {
+      const line = (
+        counted: ReadonlyMap<string, number>,
+        what: (fields: string) => string,
+        why = 'a row is linked to the record holding its value only by a field written as read',
+      ) => {
         if (counted.size === 0) return;
         const rows = [...counted.values()].reduce((sum, n) => sum + n, 0);
         tell({
@@ -688,18 +712,20 @@ export function anonymizedRepeat(options: {
           message:
             `[dry-run] ${options.objectApiName}: ${rows} would be refused, ` +
             `${what([...counted.keys()].join(', '))}, meeting one the target would hold in a ` +
-            'field it keeps unique: a row is linked to the record holding its value only by a ' +
-            'field written as read',
+            `field it keeps unique: ${why}`,
         });
       };
       line(under, (fields) => `the value the run wrote in ${fields}, anonymized or cut`);
       line(drew, (fields) => `the contact point the run drew in ${fields}`);
+      line(
+        asRead,
+        (fields) => `the phone number kept for fiction in ${fields}, written as read`,
+        'the run replaces the names, so nothing tells whether the record holding it is the same ' +
+          'person’s',
+      );
     },
   };
 }
-
-/** A field's API name, as a refusal quotes it: nothing a pattern would read otherwise. */
-const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /**
  * What a row the target refused on a field the run writes itself, and the
@@ -775,9 +801,12 @@ export function contactPointsDrawn(
  * the target lets a record leave empty may be left out, which saves the rows:
  * offered, never chosen for the user.
  *
- * A fictional number the source held already is written as read: the writer
- * links its row only to a record of the same name (`fictionalNumberLink.ts`),
- * which the gap says.
+ * A fictional number the source held already is written as read, in a field
+ * the run anonymizes too: the writer links its row only to a record of the
+ * same name (`fictionalNumberLink.ts`), which the gap says. Where the run
+ * replaces the name, it will refuse the row, but for one an earlier run copied
+ * with its name as read: said for that (`nameReplaced`), and not as a value
+ * the run wrote.
  *
  * @param target - The target's field, or its name alone, which offers no
  *   leaving it out.
@@ -799,16 +828,13 @@ export function collisionGapOf(
       payloads: found.payloads ?? [],
       built: found.built,
     });
-  if (written?.has(field) !== true && !drew) {
-    const { held, payloads = [] } = found;
-    const numberRead = payloads.some((payload) => {
-      const value = payload[field];
-      return (
-        typeof value === 'string' &&
-        isFictionalNumber(value) &&
-        held?.has(uniqueValueKey(typeof target === 'string' ? {} : target, value)) === true
-      );
-    });
+  const rows = rowsHolding(typeof target === 'string' ? { name: target } : target, found);
+  const kept =
+    rows.length > 0 && rows.every(({ row, drawn }) => numberKeptAsRead(field, row, drawn));
+  const replaced =
+    kept && written?.has(field) === true && rows.some(({ row }) => nameReplaced(row));
+  if ((written?.has(field) !== true && !drew) || (kept && !replaced)) {
+    const numberRead = rows.some(({ row }) => isFictionalNumber(String(row.payload[field])));
     return numberRead ? { ...gap, detail: { ...gap.detail, linkedIfSameName: true } } : gap;
   }
   return {
@@ -819,7 +845,7 @@ export function collisionGapOf(
     rows: found.rows,
     detail: {
       colliding: found.colliding,
-      notLinked: true,
+      ...(replaced ? { nameReplaced: true } : { notLinked: true }),
       ...(drew ? { contactPointDrawn: true } : {}),
     },
     decisions: gap.decisions,
@@ -834,6 +860,19 @@ export interface RowsHeld {
   payloads: readonly Readonly<Record<string, unknown>>[];
   /** The rows as built, index-aligned with `payloads`. */
   built?: readonly (CleanedRecord | undefined)[];
+}
+
+/** The rows of a collision that hold a value of `field` the target holds, each as read too, with what it drew. */
+function rowsHolding(
+  field: Pick<FieldBounds, 'caseSensitive'> & { name: string },
+  { held, payloads = [], built = [] }: Partial<RowsHeld>,
+): Array<{ row: RowOfANumber; drawn?: readonly string[] }> {
+  return payloads.flatMap((payload, index) => {
+    const value = payload[field.name];
+    if (typeof value !== 'string' || !held?.has(uniqueValueKey(field, value))) return [];
+    const { cleaned = {}, contactPointsDrawn: drawn } = built[index] ?? {};
+    return [{ row: { payload, read: cleaned }, ...(drawn ? { drawn } : {}) }];
+  });
 }
 
 /**
@@ -943,52 +982,8 @@ export function refusedOnAValueWritten(
     const value = payload[field];
     if (typeof value !== 'string' && typeof value !== 'number') return false;
     if (value === '' || !writtenItself(field, value, read, written)) return false;
-    return names(refusals, field);
+    return namesTheField(refusals, field);
   });
-}
-
-/** What a unique index's own refusal opens with, as `formatSaveError` writes it. */
-const OWN_REFUSAL = `${ALREADY_EXISTS_ERROR}: `;
-
-/**
- * What a unique index's refusal says, in any language: words up to a colon,
- * the fields it is on or `<unknown>`, words again, and the fields it lists.
- */
-const UNIQUE_REFUSAL =
-  /^[^:：]*[:：]\s*(<[^>]*>|[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)[^]*?(\[[^\]]*\])?$/;
-
-/**
- * Whether one of `refusals` names `field`: by the fields it lists, or by the
- * API name its message quotes. Read where the sentence names its fields: a
- * field named `Value` was read in "duplicates value on record". A sentence of
- * another shape is read whole, and so is one a trigger or a flow relays, which
- * opens with words of its own, and colons: read so, the field was missed, and
- * the row linked to another person's record.
- */
-function names(refusals: readonly string[], field: string): boolean {
-  if (!API_NAME.test(field)) return false;
-  const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
-  return refusals.some((error) => {
-    const own = error.startsWith(OWN_REFUSAL) ? error.slice(OWN_REFUSAL.length) : '';
-    const [, on, listed = ''] = UNIQUE_REFUSAL.exec(own) ?? [];
-    return named.test(on === undefined ? error : `${on} ${listed}`);
-  });
-}
-
-/** Of `fields`, those a unique index's refusal names: see {@link refusedOnAValueWritten}. */
-export function uniqueFieldsNamed(errors: readonly string[], fields: Iterable<string>): string[] {
-  const refusals = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
-  return [...fields].filter((field) => names(refusals, field));
-}
-
-/**
- * The one field of `fields` a unique index's message, without its code,
- * quotes by its API name, as the writer reads one that lists none; undefined
- * when it quotes none of them, or more than one.
- */
-export function fieldQuotedIn(message: string, fields: Iterable<string>): string | undefined {
-  const quoted = [...fields].filter((field) => names([OWN_REFUSAL + message], field));
-  return quoted.length === 1 ? quoted[0] : undefined;
 }
 
 /**
@@ -1022,7 +1017,8 @@ export function writtenUnderAnUnnamedRefusal(
   if (errors.length === 0) return undefined;
   const unique = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
   const named =
-    unique.length === errors.length && Object.keys(payload).some((field) => names(unique, field));
+    unique.length === errors.length &&
+    Object.keys(payload).some((field) => namesTheField(unique, field));
   if (named) return undefined;
   const fields = new Set([...Object.keys(read), ...Object.keys(payload)]);
   const mine = [...fields].filter((field) => {

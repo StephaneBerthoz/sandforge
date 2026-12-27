@@ -151,6 +151,7 @@ import {
 import {
   NamesHeld,
   fictionalNumberNote,
+  ownValuesOf,
   fictionalNumbersNamed,
   type RowOfANumber,
 } from '../fictionalNumberLink.js';
@@ -2242,7 +2243,14 @@ export class BatchWriter {
         matchedOn: fieldsMatchedOn(result.duplicateMatch, (rule) =>
           this.matchingRules.itemsOf(write.targetOrgId, rule),
         ),
-        own: new Set([...(write.writtenByTheRun ?? []), ...(built.contactPointsDrawn ?? [])]),
+        own: new Set([
+          ...ownValuesOf(
+            write.writtenByTheRun,
+            { payload, read: built.cleaned },
+            built.contactPointsDrawn,
+          ),
+          ...(built.contactPointsDrawn ?? []),
+        ]),
       },
       { payload },
     );
@@ -2294,7 +2302,7 @@ export class BatchWriter {
       ? matchedOnTheRunsOwn(matchedOn, {
           payload,
           read,
-          written,
+          written: ownValuesOf(written, { payload, read }, drawn),
           drawn,
           source: built.source,
           described: write.described,
@@ -2538,10 +2546,11 @@ export class BatchWriter {
     // the contact point stage drew —, the record named holds it by chance:
     // another person's, never linked.
     const drawn = new Set(built?.contactPointsDrawn);
-    const ownValues =
-      drawn.size > 0
-        ? new Set([...(write.writtenByTheRun ?? []), ...drawn])
-        : write.writtenByTheRun;
+    const asSentAndRead = { payload, read: built?.cleaned ?? {} };
+    const ownValues = new Set([
+      ...ownValuesOf(write.writtenByTheRun, asSentAndRead, drawn),
+      ...drawn,
+    ]);
     const written =
       existing.kind === 'linked'
         ? refusedOnAValueWritten(result.errors, payload, built?.cleaned, ownValues)

@@ -14,7 +14,7 @@ import {
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
-import { fieldQuotedIn } from '../uniquePersonalFields.js';
+import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
 const NO_STATUS_CODE = 'UNKNOWN_ERROR';

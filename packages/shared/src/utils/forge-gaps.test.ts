@@ -299,6 +299,41 @@ describe('mergeGaps', () => {
     }
   });
 
+  it('says a row is linked by its name alone when one read knows the run replaces it, whichever read came first', () => {
+    const simulated = gap({
+      severity: 'blocking',
+      source: 'simulation',
+      detail: { colliding: 1, nameReplaced: true },
+      decisions: ['exclude_object', 'ignore'],
+    });
+    const rehearsed = gap({
+      severity: 'warning',
+      source: 'rehearsal',
+      detail: { statusCode: 'DUPLICATE_VALUE', linkedToTheRecordItNames: true },
+      decisions: ['leave_empty', 'exclude_object', 'ignore'],
+      defaultDecision: 'ignore',
+    });
+
+    for (const merged of [
+      mergeGaps([simulated], [rehearsed]),
+      mergeGaps([rehearsed], [simulated]),
+    ]) {
+      expect(merged[0]?.severity).toBe('blocking');
+      expect(merged[0]?.detail).toEqual({
+        statusCode: 'DUPLICATE_VALUE',
+        colliding: 1,
+        nameReplaced: true,
+      });
+      expect(merged[0]).not.toHaveProperty('defaultDecision');
+    }
+    // Another read knows the run writes the value itself: no row is linked, by its name or not.
+    const written = gap({ ...simulated, detail: { colliding: 1, notLinked: true } });
+    expect(mergeGaps([simulated], [written])[0]?.detail).toEqual({ colliding: 1, notLinked: true });
+    // Two batches of one simulation, one gap already: it says the same.
+    const batches = gap({ ...simulated, detail: { notLinked: true, nameReplaced: true } });
+    expect(mergeGaps([batches])[0]?.detail).toEqual({ notLinked: true });
+  });
+
   it('lists what will be refused first, then by object', () => {
     const merged = mergeGaps([
       gap({ id: 'a', objectApiName: 'Contact', severity: 'info' }),

@@ -66,6 +66,36 @@ describe('gapDetail', () => {
     );
   });
 
+  it('says a number kept for fiction meets a name the run replaces, never a value the run wrote', () => {
+    const gap = found(
+      collisionGapOf(
+        'Contact',
+        'Mobile__c',
+        {
+          rows: 1,
+          colliding: 1,
+          held: new Set(['0639981234']),
+          payloads: [{ LastName: 'Person 4', Mobile__c: '0639981234' }],
+          built: [
+            {
+              source: {},
+              cleaned: { LastName: 'Read', Mobile__c: '0639981234' },
+              nullifiedFks: [],
+            },
+          ],
+        },
+        new Set(['LastName', 'Mobile__c']),
+      ),
+    );
+
+    expect(gap.severity).toBe('blocking');
+    expect(gapDetail(gap)).toBe(
+      ' (1 value(s) already in the target; a real run links a row holding a phone number kept ' +
+        'for fiction only to a record that carries the name read, and refuses it otherwise: this ' +
+        'run replaces the names, so nothing tells whether that record is its copy)',
+    );
+  });
+
   it('says a value written as read is linked, as before', () => {
     const gap = found(collisionGapOf('Account', 'Ext_Id__c', { rows: 1, colliding: 1 }));
 

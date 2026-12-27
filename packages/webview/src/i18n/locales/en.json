@@ -6343,6 +6343,10 @@
           "true": "Each row is linked to the record the target holds, nothing written to it",
           "false": "No row is linked to the record the target holds"
         },
+        "nameReplaced": {
+          "true": "A row is linked to the record holding its number, one kept for fiction that goes as read, only if that record carries the name read. The run replaces the names, so a copy an earlier run made under another name cannot be told from a stranger, and the target refuses the row, with what hangs from it",
+          "false": "The run writes the names as read"
+        },
         "notLinked": {
           "true": "No row is linked to the record holding the value: the run writes this value itself, so the target refuses each row, with what hangs from it",
           "false": "Each row is linked to the record holding the value"

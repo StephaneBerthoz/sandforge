@@ -521,6 +521,70 @@ describe('BatchWriter — a phone number kept for fiction the source held alread
     expect(said).toContain('To have it written as a new record, give it another number');
   });
 
+  describe('of a run that anonymizes its field, which keeps such a number as read', () => {
+    /** The fields of a contact a run that anonymizes names, its phone among them. */
+    const EVERY = new Set(['FirstName', 'LastName', 'Phone']);
+    const renamed = { ...JANE, FirstName: 'Emory', LastName: 'Brookford' };
+
+    it('says that the run replaces the name, and what has the row written, never that it wrote the number', async () => {
+      const { deps } = holding({ FirstName: 'Mackenzie', LastName: 'Larkford' });
+      const input = contact(renamed, JANE, { writtenByTheRun: EVERY });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+      expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
+      const said = result.errorSamples[0]?.messages.join(' ') ?? '';
+      expect(said).toContain(fictionalNumberNote(['Phone'], 'replaced'));
+      expect(said).toContain(
+        'To have it written as a new record, give it another number in the source, or leave ' +
+          "Phone out of Contact's fields (--exclude Contact.Phone).",
+      );
+      expect(said).not.toContain('anonymizes or cuts');
+    });
+
+    it('links the row to the copy a first clone made with the name as read', async () => {
+      const { deps } = holding({ FirstName: 'Jane', LastName: 'Roe' });
+      const input = contact(renamed, JANE, { writtenByTheRun: EVERY });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+      expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+    });
+
+    it('says it too when a duplicate rule matched the row on the number alone', async () => {
+      const read = { LastName: 'Twin Martinez', Phone: NUMBER };
+      const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS, compares: ['Phone'] });
+      const deps = {
+        ...describedBy(org),
+        queryRecords: async () => [{ Id: ANOTHERS, FirstName: null, LastName: 'Twin Doe' }],
+      };
+      const input = contact({ ...read, LastName: 'Twin Lane' }, read, { writtenByTheRun: EVERY });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+      const said = result.errorSamples[0]?.messages.join(' ') ?? '';
+      expect(said).toContain(fictionalNumberNote(['Phone'], 'replaced'));
+      expect(said).toContain("turn the target's duplicate rule off while the run writes");
+    });
+
+    it('still never links a row by a number the run drew, or a number it wrote over', async () => {
+      const { deps, asked } = holding({ FirstName: 'Jane', LastName: 'Roe' });
+      const real = { ...JANE, Phone: '+33 1 23 45 67 89' };
+      const drawn = contact(JANE, JANE, { writtenByTheRun: EVERY, drawn: ['Phone'] });
+      const over = contact(JANE, real, { writtenByTheRun: EVERY });
+
+      for (const input of [drawn, over]) {
+        const result = await new BatchWriter(deps).writeNode(input);
+        expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+        expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('Phone'));
+      }
+      expect(asked).toEqual([]);
+    });
+  });
+
   it('asks nothing of a row refused on another number, which is linked as before', async () => {
     const { deps, asked } = holding({ LastName: 'Doe' });
     const real = { ...JANE, Phone: '+33 1 23 45 67 89' };

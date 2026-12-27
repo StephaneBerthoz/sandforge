@@ -43,6 +43,7 @@ export const FORGE_GAP_DETAIL_KEYS = {
   mapTo: 'label',
   max: 'label',
   message: 'label',
+  nameReplaced: 'sentence',
   notLinked: 'sentence',
   optional: 'sentence',
   precision: 'label',

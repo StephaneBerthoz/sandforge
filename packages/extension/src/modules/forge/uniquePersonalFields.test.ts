@@ -6,7 +6,6 @@ import {
   anonymizedRepeat,
   collisionGapOf,
   contactPointsDrawn,
-  fieldQuotedIn,
   graphWithoutUpsertKeys,
   keyedFieldOf,
   keysAsReadOf,
@@ -26,6 +25,7 @@ import {
   type KeyedField,
   type UpsertCandidate,
 } from './uniquePersonalFields.js';
+import { fictionalNumberNote } from './fictionalNumberLink.js';
 import type { BatchWriteResult } from './stages/BatchWriter.js';
 import type { ForgeGraphNode } from '@sandforge/shared';
 
@@ -848,27 +848,6 @@ describe('anonymizedRepeat', () => {
   });
 });
 
-describe('fieldQuotedIn', () => {
-  it("names the one field of the row a refusal's message quotes, whatever its language", () => {
-    const fields = ['LastName', 'Badge__c', 'Email'];
-
-    expect(
-      fieldQuotedIn(
-        'duplicate value found: Badge__c duplicates value on record with id: 003',
-        fields,
-      ),
-    ).toBe('Badge__c');
-    expect(
-      fieldQuotedIn(
-        "valeur en double trouvée : badge__c duplique la valeur de l'enregistrement",
-        fields,
-      ),
-    ).toBe('Badge__c');
-    expect(fieldQuotedIn('duplicate value found: <unknown>', fields)).toBe(undefined);
-    expect(fieldQuotedIn('Badge__c and Email duplicate values', fields)).toBe(undefined);
-  });
-});
-
 describe('collisionGapOf, of a number the run drew', () => {
   const built = (drawn: string[] = []) => ({
     source: {},
@@ -933,5 +912,90 @@ describe('collisionGapOf, of a number the run drew', () => {
     );
 
     expect(gap.detail).toEqual({ colliding: 1, notLinked: true });
+  });
+
+  /** The gap of a contact whose number, kept for fiction, went in as read, its last name written as `LastName`. */
+  const numberAsRead = (LastName: string) =>
+    collisionGapOf(
+      'Contact',
+      { name: 'Mobile__c', nillable: true },
+      {
+        rows: 1,
+        colliding: 1,
+        held: new Set(['0639981234']),
+        payloads: [{ Mobile__c: '0639981234', LastName }],
+        built: [{ ...built(), cleaned: { Mobile__c: '0639981234', LastName: 'Roe' } }],
+      },
+      new Set(['LastName', 'Mobile__c']),
+    );
+
+  it('says of a number the source held, in a field the run anonymizes, that the run replaces the name, not that it wrote the number', () => {
+    const gap = numberAsRead('Brookford');
+
+    expect(gap).toMatchObject({
+      severity: 'blocking',
+      decisions: ['leave_empty', 'exclude_object', 'ignore'],
+    });
+    expect(gap.detail).toEqual({ colliding: 1, nameReplaced: true });
+    expect(gap.defaultDecision).toBeUndefined();
+  });
+
+  it('links such a row by its name, as a run that anonymizes nothing, when the run writes the name as read', () => {
+    expect(numberAsRead('Roe')).toMatchObject({
+      severity: 'warning',
+      detail: { colliding: 1, linkedToTheRecordItNames: true, linkedIfSameName: true },
+    });
+  });
+});
+
+describe('anonymizedRepeat, of a number kept for fiction the source held', () => {
+  const NUMBER = '06 39 98 12 34';
+  const written = new Set(['LastName', 'Mobile__c']);
+  const simulated = (LastName: string, drawn: string[] = []) => {
+    const tally: Pick<BatchWriteResult, 'failureCount' | 'errorSamples'> = {
+      failureCount: 0,
+      errorSamples: [],
+    };
+    const said: string[] = [];
+    const repeats = anonymizedRepeat({
+      objectApiName: 'Contact',
+      tally,
+      summarize: () => 'a contact',
+    });
+    const refused = repeats.refused(
+      { LastName, Mobile__c: NUMBER },
+      { cleaned: { LastName: 'Roe', Mobile__c: NUMBER }, contactPointsDrawn: drawn },
+      'Mobile__c',
+      written,
+    );
+    repeats.say(({ message }) => said.push(String(message)));
+    return { refused, tally, said };
+  };
+
+  it('is refused for the name the run replaces, and says so, never that the run wrote the number', () => {
+    const { refused, tally, said } = simulated('Brookford');
+
+    expect(refused).toBe(true);
+    expect(tally.failureCount).toBe(1);
+    expect(tally.errorSamples[0]?.messages[1]).toBe(fictionalNumberNote(['Mobile__c'], 'replaced'));
+    expect(said).toEqual([
+      '[dry-run] Contact: 1 would be refused, the phone number kept for fiction in Mobile__c, ' +
+        'written as read, meeting one the target would hold in a field it keeps unique: the run ' +
+        'replaces the names, so nothing tells whether the record holding it is the same person’s',
+    ]);
+    expect([...said, ...(tally.errorSamples[0]?.messages ?? [])].join(' ')).not.toContain(
+      'anonymized or cut',
+    );
+  });
+
+  it('is left to its name when the run writes that as read', () => {
+    expect(simulated('Roe')).toMatchObject({ refused: false, tally: { failureCount: 0 } });
+  });
+
+  it('is refused as before when the run drew it', () => {
+    const { refused, tally } = simulated('Roe', ['Mobile__c']);
+
+    expect(refused).toBe(true);
+    expect(tally.errorSamples[0]?.messages[1]).toBe(notLinkedNote('Mobile__c'));
   });
 });

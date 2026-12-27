@@ -101,6 +101,7 @@ import { matchedOnTheRunsOwnNote, mayBeLeftOutOf } from '../duplicateRuleMatch.j
 import {
   NamesHeld,
   fictionalNumberNote,
+  ownValuesOf,
   fictionalNumbersNamed,
   type NameVerdict,
 } from '../fictionalNumberLink.js';
@@ -850,9 +851,12 @@ export class OrphanExpander {
         ? new Set([...(input.writtenByTheRun?.(objectName) ?? [])].map((f) => rename[f] ?? f))
         : undefined;
     const writtenItself = new Set([...(anonymized ?? []), ...drawn]);
+    // But for a number kept for fiction it was read with: see `ownValuesOf`.
+    const own = ownValuesOf(anonymized, { payload: sent, read: asRead }, drawn);
+    const ownOrDrawn = new Set([...own, ...drawn]);
     const notLinked =
       existing.kind === 'linked'
-        ? refusedOnAValueWritten(written.errors, sent, asRead, writtenItself)
+        ? refusedOnAValueWritten(written.errors, sent, asRead, ownOrDrawn)
         : undefined;
     // A duplicate rule that says the fields it matched the parent on — or
     // whose matching rule's items do —: refused when one holds a value of
@@ -866,7 +870,7 @@ export class OrphanExpander {
       ? matchedOnTheRunsOwn(matchedOn, {
           payload: sent,
           read: asRead,
-          written: anonymized ?? new Set(),
+          written: own,
           drawn,
           source: r,
           described: new Set(fields.map((field) => field.name.toLowerCase())),
@@ -893,7 +897,7 @@ export class OrphanExpander {
     // parent's own only when it carries its name: see `fictionalNumberLink.ts`.
     const row = { payload: sent, read: asRead, source: r };
     const numbers = mayBeLinked
-      ? fictionalNumbersNamed({ errors: written.errors, matchedOn, own: writtenItself }, row)
+      ? fictionalNumbersNamed({ errors: written.errors, matchedOn, own: ownOrDrawn }, row)
       : undefined;
     let anothers: Exclude<NameVerdict, 'same'> | undefined;
     if (mayBeLinked && numbers) {

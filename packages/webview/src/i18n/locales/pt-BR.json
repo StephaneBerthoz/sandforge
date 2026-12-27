@@ -6343,6 +6343,10 @@
           "true": "Cada linha é vinculada ao registro que o destino tem, sem gravar nada nele",
           "false": "Nenhuma linha é vinculada ao registro que o destino tem"
         },
+        "nameReplaced": {
+          "true": "Uma linha só é vinculada ao registro que tem o número dela, reservado à ficção e gravado como foi lido, se esse registro trouxer o nome lido. A execução substitui os nomes: uma cópia que uma execução anterior fez com outro nome não se distingue de uma pessoa estranha, e o destino recusa a linha, com o que depende dela",
+          "false": "A execução grava os nomes como foram lidos"
+        },
         "notLinked": {
           "true": "Nenhuma linha é vinculada ao registro que tem o valor: a execução grava esse valor ela mesma, então o destino recusa cada linha, com o que depende dela",
           "false": "Cada linha é vinculada ao registro que tem o valor"

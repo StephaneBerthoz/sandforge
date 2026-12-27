@@ -6343,6 +6343,10 @@
           "true": "Cada fila se vincula al registro que tiene el destino, sin escribir nada en él",
           "false": "Ninguna fila se vincula al registro que tiene el destino"
         },
+        "nameReplaced": {
+          "true": "Una fila solo se vincula al registro que tiene su número, reservado a la ficción y escrito tal como se leyó, si ese registro lleva el nombre leído. La ejecución reemplaza los nombres: una copia que una ejecución anterior hizo con otro nombre no se distingue de una persona ajena, y el destino rechaza la fila, con lo que depende de ella",
+          "false": "La ejecución escribe los nombres tal como se leyeron"
+        },
         "notLinked": {
           "true": "Ninguna fila se vincula al registro que tiene el valor: la ejecución escribe ese valor ella misma, así que el destino rechaza cada fila, con lo que depende de ella",
           "false": "Cada fila se vincula al registro que tiene el valor"

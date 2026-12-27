@@ -234,6 +234,24 @@ const SEVERITY_RANK: Readonly<Record<ForgeGapSeverity, number>> = {
 };
 
 /**
+ * `gap`, whose detail says of the link one thing alone: that no row is linked
+ * (`notLinked`), or else that one is by its name only (`nameReplaced`), over
+ * any entry that says rows are linked, and over the default that went with it.
+ */
+function linkedAsTheGravestSays(gap: ForgeGap): ForgeGap {
+  const unlinked = gap.detail?.['notLinked'] === true;
+  if (!unlinked && gap.detail?.['nameReplaced'] !== true) return gap;
+  const detail = { ...gap.detail };
+  if (unlinked) delete detail['nameReplaced'];
+  delete detail['linkedToTheRecordItNames'];
+  delete detail['linkedIfMatchedAsRead'];
+  delete detail['linkedIfSameName'];
+  const said: ForgeGap = { ...gap, detail };
+  delete said.defaultDecision;
+  return said;
+}
+
+/**
  * Every gap once, whichever reads found it. The same gap read from metadata,
  * found by a simulation and confirmed by a rehearsal is one line: it keeps the
  * gravest severity and the most rows any read gave it, the source that gave
@@ -242,7 +260,9 @@ const SEVERITY_RANK: Readonly<Record<ForgeGapSeverity, number>> = {
  * A read that knows no row is linked (`notLinked`: the run writes the value
  * itself) wins over one that saw the target name a record
  * (`linkedToTheRecordItNames`), with the default that went with it: one line
- * said both, and a blocking gap read as one the run goes on through.
+ * said both, and a blocking gap read as one the run goes on through. So does
+ * one that knows the run replaces the names (`nameReplaced`), but where no row
+ * is linked at all.
  */
 export function mergeGaps(...lists: ReadonlyArray<readonly ForgeGap[]>): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
@@ -260,22 +280,16 @@ export function mergeGaps(...lists: ReadonlyArray<readonly ForgeGap[]>): ForgeGa
       detail: { ...gap.detail, ...seen.detail },
       decisions: [...new Set([...seen.decisions, ...gap.decisions])],
     };
-    if (merged.detail?.['notLinked'] === true) {
-      const detail = { ...merged.detail };
-      delete detail['linkedToTheRecordItNames'];
-      delete detail['linkedIfMatchedAsRead'];
-      delete detail['linkedIfSameName'];
-      merged.detail = detail;
-      delete merged.defaultDecision;
-    }
     byId.set(gap.id, merged);
   }
-  return [...byId.values()].sort(
-    (a, b) =>
-      SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
-      a.objectApiName.localeCompare(b.objectApiName) ||
-      a.id.localeCompare(b.id),
-  );
+  return [...byId.values()]
+    .map(linkedAsTheGravestSays)
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] ||
+        a.objectApiName.localeCompare(b.objectApiName) ||
+        a.id.localeCompare(b.id),
+    );
 }
 
 /**

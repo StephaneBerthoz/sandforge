@@ -6343,6 +6343,10 @@
           "true": "Jede Zeile wird mit dem Datensatz verknüpft, den das Ziel enthält, ohne etwas hineinzuschreiben",
           "false": "Keine Zeile wird mit dem Datensatz des Ziels verknüpft"
         },
+        "nameReplaced": {
+          "true": "Eine Zeile wird mit dem Datensatz, der ihre für Fiktion reservierte, wie gelesen geschriebene Nummer enthält, nur verknüpft, wenn dieser den gelesenen Namen trägt. Der Lauf ersetzt die Namen: Eine Kopie, die ein früherer Lauf unter einem anderen Namen angelegt hat, lässt sich nicht von einer fremden Person unterscheiden, und das Ziel lehnt die Zeile ab, samt allem, was daran hängt",
+          "false": "Der Lauf schreibt die Namen wie gelesen"
+        },
         "notLinked": {
           "true": "Keine Zeile wird mit dem Datensatz verknüpft, der den Wert enthält: Der Lauf schreibt diesen Wert selbst, daher lehnt das Ziel jede Zeile ab, samt allem, was daran hängt",
           "false": "Jede Zeile wird mit dem Datensatz verknüpft, der den Wert enthält"

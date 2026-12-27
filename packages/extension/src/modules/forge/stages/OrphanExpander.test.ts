@@ -2575,14 +2575,17 @@ describe('OrphanExpander', () => {
       // Read from a sandbox a run before filled, the number goes in as read,
       // and another run may have given the same to another account.
       const held = heldTarget((field) => (field === MOBILE ? ANOTHERS : undefined));
-      const expandInto = async (name: string) => {
+      const expandInto = async (name: string, more: Partial<OrphanExpansionInput> = {}) => {
         const deps = pointDeps(held, { [MOBILE]: '0639981234' });
         const source = deps.queryRecords;
         const queryRecords: ExpanderDeps['queryRecords'] = async (org, soql) =>
           soql.startsWith('SELECT Id, Name FROM Account WHERE Id IN')
             ? [{ Id: canonicalRecordId(ANOTHERS), Name: name }]
             : source(org, soql);
-        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const { input } = makeInput(deps, {
+          contactPoints: new ContactPointNeutralizer('salt'),
+          ...more,
+        });
         const expander = new OrphanExpander({ ...deps, queryRecords });
         await expander.expandForNode(input);
         return {
@@ -2597,6 +2600,21 @@ describe('OrphanExpander', () => {
       expect(anothers.linked).toBeUndefined();
       expect(anothers.messages[1]).toContain(fictionalNumberNote([MOBILE], 'other'));
       expect(itsOwn).toEqual({ linked: canonicalRecordId(ANOTHERS), messages: [] });
+
+      // A run that anonymizes names the number's field among those it writes,
+      // and keeps such a number: refused for the name it replaces, or linked
+      // to a copy that carries the name read.
+      const anonymizing: Partial<OrphanExpansionInput> = {
+        anonymize: (_object, parent) => ({ ...parent, Name: 'Brookford' }),
+        writtenByTheRun: () => new Set(['Name', MOBILE]),
+      };
+      const second = await expandInto('Larkford', anonymizing);
+      const plain = await expandInto('Acme', anonymizing);
+
+      expect(second.linked).toBeUndefined();
+      expect(second.messages[1]).toContain(fictionalNumberNote([MOBILE], 'replaced'));
+      expect(second.messages[1]).toContain('give it another number in the source');
+      expect(plain.linked).toBe(canonicalRecordId(ANOTHERS));
     });
 
     it('fails a parent whose short address the target holds, the field too short for its own under .invalid', async () => {
