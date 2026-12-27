@@ -794,6 +794,7 @@ export class SyncRunAnonymizer {
             typeof value === 'string' && value !== '' && texts.has(field.toLowerCase()),
         ),
       ),
+      sources,
     );
   }
 

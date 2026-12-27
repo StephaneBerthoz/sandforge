@@ -102,8 +102,17 @@ export class ParentsOfTexts {
     if (mayBeAnId(id)) this.notGiven.add(idKey(id));
   }
 
-  /** Read the records `rows` point at that the run does not know. */
-  async readFor(rows: readonly Row[], lookups: readonly LookupOfTexts[]): Promise<void> {
+  /**
+   * Read the records `rows` point at that the run does not know.
+   *
+   * @param held - The rows the run holds and is about to take, those without
+   *   a text among them; `rows` alone when not given.
+   */
+  async readFor(
+    rows: readonly Row[],
+    lookups: readonly LookupOfTexts[],
+    held: readonly Row[] = rows,
+  ): Promise<void> {
     const wanted = new Map<string, Map<string, string>>();
     for (const { field, objects } of lookups) {
       const unknown = new Map<string, string>();
@@ -120,9 +129,9 @@ export class ParentsOfTexts {
         wanted.set(objectApiName, ids);
       }
     }
-    // Not those among the rows themselves, an account's parent account, which
-    // the run is about to know.
-    for (const { Id } of rows) {
+    // Not those the run holds, an account's parent account, which it is about
+    // to know.
+    for (const { Id } of held) {
       if (typeof Id === 'string') for (const ids of wanted.values()) ids.delete(idKey(Id));
     }
     const given = new Set<string>();

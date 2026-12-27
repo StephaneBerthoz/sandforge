@@ -66,6 +66,19 @@ describe('ParentsOfTexts', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('reads again no parent among the rows the run holds, those without a text included', async () => {
+    const { parents, asked } = parentsOf();
+    const child = { Id: id('500', 1), ParentId: id('500', 2) };
+    const withoutAText = { Id: id('500', 2), ParentId: id('500', 3) };
+
+    await parents.readFor([child], PARENT, [child, withoutAText]);
+    expect(asked).toEqual([]);
+
+    // Of rows that are all the run holds, it is one to read.
+    await parents.readFor([child], PARENT);
+    expect(asked).toEqual([[id('500', 2)]]);
+  });
+
   it('tells by its prefix which of the objects a lookup names a record is of', async () => {
     const { parents, asked } = parentsOf();
     await parents.readFor(

@@ -429,8 +429,14 @@ export class SyncNames {
    * new comment names its account.
    *
    * @param sources - The rows with a text to read, as the source holds them.
+   * @param held - Every row of the object the run read, whose names and links
+   *   it takes next ({@link of}): one without a text is no record to read again.
    */
-  async parentsOf({ objectApiName }: SyncObjectConfig, sources: readonly Row[]): Promise<void> {
+  async parentsOf(
+    { objectApiName }: SyncObjectConfig,
+    sources: readonly Row[],
+    held: readonly Row[],
+  ): Promise<void> {
     const opened = this.objects.get(objectApiName);
     if (!opened || !this.parents || sources.length === 0) return;
     const { fieldMappings, excludedFields } = opened.config;
@@ -452,6 +458,7 @@ export class SyncNames {
         field: fieldReadFor(fieldMappings, field) ?? field,
         objects: objects.filter((name) => this.objects.has(name)),
       })),
+      held,
     );
   }
 

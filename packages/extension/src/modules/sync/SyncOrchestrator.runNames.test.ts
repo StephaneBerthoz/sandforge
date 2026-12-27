@@ -1036,6 +1036,35 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     );
   });
 
+  it('reads by its id no parent account the run read itself, though it holds no text', async () => {
+    const source = SOURCE();
+    const [parent, elsewhere] = [fakeId('001', 2), fakeId('001', 3)];
+    const [child] = source.Account;
+    source.Account = [
+      { ...child, ParentId: parent },
+      { ...child, Id: fakeId('001', 4), ParentId: elsewhere, Ext_Id__c: 'X-4' },
+      { ...child, Id: parent, Name: 'Bleue Holding', Description: null, Ext_Id__c: 'X-2' },
+    ];
+    const { deps, did } = orgs({ source });
+    const account = targetWriteFieldsOf({
+      name: 'Account',
+      fields: [
+        ...(TARGET.Account.fields ?? []),
+        lookup('ParentId', 'Account'),
+        { ...text('Ext_Id__c', 'string', 20), externalId: true, idLookup: true },
+      ],
+    });
+    deps.describeTargetFields = async (name) => (name === 'Account' ? account : TARGET[name]);
+
+    await new SyncOrchestrator(deps).execute(config([objectConfig('Account')]));
+
+    // The one the run did not read alone.
+    const byId = did.filter((soql) => / FROM Account WHERE Id IN /.test(soql));
+    expect(byId).toHaveLength(1);
+    expect(byId[0]).toContain(elsewhere);
+    expect(byId[0]).not.toContain(parent);
+  });
+
   it('asks the source for no field it does not show, and looks for no name it cannot read whole', async () => {
     const source = SOURCE();
     delete source.Contact[0].FirstName;
