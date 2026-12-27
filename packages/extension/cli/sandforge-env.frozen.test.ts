@@ -602,7 +602,7 @@ describe('plan and apply a frozen resource', () => {
     expect(claims?.why).toContain('its verification: Contact FAILED (1 of 2 found)');
   });
 
-  it('keeps a load whose dataset has moved since, and says what its verification could not check without it, as drift or a failure it is not', async () => {
+  it('keeps a load whose dataset has moved since, and says what its verification could not check, neither a drift nor a failure', async () => {
     writeFileSync(
       join(project, 'frozen', 'claims.frozen.json'),
       JSON.stringify({

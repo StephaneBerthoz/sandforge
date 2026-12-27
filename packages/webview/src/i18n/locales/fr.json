@@ -114,7 +114,7 @@
       "homeVersionedTitle": "Dossier du jeu de données figé"
     },
     "homeInGit": {
-      "message": "Votre dossier personnel est versionné avec git, et SandForge y garde ses exécutions, ses checkpoints et ses sauvegardes, dans ~/.sandforge, avec les Ids et les valeurs des enregistrements de vos orgs. Ajoutez /.sandforge/ au .gitignore de votre dossier personnel pour qu'ils ne soient jamais commités.",
+      "message": "Votre dossier personnel est versionné avec git, et SandForge y garde ses exécutions, ses points de contrôle et ses sauvegardes, dans ~/.sandforge, avec les Ids et les valeurs des enregistrements de vos orgs. Ajoutez /.sandforge/ au .gitignore de votre dossier personnel pour qu'ils ne soient jamais commités.",
       "title": "Dossier de SandForge"
     },
     "emailLimit": {
