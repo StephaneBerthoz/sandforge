@@ -1221,13 +1221,14 @@ export class SyncRemovalHandler implements DomainHandler {
       return;
     }
     const again = parsed.again === true;
-    // A call the run stopped during that no sweep settled is the sweep's to
-    // settle, whatever is left of the run's records: refused here, a run of
-    // the configuration stayed refused for it (`earlierRunOpen`).
+    // A sweep asked goes whatever is left of the run's records, as the
+    // command line's does: it settles the call the run stopped during, which
+    // keeps the next run of its configuration refused (`earlierRunOpen`), and
+    // takes what the confirmation listed. Refused here, a run whose call that
+    // very list had settled kept what the list showed.
     const callUnderWay = restCallUnderWay(run);
-    const callLeft = parsed.sweep === true && callUnderWay !== undefined;
     if (
-      !callLeft &&
+      parsed.sweep !== true &&
       syncRemovalPlan(run, again).length === 0 &&
       syncRestorePlan(run).length === 0 &&
       syncUndeletePlan(run).length === 0

@@ -268,6 +268,22 @@ export function useRemovalSweep(): RemovalSweepAsked {
 }
 
 /**
+ * Whether a sweep's list says nothing of the run is left to take: it found
+ * nothing, and left no object nor flow unread that a read again could open.
+ * An object that keeps no date is read by no sweep, and holds nothing back.
+ */
+export function foundNothingLeft(listing: ForgeSweepListing): boolean {
+  const gaps = listing.automationGaps;
+  return (
+    listing.found.length === 0 &&
+    listing.unread.every((unread) => unread.undated === true) &&
+    (listing.notLooked ?? []).length === 0 &&
+    gaps?.error === undefined &&
+    (gaps?.flowsNotRead ?? 0) === 0
+  );
+}
+
+/**
  * What a sweep could not look at, what of the target's automation it could
  * not read, and the hand work that refuses it: said under its listing and
  * under its result alike.

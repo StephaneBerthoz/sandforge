@@ -7971,6 +7971,7 @@
       "callBroke_other": "The call of {{formatted}} {{object}} rows that broke once it was out",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and the next run of its configuration is no longer refused for it.",
       "callSettledByList": "{{call}} is settled: this list found nothing of it in its window, and the next run of its configuration is no longer refused for it.",
+      "nothingLeftToConfirm": "The list above settled the call, and nothing else is left of this run for a removal to take back. Close this window: nothing was changed in the org.",
       "callStillNamed": "{{call}} stays named, and the next run of its configuration is refused for it: what it wrote may still be in {{org}}. The removal's line below says why, and what takes it.",
       "callUnswept": "{{call}} stays named: no sweep looked through its window, and the next run of its configuration is refused for it. Remove this run again with “Sweep first” ticked.",
       "callProduction": "{{call}} stays named, and the next run of its configuration is refused for it: no sweep deletes in {{org}}, a production org. The command line lists what the run's user created in the call's window, deleting nothing, and settles the call once it finds nothing of it there, or, nothing of the run left there to date that window, names the word that settles it at yours. What it lists, that user's own work by hand among it, is yours to check, then to delete in {{org}} itself if the call wrote it:",

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
+  ForgeSweepListing,
   ForgeTargetAutomation,
   RewoundMark,
   SalesforceOrg,
@@ -782,6 +783,91 @@ describe('SyncRunRemoval', () => {
       'The call of 3 Contact rows the run stopped during is settled: this list found nothing of ' +
         'it in its window, and the next run of its configuration is no longer refused for it.',
     );
+  });
+
+  describe('its call settled by the confirmation’s list, no record of the run left', () => {
+    /** Removed once without the sweep: nothing left but the call. */
+    const CUT: SyncRunRemovalInfo = {
+      ...KEPT,
+      left: [],
+      removed: REMOVED,
+      inFlight: { objectApiName: 'Contact', rows: 20 },
+    };
+    const looked: ForgeSweepListing = {
+      looked: ['Contact'],
+      found: [],
+      unread: [],
+      handWork: [],
+      window: { from: '2026-10-14T07:59:59Z', to: '2026-10-14T08:02:00Z' },
+    };
+    const listed = (
+      listing: Partial<ForgeSweepListing> = {},
+      info: Partial<SyncRunRemovalInfo> = {},
+    ): void => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: { ...CUT, ...info } });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+        runId: 'run-1',
+        listing: { ...looked, ...listing },
+        call: { objectApiName: 'Contact', rows: 20, settled: true },
+      });
+    };
+    /** Type the org's name, confirm, and what the removal asked. */
+    const confirmed = (): Record<string, unknown> | undefined => {
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      return sentAll('sync:remove').pop()?.payload;
+    };
+
+    it('lets no one confirm a removal with nothing left to take, and reads the run again as it closes', () => {
+      // Confirmed, the removal answered that the run was removed already.
+      listed();
+
+      expect(screen.getByTestId('danger-held').textContent).toBe(
+        'The list above settled the call, and nothing else is left of this run for a removal to ' +
+          'take back. Close this window: nothing was changed in the org.',
+      );
+      expect(confirmed()).toBeUndefined();
+
+      const before = sentAll('sync:removal:info').length;
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+      expect(sentAll('sync:removal:info')).toHaveLength(before + 1);
+    });
+
+    it('confirms still what that list shows the automation made', () => {
+      listed({
+        found: [
+          {
+            objectApiName: 'Task',
+            count: 2,
+            names: [],
+            classes: { made: 2, madeOver: 0, late: 0, untied: 0 },
+          },
+        ],
+      });
+
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+      expect(confirmed()).toEqual({ runId: 'run-1', sweep: true });
+    });
+
+    it('confirms still when the list could not read an object', () => {
+      listed({ unread: [{ objectApiName: 'Task', reason: 'INSUFFICIENT_ACCESS' }] });
+
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+      expect(confirmed()).toEqual({ runId: 'run-1', sweep: true });
+    });
+
+    it.each<[string, Partial<SyncRunRemovalInfo>]>([
+      ['gives back', { putBack: [{ objectApiName: 'Account', count: 2 }], overwritten: 2 }],
+      ['brings back', { bringBack: [{ objectApiName: 'Account', count: 2 }], deleted: 2 }],
+      ['deletes', { left: [{ objectApiName: 'Account', count: 2 }] }],
+    ])('confirms still what the removal %s', (_what, info) => {
+      listed({}, info);
+
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+      expect(confirmed()).toEqual({ runId: 'run-1', sweep: true });
+    });
   });
 
   it('lists what a sweep would take once asked, sends the removal with it, and says what it swept', () => {

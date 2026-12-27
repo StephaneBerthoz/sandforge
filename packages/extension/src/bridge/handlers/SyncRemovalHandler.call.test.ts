@@ -505,6 +505,33 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
   });
 
+  it('takes the sweep confirmed after its list settled the call, nothing else left of the run, never refused as done already', async () => {
+    // The list settles the call as it reads: confirmed right after, the
+    // removal answered ALREADY_REMOVED to a person who did as told.
+    const refusals = () =>
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(
+          ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
+        )
+        .filter((message) => message.type === 'sync:remove:error')
+        .map((message) => message.payload.code);
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    org.rows.set('Contact', []);
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+    expect((await runs.get('run-killed'))?.inFlight).toBeUndefined();
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect(refusals()).toEqual([]);
+    expect(removed()).toMatchObject({ status: 'success', objects: [] });
+    expect(removed()?.inFlightCall).toBeUndefined();
+
+    // Without the sweep, there is nothing to take: refused as before.
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    expect(refusals()).toEqual(['ALREADY_REMOVED']);
+  });
+
   it('settles nothing by its list or its sweep once nothing the run created is left in the org, and gives the card the run’s file and the call’s date', async () => {
     // Dated by this machine's clock alone, the window settled a call whose
     // records were in the org: the person settles it at a word, from the

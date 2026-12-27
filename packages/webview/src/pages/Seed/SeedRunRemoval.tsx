@@ -34,6 +34,7 @@ import {
 } from '../Forge/ForgeRunRemovalView';
 import {
   ForgeSweepListingView,
+  foundNothingLeft,
   useRemovalSweep,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
@@ -88,22 +89,6 @@ const SEED_PRODUCTION_CALL_KEYS = {
   list: 'seed.removal.callProduction',
   word: 'seed.removal.callProductionWord',
 } as const;
-
-/**
- * Whether a sweep's list says nothing of the seed is left to take: it found
- * nothing, and left no object nor flow unread that a read again could open.
- * An object that keeps no date is read by no sweep, and holds nothing back.
- */
-function foundNothingLeft(listing: ForgeSweepListing): boolean {
-  const gaps = listing.automationGaps;
-  return (
-    listing.found.length === 0 &&
-    listing.unread.every((unread) => unread.undated === true) &&
-    (listing.notLooked ?? []).length === 0 &&
-    gaps?.error === undefined &&
-    (gaps?.flowsNotRead ?? 0) === 0
-  );
-}
 
 /** What `seed:remove` answers. */
 interface RemoveAnswer {

@@ -47,6 +47,7 @@ import {
 import { syncRemovalTitleKey } from './syncRemovalTitle';
 import {
   ForgeSweepListingView,
+  foundNothingLeft,
   useRemovalSweep,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
@@ -507,8 +508,12 @@ const SyncRemovalSweep: React.FC<{
   targetWord: string;
   ticks: SweepTicks;
   onTicksChange: (ticks: SweepTicks) => void;
-  /** Told what it read, null until it has: what the confirmation reads the automation of. */
-  onListing: (listing: ForgeSweepListing | null) => void;
+  /**
+   * Told what it read, null until it has, and whether the list settled the
+   * call the run names: what the confirmation reads the automation of, and
+   * whether anything is left for it to take.
+   */
+  onListing: (listing: ForgeSweepListing | null, callSettled: boolean) => void;
 }> = ({ runId, org, targetWord, ticks, onTicksChange, onListing }) => {
   const { t } = useTranslation();
   const headingId = useId();
@@ -522,10 +527,11 @@ const SyncRemovalSweep: React.FC<{
     mutate({ runId });
   }, [runId, mutate]);
   const listing = read.data?.runId === runId ? (read.data?.listing ?? null) : null;
+  const callSettled = listing !== null && read.data?.call?.settled === true;
   useEffect(() => {
-    onListing(listing);
-  }, [listing, onListing]);
-  useEffect(() => () => onListing(null), [onListing]);
+    onListing(listing, callSettled);
+  }, [listing, callSettled, onListing]);
+  useEffect(() => () => onListing(null, false), [onListing]);
 
   let body: React.ReactNode;
   if (read.error) {
@@ -746,6 +752,15 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
   const { sweep, setSweep, ticks, setTicks, asked } = useRemovalSweep();
   /** What the sweep's list says, while it is shown: what fires as its records go is read with the run's. */
   const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
+  /**
+   * Set, until the confirmation closes, once its list settled the call the
+   * run names: whether that list says nothing else of the run is left.
+   */
+  const [settledByList, setSettledByList] = useState<{ nothingLeft: boolean } | null>(null);
+  const takeListing = useCallback((listing: ForgeSweepListing | null, settled: boolean): void => {
+    setSweepListing(listing);
+    if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
+  }, []);
   /** The confirmation's box: the removal mutes what it fires, through the target's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{ info: SyncRunRemovalInfo | null }>(
@@ -882,6 +897,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       ...(again ? { again: true } : {}),
       ...(muteAutomation ? { muteAutomation: true } : {}),
     });
+    setSettledByList(null);
     setConfirming(false);
   };
   /** The confirmation again, its sweep ticked by this gesture and its list read. */
@@ -890,6 +906,22 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     setSweep(true);
     setMuteAutomation(false);
     setConfirming(true);
+  };
+  // Its call settled by the list above, nothing of the run left to take back
+  // and nothing of the automation's found: confirmed all the same, the
+  // removal was refused as done already to a person who did as told. A list
+  // that could not read all it looks for lets the removal's sweep read again.
+  const nothingLeft =
+    settledByList?.nothingLeft === true &&
+    removing.length === 0 &&
+    putBack.length === 0 &&
+    bringBack.length === 0;
+  /** Closed: a call its list settled is no longer named by the card. */
+  const closeConfirmation = (): void => {
+    setConfirming(false);
+    if (!settledByList) return;
+    setSettledByList(null);
+    refetch();
   };
   const result = removal.data?.result;
   const titleKey = result && syncRemovalTitleKey(result, (kept.jobs ?? []).length);
@@ -1065,7 +1097,8 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       )}
       <DangerConfirm
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={closeConfirmation}
+        {...(nothingLeft ? { held: t('runRemoval.sync.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t(words.removeTitle, { org })}
         description={t(descriptionKey(kept, kind), { org })}
@@ -1177,7 +1210,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             targetWord={targetWord}
             ticks={ticks}
             onTicksChange={setTicks}
-            onListing={setSweepListing}
+            onListing={takeListing}
           />
         )}
       </DangerConfirm>
