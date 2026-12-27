@@ -9,12 +9,11 @@
  * does not start. (Until the refusal, those types went to a pass-through that returned
  * success without opening a connection.) Around that sit the places that
  * describe steps: the predefined catalogue the host serves on
- * `pipeline:templates`, the Marketplace catalogue, the step registry's own
- * descriptions, the config fields the Step Config Panel renders, and the
- * module page. Each of them has, at some point, promised work no step does — a
- * "Dry Run" that validates "without committing", a notification "via email,
- * Slack, or other channels", an approval that "pauses and waits", a box asking
- * which channel to notify.
+ * `pipeline:templates`, the Marketplace catalogue, the config fields the Step
+ * Config Panel renders, and the module page. Each of them has, at some point,
+ * promised work no step does — a "Dry Run" that validates "without
+ * committing", a notification "via email, Slack, or other channels", an
+ * approval that "pauses and waits", a box asking which channel to notify.
  *
  * A banner on the page cannot fix a template card: the card is read on its
  * own, and its own words are what a reader takes. So this gate reads the
@@ -54,7 +53,6 @@ const marketplace = read(
   'pipeline-marketplace.ts',
 );
 const stepExecutor = read(extensionSrc, 'modules', 'automation', 'StepExecutor.ts');
-const stepLibrary = read(extensionSrc, 'modules', 'automation', 'StepLibrary.ts');
 const automationPage = read(webviewSrc, 'pages', 'Automation', 'AutomationPage.tsx');
 const stepConfigPanel = read(webviewSrc, 'pages', 'Automation', 'StepConfigPanel.tsx');
 const automationTypes = read(repoRoot, 'packages', 'shared', 'src', 'types', 'automation.types.ts');
@@ -165,15 +163,6 @@ const DELIVERY_CHANNEL = /\bslack|\bteams\b|\bemail|\bsms\b|pagerduty|datadog|\b
  */
 const DELIVERY_FIELD = /channel|recipient|webhook|slack|teams|email|sms/i;
 
-/** The registry entry of a step type in `StepLibrary`, as source text. */
-function stepLibraryEntry(type) {
-  const start = stepLibrary.indexOf(`type: '${type}',`);
-  assert.ok(start >= 0, `no '${type}' entry found in StepLibrary.ts`);
-  const end = stepLibrary.indexOf('\n  },', start);
-  assert.ok(end > start, `the '${type}' entry of StepLibrary.ts is not shaped as expected`);
-  return stepLibrary.slice(start, end);
-}
-
 /** The `{ key, labelKey }` pairs the Step Config Panel renders for a step type. */
 function configPanelFields(type) {
   const start = stepConfigPanel.indexOf(`\n  ${type}: [`);
@@ -239,14 +228,6 @@ test('a notification step names no channel but the VS Code window it shows in', 
       }
     }
   }
-
-  const notification = stepLibrary.match(/type: 'notification',[\s\S]*?description: '([^']*)'/);
-  assert.ok(notification, "no 'notification' entry found in StepLibrary.ts");
-  assert.doesNotMatch(
-    notification[1],
-    DELIVERY_CHANNEL,
-    'the notification step describes itself as a delivery it never performs',
-  );
 });
 
 /**
@@ -282,32 +263,11 @@ test('no template card promises to tell anyone but the person running it', () =>
 });
 
 test('no step config asks where to deliver something nothing delivers', () => {
-  // The palette description and the marketplace configs were made honest, but
+  // The marketplace descriptions and configs were made honest, but
   // the panel is the surface a user types into: a "Channel" box collects an
   // address no code reads, on a step that is refused and on the notification
   // step alike, which shows its message in VS Code and nowhere else.
-  const handled = handledStepTypes();
   for (const type of allStepTypes()) {
-    // The library lists the step types a pipeline runs: a refused one has no
-    // entry there, and declares no field.
-    const entry = handled.includes(type) ? stepLibraryEntry(type) : '';
-    if (!handled.includes(type)) {
-      assert.ok(
-        !stepLibrary.includes(`type: '${type}',`),
-        `StepLibrary.ts lists the '${type}' step, which no pipeline runs`,
-      );
-    }
-    const schema = entry.match(/configSchema: \{([\s\S]*?)\}\s*,?\s*$/);
-    for (const [, key] of schema ? schema[1].matchAll(/(\w+):\s*\{/g) : []) {
-      // A Rewind step's acceptEmails asks no address: it accepts what the org's
-      // own automation sends, as its other acceptances do.
-      if (/^accept[A-Z]/.test(key)) continue;
-      assert.doesNotMatch(
-        key,
-        DELIVERY_FIELD,
-        `StepLibrary.ts: the '${type}' step declares a destination it cannot reach: ${key}`,
-      );
-    }
     for (const field of configPanelFields(type)) {
       for (const text of [field.key, field.labelKey]) {
         assert.doesNotMatch(
@@ -340,9 +300,6 @@ test('the approval step holds a run until a person answers, and never past its w
   assert.ok(ask, 'askApproval not found in services.ts');
   assert.match(ask[0], /vscode\.window\.showInformationMessage\(/);
   assert.doesNotMatch(ask[0], /modal:\s*true/, 'the approval question is a modal now');
-  const approval = stepLibrary.match(/type: 'approval',[\s\S]*?description:\s*'([^']*)'/);
-  assert.ok(approval, "no 'approval' entry found in StepLibrary.ts");
-  assert.match(approval[1], /until someone approves it in VS Code/);
 });
 
 test('no pipeline view handles a status a run never reaches', () => {

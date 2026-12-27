@@ -1186,7 +1186,6 @@ export class AutomationHandler implements DomainHandler {
   ): Promise<{ orchestrator: PipelineOrchestrator; stepExecutor: StepExecutor }> {
     const { PipelineBuilder } = await import('../../modules/automation/PipelineBuilder.js');
     const { TriggerEngine } = await import('../../modules/automation/TriggerEngine.js');
-    const { StepLibrary } = await import('../../modules/automation/StepLibrary.js');
     const { StepExecutor } = await import('../../modules/automation/StepExecutor.js');
     const { ConditionalRouter } = await import('../../modules/automation/ConditionalRouter.js');
     const { PipelineHistory } = await import('../../modules/automation/PipelineHistory.js');
@@ -1318,7 +1317,6 @@ export class AutomationHandler implements DomainHandler {
     const orchestrator = this.deps.services.automationOrchestrator({
       builder: new PipelineBuilder(),
       triggerEngine: new TriggerEngine(),
-      stepLibrary: new StepLibrary(),
       stepExecutor,
       conditionalRouter: new ConditionalRouter(),
       history: new PipelineHistory(),

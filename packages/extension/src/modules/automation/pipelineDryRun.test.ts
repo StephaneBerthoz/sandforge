@@ -25,7 +25,6 @@ import { PipelineBuilder } from './PipelineBuilder.js';
 import { PipelineHistory } from './PipelineHistory.js';
 import { PipelineOrchestrator } from './PipelineOrchestrator.js';
 import { StepExecutor } from './StepExecutor.js';
-import { StepLibrary } from './StepLibrary.js';
 import { TriggerEngine } from './TriggerEngine.js';
 import { grantRefusalWords } from './RewindGrants.js';
 import { applyDryRun } from './pipelineDryRun.js';
@@ -298,7 +297,6 @@ function orchestratorOf(flows: PipelineStepRunners, dryRun: boolean): PipelineOr
   return new PipelineOrchestrator({
     builder: new PipelineBuilder(),
     triggerEngine: new TriggerEngine(),
-    stepLibrary: new StepLibrary(),
     stepExecutor,
     conditionalRouter: new ConditionalRouter(),
     history: new PipelineHistory(),

@@ -271,7 +271,6 @@ describe('services', () => {
       const automation = services.automationOrchestrator({
         builder: { validate: vi.fn().mockReturnValue([]) },
         triggerEngine: {},
-        stepLibrary: {},
         stepExecutor: { execute: vi.fn() },
         conditionalRouter: { evaluate: vi.fn(), getNextStep: vi.fn() },
         history: { record: vi.fn(), getRun: vi.fn() },

@@ -34,13 +34,6 @@ function createMockDeps(): PipelineOrchestratorDependencies {
       getNextFireTime: vi.fn(),
       getActiveTriggers: vi.fn().mockReturnValue([]),
     } as unknown as PipelineOrchestratorDependencies['triggerEngine'],
-    stepLibrary: {
-      getStepTypes: vi.fn().mockReturnValue([]),
-      getStepType: vi.fn(),
-      getDefaultConfig: vi.fn().mockReturnValue({}),
-      validateStepConfig: vi.fn().mockReturnValue([]),
-      getStepCategories: vi.fn().mockReturnValue([]),
-    } as unknown as PipelineOrchestratorDependencies['stepLibrary'],
     stepExecutor: {
       execute: vi
         .fn<(step: unknown, ctx: unknown) => Promise<PipelineStepResult>>()

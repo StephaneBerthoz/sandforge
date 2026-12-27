@@ -184,7 +184,6 @@ describe('AutomationHandler beside the command line', () => {
   beforeAll(async () => {
     await Promise.all([
       import('../../modules/automation/PipelineBuilder.js'),
-      import('../../modules/automation/StepLibrary.js'),
       import('../../modules/automation/StepExecutor.js'),
       import('../../modules/automation/ConditionalRouter.js'),
       import('../../modules/automation/PipelineHistory.js'),
