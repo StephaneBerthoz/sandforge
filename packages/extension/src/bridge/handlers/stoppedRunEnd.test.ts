@@ -62,6 +62,8 @@ describe('endStoppedRun', () => {
 
     expect(run.completed()).toEqual([{ aborted: true, totalRecords: 5 }]);
     expect(run.registry.get('run-1')?.status).toBe('aborted');
+    // Nothing for the notification of its end to say but the cancel.
+    expect(run.registry.get('run-1')?.stoppedFor).toBeUndefined();
     expect(live.status).toBe('cancelled');
     expect(live.error).toBeUndefined();
   });
@@ -78,6 +80,8 @@ describe('endStoppedRun', () => {
     // Its promise ends it in the registry, which nobody asked to abort it.
     expect(run.registry.get('run-1')?.status).toBe('running');
     expect(run.signal.aborted).toBe(false);
+    // What the notification of its end says in place of "completed".
+    expect(run.registry.get('run-1')?.stoppedFor).toBe('The disk is full.');
     expect(live.status).toBe('partial');
     expect(live.error).toBe('The disk is full.');
   });
@@ -90,6 +94,7 @@ describe('endStoppedRun', () => {
 
     expect(run.completed()).toEqual([{ status: 'failure' }]);
     expect(run.registry.get('run-1')?.status).toBe('running');
+    expect(run.registry.get('run-1')?.stoppedFor).toBe('The disk is full.');
     expect(live.status).toBe('failed');
     expect(live.error).toBe('The disk is full.');
   });
