@@ -138,6 +138,7 @@ import {
 import {
   anonymizedOfTheRow,
   fieldsMatchedOn,
+  lookupsAmong,
   matchedOnTheRunsOwn,
   refusedByADuplicateRule,
 } from '../../../core/common/ruleMatchedFields.js';
@@ -759,6 +760,8 @@ interface NodeWrite {
   readonly renamed: Readonly<Record<string, string>> | undefined;
   /** The object's source fields, lowercased: what a duplicate rule names is one of them or not. */
   readonly described: ReadonlySet<string>;
+  /** Its lookups, lowercased. */
+  readonly lookups: ReadonlySet<string>;
   /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
   readonly contactPoints: WriteNodeInput['contactPoints'];
   /** The names of the records a refusal on a fictional number named: see `fictionalNumberLink.ts`. */
@@ -1370,6 +1373,7 @@ export class BatchWriter {
       writtenByTheRun: input.writtenByTheRun,
       renamed: input.renamed,
       described: new Set(input.fieldInfos.map((field) => field.name.toLowerCase())),
+      lookups: lookupsAmong(input.fieldInfos),
       contactPoints: input.contactPoints,
       names: new NamesHeld(
         async (soql) => (await this.deps.queryRecords?.(targetOrgId, soql)) ?? [],
@@ -2283,6 +2287,7 @@ export class BatchWriter {
           drawn,
           source: built.source,
           described: write.described,
+          lookups: write.lookups,
         })
       : undefined;
     const fields = own ?? anonymizedOfTheRow(written, payload, read);

@@ -181,6 +181,29 @@ describe('matchedOnTheRunsOwn', () => {
     ).toEqual([]);
   });
 
+  it('takes a lookup the row went without for blank, and tells nothing of it beside a value the rule may have matched', () => {
+    // A contact copied without its account, which the source holds: a rule
+    // that matches blank fields finds whoever has none.
+    const contact = { LastName: 'Martinez' };
+    const row = {
+      payload: contact,
+      read: contact,
+      written: none,
+      drawn: none,
+      source: { ...contact, AccountId: '001000000000001AAA', Email: null },
+      described: new Set(['lastname', 'accountid', 'email']),
+      lookups: new Set(['accountid']),
+    };
+
+    expect(matchedOnTheRunsOwn(same('AccountId', 'Email'), row)).toEqual(['AccountId', 'Email']);
+    expect(holdsNoneOf(['AccountId', 'Email'], row)).toBe(true);
+    expect(matchedOnTheRunsOwn(same('LastName', 'AccountId'), row)).toBeUndefined();
+    // A field that is no lookup may be derived by the target from what it was sent.
+    expect(
+      matchedOnTheRunsOwn(same('AccountId', 'Email'), { ...row, lookups: none }),
+    ).toBeUndefined();
+  });
+
   it('names the fields it was matched on when the row holds a value in none of them', () => {
     // A rule that matches blank fields finds whoever holds none, a stranger.
     const row = {

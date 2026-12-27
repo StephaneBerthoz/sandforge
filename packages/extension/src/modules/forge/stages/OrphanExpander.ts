@@ -92,6 +92,7 @@ import {
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
   fieldsMatchedOn,
+  lookupsAmong,
   matchedOnTheRunsOwn,
   refusedByADuplicateRule,
   type MatchedField,
@@ -894,6 +895,7 @@ export class OrphanExpander {
           drawn,
           source: r,
           described: new Set(fields.map((field) => field.name.toLowerCase())),
+          lookups: lookupsAmong(fields),
         })
       : undefined;
     // A refusal that names no field the parent was sent with — a duplicate

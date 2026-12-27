@@ -96,6 +96,17 @@ export interface RowWritten {
   source?: Readonly<Record<string, unknown>>;
   /** The object's fields as the run describes them, lowercased; absent, any name passes for one. */
   described?: ReadonlySet<string>;
+  /** The object's lookups, lowercased: one the row went without is blank in the target, which derives none. */
+  lookups?: ReadonlySet<string>;
+}
+
+/** The names of an object's lookups, lowercased: see {@link RowWritten.lookups}. */
+export function lookupsAmong(
+  fields: ReadonlyArray<{ name: string; isReference: boolean }>,
+): ReadonlySet<string> {
+  return new Set(
+    fields.filter(({ isReference }) => isReference).map(({ name }) => name.toLowerCase()),
+  );
 }
 
 /**
@@ -137,13 +148,16 @@ function comparable(name: string, row: RowWritten): boolean {
  *
  * Undefined when a field the rule named is one the run cannot tell the value
  * of (`comparable`): the match is then unknown, and the row goes the prudent
- * way of a rule that said nothing.
+ * way of a rule that said nothing. But for a lookup the row went without, the
+ * record it names being out of the run: with no value of the row beside it
+ * the rule may have matched, it is blank as the others are.
  */
 export function matchedOnTheRunsOwn(
   matchedOn: readonly MatchedField[],
   row: RowWritten,
 ): string[] | undefined {
-  if (!matchedOn.every(({ name }) => comparable(name, row))) return undefined;
+  const untold = matchedOn.filter(({ name }) => !comparable(name, row));
+  if (!untold.every(({ name }) => row.lookups?.has(name.toLowerCase()))) return undefined;
   const { payload, read, written, drawn } = row;
   // A rule names a field as the describe does; matched whatever its case.
   const byLowerCase = new Map(
@@ -177,6 +191,7 @@ export function matchedOnTheRunsOwn(
       matchedAsRead = true;
     }
   }
+  if (untold.length > 0 && matchedOnAValue) return undefined;
   if (!matchedAsRead) for (const field of drawnUnsaid) own.add(field);
   return own.size > 0 || matchedOnAValue ? [...own] : blank;
 }

@@ -2884,6 +2884,53 @@ describe('OrphanExpander', () => {
         expect((await run(['Line__c', 'Phone'])).sent).not.toHaveProperty('Phone');
       });
 
+      it('counts the lookup it goes without, which the source holds, only when no value it holds may be what the rule matched', async () => {
+        const GROUP: FieldInfo = {
+          name: 'ParentId',
+          queryable: true,
+          createable: true,
+          isReference: true,
+          referenceTo: ['Account'],
+          type: 'reference',
+        };
+        const run = async (...compared: string[]) => {
+          const deps = {
+            ...ruled(ruleRefusalOn(compared)),
+            describeFields: vi
+              .fn<ExpanderDeps['describeFields']>()
+              .mockResolvedValue([...fields, GROUP]),
+            queryRecords: vi
+              .fn<ExpanderDeps['queryRecords']>()
+              .mockResolvedValue([
+                { Id: ORPHAN_ID, Name: 'Acme', Phone: '01 23', ParentId: '001000000000GRPAAA' },
+              ]),
+          };
+          const { input } = makeInput(deps);
+          const expander = new OrphanExpander(deps);
+          await expander.expandForNode(input);
+          expect(vi.mocked(deps.insertRecords).mock.calls[0][2][0]).not.toHaveProperty('ParentId');
+          return {
+            id: input.remapper.get(ORPHAN_ID),
+            said: expander.buildErrorReport()?.samples[0].messages[1],
+          };
+        };
+
+        // A rule that matches blank fields finds an account that has no parent either.
+        const blank = await run('ParentId');
+        expect(blank.id).toBeUndefined();
+        expect(blank.said).toBe(
+          matchedOnTheRunsOwnNote(
+            'Account',
+            ['ParentId'],
+            new Set(),
+            RULED.mayBeLeftOut,
+            undefined,
+            { payload: {}, read: {} },
+          ),
+        );
+        expect((await run('Name', 'ParentId')).id).toBe(canonicalRecordId(ANOTHERS));
+      });
+
       it('fails it as a refusal that names no field when the rule compared one the account has not', async () => {
         // Empty in the parent sent and read, the field passed for one written as read.
         const deps = ruled(ruleRefusalOn(['Rating__c']));
