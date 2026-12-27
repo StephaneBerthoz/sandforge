@@ -492,6 +492,17 @@ function taskTriggers(cron: string): string[] | string {
   );
 }
 
+/**
+ * A script as Windows PowerShell 5.1 reads it too. It reads one by the code
+ * page of the machine unless a mark at its start says UTF-8: the last byte of
+ * a dash in a name was a quote there, and 5.1 stopped on lines that do not
+ * parse before it could say that PowerShell 7 runs the script. PowerShell 7
+ * reads UTF-8 with the mark or without it.
+ */
+function markedForPowerShell(text: string): string {
+  return /[^\t\n\r -~]/.test(text) ? `\uFEFF${text}` : text;
+}
+
 /** The PowerShell launcher, and the Task Scheduler registration that starts it. */
 export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
   const { input, leftOut } = fitted(raw);
@@ -653,7 +664,7 @@ export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
   return {
     runner: 'taskScheduler',
     fileName,
-    text: lines.join('\n'),
+    text: markedForPowerShell(lines.join('\n')),
     ...(schedule !== undefined ? { schedule } : {}),
   };
 }

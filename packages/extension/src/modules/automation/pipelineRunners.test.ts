@@ -399,6 +399,74 @@ describe('the PowerShell launcher of a pipeline', () => {
     // Read by PowerShell itself: no argument of a native command holds a double quote.
     expect(text).not.toContain('& node -e');
   });
+
+  it('says it is UTF-8 where a name of the pipeline or of an org is past ASCII, which PowerShell 5.1 would read as other letters', () => {
+    const named = (label: string): string =>
+      pwshLauncher(launcherInput({ orgs: [{ key: 'org-dev', label }] })).text;
+    expect(named('Dev').startsWith('#')).toBe(true);
+    expect(named('ESPAÑA — ÓRDENES').startsWith('\uFEFF#')).toBe(true);
+    // The mark is the script's alone: bash and GitHub Actions read theirs as UTF-8.
+    const launchers = pipelineLaunchers(
+      launcherInput({ orgs: [{ key: 'org-dev', label: 'ESPAÑA — ÓRDENES' }] }),
+    );
+    expect(launchers.cron.text.startsWith('#!/usr/bin/env bash')).toBe(true);
+    expect(launchers.githubActions.text).not.toContain('\uFEFF');
+  });
+
+  it.skipIf(!pwsh)('runs under PowerShell 7 with that mark, the names kept', () => {
+    const dir = realpathSync.native(scratch());
+    const label = 'ESPAÑA — ÓRDENES';
+    const launcher = pwshLauncher(launcherInput({ orgs: [{ key: 'org-dev', label }] }));
+    const script = join(dir, launcher.fileName);
+    writeFileSync(script, launcher.text);
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    pwshTools(bin, 0);
+    const ran = spawnSync('pwsh', ['-NoProfile', '-File', script], {
+      env: envWithPath(bin, { SANDFORGE_JOURNAL_DIR: join(dir, 'journal') }),
+      encoding: 'utf8',
+    });
+    expect(ran.stderr).toContain(`org_alias_1 (the alias of org "${label}")`);
+    expect(ran.status).toBe(2);
+  });
+
+  // `powershell` starts 5.1, which every Windows has; elsewhere there is none to
+  // start. The names past ASCII made 5.1 stop on lines that do not parse.
+  it.runIf(process.platform === 'win32')(
+    'is refused by Windows PowerShell 5.1 in the words that say what runs it, nothing started, whatever the names it holds',
+    () => {
+      for (const label of ['Dev', 'ESPAÑA — ÓRDENES']) {
+        const dir = realpathSync.native(scratch());
+        const launcher = pwshLauncher(
+          launcherInput({ pipelineName: label, orgs: [{ key: 'org-dev', label }] }),
+        );
+        const script = join(dir, launcher.fileName);
+        writeFileSync(script, launcher.text);
+        const bin = join(dir, 'bin');
+        mkdirSync(bin);
+        const said = pwshTools(bin, 0);
+
+        const ran = spawnSync(
+          'powershell.exe',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script],
+          {
+            env: envWithPath(bin, {
+              SANDFORGE_JOURNAL_DIR: join(dir, 'journal'),
+              ORG_ALIAS_1: 'DEV',
+              SANDFORGE_VAR_APITOKEN: 'x',
+            }),
+            encoding: 'utf8',
+          },
+        );
+
+        expect(ran.stderr, label).toMatch(
+          /PowerShell 7 \(pwsh\) runs this script, not PowerShell 5\.1\.[\d.]+: nothing ran\. Start it with pwsh\./,
+        );
+        expect(ran.status, label).toBe(127);
+        expect(existsSync(said), label).toBe(false);
+      }
+    },
+  );
 });
 
 describe('the GitHub Actions workflow of a pipeline', () => {
