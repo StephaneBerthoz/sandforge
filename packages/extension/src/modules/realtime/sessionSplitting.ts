@@ -27,6 +27,7 @@
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
+  RUN_SPLIT_CALLS,
   limitSplitting,
   splitAllowanceOf,
   type LimitSplitting,
@@ -53,7 +54,7 @@ export function sessionSplitting(deps: SessionSplittingDeps): () => Promise<Limi
   const now = deps.now ?? Date.now;
   let held: { since: number; splitting: Promise<LimitSplitting> } | undefined;
   const open = async (): Promise<LimitSplitting> => {
-    const splitting = limitSplitting();
+    const splitting = limitSplitting(RUN_SPLIT_CALLS, 'session');
     try {
       splitting.allowance.limitTo(splitAllowanceOf(await deps.requestsLeft(), 0));
     } catch (err: unknown) {

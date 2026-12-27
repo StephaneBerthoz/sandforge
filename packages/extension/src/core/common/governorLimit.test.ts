@@ -347,6 +347,10 @@ describe('notes', () => {
     expect(notSplitNote(58, 1, 'removal')).toBe(
       '58 not sent in smaller calls: the removal had spent the 1 smaller calls it allows itself.',
     );
+    // A session runs for days: its allowance is a day's.
+    expect(notSplitNote(58, 500, 'session')).toBe(
+      '58 not sent in smaller calls: the session had spent the 500 smaller calls it allows itself in a day.',
+    );
   });
 
   it('name the trigger, or the target’s automation, and what became of the calls', () => {

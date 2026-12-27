@@ -392,11 +392,20 @@ export class SplitAllowance {
 export interface LimitSplitting {
   readonly sizes: CallSizes;
   readonly allowance: SplitAllowance;
+  /** Who allows itself those calls, as the notes name it: a run or a removal, as their writer knows, when absent. */
+  readonly spender?: SplitSpender;
 }
 
 /** Sizes of their own and an allowance of `granted` smaller calls: {@link RUN_SPLIT_CALLS} when absent. */
-export function limitSplitting(granted: number = RUN_SPLIT_CALLS): LimitSplitting {
-  return { sizes: new CallSizes(), allowance: new SplitAllowance(granted) };
+export function limitSplitting(
+  granted: number = RUN_SPLIT_CALLS,
+  spender?: SplitSpender,
+): LimitSplitting {
+  return {
+    sizes: new CallSizes(),
+    allowance: new SplitAllowance(granted),
+    ...(spender ? { spender } : {}),
+  };
 }
 
 /**
@@ -465,7 +474,7 @@ export const KEPT_WHOLE = 'keptWhole';
 export type LimitNote = typeof ALONE | typeof NOT_SPLIT | typeof KEPT_WHOLE;
 
 /** Who allows itself the smaller calls, as a note names it. */
-export type SplitSpender = 'run' | 'removal';
+export type SplitSpender = 'run' | 'removal' | 'session';
 
 /** What a row refused for a limit sent on its own is told, after the org's message. */
 export const GOVERNOR_LIMIT_ALONE =
@@ -475,10 +484,14 @@ export const GOVERNOR_LIMIT_ALONE =
 export const GOVERNOR_LIMIT_KEPT_WHOLE =
   "Not sent in smaller calls: records of the same object sent on their own were refused for a Salesforce limit too, so a smaller call would not take it — fix the target's automation, or have it honour the bypass Forge's automation mute sets.";
 
-/** Why rows were not sent smaller: the allowance spent, or none to spend. */
+/**
+ * Why rows were not sent smaller: the allowance spent, or none to spend. A
+ * session's is a day's, and it is allowed as much again a day after.
+ */
 export function notSplitWhy(allowed: number, spender: SplitSpender): string {
   return allowed > 0
-    ? `the ${spender} had spent the ${allowed} smaller calls it allows itself`
+    ? `the ${spender} had spent the ${allowed} smaller calls it allows itself` +
+        (spender === 'session' ? ' in a day' : '')
     : `what the org has left today allowed the ${spender} none`;
 }
 

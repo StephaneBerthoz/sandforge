@@ -619,6 +619,25 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(events.every((event) => event.outcome === 'failed')).toBe(true);
     expect(events[0].error).toContain('Too many SOQL queries');
     const notes = ofType('realtime:status:response').at(-1)?.payload.notes as string[];
-    expect(notes.join('\n')).toContain('100 not sent in smaller calls');
+    expect(notes.join('\n')).toContain(
+      '100 not sent in smaller calls: what the org has left today allowed the session none.',
+    );
+  });
+
+  it('says the session, not a run, spent the smaller calls it allows itself in a day', async () => {
+    const { handler, transport, sent, ofType } = setup({
+      targetRows: [],
+      automationTakes: 40,
+      requestsLeft: 4,
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(callSizes(sent)).toEqual([100, 1, 50]);
+    expect(notesOf(ofType)).toContain(
+      '99 not sent in smaller calls: the session had spent the 2 smaller calls it allows itself in a day.',
+    );
   });
 });

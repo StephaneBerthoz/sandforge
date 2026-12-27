@@ -591,7 +591,8 @@ export class BulkDataWriter {
       }
       notes.push(smallerCallsNote(report));
       if (report.notSplit > 0) {
-        notes.push(notSplitNote(report.notSplit, allowedFor(this.splitting.allowance, key), 'run'));
+        const { allowance, spender = 'run' } = this.splitting;
+        notes.push(notSplitNote(report.notSplit, allowedFor(allowance, key), spender));
       }
       if (report.keptWhole > 0) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
       else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
