@@ -238,27 +238,42 @@ export function orgWriteLines(text) {
   return lines;
 }
 
-/** `text` without its comments: a call a comment names is none. */
-function codeOf(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .filter((line) => !/^\s*\/\//.test(line))
-    .join('\n');
+/** `text` as TypeScript parses it, each node with its parent. */
+function parsed(text) {
+  return ts.createSourceFile('read.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
 /**
  * Whether `text` sends through `sendSplittingOnLimits`: imported from the
- * module that holds it, and called, a generic call included.
+ * module that holds it, and called under the name it is imported by. Read
+ * from the parsed code: a string that held a comment's opening hid the import
+ * and the call from an expression over the text.
  */
 export function goesThrough(text) {
-  const code = codeOf(text);
-  const imported =
-    /import\s*\{[^}]*\bsendSplittingOnLimits\b[^}]*\}\s*from\s*'[^']*\/governorLimit\.js'/.test(
-      code,
-    );
-  const called = /\bsendSplittingOnLimits\s*(?:<[^<>()]*>)?\s*\(/.test(code);
-  return imported && called;
+  const file = parsed(text);
+  const names = new Set();
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const clause = statement.importClause;
+    const from = statement.moduleSpecifier;
+    if (!ts.isStringLiteral(from) || !from.text.endsWith('/governorLimit.js')) continue;
+    if (!clause || clause.isTypeOnly || !clause.namedBindings) continue;
+    if (!ts.isNamedImports(clause.namedBindings)) continue;
+    for (const element of clause.namedBindings.elements) {
+      const given = (element.propertyName ?? element.name).text;
+      if (given === 'sendSplittingOnLimits' && !element.isTypeOnly) names.add(element.name.text);
+    }
+  }
+  let called = false;
+  const visit = (node) => {
+    called ||=
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      names.has(node.expression.text);
+    if (!called) ts.forEachChild(node, visit);
+  };
+  if (names.size > 0) visit(file);
+  return called;
 }
 
 /** The words of a reason. */
@@ -319,7 +334,7 @@ export function offendersOf(writers, files, read) {
  * construction says in code alone, at the same offsets.
  */
 function readCode(text) {
-  const file = ts.createSourceFile('read.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const file = parsed(text);
   const chars = text.split('');
   const blank = (from, to) => {
     for (let at = from; at < to; at++)
@@ -743,6 +758,37 @@ test('the split the writers send through is still tested to never send again a c
   );
   const split = readFromRoot('packages/extension/src/core/common/governorLimit.ts') ?? '';
   assert.match(split, /export async function sendSplittingOnLimits</);
+});
+
+test('reads a writer that splits as such whatever its strings and its comments hold, and none that a string or a comment alone names', () => {
+  const imported = "import { sendSplittingOnLimits } from '../../core/common/governorLimit.js';\n";
+  const sends = 'await sendSplittingOnLimits<Map<string, number>, Row>(rows, run);\n';
+  // A `/*` in a string hid the code up to the next comment's end: the import
+  // and the call between them were read as part of a comment.
+  const inString = "const files = 'data/*';\n";
+  assert.equal(goesThrough(`${inString}${imported}${sends}/* The end. */\n`), true);
+  assert.equal(goesThrough(`${imported}const glob = \`src/**\`;\n${sends}/** Done. */\n`), true);
+  assert.equal(
+    goesThrough(
+      "import { sendSplittingOnLimits as send } from '../../core/common/governorLimit.js';\n" +
+        'await send(rows, run);\n',
+    ),
+    true,
+  );
+
+  // Named, never called: in a comment, in a string, as a type.
+  assert.equal(goesThrough(`${imported}// ${sends}`), false);
+  assert.equal(goesThrough(`${imported}const say = 'sendSplittingOnLimits(rows, run)';\n`), false);
+  assert.equal(
+    goesThrough(
+      "import type { sendSplittingOnLimits } from '../../core/common/governorLimit.js';\n" +
+        'await sendSplittingOnLimits(rows, run);\n',
+    ),
+    false,
+  );
+  // Another function of that name, or one the text of a string imports.
+  assert.equal(goesThrough(`function sendSplittingOnLimits() {}\n${sends}`), false);
+  assert.equal(goesThrough(`const code = "${imported.trim()}";\n${sends}`), false);
 });
 
 test('reads a writer not listed, one that does not split, an exemption with no reason and one no longer needed as wrong', () => {
