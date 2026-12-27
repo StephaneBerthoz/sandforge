@@ -6704,7 +6704,7 @@
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
       "everyPersonalField": "Erkannte personenbezogene Felder",
-      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen. Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
     },
     "step4": {
       "title": "Plan überprüfen",

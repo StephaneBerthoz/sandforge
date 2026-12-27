@@ -6704,7 +6704,7 @@
       "custom": "Personnalisé",
       "description": "Choisissez un cadre de conformité pour la détection et l'anonymisation PII.",
       "everyPersonalField": "Champs personnels reconnus",
-      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs et, dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie et société à laquelle son enregistrement est lié. Un prénom ou un nom seul dans un texte, le nom d’une personne que l’exécution ne copie pas et un champ que SandForge ne reconnaît pas sont copiés tels quels."
+      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs et, dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie et société à laquelle son enregistrement est lié. Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf un refus d’être contacté (opt-out). Un prénom ou un nom seul dans un texte, le nom d’une personne que l’exécution ne copie pas et un champ que SandForge ne reconnaît pas sont copiés tels quels."
     },
     "step4": {
       "title": "Vérifier le plan",

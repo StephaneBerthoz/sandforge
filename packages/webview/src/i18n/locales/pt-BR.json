@@ -6704,7 +6704,7 @@
       "custom": "Personalizado",
       "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
       "everyPersonalField": "Campos pessoais reconhecidos",
-      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos e, em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia e a empresa à qual seu registro está ligado. Um nome ou um sobrenome sozinho em um texto, o nome de alguém que a execução não copia e um campo que o SandForge não reconhece são copiados como estão."
+      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos e, em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia e a empresa à qual seu registro está ligado. Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto uma recusa de contato (opt-out). Um nome ou um sobrenome sozinho em um texto, o nome de alguém que a execução não copia e um campo que o SandForge não reconhece são copiados como estão."
     },
     "step4": {
       "title": "Revisar plano",

@@ -6704,7 +6704,7 @@
       "custom": "Custom",
       "description": "Choose a compliance framework for PII detection and anonymization.",
       "everyPersonalField": "Recognized personal fields",
-      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts, and, in a one-line text, emails, phones, the full names of the people the run copies and the company its record is tied to. A first or a last name alone in a text, the name of someone the run does not copy and a field SandForge does not recognize are copied as they are."
+      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts, and, in a one-line text, emails, phones, the full names of the people the run copies and the company its record is tied to. A checkbox that says something of a person, such as a declared disability, is unticked, but for an opt-out. A first or a last name alone in a text, the name of someone the run does not copy and a field SandForge does not recognize are copied as they are."
     },
     "step4": {
       "title": "Review plan",

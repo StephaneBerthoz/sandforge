@@ -414,6 +414,17 @@ const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> 
   ],
 };
 
+/** What each language of the panel says there of a checkbox that says something of a person. */
+const PERSONAL_CHECKBOX: Record<string, string> = {
+  en: 'A checkbox that says something of a person, such as a declared disability, is unticked, but for an opt-out.',
+  fr: 'Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf un refus d’être contacté (opt-out).',
+  de: 'Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen.',
+  es: 'Una casilla de verificación que dice algo de una persona, como una discapacidad declarada, se desmarca, salvo una exclusión voluntaria (opt-out).',
+  'pt-BR':
+    'Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto uma recusa de contato (opt-out).',
+  ja: '人について何かを示すチェックボックス（申告された障害など）は、オプトアウトを除いてオフになります。',
+};
+
 describe('what is said an Autopilot run does to a one-line text', () => {
   it('says on its page, in the FAQ and in its help whose names it replaces there, and what stays', () => {
     const page = joined(read('docs/modules/autopilot.md'));
@@ -460,6 +471,16 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       for (const words of ONE_LINE_TEXTS[language] ?? ['no words of it']) {
         expect(said).toContain(words);
       }
+    },
+  );
+
+  it.each(Object.keys(LANGUAGES))(
+    'says there that a checkbox that says something of a person is unticked, in %s',
+    (language) => {
+      const said = new Map(textsOf(`packages/webview/src/i18n/locales/${language}.json`)).get(
+        'autopilot.step3.everyPersonalFieldDesc',
+      );
+      expect(said).toContain(PERSONAL_CHECKBOX[language] ?? 'no words of it');
     },
   );
 });
