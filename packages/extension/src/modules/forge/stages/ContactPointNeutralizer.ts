@@ -206,7 +206,8 @@ export interface DescribedContactPoint {
 
 /**
  * The fields of a describe as the neutralizer reads them: name, type, length,
- * whether an upsert may match on it, and whether the org holds it unique.
+ * whether an upsert may match on it, and whether the org holds it unique,
+ * which also leaves a text of one line an Autopilot run anonymizes as read.
  */
 export function contactPointFieldInfos(fields: readonly DescribedContactPoint[]): FieldInfo[] {
   return fields.map((field) => ({
