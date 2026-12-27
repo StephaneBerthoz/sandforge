@@ -610,6 +610,37 @@ describe('BulkDataWriter', () => {
 
       expect(outcomes.map((o) => o.created)).toEqual([false, true]);
     });
+
+    it('sends a record whose key is the number 0 with the others of its call', async () => {
+      // Through the client the orgs are written with, which takes a key that
+      // is falsy for none and refuses the whole call: every record of it was
+      // lost to one.
+      const { Connection: JsforceConnection } = await import('jsforce');
+      const org = new JsforceConnection({
+        instanceUrl: 'https://example.my.salesforce.com',
+        accessToken: 'none',
+        version: '62.0',
+      });
+      const bodies: Array<{ records: Record<string, unknown>[] }> = [];
+      org.request = (async (request: { body: string }) => {
+        const body = JSON.parse(request.body) as { records: Record<string, unknown>[] };
+        bodies.push(body);
+        return okResults(body.records.length);
+      }) as unknown as typeof org.request;
+      const h = createHarness();
+      const writer = new BulkDataWriter({ ...h.deps, connection: org as unknown as Connection });
+      const rows = [
+        { Number__c: 0, Name: 'Zero' },
+        { Number__c: 7, Name: 'Seven' },
+      ];
+
+      const outcomes = await writer.upsert('Account', 'Number__c', rows, 200);
+
+      expect(outcomes.map((o) => o.success)).toEqual([true, true]);
+      // As the number it is, the record it was read in untouched.
+      expect(bodies[0].records.map((record) => record.Number__c)).toEqual([0, 7]);
+      expect(rows[0].Number__c).toBe(0);
+    });
   });
 
   describe('each call, as it goes and as it answers', () => {

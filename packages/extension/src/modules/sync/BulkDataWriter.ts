@@ -467,6 +467,22 @@ export function syncWriterCalls(
  * message handling while this class owns the write mechanics.
  */
 /**
+ * `rows` for an upsert by REST, a key that is the number 0 boxed: jsforce
+ * takes a falsy key for none and refuses the whole call, each of its records
+ * with it. A boxed 0 is truthy, and goes in the JSON as the 0 it is.
+ */
+function withZeroKeysTaken(
+  rows: Record<string, unknown>[],
+  externalIdField: string,
+): Record<string, unknown>[] {
+  return rows.some((row) => row[externalIdField] === 0)
+    ? rows.map((row) =>
+        row[externalIdField] === 0 ? { ...row, [externalIdField]: Object(0) as unknown } : row,
+      )
+    : rows;
+}
+
+/**
  * A sync between two orgs writes rows that look exactly like rows the target
  * already has — which is what a duplicate rule exists to stop. Forge learnt
  * this on a live pair of sandboxes in 2026-09 and started sending the header
@@ -787,9 +803,11 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[]> {
     const told = bothCalls(this.deps.calls, calls);
     const upsert = (batch: Record<string, unknown>[]) =>
-      this.deps.connection.sobject(objectName).upsert(batch, externalIdField, {
-        headers: recordWriteHeaders(),
-      }) as unknown as Promise<JsforceResult[]>;
+      this.deps.connection
+        .sobject(objectName)
+        .upsert(withZeroKeysTaken(batch, externalIdField), externalIdField, {
+          headers: recordWriteHeaders(),
+        }) as unknown as Promise<JsforceResult[]>;
     const failure = 'Upsert failed after retries';
     const jobbed =
       (await this.tryStreaming('upsert', objectName, records, externalIdField, told)) ??
