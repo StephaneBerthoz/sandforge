@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, m } from 'framer-motion';
+import { m } from 'framer-motion';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '../../theme';
 import { SPRING } from '../../motion/presets';
@@ -13,7 +13,7 @@ export interface SplitViewProps {
   right: React.ReactNode;
   /** Width ratio between left and right panels. */
   ratio?: '50/50' | '60/40' | '70/30';
-  /** Whether the right panel is collapsed. */
+  /** Whether the right panel is collapsed. Absent, the split view holds it, open at first. */
   rightCollapsed?: boolean;
   /** Callback fired when the toggle button is clicked. */
   onToggleRight?: () => void;
@@ -36,18 +36,21 @@ const rightBasisClass: Record<string, string> = {
 };
 
 /**
- * Resizable master/detail split layout with animated collapsible right panel.
- * Uses framer-motion AnimatePresence for smooth width transitions.
+ * Master/detail split layout, whose right panel folds. Folded, the panel is
+ * hidden and stays mounted: what was typed or chosen in it is there again
+ * once it unfolds.
  */
 export const SplitView: React.FC<SplitViewProps> = ({
   left,
   right,
   ratio = '60/40',
-  rightCollapsed = false,
+  rightCollapsed,
   onToggleRight,
   className,
 }) => {
   const { t } = useTranslation();
+  const [ownCollapsed, setOwnCollapsed] = useState(false);
+  const collapsed = rightCollapsed ?? ownCollapsed;
   return (
     <div className={cn('flex h-full', className)} data-testid="splitview">
       {/* Left (main) panel */}
@@ -62,29 +65,28 @@ export const SplitView: React.FC<SplitViewProps> = ({
       <button
         type="button"
         className="relative z-10 flex items-center justify-center w-6 shrink-0 hover:bg-(--vscode-list-hoverBackground,#2a2d2e) transition-colors"
-        onClick={onToggleRight}
+        onClick={() => {
+          if (rightCollapsed === undefined) setOwnCollapsed(!collapsed);
+          onToggleRight?.();
+        }}
         data-testid="splitview-toggle"
-        aria-label={rightCollapsed ? t('a11y.expandRightPanel') : t('a11y.collapseRightPanel')}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? t('a11y.expandRightPanel') : t('a11y.collapseRightPanel')}
       >
-        {rightCollapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
+        {collapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
       </button>
 
       {/* Right (detail) panel */}
-      <AnimatePresence initial={false}>
-        {!rightCollapsed && (
-          <m.div
-            key="splitview-right"
-            className={cn('overflow-auto border-l border-subtle', rightBasisClass[ratio])}
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 'auto', opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={SPRING}
-            data-testid="splitview-right"
-          >
-            {right}
-          </m.div>
-        )}
-      </AnimatePresence>
+      <m.div
+        className={cn('overflow-auto border-l border-subtle', rightBasisClass[ratio])}
+        hidden={collapsed}
+        initial={false}
+        animate={{ opacity: collapsed ? 0 : 1 }}
+        transition={SPRING}
+        data-testid="splitview-right"
+      >
+        {right}
+      </m.div>
     </div>
   );
 };

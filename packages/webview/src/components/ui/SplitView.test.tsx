@@ -83,6 +83,38 @@ describe('SplitView', () => {
 
   it('should hide right panel when rightCollapsed is true', () => {
     render(<SplitView left={<div>Left</div>} right={<div>Right</div>} rightCollapsed />);
-    expect(screen.queryByTestId('splitview-right')).toBeNull();
+    expect(screen.getByTestId('splitview-right').hidden).toBe(true);
+  });
+
+  it('folds and unfolds the right panel by itself on a page that does not hold it, what was typed there kept', () => {
+    // No page held it, and the button did nothing on any of them.
+    render(<SplitView left={<div>Left</div>} right={<input aria-label="Merged value" />} />);
+    const toggle = screen.getByTestId('splitview-toggle');
+    fireEvent.change(screen.getByLabelText('Merged value'), { target: { value: 'Lyon' } });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Expand right panel');
+
+    fireEvent.click(toggle);
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('Lyon');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('leaves the fold to a page that holds it', () => {
+    const onToggleRight = vi.fn();
+    render(
+      <SplitView
+        left={<div>Left</div>}
+        right={<div>Right</div>}
+        rightCollapsed={false}
+        onToggleRight={onToggleRight}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('splitview-toggle'));
+    expect(onToggleRight).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('splitview-right').hidden).toBe(false);
   });
 });
