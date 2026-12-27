@@ -5,6 +5,7 @@ import {
   forgetRefusedSessions,
   noteRefusedSession,
   noteTakenSession,
+  noteWrite,
 } from '../src/core/connection/refusedSession.js';
 import { signInLine } from '../src/core/connection/signInLine.js';
 import { answerFailuresInJson, noteRefusal, type ExitingProcess } from './jsonFailure.js';
@@ -86,6 +87,50 @@ describe('a command whose session an org stopped taking', () => {
     run.say(line);
     run.exit(code);
     expect(run.stderr()).toBe(`${line}\n${lostSessionWords(refusedBy('DEV'))}\n`);
+  });
+
+  it.each([
+    ['in the words of Salesforce', RAW],
+    [
+      'in those of the panel’s connections, which name the org',
+      'ORG_AUTH_EXPIRED: The session with "DEV" expired while it was used. Sign in to it again ' +
+        `with "${signInLine('DEV')}".`,
+    ],
+  ])('keeps the code of a failure to a run that had written, ended %s', (_case, line) => {
+    const run = aScript(['--json']);
+    noteWrite();
+    noteRefusedSession(refusedBy('DEV'));
+    run.say(line);
+    run.exit(1);
+
+    expect(run.stderr()).not.toContain('refused (');
+    const { refused } = JSON.parse(run.stdout()) as { refused: { code: string; message: string } };
+    expect(refused.code).toBe('FAILED');
+    expect(refused.message).toContain('DEV');
+    expect(refused.message).toContain(signInLine('DEV'));
+    expect(run.stderr().trimEnd().split('\n').at(-1)).toBe(refused.message);
+  });
+
+  it.each(['the run', 'the seed'])('keeps it too to one that names its run file: %s', (which) => {
+    const run = aScript(['--json']);
+    noteRefusedSession(refusedBy('DEV'));
+    run.say(`${which} stopped on an error; what it created is kept in run.ndjson, and --remove`);
+    run.say(RAW);
+    run.exit(1);
+
+    expect(run.stderr()).not.toContain('refused (');
+    expect(JSON.parse(run.stdout())).toMatchObject({ refused: { code: 'FAILED' } });
+  });
+
+  it('says of a run that had written that what it wrote stays, before what renews the session', () => {
+    const run = aScript();
+    noteWrite();
+    noteRefusedSession(refusedBy('DEV'));
+    run.say(RAW);
+    run.exit(1);
+    const said = lostSessionWords(refusedBy('DEV'));
+    const stays = 'or was ended. What this command had written by then stays written. ';
+    expect(run.stderr()).toBe(`${RAW}\n${said.replace('or was ended. ', stays)}\n`);
   });
 
   it('adds nothing to a run that named the org and the line itself', () => {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxiedConnection } from './proxiedConnection.js';
 import {
   forgetRefusedSessions,
+  hasWritten,
   hearRefusedSession,
   noteRefusedSession,
   noteTakenSession,
@@ -135,6 +136,43 @@ describe('a session an org stops taking while it is used', () => {
     const conn = { query: vi.fn() };
     expect(hearRefusedSession(conn, vi.fn())).toBe(conn);
     expect(Object.keys(conn)).toEqual(['query']);
+  });
+});
+
+describe('a write an org took, on the connection that sent it', () => {
+  const json = (status: number, body: unknown): Answer => ({
+    status,
+    type: 'application/json',
+    body: JSON.stringify(body),
+  });
+  const ID = '001000000000001AAA';
+
+  it('is noted once the org took it, and not before: neither its reads nor a refused record', async () => {
+    const conn = hearRefusedSession(await aConnection(), vi.fn());
+    await conn.query('SELECT Id FROM Account');
+    answers = [json(200, [{ success: false, errors: [{ message: 'No', statusCode: 'X' }] }])];
+    await conn.sobject('Account').create([{ Name: 'Northwind' }]);
+    answers = [json(400, [{ message: 'No such column', errorCode: 'INVALID_FIELD' }])];
+    await expect(conn.sobject('Account').create({ Nope: 1 })).rejects.toThrow('No such column');
+    answers = [REFUSED];
+    await expect(conn.sobject('Account').create({ Name: 'Northwind' })).rejects.toThrow();
+    expect(hasWritten()).toBe(false);
+
+    answers = [json(200, [{ id: ID, success: true, errors: [] }])];
+    await conn.sobject('Account').create([{ Name: 'Northwind' }]);
+    expect(hasWritten()).toBe(true);
+    forgetRefusedSessions();
+    expect(hasWritten()).toBe(false);
+  });
+
+  it('is taken for made when no answer came to a call that asks for one', async () => {
+    const conn = hearRefusedSession(await aConnection(), vi.fn());
+    server.closeAllConnections();
+    await new Promise((closed) => server.close(closed));
+    await expect(conn.requestPost('/composite', { compositeRequest: [] })).rejects.toThrow();
+    expect(hasWritten()).toBe(false);
+    await expect(conn.requestPost('/sobjects/Account', { Name: 'Northwind' })).rejects.toThrow();
+    expect(hasWritten()).toBe(true);
   });
 });
 

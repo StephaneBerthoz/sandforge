@@ -533,6 +533,24 @@ describe.skipIf(process.platform === 'win32')(
   },
 );
 
+/**
+ * A stand-in for sf, in `bin`, that knows two orgs, SRC and DEV, both at
+ * `instanceUrl`, and gives each a session of its own: `token-SRC`, `token-DEV`.
+ */
+function aliasedSf(bin: string, instanceUrl: string): void {
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, 'sf'),
+    '#!/bin/sh\ncase "$*" in *DEV*) n=2; org=DEV ;; *) n=1; org=SRC ;; esac\ncase "$*" in\n' +
+      '*show-access-token*)\n' +
+      'printf \'%s%s%s\\n\' \'{"status":0,"result":{"accessToken":"token-\' "$org" \'"}}\' ;;\n*)\n' +
+      'printf \'%s%s%s\\n\' \'{"status":0,"result":{"id":"00D00000000000\' "$n" \'AAA",' +
+      `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
+      '"connectedStatus":"Connected"}}\' ;;\nesac\n',
+  );
+  chmodSync(join(bin, 'sf'), 0o755);
+}
+
 describe.skipIf(process.platform === 'win32')('a script whose session ends as it runs', () => {
   const PAIR = ['--source', 'SRC', '--target', 'DEV'];
   const CLONE = ['--record', '001000000000001AAA', ...PAIR, '--dry-run'];
@@ -570,19 +588,8 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
       );
     });
     await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
-    const instanceUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     bin = join(folder, 'ending-sf');
-    mkdirSync(bin);
-    writeFileSync(
-      join(bin, 'sf'),
-      '#!/bin/sh\ncase "$*" in *DEV*) n=2; org=DEV ;; *) n=1; org=SRC ;; esac\ncase "$*" in\n' +
-        '*show-access-token*)\n' +
-        'printf \'%s%s%s\\n\' \'{"status":0,"result":{"accessToken":"token-\' "$org" \'"}}\' ;;\n*)\n' +
-        'printf \'%s%s%s\\n\' \'{"status":0,"result":{"id":"00D00000000000\' "$n" \'AAA",' +
-        `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
-        '"connectedStatus":"Connected"}}\' ;;\nesac\n',
-    );
-    chmodSync(join(bin, 'sf'), 0o755);
+    aliasedSf(bin, `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
   });
 
   afterAll(() => {
@@ -614,6 +621,155 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
     STARTS_WITHIN,
   );
 });
+
+/** A field as the stand-in org below describes it. */
+const describedField = (name: string, type: string, over: Record<string, unknown> = {}) => ({
+  name,
+  label: name,
+  type,
+  createable: true,
+  updateable: true,
+  queryable: true,
+  nillable: true,
+  defaultedOnCreate: false,
+  length: 80,
+  referenceTo: [],
+  picklistValues: [],
+  ...over,
+});
+
+describe.skipIf(process.platform === 'win32')(
+  'a sync whose session ends once it has written',
+  () => {
+    const REFUSED = '[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]';
+    const ROOM = { Max: 15_000, Remaining: 14_000 };
+
+    let server: Server;
+    let bin: string;
+    /** The writes the target took, each as its object. */
+    let created: string[];
+
+    /** What the org of `token` answers a call: an account and a contact in SRC, nothing in DEV. */
+    function answer(org: string, method: string, path: string, body: string): unknown {
+      const url = new URL(path, 'http://127.0.0.1');
+      const soql = url.searchParams.get('q') ?? '';
+      const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+      if (method === 'POST') {
+        const { records } = JSON.parse(body) as {
+          records: Array<{ attributes: { type: string } }>;
+        };
+        created.push(...records.map(({ attributes }) => attributes.type));
+        return records.map((_record, n) => ({
+          id: `00${n + 1}000000000009AAA`,
+          success: true,
+          errors: [],
+        }));
+      }
+      const described = /\/sobjects\/(\w+)\/describe/.exec(url.pathname)?.[1];
+      if (described !== undefined) {
+        return {
+          name: described,
+          createable: true,
+          updateable: true,
+          queryable: true,
+          recordTypeInfos: [],
+          childRelationships: [],
+          fields: [
+            describedField('Id', 'id', { createable: false, updateable: false }),
+            describedField(described === 'Contact' ? 'LastName' : 'Name', 'string'),
+          ],
+        };
+      }
+      if (url.pathname.endsWith('/limits')) {
+        const storage = { Max: 200, Remaining: 150 };
+        return {
+          DataStorageMB: storage,
+          FileStorageMB: storage,
+          DailyApiRequests: ROOM,
+          SingleEmail: ROOM,
+        };
+      }
+      if (soql.includes('FROM Organization')) {
+        const Id = org === 'SRC' ? '00D000000000001AAA' : '00D000000000002AAA';
+        return page([{ Id, IsSandbox: true, OrganizationType: 'Developer Edition' }]);
+      }
+      const of = /FROM (Account|Contact)\b/.exec(soql)?.[1];
+      if (org !== 'SRC' || of === undefined) return page([]);
+      if (/COUNT\(\)/i.test(soql)) return { totalSize: 1, done: true, records: [] };
+      return page([
+        of === 'Account'
+          ? { attributes: { type: of }, Id: '001000000000001AAA', Name: 'Northwind' }
+          : { attributes: { type: of }, Id: '003000000000001AAA', LastName: 'Martin' },
+      ]);
+    }
+
+    beforeAll(async () => {
+      created = [];
+      server = createServer((request, response) => {
+        const org = /token-(\w+)/.exec(request.headers.authorization ?? '')?.[1] ?? '';
+        let body = '';
+        request.setEncoding('utf8').on('data', (chunk: string) => (body += chunk));
+        request.on('end', () => {
+          // The clock of the org, which its SOAP API alone gives.
+          if (request.url?.includes('/services/Soap/') === true) {
+            response.writeHead(200, { 'content-type': 'text/xml' });
+            response.end(
+              '<e:Envelope><e:Body><getServerTimestampResponse><result><timestamp>' +
+                `${new Date().toISOString()}</timestamp></result></getServerTimestampResponse>` +
+                '</e:Body></e:Envelope>',
+            );
+            return;
+          }
+          // The source ends the session once the first object is written.
+          const refused = org === 'SRC' && created.length > 0;
+          response.writeHead(refused ? 401 : 200, { 'content-type': 'application/json' });
+          response.end(
+            refused
+              ? REFUSED
+              : JSON.stringify(answer(org, request.method ?? 'GET', request.url ?? '/', body)),
+          );
+        });
+      });
+      await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+      bin = join(folder, 'writing-sf');
+      aliasedSf(bin, `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    });
+
+    afterAll(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+
+    it(
+      'keeps the code of a failure, and names its run file, then the org and the line that signs in to it',
+      async () => {
+        const objects = ['--object', 'Account', '--object', 'Contact'];
+        const ran = await run(
+          'sync',
+          ['--source', 'SRC', '--target', 'DEV', ...objects, '--json'],
+          bin,
+        );
+
+        expect(created, ran.stderr).toEqual(['Account']);
+        expect(ran.code, ran.stderr).toBe(1);
+        expect(ran.stderr).toMatch(
+          /the run stopped on an error; what it created is kept in \S+, and --remove \S+ takes it back/,
+        );
+        expect(ran.stderr).not.toContain('refused (');
+        const { refused } = JSON.parse(ran.stdout) as {
+          refused: { code: string; message: string };
+        };
+        expect(refused.code).toBe('FAILED');
+        expect(refused.message).toMatch(
+          /^SRC stopped taking the session this command was using: .* "sf org login web --alias SRC/,
+        );
+        expect(refused.message).toContain('What this command had written by then stays written.');
+        expect(ran.stderr.trimEnd().split('\n').at(-1)).toBe(refused.message);
+      },
+      STARTS_WITHIN,
+    );
+  },
+);
 
 describe('a script that gives no answer', () => {
   /**

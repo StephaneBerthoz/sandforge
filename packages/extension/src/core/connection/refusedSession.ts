@@ -15,6 +15,7 @@
  */
 
 import type { Connection } from 'jsforce';
+import { wroteToTheOrg, type SentCall } from './writeTaken.js';
 
 /** An org that refused the session in use, as the refusal is said. */
 export interface RefusedSession {
@@ -52,9 +53,27 @@ export function noteTakenSession(org: string): void {
   if (noted !== undefined) noted.renewed = true;
 }
 
-/** Forget every refusal noted. A test's. */
+/** Whether an org took a write of this process: see {@link hasWritten}. */
+let written = false;
+
+/** Note that an org took a write of this process. */
+export function noteWrite(): void {
+  written = true;
+}
+
+/**
+ * Whether an org took a write of this process, whichever org and whatever
+ * it wrote: a command line whose session ended once it had is not one that
+ * was refused, and what it wrote is still there.
+ */
+export function hasWritten(): boolean {
+  return written;
+}
+
+/** Forget every refusal noted, and the writes. A test's. */
 export function forgetRefusedSessions(): void {
   refused.clear();
+  written = false;
 }
 
 /** The org that refused its session last, a moment ago; nothing when none did. */
@@ -84,8 +103,9 @@ function refusesTheSession(response: unknown): boolean {
 /**
  * Have `heard` told each time the org refuses the session of `conn`, before
  * the call that met it fails, whichever API it went through: every one of
- * jsforce's goes through the connection's transport. The answer is given on
- * as it came. A connection with no transport, a test's, is left as it is.
+ * jsforce's goes through the connection's transport. The first write the org
+ * takes is noted there too ({@link hasWritten}). The answer is given on as
+ * it came. A connection with no transport, a test's, is left as it is.
  */
 export function hearRefusedSession<C extends object>(conn: C, heard: () => void): C {
   const transport = (conn as Partial<Connection>)._transport;
@@ -93,11 +113,15 @@ export function hearRefusedSession<C extends object>(conn: C, heard: () => void)
   const carry = transport.httpRequest.bind(transport);
   transport.httpRequest = (...args: Parameters<Connection['_transport']['httpRequest']>) => {
     const answer = carry(...args);
+    const hearWrite = (response?: Parameters<typeof wroteToTheOrg>[1]): void => {
+      if (!written && wroteToTheOrg(args[0] as SentCall, response)) noteWrite();
+    };
     answer.then(
       (response) => {
         if (refusesTheSession(response)) heard();
+        else hearWrite(response);
       },
-      () => undefined,
+      () => hearWrite(),
     );
     return answer;
   };

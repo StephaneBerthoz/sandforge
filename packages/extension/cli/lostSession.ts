@@ -12,16 +12,22 @@
  * (`core/connection/refusedSession.ts`). Heard here, as the process exits,
  * is a run that did not go through and never said it: it ends on
  * `refused (SESSION_REFUSED): …`, with the org and the line that signs in to
- * it, which its `--json` answers too. A run that did part of its work, or
- * ended on another reason, is told so as well, with no code: it was not
- * refused. So is one that ends on 0, as a dry run does that could not read
- * the rest of the org.
+ * it, which its `--json` answers too. That code says, as every refusal's
+ * does, that nothing was written: a run that had written by then — a sync
+ * whose second object could not be read — keeps the code of a failure, and is
+ * told the org and the line without one. So is a run that did part of its
+ * work, or ended on another reason, and one that ends on 0, as a dry run does
+ * that could not read the rest of the org.
  *
  * Every script loads this file as it starts: it imports nothing that loads
  * more than itself.
  */
 
-import { refusedSession, type RefusedSession } from '../src/core/connection/refusedSession.js';
+import {
+  hasWritten,
+  refusedSession,
+  type RefusedSession,
+} from '../src/core/connection/refusedSession.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import {
   KeptTail,
@@ -47,12 +53,25 @@ const signsInTo = (alias: string): string => `sf org login web --alias ${alias}`
 /** A reason that gives the line which signs in to an org: it says itself whose session ended. */
 const SAYS_WHOSE = signsInTo('');
 
-/** Why the run could not go on, and what renews the session. */
-export function lostSessionWords({ alias, renewal }: RefusedSession): string {
-  return `${alias} stopped taking the session this command was using: it expired, or was ended. ${renewal}`;
+/**
+ * How a run that began its run file ends on an error (`sandforge-sync.ts`,
+ * `sandforge-seed.ts`): it names what takes back what it created, which no
+ * refusal follows.
+ */
+const NAMES_ITS_FILE = /\bstopped on an error; what it created is kept in /;
+
+/** Why the run could not go on, what is left of one that had written, and what renews the session. */
+export function lostSessionWords({ alias, renewal }: RefusedSession, wrote = false): string {
+  return (
+    `${alias} stopped taking the session this command was using: it expired, or was ended. ` +
+    `${wrote ? 'What this command had written by then stays written. ' : ''}${renewal}`
+  );
 }
 
-/** The refusal of a run `err` ended, when an org refused its session: its code and its words. */
+/**
+ * The refusal of a run `err` ended, when an org refused its session: its code
+ * and its words. Of a command that writes nothing itself, as an environment's.
+ */
 export function lostSessionRefusal(
   err: unknown,
 ): { code: typeof SESSION_REFUSED; message: string } | undefined {
@@ -81,10 +100,11 @@ export function sayLostSession(host: ExitingProcess = process): void {
   host.once('exit', (exitCode) => {
     if (isStopExit(exitCode)) return;
     const said = kept.text();
+    const wrote = hasWritten() || NAMES_ITS_FILE.test(said);
     const ending = reasonOf(said.split('\n')) ?? '';
     if (exitCode !== 0 && PANEL_WORDS.test(ending)) {
       // The panel's connections say the org and the line themselves: the code is left to note.
-      noteRefusal(SESSION_REFUSED, ending);
+      if (!wrote) noteRefusal(SESSION_REFUSED, ending);
       return;
     }
     const refused = refusedSession();
@@ -92,9 +112,9 @@ export function sayLostSession(host: ExitingProcess = process): void {
     const endedIt = REFUSED_WORDS.test(ending) && !ending.includes(SAYS_WHOSE);
     // Renewed since: what the run ended on, or did, is of the session it has now.
     if (refused.renewed && !endedIt) return;
-    const whole = exitCode === FAILED_EXIT && endedIt;
+    const whole = exitCode === FAILED_EXIT && endedIt && !wrote;
     host.stderr.write(
-      `${whole ? `refused (${SESSION_REFUSED}): ` : ''}${lostSessionWords(refused)}\n`,
+      `${whole ? `refused (${SESSION_REFUSED}): ` : ''}${lostSessionWords(refused, wrote)}\n`,
     );
   });
 }
