@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   anonymizedOfTheRow,
   fieldsMatchedOn,
+  holdsNoneOf,
   matchedOnTheRunsOwn,
   refusedByADuplicateRule,
   type MatchedField,
@@ -164,6 +165,45 @@ describe('matchedOnTheRunsOwn', () => {
         described: new Set(['lastname', 'title', 'email', 'phone']),
       }),
     ).toEqual([]);
+  });
+
+  it('names the fields it was matched on when the row holds a value in none of them', () => {
+    // A rule that matches blank fields finds whoever holds none, a stranger.
+    const row = {
+      payload: { LastName: 'Martinez', Phone: '0612345678' },
+      read: { LastName: 'Martinez', Phone: '0612345678' },
+      written: none,
+      drawn: none,
+      source: { LastName: 'Martinez', Phone: '0612345678', Email: null, Fax: null },
+      described: new Set(['lastname', 'phone', 'email', 'fax']),
+    };
+    const blank = matchedOnTheRunsOwn(same('Email', 'Fax'), row);
+
+    expect(blank).toEqual(['Email', 'Fax']);
+    expect(holdsNoneOf(blank ?? [], row)).toBe(true);
+    // Said by the rule's items alone, as well.
+    expect(matchedOnTheRunsOwn([{ name: 'Email', compared: 'unsaid' }], row)).toEqual(['Email']);
+    // The one value the row holds is not the record's: the empty field is what matched.
+    expect(
+      matchedOnTheRunsOwn([{ name: 'Phone', compared: 'other' }, ...same('Email')], row),
+    ).toEqual(['Email']);
+    // One field empty, another holding the value read: linked, as it was.
+    expect(matchedOnTheRunsOwn(same('Email', 'LastName'), row)).toEqual([]);
+    expect(
+      matchedOnTheRunsOwn(
+        [
+          { name: 'Email', compared: 'unsaid' },
+          { name: 'LastName', compared: 'unsaid' },
+        ],
+        row,
+      ),
+    ).toEqual([]);
+  });
+
+  it('tells a field emptied by the run from one the source holds empty', () => {
+    expect(holdsNoneOf(['Email'], { payload: {}, read })).toBe(false);
+    expect(holdsNoneOf(['Email'], { payload: { Email: '' }, read: { Email: null } })).toBe(true);
+    expect(holdsNoneOf([], { payload: {}, read: {} })).toBe(false);
   });
 
   it('names none when every field the rule compared was written as read', () => {

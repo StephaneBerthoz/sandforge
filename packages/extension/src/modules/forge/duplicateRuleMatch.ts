@@ -5,6 +5,7 @@
  * out that work, in the clone's own flags (`refusalWaysOut.ts`).
  */
 
+import { holdsNoneOf, type RowWritten } from '../../core/common/ruleMatchedFields.js';
 import { namedFields, waysOut } from './refusalWaysOut.js';
 
 /**
@@ -14,6 +15,8 @@ import { namedFields, waysOut } from './refusalWaysOut.js';
  * @param drawn - The fields the contact point stage drew on the row.
  * @param mayBeLeftOut - Whether the target lets a row go without a field: see `waysOut`.
  * @param renamed - The fields `--map` renames on the object, by source name.
+ * @param row - The row as sent and as read: matched on fields empty in both,
+ *   it is told so, and is offered to leave none out.
  */
 export function matchedOnTheRunsOwnNote(
   objectApiName: string,
@@ -21,7 +24,16 @@ export function matchedOnTheRunsOwnNote(
   drawn: ReadonlySet<string> = new Set(),
   mayBeLeftOut?: (field: string) => boolean,
   renamed?: Readonly<Record<string, string>>,
+  row?: Pick<RowWritten, 'payload' | 'read'>,
 ): string {
+  if (row && holdsNoneOf(fields, row)) {
+    return (
+      "Not linked to the record the target names: the target's duplicate rule matched the row " +
+      `on ${namedFields(fields)}, which it holds no value in, so that record may be any other ` +
+      "that holds none. To have it written as a new record, turn the target's duplicate rule " +
+      'off while the run writes, or have its matching rule match no blank field.'
+    );
+  }
   return (
     "Not linked to the record the target names: the target's duplicate rule matched the row " +
     `on ${namedFields(fields)}, which the run wrote itself, a value of its own or none, so ` +

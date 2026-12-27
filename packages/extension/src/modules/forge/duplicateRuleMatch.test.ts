@@ -25,6 +25,41 @@ describe('the notes of a row a duplicate rule matched', () => {
     );
   });
 
+  it('says a rule that matched on empty fields alone, and offers what has the row written', () => {
+    const note = matchedOnTheRunsOwnNote(
+      'Contact',
+      ['Email', 'Phone'],
+      new Set(),
+      optional,
+      {},
+      {
+        payload: { LastName: 'Martinez' },
+        read: { LastName: 'Martinez', Email: null },
+      },
+    );
+
+    expect(note).toBe(
+      "Not linked to the record the target names: the target's duplicate rule matched the row " +
+        'on Email, Phone, which it holds no value in, so that record may be any other that holds ' +
+        "none. To have it written as a new record, turn the target's duplicate rule off while " +
+        'the run writes, or have its matching rule match no blank field.',
+    );
+    // Emptied by the run, the field is the run's own, and may be left out.
+    expect(
+      matchedOnTheRunsOwnNote(
+        'Contact',
+        ['Email'],
+        new Set(),
+        optional,
+        {},
+        {
+          payload: {},
+          read: { Email: 'jane@acme.com' },
+        },
+      ),
+    ).toContain('--exclude Contact.Email');
+  });
+
   it('never offers to leave out a field the target requires, only to turn the rule off', () => {
     // Left out, a contact's last name has the row refused for want of it.
     const note = matchedOnTheRunsOwnNote('Contact', ['LastName', 'Phone'], new Set(), optional);

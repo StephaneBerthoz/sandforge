@@ -152,6 +152,35 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
     expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
   });
 
+  it('never links a row the rule matched on a phone neither record holds, and says it holds none', async () => {
+    // A rule set to match blank fields names whoever has no phone either.
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS, compares: ['Phone'] });
+    const input = contact(AS_READ, AS_READ, { alsoRead: { Phone: null } });
+
+    const result = await new BatchWriter(describedBy(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
+    const said = result.errorSamples[0]?.messages.join(' ') ?? '';
+    expect(said).toContain('matched the row on Phone, which it holds no value in');
+    // Left out, the phone would be as empty: not a way out.
+    expect(said).not.toContain('--exclude');
+  });
+
+  it('links a row matched on its name and on a phone neither record holds', async () => {
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: ANOTHERS,
+      compares: ['LastName', 'Phone'],
+    });
+    const input = contact(AS_READ, AS_READ, { alsoRead: { Phone: null } });
+
+    const result = await new BatchWriter(describedBy(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+  });
+
   it('links a row whose phone the run drew when the rule compared its name alone', async () => {
     // Refused for any field the run wrote, a second clone into a sandbox with
     // a blocking rule lost every contact that had a phone.

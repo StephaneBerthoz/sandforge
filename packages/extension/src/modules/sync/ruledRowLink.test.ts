@@ -129,6 +129,21 @@ describe('ruledRowLink', () => {
     expect(ruledRowLink(row(), refusedOn()).existingId).toBe(HELD);
   });
 
+  it('links nothing the rule matched on fields the row holds no value in, and says so', () => {
+    const source = { LastName: 'Roe', Email: null, Phone: null };
+    const asRead = row({ source, made: source, sent: { LastName: 'Roe' } });
+
+    const answer = ruledRowLink(asRead, refusedOn('Email', 'Phone'));
+
+    expect(answer.existingId).toBeUndefined();
+    expect(answer.errors).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records? Not linked to the record the rule names, ' +
+        'which may be another one: the rule matched this one on Email, Phone, which it holds no ' +
+        "value in. To have it written as a new record, turn the target's duplicate rule off " +
+        'while the run writes.',
+    ]);
+  });
+
   it('reads an empty field alike however each side tells it', () => {
     const source = { LastName: 'Roe', Email: null };
     const made = { LastName: 'Roe', Email: '' };

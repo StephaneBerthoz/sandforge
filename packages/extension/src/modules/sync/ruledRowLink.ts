@@ -20,6 +20,7 @@ import type { FieldMapping } from '@sandforge/shared';
 import {
   anonymizedOfTheRow,
   fieldsMatchedOn,
+  holdsNoneOf,
   matchedOnTheRunsOwn,
 } from '../../core/common/ruleMatchedFields.js';
 import { namedFields } from '../forge/refusalWaysOut.js';
@@ -60,19 +61,22 @@ function drawnOf({ sent, made, contactPoint }: RuledSyncRow): ReadonlySet<string
   return contactPointsDrawn(contacts(made), contacts(sent));
 }
 
-/** The fields a rule matched a row on that the run did not write as read. */
+/** The fields a rule matched a row on that keep it from being linked. */
 interface NotAsRead {
   fields: string[];
   /** Whether the answer said the rule compared them. */
   checked: boolean;
   /** Whether each is an email or a phone the run drew, and nothing else. */
   drawn: boolean;
+  /** Whether the row holds a value in none, and the source neither. */
+  empty: boolean;
 }
 
 /**
  * The fields a duplicate rule matched the row on that the run did not write
- * as read, and whether the answer said which those are; undefined when the
- * row may be linked.
+ * as read, or that hold no value where the rule matched it on nothing else,
+ * and whether the answer said which those are; undefined when the row may be
+ * linked.
  */
 function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
   const { sent, made, source, mappings, described } = row;
@@ -107,6 +111,7 @@ function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | und
     fields,
     checked: own !== undefined,
     drawn: fields.every((field) => drawn.has(field)),
+    empty: holdsNoneOf(fields, { payload: sent, read }),
   };
 }
 
@@ -212,10 +217,12 @@ function notItsOwnNote(own: NotAsRead, several: number | undefined): string {
     (several
       ? `Not linked to one of the ${several} records the rule names, which may be others: `
       : 'Not linked to the record the rule names, which may be another one: ') +
-    (own.checked
-      ? `the rule matched this one on ${names}, not written as the source holds it. `
-      : `the target did not say which fields the rule matched, and ${names} was not written as ` +
-        'the source holds it. ') +
+    (own.empty
+      ? `the rule matched this one on ${names}, which it holds no value in. `
+      : own.checked
+        ? `the rule matched this one on ${names}, not written as the source holds it. `
+        : `the target did not say which fields the rule matched, and ${names} was not written as ` +
+          'the source holds it. ') +
     (own.drawn ? NUMBERS_AS_READ : `To have it written as a new record, ${RULE_OFF}`)
   );
 }

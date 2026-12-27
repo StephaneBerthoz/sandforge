@@ -2588,6 +2588,7 @@ export class BatchWriter {
                 drawn,
                 write.mayBeLeftOut,
                 write.renamed,
+                { payload, read: built?.cleaned ?? {} },
               ),
             ]
           : []),

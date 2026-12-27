@@ -883,7 +883,12 @@ export class OrphanExpander {
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
         ...(byRule !== undefined && byRule.length > 0
-          ? [matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOut, rename)]
+          ? [
+              matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOut, rename, {
+                payload: sent,
+                read: asRead,
+              }),
+            ]
           : []),
         ...(unnamed !== undefined
           ? [

@@ -128,6 +128,11 @@ function comparable(name: string, row: RowWritten): boolean {
  * alone, a number drawn counts when no other field they name holds a value
  * as read, the one thing the rule may then have matched instead.
  *
+ * With none of those, the fields the row holds no value in, when nothing it
+ * holds is what the rule matched (`holdsNoneOf`): a rule that matches blank
+ * fields names the record of whoever holds none, and the row's children went
+ * under a stranger's record for want of an email on both.
+ *
  * Undefined when a field the rule named is one the run cannot tell the value
  * of (`comparable`): the match is then unknown, and the row goes the prudent
  * way of a rule that said nothing.
@@ -148,10 +153,15 @@ export function matchedOnTheRunsOwn(
   const own = new Set<string>();
   const drawnUnsaid: string[] = [];
   let matchedAsRead = false;
+  /** The fields the row holds no value in, and whether the rule may have matched it on another. */
+  const blank: MatchedField[] = [];
+  let matchedOnAValue = false;
   for (const { name, compared } of matchedOn) {
     const field = byLowerCase.get(name.toLowerCase()) ?? name;
     const value = payload[field];
     const asRead = read[field];
+    if (isEmpty(value)) blank.push({ name: field, compared });
+    else if (compared !== 'other') matchedOnAValue = true;
     if (isEmpty(value)) {
       if (!isEmpty(asRead)) own.add(field);
     } else if (written.has(field)) {
@@ -166,7 +176,24 @@ export function matchedOnTheRunsOwn(
     }
   }
   if (!matchedAsRead) for (const field of drawnUnsaid) own.add(field);
-  return [...own];
+  if (own.size > 0 || matchedOnAValue) return [...own];
+  return blank
+    .filter(({ compared }) => compared !== 'other' || blank.length === matchedOn.length)
+    .map(({ name }) => name);
+}
+
+/**
+ * Whether a refused row holds a value in none of the fields a rule matched it
+ * on, and did not when it was read either: the match says nothing of whose
+ * record the rule names, and leaving the fields out changes nothing.
+ */
+export function holdsNoneOf(
+  fields: readonly string[],
+  { payload, read }: Pick<RowWritten, 'payload' | 'read'>,
+): boolean {
+  return (
+    fields.length > 0 && fields.every((field) => isEmpty(payload[field]) && isEmpty(read[field]))
+  );
 }
 
 /**
