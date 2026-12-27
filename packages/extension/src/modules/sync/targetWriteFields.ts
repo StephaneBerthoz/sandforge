@@ -77,6 +77,12 @@ export interface TargetWriteFields {
    * one. Absent when the describe did not say.
    */
   filterable?: ReadonlySet<string>;
+  /**
+   * The lookups at the object, each `Child.Field`, whose record the platform
+   * deletes with the one it names (`cascadeDelete`): a contact with its
+   * account. Absent when the describe did not say.
+   */
+  deletedWith?: ReadonlySet<string>;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -149,6 +155,11 @@ export function targetWriteFieldsOf(described: {
   updateable?: boolean;
   fields: ReadonlyArray<DescribedField>;
   recordTypeInfos?: unknown;
+  childRelationships?: ReadonlyArray<{
+    childSObject: string;
+    field: string;
+    cascadeDelete?: boolean;
+  }>;
 }): TargetWriteFields {
   const writable = described.fields.filter((f) => f.createable === true);
   const externalIds = described.fields.filter((f) => f.externalId === true);
@@ -186,6 +197,15 @@ export function targetWriteFieldsOf(described: {
       : {}),
     ...(saysFilters
       ? { filterable: new Set(described.fields.filter((f) => f.filterable).map((f) => f.name)) }
+      : {}),
+    ...(described.childRelationships
+      ? {
+          deletedWith: new Set(
+            described.childRelationships
+              .filter((child) => child.cascadeDelete === true)
+              .map((child) => `${child.childSObject}.${child.field}`),
+          ),
+        }
       : {}),
   };
 }

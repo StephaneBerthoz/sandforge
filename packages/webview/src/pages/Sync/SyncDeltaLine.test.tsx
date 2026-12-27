@@ -167,7 +167,7 @@ describe('SyncDeltaLine', () => {
       outcome({ deletionsChecked: true, deleteFailed: 2, deletionError: 'INVALID_QUERY_LOCATOR' }),
     );
     expect(text).toContain('2 deletions refused by the target');
-    expect(text).toContain('Deletions were not carried this time');
+    expect(text).toContain('deletions were not all carried');
   });
 
   it('reads in the interface language', async () => {

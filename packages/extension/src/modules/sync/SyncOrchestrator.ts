@@ -78,6 +78,13 @@ import {
 } from './syncMatchKeys.js';
 import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
+import {
+  DeletionsSimulated,
+  keptKeys,
+  stillHanging,
+  type HangingInput,
+  type StillHanging,
+} from './hangingUnder.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
@@ -550,6 +557,8 @@ interface RunContext {
    * configuration, whose run reads every object again.
    */
   gateReads?: GateReads;
+  /** Of a simulation whose run would carry the source's deletions: what it gathers for them. */
+  deletions?: DeletionsSimulated;
   /**
    * What reads the target for the key of an object matched on fields, the
    * run's and its simulation's alike (`SyncWriteRun.matchKeys`). Absent
@@ -784,8 +793,10 @@ interface CarriedDeletions {
   deleteFailed: number;
   error?: string;
   notes: string[];
-  /** Whether the pass read every deleted row it asked for. */
+  /** Whether the pass read every deleted row it asked for, and kept none back. */
   complete: boolean;
+  /** The target records it kept for what hangs from them, by {@link keptKeys}. */
+  kept?: ReadonlySet<string>;
 }
 
 /** The source's deletions of an object, waiting for the run's last write. */
@@ -1976,6 +1987,8 @@ export class SyncOrchestrator {
      * account there, went too, with what only the target held of it.
      */
     const deletionsWaiting = new Map<string, WaitingDeletions>();
+    /** Per object, the target records to delete that were kept: what they hang from stays too. */
+    const keptInTarget = new Map<string, ReadonlySet<string>>();
     /** The objects whose read stopped at its bound, or that the write gate left out. */
     const notReadWhole = new Map<string, NotReadWhole>(
       [...leftOutOfRun.keys()].map((name) => [name, 'leftOut']),
@@ -2020,7 +2033,9 @@ export class SyncOrchestrator {
             waiting.changedSince,
             (ids) => noteDeleted(name, ids),
             await this.leftHangingUnder(name, objectResults, notReadWhole),
+            { objects: sortedObjects, kept: keptInTarget },
           );
+          if (deletions.kept) keptInTarget.set(name, deletions.kept);
         } catch (err: unknown) {
           if (err instanceof WriteCancelledError) {
             // Stopped between two batches of deletes: those sent are done, the
@@ -3131,12 +3146,16 @@ export class SyncOrchestrator {
    * @param hanging - The objects some records of which the run did not write
    *   as the source holds them, that may still hang from one of these in the
    *   target ({@link leftHangingUnder}): none is then deleted, and said.
+   * @param run - The objects of the run, and the records it kept so far:
+   *   those with a record the run does not carry under them are kept, the
+   *   others deleted, and said ({@link stillHanging}).
    */
   private async carryDeletions(
     objectConfig: SyncObjectConfig,
     changedSince: string,
     onDeleted: (targetIds: readonly string[]) => void,
     hanging: HangingUnder,
+    run: Pick<HangingInput, 'objects' | 'kept'>,
   ): Promise<CarriedDeletions> {
     const tallied = await this.tallyObjectDeletions(objectConfig, changedSince);
     if ('error' in tallied) {
@@ -3160,7 +3179,17 @@ export class SyncOrchestrator {
         error: kept,
         notes: [kept, ...notes],
         complete: false,
+        kept: keptKeys(tally.ids),
       };
+    }
+    const under = await this.stillHangingFrom(objectConfig.objectApiName, tally.ids, run);
+    const ids = tally.ids.filter((id) => !under.holds(id));
+    const stays = under.said
+      ? { error: under.said, kept: keptKeys(tally.ids.filter(under.holds)) }
+      : {};
+    const said = under.said ? [under.said, ...notes] : notes;
+    if (ids.length === 0) {
+      return { deleted: 0, deleteFailed: 0, ...stays, notes: said, complete: false };
     }
     const deleteConfig: SyncObjectConfig = {
       ...objectConfig,
@@ -3173,14 +3202,14 @@ export class SyncOrchestrator {
     try {
       answered = await this.deps.dataSync.write(
         deleteConfig,
-        tally.ids.map((Id) => ({ Id })),
+        ids.map((Id) => ({ Id })),
       );
     } catch (err: unknown) {
       // The deletes sent before a cancel are done: forgotten all the same.
-      if (err instanceof WriteCancelledError) onDeleted(deletedIdsOf(tally.ids, err.written));
+      if (err instanceof WriteCancelledError) onDeleted(deletedIdsOf(ids, err.written));
       throw err;
     }
-    onDeleted(deletedIdsOf(tally.ids, answered.outcomes));
+    onDeleted(deletedIdsOf(ids, answered.outcomes));
     const written = buildObjectResult(
       objectConfig.objectApiName,
       'delete',
@@ -3190,9 +3219,29 @@ export class SyncOrchestrator {
     return {
       deleted: written.success,
       deleteFailed: written.failed,
-      notes: [...written.errors, ...notes],
-      complete: !tally.truncated,
+      ...stays,
+      notes: [...written.errors, ...said],
+      complete: !tally.truncated && !under.said,
     };
+  }
+
+  /** Which of the target records to delete the run keeps for what hangs from them: see {@link stillHanging}. */
+  private async stillHangingFrom(
+    objectApiName: string,
+    ids: readonly string[],
+    run: Pick<HangingInput, 'objects' | 'kept' | 'settled'>,
+  ): Promise<StillHanging> {
+    const { describeTargetFields, queryTargetRows, signal } = this.deps;
+    const under = await stillHanging({
+      objectApiName,
+      ids,
+      ...run,
+      ...(describeTargetFields ? { describe: describeTargetFields } : {}),
+      ...(queryTargetRows ? { query: queryTargetRows } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (signal?.aborted) throw new WriteCancelledError(objectApiName, []);
+    return under;
   }
 
   /**
@@ -3205,7 +3254,12 @@ export class SyncOrchestrator {
    */
   private async leftHangingUnder(
     objectApiName: string,
-    results: readonly SyncObjectResult[],
+    results: ReadonlyArray<{
+      objectApiName: string;
+      failed: number;
+      lookupsLeftOut?: ReadonlyArray<{ fields: readonly string[] }>;
+      delta?: { lookupsOwed?: number };
+    }>,
     notReadWhole: ReadonlyMap<string, NotReadWhole>,
   ): Promise<HangingUnder> {
     const hanging = new Map<NotCarriedBecause, string[]>();
@@ -3860,6 +3914,7 @@ export class SyncOrchestrator {
       ...(gateReads ? { gateReads } : {}),
       ...(anonymizer ? { anonymizer } : {}),
       ...(matchKeys ? { matchKeys } : {}),
+      ...(config.propagateDeletes === true ? { deletions: new DeletionsSimulated() } : {}),
     };
     for (const [index, objectConfig] of ordered.entries()) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
@@ -3899,6 +3954,13 @@ export class SyncOrchestrator {
           failedObject: objectConfig.objectApiName,
         });
       }
+    }
+    // The deletions the run would keep, for what hangs from them there.
+    try {
+      if (run.deletions) await this.simulateKept(objects, ordered, run.deletions);
+    } catch (err: unknown) {
+      if (this.deps.signal?.aborted) return answer({ cancelled: true });
+      return answer({ error: err instanceof Error ? err.message : String(err) });
     }
     // What earlier runs left owed on records they created, as a run would
     // set it once its writes are through: read in the target, written never.
@@ -4433,6 +4495,25 @@ export class SyncOrchestrator {
     };
     if (!plan) return withHeld;
 
+    // What the run would have done with these records before it deletes any.
+    run.deletions?.writes(
+      objectConfig.objectApiName,
+      keyField,
+      kept.map((k) => {
+        const found = keyRows?.[k];
+        const without = new Set(lacking.get(k));
+        return {
+          key: found ? ('found' in found ? found.found : null) : rows.payloads[k][keyField ?? 'Id'],
+          fields: Object.keys(rows.payloads[k]).filter((field) => !without.has(field)),
+        };
+      }),
+    );
+    if (lacking.size > 0) {
+      run.deletions?.without.set(objectConfig.objectApiName, new Set([...lacking.values()].flat()));
+    }
+    if (read.cut) {
+      run.deletions?.cut.set(objectConfig.objectApiName, read.raisable ? 'cut' : 'cutAtMost');
+    }
     // The deletions a run would carry: tied as a run ties them, deleted by none.
     const propagates = config.propagateDeletes === true;
     const deletedSince = propagates ? deletionsFrom(plan) : undefined;
@@ -4450,6 +4531,7 @@ export class SyncOrchestrator {
         };
       }
       const wouldDelete = tallied.tally.ids.length;
+      run.deletions?.names(objectConfig.objectApiName, tallied.tally.ids);
       return {
         ...withHeld,
         delete: withHeld.delete + wouldDelete,
@@ -4461,6 +4543,50 @@ export class SyncOrchestrator {
       ...withHeld,
       delta: deltaOutcomeOf(plan, read.rows, undefined, undefined, 0, propagates),
     };
+  }
+
+  /**
+   * Take out of what each object would delete the records the run keeps for
+   * what hangs from them, as {@link carryDeletions} keeps them, the objects
+   * written last first, and say why.
+   */
+  private async simulateKept(
+    objects: SyncObjectSimulation[],
+    ordered: readonly SyncObjectConfig[],
+    simulated: DeletionsSimulated,
+  ): Promise<void> {
+    const kept = new Map<string, ReadonlySet<string>>();
+    const results = objects.map(({ objectApiName, refused }) => ({
+      objectApiName,
+      failed: refused,
+      lookupsLeftOut: [{ fields: [...(simulated.without.get(objectApiName) ?? [])] }],
+    }));
+    for (const [name, ids] of [...simulated.named].reverse()) {
+      if (ids.length === 0) continue;
+      const hanging = await this.leftHangingUnder(name, results, simulated.cut);
+      const all = deletionsKeptWords(ids.length, name, hanging);
+      const under: StillHanging =
+        all === undefined
+          ? await this.stillHangingFrom(name, ids, {
+              objects: ordered,
+              kept,
+              settled: simulated.settled,
+            })
+          : { holds: () => true, said: all };
+      if (under.said === undefined) continue;
+      const staying = ids.filter(under.holds);
+      kept.set(name, keptKeys(staying));
+      const at = objects.findIndex((object) => object.objectApiName === name);
+      const { delta, delete: deletes, notes } = objects[at];
+      objects[at] = {
+        ...objects[at],
+        delete: deletes - staying.length,
+        notes: [...notes, under.said],
+        ...(delta
+          ? { delta: { ...delta, deleted: ids.length - staying.length, deletionError: under.said } }
+          : {}),
+      };
+    }
   }
 
   /**

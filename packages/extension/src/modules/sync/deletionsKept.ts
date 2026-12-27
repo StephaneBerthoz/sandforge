@@ -79,9 +79,8 @@ export function deletionsKeptWords(
   if (said.length === 0) return undefined;
   const wayOut = said.flatMap((each) => each.wayOut ?? []).join('; ');
   const atMost = namesOf(hanging, 'cutAtMost');
-  const cut = namesOf(hanging, 'cut', 'cutAtMost');
   return [
-    `${count} record(s) of ${objectApiName} the source deleted were kept in the target: ` +
+    `${count} record(s) of ${objectApiName} the source deleted are kept in the target: ` +
       `${said.map(({ found }) => found).join('; ')}, and one that still hangs from them there ` +
       'would be deleted with them.',
     ...(wayOut === '' ? [] : [`${wayOut.charAt(0).toUpperCase()}${wayOut.slice(1)}.`]),
@@ -89,13 +88,5 @@ export function deletionsKeptWords(
       ? 'Then run again: the deletions are looked for again.'
       : `They stay there until a run can read ${atMost} whole. Delete them there by hand once ` +
         'nothing the source still holds hangs from them.',
-    // The notice of a read cut short offers slices of a filter to copy the
-    // rest: nothing holds a deletion back for what a filter leaves out.
-    ...(cut === ''
-      ? []
-      : [
-          `Do not filter ${cut} to get there: a record the filter leaves out would be deleted ` +
-            'with them.',
-        ]),
   ].join(' ');
 }

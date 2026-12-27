@@ -40,6 +40,7 @@ const DESCRIBES = {
     createable: true,
     updateable: true,
     fields: [field('Id', 'id'), KEY, field('Name')],
+    childRelationships: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
   }),
   Contact: targetWriteFieldsOf({
     name: 'Contact',
@@ -72,7 +73,7 @@ const object = (objectApiName: Name, insertOrder: number): SyncObjectConfig => (
   insertOrder,
 });
 
-const config = (): SyncConfig => ({
+const config = (contactsWhere?: string): SyncConfig => ({
   id: 'cfg-deletes',
   name: 'Accounts and contacts',
   description: '',
@@ -81,7 +82,10 @@ const config = (): SyncConfig => ({
   direction: 'source_to_target',
   mode: 'delta',
   propagateDeletes: true,
-  objects: [object('Account', 0), object('Contact', 1)],
+  objects: [
+    object('Account', 0),
+    { ...object('Contact', 1), ...(contactsWhere ? { where: contactsWhere } : {}) },
+  ],
   conflictStrategy: 'source_wins',
   enableRollback: false,
   createdAt: '2026-10-01T00:00:00.000Z',
@@ -97,6 +101,10 @@ function orgs(
     raisable?: boolean;
     cancelDeletes?: boolean;
     describes?: boolean;
+    /** The filter of the contacts, of which the reads of the source return what it keeps. */
+    contactsWhere?: string;
+    /** Whether the target refuses the reads of its contacts. */
+    refuseReads?: boolean;
     /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
     deltaStore?: SyncDeltaStore;
   } = {},
@@ -121,14 +129,14 @@ function orgs(
   const stop = new AbortController();
   /** Each object's watermark, as the run before recorded it. */
   const marks = new Map<string, SyncWatermark>(
-    config().objects.map((one) => [
+    config(given.contactsWhere).objects.map((one) => [
       one.objectApiName,
       {
         sourceOrgId: 'src-org',
         targetOrgId: 'tgt-org',
         objectApiName: one.objectApiName,
         watermark: FIRST,
-        fingerprint: scopeFingerprint(config(), one),
+        fingerprint: scopeFingerprint(config(given.contactsWhere), one),
         recordedAt: FIRST,
       },
     ]),
@@ -192,7 +200,17 @@ function orgs(
     },
     describeTargetFields,
   });
-  const run = async () => {
+  /** What the target answers of the contacts under the accounts a statement names. */
+  const queryTargetRows = async (soql: string) => {
+    calls.push(soql);
+    if (given.refuseReads) throw new Error('INSUFFICIENT_ACCESS: no read of Contact');
+    const [, fields, name, lookup, ids] =
+      /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.+)\)$/.exec(soql) ?? [];
+    return [...target.values()]
+      .filter((row) => row.type === name && ids.includes(`'${String(row[lookup])}'`))
+      .map((row) => Object.fromEntries(fields.split(', ').map((f) => [f, row[f] ?? null])));
+  };
+  const orchestrator = () => {
     calls.length = 0;
     return new SyncOrchestrator({
       dataSync,
@@ -207,6 +225,14 @@ function orgs(
         return source[objectApiName as Name].map((row) => ({ ...row }));
       },
       queryTarget: async () => [],
+      queryTargetRows,
+      findInTarget: async (_org, { objectApiName }, key, keys) =>
+        new Map(
+          keys.flatMap((value) => {
+            const found = held(objectApiName as Name, key, value).length;
+            return found > 0 ? [[String(value).toLowerCase(), found] as const] : [];
+          }),
+        ),
       ...(given.describes === false ? {} : { describeTargetFields }),
       signal: stop.signal,
       deltaReads,
@@ -217,9 +243,11 @@ function orgs(
         }),
         record: (_id, mark) => void marks.set(mark.objectApiName, mark),
       },
-    }).execute(config());
+    });
   };
-  return { source, deleted, target, calls, marks, run };
+  const run = async () => orchestrator().execute(config(given.contactsWhere));
+  const simulate = async () => orchestrator().simulate(config(given.contactsWhere));
+  return { source, deleted, target, calls, marks, run, simulate };
 }
 
 describe('the deletions of a delta run', () => {
@@ -264,7 +292,7 @@ describe('the deletions of a delta run', () => {
       expect(result.status).toBe('partial');
       const [accounts] = result.objectResults;
       expect(accounts.delta?.deletionError).toMatch(
-        /^1 record\(s\) of Account the source deleted were kept in the target: records of Contact were not all written/,
+        /^1 record\(s\) of Account the source deleted are kept in the target: records of Contact were not all written/,
       );
       // Looked for again from the same point.
       expect(accounts.delta?.recorded).toBeUndefined();
@@ -319,6 +347,135 @@ describe('the deletions of a delta run', () => {
 
     expect(pair.target.has(CT)).toBe(false);
     expect(result.objectResults[1].delta).toMatchObject({ deleted: 1, recorded: LATEST });
+  });
+
+  describe('under an object with a filter', () => {
+    const FILTER = "LastName = 'C'";
+    const [A2, A2T, DT] = [fakeId('001', 3), fakeId('001', 903), fakeId('003', 902)];
+
+    /** A second account the source deleted, under which the target holds a contact the filter leaves out. */
+    const withOneLeftOut = (more: Parameters<typeof orgs>[0] = {}) => {
+      const pair = orgs({ contactsWhere: FILTER, ...more });
+      pair.deleted.Account.push({ Id: A2, Ext_Id__c: 'A2', Name: 'A2' });
+      pair.target.set(A2T, { Id: A2T, Ext_Id__c: 'A2', Name: 'A2', type: 'Account' });
+      pair.target.set(DT, {
+        Id: DT,
+        Ext_Id__c: 'D',
+        LastName: 'D',
+        AccountId: A2T,
+        type: 'Contact',
+      });
+      return pair;
+    };
+
+    it('keep the account a contact left out still hangs from, delete the others, and say it', async () => {
+      const pair = withOneLeftOut();
+
+      const [accounts] = (await pair.run()).objectResults;
+
+      // The contact the filter leaves out went with its account, without a word.
+      expect(pair.target.has(DT)).toBe(true);
+      expect(pair.target.has(A2T)).toBe(true);
+      expect(pair.target.has(AT)).toBe(false);
+      expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
+      expect(accounts.delta).toMatchObject({ deleted: 1, deleteFailed: 0 });
+      expect(accounts.delta?.deletionError).toBe(
+        '1 record(s) of Account the source deleted are kept in the target: 1 record(s) of ' +
+          'Contact the run does not carry, which its filter leaves out or only the target holds, ' +
+          'still hang from them there and would be deleted with them. Delete those records of ' +
+          'Account there by hand, or widen the filter of Contact so that the run reads what ' +
+          'hangs from them: each run looks for them again until then.',
+      );
+      expect(accounts.errors).toContain(accounts.delta?.deletionError);
+      // Looked for again from the same point.
+      expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+    });
+
+    it('go through once the account kept is deleted by hand', async () => {
+      const pair = withOneLeftOut();
+      await pair.run();
+
+      pair.target.delete(A2T);
+      pair.target.delete(DT);
+      const result = await pair.run();
+
+      expect(result.status).toBe('success');
+      expect(pair.marks.get('Account')?.watermark).toBe(LATEST);
+    });
+
+    it('go through once the filter keeps the contact left out', async () => {
+      const given: Parameters<typeof orgs>[0] = {};
+      const pair = withOneLeftOut(given);
+      await pair.run();
+
+      // Read again whole, the contact comes with the account the source has it under.
+      pair.source.Contact.push({
+        Id: fakeId('003', 2),
+        Ext_Id__c: 'D',
+        LastName: 'D',
+        AccountId: B,
+      });
+      const marks = pair.marks;
+      const wider = orgs({
+        deltaStore: {
+          load: () => ({ kind: 'stored', state: { version: 1, entries: [...marks.values()] } }),
+          record: (_id, mark) => void marks.set(mark.objectApiName, mark),
+        },
+      });
+      wider.source.Contact = pair.source.Contact;
+      wider.deleted.Account = pair.deleted.Account;
+      wider.target.clear();
+      for (const [id, row] of pair.target) wider.target.set(id, row);
+      const result = await wider.run();
+
+      expect(result.status).toBe('success');
+      expect(wider.target.has(A2T)).toBe(false);
+      expect(wider.target.get(DT)).toMatchObject({ AccountId: BT });
+    });
+
+    it('are all kept when the target does not say what hangs from them', async () => {
+      const pair = withOneLeftOut({ refuseReads: true });
+
+      const [accounts] = (await pair.run()).objectResults;
+
+      expect(pair.calls).not.toContain('delete Account');
+      expect(accounts.delta?.deletionError).toContain(
+        'the target did not say which records of Contact hang from them there ' +
+          '(INSUFFICIENT_ACCESS: no read of Contact)',
+      );
+    });
+
+    it('are counted the same by a dry run, which moved no contact yet', async () => {
+      const pair = withOneLeftOut();
+      const before = [...pair.target.keys()];
+
+      const { objects } = await pair.simulate();
+      const said = objects[0].delta?.deletionError;
+      const [run] = (await pair.run()).objectResults;
+
+      expect(objects[0]).toMatchObject({ delete: 1, delta: { deleted: 1 } });
+      expect(said).toBe(run.delta?.deletionError);
+      expect(objects[0].notes).toContain(said);
+      expect(before).toContain(AT);
+    });
+
+    it('go with a contact of the filter the source deleted too, in a run and its dry run', async () => {
+      const pair = orgs({ contactsWhere: FILTER });
+      pair.source.Contact = [];
+      pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+      expect((await pair.simulate()).objects.map((o) => o.delete)).toEqual([1, 1]);
+      expect((await pair.run()).objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+    });
+  });
+
+  it('are foreseen kept by a dry run whose read of the contacts stopped at its bound', async () => {
+    const pair = orgs({ cut: 'Contact', raisable: true });
+
+    const [accounts] = (await pair.simulate()).objects;
+
+    expect(accounts).toMatchObject({ delete: 0, delta: { deleted: 0 } });
+    expect(accounts.delta?.deletionError).toContain('the read of Contact stopped at the bound');
   });
 
   it('reach what the source deleted before the first run after a refresh of the target', async () => {

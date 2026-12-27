@@ -7,7 +7,7 @@ const words = (...hanging: Array<[NotCarriedBecause, string[]]>): string | undef
 describe('deletionsKeptWords', () => {
   it('names the records refused, and the refusal to fix', () => {
     expect(words(['refused', ['Contact', 'Case']])).toBe(
-      '2 record(s) of Account the source deleted were kept in the target: records of Contact, ' +
+      '2 record(s) of Account the source deleted are kept in the target: records of Contact, ' +
         'Case were not all written, and one that still hangs from them there would be deleted ' +
         'with them. Fix what refused those records. Then run again: the deletions are looked ' +
         'for again.',
@@ -36,17 +36,6 @@ describe('deletionsKeptWords', () => {
     expect(said).not.toContain('maxRecordsPerObject');
     expect(said).not.toContain('Then run again');
   });
-
-  it.each(['cut', 'cutAtMost'] as const)(
-    'says of a read cut short (%s) that a filter is no way around it',
-    (why) => {
-      expect(words([why, ['Contact']])).toContain(
-        'Do not filter Contact to get there: a record the filter leaves out would be deleted ' +
-          'with them.',
-      );
-      expect(words(['refused', ['Contact']])).not.toContain('filter');
-    },
-  );
 
   it('gives each reason its own way out when there are several', () => {
     const said = words(['withoutLookup', ['Case']], ['leftOut', ['Contact']]);
