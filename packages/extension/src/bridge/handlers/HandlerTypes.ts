@@ -641,7 +641,13 @@ export function sendHandlerError(
     connection && CATCH_ALL_CODE.test(options.code ?? 'UNKNOWN')
       ? connection.code
       : (options.code ?? 'UNKNOWN');
-  if (!orphan) noteHintShownInPanel(deps.broker, message, code);
+  if (!orphan) {
+    noteHintShownInPanel(deps.broker, message, code);
+    // What `operation:failed` says of the same failure keeps the org's words.
+    if (connection !== undefined && connection !== err) {
+      noteHintShownInPanel(deps.broker, extractErrorMessage(err), options.code ?? 'UNKNOWN');
+    }
+  }
   deps.log(
     `[ERR] ${context}: ${message}${orphan ? ` (uncorrelated: ${String(origin.reason)})` : ''}`,
   );

@@ -574,6 +574,23 @@ describe('sendOperationFailed — fix suggestion', () => {
     expect(deps.provider).not.toHaveBeenCalled();
   });
 
+  it('shows nothing of a session an org refused, which the panel was told of under the org’s name', () => {
+    // The panel's error names the org and offers Reconnect; the operation's
+    // own message keeps the words of Salesforce, another code.
+    const deps = createResolvingDeps();
+    const failure = 'INVALID_SESSION_ID: Session expired or invalid';
+    noteRefusedSession({ org: 'org-1', alias: 'SRC', renewal: 'Reconnect it.' });
+    try {
+      sendHandlerError(deps, 'sync:execute', 'sync:error', REQUEST, new Error(failure));
+      sendOperationFailed(deps, 'op-1', failure, true);
+    } finally {
+      forgetRefusedSessions();
+    }
+
+    expect(deps.showFixSuggestion).not.toHaveBeenCalled();
+    expect(deps.provider).not.toHaveBeenCalled();
+  });
+
   it('still shows it when the error the panel was sent was another', () => {
     const deps = createResolvingDeps();
 
