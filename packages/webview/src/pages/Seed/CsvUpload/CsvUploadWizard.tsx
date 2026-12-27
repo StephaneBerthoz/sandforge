@@ -564,7 +564,9 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
               {t('seed.csv.wizard.cancel')}
             </Button>
           )}
-          {csv.step !== 'upload' && csv.step !== 'execute' && (
+          {/* Until the import is asked to run, and once it was refused before
+              it wrote: past that, going on again would write its rows twice. */}
+          {csv.step !== 'upload' && (csv.step !== 'execute' || csv.executionStatus === 'idle') && (
             <Button
               variant="secondary"
               size="sm"

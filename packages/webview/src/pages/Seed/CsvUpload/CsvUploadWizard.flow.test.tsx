@@ -241,6 +241,51 @@ describe('CsvUploadWizard, from the file to the import', () => {
     await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(2));
   });
 
+  it('goes back from Execute to the check and the mapping as they were left, until the import is asked to run', async () => {
+    // Cancel alone was offered there, which lost the file and its mapping.
+    await openMapStep();
+    mapColumn('Industry', '');
+    fireEvent.click(next());
+    const valid = { valid: true, warningCount: 0, errors: [], errorCount: 0, errorRowCount: 0 };
+    await answer('seed:csv:validate', valid);
+    expect(screen.getByTestId('csv-step-execute')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('csv-back-button'));
+    expect(screen.getByTestId('validation-success')).toBeDefined();
+    expect(sent('seed:csv:validate')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('csv-back-button'));
+    expect(mappedTo('Name')).toBe('Name');
+    expect(mappedTo('Industry')).toBe('');
+
+    fireEvent.click(next());
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(2));
+    await answer('seed:csv:validate', valid);
+    fireEvent.click(screen.getByTestId('execute-button'));
+    await waitFor(() => expect(sent('seed:csv:execute')).toHaveLength(1));
+    expect(screen.queryByTestId('csv-back-button')).toBeNull();
+    await answer('seed:csv:execute', { insertedCount: 1, failedCount: 0, errors: [] });
+    expect(screen.getByTestId('csv-complete')).toBeDefined();
+    expect(screen.queryByTestId('csv-back-button')).toBeNull();
+  });
+
+  it('offers no way back from an import that failed once it may have written, as going on again would write twice', async () => {
+    await openMapStep();
+    fireEvent.click(next());
+    await answer('seed:csv:validate', { valid: true, warningCount: 0, errors: [] });
+    const failed = (code: string) =>
+      answer('seed:csv:execute', { message: 'No', code, retryable: false }, 'seed:csv:error');
+    fireEvent.click(screen.getByTestId('execute-button'));
+    await failed('API_BUDGET_EXCEEDED');
+    // Refused before it wrote: the file or its mapping can be changed first.
+    expect(screen.getByTestId('csv-back-button')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('execute-button'));
+    await waitFor(() => expect(sent('seed:csv:execute')).toHaveLength(2));
+    await failed('CSV_EXECUTE_FAILED');
+    expect(screen.getByTestId('csv-error')).toBeDefined();
+    expect(screen.queryByTestId('csv-back-button')).toBeNull();
+  });
+
   it('offers Proceed Anyway for one bad row of a long file, and says before Execute which values are in no list', async () => {
     await openMapStep(99);
     fireEvent.click(next());
