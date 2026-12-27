@@ -135,6 +135,17 @@ function withoutAccountNames(datasetDir: string): void {
   writeFileSync(file, `${JSON.stringify(data)}\n`);
 }
 
+/** The dataset's accounts and contacts without the name the world's org requires of each. */
+function withoutAnyName(datasetDir: string): void {
+  withoutAccountNames(datasetDir);
+  const file = join(datasetDir, 'data', 'Contact.json');
+  const data = JSON.parse(readFileSync(file, 'utf8')) as {
+    records: Array<{ fields: Record<string, unknown> }>;
+  };
+  for (const record of data.records) delete record.fields.LastName;
+  writeFileSync(file, `${JSON.stringify(data)}\n`);
+}
+
 /**
  * A sas folder inside this repository, which the command refuses before it
  * makes it: made first, its store was written there before the handler's
@@ -386,5 +397,35 @@ describe('sandforge-frozen load, refused before its first write, the four ways a
     expect(existsSync(SAS_IN_REPO)).toBe(false);
     expect(existsSync(SAS_IN_PROJECT)).toBe(false);
     expect(existsSync(DATASET_IN_REPO)).toBe(false);
+  });
+});
+
+describe('sandforge-frozen load, refused for the fields its configuration does not cover', () => {
+  it.each([
+    ['the load', '--yes', 'refused (LOAD_CONFIG): '],
+    ['its dry run', '--dry-run', 'a load would be refused (LOAD_CONFIG): '],
+  ])('%s names each of them on its own line', async (_name, flag, opening) => {
+    frozenOrg({ dataset: withoutAnyName });
+    let said = '';
+    for (const stream of [process.stdout, process.stderr]) {
+      vi.spyOn(stream, 'write').mockImplementation(((chunk: string) => {
+        said += chunk;
+        return true;
+      }) as never);
+    }
+    try {
+      await main(['node', 's', 'load', '--config', config, '--target', 'TGT', flag]);
+      expect(process.exitCode).toBe(FAILED_EXIT);
+    } finally {
+      process.exitCode = undefined;
+    }
+
+    const lines = said.split('\n');
+    const at = lines.findIndex((line) => line.startsWith(opening));
+    expect(lines[at]).toMatch(/ never silently excluded:$/);
+    expect(lines.slice(at + 1, at + 3)).toEqual([
+      expect.stringMatching(/^- requiredFieldDefaults\["Account\.Name"\]: /),
+      expect.stringMatching(/^- requiredFieldDefaults\["Contact\.LastName"\]: /),
+    ]);
   });
 });

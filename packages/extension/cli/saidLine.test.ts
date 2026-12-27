@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { saidLine, saidLines, saidThrown } from './saidLine.js';
+import { saidLine, saidLines, saidList, saidThrown } from './saidLine.js';
 
 /** What a trigger of the target throws on four lines, one of them a command to a GitHub job. */
 const APEX =
@@ -47,6 +47,15 @@ describe('saidLines', () => {
     expect(saidLines('env.yaml does not validate:\n  name: a\ttab\n::error::x')).toBe(
       'env.yaml does not validate:\n  name: a tab\n> ::error::x',
     );
+  });
+});
+
+describe('saidList', () => {
+  it('keeps each thing of a list the command wrote on its line, and an org’s words on one', () => {
+    expect(saidList('Declare them all:\n- Account.Name: a\tvalue\n- ::error::x [CODE]')).toBe(
+      'Declare them all:\n- Account.Name: a value\n- ::error::x [CODE]',
+    );
+    expect(saidList(`Placeholder refused: ${APEX}`)).toBe(`Placeholder refused: ${APEX_SAID}`);
   });
 });
 
@@ -119,7 +128,7 @@ const PRINTS =
 
 /** What a line goes through before it is printed, and what `--json` prints, which keeps every line. */
 const THROUGH =
-  /\b(?:saidLines?|saidThrown|refusedLines?|wouldBeRefusedLine|stopLine|JSON\.stringify)\(|\.map\((?:saidLine|refusedLine)\)/;
+  /\b(?:saidLines?|saidList|saidThrown|refusedLines?|wouldBeRefusedLine|stopLine|JSON\.stringify)\(|\.map\((?:saidLine|refusedLine)\)/;
 
 /** A name, or a call, that stands for words written elsewhere: a refusal, a reason, an error's. */
 const WORDS =

@@ -386,8 +386,8 @@ export async function testFileMain(
   const say = (line: string): void => {
     process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
-  const stop = (code: number, line: string): void => {
-    process.stderr.write(`${saidLine(line)}\n`);
+  const stop = (code: number, words: string, how: { onLines?: boolean } = {}): void => {
+    process.stderr.write(`${how.onLines ? saidLines(words) : saidLine(words)}\n`);
     process.exitCode = code;
   };
   const run = testFileRunOf(args.run, journalDir);
@@ -407,7 +407,8 @@ export async function testFileMain(
   if (args.scenario !== undefined) {
     const named = scenarioPackOf(args.scenario);
     if ('refusal' in named) {
-      stop(2, named.refusal);
+      // The faults of a scenario file, each on its own line.
+      stop(2, named.refusal, { onLines: true });
       return;
     }
     pack = named.pack;

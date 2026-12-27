@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { saidLine, saidLines } from './saidLine.js';
+import { saidLine, saidLines, saidList } from './saidLine.js';
 
 /** A refusal with its code, as a run's gate gives it. */
 export interface RunRefusal {
@@ -28,9 +28,24 @@ export const OTHER_ORG = 'OTHER_ORG';
  */
 export const RUN_WRITING = 'RUN_WRITING';
 
-/** The line a refused run ends on: one line, whatever the lines of the org's words in it. */
-export function refusedLine({ code, message }: RunRefusal): string {
-  return `refused (${code}): ${saidLine(message)}`;
+/**
+ * The codes whose refusal ends on a list of what to give: the fields a load
+ * needs a value for, the faults of a rules file, each on a line of its own.
+ * An org's words may stand beside them, as those of a placeholder it refused.
+ */
+const WITH_A_LIST: ReadonlySet<string> = new Set(['LOAD_CONFIG', 'RULES_INVALID']);
+
+/** A refusal's words as its line says them. */
+function wordsOf({ code, message }: RunRefusal): string {
+  return WITH_A_LIST.has(code) ? saidList(message) : saidLine(message);
+}
+
+/**
+ * The line a refused run ends on: one line, whatever the lines of the org's
+ * words in it, but for the list of what to give, each thing on its own.
+ */
+export function refusedLine(refusal: RunRefusal): string {
+  return `refused (${refusal.code}): ${wordsOf(refusal)}`;
 }
 
 /**
@@ -48,8 +63,8 @@ export function refusedLines({ code, message }: RunRefusal): string {
  *
  * @param run - What would be refused, as the command says it: `a real run`, `a load`.
  */
-export function wouldBeRefusedLine({ code, message }: RunRefusal, run = 'a real run'): string {
-  return `${run} would be refused (${code}): ${saidLine(message)}`;
+export function wouldBeRefusedLine(refusal: RunRefusal, run = 'a real run'): string {
+  return `${run} would be refused (${refusal.code}): ${wordsOf(refusal)}`;
 }
 
 /** The refusals no flag of a removal answers: a production org, or a target refreshed since the run. */

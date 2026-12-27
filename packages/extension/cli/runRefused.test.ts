@@ -27,6 +27,23 @@ describe('refusedLine', () => {
   });
 });
 
+describe('a refusal that lists what to give', () => {
+  // On one line, thirty required fields could not be told apart, nor read against the target.
+  it.each(['LOAD_CONFIG', 'RULES_INVALID'])('says each thing on its own line, under %s', (code) => {
+    const message = 'Not covered:\n- Account.Name: a value\n- Contact.LastName: a value';
+    expect(refusedLine({ code, message })).toBe(`refused (${code}): ${message}`);
+    expect(wouldBeRefusedLine({ code, message }, 'a load')).toBe(
+      `a load would be refused (${code}): ${message}`,
+    );
+  });
+
+  it('keeps on one line what the org said of a placeholder it refused', () => {
+    expect(refusedLine({ code: 'LOAD_CONFIG', message: 'Refused: No\n::error::VAT number' })).toBe(
+      'refused (LOAD_CONFIG): Refused: No ::error::VAT number',
+    );
+  });
+});
+
 describe('refusedLines', () => {
   it('keeps the lines of a refusal the command wrote on several, as the faults of a file', () => {
     expect(refusedLines({ code: 'INVALID_FILE', message: 'env.yaml:\n  name: missing' })).toBe(

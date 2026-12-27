@@ -25,6 +25,8 @@ vi.mock('./sfSession.js', () => ({
       }) as unknown as Connection,
   ),
 }));
+/** The refusal a draft is answered with, for a test that sets one. */
+const refused = vi.hoisted(() => ({ message: undefined as string | undefined }));
 // The panel's handler, as a draft answers: a keep proposed, which the line after it approves.
 vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
   FrozenDatasetHandler: class {
@@ -40,6 +42,14 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     setOtherModuleRuns(): void {}
     async handle(msg: { id: string; type: string }): Promise<boolean> {
       if (msg.type !== 'frozen:rules:draft') return true;
+      if (refused.message !== undefined) {
+        this.deps.broker.postToWebview({
+          type: 'frozen:rules:draft:error',
+          correlationId: msg.id,
+          payload: { code: 'RULES_INVALID', message: refused.message },
+        });
+        return true;
+      }
       this.deps.broker.postToWebview({
         type: 'frozen:rules:draft:response',
         correlationId: msg.id,
@@ -61,6 +71,7 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
   },
 }));
 
+import { RulesFileError } from '../src/modules/frozendataset/rulesFile.js';
 import { approveLine } from './frozenRules.js';
 import { main, messageLines, parseArgs } from './sandforge-frozen.js';
 
@@ -70,6 +81,7 @@ function argv(...args: string[]): string[] {
 }
 
 afterEach(() => {
+  refused.message = undefined;
   vi.restoreAllMocks();
 });
 
@@ -221,6 +233,32 @@ describe('sandforge frozen rules --draft', () => {
 
       expect(stdout).toContain(`${approveLine(configPath, 'SRC', sas)}\n`);
       expect(stdout).toContain(' --sas-dir ');
+    } finally {
+      process.exitCode = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names each fault of a rules file it cannot read on its own line', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-rules-'));
+    const configPath = join(dir, 'frozen.json');
+    writeFileSync(configPath, JSON.stringify({ rootObject: 'Account', axes: [], edgeCases: [] }));
+    refused.message = new RulesFileError('Invalid rules file', [
+      'rules.0.action: not an action',
+      'rules.4.field: missing',
+    ]).message;
+    let stdout = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    try {
+      await main(argv('rules', '--config', configPath, '--source', 'SRC', '--draft'));
+
+      expect(stdout).toContain(
+        '! frozen:rules:draft:error: Invalid rules file:\n- rules.0.action: not an action\n' +
+          '- rules.4.field: missing [RULES_INVALID]\n',
+      );
     } finally {
       process.exitCode = undefined;
       rmSync(dir, { recursive: true, force: true });

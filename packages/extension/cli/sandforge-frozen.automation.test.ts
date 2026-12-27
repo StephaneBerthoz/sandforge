@@ -1032,7 +1032,8 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
           new FrozenLoadFailedError(
             new LoadConfigError(
               'Placeholder insert failed for required lookup Contact.Second_Lookup__c on ' +
-                'Account: REQUIRED_FIELD_MISSING. Fix the target org configuration and retry.',
+                'Account: CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountLines\n::error::No VAT number. ' +
+                'Fix the target org configuration and retry.',
             ),
             {
               perObject: [],
@@ -1061,8 +1062,10 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         const error = answer.posted.find((m) => m.type === 'frozen:load:error');
         expect(error?.payload.code).toBe('LOAD_CONFIG');
         expect(error?.payload.written).toBeUndefined();
-        expect(stderr).toMatch(/! frozen:load:error: [^\n]*Placeholder insert failed[^\n]*/);
-        expect(stderr).toContain('[LOAD_CONFIG]');
+        // What a trigger of the target threw, on one line of the command's.
+        expect(stderr).toMatch(
+          /\n! frozen:load:error: [^\n]*Placeholder insert failed[^\n]*AccountLines ::error::No VAT number[^\n]* \[LOAD_CONFIG\]\n/,
+        );
         expect(stderr).not.toContain('refused (LOAD_CONFIG)');
       });
     });

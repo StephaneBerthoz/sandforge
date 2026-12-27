@@ -21,7 +21,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
   })),
 }));
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -441,6 +441,18 @@ describe('sandforge-seed --scenario', () => {
       const spec = testingCenterTestSpecSchema.parse(parse(readFileSync(file, 'utf8')));
       expect(spec.testCases.length).toBeGreaterThan(0);
       expect(stdout.join('')).toContain('This folder is no Salesforce DX project');
+    });
+
+    it('names each fault of a scenario file on its own line', async () => {
+      const runFile = await seeded(AGENT);
+      const bad = join(project, 'bad.sandforge-scenario.json');
+      mkdirSync(project, { recursive: true });
+      writeFileSync(bad, JSON.stringify({ ...RETAIL_ORDERS_PACK, version: 2, name: 7 }));
+
+      await main(['node', 's', '--test-file', runFile, '--target', 'TGT', '--scenario', bad]);
+
+      expect(process.exitCode).toBe(2);
+      expect(stderr.join('')).toMatch(/ is not a scenario pack:\n {2}version: [^\n]+\n {2}name: /);
     });
 
     it('says the org has no agent, exit 1, and writes nothing', async () => {

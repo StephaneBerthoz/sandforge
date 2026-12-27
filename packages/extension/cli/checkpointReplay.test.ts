@@ -1036,7 +1036,10 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     const answer = JSON.parse(stdout) as { refusalCodes?: string[]; refusals?: string[] };
     expect(answer.refusalCodes).toEqual(['LOAD_CONFIG', 'FROZEN_STORAGE_EXCEEDED']);
     expect(answer.refusals?.[0]).toContain('requiredFieldDefaults["Account.Site_Code__c"]');
-    expect(stderr).toContain('[LOAD_CONFIG]');
+    // Each field on a line of its own, as the person reads it against the org.
+    expect(stderr).toMatch(
+      / never silently excluded:\n- requiredFieldDefaults\["Account\.Site_Code__c"\]: [^\n]* \[LOAD_CONFIG\]\n/,
+    );
     expect(stderr).toContain('a replay would be refused (FROZEN_STORAGE_EXCEEDED): ');
     expect(stderr).not.toContain('To replay it:');
   });

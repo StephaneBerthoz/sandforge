@@ -277,7 +277,7 @@ import {
   rulesDraftLines,
   rulesReviewLines,
 } from './frozenRules.js';
-import { saidLine, saidThrown } from './saidLine.js';
+import { saidLine, saidList, saidThrown } from './saidLine.js';
 
 const HELP = `sandforge frozen — build and replay a Frozen Dataset, without the editor.
 
@@ -3113,7 +3113,7 @@ export async function runFrozen(
   // a configuration the schema refused, and the guard's refusal, exited 1
   // with nothing said on either.
   const log = (line: string): void => {
-    process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
+    process[args.json ? 'stderr' : 'stdout'].write(`${saidList(line)}\n`);
   };
   const words = replay?.words ?? DATASET_WORDS;
 

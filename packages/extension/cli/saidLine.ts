@@ -46,6 +46,18 @@ export function saidLines(text: string): string {
   return text.split('\n').map(saidLine).join('\n');
 }
 
+/** Where such a list starts its next thing: a line that starts with `- `. */
+const NEXT_ITEM = /\n(?=- )/;
+
+/**
+ * Words that end on a list the command wrote, each thing on a line that starts
+ * with `- `, such as the fields a load needs a value for: those lines kept,
+ * any other line break, which an org's words may hold, one space.
+ */
+export function saidList(text: string): string {
+  return text.split(NEXT_ITEM).map(saidLine).join('\n');
+}
+
 /** Where a run refused for several reasons starts the next: `refusedLine`, one per line. */
 const NEXT_REFUSAL = /\n(?=refused \([A-Z][A-Z0-9_]*\): )/;
 
