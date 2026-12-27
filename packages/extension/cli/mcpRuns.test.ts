@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { lockForgeRun } from '../src/modules/forge/ForgeRunLock.js';
+import { THIS_HOST } from '../src/modules/sync/runWriter.js';
 import {
   HOLD_SECONDS_DEFAULT,
   LineTail,
@@ -495,9 +497,7 @@ describe('a run another server handed back', () => {
     expect(Date.parse(String(ended?.meta.endedAt))).not.toBeNaN();
   });
 
-  it('is no longer held by a server that stopped touching its file, its process’s id another’s since', async () => {
-    // Killed, a server's id goes to another process: its run was said to run
-    // elsewhere until that process ended, the calls that take it up withheld.
+  it('is held by a server that touches its file, and forgotten once it has ended and nothing touches it', async () => {
     const first = new McpRuns<string>({ dir, holdMs: 10, touchMs: 5 });
     const { launch } = script();
     const handle = first.newHandle();
@@ -514,10 +514,7 @@ describe('a run another server handed back', () => {
     );
     expect((await registry(10).readOnDisk(handle))?.heldBy).toEqual({ pid: process.pid });
 
-    // Read ten minutes after the last touch, the process of that id is another.
     const later = registry(10, () => new Date(Date.now() + 10 * 60_000));
-    expect((await later.readOnDisk(handle))?.heldBy).toBeUndefined();
-
     // A server of before says no touch: its process alone tells.
     const meta = JSON.parse(await readFile(metaFile, 'utf8')) as Record<string, unknown>;
     const { touched: _touched, ...before } = meta;
@@ -532,6 +529,101 @@ describe('a run another server handed back', () => {
     await utimes(metaFile, longAgo, longAgo);
     await new Promise((done) => setTimeout(done, 30));
     expect((await stat(metaFile)).mtimeMs).toBeLessThan(longAgo.getTime() + 1_000);
+  });
+
+  describe('whose server has not touched its file for ten minutes', () => {
+    const TEN_MINUTES = 10 * 60_000;
+    let elapsed: number;
+    let reader: McpRuns<string>;
+    let handle: string;
+    let metaFile: string;
+
+    /** The file of a run as `server` left it, last touched ten minutes ago. */
+    async function left(server: { pid: number; startedAt: string }, over: object = {}) {
+      const touchedAt = new Date(Date.now() - TEN_MINUTES);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        metaFile,
+        JSON.stringify({
+          ...{ handle, tool: 'clone_org', target: 'TGT', touched: true, server },
+          startedAt: new Date(Date.now() - 2 * TEN_MINUTES).toISOString(),
+          ...over,
+        }),
+      );
+      await utimes(metaFile, touchedAt, touchedAt);
+    }
+    const read = async () => {
+      const { heldBy, unsure } = (await reader.readOnDisk(handle)) ?? {};
+      return { heldBy, unsure };
+    };
+
+    beforeEach(() => {
+      elapsed = 0;
+      reader = new McpRuns<string>({ dir, holdMs: 10, elapsed: () => elapsed });
+      handle = reader.newHandle();
+      metaFile = join(dir, `${handle}.meta.json`);
+    });
+
+    it('is not known to have ended while a process of its id runs: it is again once the file is touched', async () => {
+      // A machine that wakes: every file is old, and each server touches its
+      // own within the minute. The run, alive, was said to have ended.
+      await left(THIS_HOST);
+      expect(await read()).toEqual({ unsure: { pid: process.pid, againInSeconds: 75 } });
+      elapsed = 30_000;
+      expect(await read()).toEqual({ unsure: { pid: process.pid, againInSeconds: 45 } });
+
+      const now = new Date();
+      await utimes(metaFile, now, now);
+      expect(await read()).toEqual({ heldBy: { pid: process.pid } });
+    });
+
+    it('goes on once touched, though this machine’s clock went forward meanwhile', async () => {
+      await left(THIS_HOST);
+      expect((await read()).unsure).toBeDefined();
+      const sixMinutesAgo = new Date(Date.now() - 6 * 60_000);
+      await utimes(metaFile, sixMinutesAgo, sixMinutesAgo);
+      expect(await read()).toEqual({ heldBy: { pid: process.pid } });
+    });
+
+    it('has ended once no touch came in the time a server touches it in: its id is another’s', async () => {
+      // Killed, a server's id goes to another process: its run was said to run
+      // elsewhere until that process ended, the calls that take it up withheld.
+      await left(THIS_HOST);
+      await read();
+      elapsed = 75_000;
+      expect(await read()).toEqual({});
+    });
+
+    it('has ended at once when no process has its id any longer', async () => {
+      const { pid } = spawnSync(process.execPath, ['-e', '']);
+      await left({ pid, startedAt: new Date().toISOString() });
+      expect(await read()).toEqual({});
+    });
+
+    it('goes on, of its server, while its script holds the journal it writes', async () => {
+      const journal = join(journalDir, 'run.ndjson');
+      const summary = reader.summaryPathOf(handle);
+      await left(THIS_HOST, { summary });
+      await writeFile(summary, JSON.stringify({ running: true, journal, result: {} }));
+      const taken = lockForgeRun(journal, { journalId: 'run', ranFrom: 'commandLine' });
+      if (!('lock' in taken)) throw new Error('the lock was not taken');
+      try {
+        expect(await read()).toEqual({ heldBy: { pid: process.pid } });
+        elapsed = 75_000;
+        expect(await read()).toEqual({ heldBy: { pid: process.pid, script: true } });
+      } finally {
+        taken.lock.release();
+      }
+    });
+
+    it('keeps its files where the machine slept more than a day', async () => {
+      await left(THIS_HOST);
+      const dayAgo = new Date(Date.now() - 25 * 60 * 60_000);
+      await utimes(metaFile, dayAgo, dayAgo);
+      expect(await reader.sweep()).toBe(0);
+      elapsed = 75_000;
+      expect(await reader.sweep()).toBe(1);
+    });
   });
 
   it('forgets the choices of a run a day after a server that ended with it left them there', async () => {

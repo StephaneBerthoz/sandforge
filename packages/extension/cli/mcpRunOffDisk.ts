@@ -40,9 +40,18 @@ function endWords(summary: RunSummaryRead | undefined): string {
   }
 }
 
-/** Where the run is: with another server of this machine, its script alone, ended, or gone with its server. */
-function whereWords(handle: string, { meta, heldBy }: RunOnDisk): string {
+/** Where the run is: with another server of this machine, its script alone, ended, gone with its server, or not known yet. */
+function whereWords(handle: string, { meta, heldBy, unsure }: RunOnDisk): string {
   const notHere = `run "${handle}" of ${meta.tool} is not one of this server's`;
+  if (unsure !== undefined) {
+    return (
+      `${notHere}, and whether it goes on is not known yet: the server that started it at ` +
+      `${meta.startedAt} has not said so for more than five minutes, and process ${unsure.pid}, ` +
+      'its own then, runs. This machine may have just woken up, or that server ended and its ' +
+      `process number went to another program. Ask again in ${unsure.againInSeconds} seconds: ` +
+      'its file says which by then.'
+    );
+  }
   if (heldBy?.script === true) {
     return (
       `${notHere}: the server that started it at ${meta.startedAt} has ended without stopping ` +
@@ -66,7 +75,7 @@ function whereWords(handle: string, { meta, heldBy }: RunOnDisk): string {
  * What is known of the run `handle` another server handed back, `run_stop`
  * having been asked of it (`stop`) or `run_status`. One another process still
  * runs is said so, and `run_stop` of it answers an error: this server cannot
- * stop it.
+ * stop it. So does it of one that may still run, whose calls are held back too.
  */
 export async function offDiskResult(
   journalDir: string,
@@ -74,16 +83,19 @@ export async function offDiskResult(
   onDisk: RunOnDisk,
   stop: boolean,
 ): Promise<ToolResult> {
-  const { meta, summary, heldBy } = onDisk;
+  const { meta, summary, heldBy, unsure } = onDisk;
   const plan = meta.plan !== undefined ? await readClonePlan(journalDir, meta.plan) : undefined;
   const far = summary ? summaryWords(summary, plan?.totalRows) : undefined;
   const run = {
     run: handle,
-    state: heldBy !== undefined ? 'elsewhere' : 'gone',
+    state: heldBy !== undefined ? 'elsewhere' : unsure !== undefined ? 'unconfirmed' : 'gone',
     tool: meta.tool,
     startedAt: meta.startedAt,
     ...(meta.endedAt !== undefined ? { endedAt: meta.endedAt } : {}),
     ...(heldBy !== undefined ? { process: heldBy.pid } : {}),
+    ...(unsure !== undefined
+      ? { process: unsure.pid, askAgainInSeconds: unsure.againInSeconds }
+      : {}),
     ...(meta.target !== undefined ? { target: meta.target } : {}),
     ...(meta.plan !== undefined ? { plan: meta.plan } : {}),
     ...(summary ? { summary } : {}),
@@ -100,7 +112,7 @@ export async function offDiskResult(
       : []),
   ];
   const where = whereWords(handle, onDisk);
-  if (heldBy === undefined) {
+  if (heldBy === undefined && unsure === undefined) {
     return answered(
       [`${where} ${endWords(summary)}${far !== undefined ? `: ${far}` : ''}.`, ...calls],
       { run },
@@ -108,9 +120,9 @@ export async function offDiskResult(
     );
   }
   const stopIt =
-    heldBy.script === true
+    heldBy?.script === true
       ? `Only a person can stop it now, by ending process ${heldBy.pid} on this machine, or let it end.`
-      : 'It is stopped from the session that started it: run_stop there, or closing that session.';
+      : `${heldBy === undefined ? 'If it goes on, it' : 'It'} is stopped from the session that started it: run_stop there, or closing that session.`;
   const lines = [
     where,
     ...(stop ? ['Nothing was stopped: a server stops its own runs only.'] : []),

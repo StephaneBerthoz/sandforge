@@ -64,8 +64,17 @@ const RUN_FILES_KEPT_MS = 24 * 60 * 60_000;
 /** How often a server touches the file of a run it handed back, while it runs. */
 const TOUCH_MS = 60_000;
 
-/** How long after the last touch a server is taken for gone, whatever process has its id now. */
+/** How long after the last touch a server is no longer taken for running on its process's word alone. */
 const TOUCHED_WITHIN_MS = 5 * TOUCH_MS;
+
+/**
+ * How long the file of a run is watched for a touch, its server silent and a
+ * process of its id running, before that server is taken for gone and the
+ * process for another: a period, and what its timer may be late by. A machine
+ * that wakes finds every file old, and each server touches its own within
+ * that time.
+ */
+const TOUCH_AWAITED_MS = TOUCH_MS + 15_000;
 
 /** A handle of a run: `mr-` and when it started, as a plan's id is made. */
 export const RUN_HANDLE = /^mr-\d{8}-\d{6}-[a-z0-9]{4}$/;
@@ -347,26 +356,10 @@ function serverRunning(server: RunWriterHost): boolean {
   return processRunning(server.pid);
 }
 
-/**
- * The process that still runs the run `meta` says, by its server or by the
- * lock on its journal.
- *
- * @param untouchedMs - How long ago its server last touched its file.
- */
-function heldByOf(
-  meta: RunMeta,
-  summary: RunSummaryRead | undefined,
-  untouchedMs: number,
-): RunOnDisk['heldBy'] {
-  if (meta.endedAt !== undefined) return undefined;
-  const gone = meta.touched === true && untouchedMs > TOUCHED_WITHIN_MS;
-  if (meta.server !== undefined && !gone && serverRunning(meta.server)) {
-    return { pid: meta.server.pid };
-  }
+/** The process whose lock is on the journal the run writes, its script's; none for a removal's. */
+function scriptWriting(summary: RunSummaryRead | undefined): number | undefined {
   const writing = summary?.journal !== undefined ? forgeRunWriting(summary.journal) : undefined;
-  return writing !== undefined && writing.removes !== true
-    ? { pid: writing.pid, script: true }
-    : undefined;
+  return writing !== undefined && writing.removes !== true ? writing.pid : undefined;
 }
 
 /** What starts a run's script: told its own abort, and what hears its stderr as it goes. */
@@ -456,6 +449,8 @@ export interface McpRunsOptions {
   now?: () => Date;
   /** Tests: how often the file of a run under way is touched. */
   touchMs?: number;
+  /** A clock that only goes forward, in milliseconds: how long a file was watched for a touch. */
+  elapsed?: () => number;
 }
 
 /** How far a run under way is, as `run_status` says it. */
@@ -478,6 +473,13 @@ export interface RunOnDisk {
    * was killed. Absent once the run has ended.
    */
   heldBy?: { pid: number; script?: true };
+  /**
+   * Set when it is not known yet whether the run goes on: its server has not
+   * touched its file of late, and a process of its id runs, the server on a
+   * machine that has just woken, or another that was given its id. Read again
+   * `againInSeconds` later, the file says which.
+   */
+  unsure?: { pid: number; againInSeconds: number };
 }
 
 /** A run that writes to an org, or a call about to start one: its handle and its tool. */
@@ -491,10 +493,14 @@ export class McpRuns<Final = unknown> {
   private readonly runs = new Map<string, McpRun<Final>>();
   /** The calls about to start a run that writes to an org, by handle: see {@link claim}. */
   private readonly claims = new Map<string, RunWriting>();
+  /** The runs of silent servers, by handle: the last touch of each file, and since when it is watched. */
+  private readonly silent = new Map<string, { touchedAt: number; since: number }>();
   private readonly now: () => Date;
+  private readonly elapsed: () => number;
 
   constructor(private readonly options: McpRunsOptions) {
     this.now = options.now ?? (() => new Date());
+    this.elapsed = options.elapsed ?? (() => performance.now());
   }
 
   /** How long a call holds its script before it hands the run back, in milliseconds. */
@@ -671,8 +677,54 @@ export class McpRuns<Final = unknown> {
     }
     if (meta.handle !== handle) return undefined;
     const summary = meta.summary !== undefined ? await readRunSummary(meta.summary) : undefined;
-    const heldBy = heldByOf(meta, summary, this.now().getTime() - touchedAt);
-    return { meta, ...(summary ? { summary } : {}), ...(heldBy ? { heldBy } : {}) };
+    return { meta, ...(summary ? { summary } : {}), ...this.whoRuns(meta, summary, touchedAt) };
+  }
+
+  /**
+   * The process that still runs the run `meta` says, by its server or by the
+   * lock on its journal, or that it is not known yet.
+   *
+   * @param touchedAt - When its server last touched its file.
+   */
+  private whoRuns(
+    meta: RunMeta,
+    summary: RunSummaryRead | undefined,
+    touchedAt: number,
+  ): Pick<RunOnDisk, 'heldBy' | 'unsure'> {
+    if (meta.endedAt !== undefined) return {};
+    const script = scriptWriting(summary);
+    if (meta.server !== undefined && serverRunning(meta.server)) {
+      const { pid } = meta.server;
+      const awaited = this.touchAwaitedMs(meta, touchedAt);
+      if (awaited === undefined) return { heldBy: { pid } };
+      // Its script writes, and a process of its server's id runs: the run goes on, whichever it is.
+      if (awaited > 0) {
+        return script !== undefined
+          ? { heldBy: { pid } }
+          : { unsure: { pid, againInSeconds: Math.ceil(awaited / 1000) } };
+      }
+    }
+    return script !== undefined ? { heldBy: { pid: script, script: true } } : {};
+  }
+
+  /**
+   * How long the touch of a silent server is still awaited, 0 once it is taken
+   * for gone; nothing when it is not silent, or touches no file. A server
+   * whose machine slept has not touched its file as it wakes, and its run,
+   * alive, was said to have ended for up to a minute.
+   */
+  private touchAwaitedMs(meta: RunMeta, touchedAt: number): number | undefined {
+    if (meta.touched !== true || this.now().getTime() - touchedAt <= TOUCHED_WITHIN_MS) {
+      this.silent.delete(meta.handle);
+      return undefined;
+    }
+    const watched = this.silent.get(meta.handle);
+    if (watched?.touchedAt === touchedAt) {
+      return Math.max(0, TOUCH_AWAITED_MS - (this.elapsed() - watched.since));
+    }
+    this.silent.set(meta.handle, { touchedAt, since: this.elapsed() });
+    // Touched since it is watched, whatever this machine's clock says of when.
+    return watched !== undefined ? undefined : TOUCH_AWAITED_MS;
   }
 
   /** Stop every run still running, as Ctrl-C stops it, and settle once each has ended. */
@@ -716,6 +768,8 @@ export class McpRuns<Final = unknown> {
       const kept = await stat(meta).catch(() => undefined);
       if (!kept || now - kept.mtimeMs < RUN_FILES_KEPT_MS) continue;
       const read = await this.readOnDisk(handle);
+      // A machine that slept a day: the server of the run may be about to touch its file.
+      if (read?.unsure !== undefined) continue;
       const journal = read?.summary?.journal;
       if (journal !== undefined && (await stat(journal).catch(() => undefined))) continue;
       await rm(summaryPathOf(this.options.dir, handle), { force: true });

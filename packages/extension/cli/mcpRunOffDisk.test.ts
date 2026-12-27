@@ -62,6 +62,29 @@ describe('a run another server handed back', () => {
     expect(stop.structuredContent.refusal).toMatchObject({ code: 'RUN_ELSEWHERE' });
   });
 
+  it('is one not known yet to go on: said so, when to ask again, and its calls held back', async () => {
+    const run = onDisk({ unsure: { pid: 4244, againInSeconds: 75 } });
+
+    const status = await read(run);
+    const stop = await read(run, true);
+
+    expect(status.isError).toBe(false);
+    expect(status.text).toContain('whether it goes on is not known yet');
+    expect(status.text).toContain('Ask again in 75 seconds');
+    expect(status.text).not.toContain('which stopped it as Ctrl-C stops it');
+    expect(status.text.indexOf('Once it has ended, and not before:')).toBeLessThan(
+      status.text.indexOf('resume: true'),
+    );
+    expect(status.structuredContent.run).toMatchObject({
+      state: 'unconfirmed',
+      process: 4244,
+      askAgainInSeconds: 75,
+    });
+    expect(stop.isError).toBe(true);
+    expect(stop.text).toContain('Nothing was stopped');
+    expect(stop.structuredContent.refusal).toMatchObject({ code: 'RUN_ELSEWHERE' });
+  });
+
   it('is one whose script goes on after its server was killed: named by its process', async () => {
     const { text } = await read(onDisk({ heldBy: { pid: 4243, script: true } }), true);
 
