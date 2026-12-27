@@ -7,7 +7,7 @@ import {
   noteTakenSession,
 } from '../src/core/connection/refusedSession.js';
 import { signInLine } from '../src/core/connection/signInLine.js';
-import { answerFailuresInJson, type ExitingProcess } from './jsonFailure.js';
+import { answerFailuresInJson, noteRefusal, type ExitingProcess } from './jsonFailure.js';
 import { lostSessionRefusal, lostSessionWords, sayLostSession } from './lostSession.js';
 import { sessionRenewedWords } from './sfFailure.js';
 
@@ -95,6 +95,16 @@ describe('a command whose session an org stopped taking', () => {
     run.say(line);
     run.exit(1);
     expect(run.stderr()).toBe(`${line}\n`);
+  });
+
+  it('leaves its code to the org the run ended on, when another refused its session before', () => {
+    const run = aScript(['--json']);
+    noteRefusedSession(refusedBy('DEV'));
+    const line = `SRC: Session expired or invalid. Sign in to it again with "${signInLine('SRC')}".`;
+    noteRefusal('SESSION_REFUSED', line);
+    run.say(line);
+    run.exit(1);
+    expect(run.stderr()).toBe(`${line}\n${lostSessionWords(refusedBy('DEV'))}\n`);
   });
 
   it('adds nothing to a run that was stopped, or that no org refused', () => {

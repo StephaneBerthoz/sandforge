@@ -187,7 +187,8 @@ const SESSION_CHECK_TIMEOUT_MS = 20_000;
  */
 async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void> {
   try {
-    await makeConn(org).request(`/services/data/v${API_VERSION}`, {
+    // Not heard: this check names the org and what to do itself.
+    await connectionOf(org).request(`/services/data/v${API_VERSION}`, {
       retry: { maxRetries: 0 },
       timeout: SESSION_CHECK_TIMEOUT_MS,
     });
@@ -310,15 +311,12 @@ export { proxyFor };
  * direct connection is given a proxy transport with no proxy, which jsforce's
  * request reads as none.
  *
- * A session the org stops taking as the command goes is noted with the alias
- * it is of, which the command ends on (`lostSession.ts`).
- *
  * The first connection made of a loaded org counts, from its first count,
  * the requests the `sf` commands that loaded it sent the org
  * (`startFirstCountAt`); a second one, as a checkpoint's own, does not count
  * them again.
  */
-export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connection {
+function connectionOf(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connection {
   const proxy = proxyFor(org.instanceUrl, env);
   const conn = new jsforce.Connection({
     instanceUrl: org.instanceUrl,
@@ -328,7 +326,16 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   startFirstCountAt(conn, takeLoadingRequests(org));
-  hearRefusedSession(conn, () => {
+  return withTokenFreeIdentity(conn);
+}
+
+/**
+ * The connection a command works over ({@link connectionOf}): a session the
+ * org stops taking as the command goes is noted with the alias it is of,
+ * which the command ends on (`lostSession.ts`).
+ */
+export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connection {
+  return hearRefusedSession(connectionOf(org, env), () => {
     const kind = org.scratch === true ? 'scratch' : kindShown({ instanceUrl: org.instanceUrl });
     noteRefusedSession({
       org: org.alias,
@@ -336,7 +343,6 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
       renewal: sessionRenewedWords(org.alias, kind),
     });
   });
-  return withTokenFreeIdentity(conn);
 }
 
 /**

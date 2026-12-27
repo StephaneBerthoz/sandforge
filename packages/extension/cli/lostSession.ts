@@ -44,6 +44,9 @@ const PANEL_WORDS = /\bORG_AUTH_EXPIRED\b/;
 /** How the line that signs in to `alias` starts (`signInLine.ts`, which loads what tells orgs apart). */
 const signsInTo = (alias: string): string => `sf org login web --alias ${alias}`;
 
+/** A reason that gives the line which signs in to an org: it says itself whose session ended. */
+const SAYS_WHOSE = signsInTo('');
+
 /** Why the run could not go on, and what renews the session. */
 export function lostSessionWords({ alias, renewal }: RefusedSession): string {
   return `${alias} stopped taking the session this command was using: it expired, or was ended. ${renewal}`;
@@ -86,7 +89,7 @@ export function sayLostSession(host: ExitingProcess = process): void {
     }
     const refused = refusedSession();
     if (refused === undefined || said.includes(signsInTo(refused.alias))) return;
-    const endedIt = REFUSED_WORDS.test(ending);
+    const endedIt = REFUSED_WORDS.test(ending) && !ending.includes(SAYS_WHOSE);
     // Renewed since: what the run ended on, or did, is of the session it has now.
     if (refused.renewed && !endedIt) return;
     const whole = exitCode === FAILED_EXIT && endedIt;
