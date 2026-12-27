@@ -27,17 +27,17 @@ import { MAX_STATEMENT_URI_CHARS } from '../common/wideRead.js';
 /**
  * A custom field's name: `__c`, a person account's `__pc` — the contact's
  * own field, as its account lists it — or the `__s` of a part of a compound
- * custom field, a location's latitude or an address's city. Any other is a
- * standard field, which no one deletes: only custom fields go to Deleted
- * Fields.
+ * custom field, a location's latitude or an address's city, `__ps` on a person
+ * account. Any other is a standard field, which no one deletes: only custom
+ * fields go to Deleted Fields.
  */
-const CUSTOM_FIELD = /__(?:c|pc|s)$/i;
+const CUSTOM_FIELD = /__p?[cs]$/i;
 
 /** A part of a compound custom field, `Site__Latitude__s`, and the field it is part of. */
 const COMPOUND_PART = /^(.+)__[A-Za-z]+__s$/i;
 
-/** A person account's field, `Region__pc`: the contact's `Region__c`. */
-const PERSON_FIELD = /^(.+)__pc$/i;
+/** A person account's field, `Region__pc` or a part `Home__City__ps`: the contact's `Region__c`, `Home__c`. */
+const PERSON_FIELD = /^(.+?)(?:__pc|__[A-Za-z]+__ps)$/i;
 
 /** A field's name as it may go between quotes in a statement. */
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -122,7 +122,7 @@ export interface DefinitionsReader {
   readAll?(statements: readonly DefinitionStatement[]): Promise<number>;
 }
 
-/** Whether a field is a custom one: `__c`, a person account's `__pc`, or a part `__s` of a compound one. */
+/** Whether a field is a custom one: `__c`, a person account's `__pc`, or a part of a compound one, `__s` or `__ps`. */
 export function isCustomField(field: string): boolean {
   return CUSTOM_FIELD.test(field);
 }

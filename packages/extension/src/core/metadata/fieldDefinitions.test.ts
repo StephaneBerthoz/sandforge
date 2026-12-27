@@ -77,6 +77,11 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
       entity: 'Contact',
       name: 'pkg__Region__c',
     });
+    // A part of a contact's own address, as its person account lists it.
+    expect(definitionOf('Account', 'pkg__Home__Street__ps')).toEqual({
+      entity: 'Contact',
+      name: 'pkg__Home__c',
+    });
     expect(definitionOf('Account', 'Rating')).toBeUndefined();
     expect(definitionOf('Account', 'PersonMailingCity')).toBeUndefined();
   });
@@ -298,7 +303,7 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
     const { gone } = await fieldsGoneOf(
       reader,
       new Map([
-        ['Account', ['PersonEmail', 'Region__pc', 'Due__c']],
+        ['Account', ['PersonEmail', 'Region__pc', 'Home__City__ps', 'Due__c']],
         ['Task', ['Due__c']],
       ]),
       ACROSS,
@@ -307,11 +312,11 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
     expect(gone.get('Account')).toEqual({
       removed: ['Due__c'],
       hidden: ['PersonEmail'],
-      untold: ['Region__pc'],
+      untold: ['Home__City__ps', 'Region__pc'],
     });
     expect(gone.get('Task')).toEqual({ removed: [], hidden: [], untold: ['Due__c'] });
     expect(reader.asked).toEqual([
-      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('PersonEmail', 'Region__pc', 'Due__c')",
+      "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('PersonEmail', 'Region__pc', 'Home__City__ps', 'Due__c')",
       "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Task' AND QualifiedApiName IN ('Due__c')",
     ]);
   });

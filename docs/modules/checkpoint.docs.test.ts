@@ -763,7 +763,7 @@ describe('docs/modules/checkpoint.md', () => {
     expect(definitions).toContain(
       "'SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = '",
     );
-    expect(definitions).toContain('const CUSTOM_FIELD = /__(?:c|pc|s)$/i;');
+    expect(definitions).toContain('const CUSTOM_FIELD = /__p?[cs]$/i;');
     expect(source(`${MODULE_DIR}/compositeQueries.ts`)).toContain('/tooling/query?q=');
     expect(TYPES).toContain('hidden?: string[];');
     expect(TYPES).toContain('uncertain?: { fields: string[]; reason?: string };');

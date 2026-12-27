@@ -112,10 +112,12 @@ export function objectOfChangeEntity(entity: string): string | null {
  * The parts of `Name` are fields of their own (`FirstName`, `LastName`); an
  * address prefixes its parts with what precedes `Address` (`BillingAddress`
  * → `BillingCity`, and a Lead's plain `Address` → `City`); a custom address or
- * geolocation field `Foo__c` names them `Foo__City__s`.
+ * geolocation field `Foo__c` names them `Foo__City__s`, and a person
+ * account's `Foo__pc` names them `Foo__City__ps`.
  */
 export function compoundPartField(compound: string, part: string): string {
   if (compound.endsWith('__c')) return `${compound.slice(0, -3)}__${part}__s`;
+  if (compound.endsWith('__pc')) return `${compound.slice(0, -4)}__${part}__ps`;
   if (compound.endsWith('Address')) return `${compound.slice(0, -'Address'.length)}${part}`;
   return part;
 }

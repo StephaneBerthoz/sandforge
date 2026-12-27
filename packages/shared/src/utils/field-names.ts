@@ -6,9 +6,10 @@
 /**
  * A custom field's name: `__c`, a person account's `__pc` — the contact's own
  * field, as its account lists it — or the `__s` of a part of a compound
- * custom field, a location's latitude or an address's city.
+ * custom field, a location's latitude or an address's city, `__ps` on a person
+ * account.
  */
-const CUSTOM_FIELD = /__(?:c|pc|s)$/i;
+const CUSTOM_FIELD = /__p?[cs]$/i;
 
 /**
  * Whether a field is a custom one, which a deploy brings to an org that lacks

@@ -90,9 +90,9 @@ const PERSON_OBJECTS: ReadonlySet<string> = new Set(['contact', 'lead', 'user', 
 /**
  * A field of the person half of a person account, on the account itself: a
  * standard one is prefixed `Person` (`PersonAssistantName`), a custom one ends
- * in `__pc`.
+ * in `__pc`, a part of a custom address in `__ps`.
  */
-const PERSON_ACCOUNT_FIELD = /^Person[A-Z]|__pc$/;
+const PERSON_ACCOUNT_FIELD = /^Person[A-Z]|__p[cs]$/;
 
 /**
  * The faker method a field of this type and name gets by default, or
@@ -264,9 +264,10 @@ const UNIQUE_DIGITS = 9;
 
 /**
  * A coordinate: the latitude or longitude of a standard address
- * (`BillingLatitude`) or of a geolocation field (`Site__Latitude__s`).
+ * (`BillingLatitude`) or of a geolocation field (`Site__Latitude__s`,
+ * `Home__Latitude__ps` on a person account).
  */
-const COORDINATE_FIELD = /(latitude|longitude)(__s)?$/i;
+const COORDINATE_FIELD = /(latitude|longitude)(__p?s)?$/i;
 
 /**
  * The values a picklist is drawn from: all of them, but the draft alone for

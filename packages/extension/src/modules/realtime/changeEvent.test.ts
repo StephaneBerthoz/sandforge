@@ -157,6 +157,8 @@ describe('change event channels', () => {
     expect(compoundPartField('Address', 'Street')).toBe('Street');
     expect(compoundPartField('Name', 'LastName')).toBe('LastName');
     expect(compoundPartField('Site__c', 'City')).toBe('Site__City__s');
+    // The address of a contact, on the account of a person.
+    expect(compoundPartField('Home__pc', 'City')).toBe('Home__City__ps');
   });
 });
 

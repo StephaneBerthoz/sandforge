@@ -296,7 +296,12 @@ describe('faker field defaults', () => {
     it('leaves a coordinate blank, which a number drawn up to 1000 put out of range', () => {
       // Every account of a real sandbox was refused, its billing latitude out of
       // the field's valid range at 966.
-      for (const name of ['BillingLatitude', 'ShippingLongitude', 'Site__Latitude__s']) {
+      for (const name of [
+        'BillingLatitude',
+        'ShippingLongitude',
+        'Site__Latitude__s',
+        'Home__Latitude__ps',
+      ]) {
         expect(describedFieldRule(described(name, 'double'))).toEqual({
           ruleType: 'static',
           config: {},
