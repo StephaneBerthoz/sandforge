@@ -524,6 +524,7 @@ import {
 } from './clone/firingRefusals.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
+import { sayTargetRowCounts } from './clone/preflight.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
 import { articleLines } from './clone/publishedArticles.js';
@@ -7172,34 +7173,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // the user sees how much data already exists before pulling the trigger.
   // Skip with --skip-preflight if it's slow on big graphs (10s+ on 100 nodes).
   if (!args.skipPreflight) {
-    say('\npreflight (target row counts)…');
-    const targetConn = conns.get(args.target)!;
-    const sample = graph.nodes.slice(0, 30); // cap to first 30 to keep it snappy
-    const preflight: Array<{ name: string; existing: number }> = [];
-    for (const n of sample) {
-      try {
-        const r = await targetConn.query(`SELECT COUNT() FROM ${n.objectApiName}`);
-        preflight.push({ name: n.objectApiName, existing: r.totalSize });
-      } catch {
-        preflight.push({ name: n.objectApiName, existing: -1 });
-      }
-    }
-    const nonZero = preflight.filter((p) => p.existing > 0);
-    if (nonZero.length === 0) {
-      say('  target is empty for all sampled objects.');
-    } else {
-      const top = nonZero.sort((a, b) => b.existing - a.existing).slice(0, 10);
-      say(`  ${nonZero.length}/${preflight.length} sampled objects have existing rows. Top 10:`);
-      for (const p of top) {
-        const flag = p.existing > 1000 ? '  ⚠' : '';
-        say(`    ${p.name.padEnd(40)} ${String(p.existing).padStart(8)}${flag}`);
-      }
-      if (graph.nodes.length > sample.length) {
-        say(
-          `  (sampled first ${sample.length}/${graph.nodes.length} nodes; --skip-preflight to bypass)`,
-        );
-      }
-    }
+    const names = graph.nodes.map((node) => node.objectApiName);
+    await sayTargetRowCounts(conns.get(args.target)!, names, say);
   }
   await stopIfInterrupted();
 
