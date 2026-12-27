@@ -53,7 +53,12 @@ const lookup = (name: string, to: string): FieldDescribeResult =>
   field(name, { type: 'reference', referenceTo: [to], length: 18 });
 
 const FIELDS: Record<string, FieldDescribeResult[]> = {
-  Account: [ID, field('Name', { nillable: false }), field('Site', { length: 80 })],
+  Account: [
+    ID,
+    field('Name', { nillable: false }),
+    field('Site', { length: 80 }),
+    field('Website', { type: 'url' }),
+  ],
   Contact: [
     ID,
     field('FirstName', { length: 40 }),
@@ -369,6 +374,31 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
       'Order_Number__c',
       'Short_Note__c',
     ]);
+  });
+
+  it('leaves out, and does not say it read, a text the target does not take', async () => {
+    const target = {
+      Case: inTarget(FIELDS['Case'])
+        .filter((each) => each.name !== 'Short_Note__c')
+        .map((each) => (each.name === 'Order_Number__c' ? { ...each, createable: false } : each)),
+    };
+    const { result } = await run({ target });
+
+    expect(result.shortTexts?.find((each) => each.objectApiName === 'Case')?.fields).toEqual([
+      'Subject',
+    ]);
+  });
+
+  it('takes out of a text the address of the website it empties, and leaves another link', async () => {
+    const [orange] = ROWS['Account'];
+    const site = 'see www.acme.example, or www.acme-maps.example/door';
+    const { sent } = await run({
+      waves: [['Account']],
+      rows: { Account: [{ ...orange, Website: 'https://acme.example/', Site: site }] },
+    });
+
+    expect(sent['Account'][0]['Website']).toBeNull();
+    expect(sent['Account'][0]['Site']).toBe('see [REDACTED], or www.acme-maps.example/door');
   });
 
   it('keeps unreachable a phone or an email the target types so, a text in the source', async () => {

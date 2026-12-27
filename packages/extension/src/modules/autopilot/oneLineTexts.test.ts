@@ -2,8 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApiName, AutopilotAnonymizationRule } from '@sandforge/shared';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { ComplianceEngine } from './ComplianceEngine.js';
-import { OneLineTexts, plannedOneLineTexts, type OneLineTextsRun } from './oneLineTexts.js';
+import {
+  OneLineTexts,
+  plannedOneLineTexts,
+  type OneLineTextsRun,
+  type OneLineTextsScope,
+} from './oneLineTexts.js';
 import { detectPersonalFields } from './personalFields.js';
 import type { FieldDescribeResult, ObjectDescribeResult } from './SchemaScanner.js';
 import { PersonaRegistry, SmartAnonymizer } from './SmartAnonymizer.js';
@@ -263,6 +269,38 @@ describe('plannedOneLineTexts', () => {
     await new OneLineTexts(run).readAhead();
 
     expect(query).toHaveBeenCalledTimes(requests);
+  });
+
+  it('lists the texts the target takes, and no key of its own, where its fields are given', async () => {
+    const { run } = runOver({
+      objects: ['Case'],
+      rows: {},
+      counts: { Case: 3 },
+      fields: {
+        Case: [ID, field('Subject'), field('Note__c'), field('Shelf__c'), field('Tag__c')],
+      },
+    });
+    const inTarget = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+      name,
+      type: 'string',
+      queryable: true,
+      createable: true,
+      isReference: false,
+      ...more,
+    });
+    const targetFields = async (): Promise<FieldInfo[]> => [
+      inTarget('Subject', { unique: true }),
+      inTarget('Note__c'),
+      inTarget('Shelf__c', { createable: false }),
+    ];
+    const listed = async (scope: OneLineTextsScope): Promise<string[]> =>
+      (await plannedOneLineTexts(scope)).shortTexts.flatMap(({ fields }) => fields);
+
+    expect(await listed({ ...run, targetFields })).toEqual(['Note__c']);
+    // A target that would not say leaves the source's list.
+    expect(
+      await listed({ ...run, targetFields: () => Promise.reject(new Error('no describe')) }),
+    ).toEqual(['Note__c', 'Shelf__c', 'Subject', 'Tag__c']);
   });
 
   it('says before the run the objects whose names the user may not see', async () => {
