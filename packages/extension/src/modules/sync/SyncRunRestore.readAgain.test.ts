@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
@@ -16,6 +16,15 @@ const COLLEAGUE = '005000000000002AAA';
 const T0 = Date.parse('2026-10-22T14:00:00.000Z');
 const accountId = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
 const contactId = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+
+// This machine's clock reads as the org's does, whatever day the tests run.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: T0 + 60_000, shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** An org on a clock a second later at each update, `then` run before the `nth` of them is made. */
 function orgWhere(): {
