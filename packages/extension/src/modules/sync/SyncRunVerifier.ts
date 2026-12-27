@@ -58,6 +58,7 @@ import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
 import {
   DEFAULT_LINK_SAMPLE,
   RunVerifier,
+  linkSampleOf,
   verificationTotals,
   type RunToVerify,
   type RunVerifierDeps,
@@ -679,9 +680,9 @@ export class SyncRunVerifier {
     const name = object.objectApiName;
     const pseudonyms = new Set(window.anonymized.map(nameKey));
     const createdKeys = new Set(object.created.map(recordKey));
-    const sample = [...object.created, ...object.updated]
-      .filter((id) => sourceOf.has(recordKey(id)))
-      .slice(0, window.sampleSize);
+    const tied = (ids: readonly string[]): string[] =>
+      ids.filter((id) => sourceOf.has(recordKey(id)));
+    const sample = comparedSampleOf(tied(object.created), tied(object.updated), window.sampleSize);
     const result: SyncRewrittenObject = {
       objectApiName: name,
       compared: 0,
@@ -844,6 +845,22 @@ export class SyncRunVerifier {
       }),
     };
   }
+}
+
+/**
+ * The records of an object compared with their source: half of `size` among
+ * those the run created and half among those it wrote over, the one taking the
+ * room the other leaves, each from its first to its last at even steps
+ * (`linkSampleOf`). The first `size` were the first created alone: what the
+ * target had made of a record the run wrote over was never read.
+ */
+function comparedSampleOf(
+  created: readonly string[],
+  updated: readonly string[],
+  size: number,
+): string[] {
+  const ofUpdated = Math.min(updated.length, Math.max(Math.floor(size / 2), size - created.length));
+  return [...linkSampleOf(created, size - ofUpdated), ...linkSampleOf(updated, ofUpdated)];
 }
 
 /** An object's comparison that could not run, and why. */

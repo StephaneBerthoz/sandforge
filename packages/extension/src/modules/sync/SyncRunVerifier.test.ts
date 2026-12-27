@@ -296,6 +296,76 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(said).not.toContain('Engineer');
   });
 
+  it('compares records the run wrote over beside those it created, from the first to the last of each', async () => {
+    // The first twenty were compared, every one of them created: no record a
+    // run had written over was read, whatever the target had made of it.
+    const numbers = Array.from({ length: 20 }, (_, n) => n + 1);
+    const created = numbers.map((n) => ({ s: sid('003', n), t: tid('003', n) }));
+    const updated = numbers.map((n) => ({ s: sid('003', 100 + n), t: tid('003', 100 + n) }));
+    const asRead = ({ s }: { s: string }) => ({ Id: s, LastName: s, Title: 'Buyer', ...unchanged });
+    const held = ({ s, t }: { s: string; t: string }) => ({ Id: t, LastName: s, Title: 'Buyer' });
+    const source = fakeOrg({ Contact: table(...[...created, ...updated].map(asRead)) });
+    const last = updated[updated.length - 1];
+    const target = fakeOrg({
+      Contact: table(
+        ...created.map((pair) => ({ ...held(pair), ...byTheRun })),
+        ...updated.map((pair) => ({
+          ...held(pair),
+          ...heldThenWritten,
+          ...(pair === last ? { Title: 'Set by a flow' } : {}),
+        })),
+      ),
+    });
+
+    const verification = await new SyncRunVerifier({ target, source }).verify(
+      {
+        run: runKept({
+          created: [{ objectApiName: 'Contact', ids: created.map(({ t }) => t) }],
+          overwritten: [
+            { objectApiName: 'Contact', backup: 'bk-1', ids: updated.map(({ t }) => t) },
+          ],
+          copies: Object.fromEntries([...created, ...updated].map(({ s, t }) => [s, t])),
+        }),
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.rewritten).toMatchObject([
+      { objectApiName: 'Contact', compared: 20, fields: [{ field: 'Title', records: 1 }] },
+    ]);
+    // Ten of each: those it wrote over took none of the room of the others.
+    const [compared] = source.asked.filter((soql) => soql.includes('LastName'));
+    const read = (compared ?? '').match(/003\w{15}/g) ?? [];
+    expect(read.filter((id) => created.some(({ s }) => s === id))).toHaveLength(10);
+    expect(read.filter((id) => updated.some(({ s }) => s === id))).toHaveLength(10);
+  });
+
+  it('gives the room those written over leave to those created, and the other way round', async () => {
+    const numbers = Array.from({ length: 30 }, (_, n) => n + 1);
+    const pairs = numbers.map((n) => ({ s: sid('003', n), t: tid('003', n) }));
+    const rows = (of: 's' | 't', extra: Record<string, unknown>) =>
+      pairs.map((pair) => ({ Id: pair[of], LastName: pair.s, ...extra }));
+    const source = fakeOrg({ Contact: table(...rows('s', unchanged)) });
+    const target = fakeOrg({ Contact: table(...rows('t', byTheRun)) });
+    const compared = async (created: number): Promise<number | undefined> => {
+      const ids = pairs.map(({ t }) => t);
+      const verification = await new SyncRunVerifier({ target, source }).verify(
+        {
+          run: runKept({
+            created: [{ objectApiName: 'Contact', ids: ids.slice(0, created) }],
+            overwritten: [{ objectApiName: 'Contact', backup: 'bk-1', ids: ids.slice(created) }],
+            copies: Object.fromEntries(pairs.map(({ s, t }) => [s, t])),
+          }),
+        },
+        NO_WAIT,
+      );
+      return verification.rewritten[0]?.compared;
+    };
+
+    expect(await compared(27)).toBe(20);
+    expect(await compared(3)).toBe(20);
+  });
+
   it('leaves out the fields the run anonymized, which hold its pseudonyms, and names them apart', async () => {
     // Compared with the source, every personal field the run anonymized was
     // said rewritten by the target, on every record.

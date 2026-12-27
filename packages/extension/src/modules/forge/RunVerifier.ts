@@ -376,7 +376,7 @@ function prefixOf(id: string): string {
  * of the run's first call: a lookup left empty at the end of an object, where
  * a second pass or a resume writes, was never read.
  */
-function linkSampleOf(ids: readonly string[], size: number): string[] {
+export function linkSampleOf(ids: readonly string[], size: number): string[] {
   if (ids.length === 0 || size < 1) return [];
   return [ids[0], ...evenlyKept(ids.length - 1, size - 1).map((at) => ids[at + 1])];
 }
