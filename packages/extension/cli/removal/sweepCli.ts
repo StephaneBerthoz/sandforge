@@ -1415,8 +1415,12 @@ export interface OwnRun {
   journal?: string;
   /** Its run id, for a Sync or a Seed run. */
   runId?: string;
-  /** Its action in the audit trail, for a run the trail alone names: a Frozen load. */
-  action?: AuditAction;
+  /**
+   * The actions of the audit trail its caller tells itself of, its own among
+   * them: a Frozen load's or a replay's, which the sas each wrote to tells
+   * apart (`LOADS_OF_A_SAS`).
+   */
+  actions?: readonly AuditAction[];
   /** The records it created: a run that created one of them is the same run. */
   ids: readonly string[];
   /**
@@ -1588,13 +1592,13 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     }
   }
 
-  // What this machine's audit trail alone names — a Frozen load, an Autopilot
-  // run, a restore, a rewind —, from its start to its end: its records are not
+  // What this machine's audit trail alone names — a Frozen load, a replay of a
+  // checkpoint, an Autopilot run, a restore, a rewind —, from its start to its end: its records are not
   // named, and it counts all the same, as the panel counts it.
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
-  for (const { from, to, createsNone } of auditedRunsOf(entries, input.own.action)) {
+  for (const { from, to, createsNone } of auditedRunsOf(entries, input.own.actions)) {
     if (inReach(from, to)) {
       others.push({
         ids: [],

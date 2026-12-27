@@ -727,11 +727,18 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
   describe('told to take what came late beside a run the audit trail names without its records', () => {
     /** A run of this machine that ended four minutes after this one, as its audit entry says it. */
-    function audited(action: 'autopilot_execute' | 'anonymize_execute'): void {
+    function audited(
+      action: 'autopilot_execute' | 'anonymize_execute' | 'checkpoint_replay',
+    ): void {
       auditCliRun(
         {
           action,
-          module: action === 'autopilot_execute' ? 'autopilot' : 'anonymize',
+          module:
+            action === 'autopilot_execute'
+              ? 'autopilot'
+              : action === 'checkpoint_replay'
+                ? 'checkpoint'
+                : 'anonymize',
           operationId: 'beside-1',
           orgId: ORG_ID,
           outcome: 'success',
@@ -766,6 +773,16 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toHaveLength(1);
       expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+    });
+
+    it('takes none beside a replay of a checkpoint, whose records its own folder names', async () => {
+      audited('checkpoint_replay');
+
+      expect(await remove('--sweep', '--sweep-late', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
+      expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+      expect(stdout).toContain('a replay of a checkpoint');
     });
 
     it('takes it beside a masking, which creates nothing', async () => {

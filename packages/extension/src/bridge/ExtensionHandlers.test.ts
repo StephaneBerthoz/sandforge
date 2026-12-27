@@ -453,6 +453,44 @@ describe('ExtensionHandlers', () => {
         vi.restoreAllMocks();
       });
 
+      it.each([
+        ['forgeHandler', 1],
+        ['syncRemovalHandler', 1],
+        ['seedRemovalHandler', 1],
+        // Told the replays and the loads by the sas each wrote to, its own left
+        // out: told them here too, a replay's removal saw its own replay.
+        ['frozenHandler', 0],
+      ])(
+        'tells %s of the replays of a checkpoint and of the Frozen loads, %i each',
+        async (name, each) => {
+          const loads = [
+            { action: 'checkpoint_replay', module: 'checkpoint' },
+            { action: 'frozen_load', module: 'frozen' },
+          ] as const;
+          for (const load of loads) {
+            recordWriteRun(
+              deps,
+              {
+                ...load,
+                operationId: load.action,
+                orgId: 'org-x',
+                outcome: 'success',
+                details: { startedAt: new Date(during).toISOString() },
+              },
+              new Date(during + 60 * 60_000),
+            );
+          }
+
+          const runs = await parts()[name].otherModuleRuns('org-x', WRITTEN);
+
+          const unnamed = { ids: [], idsUntold: true, from: during, to: during + 60 * 60_000 };
+          expect(runs.filter((one) => one.idsUntold)).toEqual(
+            Array.from({ length: 2 * each }, () => unnamed),
+          );
+          vi.restoreAllMocks();
+        },
+      );
+
       it('counts a run writing to the org now, of a handler other than the sweep’s own', async () => {
         const all = parts();
         vi.spyOn(all.forgeHandler, 'isWritingTo').mockImplementation(

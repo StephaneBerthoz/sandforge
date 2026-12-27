@@ -56,6 +56,7 @@ import { SyncRemovalHandler } from './handlers/SyncRemovalHandler.js';
 import { SyncVerifyHandler } from './handlers/SyncVerifyHandler.js';
 import { SeedRemovalHandler } from './handlers/SeedRemovalHandler.js';
 import { SeedVerifyHandler } from './handlers/SeedVerifyHandler.js';
+import { LOADS_OF_A_SAS } from '../modules/frozendataset/otherSasLoads.js';
 import type { SeedRunCreations } from '../modules/seed/SeedRunCreations.js';
 import type { SyncRunCreations } from '../modules/sync/SyncRunCreations.js';
 import { SyncHistoryStore } from '../modules/sync/SyncHistoryStore.js';
@@ -654,7 +655,8 @@ export class ExtensionHandlers {
   /**
    * The runs of this machine on an org, for the sweep of a run of `module`,
    * beside those it keeps itself: what Forge, Sync and Seed keep of theirs,
-   * the writes the audit trail alone names, a Frozen load among them, each
+   * the writes the audit trail alone names, a Frozen load and a replay of a
+   * checkpoint among them, for the sweep of one of which its sas tells, each
    * from its start to its end (`auditedRunsOf`), and a run of a handler that
    * writes to the org now, which no history holds yet.
    */
@@ -677,7 +679,7 @@ export class ExtensionHandlers {
         ...(module === 'forge' ? [] : await this.forgeHandler.localRunsOn(orgId, written)),
         ...(module === 'sync' ? [] : await this.syncRemovalHandler.localRunsOn(orgId)),
         ...(module === 'seed' ? [] : await this.seedRemovalHandler.localRunsOn(orgId)),
-        ...auditedRunsOf(entries, module === 'frozen' ? 'frozen_load' : undefined),
+        ...auditedRunsOf(entries, module === 'frozen' ? LOADS_OF_A_SAS : []),
       ];
       if (writers().some((writer) => writer !== own && writer.isWritingTo(orgId))) {
         const now = Date.now();

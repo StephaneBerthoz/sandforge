@@ -445,8 +445,8 @@ replay:
                                  --include-changed takes too what was changed since, or by
                                  someone else while a replay was still writing
   --sweep-late                   with --sweep: take too what it lists as made late, refused when
-                                 a run whose records nothing names (Autopilot, Frozen, a rewind)
-                                 wrote by then; with --sweep-list, say what it would take
+                                 a run whose records nothing names (Autopilot, Frozen, a restore,
+                                 a rewind, another replay) wrote by then; with --sweep-list, say what it would take
   --sweep-untied                 with --sweep: take too what it lists as tied to nothing of the
                                  replay, refused when another run of this machine wrote to the
                                  other org meanwhile; with --sweep-list, say what it would take

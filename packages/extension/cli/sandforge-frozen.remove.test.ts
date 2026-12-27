@@ -22,6 +22,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 }));
 
 import { makeConn } from './sfSession.js';
+import { auditCliRun } from './auditTrail.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { otherRunsInSweep } from '../src/bridge/handlers/removalSweep.js';
@@ -781,6 +782,34 @@ describe('commandLineOtherRuns', () => {
     });
 
     const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
+
+    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
+  });
+
+  it('counts a replay of a checkpoint once, and not the one whose records it removes', async () => {
+    // Each is in the index and in this machine's audit trail: read from both,
+    // the replay a removal takes back was another run of its own window.
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    const load = { startedAt: '2026-11-03T15:01:00.000Z', endedAt: '2026-11-03T15:04:00.000Z' };
+    for (const sas of ['sha256:other', 'sha256:this']) {
+      indexLoad(dir, { organizationId: ORG, sas, ...load });
+      auditCliRun(
+        {
+          action: 'checkpoint_replay',
+          module: 'checkpoint',
+          operationId: `replay-${sas}`,
+          orgId: ORG,
+          outcome: 'success',
+          objects: [],
+          details: { sas, startedAt: load.startedAt },
+        },
+        {},
+        new Date(load.endedAt),
+      );
+    }
+
+    const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
+    vi.unstubAllEnvs();
 
     expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
   });

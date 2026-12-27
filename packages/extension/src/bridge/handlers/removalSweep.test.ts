@@ -5,6 +5,7 @@ import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import { LATE_WITHIN_MS } from '../../modules/forge/sweepTies.js';
 import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
+import { LOADS_OF_A_SAS } from '../../modules/frozendataset/otherSasLoads.js';
 import { tiedTargetOrg, type TiedRow } from '../../test/tiedTargetOrg.js';
 import {
   auditedRunsOf,
@@ -514,6 +515,7 @@ describe('the runs of this machine on an org', () => {
     const runs = auditedRunsOf([
       entry('autopilot_execute'),
       entry('frozen_load', 'partial'),
+      entry('checkpoint_replay'),
       entry('checkpoint_rewind', 'stopped'),
       // Kept in their own files, or reading nothing.
       entry('sync_execute'),
@@ -525,8 +527,11 @@ describe('the runs of this machine on an org', () => {
     expect(runs).toEqual([
       { ids: [], idsUntold: true, from: during, to: during },
       { ids: [], idsUntold: true, from: during, to: during },
+      { ids: [], idsUntold: true, from: during, to: during },
     ]);
-    expect(auditedRunsOf([entry('frozen_load')], 'frozen_load')).toEqual([]);
+    // The loads of a sas, a replay's among them, are told by the sas they wrote to.
+    const loads = [entry('frozen_load'), entry('checkpoint_replay')];
+    expect(auditedRunsOf(loads, LOADS_OF_A_SAS)).toEqual([]);
   });
 
   it('counts a Frozen load that began in reach of the sweep, however long after it ended', () => {

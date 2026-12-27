@@ -5481,16 +5481,24 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
  */
 test('the Forge reference says --sweep-late leaves the records of the runs it is told the ids of, and is refused beside those the audit trail alone names', () => {
   const removalSweep = read(...EXT, 'src', 'bridge', 'handlers', 'removalSweep.ts');
-  for (const action of [
-    'autopilot_execute',
-    'backup_restore',
-    'checkpoint_rewind',
-    'frozen_load',
+  for (const named of [
+    "'autopilot_execute'",
+    "'backup_restore'",
+    "'checkpoint_rewind'",
+    '\\.\\.\\.LOADS_OF_A_SAS',
   ]) {
     assert.match(
       removalSweep,
-      new RegExp(`WRITES_WITH_NO_RUN_FILE[^;]*'${action}'`),
-      `${action} is no longer a run the audit trail alone names — re-point this gate`,
+      new RegExp(`WRITES_WITH_NO_RUN_FILE[^;]*${named}`),
+      `${named} is no longer among the runs the audit trail alone names — re-point this gate`,
+    );
+  }
+  const loads = read(...EXT, 'src', 'modules', 'frozendataset', 'otherSasLoads.ts');
+  for (const action of ['frozen_load', 'checkpoint_replay']) {
+    assert.match(
+      loads,
+      new RegExp(`LOADS_OF_A_SAS[^;]*'${action}'`),
+      `${action} is no longer a load of a sas — re-point this gate`,
     );
   }
   assert.match(
@@ -5514,7 +5522,7 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
   );
   assert.match(
     sweep,
-    /an Autopilot copy, a restore, a rewind or a Frozen load[^.]*the audit trail names them without their records[^.]*`--sweep-late` is refused/,
+    /an Autopilot copy, a restore, a rewind, a replay of a checkpoint or a Frozen load[^.]*the audit trail names them without their records[^.]*`--sweep-late` is refused/,
     'the Forge reference no longer says --sweep-late is refused beside the runs the audit trail alone names',
   );
 });

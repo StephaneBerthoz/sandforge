@@ -50,6 +50,7 @@ import {
 } from '../../modules/forge/ForgeRunSweep.js';
 import { quoteSyncCopiesOf } from '../../modules/forge/quoteSyncCopies.js';
 import { LATE_WITHIN_MS, madeKept, TIE_LEAD_MS } from '../../modules/forge/sweepTies.js';
+import { LOADS_OF_A_SAS } from '../../modules/frozendataset/otherSasLoads.js';
 import type { SyncRunKept, SyncRunRemovalState } from '../../modules/sync/SyncRunCreations.js';
 
 /** A sweep that did not run, whose refusal or failure says why. */
@@ -386,8 +387,9 @@ const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'backup_restore',
   'checkpoint_rewind',
   'checkpoint_undo',
-  // A load keeps its mapping in its sas folder, which another module's sweep does not know.
-  'frozen_load',
+  // A load, a replay of a checkpoint among them, keeps its mapping in its sas
+  // folder, which another module's sweep does not know.
+  ...LOADS_OF_A_SAS,
 ]);
 
 /** Of those, the ones that create no record: a masking, and the erasure of a person. */
@@ -402,17 +404,18 @@ const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
  * entry says so, to when it ended: what they wrote is not named, and they
  * count all the same. Nothing of a run that was stopped before it wrote.
  *
- * @param own - The action of the module the sweep is for, which tells its own runs apart.
+ * @param own - The actions of the module the sweep is for, which tells its own runs apart:
+ *   {@link LOADS_OF_A_SAS}, for a load's or a replay's.
  */
 export function auditedRunsOf(
   entries: ReadonlyArray<Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details'>>,
-  own?: AuditAction,
+  own: readonly AuditAction[] = [],
 ): LocalRun[] {
   return entries
     .filter(
       (entry) =>
         WRITES_WITH_NO_RUN_FILE.has(entry.action) &&
-        entry.action !== own &&
+        !own.includes(entry.action) &&
         entry.outcome !== 'stopped',
     )
     .map((entry) => {

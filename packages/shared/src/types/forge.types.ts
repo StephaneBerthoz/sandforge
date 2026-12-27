@@ -2036,9 +2036,9 @@ export interface ForgeSweepListing {
   late?: ForgeRemovalLeftCount[];
   /**
    * Why asking for what came late would be refused, when it would: a run of
-   * this machine whose records nothing names — a Frozen load, an Autopilot
-   * copy, a restore, a rewind — wrote to the target by then, and what came
-   * late may be its. Absent when nothing came late.
+   * this machine whose records nothing names — a Frozen load, a replay of a
+   * checkpoint, an Autopilot copy, a restore, a rewind — wrote to the target
+   * by then, and what came late may be its. Absent when nothing came late.
    */
   lateRefusal?: string;
   /**

@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import type { AuditLogEntry } from '@sandforge/shared';
+import type { AuditAction, AuditLogEntry } from '@sandforge/shared';
 import type { LocalRun } from '../../bridge/handlers/removalSweep.js';
 import {
   OWNER_ONLY_DIR_MODE,
@@ -29,6 +29,15 @@ import {
 
 /** How far after a load recorded in the sas an entry left without a mark is still taken for it. */
 export const UNMARKED_ENTRY_MARGIN_MS = 15 * 60_000;
+
+/**
+ * The runs of the audit trail that wrote what a sas names: a Frozen load, and
+ * a replay of a checkpoint, a load of a folder of its own. The sweep of one is
+ * told of the others by the sas each wrote to ({@link otherSasRunsOf}), and
+ * the sweep of another module's run, which reads no sas, as runs whose records
+ * nothing names (`auditedRunsOf`).
+ */
+export const LOADS_OF_A_SAS: readonly AuditAction[] = ['frozen_load', 'checkpoint_replay'];
 
 /**
  * What names a sas in the records of its loads: `sha256:` and the first
@@ -216,11 +225,7 @@ export function auditedLoadsOf(
   entries: ReadonlyArray<Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details'>>,
 ): MarkedLoad[] {
   return entries
-    .filter(
-      (entry) =>
-        (entry.action === 'frozen_load' || entry.action === 'checkpoint_replay') &&
-        entry.outcome !== 'stopped',
-    )
+    .filter((entry) => LOADS_OF_A_SAS.includes(entry.action) && entry.outcome !== 'stopped')
     .map((entry) => {
       const sas = entry.details?.sas;
       const startedAt = entry.details?.startedAt;
