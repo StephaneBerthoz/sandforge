@@ -101,13 +101,13 @@ function measures(overrides: Partial<SyncWriteMeasures> = {}): SyncWriteMeasures
 
 /**
  * What the run reads of the target from its gate on, beside its writes, in
- * its own part: who it writes as (2), the limits (3), the read of its
+ * its own part: who it writes as (1), the limits (3), the read of its
  * automation, which says it sent 4, and before the call that updates the
  * five accounts what it writes over, read once, again without the stamps
  * should the target refuse them, and whether its user reads encrypted fields
  * in clear (3).
  */
-const GATE_READS = 2 + 3 + AUTOMATION.requests + 3;
+const GATE_READS = 1 + 3 + AUTOMATION.requests + 3;
 
 /**
  * Of the contacts and the accounts, the rows the target refused sent again,
@@ -260,7 +260,7 @@ describe('measureSyncWrite, with a checkpoint taken first', () => {
   });
 
   it('refuses a run the read-backs take past what the target has left, naming them', async () => {
-    // The run's 20 fit in the 21 left; with its 2 read-backs, 22 do not.
+    // The run's 19 fit in the 20 left; with its 2 read-backs, 21 do not.
     const measured = await measureSyncWrite(
       { ...WRITE, readBack: 2 },
       measures({
@@ -278,7 +278,7 @@ describe('measureSyncWrite, with a checkpoint taken first', () => {
     });
     expect(answer).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
     expect(answer.go ? '' : answer.message).toMatch(
-      /^The run takes about 22 API requests \(2 of them to read back the record types the target gave\), and DEV-SB has 21 of its 500 daily requests left/,
+      /^The run takes about 21 API requests \(2 of them to read back the record types the target gave\), and DEV-SB has 20 of its 500 daily requests left/,
     );
   });
 });
@@ -286,8 +286,8 @@ describe('measureSyncWrite, with a checkpoint taken first', () => {
 describe('gateSyncWrite, with a checkpoint taken first', () => {
   it('lets the run through with its requests and the checkpoint’s exactly what the target has left, and refuses one more before anything is taken, naming both parts', async () => {
     for (const policy of ['ask', 'unattended', 'refuse'] as const) {
-      // 2 for the run's writes, 6 for what it sends again and 12 for its
-      // reads, 68 for the checkpoint: 88.
+      // 2 for the run's writes, 6 for what it sends again and 11 for its
+      // reads, 68 for the checkpoint: 87.
       const at = async (remaining: number) => {
         const first = checkpointFirstOf(estimateOf(68));
         const confirm = confirmer();
@@ -311,7 +311,7 @@ describe('gateSyncWrite, with a checkpoint taken first', () => {
       const over = await at(69 + SENT_AGAIN + GATE_READS);
       expect(over.held.answer, policy).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
       expect(over.held.answer.go ? '' : over.held.answer.message).toMatch(
-        /^The run takes about 88 API requests \(68 of them for the checkpoint taken first\), and DEV-SB has 87 of its 500 daily requests left/,
+        /^The run takes about 87 API requests \(68 of them for the checkpoint taken first\), and DEV-SB has 86 of its 500 daily requests left/,
       );
       expect(over.first.take).not.toHaveBeenCalled();
       expect(over.confirm).not.toHaveBeenCalled();
@@ -319,7 +319,7 @@ describe('gateSyncWrite, with a checkpoint taken first', () => {
   });
 
   it('judges "near" on the sum, and the question says the parts', async () => {
-    // 1 550 left of 15 000: the run's 20 leave 1 530; with the checkpoint's 90, 1 440.
+    // 1 550 left of 15 000: the run's 19 leave 1 531; with the checkpoint's 90, 1 441.
     const confirm = confirmer();
     const budget = {
       readStorage: async () => ({

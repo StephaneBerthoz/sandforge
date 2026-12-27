@@ -718,9 +718,9 @@ describe('fitSeedTemplate', () => {
         ...(path ? { path } : {}),
       });
     // No rule watches the cases: five jobs of 10,000 (230 calls), the
-    // query of the rules and the seven reads of the run as it writes, within
+    // query of the rules and the six reads of the run as it writes, within
     // the 240 left.
-    expect(fit(noRule)).toMatchObject({ heldBy: 'whole', requests: 238 });
+    expect(fit(noRule)).toMatchObject({ heldBy: 'whole', requests: 237 });
     // Not told, a rule may: 250 REST calls, and the share is cut.
     expect(fit().heldBy).toBe('apiRequests');
     expect(

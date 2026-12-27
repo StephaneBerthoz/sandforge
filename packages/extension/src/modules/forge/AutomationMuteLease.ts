@@ -59,6 +59,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { RunRequestParts } from './ForgeRunGate.js';
 import {
+  IDENTITY_REQUESTS,
   isProductionTarget,
   typeTarget,
   type TypedTarget,
@@ -1761,12 +1762,6 @@ export async function acquireMute(
 }
 
 /**
- * The calls jsforce's `identity` sends a connection that has not asked it
- * before: the API's root, for the identity URL, then that URL.
- */
-const LEASE_IDENTITY_CALLS = 2;
-
-/**
  * The reads a lease sends whatever it assigns ({@link acquireMute}): the
  * permission sets to assign, by name, and what the user holds of them,
  * before the sets are assigned and once more after.
@@ -1775,7 +1770,7 @@ const LEASE_READS = 3;
 
 /**
  * The API requests a run's lease sends its target from its take to its
- * release, at most: who the run writes as ({@link LEASE_IDENTITY_CALLS}),
+ * release, at most: who the run writes as ({@link IDENTITY_REQUESTS}),
  * the reads of the sets and of what the user holds of them
  * ({@link LEASE_READS}), and each set of the plan assigned, then taken back
  * as the run ends; and, of a plan {@link prepareMute} made, what releasing
@@ -1783,14 +1778,14 @@ const LEASE_READS = 3;
  * ({@link endedLeasesRequests}). Nothing for a plan that assigns nothing,
  * whose lease asks the org nothing.
  *
- * Counted nowhere, the lease of a mute that assigns one set sends seven
+ * Counted nowhere, the lease of a mute that assigns one set sends six
  * requests no gate held the run to, two of them writes to the target; and a
  * lease a killed run left was taken back, a delete for each set it held,
  * past the price of the run that took it back.
  */
 export function muteLeaseRequests(plan: Pick<MutePlan, 'assign'> | undefined): number {
   if (!plan || plan.assign.length === 0) return 0;
-  return LEASE_IDENTITY_CALLS + LEASE_READS + 2 * plan.assign.length + (endedLeases.get(plan) ?? 0);
+  return IDENTITY_REQUESTS + LEASE_READS + 2 * plan.assign.length + (endedLeases.get(plan) ?? 0);
 }
 
 /**

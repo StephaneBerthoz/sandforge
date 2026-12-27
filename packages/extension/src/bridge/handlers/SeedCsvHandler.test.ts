@@ -385,7 +385,7 @@ describe('SeedCsvHandler', () => {
       // automation just before, which says it sent one; and the describe
       // that finds the fields holding an email address or a phone number.
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 5 + 1 + 1} API requests`,
+        `The run takes about ${96 + 4 + 1 + 1} API requests`,
       );
       // The writer sends again the rows the org refuses for a lock, which no
       // estimate counts: the refusal says so, as Sync's does.
@@ -428,7 +428,7 @@ describe('SeedCsvHandler', () => {
       // priced as a Bulk API job, past what goes by REST.
       const [error] = posted(deps, 'seed:csv:error');
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${1 + 5 + 1 + 1} API requests`,
+        `The run takes about ${1 + 4 + 1 + 1} API requests`,
       );
     });
 
@@ -451,7 +451,7 @@ describe('SeedCsvHandler', () => {
       expect(writer.insert).not.toHaveBeenCalled();
       const [error] = posted(deps, 'seed:csv:error');
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 125 + 5 + AUTOMATION_READ_MOST + 1} API requests`,
+        `The run takes about ${96 + 125 + 4 + AUTOMATION_READ_MOST + 1} API requests`,
       );
     });
 
@@ -484,7 +484,7 @@ describe('SeedCsvHandler', () => {
       expect(writer.insert).not.toHaveBeenCalled();
       const [error] = posted(deps, 'seed:csv:error');
       expect(String((error.payload as { message?: string }).message)).toContain(
-        `The run takes about ${96 + 125 + 5 + 1 + 1} API requests`,
+        `The run takes about ${96 + 125 + 4 + 1 + 1} API requests`,
       );
     });
 

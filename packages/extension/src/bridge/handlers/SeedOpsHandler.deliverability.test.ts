@@ -546,7 +546,7 @@ describe('SeedOpsHandler — a seed on the emails of what still runs', () => {
     // One set to assign: who the run writes as, three reads, the set
     // assigned and taken back.
     expect(String(error?.payload.message)).toContain(
-      "7 of them to assign and take back the permission sets that mute the target's automation",
+      "6 of them to assign and take back the permission sets that mute the target's automation",
     );
     expect(org.writes).toEqual([]);
   });

@@ -282,9 +282,9 @@ describe('a seed run without the environment’s lines', () => {
             // who the run writes as and the limits from its gate on, read as
             // it writes; the two reads that type the org before a real run
             // writes; and the read after the run, at most its budget.
-            estimate: 1 + (1 + 1 + 2 + 3) + 2 + ORG_REACTION_MOST,
+            estimate: 1 + (1 + 1 + 1 + 3) + 2 + ORG_REACTION_MOST,
             unread: 'the limits the org answered list no DailyApiRequests',
-            parts: { run: 1 + (1 + 1 + 2 + 3) + 2, observe: ORG_REACTION_MOST },
+            parts: { run: 1 + (1 + 1 + 1 + 3) + 2, observe: ORG_REACTION_MOST },
             // What the command sent through the connection's `request`: the
             // read of the limits, the one call this stand-in sends so.
             sent: 1,
@@ -294,9 +294,9 @@ describe('a seed run without the environment’s lines', () => {
           apiRequests: {
             verdict: 'unread',
             // The run typed the org itself, among what it sent before its gate.
-            estimate: 1 + (1 + 1 + 2 + 3) + ORG_REACTION_MOST,
+            estimate: 1 + (1 + 1 + 1 + 3) + ORG_REACTION_MOST,
             unread: 'the limits the org answered list no DailyApiRequests',
-            parts: { run: 1 + (1 + 1 + 2 + 3), observe: ORG_REACTION_MOST },
+            parts: { run: 1 + (1 + 1 + 1 + 3), observe: ORG_REACTION_MOST },
             sent: 1,
           },
         }),

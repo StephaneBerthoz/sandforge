@@ -176,9 +176,9 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
   it('sends no more smaller calls than half of what the daily API requests leave past the import’s own, and says the rows it left refused', async () => {
     const org = limitTriggerOrg({ above: 50 });
 
-    // Fifteen left today: past what its gate prices the import at — one call
+    // Fourteen left today: past what its gate prices the import at — one call
     // of 150, and what it reads of the org as it writes —, half is three.
-    const answer = await run(org, 150, 15);
+    const answer = await run(org, 150, 14);
 
     // The record on its own, then the two halves of 75, refused: the third
     // call more was the last.
@@ -190,7 +190,7 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
   it('says that the day’s API requests allowed no smaller call, where the import’s own take what is left', async () => {
     const org = limitTriggerOrg({ above: 50 });
 
-    const answer = await run(org, 150, 9);
+    const answer = await run(org, 150, 8);
 
     expect(org.rest).toEqual([150]);
     expect(answer).toMatchObject({ insertedCount: 0, failedCount: 150 });

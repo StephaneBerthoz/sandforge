@@ -349,7 +349,7 @@ describe('a seed resource’s answers, read off what the seed prints', () => {
     // what the org's `/limits` say — this one lists no daily requests.
     expect(answer.storage).toMatchObject({ bytes: 6_144, verdict: 'fits', remainingMB: 150 });
     expect(answer.apiRequests).toMatchObject({
-      estimate: 1 + 9 + ORG_REACTION_MOST,
+      estimate: 1 + 8 + ORG_REACTION_MOST,
       verdict: 'unread',
     });
     // A dry run is not a run: read as one, it is refused.

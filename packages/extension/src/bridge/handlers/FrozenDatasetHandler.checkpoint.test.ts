@@ -553,7 +553,7 @@ describe('frozen:load, the checkpoint taken first', () => {
         checkpoint: ESTIMATE,
         apiRequests: expect.objectContaining({
           verdict: 'unread',
-          parts: expect.objectContaining({ checkpoint: 8, mute: 7 }),
+          parts: expect.objectContaining({ checkpoint: 8, mute: 6 }),
         }),
       },
     });

@@ -775,7 +775,7 @@ describe('a Sync run that takes a checkpoint first, from the page', () => {
     // writes as, its limits, and the read of its automation's one; past its
     // gate, what the target refused of its rows sent again, a call a pass.
     expect(check.apiRequests?.estimate).toBe(
-      1 + 1 + ESTIMATE.estimate.apiRequests + 2 + (2 + 3 + 1) + 2,
+      1 + 1 + ESTIMATE.estimate.apiRequests + 2 + (1 + 3 + 1) + 2,
     );
     expect(checkpoints.take).not.toHaveBeenCalled();
     expect(asked.questions).toEqual([]);

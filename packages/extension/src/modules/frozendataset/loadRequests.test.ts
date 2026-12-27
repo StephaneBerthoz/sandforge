@@ -4,9 +4,9 @@ import { loadRequestsEstimate } from './loadRequests.js';
 
 /**
  * What a load reads of its target besides its records, from its gate on:
- * the three reads of its limits, the two calls of who it writes as.
+ * the three reads of its limits, the one of who it writes as.
  */
-const RUN_READS = 3 + 2;
+const RUN_READS = 3 + 1;
 
 describe('the API requests of a Frozen load', () => {
   it('prices each object it inserts as the writer sends it: 200 records a REST call, and a describe and a count of its verification each', () => {

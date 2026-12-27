@@ -722,17 +722,17 @@ describe('importRequestsEstimate', () => {
 describe('importRunReads', () => {
   it('counts what the CSV import and the clone read of the target from their gate on: its limits, who the run writes as, a describe an object', () => {
     // The gate's read of the limits, again for the requests alone, once for
-    // the emails; the API's root and the identity URL.
-    expect(importRunReads()).toBe(3 + 2);
-    expect(importRunReads(4)).toBe(3 + 2 + 4);
-    expect(importRunReads(-1)).toBe(3 + 2);
+    // the emails; the API's root, the identity URL on the login host not counted.
+    expect(importRunReads()).toBe(3 + 1);
+    expect(importRunReads(4)).toBe(3 + 1 + 4);
+    expect(importRunReads(-1)).toBe(3 + 1);
   });
 
   it('counts the read of the target’s automation each sends just before its gate, as that read says it sent it', () => {
     // A CSV import's read of the five lists its object's automation is in.
-    expect(importRunReads(0, 5)).toBe(3 + 2 + 5);
-    expect(importRunReads(2, 5)).toBe(3 + 2 + 2 + 5);
-    expect(importRunReads(0, -1)).toBe(3 + 2);
+    expect(importRunReads(0, 5)).toBe(3 + 1 + 5);
+    expect(importRunReads(2, 5)).toBe(3 + 1 + 2 + 5);
+    expect(importRunReads(0, -1)).toBe(3 + 1);
   });
 });
 
@@ -809,16 +809,16 @@ describe('cloneRequestsEstimate', () => {
 
   it('counts what it reads of the target as it writes, which its records alone left out', () => {
     // The gate's reads of the limits, who the run writes as — the API's
-    // root and the identity URL —, the target's describe of each object,
+    // root alone, as the org counts it —, the target's describe of each object,
     // read again as the run writes.
     const two = [
       { objectApiName: 'Account', rows: 2 },
       { objectApiName: 'Contact', rows: 2 },
     ];
-    expect(cloneRequestsEstimate(two, path)).toBe(1 + 1 + (3 + 2 + 2));
+    expect(cloneRequestsEstimate(two, path)).toBe(1 + 1 + (3 + 1 + 2));
     // And the read of the target's automation just before its gate.
     expect(cloneRequestsEstimate(two, { ...path, automationRead: 6 })).toBe(
-      1 + 1 + (3 + 2 + 2) + 6,
+      1 + 1 + (3 + 1 + 2) + 6,
     );
   });
 });
@@ -841,16 +841,16 @@ describe('seedRunReads', () => {
 
   it("counts the reads each run sends as it writes: the org's object list, a describe an object, who it writes as", () => {
     // The object list once, a describe of each, then jsforce's identity:
-    // the API's root and the identity URL.
-    expect(seedRunReads({ objects: [object('Contact')] })).toBe(1 + 1 + 2 + LIMITS);
+    // the API's root, the identity URL on the login host not counted.
+    expect(seedRunReads({ objects: [object('Contact')] })).toBe(1 + 1 + 1 + LIMITS);
     expect(seedRunReads({ objects: [object('Account'), object('Contact')] })).toBe(
-      1 + 2 + 2 + LIMITS,
+      1 + 2 + 1 + LIMITS,
     );
   });
 
   it('counts the two reads that type the org when the run reads them before it writes, as the command line does', () => {
     expect(seedRunReads({ objects: [object('Contact')] }, { typedFirst: true })).toBe(
-      4 + LIMITS + 2,
+      3 + LIMITS + 2,
     );
   });
 
@@ -858,24 +858,24 @@ describe('seedRunReads', () => {
     // Counted live: what the org is, the contact's describe for its fields,
     // five reads of the target's automation; then the gate's read of the
     // limits. A run that typed the org has its reads among those it sent.
-    expect(seedRunReads({ objects: [object('Contact')] }, { sentBefore: 7 })).toBe(4 + LIMITS + 7);
-    expect(seedRunReads({ objects: [object('Contact')] }, { sentBefore: -3 })).toBe(4 + LIMITS);
+    expect(seedRunReads({ objects: [object('Contact')] }, { sentBefore: 7 })).toBe(3 + LIMITS + 7);
+    expect(seedRunReads({ objects: [object('Contact')] }, { sentBefore: -3 })).toBe(3 + LIMITS);
   });
 
   it("counts the panel's read of the target's automation just before its gate, as the read says it sent it", () => {
     // The five queries the command line counted for the same seed, which
     // the panel, where nothing counts what a run sends, priced nowhere.
     expect(seedRunReads({ objects: [object('Contact')] }, { automationRead: 5 })).toBe(
-      4 + LIMITS + 5,
+      3 + LIMITS + 5,
     );
   });
 
   it("counts the describes the panel's gate read to cut the slices, beside the one the run reads again as it writes", () => {
-    expect(seedRunReads({ objects: [object('Contact')] }, { slicesRead: 1 })).toBe(4 + LIMITS + 1);
+    expect(seedRunReads({ objects: [object('Contact')] }, { slicesRead: 1 })).toBe(3 + LIMITS + 1);
   });
 
   it("counts the user's Marketing User box for a campaign, the parents a relation reads, and the standard price book", () => {
-    expect(seedRunReads({ objects: [object('Campaign')] })).toBe(4 + 2 + 1 + LIMITS);
+    expect(seedRunReads({ objects: [object('Campaign')] })).toBe(3 + 1 + 1 + LIMITS);
     const ids = Array.from({ length: 450 }, (_, i) => `parent-${i}`);
     const related = {
       objects: [object('Contact'), object('Case')],
@@ -898,7 +898,7 @@ describe('seedRunReads', () => {
     } as Pick<SeedTemplate, 'objects' | 'relations'>;
     // Three pages of 2,000 for 5,000 records the org holds, three queries
     // of 200 ids for 450.
-    expect(seedRunReads(related)).toBe(1 + 2 + 2 + 3 + 3 + LIMITS);
+    expect(seedRunReads(related)).toBe(1 + 2 + 1 + 3 + 3 + LIMITS);
     const priced = [
       object('PricebookEntry', [
         {
@@ -909,9 +909,9 @@ describe('seedRunReads', () => {
         },
       ]),
     ];
-    expect(seedRunReads({ objects: priced })).toBe(4 + 1 + LIMITS);
+    expect(seedRunReads({ objects: priced })).toBe(3 + 1 + LIMITS);
     // A seed that writes its own price book matches nothing.
-    expect(seedRunReads({ objects: [object('Pricebook2'), ...priced] })).toBe(1 + 2 + 2 + LIMITS);
+    expect(seedRunReads({ objects: [object('Pricebook2'), ...priced] })).toBe(1 + 2 + 1 + LIMITS);
   });
 });
 
@@ -935,7 +935,7 @@ describe('seedRequestsEstimate', () => {
     // the org typed first, beside the reads both runs send as they write.
     const path = { ...rules({ Contact: true }), typedFirst: true };
     expect(seedWritesEstimate(contacts(600), path)).toBe(3 + 1);
-    expect(seedRequestsEstimate(contacts(600), path)).toBe(3 + 1 + (1 + 1 + 2 + 2 + 3));
+    expect(seedRequestsEstimate(contacts(600), path)).toBe(3 + 1 + (1 + 1 + 1 + 2 + 3));
     expect(seedRequestsEstimate(contacts(600), path)).toBeGreaterThanOrEqual(6);
   });
 
@@ -955,8 +955,9 @@ describe('seedRequestsEstimate', () => {
      * before its gate — what the org is (a run's alone), the object's
      * describe for its fields, the reads of the target's automation —, then
      * from the gate on — its read of the limits, who it writes as (the API's
-     * root and the identity URL), the object list, the describe again, the
-     * query of the duplicate rules, and its writes.
+     * root: the identity URL on the login host, which it counted then too,
+     * the org does not), the object list, the describe again, the query of
+     * the duplicate rules, and its writes.
      */
     const counted = [
       {
@@ -965,10 +966,10 @@ describe('seedRequestsEstimate', () => {
         records: 600,
         watched: true,
         before: { run: 1 + 1 + 5, dryRun: 1 + 5 },
-        fromGate: 1 + 2 + 1 + 1 + 1 + 3,
-        // Priced ten, where it sent sixteen.
-        sent: { run: 16, dryRun: 9 },
-        price: { run: 18, dryRun: 19 },
+        fromGate: 1 + 1 + 1 + 1 + 1 + 3,
+        // Priced ten, where it sent fifteen.
+        sent: { run: 15, dryRun: 9 },
+        price: { run: 17, dryRun: 18 },
       },
       {
         name: '12,000 cases no rule watches, sent as jobs of 10,000 and 2,000',
@@ -978,10 +979,10 @@ describe('seedRequestsEstimate', () => {
         // Six reads of the automation: a case has assignment rules too.
         before: { run: 1 + 1 + 6, dryRun: 1 + 6 },
         // The job of 10,000 read its state 27 times, the job of 2,000 seven.
-        fromGate: 1 + 2 + 1 + 1 + 1 + (3 + 27 + 3) + (3 + 7 + 3),
-        // Priced 55, where it sent 60.
-        sent: { run: 60, dryRun: 10 },
-        price: { run: 81, dryRun: 82 },
+        fromGate: 1 + 1 + 1 + 1 + 1 + (3 + 27 + 3) + (3 + 7 + 3),
+        // Priced 55, where it sent 59.
+        sent: { run: 59, dryRun: 10 },
+        price: { run: 80, dryRun: 81 },
       },
       {
         name: '600 cases no rule watches, sent as one job',
@@ -989,10 +990,10 @@ describe('seedRequestsEstimate', () => {
         records: 600,
         watched: false,
         before: { run: 1 + 1 + 6, dryRun: 1 + 6 },
-        fromGate: 1 + 2 + 1 + 1 + 1 + (3 + 4 + 3),
-        // Priced 20, where it sent 24.
-        sent: { run: 24, dryRun: 10 },
-        price: { run: 30, dryRun: 31 },
+        fromGate: 1 + 1 + 1 + 1 + 1 + (3 + 4 + 3),
+        // Priced 20, where it sent 23.
+        sent: { run: 23, dryRun: 10 },
+        price: { run: 29, dryRun: 30 },
       },
     ];
 

@@ -69,6 +69,9 @@ import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
+/** The identity URL a sandbox's API version root names: on the login host. */
+const IDENTITY_URL = 'https://test.salesforce.com/id/00D000000000001AAA/005000000000001AAA';
+
 /** What the checkpoint of the run would hold and cost, as its scope says. */
 const ESTIMATE: RunCheckpointEstimate = {
   state: 'planned',
@@ -247,14 +250,15 @@ function orgs(
     describe: async () => DESCRIBED,
     tooling: { query: async () => page([]), queryMore: async () => page([]) },
     // Who the session is, asked as jsforce asks it of a connection that has
-    // not before: the API's root, then the identity URL, each a request.
+    // not before: the API's root, a request of the org's, then the identity
+    // URL, on the login host, which it does not count.
     async identity(this: { request: (url: string) => Promise<unknown> }) {
       await this.request('/');
-      await this.request('/id');
+      await this.request(IDENTITY_URL);
       return whoIsAsked();
     },
     request: async (request: string | { url: string }) =>
-      request === '/' || request === '/id'
+      request === '/' || request === IDENTITY_URL
         ? {}
         : (limits ?? {
             DataStorageMB: { Max: 200, Remaining: 150 },
@@ -478,7 +482,7 @@ describe('sandforge-sync --checkpoint-first', () => {
     // what the target refused of the run's rows sent again, a call a pass;
     // and the read of what the target's automation did, as a run ends.
     expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(
-      70 + 1 + 2 + 2 + ORG_REACTION_MOST,
+      70 + 1 + 1 + 2 + ORG_REACTION_MOST,
     );
   });
 
@@ -552,7 +556,7 @@ describe('sandforge-sync --checkpoint-first', () => {
     // limits, read once, and who a run writes as; what the target refused of
     // them sent again, a call a pass; and the read after the run.
     expect(printed.simulation.writeCheck?.apiRequests?.estimate).toBe(
-      69 + 1 + 2 + 2 + ORG_REACTION_MOST,
+      69 + 1 + 1 + 2 + ORG_REACTION_MOST,
     );
     expect(printed.simulation.writeCheck?.verdict).toBe('asks');
   });

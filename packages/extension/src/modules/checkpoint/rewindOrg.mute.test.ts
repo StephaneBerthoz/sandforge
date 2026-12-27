@@ -306,7 +306,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
   });
 
   it('refuses a rewind whose lease takes it past what the day has left, the lease named', async () => {
-    // Its lease assigns one set: seven requests, two of them writes, that
+    // Its lease assigns one set: six requests, two of them writes, that
     // the rewind's gate held it to nowhere.
     const priced = await changedAndPreviewed();
     priced.t.org.limits = { Max: 15_000, Remaining: 1 };
@@ -321,7 +321,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
     removeTaken();
 
     const { t, previewId } = await changedAndPreviewed();
-    t.org.limits = { Max: 15_000, Remaining: Number(alone[1]) + 6 };
+    t.org.limits = { Max: 15_000, Remaining: Number(alone[1]) + 5 };
     const outcome = await rewound(t, previewId, {
       deps: { readAutomation: automationOf(ACCOUNT_GUARD), mute: accountMute() },
       request: { acceptAutomation: true },
@@ -332,7 +332,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
       refusal: {
         code: 'API_BUDGET',
         message: expect.stringContaining(
-          `takes about ${Number(alone[1]) + 7} API requests (7 of them ${LEASE_PART})`,
+          `takes about ${Number(alone[1]) + 6} API requests (6 of them ${LEASE_PART})`,
         ) as unknown,
       },
     });
@@ -379,7 +379,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
       refusal: {
         code: 'API_BUDGET',
         message: expect.stringMatching(
-          new RegExp(`^This undo takes about \\d+ API requests \\(7 of them ${LEASE_PART}\\)`),
+          new RegExp(`^This undo takes about \\d+ API requests \\(6 of them ${LEASE_PART}\\)`),
         ) as unknown,
       },
     });
@@ -387,7 +387,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
 
   it("prices a preview's rewind with its lease and the leases other runs left, which its take releases first", async () => {
     // One lease left past its end, holding its set assigned: the take deletes
-    // the assignment first, an eighth request.
+    // the assignment first, a seventh request.
     const { t } = await changedAndPreviewed();
     const ask = (muteAutomation: boolean) =>
       previewCheckpoint(
@@ -403,7 +403,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
     const muted = await ask(true);
     if (!unmuted.previewed || !muted.previewed) throw new Error('not previewed');
 
-    expect(muted.estimate.apiRequests - unmuted.estimate.apiRequests).toBe(8);
+    expect(muted.estimate.apiRequests - unmuted.estimate.apiRequests).toBe(7);
 
     t.org.limits = { Max: 15_000, Remaining: muted.estimate.apiRequests - 1 };
     const refused = await ask(true);
@@ -411,7 +411,7 @@ describe("the lease of a checkpoint act's mute, among the requests the day has l
       previewed: true,
       refusal: {
         code: 'API_BUDGET',
-        message: expect.stringContaining(`(8 of them ${LEASE_PART})`) as unknown,
+        message: expect.stringContaining(`(7 of them ${LEASE_PART})`) as unknown,
       },
     });
   });

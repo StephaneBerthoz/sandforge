@@ -340,7 +340,7 @@ describe('sandforge-autopilot --checkpoint-first', () => {
       writeGate: { apiRequests: { parts?: { mute?: number } } };
     };
     // Who the run writes as, three reads, the set assigned and taken back.
-    expect(printed.writeGate.apiRequests.parts?.mute).toBe(2 + 3 + 2);
+    expect(printed.writeGate.apiRequests.parts?.mute).toBe(1 + 3 + 2);
     expect(events).not.toContain('lease');
     const said = err.join('');
     expect(said.indexOf('API requests')).toBeGreaterThan(-1);

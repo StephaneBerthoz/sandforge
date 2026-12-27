@@ -36,6 +36,7 @@ import {
   type StorageCheck,
 } from '../forge/ForgeRunGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
+import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import {
   fitBudgetOf,
   roomBytesOf,
@@ -59,12 +60,6 @@ const DUPLICATE_RULES_READ = 1;
 
 /** The read of the org's object list a seed's run sends once (`seedObjectAccess`). */
 const OBJECT_LIST_READ = 1;
-
-/**
- * The calls jsforce's `identity` sends a connection that has not asked it
- * before: the API's root, for the identity URL, then that URL.
- */
-const IDENTITY_CALLS = 2;
 
 /**
  * What the command line sends to type its target before a real run writes
@@ -286,8 +281,8 @@ export function seedRunReads(
   return (
     OBJECT_LIST_READ +
     template.objects.length +
-    IDENTITY_CALLS +
-    (names.has(CAMPAIGN) ? IDENTITY_CALLS + 1 : 0) +
+    IDENTITY_REQUESTS +
+    (names.has(CAMPAIGN) ? IDENTITY_REQUESTS + 1 : 0) +
     parents +
     (pricebook ? STANDARD_PRICEBOOK_READ : 0) +
     (path.typedFirst ? ORG_TYPE_READS : 0) +
@@ -378,7 +373,7 @@ export function importRequestsEstimate(
  * What the CSV import and the clone from an org send their target besides
  * their records, from their gate on, at most: its limits, which the gate
  * reads ({@link LIMITS_READS}); who the run writes as, for its removal's
- * sweep (`keepRunUser`), the API's root then the identity URL; for the
+ * sweep (`keepRunUser`, {@link IDENTITY_REQUESTS}); for the
  * clone, each object's describe, read again as it writes (`describes`); and
  * the read of the target's automation each sends just before its gate
  * (`automation`, `automationReadRequests`).
@@ -390,7 +385,7 @@ export function importRequestsEstimate(
  * same of its target from its gate on.
  */
 export function importRunReads(describes = 0, automation = 0): number {
-  return LIMITS_READS + IDENTITY_CALLS + Math.max(0, describes) + Math.max(0, automation);
+  return LIMITS_READS + IDENTITY_REQUESTS + Math.max(0, describes) + Math.max(0, automation);
 }
 
 /**

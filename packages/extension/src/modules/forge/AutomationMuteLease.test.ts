@@ -361,23 +361,23 @@ describe('acquiring a lease', () => {
 
 /**
  * `org`, each of its requests to the target counted: one a query, an insert
- * or a delete, and two for who the connection is, as jsforce asks it of a
- * connection that has not asked it before — the API's root, then the
- * identity URL.
+ * or a delete, and one for who the connection is, as the org counts what
+ * jsforce asks of a connection that has not asked it before — the API's
+ * root, and not the identity URL on the login host.
  */
 function countedOf(org: MuteOrg): { org: MuteOrg; sent: () => number } {
   let sent = 0;
   const one =
-    <A extends unknown[], R>(call: (...args: A) => Promise<R>, requests = 1) =>
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
     (...args: A): Promise<R> => {
-      sent += requests;
+      sent++;
       return call(...args);
     };
   return {
     org: {
       typeOrg: one(org.typeOrg),
       query: one(org.query),
-      identity: one(org.identity, 2),
+      identity: one(org.identity),
       createAssignment: one(org.createAssignment),
       deleteAssignment: one(org.deleteAssignment),
     },
@@ -396,8 +396,8 @@ describe('what a lease sends the target', () => {
     await held.release();
 
     expect(counted.sent() - before).toBe(muteLeaseRequests(mute.plan));
-    expect(muteLeaseRequests(mute.plan)).toBe(2 + 3 + 2 * 2);
-    expect(mutePartOf(mute.plan)).toEqual({ mute: 9 });
+    expect(muteLeaseRequests(mute.plan)).toBe(1 + 3 + 2 * 2);
+    expect(mutePartOf(mute.plan)).toEqual({ mute: 8 });
   });
 
   it('sends fewer for a set the user holds already, and nothing for a plan that assigns nothing', async () => {
@@ -411,7 +411,7 @@ describe('what a lease sends the target', () => {
     await (await mute.acquire('run-1')).release();
 
     // One set assigned and taken back, the other held: priced as two.
-    expect(counted.sent() - before).toBe(2 + 3 + 2);
+    expect(counted.sent() - before).toBe(1 + 3 + 2);
     expect(counted.sent() - before).toBeLessThanOrEqual(muteLeaseRequests(mute.plan));
     expect(muteLeaseRequests({ assign: [] })).toBe(0);
     expect(muteLeaseRequests(undefined)).toBe(0);
@@ -454,9 +454,9 @@ describe('what a lease sends the target', () => {
 
     expect(memory.writes[0]).toEqual({ kind: 'delete', id: left });
     expect(counted.sent() - before).toBe(muteLeaseRequests(mute.plan));
-    expect(muteLeaseRequests(mute.plan)).toBe(2 + 3 + 2 * 2 + 1);
+    expect(muteLeaseRequests(mute.plan)).toBe(1 + 3 + 2 * 2 + 1);
     // A plan made from the read alone, which no journal was read for, prices its own.
-    expect(muteLeaseRequests({ assign: mute.plan.assign })).toBe(2 + 3 + 2 * 2);
+    expect(muteLeaseRequests({ assign: mute.plan.assign })).toBe(1 + 3 + 2 * 2);
   });
 });
 
@@ -1761,7 +1761,7 @@ describe('a mute planned again once the rows are read', () => {
     expect(narrowed.plan?.alsoLifts).toBeUndefined();
     expect(narrowed.muted).toMatchObject({ state: 'planned', permissions: ['Account_BypassFlow'] });
     expect(narrowed.plan?.silenced.map((entry) => entry.objectApiName)).toEqual(['Account']);
-    expect(muteLeaseRequests(narrowed.plan)).toBe(2 + 3 + 2);
+    expect(muteLeaseRequests(narrowed.plan)).toBe(1 + 3 + 2);
     const held = await narrowed.prepared!.acquire('run-1');
     expect(org.writes).toEqual([
       { kind: 'insert', permissionSetId: SET_FLOW, assigneeId: org.userId },

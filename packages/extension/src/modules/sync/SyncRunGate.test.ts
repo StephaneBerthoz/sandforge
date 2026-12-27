@@ -61,10 +61,10 @@ const QUIET: ForgeTargetAutomation = { ...WELCOME_FLOW, objects: [] };
 
 /**
  * What a run reads of the target from its gate on, beside its writes, in its
- * own part: who it writes as (2), the limits (3), and the read of its
+ * own part: who it writes as (1), the limits (3), and the read of its
  * automation, which says it sent 4.
  */
-const GATE_READS = 2 + 3 + QUIET.requests;
+const GATE_READS = 1 + 3 + QUIET.requests;
 
 /**
  * The rows the target refuses of an object the run inserts, updates or
@@ -991,13 +991,13 @@ describe('what a run reads of the target, priced beside its writes', () => {
 
   it('prices who the run writes as, the limits from its gate on and the read of its automation, as that read says it sent them', async () => {
     // One REST call of 150 contacts; who the run writes as for the sweep of
-    // its removal (the API's root, then the identity URL), the gate's read
+    // its removal (the API's root, which the org counts), the gate's read
     // of the limits, its read of the daily requests alone, its read of the
     // day's emails; and the four requests the read of the automation said.
     // Its call alone was priced. Past the gate, what the target refused of
     // them sent again.
     const { api } = await measureSyncWrite(contacts, measures());
-    expect(api.estimate).toBe(1 + SENT_AGAIN + 2 + 3 + 4);
+    expect(api.estimate).toBe(1 + SENT_AGAIN + 1 + 3 + 4);
     expect(api).not.toHaveProperty('parts');
 
     // A read that failed whole, which said nothing of what it sent: priced
@@ -1007,7 +1007,7 @@ describe('what a run reads of the target, priced beside its writes', () => {
       measures({ readAutomation: async () => Promise.reject(new Error('timed out')) }),
     );
     expect(failed.api.parts).toMatchObject({
-      run: 1 + SENT_AGAIN + 2 + 3 + AUTOMATION_READ_MOST,
+      run: 1 + SENT_AGAIN + 1 + 3 + AUTOMATION_READ_MOST,
     });
   });
 
@@ -1034,7 +1034,7 @@ describe('what a run reads of the target, priced beside its writes', () => {
       assign: [{ permissionSet: 'PS_Bypass', label: 'Bypass', permissions: ['Contact_Bypass'] }],
     };
     const { api } = await measureSyncWrite(contacts, measures({ mutePlan: () => plan }));
-    expect(api.parts).toEqual({ run: 1 + SENT_AGAIN + 2 + 3 + 4, mute: 2 + 3 + 2 });
+    expect(api.parts).toEqual({ run: 1 + SENT_AGAIN + 1 + 3 + 4, mute: 1 + 3 + 2 });
     // A mute that assigns nothing asks the org nothing.
     const none = await measureSyncWrite(contacts, measures({ mutePlan: () => ({ assign: [] }) }));
     expect(none.api).not.toHaveProperty('parts');

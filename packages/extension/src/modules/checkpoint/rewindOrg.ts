@@ -2369,7 +2369,7 @@ class Rewind {
     // writes and the reads after them take; the read of the deliverability
     // and the lease of its mute named apart. The lease goes through a
     // connection of its own as the rewind writes: counted nowhere, a mute
-    // that assigns one set sent seven requests past its gate, two of them
+    // that assigns one set sent six requests past its gate, two of them
     // writes, and a lease another run left was taken back past it too.
     // Limited to some objects, what goes with a parent is what goes with one
     // it deletes, as its plan says, not as the diff of every object says.

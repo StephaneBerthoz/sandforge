@@ -460,8 +460,8 @@ const CASES: PlanCase[] = [
       over: { budget: { ...BUDGET, apiRequests: { remaining: 12, max: 15_000 } } },
     }),
     expected: [
-      ['accounts', 'blocked', /take about 81 API requests, and TGT has 12 left today/],
-      ['contacts', 'blocked', /take about 81 API requests/],
+      ['accounts', 'blocked', /take about 79 API requests, and TGT has 12 left today/],
+      ['contacts', 'blocked', /take about 79 API requests/],
     ],
   },
   {
@@ -618,7 +618,7 @@ describe('the plan, on the memory org', () => {
     const created = await planOf(resolvedOf(document()), undefined);
     expect(created.actions[0]).toMatchObject({
       objects: [{ object: 'Account', wouldCreate: 2 }],
-      gates: { apiRequests: 1 + (1 + 1 + 2 + 3) + 2 + 30, storageBytes: 4_096, emails: [] },
+      gates: { apiRequests: 1 + (1 + 1 + 1 + 3) + 2 + 30, storageBytes: 4_096, emails: [] },
     });
     // The contacts draw their accounts from what the accounts resource writes
     // first: their dry run, which read the org before, counted none of them,
@@ -632,9 +632,9 @@ describe('the plan, on the memory org', () => {
     });
     expect(created.gates).toEqual({
       apiRequests: {
-        // 10 for the accounts, 11 for the contacts, which read their accounts
+        // 9 for the accounts, 10 for the contacts, which read their accounts
         // too, and 30 each for the read of what the org did after the run.
-        estimate: 81,
+        estimate: 79,
         leftToday: 14_000,
         partial: true,
         notCounted: ['what contacts draws from the records accounts writes first'],
@@ -1091,7 +1091,7 @@ describe('the plan, on the memory org', () => {
       'totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 2 blocked',
     );
     expect(lines).toContain(
-      'API requests: about 81, 1 left; not counted: what contacts draws from the records ' +
+      'API requests: about 79, 1 left; not counted: what contacts draws from the records ' +
         'accounts writes first',
     );
     // Its code named, as a dry run names what a real run would meet.

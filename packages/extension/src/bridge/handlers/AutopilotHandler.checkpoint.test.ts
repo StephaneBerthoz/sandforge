@@ -332,7 +332,7 @@ describe('autopilot:execute, the checkpoint taken first', () => {
   });
 
   it('counts the lease of its mute among the requests its gate holds the run to, nothing assigned when they do not fit', async () => {
-    // Six left: the plan's own fit, the lease's seven — who the run writes
+    // Six left: the plan's own fit, the lease's six more — who the run writes
     // as, three reads, the set assigned and taken back — do not.
     const org = target();
     mockGetConn.mockResolvedValue({
@@ -350,7 +350,7 @@ describe('autopilot:execute, the checkpoint taken first', () => {
     const refused = posted('autopilot:error')[0]?.payload;
     expect(refused).toMatchObject({ code: 'API_BUDGET_EXCEEDED' });
     expect(String(refused?.['message'] ?? refused?.['error'] ?? '')).toContain(
-      "7 of them to assign and take back the permission sets that mute the target's automation",
+      "6 of them to assign and take back the permission sets that mute the target's automation",
     );
   });
 

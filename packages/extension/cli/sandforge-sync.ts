@@ -149,8 +149,8 @@ import {
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
-import { keepRunUser, RUN_USER_REQUESTS } from '../src/modules/sync/runUser.js';
-import { countRequests } from '../src/core/precheck/orgKindLive.js';
+import { keepRunUser } from '../src/modules/sync/runUser.js';
+import { countRequests, IDENTITY_REQUESTS } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
 import {
   nodeSyncRunCreations,
@@ -2795,7 +2795,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // as counted: what typed, described and counted it, the automation, the
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
-    sentBefore: () => requestsSent() + (args.dryRun ? RUN_USER_REQUESTS : 0),
+    sentBefore: () => requestsSent() + (args.dryRun ? IDENTITY_REQUESTS : 0),
     // Who the source is read as, once: its request is the source's, no part of these.
     readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.

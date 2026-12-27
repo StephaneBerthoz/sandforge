@@ -2632,7 +2632,7 @@ describe('SeedCloneHandler', () => {
             payload: expect.objectContaining({
               code: 'API_BUDGET_EXCEEDED',
               error: expect.stringContaining(
-                `The run takes about ${14 + 6 + 4} API requests, and my-dev-org has 1 of its 15000 daily requests left`,
+                `The run takes about ${14 + 5 + 4} API requests, and my-dev-org has 1 of its 15000 daily requests left`,
               ),
             }),
           }),
@@ -2658,7 +2658,7 @@ describe('SeedCloneHandler', () => {
         expect(posted(deps, 'operation:failed')).toEqual([
           expect.objectContaining({
             payload: expect.objectContaining({
-              error: expect.stringContaining(`The run takes about ${14 + 2 + 6 + 4} API requests`),
+              error: expect.stringContaining(`The run takes about ${14 + 2 + 5 + 4} API requests`),
             }),
           }),
         ]);
@@ -2688,7 +2688,7 @@ describe('SeedCloneHandler', () => {
         expect(posted(deps, 'operation:failed')).toEqual([
           expect.objectContaining({
             payload: expect.objectContaining({
-              error: expect.stringContaining(`The run takes about ${14 + 2 + 6 + 4} API requests`),
+              error: expect.stringContaining(`The run takes about ${14 + 2 + 5 + 4} API requests`),
             }),
           }),
         ]);

@@ -965,7 +965,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let muteRefused: RunRefusal | undefined;
   // Planned before the plan's requests are priced, said after them: the
   // lease of the mute is among them. Priced nowhere, a run that muted the
-  // target sent seven requests or more beside what its price said.
+  // target sent six requests or more beside what its price said.
   if (args.muteAutomation) {
     const read = await readTheAutomation();
     try {

@@ -297,7 +297,7 @@ describe('a seed from the command line', () => {
     // rules, the REST calls a rule would make of the first. And the read of
     // what the target's automation did, as the run ends.
     expect(summary.apiRequests.estimate).toBe(
-      3 + 40 + 3 + (3 + 13 + 3) + 1 + (1 + 1 + 2 + 3 + 2) + ORG_REACTION_MOST,
+      3 + 40 + 3 + (3 + 13 + 3) + 1 + (1 + 1 + 1 + 3 + 2) + ORG_REACTION_MOST,
     );
     // Asked live, a seed of 12,000 records no rule watched took 42 requests
     // more than its dry run, and was counted 29.
@@ -809,9 +809,11 @@ describe('a seed from the command line', () => {
    * `request`, as jsforce sends each — a query, a describe, the object list,
    * who the session is, a write of up to 200 records, each call of a Bulk API
    * job, its results read three ways —, and answers `/limits` with room to
-   * spare. `requests` lists each call as the org took it.
+   * spare. `requests` lists each call as the org took it: the identity URL,
+   * on the login host, is none of its own.
    */
   function routedOrg(others: Record<string, typeof ASSET> = {}) {
+    const IDENTITY_URL = 'https://test.salesforce.com/id/00D000000000001AAA/005000000000007AAA';
     const org = fakeOrg(undefined, undefined, undefined, others);
     // Its answers, taken before the connection's methods are routed.
     const fake = { ...org.conn, bulk2: { ...org.conn.bulk2 }, tooling: { ...org.conn.tooling } };
@@ -819,6 +821,7 @@ describe('a seed from the command line', () => {
     const conn = org.conn as unknown as Record<string, unknown>;
     conn.request = async (request: string | { url?: string }) => {
       const url = typeof request === 'string' ? request : (request.url ?? '');
+      if (url === IDENTITY_URL) return {};
       requests.push(url);
       return url === '/limits'
         ? {
@@ -853,7 +856,7 @@ describe('a seed from the command line', () => {
     conn.tooling = { query: via('/tooling/query', fake.tooling.query) };
     conn.identity = async () => {
       await send('/');
-      await send('/id');
+      await send(IDENTITY_URL);
       return { user_id: '005000000000007AAA' };
     };
     conn.bulk2 = {
@@ -899,13 +902,13 @@ describe('a seed from the command line', () => {
     expect(org.jobs).toEqual([600]);
     expect(org.requests.indexOf('/limits')).toBe(2);
     expect(summary.apiRequests.sent).toBe(org.requests.length);
-    expect(summary.apiRequests.sent).toBe(2 + 1 + 2 + 1 + 1 + 1 + 7);
+    expect(summary.apiRequests.sent).toBe(2 + 1 + 1 + 1 + 1 + 1 + 7);
     // Priced with what it sent before its gate, as sent: the two reads, then
     // the object list, the describe, who it writes as and the limits from
     // the gate on, and the dearer of the job and three REST calls, the rules
     // not read for Asset, with their query; and the read after the run, at
     // most its budget.
-    expect(summary.apiRequests.estimate).toBe(2 + (1 + 1 + 2 + 3) + 14 + 1 + ORG_REACTION_MOST);
+    expect(summary.apiRequests.estimate).toBe(2 + (1 + 1 + 1 + 3) + 14 + 1 + ORG_REACTION_MOST);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
     // The dry run says what the run would send, the org typed among it.
     expect(planned.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
@@ -997,7 +1000,7 @@ describe('a seed from the command line', () => {
     // What it sent before its gate, the reads the run sends as it writes,
     // and the two jobs with the query of the rules; and the read after the run.
     expect(summary.apiRequests.estimate).toBe(
-      beforeGate + (1 + 1 + 2 + 3) + (44 + 14) + 1 + ORG_REACTION_MOST,
+      beforeGate + (1 + 1 + 1 + 3) + (44 + 14) + 1 + ORG_REACTION_MOST,
     );
     expect(summary.apiRequests.sent).toBe(org.requests.length);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
@@ -1032,7 +1035,7 @@ describe('a seed from the command line', () => {
     expect(summary.apiRequests.sent).toBe(org.requests.length);
     // One REST call of 150 records, the reads the run sends as it writes,
     // and the five reads before its gate; and the read after the run.
-    expect(summary.apiRequests.estimate).toBe(1 + (1 + 1 + 2 + 3) + 5 + ORG_REACTION_MOST);
+    expect(summary.apiRequests.estimate).toBe(1 + (1 + 1 + 1 + 3) + 5 + ORG_REACTION_MOST);
     expect(summary.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
   });
 });

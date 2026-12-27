@@ -103,12 +103,12 @@ const CONTACT_FLOW: ForgeTargetAutomation = {
 /**
  * The load's own requests, of two accounts and a contact: a REST call and a
  * describe for each object, a count of each for its verification, its
- * limits read three times and who it writes as twice, and the four the read
+ * limits read three times and who it writes as once, and the four the read
  * of the target's automation sent.
  */
-const RUN = 2 + 2 + 2 + 5 + 4;
+const RUN = 2 + 2 + 2 + 4 + 4;
 /** The lease of a mute that assigns one set: who, the three reads, the set assigned and taken back. */
-const MUTE = 2 + 3 + 2;
+const MUTE = 1 + 3 + 2;
 
 const ESTIMATE: RunCheckpointEstimate = {
   state: 'planned',
@@ -355,7 +355,7 @@ describe('frozen:load, the daily API requests its target has left', () => {
     });
     expect(String(error?.payload.message)).toBe(
       `The run takes about ${RUN + 8 + MUTE} API requests (8 of them for the checkpoint taken ` +
-        "first, 7 to assign and take back the permission sets that mute the target's " +
+        "first, 6 to assign and take back the permission sets that mute the target's " +
         'automation), and DEV has 25 of its 15000 daily requests left: it would stop part way ' +
         'through, its records refused with REQUEST_LIMIT_EXCEEDED. Run it once the org has ' +
         'requests to spare — the limit is counted over the last 24 hours — or write fewer ' +
