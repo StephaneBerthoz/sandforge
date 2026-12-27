@@ -2,7 +2,8 @@
  * The fields the records of a `forge` resource went without, read from the
  * answer of its clone: those the org to fill takes no value of
  * (`result.fieldsNotWritten`), read masked from the source, or refused as the
- * records went in (`clone/fieldsLeftEmpty.ts`).
+ * records went in (`clone/fieldsLeftEmpty.ts`), and the links whose record is
+ * not in the clone (`clone/linksLeftEmpty.ts`).
  *
  * The clone names each, with why, and ends with 0: its records are there,
  * those fields empty. Its answer was read without them, so an apply that
@@ -19,6 +20,7 @@ import {
   writtenWithoutFieldsSchema,
 } from '../../clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenNotes } from '../../clone/fieldsNotWritten.js';
+import { cloneReportsSchema, linksLeftEmptyNotes } from '../../clone/linksLeftEmpty.js';
 import { countSchema } from './common.js';
 
 /** Each reason a clone gives, all of them: one added to its type is one to add here. */
@@ -51,11 +53,16 @@ export const forgeFieldsLeftOut = {
   lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema.omit({ recordIds: true })).optional(),
 };
 
-const resultSchema = z.object(forgeFieldsLeftOut);
+const resultSchema = z.object({
+  ...forgeFieldsLeftOut,
+  // What the clone reports, a failure or not: a dry run read before it gives none.
+  errors: cloneReportsSchema.optional(),
+});
 
 const notesOf = (result: z.infer<typeof resultSchema>, dryRun: boolean): string[] => [
   ...fieldsNotWrittenNotes(result.fieldsNotWritten, dryRun),
   ...fieldsLeftEmptyNotes(result, dryRun),
+  ...linksLeftEmptyNotes(result.errors, dryRun),
 ];
 
 /** What a plan says of them, from the result of the resource's dry run: nothing when it names none. */

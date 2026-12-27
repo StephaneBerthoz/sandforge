@@ -79,6 +79,7 @@ import {
   type TypedTarget,
 } from '../../../src/core/precheck/orgKindLive.js';
 import { anonymizationWords } from '../../anonymizationWords.js';
+import { cloneReportsSchema } from '../../clone/linksLeftEmpty.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { EVERYTHING_KEY, askedAbove, askerWords, type EverythingBy } from '../envEverything.js';
 import {
@@ -1023,6 +1024,7 @@ export const forgeDryRunAnswerSchema = z.object({
   result: z.object({
     wouldInsertCount: countSchema,
     failedCount: countSchema,
+    errors: cloneReportsSchema.optional(),
     ...forgeFieldsLeftOut,
   }),
   writePlan: z
@@ -1310,6 +1312,8 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
     errors: [] as string[],
   }));
   for (const error of answer.result.errors) {
+    // A link left empty, a row left aside: said under the step, no failure
+    // of it (`forgeFieldLines`).
     if (error.failedCount === 0) continue;
     const at = objects.find((object) => object.object === error.objectApiName);
     const said =

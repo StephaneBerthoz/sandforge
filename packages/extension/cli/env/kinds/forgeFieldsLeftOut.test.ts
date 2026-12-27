@@ -142,6 +142,35 @@ describe('the fields an org took no value of from a forge resource', () => {
     expect(forgeDryRunCount(readForgeDryRun(dryRan({})))).not.toHaveProperty('notes');
   });
 
+  it('are named beside the links whose record is not in the clone, of a step that stays applied', () => {
+    const errors = [
+      {
+        objectApiName: 'Contact',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [
+          {
+            recordSummary: 'AccountId → Account (2 records)',
+            messages: [
+              'Written with the lookup empty: the Account record it points at is not in the clone.',
+            ],
+          },
+        ],
+      },
+    ];
+
+    expect(said(ran({ errors }))).toEqual([
+      '',
+      '  example run 1: exit 0, applied  Account 12 created',
+      '      Contact: written without AccountId on 2 rows: the Account it names is not in the clone',
+      'apply: success; state serial 2',
+    ]);
+    expect(forgeDryRunCount(readForgeDryRun(dryRan({ errors }))).notes).toEqual([
+      'Contact: would be written without AccountId on 2 rows: the Account it names is not in the clone',
+    ]);
+  });
+
   it('are read of a run’s answer alone', () => {
     expect(forgeFieldLines({ tool: 'sandforge-seed', result: { objectResults: [] } })).toEqual([]);
     expect(forgeFieldLines(undefined)).toEqual([]);

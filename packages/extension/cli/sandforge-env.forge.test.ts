@@ -297,6 +297,24 @@ describe('plan and apply a forge resource', () => {
     expect(JSON.parse(readFileSync(summary, 'utf8'))).toMatchObject({ tool: 'sandforge-clone' });
   });
 
+  it('says of a contact whose account is not in the clone that it goes without it, at the plan and at the apply, still applied', async () => {
+    const other = world.source?.all('Account').find((row) => row['Name'] === 'Not marked');
+    world.seedSource('Contact', [{ LastName: MARK, AccountId: other?.Id }]);
+
+    const planned = await plan();
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+
+    expect(planned.plan.actions[0]?.why).toMatch(
+      /; Contact: would be written without AccountId on 1 row: the Account it names is not in the clone$/,
+    );
+    expect(applied.code, applied.said).toBe(0);
+    expect(applied.said + stdout.join('')).toMatch(
+      /\n {6}Contact: written without AccountId on 1 row: the Account it names is not in the clone/,
+    );
+    expect((await stateOf())?.resources['cloned']?.status).toBe('applied');
+    expect(marked('Contact').filter((row) => (row['AccountId'] ?? null) === null)).toHaveLength(1);
+  });
+
   it('output names the records the clone created in the target, by object, from its summary, reaching no org', async () => {
     await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
     vi.mocked(makeConn).mockClear();
