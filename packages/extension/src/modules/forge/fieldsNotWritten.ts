@@ -259,11 +259,8 @@ export class FieldsNotWritten {
         tell(objectApiName, removed, { reason: 'absent' });
         tell(objectApiName, hidden, { reason: 'hidden' });
         tell(objectApiName, untold ?? [], { reason: 'unclassified' });
-        if (uncertain) {
-          tell(objectApiName, uncertain.fields, {
-            reason: 'unclassified',
-            ...(uncertain.reason !== undefined ? { because: uncertain.reason } : {}),
-          });
+        for (const { fields, reason } of uncertain ?? []) {
+          tell(objectApiName, fields, { reason: 'unclassified', because: reason });
         }
       }
     } catch (err: unknown) {

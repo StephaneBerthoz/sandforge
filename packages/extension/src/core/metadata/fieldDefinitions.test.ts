@@ -5,6 +5,7 @@ import {
   definitionOf,
   fieldsGoneOf,
   standardAddressOf,
+  uncertainTogether,
   type DefinitionStatement,
   type DefinitionsPage,
 } from './fieldDefinitions.js';
@@ -111,10 +112,12 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
     expect(gone.get('Contact')).toEqual({
       removed: [],
       hidden: ['Email'],
-      uncertain: {
-        fields: ['Score__c'],
-        reason: 'INSUFFICIENT_ACCESS: insufficient access rights on cross-reference id',
-      },
+      uncertain: [
+        {
+          fields: ['Score__c'],
+          reason: 'INSUFFICIENT_ACCESS: insufficient access rights on cross-reference id',
+        },
+      ],
     });
   });
 
@@ -141,7 +144,7 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
     expect(gone.get('Account')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: { fields: ['Due__c'], reason: 'gone away' },
+      uncertain: [{ fields: ['Due__c'], reason: 'gone away' }],
     });
   });
 
@@ -153,10 +156,12 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
 
     const { gone } = await fieldsGoneOf(reader, new Map([['Account', ['Due__c', 'Tier__c']]]));
 
-    expect(gone.get('Account')?.uncertain).toEqual({
-      fields: ['Due__c', 'Tier__c'],
-      reason: 'FieldDefinition answered more than one page',
-    });
+    expect(gone.get('Account')?.uncertain).toEqual([
+      {
+        fields: ['Due__c', 'Tier__c'],
+        reason: 'FieldDefinition answered more than one page',
+      },
+    ]);
   });
 
   it('for any fields gone, names each once as deleted, hidden or uncertain, never a standard field as deleted or uncertain, and asks nothing when no custom field is gone', async () => {
@@ -191,7 +196,7 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
           const named = [
             ...(told?.removed ?? []),
             ...(told?.hidden ?? []),
-            ...(told?.uncertain?.fields ?? []),
+            ...(told?.uncertain ?? []).flatMap(({ fields }) => fields),
           ];
           expect([...named].sort()).toEqual([...fields].sort());
           for (const field of fields) {
@@ -455,21 +460,23 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     expect(gone.get('Contact')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: { fields: ['Score__c'], reason: 'not read within 40 s' },
+      uncertain: [{ fields: ['Score__c'], reason: 'not read within 40 s' }],
     });
     // SandForge's own reason, by its code: the page says it in its language.
     expect(gone.get('Case')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: {
-        fields: ['Tier__c'],
-        reason: 'FieldDefinition gave no answer to its statement',
-        unread: { code: 'UNANSWERED' },
-      },
+      uncertain: [
+        {
+          fields: ['Tier__c'],
+          reason: 'FieldDefinition gave no answer to its statement',
+          unread: { code: 'UNANSWERED' },
+        },
+      ],
     });
   });
 
-  it('keeps with an object’s uncertain fields the code of SandForge’s own reason, and drops it beside another reason', async () => {
+  it('gives each uncertain field of an object its own reason, with its code when it is SandForge’s own', async () => {
     // A reason of SandForge — the read stopped, past its requests or its time
     // — went to the page in English, inside a sentence in its language.
     const late = { code: 'NOT_READ_WITHIN', limit: 40 } as const;
@@ -498,14 +505,21 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
       ACROSS,
     );
 
-    expect(gone.get('Contact')?.uncertain).toEqual({
-      fields: ['Score__c'],
-      reason: 'not read within 40 s',
-      unread: late,
-    });
-    const account = gone.get('Account')?.uncertain;
-    expect(account?.reason).toBe('INSUFFICIENT_ACCESS: View Setup; not read within 40 s');
-    expect(account).not.toHaveProperty('unread');
+    expect(gone.get('Contact')?.uncertain).toEqual([
+      { fields: ['Score__c'], reason: 'not read within 40 s', unread: late },
+    ]);
+    // Joined, both reasons were said of every field, and neither by its code.
+    const account = gone.get('Account')?.uncertain ?? [];
+    expect(account.map(({ reason, unread }) => ({ reason, unread }))).toEqual([
+      { reason: 'INSUFFICIENT_ACCESS: View Setup', unread: undefined },
+      { reason: 'not read within 40 s', unread: late },
+    ]);
+    expect(account[0]?.fields).toHaveLength(200);
+    expect(account[1]?.fields).toEqual(['F199__c']);
+    // The checkpoint's diff, which keeps one list, holds both.
+    const together = uncertainTogether(account);
+    expect(together.fields).toHaveLength(201);
+    expect(together.reason).toBe('INSUFFICIENT_ACCESS: View Setup; not read within 40 s');
   });
 
   it('leaves uncertain, as the series path does, the fields of an answer that says more pages follow', async () => {
@@ -528,11 +542,13 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     expect(gone.get('Account')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: {
-        fields: ['Due__c', 'Tier__c'],
-        reason: 'FieldDefinition answered more than one page',
-        unread: { code: 'MORE_PAGES' },
-      },
+      uncertain: [
+        {
+          fields: ['Due__c', 'Tier__c'],
+          reason: 'FieldDefinition answered more than one page',
+          unread: { code: 'MORE_PAGES' },
+        },
+      ],
     });
   });
 
@@ -550,11 +566,13 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     expect(gone.get('Account')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: {
-        fields: ['Due__c'],
-        reason: 'FieldDefinition answered rows with no field name',
-        unread: { code: 'UNNAMED_ROWS' },
-      },
+      uncertain: [
+        {
+          fields: ['Due__c'],
+          reason: 'FieldDefinition answered rows with no field name',
+          unread: { code: 'UNNAMED_ROWS' },
+        },
+      ],
     });
   });
 });

@@ -554,6 +554,12 @@ describe('ReviewMetadataTab', () => {
           orgError: 'FieldDefinition answered more than one page',
           orgErrorCode: 'MORE_PAGES',
         }),
+        // Of the same object, in another statement: each says its own reason.
+        entry('D__c', 'unclassified', {
+          orgError: 'not read within 40 s',
+          orgErrorCode: 'NOT_READ_WITHIN',
+          orgErrorLimit: 40,
+        }),
       ];
       try {
         await act(async () => {
@@ -567,6 +573,9 @@ describe('ReviewMetadataTab', () => {
           `(${words.notReadPastTheMost.replace('{{limit}}', '40')})`,
         );
         expect(screen.getByTestId('diff-2').textContent).toContain(`(${words.morePages})`);
+        expect(screen.getByTestId('diff-3').textContent).toContain(
+          `(${words.notReadWithin.replace('{{limit}}', '40')})`,
+        );
       } finally {
         await act(async () => {
           await i18n.changeLanguage('en');

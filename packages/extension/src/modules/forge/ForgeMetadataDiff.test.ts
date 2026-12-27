@@ -526,6 +526,32 @@ describe('ForgeMetadataDiff', () => {
       expect(entry.details).toContain('(not read within 40 s)');
     });
 
+    it('gives each field of an object past two hundred names the reason of its own statement, by its code', async () => {
+      // Past the most requests for one statement and out of time for the
+      // other: the two were said of every field, in English in every language.
+      const many = Array.from({ length: 201 }, (_, n) => `F${String(n).padStart(3, '0')}__c`);
+      const diff = new ForgeMetadataDiff(accountOf(['Name', ...many], ['Name']));
+
+      const entries = await diff.compare('source', 'target', ['Account'], {
+        definitions: {
+          tooling: () => Promise.reject(new Error('asked alone')),
+          readAll: async (statements) => {
+            const [first, last] = statements;
+            first?.refused('not read: past the 40 requests', { code: 'PAST_THE_MOST', limit: 40 });
+            last?.refused('not read within 40 s', { code: 'NOT_READ_WITHIN', limit: 40 });
+            return 0;
+          },
+        },
+      });
+
+      const codeOf = (field: string) =>
+        entries.find(({ fieldApiName }) => fieldApiName === field)?.orgErrorCode;
+      expect(entries).toHaveLength(201);
+      expect(codeOf('F000__c')).toBe('PAST_THE_MOST');
+      expect(codeOf('F200__c')).toBe('NOT_READ_WITHIN');
+      expect(entries.every(({ orgError }) => orgError?.includes(';') === false)).toBe(true);
+    });
+
     it('says a field unclassified when nothing can read the target’s FieldDefinition', async () => {
       const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c'], ['Name']));
 

@@ -214,6 +214,15 @@ function crossOrgDefinitionOf(
     : { entity: objectApiName, name: field };
 }
 
+/** Fields whose read of `FieldDefinition` the org refused, or that was not made, and why. */
+export interface UncertainFields {
+  fields: string[];
+  /** The org's answer, or SandForge's own reason in English. */
+  reason: string;
+  /** When the reason is SandForge's own, its code, for a page to say it. */
+  unread?: UnreadWhy;
+}
+
 /** How the fields gone from an object's describe came out. */
 export interface FieldsGone {
   /**
@@ -224,10 +233,12 @@ export interface FieldsGone {
   /** Standard fields, and custom fields `FieldDefinition` still lists: hidden by field-level security. */
   hidden: string[];
   /**
-   * Fields whose read of `FieldDefinition` the org refused, with its answer;
-   * `unread` when that one reason is SandForge's own, by its code.
+   * Fields whose read of `FieldDefinition` the org refused, or that was not
+   * made, by why: those of an object past two hundred names go in several
+   * statements, each answered on its own. Joined, two reasons were said of
+   * every field of the object, in English in every language.
    */
-  uncertain?: { fields: string[]; reason?: string; unread?: UnreadWhy };
+  uncertain?: UncertainFields[];
   /**
    * Of another org's describe, the fields `FieldDefinition` cannot tell of:
    * a part of a compound field whose compound is not known, a name no
@@ -418,10 +429,8 @@ export async function fieldsGoneOf(
       }
     }
   }
-  const uncertain = new Map<
-    string,
-    { fields: string[]; reasons: Array<{ reason: string; unread?: UnreadWhy }> }
-  >();
+  // By object, then by reason.
+  const uncertain = new Map<string, Map<string, UncertainFields>>();
   for (const { names, listed, refused } of reads) {
     for (const [key, { fields, unlistedUntold }] of names) {
       const why = refused.get(key);
@@ -429,10 +438,11 @@ export async function fieldsGoneOf(
         const told = gone.get(objectApiName);
         if (told === undefined) continue;
         if (why !== undefined) {
-          const held = uncertain.get(objectApiName) ?? { fields: [], reasons: [] };
+          const held = uncertain.get(objectApiName) ?? new Map<string, UncertainFields>();
           uncertain.set(objectApiName, held);
-          held.fields.push(field);
-          if (!held.reasons.some(({ reason }) => reason === why.reason)) held.reasons.push(why);
+          const alike = held.get(why.reason) ?? { fields: [], ...why };
+          held.set(why.reason, alike);
+          alike.fields.push(field);
         } else if (listed.has(key)) {
           told.hidden.push(field);
         } else if (unlistedUntold) {
@@ -449,16 +459,22 @@ export async function fieldsGoneOf(
     told.untold?.sort();
     const held = uncertain.get(objectApiName);
     if (held !== undefined) {
-      // A code says one reason: beside another, the English says both.
-      const unread = held.reasons.length === 1 ? held.reasons[0]?.unread : undefined;
-      told.uncertain = {
-        fields: held.fields.sort(),
-        ...(held.reasons.length > 0
-          ? { reason: held.reasons.map(({ reason }) => reason).join('; ') }
-          : {}),
-        ...(unread ? { unread } : {}),
-      };
+      told.uncertain = [...held.values()].map((alike) => ({
+        ...alike,
+        fields: alike.fields.sort(),
+      }));
     }
   }
   return { gone, requests };
+}
+
+/** Every uncertain field of an object at once, with each reason once, as the checkpoint's diff keeps them. */
+export function uncertainTogether(uncertain: readonly UncertainFields[]): {
+  fields: string[];
+  reason: string;
+} {
+  return {
+    fields: uncertain.flatMap(({ fields }) => fields).sort(),
+    reason: uncertain.map(({ reason }) => reason).join('; '),
+  };
 }

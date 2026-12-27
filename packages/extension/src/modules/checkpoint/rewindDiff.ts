@@ -220,7 +220,11 @@ import {
   leftOutForAccountKind,
 } from '../../core/common/platformRecords.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
-import { fieldsGoneOf, type FieldsGone } from '../../core/metadata/fieldDefinitions.js';
+import {
+  fieldsGoneOf,
+  uncertainTogether,
+  type FieldsGone,
+} from '../../core/metadata/fieldDefinitions.js';
 import { idLists, RECORDS_PER_CALL, workedObjects } from '../dataops/RecordRemoval.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
 import { sameValue } from '../sync/SyncRunRestore.js';
@@ -897,7 +901,9 @@ async function fieldsNowOf(
               added,
               changed,
               ...(gone !== undefined && gone.hidden.length > 0 ? { hidden: gone.hidden } : {}),
-              ...(gone?.uncertain !== undefined ? { uncertain: gone.uncertain } : {}),
+              ...(gone?.uncertain !== undefined
+                ? { uncertain: uncertainTogether(gone.uncertain) }
+                : {}),
             },
           }
         : {}),

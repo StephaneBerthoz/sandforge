@@ -207,11 +207,11 @@ async function whyNotShown(
       );
       tell(objectApiName, hidden.filter(partOfAShownAddress), { reason: 'unclassified' });
       tell(objectApiName, untold ?? [], { reason: 'unclassified' });
-      if (uncertain) {
-        tell(objectApiName, uncertain.fields, {
+      for (const { fields, reason, unread } of uncertain ?? []) {
+        tell(objectApiName, fields, {
           reason: 'unclassified',
-          ...(uncertain.reason !== undefined ? { because: uncertain.reason } : {}),
-          ...(uncertain.unread !== undefined ? { unread: uncertain.unread } : {}),
+          because: reason,
+          ...(unread !== undefined ? { unread } : {}),
         });
       }
     }
