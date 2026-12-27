@@ -200,15 +200,18 @@ function orgAnswering(lockedFirst = false) {
   return { conn: conn as unknown as SeedInsertConnection, gestures };
 }
 
+const recorderOver = (disk: ReturnType<typeof heldDisk>) =>
+  new SeedRunCreations(new SyncRunCreations(disk.deps)).recorder({
+    runId: RUN,
+    targetOrgId: TARGET,
+  });
+
 function insertOver(
   org: ReturnType<typeof orgAnswering>,
   disk: ReturnType<typeof heldDisk>,
   threshold = 10_000,
+  recorder = recorderOver(disk),
 ) {
-  const recorder = new SeedRunCreations(new SyncRunCreations(disk.deps)).recorder({
-    runId: RUN,
-    targetOrgId: TARGET,
-  });
   const stop = new AbortController();
   return seedInsert({
     conn: org.conn,
@@ -326,5 +329,62 @@ describe('a seed whose file refuses the line of a call', () => {
 
     expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
     expect(result).toMatchObject({ successIds: [], stopped: true, stoppedBecause: NOTE });
+  });
+});
+
+/** Rows past every bound the write goes through: some 130,000 items are what a spread `push` takes. */
+const VOLUME = 200_000;
+const A_CALL = 200;
+/** The most rows a write sends through REST: past them it opens a Bulk API job, one call. */
+const A_WRITE = 10_000;
+
+/** A disk whose write takes a turn of the loop, as a real one does, counting the calls' lines it holds. */
+function countingDisk() {
+  const disk = heldDisk(() => false);
+  const append = disk.deps.appendFile;
+  let sendings = 0;
+  disk.deps.appendFile = async (filePath, content) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    await append(filePath, content);
+    sendings += content.split('"sending"').length - 1;
+  };
+  return { disk, sendings: () => sendings };
+}
+
+describe('a seed of 200,000 records', () => {
+  it('has the line of each of its 1,000 calls on the disk before the call leaves, and names every record it created', async () => {
+    const { disk, sendings } = countingDisk();
+    const org = orgAnswering();
+    /** What the disk held as each call left. */
+    const heldAtCall: number[] = [];
+    const conn = {
+      ...org.conn,
+      sobject: (name: string) => ({
+        create: (rows: Record<string, unknown>[], options: { allOrNone: boolean }) => {
+          heldAtCall.push(sendings());
+          return org.conn.sobject(name).create(rows, options);
+        },
+      }),
+    } as SeedInsertConnection;
+
+    const recorder = recorderOver(disk);
+    const insert = insertOver({ ...org, conn }, disk, 10_000, recorder);
+    let created = 0;
+    for (let written = 0; written < VOLUME; written += A_WRITE) {
+      created += (await insert('org', 'Contact', contacts(A_WRITE), A_CALL)).successIds.length;
+    }
+
+    // The run's end waits for the last line, as the seed's does.
+    expect(await recorder.unwritten()).toBeUndefined();
+
+    expect(created).toBe(VOLUME);
+    expect(heldAtCall).toEqual(Array.from({ length: VOLUME / A_CALL }, (_, call) => call + 1));
+    // Read as its removal reads it: every record named, no call left open.
+    const run = await new SeedRunCreations(new SyncRunCreations(disk.deps)).get(RUN);
+    if (!run) throw new Error(`no run ${RUN} on the disk`);
+    const ids = run.created.flatMap((object) => object.ids);
+    expect(ids).toHaveLength(VOLUME);
+    expect(new Set(ids).size).toBe(VOLUME);
+    expect(restCallsOpen(run)).toEqual([]);
   });
 });

@@ -238,18 +238,21 @@ function orgAnswering(lockedFirst = false) {
   return { connection: connection as unknown as Connection, gestures };
 }
 
-function writerOver(
-  org: ReturnType<typeof orgAnswering>,
-  disk: ReturnType<typeof heldDisk>,
-  threshold = 10_000,
-) {
-  const recorder = new SyncRunCreations(disk.deps).recorder({
+const recorderOver = (disk: ReturnType<typeof heldDisk>) =>
+  new SyncRunCreations(disk.deps).recorder({
     runId: RUN,
     configId: CONFIGURATION,
     configName: 'Write ahead',
     sourceOrgId: SOURCE,
     targetOrgId: TARGET,
   });
+
+function writerOver(
+  org: ReturnType<typeof orgAnswering>,
+  disk: ReturnType<typeof heldDisk>,
+  threshold = 10_000,
+  recorder = recorderOver(disk),
+) {
   return new BulkDataWriter({
     connection: org.connection,
     bulkExecutor: new BulkApiExecutor(threshold),
@@ -390,5 +393,63 @@ describe('a Sync run whose file refuses the line of a call', () => {
 
     expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
     expect((stopped as WriteCancelledError).written).toEqual([]);
+  });
+});
+
+/** Rows past every bound the write goes through: some 130,000 items are what a spread `push` takes. */
+const VOLUME = 200_000;
+const A_CALL = 200;
+/** The most rows a write sends through REST: past them it opens a Bulk API job, one call. */
+const A_WRITE = 10_000;
+
+/** A disk whose write takes a turn of the loop, as a real one does, counting the calls' lines it holds. */
+function countingDisk() {
+  const disk = heldDisk(() => false);
+  const append = disk.deps.appendFile;
+  let sendings = 0;
+  disk.deps.appendFile = async (filePath, content) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    await append(filePath, content);
+    sendings += content.split('"sending"').length - 1;
+  };
+  return { disk, sendings: () => sendings };
+}
+
+describe('a Sync write of 200,000 records', () => {
+  it('has the line of each of its 1,000 calls on the disk before the call leaves, and names every record it created', async () => {
+    const { disk, sendings } = countingDisk();
+    const org = orgAnswering();
+    /** What the disk held as each call left. */
+    const heldAtCall: number[] = [];
+    const answering = org.connection.sobject('Contact');
+    const connection = {
+      sobject: () => ({
+        create: (rows: Record<string, unknown>[]) => {
+          heldAtCall.push(sendings());
+          return answering.create(rows);
+        },
+      }),
+    } as unknown as Connection;
+
+    const recorder = recorderOver(disk);
+    const writer = writerOver({ ...org, connection }, disk, 10_000, recorder);
+    let created = 0;
+    for (let written = 0; written < VOLUME; written += A_WRITE) {
+      const outcomes = await writer.insert('Contact', contacts(A_WRITE), A_CALL);
+      created += outcomes.filter((outcome) => outcome.success).length;
+    }
+
+    // The run's end waits for the last line, as Sync's does.
+    expect(await recorder.flush()).toBeUndefined();
+
+    expect(created).toBe(VOLUME);
+    expect(heldAtCall).toEqual(Array.from({ length: VOLUME / A_CALL }, (_, call) => call + 1));
+    // Read as the next run and its removal read it: every record named, no call left open.
+    const run = await new SyncRunCreations(disk.deps).get(RUN);
+    if (!run) throw new Error(`no run ${RUN} on the disk`);
+    const ids = run.created.flatMap((object) => object.ids);
+    expect(ids).toHaveLength(VOLUME);
+    expect(new Set(ids).size).toBe(VOLUME);
+    expect(restCallsOpen(run)).toEqual([]);
   });
 });
