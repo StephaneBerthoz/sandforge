@@ -482,7 +482,8 @@ describe('parseArgs', () => {
       'Exit codes: 0 done',
       'rewind or undo with --yes and no checkpoint named, or a question with no terminal',
       '--fail-on-change, the org differs',
-      '4 unstable (someone else changed\nrecords during the rewind or the undo: left as they made them, or, in the second before an\nupdate of the rewind, maybe written over and named)',
+      'undo: records someone changed before it wrote them, kept as they made them; with',
+      '4 unstable (rewind: someone else changed records during it: left\nas they made them, or, in the second before an update, maybe written over and named; undo: someone\nelse changed records it had given back, before it read them again)',
       // What is left as someone made it, and the second in which it is not.
       'before each update, of 200 records at most, the org is asked again who last changed them',
       'A change made between that read and the update, a second or so, is written over',

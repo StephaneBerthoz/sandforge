@@ -720,15 +720,15 @@ done; 2 a bad command line, a --checkpoint name several checkpoints
 have, an --object the checkpoint does not hold,
 rewind or undo with --yes and no checkpoint named, or a question with no terminal (give
 --yes; import's key: --key-env); 3 partial (rewind and undo: records still differ, each said
-with why; with
+with why; undo: records someone changed before it wrote them, kept as they made them; with
 --fail-on-change, the org differs: records to delete, give back, bring back or make again,
 links between files and records to remove, put back or give their sharing back, records the
 rewind cannot take back or the checkpoint does not hold although they are dated before it, files
 added or deleted since that no record of it is attached to, a field it compares deleted or
 hidden since in an object something moved in, an object that could not be read; delete: some
-were kept, each said with why); 4 unstable (someone else changed
-records during the rewind or the undo: left as they made them, or, in the second before an
-update of the rewind, maybe written over and named); 130, 143, 129 Ctrl-C, SIGTERM or
+were kept, each said with why); 4 unstable (rewind: someone else changed records during it: left
+as they made them, or, in the second before an update, maybe written over and named; undo: someone
+else changed records it had given back, before it read them again); 130, 143, 129 Ctrl-C, SIGTERM or
 SIGHUP stopped it — run rewind again: it takes up from what still differs, and undo still reaches
 the state before it.
 `;
@@ -3876,9 +3876,10 @@ export function resultJson(
 /**
  * The exit code of a rewind or an undo, from how it ended: 0 when the org
  * reads as the checkpoint — or as before the rewind — among what it compares,
- * 3 when records still differ, 4 when someone else changed records during
- * it, 1 when nothing it set out to write went through; stopped part way, the
- * code of the signal that stopped it.
+ * 3 when records still differ, those an undo kept as someone changed them
+ * before it wrote them among them, 4 when someone else changed records during
+ * a rewind, or what an undo had given back, 1 when nothing it set out to write
+ * went through; stopped part way, the code of the signal that stopped it.
  */
 export function resultExitCode(status: RewindStatus, stoppedBy?: StopSignal): number {
   switch (status) {
