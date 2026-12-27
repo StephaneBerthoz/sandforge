@@ -22,6 +22,7 @@ import {
 } from '../../modules/sync/quickSyncFields.js';
 import { describeCached } from '../../core/connection/describeCache.js';
 import { inPool } from '../../modules/dataops/RecordRemoval.js';
+import { articleSource } from '../../modules/sync/articleSource.js';
 import { syncReadCapOf } from '../../modules/sync/syncReadCap.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
@@ -255,9 +256,10 @@ export class QuickSyncHandler implements DomainHandler {
         this.deps.services?.getSandforgeSetting?.<unknown>('sync.maxRecordsPerObject', undefined),
       );
 
+      const count = articleSource(async (soql: string) => conn.query<{ expr0: number }>(soql));
       const counted = async (objectApiName: string): Promise<RecordCountResult> => {
         const [result, fields] = await Promise.all([
-          conn.query<{ expr0: number }>(`SELECT COUNT() FROM ${objectApiName}`),
+          count(`SELECT COUNT() FROM ${objectApiName}`),
           // Beside the count, not after it: the page waits 30 seconds for all.
           payload.targetOrgId
             ? this.fieldsSaid(payload.sourceOrgId, payload.targetOrgId, objectApiName)

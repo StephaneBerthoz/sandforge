@@ -47,6 +47,7 @@ import type {
   SyncObjectConfig,
 } from '@sandforge/shared';
 import { sanitizeSoqlObjectName, syncMatchKeyOf } from '@sandforge/shared';
+import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { queryAllPages, type PagedQuerySource, type QueryPage } from '../forge/queryAllPages.js';
 import { keyBatches, simulationKey, soqlLiteral } from './SyncSimulation.js';
@@ -565,14 +566,15 @@ export function orgDeltaReads(
   target: PagedQuerySource<Record<string, unknown>>,
   signal?: AbortSignal,
 ): SyncDeltaReads {
-  const live: PagedQuerySource<Record<string, unknown>> = {
+  const live = articleReads<PagedQuerySource<Record<string, unknown>>>({
     query: (q) => source.query(q),
     queryMore: (url) => source.queryMore(url),
-  };
-  const recycleBin: PagedQuerySource<Record<string, unknown>> = {
+  });
+  const recycleBin = articleReads<PagedQuerySource<Record<string, unknown>>>({
     query: (q) => source.query(q, { scanAll: true }),
     queryMore: (url) => source.queryMore(url),
-  };
+  });
+  const copies = articleReads(target);
   const stopIfCancelled = (): void => {
     if (signal?.aborted) throw new Error('The run was cancelled.');
   };
@@ -612,7 +614,7 @@ export function orgDeltaReads(
       const object = sanitizeSoqlObjectName(objectApiName);
       // SystemModstamp is indexed on every object that carries it, so this
       // reads one row however large the object is.
-      const page = await source.query(
+      const page = await live.query(
         `SELECT SystemModstamp FROM ${object} ORDER BY SystemModstamp DESC LIMIT 1`,
       );
       const row = page.records[0];
@@ -661,7 +663,7 @@ export function orgDeltaReads(
       for (const batch of keyBatches(keys)) {
         stopIfCancelled();
         const { records } = await queryAllPages(
-          target,
+          copies,
           `SELECT ${selected} FROM ${object} WHERE ${column} IN (${batch.map(soqlLiteral).join(', ')})`,
         );
         for (const row of records) {

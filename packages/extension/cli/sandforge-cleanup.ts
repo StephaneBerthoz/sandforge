@@ -64,6 +64,8 @@ import {
   TargetAutomationReader,
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
+import { isArticleVersionObject } from '../src/core/common/articleReads.js';
+import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { auditCleanupRun } from './cleanupAudit.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
@@ -461,6 +463,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const outcome: CleanupObject = { objectApiName: objectName, found: 0, deleted: 0, failed: 0 };
     objects.push(outcome);
     try {
+      if (isArticleVersionObject(objectName)) throw new Error(ARTICLES_NOT_CLEANED);
       // Every page: a query answers with 2 000 records at most and a cursor
       // to the rest, and a --max above that found 2 000.
       const { records } = await queryAllPages<{ Id: string }>(

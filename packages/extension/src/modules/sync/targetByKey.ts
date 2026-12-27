@@ -15,6 +15,7 @@
 
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import {
   MAX_STATEMENT_URI_CHARS,
@@ -81,6 +82,7 @@ export interface TargetByKeyDeps {
 
 /** See the module's comment. A read that fails is thrown: nothing is then written. */
 export function targetByKey(deps: TargetByKeyDeps): TargetByKeyFn {
+  const pages = articleReads(deps.pages);
   return async (_orgId, objectConfig, keyField, keys) => {
     const object = sanitizeSoqlObjectName(objectConfig.objectApiName);
     const key = assertSoqlIdentifier(keyField);
@@ -94,7 +96,7 @@ export function targetByKey(deps: TargetByKeyDeps): TargetByKeyFn {
       const found = await readColumnsApart(
         `SELECT ${fields.join(', ')}${tail}${list}`,
         async (statement) => {
-          const read = await queryAllPages(deps.pages, statement);
+          const read = await queryAllPages(pages, statement);
           // Fewer keys than a page holds, and more records than a run does:
           // the key is no key, and what was left unread may hold an edit.
           if (read.truncated) {

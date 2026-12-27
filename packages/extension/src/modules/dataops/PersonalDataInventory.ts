@@ -5,6 +5,7 @@ import type {
 } from '@sandforge/shared';
 import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 
+import { articleReads } from '../../core/common/articleReads.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
@@ -74,8 +75,9 @@ async function readSample(
     chunks.push(names.slice(at, at + SAMPLE_FIELDS_PER_QUERY));
   }
   if (chunks.length === 0) chunks.push([]);
+  const reads = articleReads(conn);
   for (const chunk of chunks) {
-    const answer = await conn.query(
+    const answer = await reads.query(
       `SELECT ${['Id', ...chunk].join(', ')} FROM ${objectApiName} ` +
         `ORDER BY Id DESC LIMIT ${PII_SAMPLE_SIZE}`,
     );

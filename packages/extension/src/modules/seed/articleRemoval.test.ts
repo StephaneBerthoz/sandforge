@@ -7,7 +7,6 @@ import {
   OTHER_VERSIONS_KEPT,
   articleObjectOf,
   articleStatusFilters,
-  isArticleVersionObject,
   withArticleRemoval,
 } from './articleRemoval';
 
@@ -429,11 +428,7 @@ describe('withArticleRemoval', () => {
     expect(org.bulk).toEqual([{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }]);
   });
 
-  it('tells the version object of an article type and its article from any other object', () => {
-    expect(isArticleVersionObject('Knowledge__kav')).toBe(true);
-    expect(isArticleVersionObject('FAQ__kav')).toBe(true);
-    expect(isArticleVersionObject('Knowledge__ka')).toBe(false);
-    expect(isArticleVersionObject('Invoice__c')).toBe(false);
+  it('names the article object of an article type’s versions', () => {
     expect(articleObjectOf('Knowledge__kav')).toBe('Knowledge__ka');
     expect(articleObjectOf('FAQ__kav')).toBe('FAQ__ka');
   });

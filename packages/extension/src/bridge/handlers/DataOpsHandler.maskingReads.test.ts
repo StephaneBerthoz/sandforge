@@ -298,6 +298,106 @@ describe('DataOpsHandler — what a masking reads', () => {
     });
   });
 
+  describe('of article versions, in an org that reads them by their ids or one status alone', () => {
+    const SUMMARY = [
+      {
+        fieldPattern: 'Knowledge__kav.Summary',
+        ruleType: 'constant',
+        config: { constantValue: 'masked' },
+      },
+    ];
+    /** Versions of each status in turn, so that no status holds a run of ids of its own. */
+    const versions = (count: number): SlicedRow[] =>
+      Array.from({ length: count }, (_, i) => ({
+        Id: idOf('ka0', i + 1),
+        Summary: `Ask Jane Doe ${i + 1}`,
+        PublishStatus: ['Online', 'Draft', 'Archived'][i % 3],
+        CreatedDate: '2020-01-01T00:00:00.000Z',
+        SystemModstamp: '2020-01-01T00:00:00.000Z',
+      }));
+    const articlesOrg = (count: number): SlicedOrg =>
+      orgOf(versions(count), { objectApiName: 'Knowledge__kav' });
+    /** The ids a snapshot's file, or a backup's, holds. */
+    const idsKept = (name: string): string[] =>
+      (files.get(path.join('/storage', 'backups', `${name}__Knowledge__kav.ndjson`)) ?? '')
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => String((JSON.parse(line) as { Id: string }).Id));
+
+    it('has a backup hold every version, whatever its status, once each', async () => {
+      const org = articlesOrg(5_000);
+
+      await send('backup:execute', { objects: ['Knowledge__kav'] }, 'b1');
+
+      expect(last('dataops:error')).toBeUndefined();
+      expect(last('dataops:backup:response')).toMatchObject({
+        status: 'completed',
+        totalRecords: 5_000,
+        objects: [{ objectApiName: 'Knowledge__kav', truncated: false, orgCount: 5_000 }],
+      });
+      expect(idsKept('b1').sort()).toEqual(org.rows.map((row) => row.Id));
+    });
+
+    it('masks the versions of every status with their values kept first, and a verification reads them back', async () => {
+      const org = articlesOrg(9);
+      const templateId = await template(SUMMARY);
+      const run = { templateId, objects: ['Knowledge__kav'], snapshot: true };
+
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Knowledge__kav'] }, 'c1');
+      expect(last('dataops:anonymize:coverage:response')?.objects).toEqual([
+        expect.objectContaining({ objectApiName: 'Knowledge__kav', count: 9 }),
+      ]);
+      await send('dataops:anonymize', run, 'm1');
+
+      expect(last('dataops:anonymize:response')).toMatchObject({
+        status: 'success',
+        recordsProcessed: 9,
+      });
+      expect(org.rows.every((row) => row.Summary === 'masked')).toBe(true);
+      await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+      expect(last('dataops:anonymize:verify:response')).toMatchObject({
+        verdict: 'clean',
+        totals: { kept: 9, verified: 9 },
+      });
+    });
+
+    it('masks them in slices by Id across the statuses, none left out nor taken twice', async () => {
+      settings['backup.maxRecordsPerObject'] = 100;
+      const org = articlesOrg(250);
+      const templateId = await template(SUMMARY);
+
+      await send(
+        'dataops:anonymize',
+        { templateId, objects: ['Knowledge__kav'], snapshot: true, slices: true },
+        'm1',
+      );
+
+      expect(last('dataops:anonymize:response')).toMatchObject({
+        status: 'success',
+        recordsProcessed: 250,
+      });
+      expect(org.rows.every((row) => row.Summary === 'masked')).toBe(true);
+      const kept = [1, 2, 3].map((n) => idsKept(`m1-s000${n}`));
+      expect(kept.map((ids) => ids.length)).toEqual([100, 100, 50]);
+      expect(kept.flat()).toEqual(org.rows.map((row) => row.Id));
+    });
+
+    it('keeps to the versions of the filter it is given, whose status the org is then asked for as it is', async () => {
+      const org = articlesOrg(9);
+
+      await send(
+        'backup:execute',
+        { objects: ['Knowledge__kav'], wheres: { Knowledge__kav: "PublishStatus = 'Online'" } },
+        'b1',
+      );
+
+      expect(last('dataops:backup:response')).toMatchObject({ totalRecords: 3 });
+      expect(org.journal.filter(({ soql }) => soql?.includes('FROM Knowledge__kav'))).toHaveLength(
+        1,
+      );
+    });
+  });
+
   describe('of an encrypted field the user reads masked', () => {
     const SSN = [
       {

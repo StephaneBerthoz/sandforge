@@ -446,6 +446,21 @@ describe('sandforge-cleanup', () => {
       process.exitCode = undefined;
     });
 
+    it('reads no article version, which the target deletes with its article alone, and says what does', async () => {
+      const { asked } = org({ IsSandbox: true });
+
+      await run(argv('--objects', 'Knowledge__kav', '--dry-run'));
+
+      expect(asked.filter((soql) => soql.includes('Knowledge__kav'))).toEqual([]);
+      expect(printed).toContain(
+        `  ${'Knowledge__kav'.padEnd(40)} ERROR: Salesforce deletes an article version only with ` +
+          'its article, which a cleanup does not. Remove the run that wrote it (--remove), or ' +
+          'delete the article in Knowledge.',
+      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = undefined;
+    });
+
     describe('what the target runs as the records go', () => {
       /** An Apex trigger of Case that runs before and after its delete. */
       const caseTrigger = {

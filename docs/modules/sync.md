@@ -104,6 +104,7 @@ A run's results say what the API answered, not what the target holds once its fl
 - Configure batch size per object
 - Available objects are loaded from the source org schema, without the objects no copy writes -- the list Forge and Autopilot read: users and their access, metadata, files and the links to them, a record's history, feed or sharing rows, the platform's jobs and logs. A configuration naming one is refused before it runs. A managed package's objects, such as Vlocity's, which Forge's discovery does not walk into, are offered: a sync copies only the objects it is given
 - A per-object WHERE filter may only filter: a clause carrying `LIMIT`, `OFFSET`, `ORDER BY`, `FOR UPDATE`, a subquery, a comment or a semicolon is refused, including one imported from an SFDMU `export.json`
+- Knowledge articles (`Knowledge__kav`) need a filter in an org that reads their versions by one status at a time, as a scratch org does: with none, Simulate, Quick Sync's Estimate and a run say so before the first write, with the filter to give, `PublishStatus = 'Online'` for the articles published there. The target makes a draft of each version it is given, whatever its status in the source: publish them in Knowledge once checked. The target's own versions, matched on a key, are found whatever their status
 - An upsert key (external ID) is a single field API name; two or three fields go in **Match on fields**, where [SFDMU Import](migration.md) puts a composite key such as `Name;Phone`. An empty External ID box counts as no key
 
 ### Fields

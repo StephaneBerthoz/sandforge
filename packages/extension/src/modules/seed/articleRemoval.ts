@@ -28,18 +28,11 @@
  * since the run too: that version would go with it.
  */
 
+import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { BulkDeleteAnswer, RemovalOrg } from '../forge/ForgeRunRemoval.js';
-
-/** An article version object of Lightning Knowledge (`Knowledge__kav`), or of an article type. */
-const ARTICLE_VERSION = /__kav$/i;
-
-/** Whether the records of `objectApiName` are article versions, deleted through their articles. */
-export function isArticleVersionObject(objectApiName: string): boolean {
-  return ARTICLE_VERSION.test(objectApiName);
-}
 
 /** The article object of an article version object: `Knowledge__ka` for `Knowledge__kav`. */
 export function articleObjectOf(versionObject: string): string {
@@ -51,6 +44,11 @@ export const OTHER_VERSIONS_KEPT =
   'Kept: its article holds a version the run did not write — a draft begun on it, or a version ' +
   'published since — which deleting the article would take with it. A removal that takes what ' +
   'changed since the run takes it too.';
+
+/** Why a cleanup leaves article versions, whose deletes the org would refuse one by one. */
+export const ARTICLES_NOT_CLEANED =
+  'Salesforce deletes an article version only with its article, which a cleanup does not. ' +
+  'Remove the run that wrote it (--remove), or delete the article in Knowledge.';
 
 /** What a removal is told of a version no longer in the org: gone with its article. */
 const VERSION_GONE = {

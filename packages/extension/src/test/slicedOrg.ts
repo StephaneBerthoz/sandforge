@@ -5,7 +5,8 @@
  *
  * - A statement keeps the rows its WHERE does: the run's filter of the shape
  *   `(Field LIKE 'prefix%')`, `Id > '…'`, `Id <= '…'`, `Id IN (…)`,
- *   `CreatedDate >= <datetime>`, `IsDeleted = true|false`; `ORDER BY Id`
+ *   `CreatedDate >= <datetime>`, `IsDeleted = true|false`,
+ *   `PublishStatus = '…'`; `ORDER BY Id`
  *   orders them as the org does, by the characters of the Id; `LIMIT n`
  *   keeps the first n. `totalSize` is what the statement selects, its LIMIT
  *   included (`min(LIMIT, rows)`).
@@ -19,6 +20,8 @@
  * - A field the describe does not list is refused, `INVALID_FIELD`, as the
  *   org refuses it; a statement over more rows than `timeoutAbove` runs out
  *   of time, `QUERY_TIMEOUT`, and so does a count when `countTimesOut`.
+ * - Article versions (`…__kav`) are read by their ids or by one status: any
+ *   other statement, a count included, is refused as a scratch org refuses it.
  * - An encrypted field of `encryptedUnseen` is answered masked, as a user
  *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
@@ -30,6 +33,8 @@
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
+
+import { VERSION_FILTER_REFUSAL } from './memoryKnowledgeOrg.js';
 
 /** A row of the org. */
 export type SlicedRow = Record<string, unknown> & { Id: string; CreatedDate?: string };
@@ -82,6 +87,8 @@ function meets(row: SlicedRow, soql: string): boolean {
   const like = /\((\w+) LIKE '([^']*)%'\)/.exec(where);
   if (like && !String(row[like[1]] ?? '').startsWith(like[2])) return false;
   if (/\bIsArchived = true\b/.test(where) && row.IsArchived !== true) return false;
+  const status = /\bPublishStatus = '(\w+)'/.exec(where)?.[1];
+  if (status !== undefined && row.PublishStatus !== status) return false;
   const after = /\bId > '(\w+)'/.exec(where)?.[1];
   if (after !== undefined && !(id > after)) return false;
   const until = /\bId <= '(\w+)'/.exec(where)?.[1];
@@ -233,6 +240,9 @@ export class SlicedOrg {
     // What a duplicate rule wrote: nothing, in an org whose rules matched nothing.
     if (/ FROM DuplicateRecord(?:Item|Set) /.test(soql)) {
       return { records: [], done: true, totalSize: 0 };
+    }
+    if (/ FROM \w+__kav\b/.test(soql) && !/\b(?:Id IN \(|PublishStatus = ')/.test(soql)) {
+      throw refusal(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
     }
     const kept = this.answers(soql, options?.scanAll === true).filter((row) => meets(row, soql));
     if (soql.startsWith('SELECT COUNT() ')) {

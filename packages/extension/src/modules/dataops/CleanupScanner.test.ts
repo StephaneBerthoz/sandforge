@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { ORPHAN_FILL_THRESHOLD } from '@sandforge/shared';
 import type { CleanupObjectScan } from '@sandforge/shared';
 
+import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
+import { orgError } from '../../test/memoryRemovalOrg.js';
 import {
   isOrphanLookup,
   isReliedOn,
@@ -78,6 +80,26 @@ function contactOrg() {
 }
 
 describe('scanCleanup', () => {
+  it('says of the articles of an org that would not count them what deletes one', async () => {
+    const refusal = orgError(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
+    const query = vi.fn(async () => Promise.reject(refusal));
+    const describe = async () => ({ ...contactDescribe, name: 'Knowledge__kav', deletable: false });
+
+    const { objects } = await scanCleanup(
+      { describe, query },
+      { orgId: 'org-1', objects: [{ objectApiName: 'Knowledge__kav' }], staleDays: 365 },
+    );
+
+    expect(objects).toEqual([
+      {
+        status: 'failed',
+        objectApiName: 'Knowledge__kav',
+        message: expect.stringContaining('only with its article'),
+      },
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the orphans of a lookup nearly every record fills, and not of one few fill', async () => {
     const result = await scanCleanup(contactOrg(), {
       orgId: 'org-1',

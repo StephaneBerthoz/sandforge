@@ -10,6 +10,7 @@
  */
 import type { Connection } from 'jsforce';
 
+import { articleReads, isArticleVersionObject } from '../../core/common/articleReads.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
@@ -80,10 +81,12 @@ export function maskedRowsOf(objectApiName: string, where?: string): string | un
 
 /**
  * `conn` as a masking reads `objectApiName` through it: every statement sent
- * through `queryAll` for a task or an event, as it is for any other object.
- * The statement holds {@link maskedRowsOf} itself.
+ * through `queryAll` for a task or an event, a status at a time for article
+ * versions an org reads no other way, as it is for any other object. The
+ * statement holds {@link maskedRowsOf} itself.
  */
 export function throughArchive(conn: PagedReads, objectApiName: string): PagedReads {
+  if (isArticleVersionObject(objectApiName)) return articleReads(conn);
   if (!archivesRows(objectApiName)) return conn;
   return {
     query: ((soql: string, options?: Record<string, unknown>) =>

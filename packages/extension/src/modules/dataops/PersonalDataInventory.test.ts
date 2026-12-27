@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 import type { PiiInventoryObjectScan } from '@sandforge/shared';
 
+import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
+import { orgError } from '../../test/memoryRemovalOrg.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingPage, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { inventoryPersonalData, SAMPLE_FIELDS_PER_QUERY } from './PersonalDataInventory.js';
@@ -43,6 +45,23 @@ function org(records: unknown[] = sampled) {
 }
 
 describe('inventoryPersonalData', () => {
+  it('samples the newest articles of an org that reads them by one status at a time', async () => {
+    const query = vi.fn(async (soql: string) => {
+      const status = / WHERE PublishStatus = '(\w+)' ORDER BY Id DESC LIMIT /.exec(soql)?.[1];
+      if (!status) throw orgError(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
+      const records = status === 'Online' ? sampled : [];
+      return { totalSize: records.length, records };
+    });
+    const describe = async () => ({ ...contactDescribe, name: 'Knowledge__kav' });
+
+    const { objects } = await inventoryPersonalData({ describe, query }, new PIIDetector(), {
+      orgId: 'org-1',
+      objects: ['Knowledge__kav'],
+    });
+
+    expect(objects[0]).toMatchObject({ status: 'scanned', sampled: 3 });
+  });
+
   it('lists, asked for everything, the name parts, the address parts and the long text the detector leaves, each with its rule', async () => {
     const fields = [
       ...contactDescribe.fields,

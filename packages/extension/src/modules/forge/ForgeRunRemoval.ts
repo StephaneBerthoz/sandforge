@@ -20,6 +20,7 @@ import {
 } from '@sandforge/shared';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import {
@@ -57,12 +58,7 @@ import {
 } from '../../core/removal/deleteRecords.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
-import {
-  OTHER_VERSIONS_KEPT,
-  isArticleVersionObject,
-  versionsKeptOf,
-  withArticleRemoval,
-} from '../seed/articleRemoval.js';
+import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
 import {
   QUOTE_OBJECT,
   quoteSyncCopiesOf,

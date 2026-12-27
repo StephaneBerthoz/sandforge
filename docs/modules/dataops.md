@@ -65,6 +65,10 @@ and **Delete**:
   records per object, `sandforge.backup.maxRecordsPerObject` (50,000 unless
   you set it, from 100 to 1,000,000). There is no object picker and no
   incremental mode -- each backup is a new copy
+- Knowledge articles (`Knowledge__kav`), which a template of your own masks, are
+  read a status at a time -- drafts, published, archived -- in an org that reads
+  their versions no other way, as a scratch org does; their backup, their count
+  and their masking ended there on Salesforce's refusal of the read
 - **Back up in slices.** When an object Create backup reads holds more records than
   one backup does -- the masking check of the template picked plans it in
   more than one slice, or the latest backup of it stopped at the cap --
@@ -1669,6 +1673,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   holds something is read, **at most 200 records per object**. When more
   match, the result says so, and only the records listed can be exported or
   erased
+- Knowledge articles are looked in whatever their status, drafts and archived
+  versions with the published ones
 - Records are found by what they hold, not by what points at them: a case
   whose contact is the person is found by its own email and phone fields, not
   through the contact
@@ -1783,6 +1789,11 @@ can be:
   Cancel stops it before its next call of 200 records, the records deleted by
   then said. Every delete is recorded in the audit trail, one you cancelled as
   cancelled
+
+Knowledge articles are not cleaned up: Salesforce deletes a version only with
+its article, every version with it, which a cleanup does not. `sandforge cleanup
+--objects Knowledge__kav` says so and exits `1`, with none counted. Remove
+the run that wrote them, or delete the articles in Knowledge.
 
 A delete takes **at most 1,000 records at a time** (stale records the oldest
 first); run it again for the rest. An export takes 1,000 at a time too, and

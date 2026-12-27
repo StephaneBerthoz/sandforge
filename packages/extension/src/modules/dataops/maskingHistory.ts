@@ -37,6 +37,7 @@ import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/s
 import { historyHoldsValues } from '@sandforge/shared';
 
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { articleReads } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   readFieldDefinitions,
@@ -88,6 +89,7 @@ export function historyOrgOf(
   onRequest: (what: string) => void = () => {},
   describe: (objectApiName: string) => Promise<unknown> = (name) => conn.describe(name),
 ): HistoryOrg {
+  const reads = articleReads(conn);
   return {
     describe,
     count: async (soql) => {
@@ -96,11 +98,11 @@ export function historyOrgOf(
       return answer.totalSize;
     },
     ids: async (soql) => {
-      let page = await conn.query<Record<string, unknown>>(soql);
+      let page = await reads.query<Record<string, unknown>>(soql);
       onRequest('history read');
       const ids = page.records.map((row) => row.Id);
       while (!page.done && page.nextRecordsUrl) {
-        page = await conn.queryMore<Record<string, unknown>>(page.nextRecordsUrl);
+        page = await reads.queryMore<Record<string, unknown>>(page.nextRecordsUrl);
         onRequest('history read');
         ids.push(...page.records.map((row) => row.Id));
       }

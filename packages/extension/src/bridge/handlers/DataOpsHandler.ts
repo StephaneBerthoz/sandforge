@@ -58,6 +58,7 @@ import {
 import type { Connection, QueryOptions, QueryResult } from 'jsforce';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
+import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import {
@@ -3270,7 +3271,8 @@ export class DataOpsHandler implements DomainHandler {
             counted();
             return queryAll(conn, statement);
           };
-    let page: QueryResult<BackupRecord> = await conn.query<BackupRecord>(
+    const reads = articleReads(conn);
+    let page: QueryResult<BackupRecord> = await reads.query<BackupRecord>(
       wide?.first ?? soql,
       options,
     );
@@ -3325,7 +3327,7 @@ export class DataOpsHandler implements DomainHandler {
         if (truncated || next === undefined) return;
         onPage();
         if (stop.aborted) throw new BackupCancelledError();
-        page = await conn.queryMore<BackupRecord>(next, options);
+        page = await reads.queryMore<BackupRecord>(next, options);
         counted();
         checkApiLimits(conn.limitInfo, `dataops:backup query ${safeObj}`);
         continue;
@@ -3356,7 +3358,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       onPage();
       if (stop.aborted) throw new BackupCancelledError();
-      page = await conn.queryMore<BackupRecord>(next, options);
+      page = await reads.queryMore<BackupRecord>(next, options);
       counted();
       checkApiLimits(conn.limitInfo, `dataops:backup query ${safeObj}`);
     }

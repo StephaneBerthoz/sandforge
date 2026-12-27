@@ -12,6 +12,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
+import { isArticleFilterRefusal } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   countFills,
@@ -26,6 +27,7 @@ import {
   SINGLE_FIELD_QUERIES,
 } from './DataQualityScanner.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
+import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { isRecordId } from './RecordRemoval.js';
 
@@ -97,7 +99,9 @@ async function scanObject(
     return {
       status: 'failed',
       objectApiName: target.objectApiName,
-      message: extractErrorMessage(err),
+      // An org that counts versions one status at a time alone: a scan would
+      // name none, and nothing it found could be deleted.
+      message: isArticleFilterRefusal(err) ? ARTICLES_NOT_CLEANED : extractErrorMessage(err),
     };
   }
 

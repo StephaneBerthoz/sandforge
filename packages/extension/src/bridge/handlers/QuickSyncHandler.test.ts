@@ -9,6 +9,8 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { mapFields } from '../../modules/sync/FieldMapping.js';
+import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
+import { orgError } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
@@ -292,6 +294,26 @@ describe('QuickSyncHandler', () => {
         fieldsUnread: 'NOT_FOUND: The requested resource does not exist',
       }),
     ]);
+  });
+
+  it('says which filter to give the articles of a source that reads them by one status at a time', async () => {
+    const { errorCode, message } = VERSION_FILTER_REFUSAL;
+    mockGetConn.mockResolvedValue({
+      query: async () => Promise.reject(orgError(errorCode, message)),
+    } as never);
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-articles',
+        type: 'quicksync:preview',
+        timestamp: Date.now(),
+        payload: { sourceOrgId: 'org-src', selectedObjects: ['Knowledge__kav'], parentObjects: [] },
+      }),
+    );
+
+    expect(JSON.stringify(vi.mocked(deps.broker.postToWebview).mock.calls[0][0])).toContain(
+      "give it the WHERE clause PublishStatus = 'Online' on the Sync tab",
+    );
   });
 
   it('reads the fields of an object beside its count, not after it', async () => {

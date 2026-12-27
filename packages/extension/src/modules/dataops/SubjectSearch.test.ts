@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SubjectSearchObjectResult } from '@sandforge/shared';
 
+import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
+import { orgError } from '../../test/memoryRemovalOrg.js';
 import { phoneLikePattern, phoneTail, searchSubject } from './SubjectSearch.js';
 
 /** A contact describe with one email, two phones and its name. */
@@ -51,6 +53,37 @@ describe('searchSubject', () => {
       "SELECT COUNT() FROM Contact WHERE Email = 'jane@example.com'",
     );
     expect(contact).toMatchObject({ status: 'searched', counted: 0, records: [] });
+  });
+
+  it('finds a person in the articles of an org that reads them by one status at a time', async () => {
+    const held = [
+      { Id: 'ka0000000000002AAA', Email: 'jane@example.com', PublishStatus: 'Online' },
+      { Id: 'ka0000000000001AAA', Email: 'jane@example.com', PublishStatus: 'Draft' },
+    ];
+    const query = vi.fn(async (soql: string) => {
+      const status = / WHERE PublishStatus = '(\w+)' AND \(Email = 'jane@example.com'\)/.exec(soql);
+      if (!status) throw orgError(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
+      const records = held.filter(({ PublishStatus }) => PublishStatus === status[1]);
+      return soql.startsWith('SELECT COUNT()')
+        ? { totalSize: records.length, records: [] }
+        : { totalSize: records.length, records };
+    });
+    const describe = async () => ({ ...contactDescribe, name: 'Knowledge__kav', label: 'Article' });
+
+    const [article] = await searchSubject(
+      { describe, query },
+      {
+        objects: ['Knowledge__kav'],
+        identifiers: { email: 'jane@example.com' },
+        limit: 200,
+      },
+    );
+
+    expect(article).toMatchObject({
+      status: 'searched',
+      counted: 2,
+      records: [{ id: 'ka0000000000001AAA' }, { id: 'ka0000000000002AAA' }],
+    });
   });
 
   it('lists what it found, with the fields each record matched on', async () => {

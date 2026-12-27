@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlOrderBy } from '../../core/common/soqlValidator.js';
 import type {
   CheckpointRefusal,
@@ -68,6 +69,7 @@ import {
 import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
+import { articleSource } from '../../modules/sync/articleSource.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
@@ -2083,7 +2085,7 @@ export class SyncOpsHandler implements DomainHandler {
           const fields = described.length > 0 ? described : ['Id'];
           const pages = {
             // jsforce hands back a thenable `Query`, not a Promise.
-            query: async (q: string) => conn.query<Record<string, unknown>>(q),
+            query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),
             queryMore: async (url: string) => conn.queryMore<Record<string, unknown>>(url),
           };
           return readColumnsApart(
@@ -2147,7 +2149,7 @@ export class SyncOpsHandler implements DomainHandler {
       if (where) {
         soql += ` WHERE ${where}`;
       }
-      const { totalSize } = await sourceConn.query(soql);
+      const { totalSize } = await articleSource(async (q: string) => sourceConn.query(q))(soql);
       return Math.min(totalSize, readCap);
     };
     // Of an account's or a contact's records under the filter, the person
@@ -2187,16 +2189,12 @@ export class SyncOpsHandler implements DomainHandler {
     // gives a record sent without one. A fresh describe is up to date at once.
     const describeTargetFieldsAgain = async (objectApiName: string): Promise<TargetWriteFields> =>
       targetWriteFieldsOf(await targetConn.describe(objectApiName));
+    const targetPages = articleReads({
+      query: async (q: string) => targetConn.query<Record<string, unknown>>(q),
+      queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
+    });
     const queryTargetRows = async (soql: string): Promise<Array<Record<string, unknown>>> =>
-      (
-        await queryAllPages<Record<string, unknown>>(
-          {
-            query: async (q) => targetConn.query<Record<string, unknown>>(q),
-            queryMore: async (url) => targetConn.queryMore<Record<string, unknown>>(url),
-          },
-          soql,
-        )
-      ).records;
+      (await queryAllPages<Record<string, unknown>>(targetPages, soql)).records;
 
     // What a simulation asks the target in place of the write: see
     // `targetLookup`.

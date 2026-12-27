@@ -247,6 +247,8 @@ import {
   SyncOrchestrator,
   type SourceRead,
 } from '../src/modules/sync/SyncOrchestrator.js';
+import { articleReads } from '../src/core/common/articleReads.js';
+import { articleSource } from '../src/modules/sync/articleSource.js';
 import { orgDeltaReads, sourceReadWhere } from '../src/modules/sync/SyncDelta.js';
 import { DataSync } from '../src/modules/sync/DataSync.js';
 import {
@@ -1500,7 +1502,7 @@ export function buildQueryFn(
     const clause = sourceReadWhere(objectConfig.where, read?.changedSince);
     const where = clause ? ` WHERE ${clause}` : '';
     const pages = {
-      query: async (q: string) => conn.query<Record<string, unknown>>(q),
+      query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),
       queryMore: async (url: string) => conn.queryMore<Record<string, unknown>>(url),
     };
     const described = await conn.sobject(object).describe();
@@ -1583,7 +1585,7 @@ export function cliCountFn(conn: Connection, bound?: number) {
     const object = objectConfig.objectApiName;
     if (!API_NAME_RE.test(object)) throw new Error(`Not an SObject API name: ${object}`);
     const clause = sourceReadWhere(objectConfig.where, read?.changedSince);
-    const { totalSize } = await conn.query(
+    const { totalSize } = await articleSource(async (q: string) => conn.query(q))(
       `SELECT COUNT() FROM ${object}${clause ? ` WHERE ${clause}` : ''}`,
     );
     return bound === undefined ? totalSize : Math.min(totalSize, bound);
@@ -2641,17 +2643,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       meta: fileConfigStore(join(backupDir, 'snapshots.json')),
     });
   }
+  const targetPages = articleReads({
+    query: async (q: string) => targetConn.query<Record<string, unknown>>(q),
+    queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),
+  });
   /** Every row a statement over the target returns. */
   const targetRows = async (soql: string): Promise<Array<Record<string, unknown>>> =>
-    (
-      await queryAllPages<Record<string, unknown>>(
-        {
-          query: async (q) => targetConn.query<Record<string, unknown>>(q),
-          queryMore: async (url) => targetConn.queryMore<Record<string, unknown>>(url),
-        },
-        soql,
-      )
-    ).records;
+    (await queryAllPages<Record<string, unknown>>(targetPages, soql)).records;
   const keeper = overwrites
     ? syncOverwriteKeeper({
         query: targetRows,

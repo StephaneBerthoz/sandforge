@@ -50,6 +50,25 @@ describe('SlicedOrg', () => {
     expect(Object.keys(next.records[0]).sort()).toEqual(['Email', 'Id', 'attributes']);
   });
 
+  it('reads article versions by their ids or one status, and refuses any other statement on them', async () => {
+    const version = (n: number, PublishStatus: string) => ({ Id: `ka0${n}`, PublishStatus });
+    const org = new SlicedOrg([version(1, 'Online'), version(2, 'Draft')], {
+      objectApiName: 'Knowledge__kav',
+    });
+    const conn = connectionOf(org);
+
+    for (const refused of [
+      'SELECT COUNT() FROM Knowledge__kav',
+      "SELECT Id FROM Knowledge__kav WHERE Id > 'ka00' ORDER BY Id LIMIT 5",
+    ]) {
+      await expect(conn.query(refused)).rejects.toMatchObject({ errorCode: 'MALFORMED_QUERY' });
+    }
+    const online = "SELECT Id FROM Knowledge__kav WHERE PublishStatus = 'Online'";
+    expect((await conn.query(online)).records.map((r) => r.Id)).toEqual(['ka01']);
+    const byId = "SELECT Id FROM Knowledge__kav WHERE Id IN ('ka02')";
+    expect((await conn.query(byId)).records.map((r) => r.Id)).toEqual(['ka02']);
+  });
+
   it('keeps the rows of a filter, a range, a list of ids and a creation date', async () => {
     let now = Date.parse('2026-11-14T10:00:00.000Z');
     const org = new SlicedOrg([1, 2, 3, 4].map(contact), { now: () => now });

@@ -32,6 +32,7 @@ import type {
   SyncSimulatedRefusal,
 } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { articleReads } from '../../core/common/articleReads.js';
 import { leftToThePlatformNote, type RowsLeftOut } from '../../core/common/platformRecords.js';
 import {
   assertSoqlIdentifier,
@@ -198,6 +199,7 @@ export function targetLookup(
   keyField: string,
   keys: readonly (string | number | boolean)[],
 ) => Promise<ReadonlyMap<string, number>> {
+  const reads = articleReads(target);
   return async (_orgId, objectConfig, keyField, keys) => {
     const object = sanitizeSoqlObjectName(objectConfig.objectApiName);
     const field = assertSoqlIdentifier(keyField);
@@ -205,7 +207,7 @@ export function targetLookup(
     for (const batch of keyBatches(keys)) {
       if (signal?.aborted) throw new Error('The simulation was cancelled.');
       const { records } = await queryAllPages(
-        target,
+        reads,
         `SELECT ${field} FROM ${object} WHERE ${field} IN (${batch.map(soqlLiteral).join(', ')})`,
       );
       for (const row of records) {
