@@ -379,9 +379,9 @@ Usage:
   too — and writes nothing past them: a record whose flow fails in the save
   is refused there, and the org's own emails stop for the day. What sends
   and could not be read — a flow's definition refused or past the read's
-  bound, a flow a package installed, which the org lets no one read — is
-  said not counted (with --dry-run --json, under writePlan.emailsUncounted),
-  and refuses nothing: --accept-automation already covers it.
+  bound, one a managed package hides — is said not counted (with --dry-run
+  --json, under writePlan.emailsUncounted), and refuses nothing:
+  --accept-automation already covers it.
 
 Required:
   --record <id>          Source record ID (any object a clone writes — prefix detected automatically);

@@ -1467,8 +1467,7 @@ describe('previewLines', () => {
 
   it('says the emails of what sends them and could not be read were not counted, though nothing it read sends one, and prints it in --json', () => {
     const uncounted =
-      'the definition of Account feedback (package survey_kit, whose flows the org lets no one ' +
-      'read) on Account';
+      'the definition of Account feedback (hidden by the package survey_kit) on Account';
     const answer = {
       diff: diffOf([object({ toGiveBack: { records: 2, fields: 2, clearedLookups: 0 } })]),
       estimate,

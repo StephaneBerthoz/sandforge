@@ -124,6 +124,12 @@ describe('mutePlanOf', () => {
             flow({ label: 'Plain' }),
             flow({ label: 'Unread', apiName: 'Unread', condition: 'notRead' }),
             flow({ label: 'Packaged', apiName: 'pkg__Packaged', condition: 'unreadable' }),
+            flow({
+              label: 'Reminder',
+              apiName: 'Reminder',
+              condition: 'unreadable',
+              hiddenByPackage: 'pkg',
+            }),
             bypassed('Bypass_Nowhere', { label: 'Orphan bypass', apiName: 'Orphan' }),
           ],
           triggers: [
@@ -142,6 +148,7 @@ describe('mutePlanOf', () => {
       ['Plain', 'noBypass'],
       ['Unread', 'notRead'],
       ['Packaged', 'managedPackage'],
+      ['Reminder', 'managedPackage'],
       ['Orphan bypass', 'noPermissionSet'],
     ]);
   });

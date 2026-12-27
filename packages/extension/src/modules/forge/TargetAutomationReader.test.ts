@@ -8,12 +8,12 @@ import type {
   ForgeTargetFlow,
   ForgeTargetObjectAutomation,
 } from '@sandforge/shared';
-import { emailsPerInsertOf, mutePlanOf } from '@sandforge/shared';
+import { emailSendersOf, emailsPerInsertOf, mutePlanOf, stillRunningOf } from '@sandforge/shared';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ASSIGN_RIGHT_SOQL } from './AutomationMuteLease.js';
 import { CHANGE_EVENT_FLOWS_SOQL } from './changeEventsRead.js';
 import { CHANNEL_MEMBERS_QUERY } from '../realtime/publishingObjects.js';
-import { emailsUncountedOf, insertsOf, writePlanOf } from './ForgeRunGate.js';
+import { emailsUncountedOf, insertsOf, sendersUnreadOf, writePlanOf } from './ForgeRunGate.js';
 
 /** The memory org's connection, as a read reaches its queries. */
 type MemoryQuery = {
@@ -60,6 +60,9 @@ import {
   type ToolingAnswer,
   type ToolingRetrieve,
 } from './TargetAutomationReader.js';
+
+/** The version of a hidden flow or process, by a real id. */
+const HIDDEN_ID = '301000000000237AAA';
 
 /** A node of a discovered graph, included unless told. */
 function node(objectApiName: string, overrides: Partial<ForgeGraphNode> = {}): ForgeGraphNode {
@@ -1598,9 +1601,221 @@ describe('TargetAutomationReader', () => {
     const plan = writePlanOf([{ objectApiName: 'Contact', rows: [], counted: { rows: 3 } }]);
     expect(emailsPerInsertOf(automation)).toEqual([]);
     expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
-      'the definition of Contact feedback (package survey_kit, whose flows the org lets no ' +
-        'one read) on Contact',
+      'the definition of Contact feedback (hidden by the package survey_kit) on Contact',
     );
+  });
+
+  describe('a definition a managed package hides', () => {
+    /** The definition an org gave of a hidden flow, its version asked for by its real id. */
+    const emptied = (label: string, processType = 'AutoLaunchedFlow') => ({
+      apiVersion: 59,
+      description: 'Moves the record on.',
+      environments: ['Default'],
+      label,
+      processType,
+    });
+    const ofPackage = (row: Record<string, unknown>) => ({
+      ...row,
+      NamespacePrefix: 'shelter_kit',
+    });
+    const plan = writePlanOf([{ objectApiName: 'Task', rows: [], counted: { rows: 3 } }]);
+    /** How the read may ask for a definition: in composites by id, in composites of queries, or one a request. */
+    const WAYS = [
+      ['retrieved by id', { composites: true, retrieves: true }],
+      ['queried in composites', { composites: true }],
+      ['queried one a request', {}],
+    ] as const;
+
+    it.each(WAYS)(
+      'is unreadable, its package named, though the org gives it with a real id and no error (%s)',
+      async (_way, asked) => {
+        const target = fakeTarget({
+          flows: [
+            ofPackage(flowRow('Task', 'Move_on', 'RecordAfterSave', 'CreateAndUpdate', HIDDEN_ID)),
+          ],
+          metadata: { [HIDDEN_ID]: emptied('Move on') },
+          ...asked,
+        });
+
+        const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+        expect(automation.objects[0].flows).toEqual([
+          readFlow({
+            apiName: 'Move_on',
+            label: 'Move on',
+            startsOn: 'createAndUpdate',
+            condition: 'unreadable',
+            hiddenByPackage: 'shelter_kit',
+          }),
+        ]);
+        // What follows from it: it may send, so the run asks; its emails are
+        // said not counted, its package named; the plan says it is hidden.
+        const running = stillRunningOf(automation, undefined);
+        expect(emailSendersOf(running)).toEqual([
+          { objectApiName: 'Task', kind: 'flow', name: 'Move on', why: 'notRead' },
+        ]);
+        expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
+          'the definition of Move on (hidden by the package shelter_kit) on Task',
+        );
+        expect(automationLines(automation, 'TGT').join('\n')).toContain(
+          'flow "Move on" (after save; start condition hidden by the package shelter_kit)',
+        );
+        expect(mutePlanOf(automation).stillRuns).toEqual([
+          { objectApiName: 'Task', kind: 'flow', name: 'Move on', why: 'managedPackage' },
+        ]);
+      },
+    );
+
+    it('keeps read a flow of a package that lets it be read, and one whose start has no condition', async () => {
+      const target = fakeTarget({
+        flows: [
+          ofPackage(flowRow('Task', 'Template', 'RecordAfterSave', 'Create', '301000000000001AAA')),
+          flowRow('Task', 'Plain', 'RecordAfterSave', 'Create', '301000000000002AAA'),
+          flowRow('Task', 'Empty', 'RecordBeforeSave', 'Create', '301000000000003AAA'),
+        ],
+        metadata: {
+          '301000000000001AAA': {
+            ...emptied('Template'),
+            start: { object: 'Task', triggerType: 'RecordAfterSave', recordTriggerType: 'Create' },
+            actionCalls: [{ name: 'Mail', label: 'Mail', actionType: 'emailSimple' }],
+          },
+          '301000000000002AAA': {
+            start: { object: 'Task', triggerType: 'RecordAfterSave', filters: [] },
+          },
+          '301000000000003AAA': { start: {} },
+        },
+        composites: true,
+        retrieves: true,
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      expect(
+        automation.objects[0].flows.map((f) => [f.label, f.condition, f.hiddenByPackage]),
+      ).toEqual([
+        ['Empty', 'read', undefined],
+        ['Plain', 'read', undefined],
+        ['Template', 'read', undefined],
+      ]);
+      expect(automation.objects[0].flows[2].messages).toEqual([
+        { kind: 'email', name: 'Mail', limit: 'SingleEmail' },
+      ]);
+      expect(emailsUncountedOf(automation, insertsOf(plan))).toBeUndefined();
+    });
+
+    it('says unreadable, naming no package, a flow of the org whose version came back without its definition', async () => {
+      const target = fakeTarget({
+        flows: [flowRow('Task', 'Gone', 'RecordAfterSave', 'Create', HIDDEN_ID, true)],
+        metadata: { [HIDDEN_ID]: emptied('Gone') },
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      // The asynchronous path its row says is kept: nothing else says it.
+      expect(automation.objects[0].flows).toEqual([
+        readFlow({
+          apiName: 'Gone',
+          label: 'Gone',
+          condition: 'unreadable',
+          paths: [{ kind: 'async' }],
+        }),
+      ]);
+    });
+
+    it('names the package of a flow whose version the org names by no id', async () => {
+      const target = fakeTarget({
+        flows: [ofPackage(flowRow('Task', 'Move_on', 'RecordAfterSave', 'Create', 'Move_on-1'))],
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      expect(automation.objects[0].flows[0]).toMatchObject({
+        condition: 'unreadable',
+        hiddenByPackage: 'shelter_kit',
+      });
+    });
+
+    it('is unreadable for a process too, on the object its row or its variables give', async () => {
+      const target = fakeTarget({
+        processes: [
+          ofPackage(processRow('Follow_up', HIDDEN_ID, 'Task')),
+          ofPackage(processRow('Escalate', '301000000000238AAA')),
+        ],
+        variables: [
+          {
+            FlowVersionViewId: '301000000000238AAA',
+            ApiName: 'myVariable_current',
+            ObjectType: 'Task',
+          },
+        ],
+        metadata: {
+          [HIDDEN_ID]: emptied('Follow up', 'Workflow'),
+          '301000000000238AAA': emptied('Escalate', 'Workflow'),
+        },
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      expect(
+        automation.objects[0].processes?.map((p) => [p.label, p.condition, p.hiddenByPackage]),
+      ).toEqual([
+        ['Escalate', 'unreadable', 'shelter_kit'],
+        ['Follow up', 'unreadable', 'shelter_kit'],
+      ]);
+      expect(automation.unread).toEqual([]);
+      expect(emailSendersOf(stillRunningOf(automation, undefined)).map((s) => s.name)).toEqual([
+        'Escalate',
+        'Follow up',
+      ]);
+    });
+
+    it('says a process it hides that nothing places on an object, which may be one of the run', async () => {
+      const target = fakeTarget({
+        processes: [ofPackage(processRow('Follow_up', HIDDEN_ID))],
+        metadata: { [HIDDEN_ID]: emptied('Follow up', 'Workflow') },
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      expect(automation.objects).toEqual([]);
+      expect(automation.unread).toEqual([
+        {
+          part: 'processes',
+          reason:
+            'neither the object Follow up (hidden by the package shelter_kit) runs on nor what ' +
+            'it does could be read',
+        },
+      ]);
+      expect(sendersUnreadOf(automation.unread)).toContain('Follow up');
+    });
+
+    it('keeps a workflow rule whose definition says neither whether it is active nor what triggers it', async () => {
+      const target = fakeTarget({
+        rules: [
+          { ...ruleRow('01Q000000000001AAA', 'Remind', 'Task'), NamespacePrefix: 'shelter_kit' },
+          { ...ruleRow('01Q000000000002AAA', 'Off', 'Task'), NamespacePrefix: 'shelter_kit' },
+        ],
+        metadata: {
+          '01Q000000000001AAA': { description: 'Reminds the owner.' },
+          '01Q000000000002AAA': { active: false, triggerType: 'onCreateOnly', actions: [] },
+        },
+      });
+
+      const automation = await new TargetAutomationReader(target.deps).read('tgt', ['Task']);
+
+      expect(automation.objects[0].workflowRules).toEqual([
+        readFlow({
+          apiName: 'shelter_kit.Remind',
+          label: 'shelter_kit.Remind',
+          startsOn: 'createAndUpdate',
+          condition: 'unreadable',
+          hiddenByPackage: 'shelter_kit',
+        }),
+      ]);
+      expect(emailSendersOf(stillRunningOf(automation, undefined))).toEqual([
+        { objectApiName: 'Task', kind: 'workflowRule', name: 'shelter_kit.Remind', why: 'notRead' },
+      ]);
+    });
   });
 
   it('leaves out a trigger that runs on an undelete alone, which fires on no write of a run', async () => {

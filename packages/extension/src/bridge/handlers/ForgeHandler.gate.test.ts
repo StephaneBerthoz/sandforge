@@ -1862,8 +1862,7 @@ describe('forge:execute, the gate before the first write', () => {
           expect.objectContaining({
             total: 11,
             emailsUncounted:
-              'the definition of Contact feedback (package survey_kit, whose flows the org lets ' +
-              'no one read) on Contact',
+              'the definition of Contact feedback (hidden by the package survey_kit) on Contact',
           }),
         );
         expect(questions[1]).not.toHaveProperty('emails');

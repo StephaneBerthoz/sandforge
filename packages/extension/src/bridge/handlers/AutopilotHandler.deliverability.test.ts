@@ -15,6 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { answeringDeliverability, type DeliverabilityLevel } from '../../test/deliverabilityOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -277,6 +278,21 @@ describe('autopilot:execute, the emails of what still runs', () => {
       outcome: 'success',
       details: expect.objectContaining({ deliverability: 'all', confirmed: 'emails' }),
     });
+  });
+
+  it('asks about a flow a managed package hides, which may send, and writes nothing once declined', async () => {
+    answer = false;
+    target('all');
+
+    const { executePlan } = await run(await readHiddenFlowOn(['Lead']));
+
+    expect(questions[0]).toMatchObject({
+      deliverability: {
+        reading: { level: 'all' },
+        senders: [{ objectApiName: 'Lead', kind: 'flow', name: HIDDEN_FLOW_LABEL, why: 'notRead' }],
+      },
+    });
+    expect(executePlan).not.toHaveBeenCalled();
   });
 
   it('says the emails reach the addresses the records keep when the run keeps them', async () => {

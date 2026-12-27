@@ -745,9 +745,9 @@ describe('docs/modules/checkpoint.md', () => {
 
     expect(section(DOC, '## The preview')).toContain(
       'What sends emails and could not be read -- a flow, process or rule whose definition the ' +
-        'org refused or the read left past its bound, a flow a package installed, which the org ' +
-        'lets no one read -- is named as not counted, even when nothing else sends, and the box ' +
-        'covers it: a rewind is never refused for it',
+        'org refused or the read left past its bound, one a managed package hides -- is named as ' +
+        'not counted, even when nothing else sends, and the box covers it: a rewind is never ' +
+        'refused for it',
     );
     expect(section(DOC, '## Undo')).toContain(
       'and what of it sends emails that were not counted, as an undo has no preview to say it',

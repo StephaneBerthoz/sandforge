@@ -1340,14 +1340,13 @@ describe('RewindPreview', () => {
     const { onRewind } = renderPreview();
     answerPreview({
       emailsUncounted:
-        'the definition of Account feedback (package survey_kit, whose flows the org lets no one ' +
-        'read) on Account',
+        'the definition of Account feedback (hidden by the package survey_kit) on Account',
     });
 
     expect(screen.queryByTestId('checkpoint-preview-emails')).not.toBeInTheDocument();
     expect(screen.getByTestId('checkpoint-preview-emails-uncounted').textContent).toBe(
       'What DEV-SB runs as the rewind writes could not all be read (the definition of Account ' +
-        'feedback (package survey_kit, whose flows the org lets no one read) on Account), so the ' +
+        'feedback (hidden by the package survey_kit) on Account), so the ' +
         'emails it sends were not counted against its daily limits.',
     );
     expect(screen.getByTestId('checkpoint-preview-rewind')).toBeDisabled();

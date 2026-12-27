@@ -4095,9 +4095,16 @@ export interface ForgeTargetFlow {
   /**
    * Whether its start condition was read — for a process or a workflow rule,
    * its definition: `notRead` past the bound the read keeps to, one request
-   * each; `unreadable` when the org refused it.
+   * each; `unreadable` when the org refused it, or gave it emptied of all it
+   * does, as it gives the one a managed package hides.
    */
   condition: 'read' | 'notRead' | 'unreadable';
+  /**
+   * The package, by its namespace, that hides its definition: no user of the
+   * org reads what it does. Absent for any other, and for one refused for
+   * another reason.
+   */
+  hiddenByPackage?: string;
   /**
    * The fields of the record its start condition requires filled, each a term
    * the condition requires with the others — `NOT(ISBLANK({!$Record.AccountId}))`,

@@ -24,6 +24,7 @@ import {
 } from '../../modules/frozendataset/index.js';
 import { EMAIL_NOT_PERMITTED } from '../../modules/forge/targetDeliverability.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 vi.mock('../../logger.js', () => ({
@@ -295,6 +296,23 @@ describe('a Frozen load, what still runs as it writes, and the emails it sends',
         details: { code: 'EMAILS_NOT_ACCEPTED', deliverability: 'all' },
       }),
     ]);
+  });
+
+  it('refuses it as well for a flow a managed package hides, which may send, until they are accepted', async () => {
+    handler.setTargetAutomation({ read: () => readHiddenFlowOn(['Contact']) });
+
+    await load();
+
+    expect(loaderLoad).not.toHaveBeenCalled();
+    const error = errorOf();
+    expect(error?.code).toBe('EMAILS_NOT_ACCEPTED');
+    expect(error?.message).toContain(HIDDEN_FLOW_LABEL);
+    expect(error?.emails).toMatchObject({
+      uncounted: expect.stringContaining(
+        `${HIDDEN_FLOW_LABEL} (hidden by the package ${HIDING_PACKAGE})`,
+      ),
+      deliverability: { reading: { level: 'all' } },
+    });
   });
 
   it("counts a pilot's emails on what the pilot writes, its load and its preview alike", async () => {

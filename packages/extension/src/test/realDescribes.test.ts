@@ -9,6 +9,7 @@ import { answeringDeliverability } from './deliverabilityOrg.js';
 import { duplicateRuleOrg } from './duplicateRuleOrg.js';
 import { EmptyFixtureOrg } from './emptyFixtureOrg.js';
 import { selectRows } from './fakeSoql.js';
+import { hiddenFlowDeps } from './hiddenFlowOrg.js';
 import { idField, keptTargetOrg, textField } from './keptTargetOrg.js';
 import { countingConnection, largeOrg } from './largeOrg.js';
 import { limitTriggerOrg } from './limitTriggerOrg.js';
@@ -655,6 +656,8 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
       { Case: [{ Id: CASE, Name: 'Late' }] },
       `SELECT Id, Name FROM Case WHERE Id IN ('${CASE}')`,
     ),
+  'hiddenFlowOrg.ts': () =>
+    hiddenFlowDeps('Task').query('tgt', 'SELECT Id, Namespace FROM FlowDefinitionView'),
   'keptTargetOrg.ts': () =>
     keptTargetOrg({ Order: [idField, textField('Nickname')] }, {}).deps.queryRecords(
       'tgt',

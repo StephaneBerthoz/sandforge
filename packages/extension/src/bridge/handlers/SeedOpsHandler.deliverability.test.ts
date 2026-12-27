@@ -22,6 +22,7 @@ import { SeedOpsHandler } from './SeedOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { EMAIL_NOT_PERMITTED } from '../../modules/forge/targetDeliverability.js';
@@ -333,6 +334,22 @@ describe('SeedOpsHandler — a seed on the emails of what still runs', () => {
       outcome: 'success',
       details: { deliverability: 'all', confirmed: 'emails' },
     });
+  });
+
+  it('asks about a flow a managed package hides, which may send, before it writes anything', async () => {
+    developerEdition();
+    read.mockImplementation(() => readHiddenFlowOn(['Contact', 'Account']));
+    answering('declined');
+
+    await execute();
+
+    expect(question()).toMatchObject({
+      deliverability: {
+        reading: { level: 'all' },
+        senders: [{ objectApiName: 'Contact', name: HIDDEN_FLOW_LABEL, why: 'notRead' }],
+      },
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('writes nothing when the answer is no', async () => {

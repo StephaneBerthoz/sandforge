@@ -27,6 +27,7 @@ import { SyncOrchestrator } from '../../modules/sync/SyncOrchestrator.js';
 import type { SyncOrchestratorDeps } from '../../modules/sync/SyncOrchestrator.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
+import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { answeringDeliverability, type DeliverabilityLevel } from '../../test/deliverabilityOrg.js';
 import {
   noteStorageBegun,
@@ -680,6 +681,23 @@ describe('a Sync run whose target delivers the emails of what still runs', () =>
     const details = entryOf('run-no')?.details;
     expect(details).toMatchObject({ code: 'SYNC_WRITE_DECLINED', deliverability: 'all' });
     expect(details).not.toHaveProperty('confirmed');
+  });
+
+  it('asks about a flow a managed package hides, which may send, before it writes anything', async () => {
+    asked.answer = false;
+    handler.setTargetAutomation({ read: () => readHiddenFlowOn(['Contact']) });
+    const { create } = mockOrgs(5, 4, 15, 'all');
+
+    await send(handler, 'sync:execute', 'run-hidden', { config: config() });
+
+    expect(asked.questions).toHaveLength(1);
+    expect(asked.questions[0]).toMatchObject({
+      deliverability: {
+        reading: { level: 'all' },
+        senders: [{ objectApiName: 'Contact', name: HIDDEN_FLOW_LABEL, why: 'notRead' }],
+      },
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('asks nothing of an org that withholds them, and says it read them so', async () => {

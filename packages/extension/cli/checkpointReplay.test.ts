@@ -8,7 +8,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 
@@ -81,6 +81,8 @@ import {
 } from './mcpReplayValues.js';
 import { runsDirOf, stampedId, summaryPathOf } from './mcpRuns.js';
 import { loadRecordsRefusal } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
+import { answeringDeliverability } from '../src/test/deliverabilityOrg.js';
+import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
 import {
   REPLAYING_USER,
   SOURCE_ORG_ID,
@@ -148,6 +150,9 @@ const LIMITS = {
   DailyBulkApiBatches: { Max: 15_000, Remaining: 15_000 },
 };
 
+/** Whether the other org delivers what its automation sends, where a test says so: it withholds it otherwise. */
+let deliversEmails = false;
+
 /** The data storage the other org has left, where a test gives it less than {@link LIMITS}. */
 let storageLeft: { Max: number; Remaining: number } | undefined;
 
@@ -169,10 +174,16 @@ function connectionOf(target: ReplayTargetOrg) {
     get version() {
       return org.version;
     },
-    request: async (request: { method: string; url: string }) =>
-      /\/limits\/?$/.test(request.url)
-        ? { ...LIMITS, ...(storageLeft ? { DataStorageMB: storageLeft } : {}) }
-        : org.request(request),
+    request: async (request: { method: string; url: string }) => {
+      if (/\/limits\/?$/.test(request.url)) {
+        return { ...LIMITS, ...(storageLeft ? { DataStorageMB: storageLeft } : {}) };
+      }
+      return deliversEmails
+        ? answeringDeliverability('all', (other) => org.request(other as typeof request)).request(
+            request,
+          )
+        : org.request(request);
+    },
     query: async (soql: string, options?: { scanAll?: boolean }) => {
       if (/\bFROM Organization\b/.test(soql)) {
         return page([{ Id: target.organizationId, IsSandbox: true }]);
@@ -281,6 +292,14 @@ async function exportedOf(world: ReplayWorld): Promise<{ file: string; key: Buff
   return world.exported();
 }
 
+/** What the other org runs where a package hides a flow that starts on its contacts. */
+let hiddenFlow: ForgeTargetAutomation;
+
+beforeAll(async () => {
+  // Read by the reader itself, before each test stands in for it.
+  hiddenFlow = await readHiddenFlowOn(['Contact', 'Account']);
+});
+
 beforeEach(() => {
   vi.spyOn(TargetAutomationReader.prototype, 'read').mockResolvedValue(NOTHING_RUNS);
   vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
@@ -303,6 +322,7 @@ afterEach(() => {
   vi.mocked(loadOrg).mockClear();
   writes.target = undefined;
   storageLeft = undefined;
+  deliversEmails = false;
   process.exitCode = undefined;
   for (const world of worlds.splice(0)) world.remove();
 });
@@ -939,6 +959,19 @@ describe('sandforge checkpoint replay', () => {
 
     expect(code).toBe(2);
     expect(stdout).toContain('would create copies of 9');
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('writes nothing into an org that delivers its emails, for a flow a managed package hides, until they are accepted: exit 1', async () => {
+    const world = await made();
+    deliversEmails = true;
+    vi.mocked(TargetAutomationReader.prototype.read).mockResolvedValue(hiddenFlow);
+
+    const code = await run(world, ...of(world, '--yes', '--accept-automation'));
+
+    expect(stdout + stderr).toContain('EMAILS_NOT_ACCEPTED');
+    expect(stdout + stderr).toContain(HIDDEN_FLOW_LABEL);
+    expect(code).toBe(1);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 

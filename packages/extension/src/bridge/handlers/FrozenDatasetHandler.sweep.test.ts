@@ -760,7 +760,10 @@ describe('a sweep asked with the removal of a Frozen load', () => {
                   : sub.url.endsWith(`/Flow/${VERSION}`)
                     ? {
                         Id: VERSION,
-                        Metadata: { recordCreates: [{ name: 'Task', object: 'Task' }] },
+                        Metadata: {
+                          start: { object: 'Contact', triggerType: 'RecordAfterSave' },
+                          recordCreates: [{ name: 'Task', object: 'Task' }],
+                        },
                       }
                     : { totalSize: 0, done: true, records: [] },
               };

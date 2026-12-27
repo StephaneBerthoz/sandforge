@@ -306,7 +306,7 @@ export function emailsPerInsertOf(
  * none of either.
  *
  * A flow, a process or a rule whose definition was not read — refused, past
- * the read's bound, or a package's, whose flows no user reads — has no
+ * the read's bound, or hidden by the package that installed it — has no
  * actions here, and counts as sending none: what says it was not counted is
  * the extension's `emailsUncountedOf` (`ForgeRunGate`), which a count of
  * these goes with.
@@ -345,8 +345,8 @@ export function emailsPerWriteOf(
  *
  * - a flow, a process or a workflow rule with an email action — a Send Email,
  *   an email alert — on whichever path of it (`email`);
- * - one whose definition was not read — refused, past the read's bound, or a
- *   package's, whose flows no user reads — which may send one (`notRead`).
+ * - one whose definition was not read — refused, past the read's bound, or
+ *   hidden by the package that installed it — which may send one (`notRead`).
  *   One that runs before the save sends nothing, and is not among them; one
  *   that runs before a delete may, and is;
  * - the assignment rules of the objects the run inserts or writes again, when

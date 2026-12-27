@@ -19,9 +19,8 @@
  * says too much. What an Apex trigger sends is not read.
  *
  * What a flow, a process or a rule whose definition was not read sends is
- * counted as nothing, and said so (`checkpointEmailsUncounted`): a flow a
- * package runs after the save of its object is one, as no user reads a
- * package's flows. A rewind is not refused for it, which would refuse every
+ * counted as nothing, and said so (`checkpointEmailsUncounted`): a flow whose
+ * definition a managed package hides is one. A rewind is not refused for it, which would refuse every
  * rewind of an org where a package runs a flow on an object the checkpoint
  * holds: it fires as the rewind writes, so the rewind asks for its automation
  * to be accepted, and the question says its emails were not counted.

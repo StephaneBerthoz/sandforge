@@ -857,8 +857,31 @@ describe('countedTargetEmails', () => {
     );
 
     expect(emails.unread).toBe(
-      'the definition of Contact feedback (package survey_kit, whose flows the org lets no ' +
-        'one read) on Contact',
+      'the definition of Contact feedback (hidden by the package survey_kit) on Contact',
+    );
+  });
+
+  it('names the package that hides a flow whose API name holds no namespace', async () => {
+    const emails = await count(
+      planOf(['Contact', 5]),
+      targetOf([
+        {
+          objectApiName: 'Contact',
+          flows: [
+            flow({
+              apiName: 'Send_the_reminder',
+              label: 'Send the reminder',
+              condition: 'unreadable',
+              hiddenByPackage: 'shelter_kit',
+            }),
+          ],
+          triggers: [],
+        },
+      ]),
+    );
+
+    expect(emails.unread).toBe(
+      'the definition of Send the reminder (hidden by the package shelter_kit) on Contact',
     );
   });
 });

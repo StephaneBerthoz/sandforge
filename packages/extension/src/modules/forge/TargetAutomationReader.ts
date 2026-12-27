@@ -44,7 +44,10 @@
  *   subrequest the org halts sent again among them
  *   ({@link readInComposites}); one query a request, where no composite can
  *   be sent, it takes {@link CONDITIONS_BOUND} flows and
- *   {@link DEFINITIONS_BOUND} processes and rules;
+ *   {@link DEFINITIONS_BOUND} processes and rules. The definition a managed
+ *   package hides comes with no refusal, emptied of all it does: it is told
+ *   by what every definition holds ({@link holdsFlow}), never taken for a
+ *   flow that does nothing;
  * - the assignment rules from `AssignmentRule` (Case and Lead only), the
  *   duplicate rules from `DuplicateRule`, and the custom permissions of the
  *   user the read runs as — the user the run writes as — from
@@ -312,8 +315,9 @@ const REQUESTS_IN_FLIGHT = 4;
 
 /** The active record-triggered flows of an org, every object's. */
 export const FLOWS_SOQL =
-  'SELECT ApiName, Label, TriggerType, RecordTriggerType, TriggerObjectOrEvent.QualifiedApiName, ' +
-  'ActiveVersionId, HasAsyncAfterCommitPath FROM FlowDefinitionView WHERE IsActive = true ' +
+  'SELECT ApiName, NamespacePrefix, Label, TriggerType, RecordTriggerType, ' +
+  'TriggerObjectOrEvent.QualifiedApiName, ActiveVersionId, HasAsyncAfterCommitPath ' +
+  'FROM FlowDefinitionView WHERE IsActive = true ' +
   "AND TriggerType IN ('RecordBeforeSave', 'RecordAfterSave', 'RecordBeforeDelete')";
 
 /** The active Apex triggers of an org, every object's, with the events each runs on. */
@@ -324,8 +328,8 @@ export const TRIGGERS_SOQL =
 
 /** The active Process Builder processes of an org, every object's. */
 export const PROCESSES_SOQL =
-  'SELECT ApiName, Label, TriggerObjectOrEvent.QualifiedApiName, ActiveVersionId ' +
-  "FROM FlowDefinitionView WHERE IsActive = true AND ProcessType = 'Workflow'";
+  'SELECT ApiName, NamespacePrefix, Label, TriggerObjectOrEvent.QualifiedApiName, ' +
+  "ActiveVersionId FROM FlowDefinitionView WHERE IsActive = true AND ProcessType = 'Workflow'";
 
 /** The workflow rules of an org, every object's, active or not. */
 export const WORKFLOW_RULES_SOQL =
@@ -903,6 +907,8 @@ interface ReadFlow {
   objectApiName: string | undefined;
   /** The id its metadata is read by: a flow's or a process's version, a rule's own. */
   id: string | null;
+  /** The namespace of the package that installed it, as its row says it; empty for the org's own. */
+  namespace: string;
   flow: ForgeTargetFlow;
 }
 
@@ -966,7 +972,12 @@ function flowOfRow(row: Record<string, unknown>): ReadFlow | undefined {
   const flow = unreadFlow(text(row.ApiName), text(row.Label), timing, startsOn);
   // Known before the metadata is read: said of a flow past the bound too.
   if (row.HasAsyncAfterCommitPath === true) flow.paths = [{ kind: 'async' }];
-  return { objectApiName, id: SF_ID_RE.test(versionId) ? versionId : null, flow };
+  return {
+    objectApiName,
+    id: SF_ID_RE.test(versionId) ? versionId : null,
+    namespace: text(row.NamespacePrefix),
+    flow,
+  };
 }
 
 /**
@@ -979,6 +990,7 @@ function processOfRow(row: Record<string, unknown>): ReadFlow {
   return {
     objectApiName: entityName(row.TriggerObjectOrEvent),
     id: SF_ID_RE.test(versionId) ? versionId : null,
+    namespace: text(row.NamespacePrefix),
     flow: unreadFlow(text(row.ApiName), text(row.Label), 'afterSave', 'createAndUpdate'),
   };
 }
@@ -1640,12 +1652,57 @@ function setCreates(flow: ForgeTargetFlow, metadata: unknown): void {
 }
 
 /**
+ * Whether an answer holds the definition of a record-triggered flow: its
+ * `start`, which names the object and the save that start it, whether or not
+ * it has conditions. Asked for a flow a managed package hides, an org refused
+ * nothing: it gave a version with its real id and a `Metadata` of a label, a
+ * description, an API version and a process type alone. Taken for a flow that
+ * does nothing, it was said read, and the emails it may send were asked about
+ * nowhere.
+ */
+function holdsFlow(metadata: unknown): boolean {
+  const start = field(metadata, 'start');
+  return typeof start === 'object' && start !== null;
+}
+
+/**
+ * Whether an answer holds the definition of a process, a version of a flow
+ * too: the object and the save it runs on (`processMetadataValues`), or where
+ * it starts, by either form of its metadata.
+ */
+function holdsProcess(metadata: unknown): boolean {
+  return (
+    holdsFlow(metadata) ||
+    listOf(field(metadata, 'processMetadataValues')).length > 0 ||
+    text(field(metadata, 'startElementReference')) !== ''
+  );
+}
+
+/**
+ * Whether an answer holds the definition of a workflow rule: whether it is
+ * active and what triggers it, which every rule says. Without them an active
+ * rule was taken for one turned off, and left out.
+ */
+function holdsRule(metadata: unknown): boolean {
+  return (
+    typeof field(metadata, 'active') === 'boolean' && text(field(metadata, 'triggerType')) !== ''
+  );
+}
+
+/**
+ * A flow, a process or a rule whose definition the org gives no one: it may
+ * send anything, and the package that hides it is named when there is one.
+ */
+function setHidden(read: ReadFlow): void {
+  read.flow.condition = 'unreadable';
+  if (read.namespace !== '') read.flow.hiddenByPackage = read.namespace;
+}
+
+/**
  * A flow's start condition, Decisions, paths and actions, read from its
- * version's metadata. A version the org answered without one leaves the
- * asynchronous path the definition view said.
+ * version's metadata.
  */
 function readFlowMetadata(flow: ForgeTargetFlow, metadata: unknown): void {
-  if (typeof metadata !== 'object' || metadata === null) return;
   const start = field(metadata, 'start');
   const decisions = decisionChecks(metadata);
   flow.permissions = [...permissionsNamed(start), ...decisions.permissions];
@@ -1742,6 +1799,27 @@ export function unreadPartOf(
   return unreachable === undefined
     ? { part, reason: extractErrorMessage(err) }
     : { part, reason: `the org could not be reached (${unreachable})`, unreachable };
+}
+
+/** The processes a reason names before it says how many more there are. */
+const PROCESSES_NAMED = 10;
+
+/** Which processes nothing read places on an object, and what hides them: what they do is not known either. */
+function placedNowhere(processes: readonly ReadFlow[]): string {
+  const names = processes
+    .map(({ flow }) =>
+      flow.hiddenByPackage !== undefined
+        ? `${flow.label} (hidden by the package ${flow.hiddenByPackage})`
+        : flow.label,
+    )
+    .sort((a, b) => a.localeCompare(b));
+  const more = names.length > PROCESSES_NAMED ? ` and ${names.length - PROCESSES_NAMED} more` : '';
+  const [object, runs, does] =
+    names.length === 1 ? ['object', 'runs', 'it does'] : ['objects', 'run', 'they do'];
+  return (
+    `neither the ${object} ${names.slice(0, PROCESSES_NAMED).join(', ')}${more} ${runs} on ` +
+    `nor what ${does} could be read`
+  );
 }
 
 /** Where each part of the read that could not be read is said, in the order the read asks them. */
@@ -2034,6 +2112,7 @@ export class TargetAutomationReader {
         {
           objectApiName,
           id: SF_ID_RE.test(id) ? id : null,
+          namespace,
           flow: unreadFlow(label, label, 'afterSave', 'createAndUpdate'),
         },
       ];
@@ -2093,8 +2172,13 @@ export class TargetAutomationReader {
     const metadataOf = (records: ReadonlyArray<Record<string, unknown>>): unknown =>
       records[0]?.Metadata;
     const takeCondition = (read: ReadFlow, records: ReadonlyArray<Record<string, unknown>>) => {
+      const metadata = metadataOf(records);
+      if (!holdsFlow(metadata)) {
+        setHidden(read);
+        return;
+      }
       read.flow.condition = 'read';
-      readFlowMetadata(read.flow, metadataOf(records));
+      readFlowMetadata(read.flow, metadata);
     };
     const conditionRefused = (read: ReadFlow, reason: string): void => {
       read.flow.condition = 'unreadable';
@@ -2108,8 +2192,8 @@ export class TargetAutomationReader {
       records: ReadonlyArray<Record<string, unknown>>,
     ): void => {
       const metadata = metadataOf(records);
-      if (typeof metadata !== 'object' || metadata === null) {
-        read.flow.condition = 'unreadable';
+      if (!(kind === 'process' ? holdsProcess(metadata) : holdsRule(metadata))) {
+        setHidden(read);
         return;
       }
       read.flow.condition = 'read';
@@ -2186,7 +2270,15 @@ export class TargetAutomationReader {
     }
     // A version the org named in no form an id takes cannot be read either.
     for (const read of [...flows, ...candidates, ...rules]) {
-      if (read.id === null) read.flow.condition = 'unreadable';
+      if (read.id === null) setHidden(read);
+    }
+    // A process whose definition alone would have named its object may run on
+    // one of the run's: left out without a word, it was said nowhere.
+    const nowhere = candidates.filter(
+      (read) => read.objectApiName === undefined && read.flow.condition !== 'read',
+    );
+    if (nowhere.length > 0 && !unread.some((u) => u.part === 'processes')) {
+      unread.push({ part: 'processes', reason: placedNowhere(nowhere) });
     }
 
     const placedProcesses = candidates.flatMap((read) => {
@@ -2672,7 +2764,13 @@ function firedNotes(fired: ForgeAutomationFired, write: ForgeRunWrite): string[]
       : []),
     ...(tested.length > 0 ? [`its decisions test ${tested.join(', ')}`] : []),
     ...(flow?.condition === 'notRead' ? [`${definition} not read`] : []),
-    ...(flow?.condition === 'unreadable' ? [`${definition} unreadable`] : []),
+    ...(flow?.condition === 'unreadable'
+      ? [
+          flow.hiddenByPackage !== undefined
+            ? `${definition} hidden by the package ${flow.hiddenByPackage}`
+            : `${definition} unreadable`,
+        ]
+      : []),
   ];
 }
 

@@ -595,7 +595,7 @@ JSON (--json), one value on stdout:
                      against: {limit, emails, verdict, remaining?, max?, alertsCounted?,
                      objects: [{objectApiName, write, records, perRecord, sentBy}]};
                      emailsUncounted, what sends emails as it writes that could not be read — a
-                     flow whose definition was refused, a package's, which no user reads — its
+                     flow whose definition was refused, or a managed package hides — its
                      emails not counted, which --accept-automation covers; deliverability,
                      when something that still runs may send an email: {reading: {level: all
                      or withheld} or {unread}, senders: [{objectApiName, kind, name, why}]},

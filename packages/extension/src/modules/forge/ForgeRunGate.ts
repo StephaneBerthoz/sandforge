@@ -3159,16 +3159,17 @@ const SENDERS_NAMED = 10;
 
 /**
  * The package that installed a flow or a process the read could not take, by
- * its namespace: what its API name holds before two underscores, which a
- * flow's own name never does. Probed on a Developer Edition, a flow a package
- * runs after the save of its object came in `FlowDefinitionView` under its
- * namespace, its active version named `<its name>-1`, in no form an id
- * takes, and the Tooling API's `Flow` listed no flow a package installed: no
- * user reads its definition, and what it sends is never counted. Undefined
- * for any other.
+ * its namespace: the one the read found hides it (`hiddenByPackage`), or what
+ * its API name holds before two underscores, which a flow's own name never
+ * does. Two orgs answered for a flow a package runs after the save of its
+ * object: one named its active version `<its name>-1`, in no form an id takes;
+ * the other gave a version by its id with a definition emptied of all it does.
+ * No user reads either, and what it sends is never counted. Undefined for any
+ * other.
  */
 function packageOf(flow: ForgeTargetFlow): string | undefined {
   if (flow.condition !== 'unreadable') return undefined;
+  if (flow.hiddenByPackage !== undefined) return flow.hiddenByPackage;
   const at = flow.apiName.indexOf('__');
   return at > 0 ? flow.apiName.slice(0, at) : undefined;
 }
@@ -3179,9 +3180,9 @@ function packageOf(flow: ForgeTargetFlow): string | undefined {
  * flow's start condition and actions are read from, a process's, a rule's —
  * was refused, or left unread past the read's bound, and what they send is
  * not known. Named per object, once though it fires on two writes, and one a
- * package installed with that package and why it is not read; undefined when
- * each one that fires was read. A flow that runs before the save sends
- * nothing, and is not named; one that runs before a delete may, and is.
+ * package hides with that package; undefined when each one that fires was
+ * read. A flow that runs before the save sends nothing, and is not named; one
+ * that runs before a delete may, and is.
  *
  * Read with no actions, each counted as sending none: a run into a target
  * whose contact flow was past the bound asked nothing, whatever it sent.
@@ -3208,7 +3209,7 @@ function sendersNotReadOf(
     const names = [...unread].map((flow) => {
       const installedBy = packageOf(flow);
       return installedBy !== undefined
-        ? `${flow.label} (package ${installedBy}, whose flows the org lets no one read)`
+        ? `${flow.label} (hidden by the package ${installedBy})`
         : flow.label;
     });
     if (names.length === 0) return [];

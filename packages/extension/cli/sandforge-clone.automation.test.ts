@@ -35,6 +35,13 @@ import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows.js';
 import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import {
+  HIDDEN_FLOW_LABEL,
+  HIDDEN_METADATA,
+  HIDDEN_VERSION,
+  HIDING_PACKAGE,
+  hiddenFlowRow,
+} from '../src/test/hiddenFlowOrg.js';
+import {
   memoryPermissionOrg,
   type MemoryPermissionOrgSetup,
 } from '../src/test/memoryPermissionOrg.js';
@@ -153,6 +160,7 @@ function fakeOrg({
   describes = DESCRIBES,
   deliverability = 'closed',
   unbypassed = [],
+  hidden = [],
   changeMembers = [],
   triggers = [],
 }: {
@@ -162,6 +170,8 @@ function fakeOrg({
   triggers?: Array<Record<string, unknown>>;
   /** The flow versions whose start condition tests no permission: no bypass keeps them quiet. */
   unbypassed?: string[];
+  /** The flow versions a managed package hides: given by their id, emptied of all they do. */
+  hidden?: string[];
   /**
    * What its anonymous Apex answers of its emails: All email, a closed org,
    * or any other exception, in its words. Closed unless told: what fires
@@ -326,9 +336,11 @@ function fakeOrg({
                   httpStatusCode: 200,
                   body: {
                     Id: version,
-                    Metadata: unbypassed.includes(version)
-                      ? { ...flowMetadata, start: {} }
-                      : flowMetadata,
+                    Metadata: hidden.includes(version)
+                      ? HIDDEN_METADATA
+                      : unbypassed.includes(version)
+                        ? { ...flowMetadata, start: {} }
+                        : flowMetadata,
                   },
                 };
               }
@@ -1255,8 +1267,8 @@ describe('sandforge-clone target automation', () => {
         ActiveVersionId: 'survey_kit__Contact_Feedback-1',
       };
       const LINE =
-        '  emails: not counted, the definition of Contact feedback (package survey_kit, whose ' +
-        'flows the org lets no one read) on Contact could not be read';
+        '  emails: not counted, the definition of Contact feedback (hidden by the package ' +
+        'survey_kit) on Contact could not be read';
       const packaged = () =>
         fakeOrg({ noFlows: true, moreFlows: [PACKAGE_FLOW], limits: STORAGE, duplicateRules: [] });
 
@@ -1278,13 +1290,53 @@ describe('sandforge-clone target automation', () => {
             { objectApiName: 'Contact', rows: 1, storageBytes: 2048 },
           ],
           emailsUncounted:
-            'the definition of Contact feedback (package survey_kit, whose flows the org lets ' +
-            'no one read) on Contact',
+            'the definition of Contact feedback (hidden by the package survey_kit) on Contact',
         });
         // A real run is refused for the flow that fires, not for its emails.
         expect(summary.wouldBeRefused).toEqual([
           expect.stringMatching(/^TGT runs automation on the records this clone inserts: /),
         ]);
+      });
+
+      it('says it of a flow whose version comes by its id, emptied by the package that hides it, and refuses the run until its emails are accepted', async () => {
+        const hiding = () =>
+          fakeOrg({
+            noFlows: true,
+            moreFlows: [hiddenFlowRow('Contact')],
+            hidden: [HIDDEN_VERSION],
+            limits: STORAGE,
+            duplicateRules: [],
+            deliverability: 'all',
+          });
+        withOrgs(hiding());
+        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+
+        const summary = JSON.parse(stdout) as {
+          targetAutomation: { objects: Array<{ flows: unknown[] }> };
+          writePlan: { emailsUncounted?: string };
+          wouldBeRefused: string[];
+        };
+        expect(summary.targetAutomation.objects[0]?.flows).toEqual([
+          expect.objectContaining({
+            label: HIDDEN_FLOW_LABEL,
+            condition: 'unreadable',
+            hiddenByPackage: HIDING_PACKAGE,
+          }),
+        ]);
+        expect(summary.writePlan.emailsUncounted).toBe(
+          `the definition of ${HIDDEN_FLOW_LABEL} (hidden by the package ${HIDING_PACKAGE}) ` +
+            'on Contact',
+        );
+        expect(summary.wouldBeRefused).toEqual([
+          expect.stringMatching(/^TGT runs automation on the records this clone inserts: /),
+          expect.stringContaining(HIDDEN_FLOW_LABEL),
+        ]);
+
+        withOrgs(hiding());
+        expect(await run(argv('--skip-preflight', '--accept-automation'))).toBe(1);
+
+        expect(stderr).toContain('refused (EMAILS_NOT_ACCEPTED): ');
+        expect(orgs.TGT.written).toEqual([]);
       });
 
       it('says it on a real run and writes, the automation accepted', async () => {

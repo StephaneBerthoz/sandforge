@@ -703,11 +703,13 @@ const FiredEntry: React.FC<{ entry: ForgeAutomationFired; write: ForgeRunWrite }
       )}
       {flow?.condition === 'unreadable' && (
         <span className="block text-text-secondary">
-          {t(
-            isFlow
-              ? 'forgeRun.review.automation.conditionUnreadable'
-              : 'forgeRun.review.automation.definitionUnreadable',
-          )}
+          {flow.hiddenByPackage !== undefined
+            ? t('forgeRun.review.automation.hiddenByPackage', { package: flow.hiddenByPackage })
+            : t(
+                isFlow
+                  ? 'forgeRun.review.automation.conditionUnreadable'
+                  : 'forgeRun.review.automation.definitionUnreadable',
+              )}
         </span>
       )}
     </li>

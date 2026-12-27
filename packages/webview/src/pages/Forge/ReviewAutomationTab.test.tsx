@@ -467,6 +467,34 @@ describe('ReviewAutomationTab', () => {
     );
   });
 
+  it('names the package that hides the definition of a flow, of which nothing it does is read', () => {
+    render(
+      <ReviewAutomationTab
+        automation={automation({
+          objects: [
+            {
+              objectApiName: 'Case',
+              flows: [
+                flow({
+                  apiName: 'Send_the_reminder',
+                  label: 'Send the reminder',
+                  condition: 'unreadable',
+                  hiddenByPackage: 'shelter_kit',
+                }),
+              ],
+              triggers: [],
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Flow: Send the reminder · after save' +
+        'Its definition is hidden by the package shelter_kit: what it does cannot be read',
+    ]);
+  });
+
   it('names the objects whose start conditions the bound left unread, and how many on each', () => {
     render(
       <ReviewAutomationTab

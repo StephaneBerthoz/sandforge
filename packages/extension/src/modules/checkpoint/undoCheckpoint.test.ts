@@ -702,8 +702,8 @@ describe('undoCheckpoint: what it refuses before it writes', () => {
           'DEV-ED: 1 flow(s), trigger(s) or rule(s) of Account run as the undo brings records ' +
           'back, gives them their values back or sends them back to the recycle bin. The ' +
           'emails it sends as the undo writes were not counted against its daily limits, as ' +
-          'what sends them was not read (the definition of Account feedback (package ' +
-          'survey_kit, whose flows the org lets no one read) on Account). Undo refused; accept ' +
+          'what sends them was not read (the definition of Account feedback (hidden by the ' +
+          'package survey_kit) on Account). Undo refused; accept ' +
           'that it runs to undo the rewind all the same. No record was written.',
       },
     });

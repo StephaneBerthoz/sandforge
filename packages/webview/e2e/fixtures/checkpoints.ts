@@ -429,8 +429,7 @@ export function previewOfEverything(checkpointId: string): CheckpointPreviewResp
       conditionsBound: 25,
       requests: 4,
     },
-    emailsUncounted:
-      'the definition of Case feedback (package survey_kit, whose flows the org lets no one read) on Case',
+    emailsUncounted: 'the definition of Case feedback (hidden by the package survey_kit) on Case',
     estimate: { records: 39, apiRequests: 140, apiRequestsLeft: 14_900, seconds: 38, bytes: 0 },
     refusal: {
       code: 'AUTOMATION',

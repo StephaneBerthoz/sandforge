@@ -209,12 +209,14 @@ function entryKey(entry: MutedAutomationEntry): string {
 }
 
 /**
- * The package that installed a flow or a process: what its API name holds
- * before two underscores, which a flow's own name never does. A trigger a
- * package installed is named after its namespace and a dot.
+ * Whether a package installed what fires: a flow or a process whose definition
+ * one hides (`hiddenByPackage`), or whose API name holds a namespace before two
+ * underscores, which a flow's own name never does. A trigger a package
+ * installed is named after its namespace and a dot.
  */
 function installedByPackage(fired: ForgeAutomationFired): boolean {
   if (fired.kind === 'trigger') return fired.name.includes('.');
+  if (fired.flow?.hiddenByPackage !== undefined) return true;
   const apiName = fired.flow?.apiName ?? '';
   return apiName.indexOf('__') > 0;
 }

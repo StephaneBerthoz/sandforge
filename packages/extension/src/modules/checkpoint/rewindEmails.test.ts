@@ -466,7 +466,7 @@ describe('checkpointEmailsUncounted', () => {
     ).toBe('the definition of Contact edited on Contact');
   });
 
-  it('names a flow before a delete an undo sends back to the bin, and a package’s flow with its package, whose flows no user reads', () => {
+  it('names a flow before a delete an undo sends back to the bin, and a flow a package hides with its package', () => {
     const automation = automationOf({
       Case: [unread('Case closing', 'delete', { timing: 'beforeDelete', condition: 'unreadable' })],
       Contact: [
@@ -486,8 +486,8 @@ describe('checkpointEmailsUncounted', () => {
         automation,
       ),
     ).toBe(
-      'the definitions of Case closing on Case; Contact feedback (package survey_kit, whose ' +
-        'flows the org lets no one read) on Contact',
+      'the definitions of Case closing on Case; Contact feedback (hidden by the package ' +
+        'survey_kit) on Contact',
     );
   });
 

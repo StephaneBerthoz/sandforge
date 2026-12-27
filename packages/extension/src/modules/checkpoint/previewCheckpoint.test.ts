@@ -759,8 +759,7 @@ describe('previewCheckpoint', () => {
     if (!outcome.previewed) throw new Error(outcome.refusal.message);
     expect(outcome.emails).toBeUndefined();
     expect(outcome.emailsUncounted).toBe(
-      'the definition of Account feedback (package survey_kit, whose flows the org lets no one ' +
-        'read) on Account',
+      'the definition of Account feedback (hidden by the package survey_kit) on Account',
     );
     expect(outcome.refusal).toBeUndefined();
     const read = await previewCheckpoint(

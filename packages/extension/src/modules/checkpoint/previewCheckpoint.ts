@@ -30,7 +30,7 @@
  * the rewind writes are counted against the daily limits the org has left,
  * read with its requests (`rewindEmails.ts`): past them, the rewind is
  * refused. What sends emails and could not be read — a flow whose definition
- * the org refused, a package's, which no user reads — is named as not
+ * the org refused, or a managed package hides — is named as not
  * counted, even when nothing else sends: what it sends is not known.
  * Whether the org delivers those emails at all is read once something that
  * runs may send one, with one line of anonymous Apex that sends nothing

@@ -858,7 +858,7 @@ for (const theme of THEMES) {
       // Said though no email it read is counted: a package's flow is never read.
       await expect(page.getByTestId('checkpoint-preview-emails')).toHaveCount(0);
       await expect(page.getByTestId('checkpoint-preview-emails-uncounted')).toHaveText(
-        `What ${ORG} runs as the rewind writes could not all be read (the definition of Case feedback (package survey_kit, whose flows the org lets no one read) on Case), so the emails it sends were not counted against its daily limits.`,
+        `What ${ORG} runs as the rewind writes could not all be read (the definition of Case feedback (hidden by the package survey_kit) on Case), so the emails it sends were not counted against its daily limits.`,
       );
       await expectReadable(page, theme, '[data-testid="checkpoint-preview-emails-uncounted"]');
       await expect(page.getByTestId('checkpoint-preview-refusal')).toContainText('CaseTouch');
