@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import { HOST_THEMES, paintHostTheme } from './helpers/hostTheme';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -645,6 +646,58 @@ test.describe('Seed — a wizard run of three objects, which skips the configure
     expect(contact?.fieldRules.map((r) => r.fieldApiName)).toEqual(['LastName']);
   });
 });
+
+for (const theme of HOST_THEMES) {
+  test.describe(`Seed — the notes of a run under its counts (${theme})`, () => {
+    test('says how the run wrote an object, apart from its errors, and passes axe', async ({
+      page,
+    }) => {
+      await paintHostTheme(page, theme);
+      const bridge = await pickThreeObjectsAndMoveOn(page);
+      await settleDescribes(page);
+      await page.getByTestId('seed-wizard-next').click();
+      await page.getByTestId('seed-wizard-finish').click();
+      await bridge.waitForMessage('seed:execute', { timeout: 10_000 });
+      const note =
+        'Contact: sent in calls of 50 records after a trigger of the org passed its limit, 4 more requests.';
+      await respondToAll(page, 'seed:execute', 'seed:execute:response', {
+        templateId: 'tpl',
+        operationId: 'op-seed-notes',
+        status: 'partial',
+        objectResults: [
+          {
+            objectApiName: 'Account',
+            recordsCreated: 1,
+            recordsFailed: 0,
+            createdIds: [],
+            errors: [],
+            notes: [
+              'Written with Industry, which this org requires and the template names no rule for.',
+            ],
+          },
+          {
+            objectApiName: 'Contact',
+            recordsCreated: 2,
+            recordsFailed: 1,
+            createdIds: [],
+            errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]'],
+            notes: [note],
+          },
+        ],
+        totalRecordsCreated: 3,
+        totalRecordsFailed: 1,
+        duration: 1_000,
+        timestamp: '2026-10-17T08:01:00.000Z',
+      });
+      await expect(page.getByTestId('seed-result-notes-Contact')).toHaveText(note, {
+        timeout: 10_000,
+      });
+      await expect(page.getByTestId('seed-result-notes-Account')).toContainText('Industry');
+      const found = await checkAccessibility(page);
+      expect(found.violations.length, formatViolations(found.violations)).toBe(0);
+    });
+  });
+}
 
 /** One object's removal, as the extension counts it. */
 function removedObject(objectApiName: string, deleted: number): Record<string, unknown> {

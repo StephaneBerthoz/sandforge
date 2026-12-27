@@ -215,6 +215,22 @@ const FROZEN_STATUS = {
   loadRecords: [LOAD_RECORDS],
 };
 
+/** Open the Frozen page on its Load tab, the QA sandbox picked as the target, its last load's card shown. */
+async function openFrozenLoad(
+  page: Page,
+  theme: Theme,
+  status: Record<string, unknown>,
+): Promise<MockBridge> {
+  const bridge = await openPanel(page, theme, 'frozen');
+  await page.waitForSelector('[data-testid="frozen-page"]', { timeout: 10_000 });
+  await answerAll(bridge, 'frozen:status', 'frozen:status:response', { status });
+  await page.getByTestId('page-tab-load').click();
+  await page.getByTestId('frozen-load-target').click();
+  await page.getByTestId(`frozen-load-target-option-${QA_SANDBOX.id}`).click();
+  await page.getByTestId('frozen-removal').waitFor({ timeout: 10_000 });
+  return bridge;
+}
+
 /** One of the four confirmations: how to reach it, what it reads, and how it is told what it did. */
 interface Confirmation {
   name: string;
@@ -320,15 +336,7 @@ const CONFIRMATIONS: readonly Confirmation[] = [
   {
     name: 'a Frozen load',
     open: async (page, theme) => {
-      const bridge = await openPanel(page, theme, 'frozen');
-      await page.waitForSelector('[data-testid="frozen-page"]', { timeout: 10_000 });
-      await answerAll(bridge, 'frozen:status', 'frozen:status:response', {
-        status: FROZEN_STATUS,
-      });
-      await page.getByTestId('page-tab-load').click();
-      await page.getByTestId('frozen-load-target').click();
-      await page.getByTestId(`frozen-load-target-option-${QA_SANDBOX.id}`).click();
-      await page.getByTestId('frozen-removal').waitFor({ timeout: 10_000 });
+      const bridge = await openFrozenLoad(page, theme, FROZEN_STATUS);
       await page.getByTestId('frozen-removal-remove').click();
       return bridge;
     },
@@ -598,6 +606,111 @@ for (const theme of THEMES) {
       await expect(swept).toContainText('Swept for the load of 2026-10-14');
       await expect(swept.getByTestId('forge-sweep-left-untied')).toContainText(UNTIED_REFUSAL);
       await expectNoViolation(page);
+    });
+  });
+}
+
+/** A call the load was killed during, by when it went. */
+const CALL_AT = '2026-10-15T09:00:40.000Z';
+
+/**
+ * Confirm the removal of a Frozen load with its sweep, ticked already for a
+ * load killed during a call: its list read, then the automation what it
+ * deletes would fire.
+ */
+async function confirmWithSweep(page: Page, bridge: MockBridge): Promise<void> {
+  if (!FROZEN?.automation) throw new Error('no Frozen confirmation');
+  await page.getByTestId('frozen-removal-remove').click();
+  await expect(page.getByTestId(FROZEN.toggle)).toBeChecked();
+  await readSweep(page, bridge, FROZEN, LISTING);
+  await answerAll(bridge, FROZEN.automation.request, FROZEN.automation.response, {
+    ...FROZEN.automation.of,
+    automation: { objectsRead: ['Contact', 'Task', 'Asset'], objects: [], unread: [] },
+    steps: { setToDraft: [], delete: ['Contact', 'Task', 'Asset'] },
+  });
+  await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
+  await page.getByTestId('danger-confirm-btn').click();
+}
+
+/** The status of a load killed during a call nothing settled yet. */
+const killedDuring = (call: Record<string, unknown>): Record<string, unknown> => {
+  const records = { ...LOAD_RECORDS, inFlightCall: { objectApiName: 'Contact', ...call } };
+  return { ...FROZEN_STATUS, loadRecords: [records] };
+};
+
+for (const theme of THEMES) {
+  test.describe(`the call a Frozen load was killed during (${theme})`, () => {
+    test('says the sweep settles it while the load left records to date it, and passes axe before the removal and once it is settled', async ({
+      page,
+    }) => {
+      if (!FROZEN) throw new Error('no Frozen confirmation');
+      const call = { objectApiName: 'Contact', rows: 200, at: CALL_AT, datable: true };
+      const bridge = await openFrozenLoad(page, theme, killedDuring(call));
+
+      const card = page.getByTestId('frozen-removal-call');
+      await expect(card).toContainText('stays named');
+      await expect(page.getByTestId('frozen-removal-call-sweep')).toContainText(
+        'Remove it with “Sweep first” ticked',
+      );
+      await expectNoViolation(page);
+
+      await confirmWithSweep(page, bridge);
+      const removed = {
+        status: 'success',
+        includeChanged: false,
+        finishedAt: '2026-10-15T10:00:00.000Z',
+        objects: [{ ...HELD_OBJECT, deleted: 2, keptDependents: 0, heldBy: [] }],
+      };
+      await answerAll(bridge, FROZEN.removal.request, FROZEN.removal.response, {
+        result: { ...removed, inFlightCall: { ...call, settled: true, said: '' } },
+        operationId: 'removal-1',
+      });
+      await expect(page.getByTestId('frozen-removal-call-result')).toContainText('is settled');
+      await expectNoViolation(page);
+    });
+
+    test('says why a call stays named after its sweep, and passes axe', async ({ page }) => {
+      if (!FROZEN) throw new Error('no Frozen confirmation');
+      const call = { objectApiName: 'Contact', rows: 200, at: CALL_AT, datable: true };
+      const bridge = await openFrozenLoad(page, theme, killedDuring(call));
+      await confirmWithSweep(page, bridge);
+      const said = 'The sweep left 3 Contact records of its window: someone changed them since.';
+      await answerAll(bridge, FROZEN.removal.request, FROZEN.removal.response, {
+        result: {
+          status: 'partial',
+          includeChanged: false,
+          finishedAt: '2026-10-15T10:00:00.000Z',
+          objects: [{ ...HELD_OBJECT, deleted: 2, keptDependents: 0, heldBy: [] }],
+          inFlightCall: { ...call, settled: false, said },
+        },
+        operationId: 'removal-1',
+      });
+      const result = page.getByTestId('frozen-removal-call-result');
+      await expect(result).toContainText('stays named');
+      await expect(result).toContainText(said);
+      await expectNoViolation(page);
+    });
+
+    test('gives the line that settles a call that may have gone as a Bulk API job, and one nothing dates, and passes axe on both', async ({
+      page,
+    }) => {
+      const line = `--accept-unread-call Contact@${CALL_AT}`;
+      await openFrozenLoad(
+        page,
+        theme,
+        killedDuring({ rows: 12_000, at: CALL_AT, datable: false, job: true }),
+      );
+      await expect(page.getByTestId('frozen-removal-call-word')).toContainText('Bulk API job');
+      await expect(page.getByTestId('frozen-removal-call')).toContainText(line);
+      await expectNoViolation(page);
+
+      const again = await page.context().newPage();
+      await openFrozenLoad(again, theme, killedDuring({ rows: 200, at: CALL_AT, datable: false }));
+      await expect(again.getByTestId('frozen-removal-call-word')).toContainText(
+        'Nothing the load created is left',
+      );
+      await expect(again.getByTestId('frozen-removal-call')).toContainText(line);
+      await expectNoViolation(again);
     });
   });
 }
