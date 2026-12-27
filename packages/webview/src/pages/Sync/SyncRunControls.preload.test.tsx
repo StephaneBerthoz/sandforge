@@ -53,7 +53,7 @@ describe('SyncRunControls, the question Stop asks', () => {
 
     fireEvent.click(screen.getByTestId('sync-cancel'));
     const failed = await screen.findByTestId('sync-stop-failed');
-    expect(failed.textContent).toContain('stop it from Monitor, under Live Operations');
+    expect(failed.textContent).toContain('Monitor lists it under Live Operations');
     expect(screen.getByTestId('sync-stop-failed-reload')).toBeDefined();
     expect(screen.getByTestId('sync-pause')).toBeDefined();
     reportedError.mockRestore();

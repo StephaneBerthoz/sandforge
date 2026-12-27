@@ -3330,7 +3330,13 @@ describe('SyncPage header while Quick Sync is open', () => {
   });
 
   it.each([
-    ['under way', true, 'The run goes on in the extension'],
+    // Monitor lists a run once it has started: one sent a moment ago is not
+    // there yet, and the note says when it will be.
+    [
+      'under way',
+      true,
+      'The run goes on in the extension: once it has started, Monitor lists it under Live Operations',
+    ],
     ['not started', false, null],
   ])(
     'says where Quick Sync’s flow broke whether its run goes on, its run %s',

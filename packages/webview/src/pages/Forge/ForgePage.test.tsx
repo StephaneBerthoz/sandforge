@@ -349,7 +349,7 @@ describe('ForgePage', () => {
 
       const failed = screen.getByTestId('forge-step-failed');
       expect(failed.textContent).toContain('This part did not load');
-      expect(failed.textContent).toContain('stop it from Monitor, under Live Operations');
+      expect(failed.textContent).toContain('Monitor lists it under Live Operations');
       expect(screen.getByTestId('forge-page')).toBeDefined();
       expect(screen.getByTestId('forge-step-failed-reload')).toBeDefined();
     });
