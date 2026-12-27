@@ -25,7 +25,8 @@
  *   is refused on;
  * - `PROXY_REFUSED` and `ORG_TEMPORARILY_UNREACHABLE`, for a call that never
  *   reached an org, read from its words, whichever part of a run it stopped:
- *   the proxy of the machine refused it, or nothing answered;
+ *   the proxy of the machine refused it, or nothing answered. The run may have
+ *   written before it, as one that ended `FAILED` may;
  * - by the exit codes' table (`exitCodes.ts`): exit 2 is a bad command line,
  *   `USAGE`, or a question with no terminal to answer it, `NO_TERMINAL`; a
  *   stop signal's code is `STOPPED`;
@@ -140,8 +141,8 @@ export function isStopExit(exitCode: number): boolean {
 /** The words of a question asked with no terminal (`prompt.ts`), or of a typed alias none can type. */
 const NO_TERMINAL_WORDS = /\bno terminal\b/;
 
-/** A call a proxy refused, in the words of its error, whatever a script says before them. */
-const REFUSED_BY_A_PROXY = /\bPROXY_REFUSED: (.+)$/;
+/** The code of a call a proxy refused, before the words of its error, whatever a script says before it. */
+const REFUSED_BY_A_PROXY = /\bPROXY_REFUSED: (?=\S)/g;
 
 /** A call that found no way to its host, in Node's words, which SandForge's keep, or in those of `orgNotReached.ts`. */
 const NO_WAY_OUT = new RegExp(
@@ -247,8 +248,9 @@ function refusalOf(
     latest.find(({ words }) => words.some(saysIt));
   if (note) return { code: note.code, message: note.words[0] ?? line };
   if (!STOP_EXITS.has(exitCode)) {
-    const refused = REFUSED_BY_A_PROXY.exec(line)?.[1];
-    if (refused !== undefined) return { code: PROXY_REFUSED, message: refused };
+    // Its code alone is left out: what the script says before it may be what the run had written.
+    const message = line.replace(REFUSED_BY_A_PROXY, '');
+    if (message !== line) return { code: PROXY_REFUSED, message };
     if (NO_WAY_OUT.test(line)) return { code: ORG_TEMPORARILY_UNREACHABLE, message: line };
   }
   if (exitCode === 2) {

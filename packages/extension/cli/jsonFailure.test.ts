@@ -225,16 +225,21 @@ describe('the code and the words of a failure', () => {
     ).toEqual({ code: 'FAILED', message: 'Error: the run stopped:' });
   });
 
-  it('names a call a proxy refused, in its sentence alone, and one that nothing answered', () => {
+  it('names a call a proxy refused, what the run said before it kept, and one that nothing answered', () => {
     const said =
       'The proxy HTTPS_PROXY names, http://proxy.example.test:8080, refused the call to ' +
       'acme.my.salesforce.com (HTTP 403 Forbidden). Ask whoever runs that proxy to allow ' +
       '*.salesforce.com on port 443. Then try again.';
-    for (const line of [
-      `PROXY_REFUSED: ${said}`,
-      `FATAL: the read failed: PROXY_REFUSED: ${said}`,
+    // What it had written when it was stopped is said there, and nowhere else in the answer.
+    for (const before of [
+      '',
+      'FATAL: the read failed: ',
+      'FATAL: Contact: stopped after 200 of 500 records were created: ',
     ]) {
-      expect(answer(1, `reading\n${line}\n`)).toEqual({ code: 'PROXY_REFUSED', message: said });
+      expect(answer(1, `reading\n${before}PROXY_REFUSED: ${said}\n`)).toEqual({
+        code: 'PROXY_REFUSED',
+        message: `${before}${said}`,
+      });
     }
     const down =
       'acme.my.salesforce.com could not be reached (getaddrinfo ENOTFOUND acme.my.salesforce.com). Check the network.';
