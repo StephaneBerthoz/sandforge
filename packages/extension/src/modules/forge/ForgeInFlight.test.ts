@@ -18,7 +18,7 @@ import {
   type InFlightTarget,
 } from './ForgeInFlight.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
-import { insertCallsIn } from './ForgeExecutor.js';
+import { insertCallsIn } from './insertCallJournal.js';
 import { buildBulkCsv } from '../../core/engine/bulkCsv.js';
 import type { JobResultsRead } from '../../core/engine/ingestJobRead.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';

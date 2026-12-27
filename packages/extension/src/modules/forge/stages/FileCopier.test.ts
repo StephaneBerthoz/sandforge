@@ -15,7 +15,8 @@ import {
   type FileToCopy,
 } from './FileCopier.js';
 import { IdRemapper } from '../IdRemapper.js';
-import { insertCallsIn, type ExecutionObjectError, type InsertResult } from '../ForgeExecutor.js';
+import type { ExecutionObjectError, InsertResult } from '../ForgeExecutor.js';
+import { insertCallsIn } from '../insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { callsInFlight, reconcileInFlight } from '../ForgeInFlight.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';

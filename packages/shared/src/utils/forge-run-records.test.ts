@@ -39,6 +39,66 @@ function accountsThenContacts(): Entry {
   };
 }
 
+describe('the records a Bulk API job wrote that no row was matched to', () => {
+  const alike = [tgt('003', 7), tgt('003', 8)];
+
+  it('go with the rest of their object, each once, and an object of none but them goes first', () => {
+    const entry = {
+      ...accountsThenContacts(),
+      unattributed: [
+        // The first contact again, which a row was matched to since.
+        { objectApiName: 'Contact', ids: [tgt('003', 1), ...alike, 'not an id'] },
+        { objectApiName: 'Case', ids: [tgt('500', 1)] },
+        { objectApiName: 'no object', ids: [tgt('001', 7)] },
+      ],
+    };
+
+    expect(forgeRunCreatedRecords(entry)).toEqual([
+      { objectApiName: 'Case', ids: [tgt('500', 1)] },
+      {
+        objectApiName: 'Contact',
+        ids: [tgt('003', 3), tgt('003', 2), tgt('003', 1), ...alike],
+      },
+      { objectApiName: 'Account', ids: [tgt('001', 2), tgt('001', 1)] },
+    ]);
+    // What a removal left of them is all the next one takes.
+    expect(forgeRunRecordsLeft({ ...entry, removalLeft: [alike[1]] })).toEqual([
+      { objectApiName: 'Contact', ids: [alike[1]] },
+    ]);
+    // A row the target refused as a copy of one is linked to the run's own.
+    expect(
+      forgeRunLinkedKept({
+        ...entry,
+        idRemapTable: { ...entry.idRemapTable, [src('003', 9)]: alike[0] },
+        idRemapExisting: [src('003', 9)],
+      }),
+    ).toEqual([]);
+  });
+
+  it('are counted beside what a run whose ids are in its journal created', () => {
+    const entry = {
+      remapInJournal: true as const,
+      idRemapByObject: [
+        { objectApiName: 'Account', created: 2, linked: 0 },
+        { objectApiName: 'Contact', created: 3, linked: 0 },
+      ],
+      unattributedCount: [
+        { objectApiName: 'Contact', count: 2 },
+        { objectApiName: 'Case', count: 1 },
+      ],
+    };
+    const counted = [
+      { objectApiName: 'Case', count: 1 },
+      { objectApiName: 'Contact', count: 5 },
+      { objectApiName: 'Account', count: 2 },
+    ];
+
+    expect(forgeRunCountsLeft(entry)).toEqual(counted);
+    expect(forgeRunCountsCreated(entry)).toEqual(counted);
+    expect(forgeRunCreatedSome({ ...entry, createdCount: 0 })).toBe(true);
+  });
+});
+
 describe('forgeRunCreatedRecords', () => {
   it('takes the children before their parents, the reverse of the order the run wrote them', () => {
     expect(forgeRunCreatedRecords(accountsThenContacts())).toEqual([

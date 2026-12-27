@@ -446,7 +446,10 @@ under **History** as interrupted, with what it created, removable from
 there: its removal looks for the call it had under way first, as a resume
 does, and takes back what it finds; a row the target may hold that the
 journal does not name stays, and the removal's result counts it among the
-records it cannot reach. Only a run's first removal looks for such a call: a
+records it cannot reach. Of rows alike in a Bulk API job, the org says which
+records the job wrote, not of which row: those records are the run's, counted
+with what it created and removed with it, though no row is linked to them.
+Only a run's first removal looks for such a call: a
 later one says how many calls it did not look for again. An upsert call is
 looked for the same way, by the value of the external id it matches on: a
 record of the window carrying a row's value is the one the row created, linked

@@ -2601,6 +2601,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // The remap table alone cannot say what the run created: it maps the
     // standard price book and the reference data matched by name too.
     createdByObject: summary.createdByObject,
+    // What a Bulk API job of it wrote that no row was matched to, by target id.
+    ...(summary.unattributed ? { unattributed: summary.unattributed } : {}),
     ...(summary.withTheirRecordSourceIds
       ? { withTheirRecordSourceIds: summary.withTheirRecordSourceIds }
       : {}),

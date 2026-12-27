@@ -13,17 +13,14 @@
  * what the run's later parts wrote, is read here for every removal of the run.
  */
 import { existsSync } from 'node:fs';
-import type {
-  ForgeFoundAtResume,
-  ForgeLastModified,
-  ForgeRunObjectRecords,
-  ForgeStampedAtResume,
-} from '@sandforge/shared';
 import {
   withUnattributed,
-  type ForgeRunJournal,
-  type ForgeRunJournalRead,
-} from '../src/modules/forge/ForgeRunJournal.js';
+  type ForgeFoundAtResume,
+  type ForgeLastModified,
+  type ForgeRunObjectRecords,
+  type ForgeStampedAtResume,
+} from '@sandforge/shared';
+import type { ForgeRunJournal, ForgeRunJournalRead } from '../src/modules/forge/ForgeRunJournal.js';
 import { foundAtResumeOf, StampsRead, WroteToRead } from '../src/modules/forge/changedAtResume.js';
 import { lastModifiedOf, type CountedByParts } from '../src/modules/forge/changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';

@@ -12,11 +12,12 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import {
   forgeRunCreatedRecords,
+  withUnattributed,
   type ForgeRemovalSpan,
   type ForgeRunObjectRecords,
 } from '@sandforge/shared';
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
-import { withUnattributed, type ForgeRunJournalRead } from './ForgeRunJournal.js';
+import type { ForgeRunJournalRead } from './ForgeRunJournal.js';
 import { spansOf } from './removalOutcome.js';
 import { MADE_KEPT_PER_OBJECT } from './sweepTies.js';
 

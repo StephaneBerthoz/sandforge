@@ -3466,6 +3466,19 @@ export interface ForgeExecutionResult {
    */
   idRemapCreated?: ForgeCreatedRecords[];
   /**
+   * The records a Bulk API job of the run wrote that no row was matched to,
+   * by target id, per object: rows whose every value is the same, whose
+   * records no one can tell apart. The run's all the same, though no source
+   * id maps to them, and taken by a removal with the rest of their object.
+   * Absent when there were none, and from runs recorded before it was kept.
+   */
+  unattributed?: Array<{ objectApiName: string; ids: string[] }>;
+  /**
+   * Of a run whose ids are in its journal (`remapInJournal`), those records
+   * counted: what `unattributed` lists of a run that keeps its ids.
+   */
+  unattributedCount?: ForgeRemovalLeftCount[];
+  /**
    * Per object, the rows the run read from the source to clone, objects in
    * the order it read them: what the run set out to write.
    *

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
-import { ForgeExecutor, insertCallsIn } from './ForgeExecutor.js';
+import { forgeRunCountsLeft, type ForgeGraph, type ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import { insertCallsIn } from './insertCallJournal.js';
 import type {
   ExecuteOptions,
   FieldInfo,
@@ -14,6 +15,7 @@ import { BatchWriter } from './stages/BatchWriter.js';
 import { IdRemapper } from './IdRemapper.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { removeRunRecords, type RemovalOrg } from './ForgeRunRemoval.js';
+import { forgeRunResult } from './runResult.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -201,6 +203,48 @@ describe('ForgeExecutor, writes sent as Bulk API jobs', () => {
     expect(deps.bulkWriteRecords).not.toHaveBeenCalled();
     expect(deps.insertRecords).toHaveBeenCalledTimes(10);
   });
+
+  it.each([
+    ['names', undefined],
+    ['counts', 100],
+  ])(
+    '%s in its summary the records a job wrote that no row was matched to',
+    async (how, summaryBound) => {
+      const { executor, deps } = orgs({ Invoice__c: invoices(2_000) });
+      const ofNoRow = ['a01T00000099999AAA'];
+      deps.bulkWriteRecords.mockImplementationOnce(async (_org, _object, _op, records) => ({
+        ...allWritten(records, 'a01'),
+        unmatchedIds: ofNoRow,
+      }));
+      const store = ForgeRunStore.open(
+        memoryRunFile(
+          `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-11-12T08:00:00.000Z' } })}\n`,
+        ),
+      );
+
+      const summary = await executor.execute(
+        graphOf(node('Invoice__c', 2_000)),
+        'src',
+        'tgt',
+        () => {
+          /* progress */
+        },
+        { ...BULK, stream: { store, ...(summaryBound ? { summaryBound } : {}) } },
+      );
+
+      expect(summary.successCount).toBe(2_000);
+      const kept = forgeRunResult(summary, graphOf(), { startedAt: 0, status: 'success' });
+      for (const said of [summary, kept]) {
+        expect(said.unattributed).toEqual(
+          how === 'names' ? [{ objectApiName: 'Invoice__c', ids: ofNoRow }] : undefined,
+        );
+        expect(said.unattributedCount).toEqual(
+          how === 'counts' ? [{ objectApiName: 'Invoice__c', count: 1 }] : undefined,
+        );
+      }
+      expect(forgeRunCountsLeft(kept)).toEqual([{ objectApiName: 'Invoice__c', count: 2_001 }]);
+    },
+  );
 
   it('sends no job on a simulation', async () => {
     const { executor, deps } = orgs({ Invoice__c: invoices(2_500) });

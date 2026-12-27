@@ -36,6 +36,45 @@ function targetsOf(
 }
 
 /**
+ * A removal's plan with the records a Bulk API job of the run wrote that no
+ * row was matched to, each with the rest of its object, after them; an
+ * object only such records were written of goes first, with the last
+ * written. Left out, a clone of the whole org removed from the command line
+ * left them in the target, though its journal named them; and so did the
+ * removal the panel offers of a run a closed window stopped during such a job.
+ */
+export function withUnattributed(
+  plan: readonly ForgeRunObjectRecords[],
+  unattributed: readonly ForgeRunObjectRecords[] | undefined,
+): ForgeRunObjectRecords[] {
+  const merged = plan.map((object) => ({ ...object, ids: [...object.ids] }));
+  if (!unattributed || unattributed.length === 0) return merged;
+  const planned = new Set(plan.flatMap(({ ids }) => ids.map(recordKey)));
+  const first: ForgeRunObjectRecords[] = [];
+  for (const { objectApiName, ids } of unattributed) {
+    const more = ids.filter((id) => !planned.has(recordKey(id)));
+    for (const id of more) planned.add(recordKey(id));
+    if (more.length === 0) continue;
+    const own = merged.find((object) => object.objectApiName === objectApiName);
+    if (own) own.ids = own.ids.concat(more);
+    else first.push({ objectApiName, ids: more });
+  }
+  return [...first, ...merged];
+}
+
+/** Of an entry's records no row was matched to, those that read as records of an object. */
+function unattributedOf(
+  entry: Pick<ForgeExecutionResult, 'unattributed'>,
+): ForgeRunObjectRecords[] {
+  const kept = Array.isArray(entry.unattributed) ? entry.unattributed : [];
+  return kept.flatMap(({ objectApiName, ids }) =>
+    OBJECT_NAME.test(objectApiName) && Array.isArray(ids)
+      ? [{ objectApiName, ids: ids.filter((id) => typeof id === 'string' && RECORD_ID.test(id)) }]
+      : [],
+  );
+}
+
+/**
  * What removing a run's records takes from its target org: per object, the
  * ids of the records the run created, the objects in the order they are to be
  * removed — children before their parents, the reverse of the order the run
@@ -49,7 +88,9 @@ function targetsOf(
  * a whole org, ten such accounts were left out as records the target held,
  * and a removal said success with them still in the org. A row whose target
  * is not a record id, and an object whose name could not be queried, are
- * left out: the entry comes back from storage.
+ * left out: the entry comes back from storage. The records a Bulk API job of
+ * the run wrote that no row was matched to (`unattributed`) are the run's
+ * too, and go with the rest of their object ({@link withUnattributed}).
  *
  * Shared by the panel that asks for a removal and the extension that runs it,
  * so the counts a confirmation names are the ones the removal sets out to
@@ -59,7 +100,10 @@ function targetsOf(
  * @returns Nothing for an entry recorded before runs kept what they created.
  */
 export function forgeRunCreatedRecords(
-  entry: Pick<ForgeExecutionResult, 'idRemapTable' | 'idRemapExisting' | 'idRemapCreated'>,
+  entry: Pick<
+    ForgeExecutionResult,
+    'idRemapTable' | 'idRemapExisting' | 'idRemapCreated' | 'unattributed'
+  >,
 ): ForgeRunObjectRecords[] {
   const targetOf = targetsOf(entry);
   const linked = new Set(Array.isArray(entry.idRemapExisting) ? entry.idRemapExisting : []);
@@ -81,7 +125,7 @@ export function forgeRunCreatedRecords(
     }
     if (ids.length > 0) objects.push({ objectApiName, ids });
   }
-  return objects;
+  return withUnattributed(objects, unattributedOf(entry));
 }
 
 /**
@@ -100,7 +144,11 @@ export function forgeRunCreatedRecords(
 export function forgeRunLinkedKept(
   entry: Pick<
     ForgeExecutionResult,
-    'idRemapTable' | 'idRemapExisting' | 'idRemapCreated' | 'idRemapWithTheirRecord'
+    | 'idRemapTable'
+    | 'idRemapExisting'
+    | 'idRemapCreated'
+    | 'idRemapWithTheirRecord'
+    | 'unattributed'
   >,
 ): string[] {
   const existing = Array.isArray(entry.idRemapExisting) ? entry.idRemapExisting : [];
@@ -149,7 +197,7 @@ export function removalTookAll(mark: ForgeUndoMark | undefined): boolean {
 export function forgeRunRecordsLeft(
   entry: Pick<
     ForgeExecutionResult,
-    'idRemapTable' | 'idRemapExisting' | 'idRemapCreated' | 'undo' | 'removalLeft'
+    'idRemapTable' | 'idRemapExisting' | 'idRemapCreated' | 'unattributed' | 'undo' | 'removalLeft'
   >,
 ): ForgeRunObjectRecords[] {
   if (removalTookAll(entry.undo)) return [];
@@ -237,6 +285,8 @@ export type ForgeRunCounted = Pick<
   | 'idRemapTable'
   | 'idRemapExisting'
   | 'idRemapCreated'
+  | 'unattributed'
+  | 'unattributedCount'
   | 'undo'
   | 'removalLeft'
   | 'remapInJournal'
@@ -244,6 +294,28 @@ export type ForgeRunCounted = Pick<
   | 'idRemapByObject'
   | 'journalGone'
 >;
+
+/**
+ * What a run whose ids are in its journal created, counted per object in the
+ * order a removal takes it: children before their parents, the reverse of the
+ * order the run wrote them, each with the records of its object a Bulk API
+ * job wrote that no row was matched to, as {@link withUnattributed} puts them.
+ */
+function countsInJournal(
+  entry: Pick<ForgeExecutionResult, 'idRemapByObject' | 'unattributedCount'>,
+): ForgeRemovalLeftCount[] {
+  const counts = [...(entry.idRemapByObject ?? [])]
+    .reverse()
+    .filter(({ created }) => created > 0)
+    .map(({ objectApiName, created }) => ({ objectApiName, count: created }));
+  const first: ForgeRemovalLeftCount[] = [];
+  for (const { objectApiName, count } of entry.unattributedCount ?? []) {
+    const own = counts.find((object) => object.objectApiName === objectApiName);
+    if (own) own.count += count;
+    else if (count > 0) first.push({ objectApiName, count });
+  }
+  return [...first, ...counts];
+}
 
 /**
  * Per object, the records a removal of a run takes now, counted, in the
@@ -266,11 +338,7 @@ export function forgeRunCountsLeft(entry: ForgeRunCounted): ForgeRemovalLeftCoun
   if (Array.isArray(entry.removalLeftByObject)) {
     return entry.removalLeftByObject.filter(({ count }) => count > 0).map((left) => ({ ...left }));
   }
-  // Children before their parents: the reverse of the order the run wrote them.
-  return [...(entry.idRemapByObject ?? [])]
-    .reverse()
-    .filter(({ created }) => created > 0)
-    .map(({ objectApiName, created }) => ({ objectApiName, count: created }));
+  return countsInJournal(entry);
 }
 
 /**
@@ -292,11 +360,7 @@ export function forgeRunCountsCreated(
     }));
   }
   if (entry.journalGone) return [];
-  // Children before their parents: the reverse of the order the run wrote them.
-  return [...(entry.idRemapByObject ?? [])]
-    .reverse()
-    .filter(({ created }) => created > 0)
-    .map(({ objectApiName, created }) => ({ objectApiName, count: created }));
+  return countsInJournal(entry);
 }
 
 /**
@@ -334,6 +398,7 @@ export function forgeRunLinkedKeptCount(
     | 'idRemapExisting'
     | 'idRemapCreated'
     | 'idRemapWithTheirRecord'
+    | 'unattributed'
     | 'remapInJournal'
     | 'linkedExistingCount'
     | 'withTheirRecordCount'
@@ -357,10 +422,16 @@ export function forgeRunLinkedKeptCount(
 export function forgeRunCreatedSome(
   entry: Pick<
     ForgeExecutionResult,
-    'idRemapTable' | 'idRemapExisting' | 'idRemapCreated' | 'remapInJournal' | 'createdCount'
+    | 'idRemapTable'
+    | 'idRemapExisting'
+    | 'idRemapCreated'
+    | 'unattributed'
+    | 'unattributedCount'
+    | 'remapInJournal'
+    | 'createdCount'
   >,
 ): boolean {
   return entry.remapInJournal
-    ? (entry.createdCount ?? 0) > 0
+    ? (entry.createdCount ?? 0) > 0 || (entry.unattributedCount ?? []).length > 0
     : forgeRunCreatedRecords(entry).length > 0;
 }

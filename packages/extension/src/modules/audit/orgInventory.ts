@@ -46,6 +46,7 @@ import {
   forgeRemovalPlanLeft,
   forgeRunCountsLeft,
   forgeRunRecordsLeft,
+  withUnattributed,
   type AuditLogEntry,
   type EnvRun,
   type EnvState,
@@ -69,7 +70,7 @@ import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
 import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
-import { nodeRunJournal, withUnattributed } from '../forge/ForgeRunJournal.js';
+import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
 import { forgeRunWriting } from '../forge/ForgeRunLock.js';
 import { nodeRunFile } from '../forge/ForgeRunStore.js';
 import {

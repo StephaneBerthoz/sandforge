@@ -8,10 +8,10 @@ import {
   forgeGraphSchema,
   forgeRunCreatedRecords,
   runCheckpointNoteCodeFields,
+  withUnattributed,
   type ForgeLastModified,
   type ForgeStampedAtResume,
   type ForgeRemovalPlan,
-  type ForgeRunObjectRecords,
   type ForgeWrittenBetween,
   type IdMapRow,
   type RunCheckpointTaken,
@@ -341,6 +341,12 @@ export interface ForgeRunJournalIds {
    * Absent when none was.
    */
   withTheirRecord?: string[];
+  /**
+   * The records a Bulk API job of the part wrote that no row was matched to,
+   * by target id (`ForgeRunJournalRead.unattributed`), but those a row of any
+   * part was matched to since. Absent when there were none.
+   */
+  unattributed?: ForgeRemovalPlan['objects'];
 }
 
 /** How a part of a run ended; `interrupted` for one a closed window stopped, recorded once found. */
@@ -419,34 +425,6 @@ export interface ForgeRunJournalRead {
    * `writtenByThePlatform`. Absent when none was counted.
    */
   writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
-}
-
-/**
- * A removal's plan with the records a Bulk API job of the run wrote that no
- * row was matched to, each with the rest of its object, after them; an
- * object only such records were written of goes first, with the last
- * written. Left out, a clone of the whole org removed from the command line
- * left them in the target, though its journal named them; and so did the
- * removal the panel offers of a run it kept from a journal whose setup no
- * longer reads (`planOf`).
- */
-export function withUnattributed(
-  plan: readonly ForgeRunObjectRecords[],
-  unattributed: readonly ForgeRunObjectRecords[] | undefined,
-): ForgeRunObjectRecords[] {
-  const merged = plan.map((object) => ({ ...object, ids: [...object.ids] }));
-  if (!unattributed || unattributed.length === 0) return merged;
-  const planned = new Set(plan.flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))));
-  const first: ForgeRunObjectRecords[] = [];
-  for (const { objectApiName, ids } of unattributed) {
-    const more = ids.filter((id) => !planned.has(id.slice(0, 15)));
-    for (const id of more) planned.add(id.slice(0, 15));
-    if (more.length === 0) continue;
-    const own = merged.find((object) => object.objectApiName === objectApiName);
-    if (own) own.ids.push(...more);
-    else first.push({ objectApiName, ids: more });
-  }
-  return [...first, ...merged];
 }
 
 /** A journal id as it goes into a file name: letters, digits, `_` and `-`. */
@@ -1110,11 +1088,16 @@ export class ForgeRunJournal {
     const mine = await this.readAt(filePath, part);
     if (!mine) return undefined;
     const created = new Set(mine.remap.createdByObject.flatMap(({ sourceIds }) => sourceIds));
+    const ofNoRow = new Set((all.unattributed ?? []).flatMap(({ ids }) => ids));
+    const unattributed = (mine.unattributed ?? [])
+      .map((object) => ({ ...object, ids: object.ids.filter((id) => ofNoRow.has(id)) }))
+      .filter(({ ids }) => ids.length > 0);
     return {
       table: all.remap.table,
       createdByObject: mine.remap.createdByObject,
       existing: Object.keys(all.remap.table).filter((sourceId) => !created.has(sourceId)),
       ...(mine.remap.withTheirRecord ? { withTheirRecord: mine.remap.withTheirRecord } : {}),
+      ...(unattributed.length > 0 ? { unattributed } : {}),
     };
   }
 

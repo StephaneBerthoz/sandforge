@@ -24,7 +24,7 @@ import {
   CurrencyReplacementTally,
   orgCurrenciesOf,
 } from '../../../core/common/recordCurrencies.js';
-import { insertCallsIn } from '../ForgeExecutor.js';
+import { insertCallsIn } from '../insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { callsInFlight, reconcileInFlight } from '../ForgeInFlight.js';
 

@@ -225,7 +225,6 @@ import {
   writtenWithoutFieldsNote,
   type BatchWriteResult,
   type BulkTransport,
-  type InsertCallJournal,
   type PendingFkUpdate,
   type TableUpsertKeys,
   type WrittenWithoutFields,
@@ -420,7 +419,12 @@ import { compareIds, idKey } from './sample/sampleRank.js';
 import { runReadOf, type RunRead } from './sample/sampleReader.js';
 import { runSampleTermsOf } from './sample/sampleBudget.js';
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './ForgeRunJournal.js';
-import { externalIdKey, fingerprintFields, jobRowKeys, rowFingerprint } from './ForgeInFlight.js';
+import {
+  insertCallsIn,
+  unattributedCountOf,
+  unattributedOf,
+  type UnattributedSaid,
+} from './insertCallJournal.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import {
@@ -1747,7 +1751,7 @@ export interface NotSentReport {
 }
 
 /** Summary returned after execution completes. */
-export interface ExecutionSummary {
+export interface ExecutionSummary extends UnattributedSaid {
   /** Number of records the run created. */
   successCount: number;
   /**
@@ -5229,55 +5233,6 @@ function smallerCallsReports(state: ExecutionState): ExecutionObjectError[] {
         ),
       ),
   );
-}
-
-/**
- * Where a node's insert calls are kept in the run's journal: each before it
- * goes, its rows' source ids, the fingerprints of what it writes and the
- * lookups each goes in without (`ForgeRunStore.sent`), and its answer once
- * counted. A row without a source id is kept under none, and looked for by
- * no one. An upsert call is kept with the external id it matches by, and
- * each row with the fingerprint of that id's value (`externalIdKey`). The
- * parents an expansion copies (`OrphanExpander`) and the files (`copyFiles`)
- * are kept here too. An insert sent as a Bulk API job keeps, per row, what the
- * job's results find it by (`jobRowKeys`). Exported so that the stages' tests
- * keep their calls as a run does.
- */
-export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
-  return {
-    sending: (objectApiName, rows, upsertField, asJob) => {
-      const payloads = rows.map(({ payload }) => payload);
-      const fields = fingerprintFields(payloads);
-      const jobKeys = asJob === true && upsertField === undefined ? jobRowKeys(payloads) : [];
-      return store.sent(
-        objectApiName,
-        fields,
-        rows.flatMap(({ sourceId, payload, owes }, i) =>
-          sourceId === undefined
-            ? []
-            : [
-                {
-                  sourceId,
-                  fingerprint: rowFingerprint(payload, fields),
-                  owes,
-                  // An upsert's row is told by the value it matches on.
-                  ...(upsertField !== undefined
-                    ? { externalKey: externalIdKey(payload, upsertField) }
-                    : {}),
-                  ...(jobKeys[i] !== undefined ? { jobKey: jobKeys[i] } : {}),
-                },
-              ],
-        ),
-        new Date(),
-        upsertField,
-      );
-    },
-    answered: (callId) => store.answered(callId),
-    // A call sent as a Bulk API job: its id, read back by a run taken up, and
-    // the records it wrote that no row was matched to, removed with the run's.
-    opened: (callId, jobId) => store.jobOpened(callId, jobId),
-    unattributed: (objectApiName, targetIds) => store.createdUnattributed(objectApiName, targetIds),
-  };
 }
 
 /** Statuses owed to records written as drafts, by object, in the order they were written. */
@@ -12191,6 +12146,7 @@ export class ForgeExecutor {
           }
         : {}),
       createdByObject: simulated ? [] : state.remapper.createdByObject(),
+      ...unattributedOf(state.store),
       readByObject: [...state.readByObject].map(([objectApiName, read]) => ({
         objectApiName,
         read,
@@ -12422,6 +12378,7 @@ export class ForgeExecutor {
       remapCount: state.remapper.count,
       ...(withTheirRecord > 0 ? { withTheirRecordCount: withTheirRecord } : {}),
       ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
+      ...unattributedCountOf(state.store),
       remapByObject: state.remapper.countsByObject(),
       ...(state.requestsBefore !== undefined && requestsNow !== undefined
         ? { apiCalls: requestsNow - state.requestsBefore }

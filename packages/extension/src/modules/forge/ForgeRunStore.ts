@@ -638,6 +638,8 @@ export class ForgeRunStore {
    * job its results did not name.
    */
   private readonly createdUnattributedKeys = new Set<string>();
+  /** Of those, the ones a job of this part wrote, by object: see {@link unattributed}. */
+  private readonly unattributedHere = new Map<string, string[]>();
   private readsHeld: string[] = [];
   /** The records this part marked as written with one the run created: see {@link withTheirRecord}. */
   private withTheirRecordMarked = 0;
@@ -1436,6 +1438,16 @@ export class ForgeRunStore {
     if (targetIds.length === 0) return;
     this.write(JSON.stringify([UNATTRIBUTED_TAG, objectApiName, [...targetIds]]));
     for (const id of targetIds) this.createdUnattributedKeys.add(recordKeyOf(id));
+    const known = this.unattributedHere.get(objectApiName) ?? [];
+    this.unattributedHere.set(objectApiName, known.concat(targetIds));
+  }
+
+  /** What {@link createdUnattributed} kept in this part, per object: what the run's summary says of it. */
+  unattributed(): Array<{ objectApiName: string; ids: string[] }> {
+    return [...this.unattributedHere].map(([objectApiName, ids]) => ({
+      objectApiName,
+      ids: [...ids],
+    }));
   }
 
   /**

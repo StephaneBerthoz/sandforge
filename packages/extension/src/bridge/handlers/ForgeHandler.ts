@@ -296,11 +296,7 @@ import {
   removalStatusWithSweep,
   spansOf,
 } from '../../modules/forge/removalOutcome.js';
-import {
-  forgeRunResult,
-  valuesToVerify,
-  writtenByThePlatformOf,
-} from '../../modules/forge/runResult.js';
+import { forgeRunResult, valuesToVerify } from '../../modules/forge/runResult.js';
 import {
   leftBeforeTheRetry,
   lineOfRuns,
@@ -397,6 +393,7 @@ import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunSto
 import {
   inFlightLines,
   inFlightTargetOf,
+  tookSome,
   unnamedUncertainRows,
   unreachableAfter,
   type InFlightJobUnderway,
@@ -404,6 +401,11 @@ import {
   type InFlightReconciliation,
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
+import {
+  entryWithRowsFound,
+  interruptedRunOf,
+  planWithRowsFound,
+} from '../../modules/forge/journalEntry.js';
 import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
@@ -1277,104 +1279,6 @@ interface WriteGateCheckpoint {
   onProgress?: (percentage: number) => void;
 }
 
-/**
- * Of the rows the last part of a journal linked to a record, those linked to
- * one the run created itself, in that part or an earlier one (`everyPart`,
- * the journal read whole) — refused as a copy of a record the run had just
- * written, or of one a job of it wrote under no row — and not written with
- * their record: what an entry counts so, as a run that ended counts them
- * (`linkedToCreatedCount`, `ForgeRunStore.linkedToCreatedCount`), its results
- * saying them apart from the records the target held. Counted on the last
- * part's creations alone, a part that took the run up said a row linked to
- * the first part's account was a record the target held before the run.
- */
-function linkedToCreatedOf(
-  read: ForgeRunJournalRead,
-  everyPart: ForgeRunJournalRead = read,
-): number {
-  const own = new Set(
-    [...everyPart.created, ...(everyPart.unattributed ?? [])].flatMap(({ ids }) =>
-      ids.map((id) => id.slice(0, 15)),
-    ),
-  );
-  const withTheirRecord = new Set(read.remap.withTheirRecord ?? []);
-  return read.remap.linked.filter((sourceId) => {
-    const target = read.remap.table[sourceId];
-    return !withTheirRecord.has(sourceId) && target !== undefined && own.has(target.slice(0, 15));
-  }).length;
-}
-
-/**
- * The history entry of the last part of a run a closed window stopped, from
- * its journal: what that part created and linked to, interrupted, set up as
- * the journal says — the part it resumed, when it resumed one, named. Of a
- * run of several parts, `everyPart` is its journal read whole.
- */
-function interruptedRunOf(
-  read: ForgeRunJournalRead,
-  graph: ForgeGraph,
-  everyPart?: ForgeRunJournalRead,
-): ForgeExecutionResult {
-  const created = read.remap.createdByObject.reduce(
-    (sum, object) => sum + object.sourceIds.length,
-    0,
-  );
-  const mapped = Object.keys(read.remap.table).length;
-  const linkedToCreated = linkedToCreatedOf(read, everyPart);
-  // What the platform wrote with a record the part created goes with it, as
-  // the command line's summary of the journal says it: left out, an entry
-  // past the bound said the person accounts' contacts it linked to stayed.
-  const markedWith = new Set(read.remap.withTheirRecord ?? []);
-  const withTheirRecord = read.remap.linked.filter((sourceId) => markedWith.has(sourceId));
-  // Past the bound, the entry counts what the part created and its journal
-  // keeps the ids, as for a run that ended.
-  const ids =
-    mapped > HISTORY_IDS_BOUND
-      ? {
-          idRemapTable: {},
-          idRemapExisting: [],
-          idRemapCreated: [],
-          idRemapByObject: read.remap.createdByObject.map(({ objectApiName, sourceIds }) => ({
-            objectApiName,
-            created: sourceIds.length,
-            linked: 0,
-          })),
-          remapInJournal: true as const,
-          ...(withTheirRecord.length > 0 ? { withTheirRecordCount: withTheirRecord.length } : {}),
-        }
-      : {
-          idRemapTable: read.remap.table,
-          idRemapExisting: read.remap.linked,
-          idRemapCreated: read.remap.createdByObject,
-          ...(withTheirRecord.length > 0 ? { idRemapWithTheirRecord: withTheirRecord } : {}),
-        };
-  return {
-    forgeId: read.parts > 1 ? `${read.journalId}-${read.parts - 1}` : read.journalId,
-    status: 'partial',
-    interrupted: true,
-    graph,
-    duration: 0,
-    timestamp: read.partStartedAt,
-    idRemapCount: mapped,
-    ...ids,
-    createdCount: created,
-    linkedExistingCount: read.remap.linked.length,
-    // Said apart from the records the target held, on any entry: see `linkedToCreatedOf`.
-    ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
-    // And what the platform wrote with the part's records, as its journal
-    // counted them: Results said them with the records the target held,
-    // where the entry of a run that ended has a card of its own for them.
-    ...writtenByThePlatformOf(read),
-    journalId: read.journalId,
-    journalPart: Math.max(0, read.parts - 1),
-    ...(read.endBefore ? { retryOf: read.endBefore.forgeId, resumed: true as const } : {}),
-    // What the journal names beside its records: the user the run wrote as,
-    // and the checkpoint it took first, which its resume and its rewind go by.
-    ...(read.runUserId ? { runUserId: read.runUserId } : {}),
-    ...(read.checkpoint ? { checkpoint: read.checkpoint } : {}),
-  };
-}
-
 /** Message types handled by ForgeHandler. */
 const FORGE_TYPES = new Set([
   'forge:preview',
@@ -1769,21 +1673,6 @@ function notLookedForOf(
     ...(calls > 0 ? { callsAfterRemoval: calls } : {}),
     ...(upserted > 0 ? { notJournaled: upserted } : {}),
   };
-}
-
-/** A run's counts per object, the rows found in the target of its calls under way added as created. */
-function withFoundCounted(
-  byObject: ForgeExecutionResult['idRemapByObject'],
-  found: readonly InFlightObjectRows[],
-): ForgeExecutionResult['idRemapByObject'] {
-  if (!byObject) return undefined;
-  const counts = byObject.map((entry) => ({ ...entry }));
-  for (const { objectApiName, rows } of found) {
-    const known = counts.find((entry) => entry.objectApiName === objectApiName);
-    if (known) known.created += rows;
-    else counts.push({ objectApiName, created: rows, linked: 0 });
-  }
-  return counts;
 }
 
 /** ConfigStore category for all forge data. */
@@ -3824,8 +3713,8 @@ export class ForgeHandler implements DomainHandler {
               // The rows found are the part's that sent them: its entry
               // takes them in, and a removal of it takes them back.
               const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
-              if (resumed && reconciled.found.length > 0) {
-                await this.withRowsFoundAfterStop(resumed, reconciled.found);
+              if (resumed && tookSome(reconciled)) {
+                await this.withRowsFoundAfterStop(resumed, reconciled);
               }
             })
           : journal.begin(
@@ -6462,9 +6351,9 @@ export class ForgeHandler implements DomainHandler {
         }
         reconciled = looked.reconciled;
         lookedFor = looked;
-        if (reconciled && reconciled.found.length > 0) {
-          if (entry) entry = await this.withRowsFoundAfterStop(entry, reconciled.found);
-          else if (kept) kept = await this.planWithRowsFoundAfterStop(kept, reconciled.found);
+        if (reconciled && tookSome(reconciled)) {
+          if (entry) entry = await this.withRowsFoundAfterStop(entry, reconciled);
+          else if (kept) kept = await this.planWithRowsFoundAfterStop(kept, reconciled);
         }
       } finally {
         this.removing.delete(forgeId);
@@ -6737,6 +6626,7 @@ export class ForgeHandler implements DomainHandler {
           idRemapTable: ids.table,
           idRemapExisting: ids.existing,
           idRemapCreated: ids.createdByObject,
+          ...(ids.unattributed ? { unattributed: ids.unattributed } : {}),
           ...(left ? { removalLeft: left } : {}),
           ...(Object.keys(stamps).length > 0 ? { removalStamps: stamps } : {}),
           ...(withTheirRecord && ids.withTheirRecord
@@ -6771,6 +6661,7 @@ export class ForgeHandler implements DomainHandler {
         idRemapTable: ids.table,
         idRemapExisting: ids.existing,
         idRemapCreated: ids.createdByObject,
+        ...(ids.unattributed ? { unattributed: ids.unattributed } : {}),
       };
       if (again) return { records: forgeRunCreatedRecords(created) };
       const left = await journal.leftOf(journalId, part);
@@ -6881,7 +6772,7 @@ export class ForgeHandler implements DomainHandler {
       const { reconciled } = looked;
       if (!reconciled) return { entry };
       const settled = withoutRowsSettled(entry, reconciled);
-      return { entry: await this.withRowsFoundAfterStop(settled, reconciled.found), reconciled };
+      return { entry: await this.withRowsFoundAfterStop(settled, reconciled), reconciled };
     } finally {
       lock?.release();
     }
@@ -6914,41 +6805,17 @@ export class ForgeHandler implements DomainHandler {
 
   /**
    * A run's history entry once its journal took in the rows found in the
-   * target of the calls it had under way: its ids read again from the journal
-   * — or, for a run whose ids stay there, its counts raised — kept in the
-   * history and in its removal plan, so that the removal, and every one after
-   * it, takes them.
+   * target of the calls it had under way, and the records a job of them wrote
+   * that no row was matched to: its ids read again from the journal — or, for
+   * a run whose ids stay there, its counts raised — kept in the history and in
+   * its removal plan, so that the removal, and every one after it, takes them.
    */
   private async withRowsFoundAfterStop(
     entry: ForgeExecutionResult,
-    found: readonly InFlightObjectRows[],
+    reconciled: InFlightReconciliation,
   ): Promise<ForgeExecutionResult> {
-    const journal = this.runJournal;
-    const { journalId, journalPart } = entry;
-    if (!journal || !journalId || journalPart === undefined) return entry;
-    const added = found.reduce((sum, { rows }) => sum + rows, 0);
-    const byObject = withFoundCounted(entry.idRemapByObject, found);
-    let updated: ForgeExecutionResult;
-    if (entry.remapInJournal) {
-      updated = {
-        ...entry,
-        idRemapCount: entry.idRemapCount + added,
-        createdCount: (entry.createdCount ?? 0) + added,
-        ...(byObject ? { idRemapByObject: byObject } : {}),
-      };
-    } else {
-      const ids = await journal.idsOf(journalId, journalPart).catch(() => undefined);
-      if (!ids) return entry;
-      updated = {
-        ...entry,
-        idRemapTable: ids.table,
-        idRemapExisting: ids.existing,
-        idRemapCreated: ids.createdByObject,
-        idRemapCount: Object.keys(ids.table).length,
-        createdCount: ids.createdByObject.reduce((sum, { sourceIds }) => sum + sourceIds.length, 0),
-        ...(byObject ? { idRemapByObject: byObject } : {}),
-      };
-    }
+    const updated = await entryWithRowsFound(entry, this.runJournal, reconciled);
+    if (updated === entry) return entry;
     this.saveHistory(this.loadHistory().map((e) => (e.forgeId === updated.forgeId ? updated : e)));
     const plan = forgeRemovalPlanOf(updated);
     if (plan) {
@@ -6961,22 +6828,16 @@ export class ForgeHandler implements DomainHandler {
 
   /**
    * The plan kept of a run the history dropped, once its journal took in the
-   * rows found in the target of the calls it had under way: what it counts
-   * left raised by them — its records are read from the journal — and kept.
+   * rows found in the target of the calls it had under way, and the records a
+   * job of them wrote that no row was matched to: what it counts left raised
+   * by them — its records are read from the journal — and kept.
    */
   private async planWithRowsFoundAfterStop(
     kept: ForgeRemovalPlan,
-    found: readonly InFlightObjectRows[],
+    reconciled: InFlightReconciliation,
   ): Promise<ForgeRemovalPlan> {
-    const { inJournal } = kept;
-    if (!inJournal) return kept;
-    const left = inJournal.left.map((entry) => ({ ...entry }));
-    for (const { objectApiName, rows } of found) {
-      const known = left.find((entry) => entry.objectApiName === objectApiName);
-      if (known) known.count += rows;
-      else left.unshift({ objectApiName, count: rows });
-    }
-    const updated: ForgeRemovalPlan = { ...kept, inJournal: { ...inJournal, left } };
+    const updated = planWithRowsFound(kept, reconciled);
+    if (updated === kept) return kept;
     await this.removalPlans?.put(updated).catch((err: unknown) => {
       logger.warn(`Forge removal plan not kept: ${extractErrorMessage(err)}`);
     });
@@ -7017,7 +6878,8 @@ export class ForgeHandler implements DomainHandler {
         // A window closed during the run's first insert call left no record
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.
-        if (read.created.length > 0 || journal.callsInFlight(read.journalId) > 0) {
+        const named = read.created.length + (read.unattributed ?? []).length > 0;
+        if (named || journal.callsInFlight(read.journalId) > 0) {
           // A part that took the run up may link to what an earlier part
           // created: the journal read whole says which.
           const everyPart =

@@ -173,6 +173,9 @@ export function forgeRunResult(
     // The table alone cannot say which of its rows the run created: it
     // maps the standard price book and reference data matched by name too.
     idRemapCreated: summary.createdByObject,
+    // And what a job of it wrote under no row, which its removal takes too.
+    ...(summary.unattributed ? { unattributed: summary.unattributed } : {}),
+    ...(summary.unattributedCount ? { unattributedCount: summary.unattributedCount } : {}),
     // What the run read to clone, per object: the graph's counts are
     // discovery's, of whole tables, and a record-scoped clone is a few rows
     // of each.

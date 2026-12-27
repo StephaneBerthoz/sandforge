@@ -18,7 +18,7 @@ import type {
   BulkJobCheckResult,
   JsforceIngestJobResults,
 } from '../../core/engine/BulkApiExecutor.js';
-import { insertCallsIn } from './ForgeExecutor.js';
+import { insertCallsIn } from './insertCallJournal.js';
 import { reconcileInFlight } from './ForgeInFlight.js';
 import { ForgeRunJournal } from './ForgeRunJournal.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';

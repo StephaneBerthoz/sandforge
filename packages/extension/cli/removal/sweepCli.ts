@@ -30,7 +30,7 @@ import type {
   ForgeTargetAutomation,
   ForgeUndoObjectResult,
 } from '@sandforge/shared';
-import { forgeRunCreatedRecords, redatedInAll } from '@sandforge/shared';
+import { forgeRunCreatedRecords, redatedInAll, withUnattributed } from '@sandforge/shared';
 import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
@@ -63,11 +63,7 @@ import {
   toolingCompositeBody,
   toolingRetrievesOver,
 } from '../../src/modules/forge/TargetAutomationReader.js';
-import {
-  ForgeRunJournal,
-  nodeRunJournal,
-  withUnattributed,
-} from '../../src/modules/forge/ForgeRunJournal.js';
+import { ForgeRunJournal, nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';

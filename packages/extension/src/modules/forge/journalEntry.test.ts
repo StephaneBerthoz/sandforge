@@ -1,0 +1,149 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  forgeRunCountsLeft,
+  type ForgeExecutionResult,
+  type ForgeGraph,
+  type ForgeRemovalPlan,
+} from '@sandforge/shared';
+import {
+  HISTORY_IDS_BOUND,
+  type ForgeRunJournal,
+  type ForgeRunJournalIds,
+  type ForgeRunJournalRead,
+} from './ForgeRunJournal.js';
+import { entryWithRowsFound, interruptedRunOf, planWithRowsFound } from './journalEntry.js';
+
+const GRAPH = { nodes: [], edges: [] } as unknown as ForgeGraph;
+const ACCOUNT = { source: '001000000000001AAA', target: '001000000000901AAA' };
+const caseOf = (n: number): string => `500T${String(n).padStart(11, '0')}AAA`;
+
+/** The journal of a run a closed window stopped: one account written, and `alike` cases a job wrote under no row. */
+function journalRead(alike: number): ForgeRunJournalRead {
+  return {
+    journalId: 'forge-run',
+    targetOrgId: 'tgt',
+    startedAt: '2026-12-27T08:00:00.000Z',
+    partStartedAt: '2026-12-27T08:00:00.000Z',
+    parts: 1,
+    created: [{ objectApiName: 'Account', ids: [ACCOUNT.target] }],
+    remap: {
+      table: { [ACCOUNT.source]: ACCOUNT.target },
+      createdByObject: [{ objectApiName: 'Account', sourceIds: [ACCOUNT.source] }],
+      linked: [],
+    },
+    ...(alike > 0
+      ? {
+          unattributed: [
+            { objectApiName: 'Case', ids: Array.from({ length: alike }, (_, n) => caseOf(n)) },
+          ],
+        }
+      : {}),
+  };
+}
+
+describe('interruptedRunOf', () => {
+  it('keeps the records a job wrote that no row was matched to, and says nothing of none', () => {
+    const entry = interruptedRunOf(journalRead(2), GRAPH);
+
+    expect(entry.unattributed).toEqual([{ objectApiName: 'Case', ids: [caseOf(0), caseOf(1)] }]);
+    expect(entry).toMatchObject({ createdCount: 1, interrupted: true });
+    expect(forgeRunCountsLeft(entry)).toEqual([
+      { objectApiName: 'Case', count: 2 },
+      { objectApiName: 'Account', count: 1 },
+    ]);
+    expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('unattributed');
+  });
+
+  it('counts them, and leaves the ids to the journal, once they are more than the history keeps', () => {
+    const entry = interruptedRunOf(journalRead(HISTORY_IDS_BOUND), GRAPH);
+
+    expect(entry).toMatchObject({
+      remapInJournal: true,
+      idRemapTable: {},
+      unattributedCount: [{ objectApiName: 'Case', count: HISTORY_IDS_BOUND }],
+    });
+    expect(entry).not.toHaveProperty('unattributed');
+    expect(forgeRunCountsLeft(entry)).toEqual([
+      { objectApiName: 'Case', count: HISTORY_IDS_BOUND },
+      { objectApiName: 'Account', count: 1 },
+    ]);
+  });
+});
+
+describe('a run’s entry once its lost calls were looked for', () => {
+  const entry = {
+    ...interruptedRunOf(journalRead(0), GRAPH),
+    idRemapByObject: [{ objectApiName: 'Account', created: 1, linked: 0 }],
+  } as ForgeExecutionResult;
+  const ids: ForgeRunJournalIds = {
+    table: { [ACCOUNT.source]: ACCOUNT.target, '500000000000001AAA': caseOf(9) },
+    createdByObject: [
+      { objectApiName: 'Account', sourceIds: [ACCOUNT.source] },
+      { objectApiName: 'Case', sourceIds: ['500000000000001AAA'] },
+    ],
+    existing: [],
+    unattributed: [{ objectApiName: 'Case', ids: [caseOf(0)] }],
+  };
+  const journalOf = (idsOf: () => Promise<ForgeRunJournalIds | undefined>) =>
+    ({ idsOf: vi.fn(idsOf) }) as unknown as ForgeRunJournal;
+  const rows = {
+    found: [{ objectApiName: 'Case', rows: 1 }],
+    newlyUnattributed: [{ objectApiName: 'Case', rows: 1 }],
+  };
+
+  it('holds the ids its journal took in, those of no row with them', async () => {
+    const updated = await entryWithRowsFound(
+      entry,
+      journalOf(async () => ids),
+      rows,
+    );
+
+    expect(updated).toMatchObject({
+      createdCount: 2,
+      idRemapCount: 2,
+      unattributed: [{ objectApiName: 'Case', ids: [caseOf(0)] }],
+    });
+    expect(forgeRunCountsLeft(updated)).toEqual([
+      { objectApiName: 'Case', count: 2 },
+      { objectApiName: 'Account', count: 1 },
+    ]);
+  });
+
+  it('is raised by them when its ids stay in the journal, and the plan kept of it as well', async () => {
+    const past = { ...entry, remapInJournal: true as const };
+    const updated = await entryWithRowsFound(
+      past,
+      journalOf(async () => undefined),
+      rows,
+    );
+    expect(updated).toMatchObject({
+      createdCount: 2,
+      unattributedCount: [{ objectApiName: 'Case', count: 1 }],
+    });
+    expect(forgeRunCountsLeft(updated)).toEqual([
+      { objectApiName: 'Case', count: 2 },
+      { objectApiName: 'Account', count: 1 },
+    ]);
+
+    const left = [{ objectApiName: 'Account', count: 1 }];
+    const plan = {
+      forgeId: 'f',
+      objects: [],
+      inJournal: { journalId: 'j', part: 0, left },
+    } as unknown as ForgeRemovalPlan;
+    expect(planWithRowsFound(plan, rows).inJournal?.left).toEqual([
+      { objectApiName: 'Case', count: 2 },
+      { objectApiName: 'Account', count: 1 },
+    ]);
+  });
+
+  it('is the entry as it is when its journal is gone or cannot be read, and a plan that holds its ids as well', async () => {
+    expect(await entryWithRowsFound(entry, undefined, rows)).toBe(entry);
+    const unread = journalOf(async () => {
+      throw new Error('EACCES');
+    });
+    expect(await entryWithRowsFound(entry, unread, rows)).toBe(entry);
+    const plan = { forgeId: 'f', objects: [] } as unknown as ForgeRemovalPlan;
+    expect(planWithRowsFound(plan, rows)).toBe(plan);
+  });
+});

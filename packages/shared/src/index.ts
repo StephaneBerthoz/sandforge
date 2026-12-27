@@ -294,6 +294,7 @@ export {
   forgeRunLinkedKeptCount,
   forgeRunRecordsLeft,
   removalTookAll,
+  withUnattributed,
   type ForgeRunCounted,
   type ForgeRunObjectRecords,
 } from './utils/forge-run-records.js';

@@ -428,6 +428,14 @@ describe("a run's journal", () => {
     expect((await journal.readAt(file))?.unattributed).toEqual([
       { objectApiName: 'Contact', ids: ['003000000000902AAA'] },
     ]);
+    // The ids of a part name those of its jobs, but one a row of a later part was matched to.
+    expect((await journal.idsOf('jobs', 0))?.unattributed).toEqual([
+      { objectApiName: 'Account', ids: ['001000000000901AAA'] },
+    ]);
+    const matched = journal.openAt(file);
+    matched.setMapping('created', ACCOUNT_B, '001000000000901AAA', 'Account');
+    matched.close();
+    expect(await journal.idsOf('jobs', 0)).not.toHaveProperty('unattributed');
     // A journal no job wrote to says none.
     await runThatWrote(journal, 'rest', RESUME);
     expect(await journal.readAt(journal.pathOf('rest'))).not.toHaveProperty('unattributed');

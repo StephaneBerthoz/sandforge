@@ -11,7 +11,11 @@ import type {
   ForgeSweepListing,
   ForgeTargetAutomation,
 } from '@sandforge/shared';
-import { forgeRunLinkedKeptCount } from '@sandforge/shared';
+import {
+  forgeRunCountsCreated,
+  forgeRunCountsLeft,
+  forgeRunLinkedKeptCount,
+} from '@sandforge/shared';
 import { ForgeHandler } from './ForgeHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
@@ -22,6 +26,7 @@ import { memoryRunFile, type ForgeRunStore } from '../../modules/forge/ForgeRunS
 import {
   externalIdKey,
   fingerprintFields,
+  jobRowKeys,
   rowFingerprint,
 } from '../../modules/forge/ForgeInFlight.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -1371,6 +1376,110 @@ describe('a run whose ids are in its journal', () => {
       expect(answerTo('wv-undo-again', 'forge:undo:response')?.result).not.toHaveProperty(
         'notLookedFor',
       );
+    });
+
+    describe.each([
+      ['whose ids the history holds', 3],
+      ['whose ids are in its journal', PAST_THE_BOUND - 1],
+    ])('a Bulk API job of rows alike, of a run %s', (_which, contacts) => {
+      const JOB = '750000000000001AAA';
+      /** Two contacts the job wrote of two rows alike: no one can say which is whose. */
+      const ALIKE = [targetOf('003', 900_011), targetOf('003', 900_012)];
+      const contactsOf = (
+        objects: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> = [],
+      ) => objects.find(({ objectApiName }) => objectApiName === 'Contact')?.ids ?? [];
+      const countOf = (counts: ReadonlyArray<{ objectApiName: string; count: number }>) =>
+        counts.find(({ objectApiName }) => objectApiName === 'Contact')?.count;
+
+      /** The run's window closes while the job of its two rows alike is under way. */
+      async function closedDuringTheJob(): Promise<ForgeExecutionResult> {
+        execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+          const store = (options as ExecuteOptions | undefined)?.stream?.store;
+          writeTheRun(store, contacts);
+          const rows = [SENT, { ...SENT }];
+          const fields = fingerprintFields(rows);
+          const keys = jobRowKeys(rows);
+          const callId = store?.sent(
+            'Contact',
+            fields,
+            rows.map((row, i) => ({
+              sourceId: sourceOf('003', 900_011 + i),
+              fingerprint: rowFingerprint(row, fields),
+              jobKey: keys[i],
+            })),
+          );
+          store?.jobOpened(callId ?? '', JOB);
+          return new Promise<ForgeExecutionResult>(() => {});
+        });
+        void send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+        await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+        handler = windowOpened();
+        return (await listed()).history[0];
+      }
+
+      beforeEach(() => {
+        const job = {
+          check: vi.fn(async () => ({ id: JOB, state: 'JobComplete', numberRecordsProcessed: 2 })),
+          getAllResults: vi.fn(async () => ({
+            successfulResults: ALIKE.map((id) => ({ sf__Id: id, sf__Created: 'true', ...SENT })),
+            failedResults: [],
+            unprocessedRecords: [],
+          })),
+        };
+        vi.mocked(getJsforceConnection).mockImplementation(
+          async () =>
+            ({
+              query: vi.fn(async () => ({ records: [], done: true, totalSize: 0 })),
+              queryMore: vi.fn(),
+              identity: vi.fn(async () => ({ user_id: USER })),
+              bulk2: { job: vi.fn(() => job) },
+            }) as never,
+        );
+      });
+
+      it('removes with the run the records the job wrote, matched to no row, and keeps them on its entry', async () => {
+        const entry = await closedDuringTheJob();
+        expect(countOf(forgeRunCountsLeft(entry))).toBe(contacts);
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(contactsOf(removals[0])).toHaveLength(contacts + 2);
+        expect(contactsOf(removals[0])).toEqual(expect.arrayContaining(ALIKE));
+        // What a removal asked to take them all again counts.
+        expect(countOf(forgeRunCountsCreated(stored()[0]))).toBe(contacts + 2);
+        expect(stored()[0]?.undo).toMatchObject({ deleted: contacts + 3 });
+      });
+
+      it('tells the sweep those records are the run’s, never its automation’s, and keeps nothing', async () => {
+        const entry = await closedDuringTheJob();
+        const before = stored();
+
+        await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        expect(contactsOf(sweepsTold[0]?.created)).toHaveLength(contacts + 2);
+        expect(contactsOf(sweepsTold[0]?.created)).toEqual(expect.arrayContaining(ALIKE));
+        expect(stored()).toEqual(before);
+      });
+
+      it('counts and removes those a job named before the window closed', async () => {
+        execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+          const store = (options as ExecuteOptions | undefined)?.stream?.store;
+          writeTheRun(store, contacts);
+          store?.createdUnattributed('Contact', ALIKE);
+          store?.flush();
+          return new Promise<ForgeExecutionResult>(() => {});
+        });
+        void send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+        await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+        handler = windowOpened();
+        const entry = (await listed()).history[0];
+
+        expect(countOf(forgeRunCountsLeft(entry))).toBe(contacts + 2);
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(contactsOf(removals[0])).toHaveLength(contacts + 2);
+        expect(contactsOf(removals[0])).toEqual(expect.arrayContaining(ALIKE));
+      });
     });
 
     describe.each([

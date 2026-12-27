@@ -64,7 +64,7 @@ import {
   type SweepParts,
 } from '../src/modules/forge/ForgeRunSweep.js';
 import { fingerprintFields, rowFingerprint } from '../src/modules/forge/ForgeInFlight.js';
-import { insertCallsIn } from '../src/modules/forge/ForgeExecutor.js';
+import { insertCallsIn } from '../src/modules/forge/insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { refusedSummary } from './runRefused.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';

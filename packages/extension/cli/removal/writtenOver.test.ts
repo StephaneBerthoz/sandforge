@@ -15,7 +15,7 @@ vi.mock('../sfSession.js', async (original) => ({
 }));
 
 import { makeConn } from '../sfSession.js';
-import { insertCallsIn } from '../../src/modules/forge/ForgeExecutor.js';
+import { insertCallsIn } from '../../src/modules/forge/insertCallJournal.js';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { TargetAutomationReader } from '../../src/modules/forge/TargetAutomationReader.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../../src/test/tiedTargetOrg.js';

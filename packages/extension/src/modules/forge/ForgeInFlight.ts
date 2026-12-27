@@ -499,6 +499,11 @@ export interface InFlightReconciliation {
    */
   unattributed?: InFlightObjectRows[];
   /**
+   * Per object, of those, the ones the journal did not name yet: a call left
+   * open is read again, and its job says the same records.
+   */
+  newlyUnattributed?: InFlightObjectRows[];
+  /**
    * The source ids of the rows of those calls, each looked for: a call that
    * threw before its answer is among them, and the rows a run's own count
    * says it may have written (`ForgeExecutionResult.mayHaveBeenWritten`) are
@@ -781,6 +786,9 @@ function closingLines(
     tally((outcome.unattributed ??= []), call.objectApiName, unmatched.length);
   }
   const newly = unmatched.filter((id) => !unattributed.has(id.slice(0, 15)));
+  if (newly.length > 0) {
+    tally((outcome.newlyUnattributed ??= []), call.objectApiName, newly.length);
+  }
   return [
     ...(newly.length > 0 ? [JSON.stringify([UNATTRIBUTED_TAG, call.objectApiName, newly])] : []),
     ...(doubtful ? [] : [JSON.stringify([ANSWERED_TAG, call.callId])]),
@@ -1392,6 +1400,17 @@ export function inFlightLines(
     lines.push(`  ${objectApiName} could not be read in ${org}: ${reason}`);
   }
   return lines;
+}
+
+/**
+ * Whether a reconciliation says records of the target are the run's: rows
+ * found, or records a Bulk API job wrote that no row was matched to, which
+ * the journal names, and an entry kept before may not.
+ */
+export function tookSome(
+  reconciled: Pick<InFlightReconciliation, 'found' | 'unattributed'>,
+): boolean {
+  return reconciled.found.length > 0 || (reconciled.unattributed ?? []).length > 0;
 }
 
 /** Minutes, rounded up, of a span of milliseconds: what is said of the time left. */
