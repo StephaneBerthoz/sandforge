@@ -4,6 +4,7 @@ import {
   seedObjectAccess,
   templateTheOrgTakes,
   type ObjectAccessConnection,
+  WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT,
 } from './seedObjectAccess';
 
 const USER = '005000000000001AAA';
@@ -120,7 +121,11 @@ describe('seedObjectAccess', () => {
       reason:
         'Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > Users), then enable it in Setup > Knowledge Settings',
     });
-    expect(await access('Missing__c')).toEqual({ access: 'absent' });
+    // Any other says what to check: a typo, a package, an access.
+    expect(await access('Missing__c')).toEqual({
+      access: 'absent',
+      reason: WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT,
+    });
   });
 
   it('tells an object the user may create from one it may not', async () => {

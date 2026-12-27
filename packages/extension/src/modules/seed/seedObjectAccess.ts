@@ -25,14 +25,23 @@ const ARTICLE_OBJECT = /__kav$/i;
 
 const CAMPAIGN = 'Campaign';
 
-/** What the org lacks when it has no such object, for the objects a feature brings. */
-function featureOf(objectApiName: string): string | undefined {
+/** What the org lacks when it has no such object, for the objects a feature brings; what to check for any other. */
+function whyAbsent(objectApiName: string): string {
   return ARTICLE_OBJECT.test(objectApiName)
     ? // Said with how to turn it on: the reason alone left the user to find it.
       'Salesforce Knowledge is not turned on in it: tick Knowledge User on your user (Setup > ' +
         'Users), then enable it in Setup > Knowledge Settings'
-    : undefined;
+    : WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT;
 }
+
+/**
+ * What to check of an object the org does not show the user, whose API name
+ * may be wrong as the object may be out of reach: the name alone, said to be
+ * missing, left a typo and a package to install looking the same.
+ */
+export const WHAT_TO_CHECK_OF_AN_ABSENT_OBJECT =
+  "check its API name (a custom object's ends in __c, its package's prefix first), that the " +
+  'package it comes from is installed, and that the user this seed runs as has access to it';
 
 const MARKETING_USER =
   'a campaign needs the Marketing User box ticked on the user, in Setup > Users';
@@ -59,10 +68,7 @@ export function seedObjectAccess(
           new Map(answer.sobjects.map((s) => [s.name.toLowerCase(), s.createable === true])),
       );
     const createable = (await objects).get(objectApiName.toLowerCase());
-    if (createable === undefined) {
-      const reason = featureOf(objectApiName);
-      return { access: 'absent', ...(reason ? { reason } : {}) };
-    }
+    if (createable === undefined) return { access: 'absent', reason: whyAbsent(objectApiName) };
     if (objectApiName === CAMPAIGN) {
       marketingUser ??= isMarketingUser(conn);
       if (!createable || !(await marketingUser)) {
