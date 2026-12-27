@@ -1054,6 +1054,71 @@ describe('verifyCloneMasking', () => {
     },
   );
 
+  it('looks in every copy for whoever wrote in where the address they gave bears out the name, and counts the others apart', async () => {
+    const CASE_SOURCE = '500S00000000001AAA';
+    const CASE_TARGET = '500T00000000001AAA';
+    const fields = [
+      ...CONTACT_FIELDS,
+      { name: 'SuppliedName', type: 'string' },
+      { name: 'SuppliedEmail', type: 'email' },
+    ];
+    const verify = async (address: string) => {
+      const text = 'Wrote on behalf of Ama Mensah.';
+      const sourceHeld: Record<string, Record<string, unknown>> = {
+        ...sourceRows(),
+        [CASE_SOURCE]: {
+          Id: CASE_SOURCE,
+          SuppliedName: 'Ama Mensah',
+          SuppliedEmail: address,
+          LastModifiedDate: BEFORE_RUN,
+        },
+      };
+      sourceHeld[SOURCE_1]!.Description = text;
+      const targetHeld: Record<string, Record<string, unknown>> = {
+        ...targetRows(),
+        [CASE_TARGET]: {
+          Id: CASE_TARGET,
+          SuppliedName: 'Robin Vale',
+          SuppliedEmail: 'robin.vale@example.invalid',
+        },
+      };
+      targetHeld[TARGET_1]!.Description = text;
+      const verified = await verifyCloneMasking(
+        { source: orgOf(sourceHeld, { fields }), target: orgOf(targetHeld, { fields }) },
+        cloneOf({
+          mode: 'everything',
+          records: [
+            { objectApiName: 'Case', ids: [CASE_TARGET] },
+            { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          ],
+          remapTable: { [CASE_SOURCE]: CASE_TARGET, [SOURCE_1]: TARGET_1, [SOURCE_2]: TARGET_2 },
+          anonymized: {
+            // The address of a case the run left as read is read for the name all the same.
+            Case: ['SuppliedName'],
+            Contact: ['FirstName', 'LastName', 'Email', 'Phone', 'Title'],
+          },
+        }),
+        OPTIONS,
+      );
+      return {
+        elsewhere: verified.objects.find((o) => o.objectApiName === 'Contact')!.elsewhere,
+        sendersApart: verified.sendersApart,
+        found: verified.totals.foundElsewhere,
+      };
+    };
+
+    expect(await verify('ama.mensah@corp-sample.example')).toEqual({
+      elsewhere: [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] }],
+      sendersApart: undefined,
+      found: 1,
+    });
+    expect(await verify('contact@corp-sample.example')).toEqual({
+      elsewhere: [],
+      sendersApart: 1,
+      found: 0,
+    });
+  });
+
   it('reads the copies of an object it anonymized no field of, whose short texts the run read, for the names of the run', async () => {
     const CASE_SOURCE = '500S00000000001AAA';
     const CASE_TARGET = '500T00000000001AAA';
