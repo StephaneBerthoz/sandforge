@@ -5544,6 +5544,61 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
 });
 
 /*
+ * The entry of a run says when it began (`details.startedAt`) where the run
+ * noted its beginning (`noteRunBegun`), and nowhere else: a removal, a cleanup
+ * from a terminal, an Empty, a setup of users and a deployment never do. The
+ * two pages said it of every run that wrote. They name the kinds of run that
+ * do, each one a file here notes the beginning of.
+ */
+test('the pages name the runs whose audit entry says when they began, those that note their beginning and no other', () => {
+  const said = {
+    'src/bridge/handlers/AutopilotHandler.ts': ['an Autopilot copy'],
+    'src/bridge/handlers/CheckpointHandler.ts': ['a rewind or its undo'],
+    'src/bridge/handlers/DataOpsHandler.ts': ['a restore', 'a masking'],
+    'src/bridge/handlers/ForgeHandler.ts': ['a clone'],
+    'src/bridge/handlers/FrozenDatasetHandler.ts': ['a Frozen load', 'a replay of a checkpoint'],
+    'src/bridge/handlers/RealtimeHandler.ts': ['a Real-Time session'],
+    'src/bridge/handlers/SeedCloneHandler.ts': ['a seed'],
+    'src/bridge/handlers/SeedCsvHandler.ts': ['a seed'],
+    'src/bridge/handlers/SeedOpsHandler.ts': ['a seed'],
+    'src/bridge/handlers/SyncOpsHandler.ts': ['a Sync'],
+    'src/bridge/handlers/guardedRemoval.ts': ['a cleanup or an erasure from the extension'],
+    'cli/sandforge-autopilot.ts': ['an Autopilot copy'],
+    'cli/sandforge-clone.ts': ['a clone'],
+    'cli/sandforge-seed.ts': ['a seed'],
+    'cli/sandforge-sync.ts': ['a Sync'],
+  };
+  const noting = ['src', 'cli'].flatMap((root) =>
+    readdirSync(join(repoRoot, ...EXT, root), { recursive: true })
+      .map((name) => `${root}/${name.replaceAll('\\', '/')}`)
+      .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+      .filter((file) => /(?<!function )\bnoteRunBegun\(/.test(read(...EXT, ...file.split('/')))),
+  );
+  assert.deepEqual(
+    noting.sort(),
+    Object.keys(said).sort(),
+    'the files that note the beginning of a run changed: name the run in docs/modules/reports.md and docs/upgrading.md, and here',
+  );
+  const trail = read('docs', 'modules', 'reports.md')
+    .split('\n')
+    .find((line) => line.startsWith('The audit trail lists the runs'));
+  assert.ok(trail, 'docs/modules/reports.md no longer has its paragraph on the audit trail');
+  const row = read('docs', 'upgrading.md')
+    .split('\n')
+    .find((line) => line.startsWith('| `sandforge audit --json` gives `startedAt`'));
+  assert.ok(row, 'docs/upgrading.md no longer says which entries hold startedAt');
+  const reports = /[^.]*\*\*Began at\*\*[^.]*/.exec(trail)?.[0];
+  assert.ok(
+    reports,
+    'docs/modules/reports.md no longer says which entries say when their run began',
+  );
+  for (const run of new Set(Object.values(said).flat())) {
+    assert.ok(reports.includes(run), `docs/modules/reports.md does not say it of ${run}`);
+    assert.ok(row.includes(run), `docs/upgrading.md does not say it of ${run}`);
+  }
+});
+
+/*
  * A command line refuses a second value of the flags it names as read once
  * (`ONE_VALUE_FLAGS`), and of no other: `--object`, given again, adds one. The
  * page names those flags, every one the clone reads.
