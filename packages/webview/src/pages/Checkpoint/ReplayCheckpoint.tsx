@@ -151,6 +151,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const [acceptsSince, setAcceptsSince] = useState(NOTHING_ACCEPTED);
   const [confirmingReplace, setConfirmingReplace] = useState(false);
   const [confirmingStaging, setConfirmingStaging] = useState(false);
+  // The orgs the last replay and the last Verify were asked for: what they
+  // answered is of those, whichever org is picked since.
+  const [ranInto, setRanInto] = useState<string | null>(null);
+  const [verifiedIn, setVerifiedIn] = useState<string | null>(null);
   const bridge = useReplayBridge();
   const { preview, load, verify } = bridge;
 
@@ -221,9 +225,14 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
       orgs.find((candidate) => candidate.id === orgId),
       orgId,
     );
-  const wordsOf = (payload: ReplayErrorPayload | null, fallback: string | null): string =>
+  const ranName = aliasOf(ranInto ?? targetOrgId);
+  const wordsOf = (
+    payload: ReplayErrorPayload | null,
+    fallback: string | null,
+    into: string = targetName,
+  ): string =>
     (payload?.code === 'REPLAY_STAGING_UNCONFIRMED'
-      ? t('checkpoint.replay.stagingUnconfirmed', { target: targetName })
+      ? t('checkpoint.replay.stagingUnconfirmed', { target: into })
       : undefined) ??
     (payload ? frozenErrorWords(payload, t, aliasOf, 'replay') : undefined) ??
     fallback ??
@@ -255,6 +264,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
     // Into a sandbox marked Staging, the name typed goes with the replay:
     // the extension compares it with the org's, and refuses it otherwise.
     const asked = requestOf();
+    setRanInto(targetOrgId);
     load.run({
       ...asked,
       replay: {
@@ -306,6 +316,13 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const report = load.data?.report;
   const verdict = bridge.verdict;
   const removalRecords = inPlace?.records;
+  // The org picked, when a replay of this checkpoint is in it; the one just
+  // replayed into otherwise.
+  const runVerify = (): void => {
+    const orgId = removalRecords ? targetOrgId : (ranInto ?? targetOrgId);
+    setVerifiedIn(orgId);
+    verify.run({ targetOrgId: orgId, replay: replayRef });
+  };
 
   const lineList = (lines: readonly ReplayLine[], testId: string): React.ReactNode => (
     <ul className="flex flex-col gap-0.5 text-xs text-text-primary" data-testid={testId}>
@@ -718,14 +735,14 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
               ? t('checkpoint.replay.stopping')
               : bridge.progress?.objectName
                 ? t('checkpoint.replay.runningObject', {
-                    target: targetName,
+                    target: ranName,
                     object: bridge.progress.objectName,
                   })
-                : t('checkpoint.replay.running', { target: targetName })}
+                : t('checkpoint.replay.running', { target: ranName })}
           </p>
           <ProgressBar
             value={bridge.progress?.progress ?? 0}
-            ariaLabel={t('checkpoint.replay.running', { target: targetName })}
+            ariaLabel={t('checkpoint.replay.running', { target: ranName })}
             size="sm"
           />
         </div>
@@ -733,7 +750,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
 
       {load.error !== null && (
         <ErrorBanner
-          message={wordsOf(load.errorPayload, load.error)}
+          message={wordsOf(load.errorPayload, load.error, ranName)}
           code={load.errorPayload?.code ?? null}
           data-testid="checkpoint-replay-error"
         />
@@ -747,14 +764,14 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
       {report && (
         <section
           className="flex flex-col gap-2 rounded-sm border border-subtle bg-surface-1 p-3"
-          aria-label={t('checkpoint.replay.result.title', { target: targetName })}
+          aria-label={t('checkpoint.replay.result.title', { target: ranName })}
           data-testid="checkpoint-replay-result"
         >
           <h3 className="text-sm font-semibold text-text-primary">
-            {t('checkpoint.replay.result.title', { target: targetName })}
+            {t('checkpoint.replay.result.title', { target: ranName })}
           </h3>
           <p className="text-xs text-text-primary" data-testid="checkpoint-replay-result-status">
-            {t(RESULT_STATUS_KEYS[report.status], { target: targetName })}
+            {t(RESULT_STATUS_KEYS[report.status], { target: ranName })}
           </p>
           <ReportTable report={report} />
           {/* The calls a limit of the target's automation refused, sent again smaller. */}
@@ -765,8 +782,8 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           {resultInfo &&
             lineList(
               [
-                ...replaySinceLines(resultInfo.changedSince, targetName, t),
-                ...replayLines(resultInfo, targetName, t),
+                ...replaySinceLines(resultInfo.changedSince, ranName, t),
+                ...replayLines(resultInfo, ranName, t),
               ],
               'checkpoint-replay-result-line',
             )}
@@ -780,7 +797,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
               variant="secondary"
               size="sm"
               icon={<ShieldCheck className="h-3 w-3" />}
-              onClick={() => verify.run({ targetOrgId, replay: replayRef })}
+              onClick={runVerify}
               loading={verify.loading}
               disabled={busy || verify.loading}
               focusableWhenDisabled
@@ -790,7 +807,9 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             </Button>
             {verdict && (
               <p className="text-xs text-text-primary" data-testid="checkpoint-replay-verdict">
-                {t(VERDICT_KEYS[verdict.status], { target: targetName })}
+                {t(VERDICT_KEYS[verdict.status], {
+                  target: verify.data ? aliasOf(verifiedIn ?? targetOrgId) : ranName,
+                })}
               </p>
             )}
           </div>

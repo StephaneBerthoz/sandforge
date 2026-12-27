@@ -627,6 +627,33 @@ describe('ReplayCheckpoint', () => {
     expect(screen.queryByTestId('checkpoint-replay-error-written')).toBeNull();
   });
 
+  it('names the org a replay went into, and its verdict was read of, once another is picked', () => {
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', reportAnswer()));
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:verify:result', {
+        verdict: { status: 'failed', checks: [], attempts: 1, measuredAt: 'x' },
+      }),
+    );
+    const said = () => [
+      screen.getByRole('heading', { name: /^Replayed into/ }).textContent,
+      screen.getByTestId('checkpoint-replay-verdict').textContent,
+    ];
+    const ofTheReplay = said();
+    expect(ofTheReplay[0]).toBe('Replayed into DEV-SB');
+
+    fireEvent.click(screen.getByTestId('checkpoint-replay-target'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-target-option-org-qa'));
+
+    // Said of QA, which nothing was replayed into.
+    expect(said()).toEqual(ofTheReplay);
+    fireEvent.click(screen.getByTestId('checkpoint-replay-verify'));
+    expect(host.current?.lastPayload('frozen:verify')).toMatchObject({ targetOrgId: 'org-dev' });
+  });
+
   it('lets a sandbox’s checkpoint that does not say go unmasked on the person’s word, which it sends', () => {
     renderReplay(refreshedEntry(sandboxCheckpoint()));
     expect(screen.getByTestId('checkpoint-replay-mask')).toBeChecked();
