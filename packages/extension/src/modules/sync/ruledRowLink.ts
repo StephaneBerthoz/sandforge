@@ -103,10 +103,11 @@ function readOf(row: RuledSyncRow): {
 }
 
 /**
- * The fictional numbers its source held that a duplicate rule matched the row
- * on alone, or that alone a unique field refused it on, with the record the answer names: another person may hold the
- * same, and the record is the row's own only when it carries its name
- * (`fictionalNumberLink.ts`). Undefined for any other answer.
+ * The fictional numbers, held by the source, that are all a duplicate rule or
+ * a unique field refused the row on, and the record the answer names. Another
+ * person may hold the same number, so that record is the row's own only when
+ * it carries its name (`fictionalNumberLink.ts`). Undefined for any other
+ * answer.
  */
 export function onAFictionalNumber(
   row: RuledSyncRow,
