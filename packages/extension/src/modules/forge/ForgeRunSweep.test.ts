@@ -967,13 +967,11 @@ describe('listSweep: the posts the platform writes for a change the run made', (
     ['within its span', IN_THE_SAVE],
     ['the second after its last write', '2026-12-13T11:21:39.000+0000'],
   ])(
-    'keeps in their class the posts of a change to a case the run created, %s, which go with the case its removal takes',
+    'lists none of the posts of a change to a case the run created, %s, which go with the case its removal takes',
     async (_, changed) => {
-      // The run creates the case, then writes a lookup it held back onto it:
-      // the platform posts that change on the case, as the run's user. Left out
-      // of every class, a post dated after the run's last write was read by the
-      // removal by its own date and held the case back: such a post stays
-      // what the sweep takes, which goes with the case.
+      // The run creates the case, then writes a lookup it held back onto it, or
+      // gives it its status back: the platform posts that change on the case, as
+      // the run's user. Those posts were said made by the target's automation.
       const CREATED = '500000000000009AAA';
       const MADE = '2026-12-13T11:21:31.000+0000';
       const org = trackedOrg();
@@ -998,9 +996,7 @@ describe('listSweep: the posts the platform writes for a change the run made', (
         ties: {},
       };
 
-      expect((await listSweep(sweepOrgOf(org.conn as never, 'test'), run)).found).toEqual([
-        expect.objectContaining({ objectApiName: 'FeedItem', count: 2 }),
-      ]);
+      expect((await listSweep(sweepOrgOf(org.conn as never, 'test'), run)).found).toEqual([]);
 
       const sweepOrg = sweepOrgOf(org.conn as never, 'test');
       const parts = sweepParts(sweepOrg, run, NO_SPANS);
@@ -1026,6 +1022,33 @@ describe('listSweep: the posts the platform writes for a change the run made', (
       expect(parts.result().status).toBe('success');
     },
   );
+
+  it('still lists, on a case the run created, a change posted five seconds after its last write or as the Automated Process user', async () => {
+    const CREATED = '500000000000009AAA';
+    const org = trackedOrg();
+    org.add('Case', {
+      Id: CREATED,
+      CreatedById: USER_ID,
+      ...at('2026-12-13T11:21:31.000+0000'),
+      LastModifiedById: USER_ID,
+    });
+    org.add(
+      'FeedItem',
+      post(TRACKED, 'TrackedChange', CREATED, '2026-12-13T11:21:43.000+0000'),
+      post(STATUS, 'ChangeStatusPost', CREATED, IN_THE_SAVE, AUTOMATED_ID),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), {
+      writtenBetween: { first: FIRST, last: LAST },
+      created: [{ objectApiName: 'Case', ids: [CREATED] }],
+      remap: new Set([CREATED.slice(0, 15)]),
+      automation: { creates: [] },
+      runUserId: USER_ID,
+      ties: {},
+    });
+
+    expect(feedOf(listing)).toMatchObject({ count: 2 });
+  });
 });
 
 /**

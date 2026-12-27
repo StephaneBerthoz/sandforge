@@ -198,6 +198,9 @@ class FakeOrg implements RemovalOrg {
     const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
     if (!match) throw new Error(`unexpected query: ${soql}`);
     const [, columns, object, field, list] = match;
+    // The org refuses a read that names a column twice.
+    const twice = columns.split(', ').find((c, at, all) => all.indexOf(c) !== at);
+    if (twice) throw new Error(`INVALID_FIELD: duplicate field selected: ${twice}`);
     const kept = this.columns.get(object);
     const missing = kept && columns.split(', ').find((c) => !kept.includes(c));
     if (missing)
@@ -3877,6 +3880,58 @@ describe('removeRunRecords', () => {
     expect(outcome.objects[1]).toMatchObject({ deleted: 1, keptDependents: 0, heldBy: [] });
     expect(org.has('Account', id('001', 1))).toBe(false);
     expect(org.has('DuplicateRecordItem', id('0GL', 1))).toBe(false);
+  });
+
+  describe('with the post of a change on the account, a second after the run’s last write', () => {
+    /** The account of the run, a feed tracking it: one post on it, `after` ms past the run's end. */
+    const tracked = (type: string, after: number, creator = USER) => {
+      const { org, plan } = accountWithContacts();
+      org.relationships.set('Account', [
+        ...ACCOUNT_CHILDREN,
+        { childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true },
+      ]);
+      const posted = new Date(Date.parse(RUN_ENDED) + after).toISOString();
+      org.add('FeedItem', {
+        Id: id('0D5', 1),
+        ParentId: id('001', 1),
+        Type: type,
+        CreatedById: creator,
+        CreatedDate: posted,
+        LastModifiedDate: posted,
+      });
+      return { org, plan };
+    };
+
+    it.each(['TrackedChange', 'ChangeStatusPost'])(
+      'takes the account with its %s, the platform’s word of the run’s own write',
+      async (type) => {
+        // The run gave the account a field back in its last write: the post the
+        // platform wrote of it, a second later, held the account back as added
+        // since the run.
+        const { org, plan } = tracked(type, 1_000);
+
+        const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+        expect(outcome.objects[1]).toMatchObject({ deleted: 1, keptDependents: 0, heldBy: [] });
+        expect(outcome.objects[1].cameAlong).toBeUndefined();
+        expect(org.has('Account', id('001', 1))).toBe(false);
+        expect(org.has('FeedItem', id('0D5', 1))).toBe(false);
+      },
+    );
+
+    it.each([
+      ['of a colleague', 'TrackedChange', 1_000, COLLEAGUE],
+      ['five seconds after', 'TrackedChange', 5_000, USER],
+      ['of text', 'TextPost', 1_000, USER],
+    ])('keeps the account under a post %s', async (_, type, after, creator) => {
+      const { org, plan } = tracked(type, after, creator);
+
+      const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+      expect(outcome.objects[1]).toMatchObject({ deleted: 0, keptDependents: 1 });
+      expect(org.has('Account', id('001', 1))).toBe(true);
+      expect(org.has('FeedItem', id('0D5', 1))).toBe(true);
+    });
   });
 
   it('says how many of the run records are settled as it goes', async () => {

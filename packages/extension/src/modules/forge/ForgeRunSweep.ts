@@ -1302,8 +1302,8 @@ function classify(
       // "FeedItem: 622" made by the target's automation, and --sweep-list
       // that it would delete them, as the removal found them gone with the cases.
       // So are the posts it writes as the run's user in the save of a change
-      // the run wrote over a record (`CHANGE_POSTS`): the record's history of
-      // the run's own write, which no automation made.
+      // the run made to a record it created or wrote over (`CHANGE_POSTS`): the
+      // record's history of the run's own write, which no automation made.
       if (platformWritten(row)) continue;
       const tie = tied.get(recordKey(row.id));
       if (!tie) continue;
@@ -1487,8 +1487,9 @@ async function findTied(
   ]);
   const excluded = (key: string): boolean =>
     input.remap.has(key) || anchors.has(key) || excludedKeys.has(key);
-  // The post of a change on a record the run wrote over, by the run's user,
-  // in the span it wrote it in: the platform's record of the run's own write.
+  // The post of a change on a record the run created or wrote over, by the
+  // run's user, in the span it wrote it in: the platform's record of the run's
+  // own write.
   const runsChange = runsChangeOf(anchors, runSpan, recordKey(user));
 
   const ap = await automatedProcessUsers(org);

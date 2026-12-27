@@ -10,8 +10,9 @@
  *   with the account.
  * - The post of a record's creation (`RECORD_CREATED_POST`), which the
  *   platform writes in the record's save when a feed tracks its object.
- * - The posts it writes for a change the run made to a record it wrote over
- *   ({@link CHANGE_POSTS}), as the run's user, in the second of the write.
+ * - The posts it writes for a change the run made to a record it created or
+ *   wrote over ({@link CHANGE_POSTS}), as the run's user, in the second of the
+ *   write. A removal reads them the same way ({@link postedWithRunsWrite}).
  *
  * Counted against the bound, the contacts of two person accounts put an
  * object of 9 999 contacts a flow made past it, and the read after the run
@@ -128,20 +129,22 @@ function postedOn(post: PlatformRow): string | undefined {
 
 /**
  * Whether a post of {@link CHANGE_POSTS} records a write of the run's: posted
- * on a record the run wrote over, by the run's user, in the span it wrote
- * that record in and the second after — the span of its object's writes
+ * on a record the run created or wrote over, by the run's user, in the span it
+ * wrote that record in and the second after — the span of its object's writes
  * where the run dated them, the run's otherwise. What came later, or as the
  * Automated Process user, is an automation's change, and stays in its class.
  * Of a record a call cut short was writing (`SweepAnchor.cut`), the span ends
  * a minute later: when the org saved it is not known, and a post left out of
  * every class is a post no sweep deletes.
  * Which fields the post names is not read: the change of a record the run
- * wrote over, in the span the run wrote it in, is taken for that write's.
+ * wrote, in the span the run wrote it in, is taken for that write's.
  *
- * Of a record the run created, such a post stays in its class: it goes with
- * the record, and the removal reads it by its date — one dated the second
- * after the run's last write, which the sweep did not take, held the case
- * back — and reads below it as below what the sweep takes.
+ * Of a record the run created, that is a lookup written once its record was
+ * there, or a status given back. The span is the run's, a record created in
+ * its first call being written again in its last. In no class, such a post
+ * goes with its record, which the removal takes over it
+ * ({@link postedWithRunsWrite}): read there by its date, one dated the second
+ * after the run's last write held the record back.
  *
  * @param anchors - The run's records, by key, as a sweep ties records to them.
  * @param runSpan - The run's writes, first and last, epoch milliseconds on the org's clock.
@@ -155,11 +158,38 @@ export function runsChangeOf(
   return (post) => {
     const parent = postedOn(post);
     const anchor = parent !== undefined ? anchors.get(parent) : undefined;
-    if (anchor?.kind !== 'overwritten' || post.creator !== user) return false;
-    const dated = Number.isFinite(anchor.from + anchor.to);
+    if (!anchor || post.creator !== user) return false;
+    const dated = anchor.kind === 'overwritten' && Number.isFinite(anchor.from + anchor.to);
     const from = dated ? anchor.from : runSpan.from;
     const to = dated ? anchor.to : runSpan.to;
     const trail = anchor.cut ? CUT_CALL_MS : SAME_SAVE_MS;
     return post.created >= from - TIE_LEAD_MS && post.created <= to + trail;
   };
+}
+
+/**
+ * Whether `row`, a feed item on a record of the run a removal is about to
+ * take, is the platform's post of a change the run made to it: a post of
+ * {@link CHANGE_POSTS} of the run's user, no later than the second after a
+ * part of the run wrote last. Read by its date alone, that of the run's last
+ * write was added since the run, and kept the record it is the history of.
+ * False where the run's user is not known.
+ *
+ * @param wrote - The run's user, by key, and the spans its parts wrote in,
+ *   epoch milliseconds on the org's clock.
+ */
+export function postedWithRunsWrite(
+  row: Record<string, unknown>,
+  wrote: {
+    user: string | undefined;
+    spans: ReadonlyArray<{ start: number; end: number }>;
+  },
+): boolean {
+  const { Type: type, CreatedById: creator, CreatedDate: created } = row;
+  if (typeof type !== 'string' || !CHANGE_POSTS.has(type)) return false;
+  if (typeof creator !== 'string' || recordKey(creator) !== wrote.user) return false;
+  const at = typeof created === 'string' ? Date.parse(created) : Number.NaN;
+  return wrote.spans.some(
+    ({ start, end }) => at >= start - TIE_LEAD_MS && at <= end + SAME_SAVE_MS,
+  );
 }

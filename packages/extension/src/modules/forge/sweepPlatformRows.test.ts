@@ -4,6 +4,7 @@ import {
   CHANGE_POSTS,
   platformLinksReached,
   platformWritten,
+  postedWithRunsWrite,
   postsReadAsPlatforms,
   runsChangeOf,
   type PlatformRow,
@@ -129,10 +130,59 @@ describe('runsChangeOf', () => {
     expect(cut(post(CASE, LAST + 30_000, COLLEAGUE))).toBe(false);
   });
 
-  it('never takes a change of another user, of a record the run created, or of one it never wrote', () => {
+  it('takes for the run’s a change posted on a record it created too, in the span of the run', () => {
+    // The case is created, then written again: the lookup held back until its
+    // record was there, the status given back once the rest was in.
+    expect(runsChange(post(CREATED_CASE, FIRST - 2_000))).toBe(true);
+    expect(runsChange(post(CREATED_CASE, LAST))).toBe(true);
+    expect(runsChange(post(CREATED_CASE, LAST + 2_000))).toBe(true);
+    expect(runsChange(post(CREATED_CASE, LAST + 2_001))).toBe(false);
+    expect(runsChange(post(CREATED_CASE, FIRST - 2_001))).toBe(false);
+    expect(runsChange(post(CREATED_CASE, LAST, COLLEAGUE))).toBe(false);
+  });
+
+  it('never takes a change of another user, or of a record the run never wrote', () => {
     expect(runsChange(post(CASE, LAST, COLLEAGUE))).toBe(false);
-    expect(runsChange(post(CREATED_CASE, FIRST + 1_000))).toBe(false);
     expect(runsChange(post('500000000000009', LAST))).toBe(false);
     expect(runsChange({ ...row('0D5000000000001AAA'), creator: USER, created: LAST })).toBe(false);
+  });
+});
+
+describe('postedWithRunsWrite', () => {
+  const spans = [
+    { start: FIRST, end: LAST },
+    { start: LAST + 60_000, end: LAST + 70_000 },
+  ];
+  const posted = (at: number, fields: Record<string, unknown> = {}) => ({
+    Type: 'TrackedChange',
+    CreatedById: `${USER}AAA`,
+    CreatedDate: new Date(at).toISOString(),
+    ...fields,
+  });
+
+  it('takes a change the run’s user posted while a part of the run wrote, from two seconds before to two after', () => {
+    const wrote = { user: USER, spans };
+
+    expect(postedWithRunsWrite(posted(LAST + 2_000), wrote)).toBe(true);
+    expect(postedWithRunsWrite(posted(FIRST - 2_000), wrote)).toBe(true);
+    expect(postedWithRunsWrite(posted(LAST + 72_000), wrote)).toBe(true);
+    expect(postedWithRunsWrite(posted(LAST, { Type: 'ChangeStatusPost' }), wrote)).toBe(true);
+
+    expect(postedWithRunsWrite(posted(LAST + 2_001), wrote)).toBe(false);
+    expect(postedWithRunsWrite(posted(FIRST - 2_001), wrote)).toBe(false);
+    // Between the two parts: a change someone made.
+    expect(postedWithRunsWrite(posted(LAST + 30_000), wrote)).toBe(false);
+  });
+
+  it('takes neither a post of another kind, nor another user’s, nor one whose date or user cannot be read', () => {
+    const wrote = { user: USER, spans };
+
+    expect(postedWithRunsWrite(posted(LAST, { Type: 'TextPost' }), wrote)).toBe(false);
+    expect(postedWithRunsWrite(posted(LAST, { CreatedById: COLLEAGUE }), wrote)).toBe(false);
+    expect(postedWithRunsWrite(posted(LAST, { CreatedDate: undefined }), wrote)).toBe(false);
+    expect(postedWithRunsWrite(posted(LAST), { user: undefined, spans })).toBe(false);
+    expect(
+      postedWithRunsWrite(posted(LAST, { CreatedById: undefined }), { user: undefined, spans }),
+    ).toBe(false);
   });
 });

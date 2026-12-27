@@ -98,6 +98,7 @@ import {
   type RunPartNamed,
 } from './changedWhileWriting.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
+import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
@@ -349,7 +350,11 @@ interface PlatformAdded {
   /** The fields read with the record to tell. */
   ends: readonly string[];
   /** Whether the record came with the run, by those fields. */
-  cameWithRun: (row: Record<string, unknown>, runRecords: RecordKeys) => boolean;
+  cameWithRun: (
+    row: Record<string, unknown>,
+    runRecords: RecordKeys,
+    wrote: Parameters<typeof postedWithRunsWrite>[1],
+  ) => boolean;
 }
 
 /**
@@ -381,7 +386,9 @@ interface PlatformAdded {
  *   second or the next. Of a clone cut short and taken up, the 50 cases of
  *   the cut part's last call had theirs a second after it: read as added
  *   since, they held the cases and their account, and the removal of the
- *   whole run took them only with `--include-changed`.
+ *   whole run took them only with `--include-changed`. So are its posts of a
+ *   change the run made to a record of its own, told from a change made since
+ *   by their author and their date: see `postedWithRunsWrite`.
  * - `AccountContactRelation` that is direct (`IsDirect`): the relation the
  *   platform writes for a contact saved with an account, and deletes with
  *   it. Of a Frozen load stopped and swept on a scratch org, the relations
@@ -420,10 +427,11 @@ const PLATFORM_ADDED: Readonly<Record<string, PlatformAdded>> = {
     cameWithRun: (row, runRecords) => isRunRecord(row.ContentDocumentId, runRecords),
   },
   [RECORD_CREATED_POST.objectApiName]: {
-    ends: [RECORD_CREATED_POST.parent, RECORD_CREATED_POST.field],
-    cameWithRun: (row, runRecords) =>
-      row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value &&
-      isRunRecord(row[RECORD_CREATED_POST.parent], runRecords),
+    ends: [RECORD_CREATED_POST.parent, RECORD_CREATED_POST.field, 'CreatedById', 'CreatedDate'],
+    cameWithRun: (row, runRecords, wrote) =>
+      isRunRecord(row[RECORD_CREATED_POST.parent], runRecords) &&
+      (row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value ||
+        postedWithRunsWrite(row, wrote)),
   },
 };
 
@@ -5078,7 +5086,7 @@ class DependentsCheck {
       let answer: { records: unknown[] };
       try {
         answer = await this.org.query(
-          `SELECT ${[...columns, ...dates].join(', ')} FROM ${child} ` +
+          `SELECT ${[...new Set([...columns, ...dates])].join(', ')} FROM ${child} ` +
             `WHERE ${field} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
         );
       } catch (err: unknown) {
@@ -5162,7 +5170,7 @@ class DependentsCheck {
             // rest, never named as what came along with it. Named, a removal
             // said a contact came along with every person account it took.
             const half =
-              PLATFORM_ADDED[child]?.cameWithRun(row, this.platformAddsTo()) === true ||
+              this.addedByPlatform(row, child) ||
               (relationship.personContacts === true && row[PERSON_ACCOUNT_FLAG] === true);
             const came =
               !half &&
@@ -5277,6 +5285,14 @@ class DependentsCheck {
     const { runRecords, automationMade } = this.context;
     if (!automationMade) return runRecords;
     return { has: (key) => runRecords.has(key) || automationMade.has(key) };
+  }
+
+  /** Whether `row`, of `object`, is one the platform added on its own to a record that goes: see `PLATFORM_ADDED`. */
+  private addedByPlatform(row: Record<string, unknown>, object: string): boolean {
+    const { runUser: user, spans } = this.context;
+    return (
+      PLATFORM_ADDED[object]?.cameWithRun(row, this.platformAddsTo(), { user, spans }) === true
+    );
   }
 
   /**
@@ -5836,7 +5852,7 @@ class DependentsCheck {
     if (this.toldToGo(row, object, span)) return false;
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;
-    if (PLATFORM_ADDED[object]?.cameWithRun(row, this.platformAddsTo())) return false;
+    if (this.addedByPlatform(row, object)) return false;
     /** Whether `user` wrote at `at` as a removal of the run: this one, or one before it. */
     const asRemoval = (user: string | undefined, at: number): boolean =>
       user !== undefined &&
