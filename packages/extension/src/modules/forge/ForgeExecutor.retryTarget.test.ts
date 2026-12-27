@@ -10,6 +10,7 @@ import {
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
+import { WroteToRead } from './changedAtResume.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary, ForgeProgressEvent } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
@@ -654,10 +655,18 @@ describe('ForgeExecutor, the products of an order the run retried activated', ()
     const { org, run, first, order } = await oneItemRefused();
     org.rules.update = () => 'FIELD_CUSTOM_VALIDATION_EXCEPTION: an invoiced order stays activated';
 
-    const second = await run(retryOf(first));
+    const file = memoryRunFile();
+    const second = await run({
+      ...retryOf(first),
+      stream: { store: ForgeRunStore.open(file) },
+    });
 
     expect(calls(org)).toEqual(['update Order Draft', 'insert OrderItem bad']);
     expect(order['Status']).toBe('Activated');
+    // Its journal says it wrote to no order: a change of someone's to it is not the run's.
+    const wrote = new WroteToRead();
+    for (const line of file.text().split('\n')) wrote.take(line);
+    expect(wrote.ids).toEqual([]);
     expect(finishedRunStatus(second)).toBe('partial');
     const why = second.errors.find(({ stage }) => stage === 'scope')?.samples[0]?.messages ?? [];
     expect(why[0]).toContain('an invoiced order stays activated');

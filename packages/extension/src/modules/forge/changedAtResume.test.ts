@@ -135,13 +135,19 @@ describe('what a journal says a part wrote to beyond the records it created', ()
       ['k', 'Order', id(6), 'unknown'],
       ['k', 'Order', id(6), 'past'],
       ['k', 'Order', 'not an id', 'unknown'],
+      // Asked to be drafts, and refused: one of them a lookup was filled in of.
+      ['k', 'Order', id(10), 'unknown'],
+      ['g', 'Order', id(10), 'kept'],
+      ['p', id(11), 'ContractId'],
+      ['k', 'Order', id(11), 'unknown'],
+      ['g', 'Order', id(11), 'kept'],
     ]) {
       expect(read.take(JSON.stringify(line))).toBe(true);
     }
     expect(read.take(`["g","Order","${id(7)}`)).toBe(true);
     expect(read.take(`["c","${id(8)}","${id(9)}","Order"]`)).toBe(false);
 
-    expect(read.ids).toEqual([id(1), id(2), id(3), id(4)]);
+    expect(read.ids).toEqual([id(1), id(2), id(11), id(3), id(4)]);
   });
 });
 

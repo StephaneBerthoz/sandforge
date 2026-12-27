@@ -511,7 +511,7 @@ export async function draftsAgainFor(
         if (!owedAlready.has(owed.id)) org.oweStatus(owed);
       },
       release: ({ id }) => {
-        store?.gaveStatus(parent, id);
+        store?.keptStatus(parent, id);
         const at = run.deferredStatuses.findIndex((owed) => owed.id === id);
         if (at >= 0) run.deferredStatuses.splice(at, 1);
       },

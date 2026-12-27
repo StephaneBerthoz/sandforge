@@ -392,6 +392,22 @@ describe('ForgeRunStore', () => {
       expect(again.statusesOwed()).toEqual(new Map());
     });
 
+    it('owes no more a status its record was never taken from, the target having refused the draft, in this part and in those after it', () => {
+      const { store, file } = freshStore();
+      store.oweStatus('Order', tgt('801', 1), 'Activated');
+      store.noteHeldAs('Order', tgt('801', 1), 'unknown');
+      store.keptStatus('Order', tgt('801', 1));
+      store.close();
+
+      const again = ForgeRunStore.open(memoryRunFile(file.text()));
+      for (const one of [store, again]) {
+        expect(one.statusGiven(tgt('801', 1))).toBe(true);
+        expect(one.statusesOwed()).toEqual(new Map());
+      }
+      // Its line is not that of a status given back, which says the run wrote to the record.
+      expect(file.text()).toContain(`["g","Order","${tgt('801', 1)}","kept"]`);
+    });
+
     it('counts the rows this part linked to a record the run created, in any part, apart from those linked to what the target held', () => {
       // Told apart by their first fifteen characters, as a removal tells records.
       const { store, file } = freshStore();

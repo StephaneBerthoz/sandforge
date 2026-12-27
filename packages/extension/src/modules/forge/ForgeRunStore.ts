@@ -545,6 +545,12 @@ export class SourceIdIndex {
 }
 
 /**
+ * What the line of a status owed no more says after the record, when the run
+ * never took it: the target refused the draft (`ForgeRunStore.keptStatus`).
+ */
+export const STATUS_KEPT = 'kept';
+
+/**
  * The key a mark line is found by (see `ForgeRunStore.patched`,
  * `ForgeRunStore.gaveStatus` and `ForgeRunStore.noteHeldAs`): a lookup filled
  * in, by its record and field; a status given back, and how the target holds
@@ -1220,8 +1226,22 @@ export class ForgeRunStore {
    * run stopped while its statuses went back gives only the others.
    */
   gaveStatus(objectApiName: string, id: string): void {
+    this.noLongerOwed(objectApiName, id);
+  }
+
+  /**
+   * Keep that `id` is owed its status no more, having never lost it: the
+   * target refused the draft it was asked to be. Said by a line of its own
+   * (`STATUS_KEPT`), as the run wrote nothing to the record: marked as a
+   * status given back, what someone changed in it since passed for the run's.
+   */
+  keptStatus(objectApiName: string, id: string): void {
+    this.noLongerOwed(objectApiName, id, STATUS_KEPT);
+  }
+
+  private noLongerOwed(objectApiName: string, id: string, ...why: string[]): void {
     if (this.statusGiven(id)) return;
-    this.mark(JSON.stringify(['g', objectApiName, id]), givenKey(id));
+    this.mark(JSON.stringify(['g', objectApiName, id, ...why]), givenKey(id));
     this.given.set(objectApiName, (this.given.get(objectApiName) ?? 0) + 1);
   }
 
@@ -1248,7 +1268,7 @@ export class ForgeRunStore {
     this.flush();
   }
 
-  /** Whether a part of the run gave back the status owed to `id`. */
+  /** Whether a part of the run gave back the status owed to `id`, or left it the one it has. */
   statusGiven(id: string): boolean {
     return this.hasMark(givenKey(id));
   }

@@ -1683,6 +1683,49 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   });
 
   /*
+   * A retry sets the order of the run it retries back to Draft for the items
+   * that run was refused; the org kept it activated, and the journal of the
+   * retry said it had given the order its status back: a write of the run's,
+   * which its window ran on to. What someone changed in between, signed in as
+   * the user of the run, passed for the run's, and went.
+   */
+  it('keeps what someone changed since a run was killed, before they changed an order the org had refused it', async () => {
+    const ACCOUNT = copied('001', 1);
+    const CONTACTS = [1, 2].map((n) => copied('003', n));
+    const ORDER = copied('801', 1);
+    setClock(at('09:00:00'));
+    org.add('Order', { Id: ORDER.target, Status: 'Activated' });
+    await begin('10:00:00');
+    await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+    await wrote(
+      'Contact',
+      '10:00:02',
+      CONTACTS.map((contact) => [contact, { AccountId: ACCOUNT.target }]),
+    );
+    const before = journalText();
+    const file = memoryRunFile(before);
+    const store = ForgeRunStore.open(file);
+    store.oweStatus('Order', ORDER.target, 'Activated');
+    store.noteHeldAs('Order', ORDER.target, 'unknown');
+    store.keptStatus('Order', ORDER.target);
+    store.close();
+    const said = file.text().slice(before.length).split('\n').filter(Boolean);
+    lines.push(...said.map((line): unknown => JSON.parse(line)));
+    keepJournal();
+
+    edited('Contact', CONTACTS[0], '10:04:00', { Phone: '1' });
+    edited('Order', ORDER, '10:05:00', { Description: 'Call first' });
+
+    const removed = await remove('10:15:00');
+
+    expect(counts(removed.objects)).toEqual([
+      ['Contact', 2, 1, 1, 0],
+      ['Account', 1, 0, 0, 1, 'Contact'],
+    ]);
+    expect(removed.exit).toBe(3);
+  });
+
+  /*
    * `sandforge audit --left` went on naming four prices of a run nothing was
    * left of: its removal had been given a copy of its journal, and the one of
    * the journals folder said nothing of it; asked of that one, it found the

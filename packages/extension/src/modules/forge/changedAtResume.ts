@@ -29,6 +29,7 @@
 import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { STATUS_KEPT } from './ForgeRunStore.js';
 
 /** The tag of the line that keeps what a part of 1.93.0 found changed of one object as it began. */
 const FOUND_AT_RESUME_TAG = 'h';
@@ -207,10 +208,11 @@ export class StampsRead {
  * back (`["g", object, id]`), and one whose call was never answered
  * (`["k", object, id, "unknown"]`), which may have given it. Unsaid, that one
  * read as someone's change: its order stayed, with its products and account.
- * Not one the part found past Draft (`"past"`): it wrote nothing to it. An
- * article published reads as a status given back, one whose publication was
- * never answered as one never answered, and one the org refused to publish as
- * one past Draft (`publicationOf`).
+ * Not one the part found past Draft (`"past"`), nor one the org refused it as
+ * a draft (`STATUS_KEPT`): it wrote nothing to it. An article published reads
+ * as a status given back, one whose publication was never answered as one
+ * never answered, and one the org refused to publish as one past Draft
+ * (`publicationOf`).
  */
 export class WroteToRead {
   private readonly said = new Set<string>();
@@ -225,8 +227,13 @@ export class WroteToRead {
     if (!Array.isArray(value)) return true;
     const id: unknown = tag === 'p' ? value[1] : value[2];
     if (typeof id !== 'string' || !ID_RE.test(id)) return true;
-    if (tag === 'p' || tag === 'g') this.said.add(id);
-    else if (value[3] === (tag === 'k' ? 'past' : undefined)) this.asked.delete(id);
+    const how: unknown = value[3];
+    const untouched =
+      (tag === 'k' && how === 'past') ||
+      (tag === 'g' && how === STATUS_KEPT) ||
+      (tag === 'v' && how === undefined);
+    if (untouched) this.asked.delete(id);
+    else if (tag === 'p' || tag === 'g') this.said.add(id);
     else this.asked.add(id);
     return true;
   }

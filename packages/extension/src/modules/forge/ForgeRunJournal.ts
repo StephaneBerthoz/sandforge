@@ -26,6 +26,7 @@ import {
   nodeRunFile,
   publicationOf,
   RUN_FILE_MODE,
+  STATUS_KEPT,
   storedRootsOf,
   BY_THE_PLATFORM_TAG,
   WITH_THEIR_RECORD_TAG,
@@ -709,6 +710,8 @@ export class ForgeRunJournal {
           lastOf.set(created.objectApiName, created);
         } else if (tag === 'g') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(a).success) continue;
+          // Refused the draft, the record kept its status: nothing was written to it.
+          if (c === STATUS_KEPT) continue;
           wroteTo(String(b), String(a));
           publishing.clear();
         } else if (idSchema.safeParse(a).success) {
