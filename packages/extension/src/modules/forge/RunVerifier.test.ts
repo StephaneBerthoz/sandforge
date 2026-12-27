@@ -48,13 +48,18 @@ interface Asked {
   queryAlls: string[];
 }
 
+/** How a read of tasks or events through the recycle bin ends: the live rows alone. */
+const LIVE_ALONE = / AND IsDeleted = false$/;
+
 /**
  * An org answering the queries a verification sends — `SELECT cols FROM obj
- * WHERE Id IN (…)` — from its tables, a row with the columns asked.
+ * WHERE Id IN (…)` — from its tables, a row with the columns asked; those it
+ * archived (`IsArchived`) to `queryAll` alone.
  */
 function fakeOrg(tables: Record<string, FakeTable>): VerifiedOrg & SourceOrg & { asked: Asked } {
   const asked: Asked = { queries: [], queryAlls: [] };
-  const answer = (soql: string, all: boolean) => {
+  const answer = (statement: string, all: boolean) => {
+    const soql = statement.replace(LIVE_ALONE, '');
     const match = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.*)\)$/.exec(soql);
     if (!match) throw new Error(`unexpected query: ${soql}`);
     const [, cols, object, list] = match;
@@ -68,7 +73,8 @@ function fakeOrg(tables: Record<string, FakeTable>): VerifiedOrg & SourceOrg & {
     const records = ids.flatMap((id) => {
       const inBin = table.deleted?.has(id) === true;
       const row = table.rows.get(id);
-      if (!row || (inBin && !all)) return [];
+      if (!row || (inBin && (!all || soql !== statement))) return [];
+      if (row.IsArchived === true && !all) return [];
       const picked: Record<string, unknown> = { attributes: { type: object } };
       for (const c of columns) picked[c] = c === 'IsDeleted' ? inBin : (row[c] ?? null);
       return [picked];
@@ -1173,23 +1179,26 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
         ]),
       ),
     );
-    const answered = faked.query;
-    faked.query = vi.fn(async (soql: string) => {
-      const count =
-        /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
-          soql,
+    const counting = (answered: VerifiedOrg['query']) =>
+      vi.fn(async (statement: string) => {
+        const soql = statement.replace(LIVE_ALONE, '');
+        const count =
+          /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
+            soql,
+          );
+        if (!count) return answered(statement);
+        const [, object, user, from, to] = count;
+        const created = [...(rows[object as Name]?.values() ?? [])].filter(
+          (row) =>
+            !deleted.has(String(row.Id)) &&
+            row.CreatedById === user &&
+            Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
+            Date.parse(String(row.CreatedDate)) <= Date.parse(to),
         );
-      if (!count) return answered(soql);
-      const [, object, user, from, to] = count;
-      const created = [...(rows[object as Name]?.values() ?? [])].filter(
-        (row) =>
-          !deleted.has(String(row.Id)) &&
-          row.CreatedById === user &&
-          Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
-          Date.parse(String(row.CreatedDate)) <= Date.parse(to),
-      );
-      return { totalSize: created.length, records: [] };
-    });
+        return { totalSize: created.length, records: [] };
+      });
+    faked.query = counting(faked.query);
+    faked.queryAll = counting(faked.queryAll);
     return faked;
   }
 
@@ -1472,23 +1481,26 @@ describe('RunVerifier — what the platform posted of the records the run create
         ]),
       ),
     );
-    const answered = faked.query;
-    faked.query = vi.fn(async (soql: string) => {
-      const count =
-        /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)(?: AND (\w+) = '(\w+)')?$/.exec(
-          soql,
+    const counting = (answered: VerifiedOrg['query']) =>
+      vi.fn(async (statement: string) => {
+        const soql = statement.replace(LIVE_ALONE, '');
+        const count =
+          /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)(?: AND (\w+) = '(\w+)')?$/.exec(
+            soql,
+          );
+        if (!count) return answered(statement);
+        const [, object, user, from, to, field, value] = count;
+        const created = [...(rows[object as Name]?.values() ?? [])].filter(
+          (row) =>
+            row.CreatedById === user &&
+            Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
+            Date.parse(String(row.CreatedDate)) <= Date.parse(to) &&
+            (field === undefined || row[field] === value),
         );
-      if (!count) return answered(soql);
-      const [, object, user, from, to, field, value] = count;
-      const created = [...(rows[object as Name]?.values() ?? [])].filter(
-        (row) =>
-          row.CreatedById === user &&
-          Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
-          Date.parse(String(row.CreatedDate)) <= Date.parse(to) &&
-          (field === undefined || row[field] === value),
-      );
-      return { totalSize: created.length, records: [] };
-    });
+        return { totalSize: created.length, records: [] };
+      });
+    faked.query = counting(faked.query);
+    faked.queryAll = counting(faked.queryAll);
     return faked;
   }
 

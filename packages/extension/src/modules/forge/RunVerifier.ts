@@ -43,6 +43,7 @@ import type {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
+import { LIVE_ROWS, archivesRows, byIdReadsOf } from '../dataops/archivedActivities.js';
 import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.js';
 import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -81,7 +82,9 @@ export interface VerifiedOrg {
 }
 
 /** What a verification reads of the org a run read from: what each record pointed at. */
-export type SourceOrg = Pick<VerifiedOrg, 'query' | 'describe'>;
+export type SourceOrg = Pick<VerifiedOrg, 'query' | 'describe'> &
+  // The tasks and events it archived are read through it, when it is given.
+  Partial<Pick<VerifiedOrg, 'queryAll'>>;
 
 /**
  * The org a verification reads, over a jsforce connection.
@@ -628,7 +631,7 @@ export class RunVerifier {
     for (const [object, ids] of byObject) {
       try {
         const rows = await readRecordsById(
-          this.deps.target,
+          byIdReadsOf(this.deps.target, object),
           object,
           [CREATED_BY, CREATED_DATE],
           [...new Set(ids)],
@@ -738,7 +741,7 @@ export class RunVerifier {
       );
       if (sample.length === 0) return empty;
       const rows = await readRecordsById(
-        source,
+        byIdReadsOf(source, name),
         name,
         pairs.map((p) => p.from),
         sample.map((id) => sourceOf.get(recordKey(id)) as string),
@@ -850,7 +853,7 @@ export class RunVerifier {
     for (const [object, ids] of byObject) {
       try {
         const rows = await readRecordsById(
-          this.deps.target,
+          byIdReadsOf(this.deps.target, object),
           object,
           [CREATED_DATE],
           [...new Set(ids)],
@@ -941,7 +944,7 @@ export class RunVerifier {
       if (first === undefined) continue;
       try {
         const [row] = await readRecordsById(
-          this.deps.target,
+          byIdReadsOf(this.deps.target, object.objectApiName),
           object.objectApiName,
           [CREATED_BY],
           [first],
@@ -965,12 +968,16 @@ export class RunVerifier {
     window: { from: number; to: number },
     only?: { field: string; value: string },
   ): Promise<number | undefined> {
+    // The archived ones too, which the run's own are read back with.
+    const all = archivesRows(objectApiName);
     try {
-      const answer = await this.deps.target.query(
+      const count =
         `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${CREATED_BY} = '${user}' ` +
-          `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
-          (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : ''),
-      );
+        `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
+        (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '');
+      const answer = all
+        ? await this.deps.target.queryAll(`${count} AND ${LIVE_ROWS}`)
+        : await this.deps.target.query(count);
       return answer.totalSize;
     } catch {
       return undefined;
@@ -997,7 +1004,12 @@ export class RunVerifier {
     );
     if (ids.length === 0) return 0;
     try {
-      const rows = await readRecordsById(this.deps.target, object.objectApiName, [], ids);
+      const rows = await readRecordsById(
+        byIdReadsOf(this.deps.target, object.objectApiName),
+        object.objectApiName,
+        [],
+        ids,
+      );
       return new Set(
         rows
           .map(idOf)
@@ -1111,7 +1123,7 @@ export class RunVerifier {
             ? [CREATED_DATE, CREATED_BY, ...(posted ? [posted.field] : [])]
             : []),
         ].filter((c): c is string => !!c);
-        rows = await readRecordsById(this.deps.target, name, names, object.ids);
+        rows = await readRecordsById(byIdReadsOf(this.deps.target, name), name, names, object.ids);
         columns = candidate;
         break;
       } catch (err: unknown) {
@@ -1197,7 +1209,7 @@ export class RunVerifier {
     if (plan && plan.sample.length > 0) {
       try {
         const sampled = await readRecordsById(
-          this.deps.target,
+          byIdReadsOf(this.deps.target, name),
           name,
           plan.createdBy ? [...plan.fields, CREATED_BY] : plan.fields,
           plan.sample,
@@ -1269,8 +1281,9 @@ export class RunVerifier {
 
   /**
    * The records not read back, as the recycle bin and `queryAll` see them:
-   * deleted, there all along (an archived activity, which a plain query does
-   * not return), or neither. Why the bin could not be read, when it could not.
+   * deleted, there all along (a record a plain query does not return), or
+   * neither. A task or an event the org archived is read back with the others
+   * (`byIdReadsOf`). Why the bin could not be read, when it could not.
    */
   private async recycleBin(
     objectApiName: string,

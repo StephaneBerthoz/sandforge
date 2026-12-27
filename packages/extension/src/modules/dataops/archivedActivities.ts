@@ -120,6 +120,21 @@ export function byIdReads<R>(
 }
 
 /**
+ * `org`, for the reads by Id of `objectApiName` a verification makes of it: as
+ * {@link byIdReads} asks them, a task or an event through its `queryAll`.
+ */
+export function byIdReadsOf<R>(
+  org: { query(soql: string): Promise<R>; queryAll?(soql: string): Promise<R> },
+  objectApiName: string,
+): { query: (soql: string) => Promise<R> } {
+  return byIdReads(
+    (soql, options) =>
+      options?.scanAll === true && org.queryAll ? org.queryAll(soql) : org.query(soql),
+    objectApiName,
+  );
+}
+
+/**
  * How many of the rows a masking of `objectApiName` writes the org archived:
  * undefined for an object it archives none of, null when it would not say.
  */

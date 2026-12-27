@@ -53,6 +53,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { byIdReadsOf } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
 import {
@@ -822,7 +823,7 @@ export class SyncRunVerifier {
     const ids = [...object.created, ...object.updated];
     if (fields.contactPoints.length === 0 || ids.length === 0) return { records: 0, fields: [] };
     const rows = await readRecordsById(
-      this.deps.target,
+      byIdReadsOf(this.deps.target, object.objectApiName),
       object.objectApiName,
       fields.contactPoints.map((point) => point.field),
       ids,
@@ -881,19 +882,20 @@ function unchecked(objectApiName: string, reason: string): SyncRewrittenObject {
  * when they do not fit one query (`readColumnsApart`), as the run read them.
  */
 async function readSample(
-  org: Pick<VerifiedOrg, 'query'>,
+  org: SourceOrg,
   objectApiName: string,
   fields: readonly string[],
   ids: readonly string[],
 ): Promise<Array<Record<string, unknown>>> {
   const object = assertSoqlIdentifier(objectApiName);
+  const byId = byIdReadsOf(org, objectApiName);
   const columns = [...new Set(['Id', ...fields])].map(assertSoqlIdentifier);
   const rows: Array<Record<string, unknown>> = [];
   for (const list of idLists(ids)) {
     const read = await readColumnsApart<Record<string, unknown>>(
       `SELECT ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`,
       async (statement) =>
-        (await org.query(statement)).records.flatMap((record) =>
+        (await byId.query(statement)).records.flatMap((record) =>
           typeof record === 'object' && record !== null ? [record as Record<string, unknown>] : [],
         ),
     );

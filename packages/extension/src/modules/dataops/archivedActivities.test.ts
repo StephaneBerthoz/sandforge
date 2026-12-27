@@ -8,6 +8,7 @@ import {
   archivedRowsOf,
   archivedWords,
   archivesRows,
+  byIdReadsOf,
   byIdReads,
   countArchived,
   maskedRowsOf,
@@ -95,6 +96,24 @@ describe('archivedActivities', () => {
     expect(maskedRowsOf('Task', "Status = 'a' OR Status = 'b'")).toBe(
       "(Status = 'a' OR Status = 'b') AND IsDeleted = false",
     );
+  });
+
+  it('reads a task by its Id through queryAll, live rows alone, and any other object through a plain query', async () => {
+    const org = {
+      query: vi.fn(async (soql: string) => `query ${soql}`),
+      queryAll: vi.fn(async (soql: string) => `queryAll ${soql}`),
+    };
+    const byId = "WHERE Id IN ('a')";
+    await expect(byIdReadsOf(org, 'Task').query(`SELECT Id FROM Task ${byId}`)).resolves.toBe(
+      `queryAll SELECT Id FROM Task ${byId} AND IsDeleted = false`,
+    );
+    await expect(byIdReadsOf(org, 'Contact').query(`SELECT Id FROM Contact ${byId}`)).resolves.toBe(
+      `query SELECT Id FROM Contact ${byId}`,
+    );
+    // An org given with no such read is asked the one it has.
+    await expect(
+      byIdReadsOf({ query: org.query }, 'Task').query(`SELECT Id FROM Task ${byId}`),
+    ).resolves.toBe(`query SELECT Id FROM Task ${byId} AND IsDeleted = false`);
   });
 
   it('counts the archived rows under the filter, and says nothing the org did not', async () => {

@@ -69,6 +69,12 @@ const FIELDS: Record<string, FakeField[]> = {
     writable('Ext__c', 'string'),
     writable('AccountId', 'reference', { referenceTo: ['Account'] }),
   ],
+  Task: [
+    ...audit,
+    writable('Subject', 'string'),
+    writable('Direct_Line__c', 'phone'),
+    writable('WhatId', 'reference', { referenceTo: ['Account'] }),
+  ],
 };
 
 type Table = Map<string, Record<string, unknown>>;
@@ -77,7 +83,7 @@ const table = (...rows: Array<Record<string, unknown>>): Table =>
 
 /**
  * An org answering what a verification asks: rows by id with the columns
- * asked, the recycle bin, a count of what a user created between two dates,
+ * asked, those it archived (`IsArchived`) to `queryAll` alone, the recycle bin, a count of what a user created between two dates,
  * its objects' describes, and its clock, which is this machine's.
  */
 function fakeOrg(
@@ -85,8 +91,10 @@ function fakeOrg(
   deleted = new Set<string>(),
 ): VerifiedOrg & SourceOrg & { asked: string[] } {
   const asked: string[] = [];
-  const answer = (soql: string, all: boolean) => {
-    asked.push(soql);
+  const answer = (statement: string, all: boolean) => {
+    asked.push(statement);
+    const soql = statement.replace(/ AND IsDeleted = false$/, '');
+    const live = soql !== statement;
     const count =
       /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
         soql,
@@ -96,6 +104,7 @@ function fakeOrg(
       const created = [...(rows[object]?.values() ?? [])].filter(
         (row) =>
           !deleted.has(String(row.Id)) &&
+          (all || row.IsArchived !== true) &&
           row.CreatedById === user &&
           Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
           Date.parse(String(row.CreatedDate)) <= Date.parse(to),
@@ -111,7 +120,7 @@ function fakeOrg(
     const records = ids.flatMap((id) => {
       const row = of.get(id);
       const inBin = deleted.has(id);
-      if (!row || (inBin && !all)) return [];
+      if (!row || (inBin && (!all || live)) || (row.IsArchived === true && !all)) return [];
       const picked: Record<string, unknown> = { attributes: { type: object } };
       for (const c of cols.split(', ')) picked[c] = c === 'IsDeleted' ? inBin : (row[c] ?? null);
       return [picked];
@@ -559,6 +568,73 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     // The records themselves are all there, their lookups holding.
     expect(verification.recordsVerdict).toBe('verified');
     expect(JSON.stringify(verification)).not.toContain('poe@acme.com');
+  });
+
+  it('reads the tasks the target archived with the others: their dates, their lookups, their fields and their phone numbers', async () => {
+    // Left out of a plain query, an archived task was counted there, and
+    // nothing of it was read: a phone number in it was said by no one.
+    const [task, live] = [1, 2].map((n) => ({ s: sid('00T', n), t: tid('00T', n) }));
+    const { source, target, targetRows } = orgs();
+    const sourceRows = fakeOrg({
+      Task: table(
+        { Id: task.s, Subject: 'Call back', WhatId: A1.s, IsArchived: true, ...unchanged },
+        { Id: live.s, Subject: 'Visit', WhatId: A1.s, ...unchanged },
+      ),
+    });
+    targetRows.Task = table(
+      {
+        Id: task.t,
+        Subject: 'Set by a flow',
+        Direct_Line__c: '+33 6 12 34 56 78',
+        WhatId: null,
+        IsArchived: true,
+        ...byTheRun,
+      },
+      { Id: live.t, Subject: 'Visit', WhatId: A1.t, ...byTheRun },
+    );
+
+    const verification = await new SyncRunVerifier({
+      target,
+      source: {
+        describe: source.describe,
+        query: sourceRows.query,
+        queryAll: sourceRows.queryAll,
+      },
+    }).verify(
+      {
+        run: runKept({
+          created: [{ objectApiName: 'Task', ids: [task.t, live.t] }],
+          overwritten: [],
+          copies: { [A1.s]: A1.t, [task.s]: task.t, [live.s]: live.t },
+        }),
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.objects).toMatchObject([
+      {
+        objectApiName: 'Task',
+        present: 2,
+        linksChecked: 2,
+        brokenLinks: [{ recordId: task.t, field: 'WhatId', expected: A1.t, found: null }],
+      },
+    ]);
+    // Counted in the window with the run's own, which it names: none past them.
+    expect(verification.objects[0]?.moreInTheWindow).toBeUndefined();
+    expect(verification.rewritten).toMatchObject([
+      {
+        objectApiName: 'Task',
+        compared: 2,
+        notInSource: 0,
+        fields: [{ field: 'Subject', records: 1 }],
+      },
+    ]);
+    expect(verification.rewritten[0]).not.toHaveProperty('notInTarget');
+    expect(verification.contactPoints).toMatchObject({
+      records: 2,
+      reachable: 1,
+      fields: [{ objectApiName: 'Task', field: 'Direct_Line__c', values: 1 }],
+    });
   });
 
   it('expects them of a run that kept them as the source holds them, and keeps the verdict', async () => {
