@@ -23,6 +23,7 @@ const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
   limitSmallerCallsBy: vi.fn(),
+  limitCost: vi.fn(),
 }));
 const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),

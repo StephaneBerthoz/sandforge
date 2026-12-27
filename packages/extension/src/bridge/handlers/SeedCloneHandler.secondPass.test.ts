@@ -29,6 +29,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   limitSmallerCallsBy: vi.fn(),
+  limitCost: vi.fn(),
 }));
 /** The updates the second pass sends the target: object, records, options. */
 const targetUpdate = vi.hoisted(() => vi.fn());

@@ -116,6 +116,8 @@ export function withContactPointsKept<T extends { keepContactPoints?: boolean }>
   template: T,
   keep: boolean,
 ): T {
-  const { keepContactPoints: _, ...rest } = template;
-  return (keep ? { ...rest, keepContactPoints: true } : rest) as T;
+  const asked = { ...template };
+  if (keep) asked.keepContactPoints = true;
+  else delete asked.keepContactPoints;
+  return asked;
 }

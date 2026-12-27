@@ -9,6 +9,7 @@ import { DataTable } from '../../../components/ui/DataTable';
 import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
+import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
@@ -76,6 +77,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const encryptedLeftOut = result.objectResults.flatMap(
     ({ objectApiName, encryptedLeftOut: fields = [], encryptedUnread }) =>
       fields.length > 0 ? [{ objectApiName, fields, encryptedUnread }] : [],
+  );
+
+  /** Per object, what a limit of the target's automation cost its records. */
+  const limitCosts = result.objectResults.flatMap(({ objectApiName, limitCost }) =>
+    limitCost ? [{ objectApiName, limitCost }] : [],
   );
 
   /** Get page for a specific object. */
@@ -404,6 +410,18 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                 </ul>
               </div>
             )}
+
+            {/* A trigger or a Flow of the target passed a limit on a whole call:
+                the smaller calls it took, and the records still refused. */}
+            {limitCosts.map(({ objectApiName, limitCost }) => (
+              <div key={objectApiName} className="rounded-sm border border-(--sf-border) px-3 py-2">
+                <SeedLimitNote
+                  cost={limitCost}
+                  objectApiName={objectApiName}
+                  testId={`clone-results-limit-${objectApiName}`}
+                />
+              </div>
+            ))}
 
             {/* Read without View Encrypted Data, an encrypted field gives its
                 mask: left out of every record rather than copied as the value. */}

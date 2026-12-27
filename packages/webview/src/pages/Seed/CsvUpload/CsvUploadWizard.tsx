@@ -17,8 +17,8 @@ import { formatNumber } from '../../../utils/formatters';
 import { CSV_IMPORT_MAX_COLUMNS } from '@sandforge/shared';
 import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
-import { CsvLimitNote } from './CsvLimitNote';
 import { CsvValidationPanel, EXPECTED_KEYS } from './CsvValidationPanel';
+import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
@@ -513,7 +513,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     under the counts and apart from the errors. */}
                 {csv.executionResult.limitCost && (
                   <div className="self-stretch max-w-md mx-auto w-full">
-                    <CsvLimitNote cost={csv.executionResult.limitCost} />
+                    <SeedLimitNote cost={csv.executionResult.limitCost} testId="csv-notes" />
                   </div>
                 )}
                 {/* What became of the rows' emails and phone numbers. */}

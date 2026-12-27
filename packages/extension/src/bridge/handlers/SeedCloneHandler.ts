@@ -40,6 +40,11 @@ import {
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import {
+  limitSplitting,
+  splitAllowanceAnswerOf,
+  type LimitSplitting,
+} from '../../core/common/governorLimit.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
@@ -1510,6 +1515,11 @@ export class SeedCloneHandler implements DomainHandler {
       keepRunUser(kept, () => targetConn.identity(), `seed:clone:execute ${operationId}`);
       keepOrgClock(kept, () => targetConn, `seed:clone:execute ${operationId}`);
       if (kept) this.runningRuns.add(operationId);
+      // The sizes a limit of the target's automation called for and the
+      // smaller calls the clone may send, its records' and its second pass's
+      // alike: half of what its gate read the org has left past its own
+      // requests. The result of an object says what a limit cost it.
+      const splitting = limitSplitting(splitAllowanceAnswerOf(api).splitAllowance);
       const writer = new BulkDataWriter({
         ...(kept
           ? {
@@ -1545,6 +1555,8 @@ export class SeedCloneHandler implements DomainHandler {
           );
         },
         log: (message) => this.deps.log(message),
+        splitOnLimits: true,
+        splitting,
       });
       // What the gate counted for the records a duplicate rule refuses is kept
       // for them; past it, each comes out of the smaller calls it allowed.
@@ -2361,6 +2373,7 @@ export class SeedCloneHandler implements DomainHandler {
               idMap: globalIdMap,
               targetConn,
               targetOrgId: parsed.targetOrgId,
+              splitting,
               stopped: () => abortController.signal.aborted,
               report: (step) => {
                 sendOperationProgress(
@@ -2422,6 +2435,9 @@ export class SeedCloneHandler implements DomainHandler {
           objectResult.encryptedLeftOut = [...masked].sort();
           Object.assign(objectResult, encryptedUnreadOf(maskedOf));
         }
+        // And what a limit of the target's automation cost its records.
+        const limitCost = writer.limitCost(objectResult.objectApiName, 'insert');
+        if (limitCost) objectResult.limitCost = limitCost;
       }
       const totalSourceRecords = objectResults.reduce((sum, r) => sum + r.sourceCount, 0);
       const totalInserted = objectResults.reduce((sum, r) => sum + r.insertedCount, 0);
@@ -2929,6 +2945,9 @@ function leaveForTheSecondPass(
  * Loaded when a clone owes one, so Forge's pipeline stays off the activation
  * path.
  *
+ * @param input.splitting - The clone's sizes and smaller calls, which its
+ *   records went by: a call a limit of the target's automation refuses goes
+ *   again smaller.
  * @param input.stopped - Whether the clone was cancelled, asked before each
  *   call: the pass sends none after it, and counts what it left.
  */
@@ -2937,6 +2956,7 @@ async function fillOwedLookups(input: {
   idMap: ReadonlyMap<string, string>;
   targetConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   targetOrgId: string;
+  splitting: LimitSplitting;
   stopped: () => boolean;
   report: (step: string) => void;
 }): Promise<CloneSecondPass> {
@@ -2963,6 +2983,7 @@ async function fillOwedLookups(input: {
     },
     targetOrgId: input.targetOrgId,
     enabled: true,
+    splitting: input.splitting,
     stopped: input.stopped,
     onProgress: (event) => input.report(event.message),
   });

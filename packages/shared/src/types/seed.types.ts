@@ -596,17 +596,18 @@ export interface CsvValidationResult {
 }
 
 /**
- * What a Salesforce limit an automation of the target hit cost a CSV import,
- * in figures: the page words them in its language.
+ * What a Salesforce limit an automation of the target hit cost the records of
+ * an object a CSV import, a copy from another org or a seed wrote, in
+ * figures: the page words them in its language.
  */
-export interface CsvLimitCost {
+export interface SeedLimitCost {
   /** The trigger the refusal named; absent for a Flow's, or when it named none. */
   automation?: string;
   /** The limit, in Salesforce's words: "Too many SOQL queries". */
   limit: string;
   /** The records of the first call refused. */
   from: number;
-  /** The records a call the import went down to; absent when it cut none. */
+  /** The records a call the run went down to; absent when it cut none. */
   size?: number;
   /** The API requests the smaller calls took. */
   extraCalls: number;
@@ -614,7 +615,7 @@ export interface CsvLimitCost {
   refusedAlone: number;
   /** The records left refused with no smaller call to try them in. */
   notTried: number;
-  /** The smaller calls the import could make: 0 when the day's API requests allowed none. */
+  /** The smaller calls the run could make: 0 when the day's API requests allowed none. */
   allowed: number;
 }
 

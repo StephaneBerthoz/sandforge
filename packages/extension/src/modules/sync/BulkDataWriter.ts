@@ -3,7 +3,7 @@ import {
   limitCauseOf,
   recordWriteHeaders,
   SF_LIMITS,
-  type CsvLimitCost,
+  type SeedLimitCost,
   type GovernorLimitCause,
 } from '@sandforge/shared';
 import {
@@ -223,14 +223,13 @@ export interface BulkDataWriterDeps {
    * limit goes again smaller, and the rows a Bulk API job's chunk was refused
    * so go again through REST (`sendSplittingOnLimits`), each call no larger
    * than the REST API's 200. Set by the writers of a Sync run, the panel's
-   * and the command line's, of a CSV import and of a Frozen load
-   * (`loadWriters`), whose gate bounds the calls it may cost
-   * (`limitSmallerCallsBy`, `splitAllowance`) and whose result says them
-   * (`limitNotes`, `limitReports`), and by those of a Realtime session, which
-   * share the session's own sizes and allowance (`sessionSplitting`). Absent,
-   * a write goes in calls of its batch size and a refusal for a limit stays
-   * as the org gave it: a clone from another org hands its writer no such
-   * bound.
+   * and the command line's, of a CSV import, of a copy of records from
+   * another org and of a Frozen load (`loadWriters`), whose gate bounds the
+   * calls it may cost (`limitSmallerCallsBy`, `splitAllowance`) and whose
+   * result says them (`limitNotes`, `limitCost`, `limitReports`), and by those
+   * of a Realtime session, which share the session's own sizes and allowance
+   * (`sessionSplitting`). Absent, a write goes in calls of its batch size and
+   * a refusal for a limit stays as the org gave it.
    */
   splitOnLimits?: boolean;
   /**
@@ -240,15 +239,16 @@ export interface BulkDataWriterDeps {
    * what the run was priced at, 2 000 at most. Absent — no gate read them, or
    * one that reads them once the writer is built tells it then
    * (`BulkDataWriter.limitSmallerCallsBy`) — the writer allows itself 2 000,
-   * as a clone does. Read only with {@link splitOnLimits}.
+   * as a Forge clone does. Read only with {@link splitOnLimits}.
    */
   splitAllowance?: number;
   /**
    * The sizes and the smaller calls this writer shares with the other writers
    * of its run (`limitSplitting`): a Frozen load gives the statuses its purge
-   * set aside back through a writer of its own, which no cancel stops, and
-   * one run allows itself one allowance and learns one size per object and
-   * operation. Absent, the writer's own, of {@link splitAllowance}. Read only
+   * set aside back through a writer of its own, which no cancel stops, a
+   * copy from another org fills the lookups it owes through Forge's second
+   * pass, and one run allows itself one allowance and learns one size per
+   * object and operation. Absent, the writer's own, of {@link splitAllowance}. Read only
    * with {@link splitOnLimits}.
    */
   splitting?: LimitSplitting;
@@ -615,7 +615,7 @@ export class BulkDataWriter {
    * {@link limitNotes} of one operation of an object in figures, for a page
    * that words them itself; undefined where it says nothing.
    */
-  limitCost(objectName: string, op: CallOp): CsvLimitCost | undefined {
+  limitCost(objectName: string, op: CallOp): SeedLimitCost | undefined {
     const key: CallKey = { objectApiName: objectName, op };
     const report = this.splitting.sizes.report(key);
     const refusedAlone = report ? report.alone + report.keptWhole : 0;

@@ -902,4 +902,38 @@ describe('CloneResultsPanel', () => {
       expect(screen.queryByTestId('clone-checkpoint-now')).toBeNull();
     });
   });
+
+  it('says per object what a limit of the target’s automation cost its records, and nothing of the others', () => {
+    const [account, contact] = mockPartialResult.objectResults;
+    render(
+      <CloneResultsPanel
+        result={{
+          ...mockPartialResult,
+          objectResults: [
+            account,
+            {
+              ...contact,
+              limitCost: {
+                automation: 'Ledger_Trigger',
+                limit: 'Too many SOQL queries',
+                from: 50,
+                size: 13,
+                extraCalls: 4,
+                refusedAlone: 20,
+                notTried: 0,
+                allowed: 500,
+              },
+            },
+          ],
+        }}
+        onDone={vi.fn()}
+      />,
+    );
+
+    const note = screen.getByTestId('clone-results-limit-Contact');
+    expect(note.textContent).toContain('Contact — ');
+    expect(note.textContent).toContain('The run sent them again 13 at a time');
+    expect(note.textContent).toContain('20 records stayed refused');
+    expect(screen.queryByTestId('clone-results-limit-Account')).toBeNull();
+  });
 });

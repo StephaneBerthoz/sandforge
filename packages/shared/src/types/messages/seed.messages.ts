@@ -5,7 +5,7 @@ import type { seedConfigSchema } from '../../schemas/seed-config.schema.js';
 import type {
   SeedTemplate,
   CsvImportConfig,
-  CsvLimitCost,
+  SeedLimitCost,
   CsvColumnMapping,
   CsvRowNotSent,
   CsvValidationResult,
@@ -601,7 +601,7 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
      * calls it sent, and the rows it left refused. Absent when no limit
      * refused a call.
      */
-    limitCost?: CsvLimitCost;
+    limitCost?: SeedLimitCost;
   };
 }
 

@@ -33,7 +33,8 @@ import ts from 'typescript';
  * org and Realtime write through, splits only once built with
  * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
  * may cost and a result that says them, which a Sync run's, a CSV import's,
- * a Frozen load's and a Realtime session's have. The files that build one so are listed too
+ * a copy's from another org, a Frozen load's and a Realtime session's have.
+ * The files that build one so are listed too
  * (`SPLITTING_CONSTRUCTORS`), and held
  * to the code. Any other file that names `splitOnLimits` is wrong, however
  * it is written: a first gate read `splitOnLimits: true` in the call alone,
@@ -120,10 +121,9 @@ export const WRITERS = [
     file: 'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
     writes: 'the lookups a clone from another org owes, through Forge’s second pass',
     exempt:
-      'The copy of records from another org may give way to Forge’s clone, whose writer splits ' +
-      'already: a second way of splitting is not built in a module that may go. Its records go ' +
-      'through a BulkDataWriter built without `splitOnLimits`, and its second pass is handed no ' +
-      'allowance (`patchCycleFkUpdates`, which splits only when given one).',
+      'It sends no call of its own past the one it hands that pass: its records go through the ' +
+      'writer it builds to split on limits (`SPLITTING_CONSTRUCTORS`), and the pass splits the ' +
+      'updates out of the same allowance (`patchCycleFkUpdates`, `splitting`).',
   },
   {
     module: 'Sync',
@@ -132,7 +132,7 @@ export const WRITERS = [
       'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
       'Bulk API job of theirs was refused for a limit, sent again by REST: split only for the ' +
       'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`): Sync’s, the CSV import’s, ' +
-      'Frozen’s and Realtime’s',
+      'the clone’s, Frozen’s and Realtime’s',
   },
   {
     module: 'Sync',
@@ -171,18 +171,18 @@ export const WRITERS = [
 /**
  * The files that build a BulkDataWriter which splits a call a limit refused
  * (`splitOnLimits`): a Sync run's, the panel's and the command line's, a CSV
- * import's and a Frozen load's, a checkpoint's replay among them, whose gate
- * bounds the smaller calls by what the target has left and whose result says
- * what they cost. A Realtime session builds a writer for each write, and
- * hands each the sizes and the allowance of the session (`sessionSplitting`),
- * bounded by what the target has left today: the first write alone pays for
- * the size a limit calls for, and the session's notes say what it cost. The
- * clone from another org builds its own without it: it may give way to
- * Forge's.
+ * import's, a copy's from another org and a Frozen load's, a checkpoint's
+ * replay among them, whose gate bounds the smaller calls by what the target
+ * has left and whose result says what they cost. A Realtime session builds a
+ * writer for each write, and hands each the sizes and the allowance of the
+ * session (`sessionSplitting`), bounded by what the target has left today:
+ * the first write alone pays for the size a limit calls for, and the
+ * session's notes say what it cost.
  */
 export const SPLITTING_CONSTRUCTORS = [
   'packages/extension/cli/sandforge-sync.ts',
   'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
+  'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
   'packages/extension/src/bridge/handlers/SeedCsvHandler.ts',
   'packages/extension/src/bridge/handlers/RealtimeHandler.ts',
   'packages/extension/src/modules/frozendataset/loadWriters.ts',

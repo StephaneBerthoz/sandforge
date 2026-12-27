@@ -6,6 +6,7 @@
 
 import type { ForgeContactPointsReport } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
+import type { SeedLimitCost } from './seed.types.js';
 
 /**
  * Configuration for a single object to clone.
@@ -107,6 +108,11 @@ export interface CloneObjectResult {
    * as inserted. Absent when there are none.
    */
   statusesLeftDraft?: { records: number; reasons: string[]; cancelled?: true };
+  /**
+   * What a Salesforce limit an automation of the target hit cost the
+   * object's records, sent again in smaller calls. Absent when none did.
+   */
+  limitCost?: SeedLimitCost;
   /** Mapping of source record IDs to target record IDs, linked records included */
   idMappings: Array<{ sourceId: string; targetId: string }>;
   /** Errors encountered during insertion */

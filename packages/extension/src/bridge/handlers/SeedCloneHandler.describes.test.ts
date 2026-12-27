@@ -19,6 +19,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   limitSmallerCallsBy: vi.fn(),
+  limitCost: vi.fn(),
 }));
 
 vi.mock('../../modules/sync/BulkDataWriter.js', () => ({
