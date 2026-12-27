@@ -135,6 +135,8 @@ export class OwnersInTarget {
   private targetQueues: OrgQueue[] | undefined;
   /** Whether the source is a sandbox, and the end the target's sandbox gives its usernames. */
   private sandboxes: Promise<{ readFromSandbox: boolean; targetSuffix?: string }> | undefined;
+  /** The last {@link learn} asked, which the next one waits for. */
+  private learning: Promise<void> = Promise.resolve();
   /** The statements sent, both orgs together. */
   private sent = 0;
 
@@ -154,13 +156,22 @@ export class OwnersInTarget {
   /**
    * Learn what the target holds of the users and queues `ids` name that are
    * not known yet: see the module's comment. A read refused throws, as any
-   * read of a run's rows does.
+   * read of a run's rows does. One learn at a time: parents are copied side
+   * by side, and one owned by a queue another was still learning went to the
+   * user the run writes as, the target said to lack a queue it holds.
    *
    * @param absentById - The target was found to hold no record of these ids
    *   (`idsTheTargetLacks`): its users are looked for by username alone,
    *   without asking it again under their Id.
    */
-  async learn(ids: Iterable<string>, { absentById = false } = {}): Promise<void> {
+  learn(ids: Iterable<string>, { absentById = false } = {}): Promise<void> {
+    const learnt = this.learning.then(() => this.learnUnknown(ids, absentById));
+    // One refused is thrown to whoever asked: the next one asks for its own.
+    this.learning = learnt.catch(() => undefined);
+    return learnt;
+  }
+
+  private async learnUnknown(ids: Iterable<string>, absentById: boolean): Promise<void> {
     const users: string[] = [];
     const queues: string[] = [];
     for (const id of ids) {
@@ -257,22 +268,23 @@ export class OwnersInTarget {
   }
 
   private async learnQueues(ids: readonly string[]): Promise<void> {
+    const names = new Map<string, string | undefined>(ids.map((id) => [keyOf(id), undefined]));
     for (const list of idLists(ids)) {
       for (const row of await this.rows(
         this.orgs.source,
         `SELECT Id, DeveloperName FROM Group WHERE Id IN (${list})`,
       )) {
         if (typeof row.Id === 'string' && typeof row.DeveloperName === 'string') {
-          this.queueNames.set(keyOf(row.Id), row.DeveloperName);
+          names.set(keyOf(row.Id), row.DeveloperName);
         }
       }
     }
-    for (const id of ids)
-      if (!this.queueNames.has(keyOf(id))) this.queueNames.set(keyOf(id), undefined);
     if (this.targetQueues === undefined) {
       const queueObjects = await this.rows(this.orgs.target, QUEUE_OBJECTS_SOQL);
       this.targetQueues = orgQueuesOf(queueObjects, await this.rows(this.orgs.target, QUEUES_SOQL));
     }
+    // Known only once the target's queues are: `owner` answers from both.
+    for (const [key, name] of names) this.queueNames.set(key, name);
   }
 
   /** The target's user that stands for a source user, or why none; nothing when it was never learnt. */

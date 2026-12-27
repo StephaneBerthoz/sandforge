@@ -153,6 +153,59 @@ describe('OwnersInTarget', () => {
     expect(sent).toBe(sourceAsked.length + targetAsked.length);
   });
 
+  /** A resolver whose target answers the queues each takes only once `then` settles. */
+  function slowQueues(then: () => Promise<void>) {
+    const sourceAsked: string[] = [];
+    const target = orgOf(TARGET, []);
+    const owners = new OwnersInTarget({
+      source: orgOf(SOURCE, sourceAsked),
+      target: async (soql) => {
+        if (soql.includes('FROM QueueSobject')) await then();
+        return target(soql);
+      },
+      writesAs: async () => RUNNING_USER,
+    });
+    return { owners, sourceAsked };
+  }
+
+  it('gives one queue to two records learnt side by side, the second while the target still answers the first', async () => {
+    let asked = (): void => {};
+    let answer = (): void => {};
+    const reached = new Promise<void>((resolve) => (asked = resolve));
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const { owners, sourceAsked } = slowQueues(() => {
+      asked();
+      return answered;
+    });
+    const ownerOf = async () => {
+      await owners.learn([SOURCE_QUEUE]);
+      return owners.owner('Case', SOURCE_QUEUE);
+    };
+
+    const first = ownerOf();
+    await reached;
+    const second = ownerOf();
+    // Every step the second can take without the target's answer.
+    await new Promise((resolve) => setImmediate(resolve));
+    answer();
+
+    const queue = { id: TARGET_QUEUE, byUsername: false };
+    expect(await Promise.all([first, second])).toEqual([queue, queue]);
+    expect(sourceAsked).toHaveLength(1);
+  });
+
+  it('takes no queue for missing when the target refused the read of its queues, and asks again', async () => {
+    let refusals = 1;
+    const { owners } = slowQueues(async () => {
+      if (refusals-- > 0) throw new Error('ECONNRESET');
+    });
+
+    await expect(owners.learn([SOURCE_QUEUE])).rejects.toThrow('ECONNRESET');
+    expect(owners.owner('Case', SOURCE_QUEUE)).toBeUndefined();
+    await owners.learn([SOURCE_QUEUE]);
+    expect(owners.owner('Case', SOURCE_QUEUE)).toEqual({ id: TARGET_QUEUE, byUsername: false });
+  });
+
   it('never cuts a username when the org will not say it is a sandbox', async () => {
     const { owners, targetAsked } = resolverOf({ ...SOURCE, sandbox: 'refused' }, TARGET);
     await owners.learn([SOURCE_BEN]);
