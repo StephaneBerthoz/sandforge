@@ -551,6 +551,12 @@ export const backupIdSchema = z
   .regex(/^[A-Za-z0-9_-]{1,200}$/)
   .refine((id) => !id.includes('__'));
 
+/** When the org last dated records modified, and by whom, before a call: see {@link HeldStamp}. */
+const heldSchema = z
+  .array(z.object({ id: idSchema, at: dateSchema, by: idSchema.optional() }))
+  .max(IDS_PER_LINE)
+  .optional();
+
 /**
  * A line before a call that writes over records the target holds — an
  * update, an upsert whose key the target holds — naming them, and the backup
@@ -572,10 +578,7 @@ const overwritingSchema = z.object({
     object: objectSchema,
     backup: backupIdSchema,
     ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
-    held: z
-      .array(z.object({ id: idSchema, at: dateSchema, by: idSchema.optional() }))
-      .max(IDS_PER_LINE)
-      .optional(),
+    held: heldSchema,
     at: dateSchema,
   }),
 });
@@ -617,12 +620,14 @@ const unkeptSchema = z.object({
  * held before any run, tied by the write's key; they go to its recycle bin,
  * and the run's removal brings them back from it while they are there. Its
  * file named none of them: the removal reported success, and the records
- * stayed deleted, unmentioned, until the bin was emptied.
+ * stayed deleted, unmentioned, until the bin was emptied. `held` says what
+ * that of {@link overwritingSchema} does, as read before the call.
  */
 const deletedSchema = z.object({
   deleted: z.object({
     object: objectSchema,
     ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+    held: heldSchema,
     at: dateSchema,
   }),
 });
@@ -967,13 +972,14 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   overwritten?: SyncRunOverwritten[];
   /**
-   * Of the records it wrote over, when the org last dated each modified
-   * before the run first wrote it, and by whom (`LastModifiedDate`,
+   * Of the records it wrote over or deleted, when the org last dated each
+   * modified before the run first wrote it, and by whom (`LastModifiedDate`,
    * `LastModifiedById`), by the first fifteen characters of its id. A record
    * modified after an earlier run of the same target, by someone else, was
    * changed between the two: the removal of this run gives it back that
    * change, and stamps nothing of it on the earlier run, whose removal would
-   * otherwise read it as unchanged since and write over the change. Absent
+   * otherwise read it as unchanged since and write over the change, or
+   * delete the record. Absent
    * from a run kept before, or when the target would not say.
    */
   heldBefore?: Record<string, { at: string; by?: string }>;
@@ -1016,7 +1022,7 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
 
 /**
  * When the org last dated a record modified, and by whom, as read before a
- * run first wrote over it (`SyncRunKept.heldBefore`).
+ * run first wrote over it, or deleted it (`SyncRunKept.heldBefore`).
  */
 export interface HeldStamp {
   id: string;
@@ -1048,6 +1054,22 @@ function fileSegment(runId: string): string {
  */
 export function syncRunFileId(runId: string): string {
   return fileSegment(runId);
+}
+
+/** Of `held`, what a line naming records says of them: see {@link heldSchema}. Nothing invalid. */
+function heldInLines(
+  held: readonly HeldStamp[] = [],
+): (ids: readonly string[]) => { held?: HeldStamp[] } {
+  const stampOf = new Map<string, HeldStamp>();
+  for (const { id, at, by } of held) {
+    if (!idSchema.safeParse(id).success || !dateSchema.safeParse(at).success) continue;
+    const said = by !== undefined && idSchema.safeParse(by).success ? { by } : {};
+    stampOf.set(id.slice(0, 15), { id, at, ...said });
+  }
+  return (ids) => {
+    const ofLine = ids.flatMap((id) => stampOf.get(id.slice(0, 15)) ?? []);
+    return ofLine.length > 0 ? { held: ofLine } : {};
+  };
 }
 
 /** A JSON line, or undefined for one that does not parse: a line a closed window cut short. */
@@ -1110,8 +1132,16 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   /** The fields written otherwise than read, per object, by what the run did of them. */
   const notAsRead = new Map<string, Map<keyof FieldsNotAsRead, Set<string>>>();
   let encryptedUnread: string | undefined;
-  /** When the records it wrote over were last modified before it, and by whom. */
+  /** When the records it wrote over or deleted were last modified before it, and by whom. */
   const heldBefore = new Map<string, { at: string; by?: string }>();
+  // As each was before the run first wrote it: a later line names it after a
+  // write of the run's own.
+  const noteHeld = (held: readonly HeldStamp[] = []): void => {
+    for (const { id, at, by } of held) {
+      const key = id.slice(0, 15);
+      if (!heldBefore.has(key)) heldBefore.set(key, { at, ...(by !== undefined ? { by } : {}) });
+    }
+  };
   /** Each source record's copy in the target, by the source record's id. */
   const copies = new Map<string, string>();
   /** How far the target's clock stood from this machine's, as it was read. */
@@ -1129,13 +1159,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const { object, backup, ids, at, held } = overwriting.data.overwriting;
       wrote(at);
       overwrites.candidates(object, backup, ids);
-      // As each record was before the run first wrote it: a later line names
-      // it after a write of the run's own.
-      for (const stamp of held ?? []) {
-        const key = stamp.id.slice(0, 15);
-        if (heldBefore.has(key)) continue;
-        heldBefore.set(key, { at: stamp.at, ...(stamp.by !== undefined ? { by: stamp.by } : {}) });
-      }
+      noteHeld(held);
       continue;
     }
     const overwrote = overwroteSchema.safeParse(value);
@@ -1172,8 +1196,9 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     }
     const deleted = deletedSchema.safeParse(value);
     if (deleted.success) {
-      const { object, ids, at } = deleted.data.deleted;
+      const { object, ids, at, held } = deleted.data.deleted;
       wrote(at);
+      noteHeld(held);
       const ofObject = deletedByObject.get(object) ?? new Map<string, string>();
       for (const id of ids) if (!ofObject.has(id.slice(0, 15))) ofObject.set(id.slice(0, 15), id);
       deletedByObject.set(object, ofObject);
@@ -1698,8 +1723,11 @@ export interface SyncCreationRecorder {
    * the source had deleted: written at once, dated now. Like what it writes
    * over, it begins the run's file: a run that only deletes keeps what its
    * removal brings back.
+   *
+   * @param held - When the org last dated each modified, and by whom, as read
+   *   before the call: see {@link overwriting}.
    */
-  deleted?(objectApiName: string, ids: readonly string[]): void;
+  deleted?(objectApiName: string, ids: readonly string[], held?: readonly HeldStamp[]): void;
   /**
    * A write of an insert or an upsert of `objectApiName` answered: of the
    * records it wrote, created or found, each source record's id and its
@@ -2097,38 +2125,11 @@ export class SyncRunCreations {
         if (valid.length === 0) return;
         overwrites.candidates(objectApiName, backup, valid);
         const at = new Date().toISOString();
-        const stampOf = new Map(
-          (held ?? []).flatMap((stamp) =>
-            idSchema.safeParse(stamp.id).success && dateSchema.safeParse(stamp.at).success
-              ? [
-                  [
-                    stamp.id.slice(0, 15),
-                    {
-                      id: stamp.id,
-                      at: stamp.at,
-                      ...(stamp.by !== undefined && idSchema.safeParse(stamp.by).success
-                        ? { by: stamp.by }
-                        : {}),
-                    },
-                  ] as const,
-                ]
-              : [],
-          ),
-        );
+        const heldOf = heldInLines(held);
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
           const lineIds = valid.slice(from, from + IDS_PER_LINE);
-          const lineHeld = lineIds.flatMap((id) => {
-            const stamp = stampOf.get(id.slice(0, 15));
-            return stamp ? [stamp] : [];
-          });
           append({
-            overwriting: {
-              object: objectApiName,
-              backup,
-              ids: lineIds,
-              ...(lineHeld.length > 0 ? { held: lineHeld } : {}),
-              at,
-            },
+            overwriting: { object: objectApiName, backup, ids: lineIds, ...heldOf(lineIds), at },
           });
         }
       },
@@ -2147,14 +2148,14 @@ export class SyncRunCreations {
           });
         }
       },
-      deleted: (objectApiName, ids) => {
+      deleted: (objectApiName, ids, held) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
         const valid = ids.filter((id) => idSchema.safeParse(id).success);
+        const heldOf = heldInLines(held);
         const at = new Date().toISOString();
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
-          append({
-            deleted: { object: objectApiName, ids: valid.slice(from, from + IDS_PER_LINE), at },
-          });
+          const lineIds = valid.slice(from, from + IDS_PER_LINE);
+          append({ deleted: { object: objectApiName, ids: lineIds, ...heldOf(lineIds), at } });
         }
       },
       copies: (objectApiName, pairs) => {

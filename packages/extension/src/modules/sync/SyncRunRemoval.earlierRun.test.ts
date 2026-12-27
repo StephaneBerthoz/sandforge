@@ -44,6 +44,8 @@ describe('the removal of the later of two runs over the same records, then of th
   let held: NonNullable<SyncRunKept['heldBefore']>;
   /** Their values before the later run. */
   let found: Record<string, Row[]>;
+  /** The cases the later run deleted, their source records deleted since the earlier one. */
+  let gone: string[];
 
   const row = (objectApiName: string, id: string) =>
     org.all(objectApiName).find((record) => record.Id === id);
@@ -58,15 +60,29 @@ describe('the removal of the later of two runs over the same records, then of th
     for (const id of accounts) changed('Account', id, WRITTEN.Account + 5, INTEGRATION);
     for (const id of CASES) changed('Case', id, WRITTEN.Case + 5, INTEGRATION);
   };
+  /** The later run reads who last modified a record, and when, before its first write to it. */
+  const read = ({ Id, LastModifiedDate, LastModifiedById }: Row): void => {
+    held[Id.slice(0, 15)] = { at: String(LastModifiedDate), by: String(LastModifiedById) };
+  };
   /** The later run writes over `accounts` and the cases, as an upsert of them all does. */
   const wroteAgain = (accounts = ACCOUNTS): void => {
     for (const [objectApiName, of] of Object.entries({ Account: accounts, Case: CASES })) {
       found[objectApiName] = of.map((Id) => ({ ...row(objectApiName, Id), Id }));
-      for (const { Id, LastModifiedDate, LastModifiedById } of found[objectApiName]) {
-        held[Id.slice(0, 15)] = { at: String(LastModifiedDate), by: String(LastModifiedById) };
+      for (const before of found[objectApiName]) {
+        const { Id } = before;
+        read(before);
         org.edit(objectApiName, Id, { Description: 'Later' });
         org.touch(objectApiName, Id, sec(LATER));
       }
+    }
+  };
+
+  /** The later run deletes `cases`, as the source did. */
+  const deletedAgain = (cases: readonly string[]): void => {
+    for (const Id of cases) {
+      read({ ...row('Case', Id), Id });
+      org.trash('Case', Id);
+      gone.push(Id);
     }
   };
 
@@ -126,6 +142,7 @@ describe('the removal of the later of two runs over the same records, then of th
       backup: 'before-later',
       ids: rows.map(({ Id }) => Id),
     })),
+    ...(gone.length > 0 ? { deleted: [{ objectApiName: 'Case', ids: gone }] } : {}),
     heldBefore: held,
     ...stateOf('later'),
   });
@@ -141,6 +158,7 @@ describe('the removal of the later of two runs over the same records, then of th
         },
       },
       backups,
+      undelete: (asked) => org.undelete(asked),
       earlierRuns,
     });
   const counts = ({ result }: Awaited<ReturnType<typeof remove>>) => {
@@ -160,6 +178,7 @@ describe('the removal of the later of two runs over the same records, then of th
     kept = new Map();
     held = {};
     found = {};
+    gone = [];
     const own = { Description: 'Earlier', LastModifiedById: MEMORY_ORG_USER };
     for (const Id of ACCOUNTS) {
       const old = { CreatedById: INTEGRATION, CreatedDate: '2025-01-15T08:00:00.000Z' };
@@ -204,6 +223,20 @@ describe('the removal of the later of two runs over the same records, then of th
       expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: `Theirs at ${at}` });
       expect(row('Case', CASES[0])).toMatchObject({ Description: `Theirs at ${at}` });
       expect(row('Account', ACCOUNTS[1])).toMatchObject({ Description: 'Before' });
+    },
+  );
+
+  it.each([40, 300])(
+    'keeps the case a colleague changed at second %i, which the later run deleted as the source had',
+    async (at) => {
+      changed('Case', CASES[0], at, COLLEAGUE);
+      deletedAgain(CASES.slice(0, 2));
+
+      expect(counts(await remove(later(), [earlier()]))).toMatchObject({ status: 'success' });
+      expect(row('Case', CASES[0])).toMatchObject({ Description: `Theirs at ${at}` });
+
+      expect(counts(await remove(earlier()))).toMatchObject({ deleted: 4, kept: 1 });
+      expect(org.all('Case').map(({ Id }) => Id)).toEqual([CASES[0]]);
     },
   );
 

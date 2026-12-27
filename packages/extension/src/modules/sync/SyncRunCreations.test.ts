@@ -1445,6 +1445,33 @@ describe('SyncRunCreations — what a run deleted, as the source had', () => {
   });
 });
 
+describe('SyncRunCreations — who had last modified what a run deleted', () => {
+  const GONE = [fakeId('003', 41), fakeId('003', 42), fakeId('003', 43)];
+  const COLLEAGUE = fakeId('005', 77);
+  const AT = '2026-10-14T08:00:00.000Z';
+
+  it('reads it back with what it found of the records it wrote over, as it first found each', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.overwriting?.('Contact', 'sync-before-run-1', [GONE[0]], [{ id: GONE[0], at: AT }]);
+    recorder.deleted?.('Contact', GONE, [
+      { id: GONE[0], at: '2026-10-14T09:00:00.000Z', by: COLLEAGUE },
+      { id: GONE[1], at: AT, by: COLLEAGUE },
+      { id: 'not an id', at: AT, by: COLLEAGUE },
+    ]);
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+
+    expect(run?.deleted).toEqual([{ objectApiName: 'Contact', ids: GONE }]);
+    expect(run?.heldBefore).toEqual({
+      [GONE[0].slice(0, 15)]: { at: AT },
+      [GONE[1].slice(0, 15)]: { at: AT, by: COLLEAGUE },
+    });
+  });
+});
+
 describe('SyncRunCreations — the checkpoint a run took before its first write', () => {
   const TAKEN: RunCheckpointTaken = {
     state: 'taken',

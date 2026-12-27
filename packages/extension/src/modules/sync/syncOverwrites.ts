@@ -365,6 +365,42 @@ function inLists(values: readonly unknown[], perQuery: number): string[][] {
   return lists;
 }
 
+/** The {@link STAMP_FIELDS} of a record read with them. */
+function stampOf(record: Readonly<Record<string, unknown>>): HeldStamp | undefined {
+  const { Id: id, LastModifiedDate: at, LastModifiedById: by } = record;
+  if (typeof id !== 'string' || typeof at !== 'string') return undefined;
+  return { id, at, ...(typeof by === 'string' ? { by } : {}) };
+}
+
+/**
+ * The {@link STAMP_FIELDS} of records a call is about to delete, read before
+ * it goes: the org dates them anew as it deletes them, and again as a removal
+ * brings them back. A case a colleague had changed after a run created it,
+ * deleted by a later run as its source record was, came back at that run's
+ * removal as the first one's own, whose removal then deleted it.
+ *
+ * Nothing of those the target would not say: no delete is held back for them.
+ */
+export async function stampsBeforeDelete(
+  query: (soql: string) => Promise<readonly unknown[]>,
+  objectName: string,
+  ids: readonly string[],
+): Promise<HeldStamp[]> {
+  const stamps: HeldStamp[] = [];
+  try {
+    const from = `SELECT Id, ${STAMP_FIELDS.join(', ')} FROM ${assertSoqlIdentifier(objectName)}`;
+    for (const list of inLists(ids, KEYS_PER_QUERY)) {
+      for (const row of await query(`${from} WHERE Id IN (${list.join(', ')})`)) {
+        const stamp = stampOf(row as Record<string, unknown>);
+        if (stamp) stamps.push(stamp);
+      }
+    }
+  } catch {
+    // Not told: the file says none, as one kept before did.
+  }
+  return stamps;
+}
+
 /** Why a call is not sent: what it would have written over could not be kept. */
 function refusalOf(objectName: string, rows: number, err: unknown): string {
   return (
@@ -527,15 +563,8 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           const id = record?.Id as string | undefined;
           reaches.push(id);
           if (!record || id === undefined || created.has(recordKey(id))) continue;
-          if (typeof record.LastModifiedDate === 'string') {
-            stampsOf.set(recordKey(id), {
-              id,
-              at: record.LastModifiedDate,
-              ...(typeof record.LastModifiedById === 'string'
-                ? { by: record.LastModifiedById }
-                : {}),
-            });
-          }
+          const stamp = stampOf(record);
+          if (stamp) stampsOf.set(recordKey(id), stamp);
           const already = ofObject.get(recordKey(id));
           const values: Record<string, unknown> = keeping.get(recordKey(id)) ?? { Id: id };
           const adding = fieldsOf.get(recordKey(id)) ?? new Set<string>();

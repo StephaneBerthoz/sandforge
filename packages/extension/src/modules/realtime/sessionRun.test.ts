@@ -279,6 +279,19 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     });
   });
 
+  it('keeps who had last modified a record it deletes, and when, as read before it', async () => {
+    const at = '2026-10-14T08:00:00.000Z';
+    const by = fakeId('005', 77);
+    const { store, run, write } = session({
+      rows: [{ Id: GONE, LastModifiedDate: at, LastModifiedById: by }],
+    });
+
+    await write({ ...LEAD, operation: 'delete' }, [{ Id: GONE }]);
+    await run.end({ status: 'success' });
+
+    expect((await store.get(SESSION))?.heldBefore).toEqual({ [GONE.slice(0, 15)]: { at, by } });
+  });
+
   it('does not bring back from the recycle bin a record it created and deleted after', async () => {
     const { store, run, write } = session();
 

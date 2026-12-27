@@ -20,9 +20,10 @@ import type { OperationOutcome } from '../sync/DataSync.js';
 import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { keepOrgClock, type ClockedConnection } from '../sync/clockReadings.js';
 import { keepRunUser, type RunIdentity } from '../sync/runUser.js';
-import type { SyncRunCreations } from '../sync/SyncRunCreations.js';
+import type { HeldStamp, SyncRunCreations } from '../sync/SyncRunCreations.js';
 import {
   storeOverwriteBackup,
+  stampsBeforeDelete,
   syncOverwriteKeeper,
   type BackupMetaStore,
   type BackupRecordFiles,
@@ -162,6 +163,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
     operation: SyncOperation,
     records: ReadonlyArray<Record<string, unknown>>,
     outcomes: readonly OperationOutcome[],
+    held: readonly HeldStamp[],
   ): void => {
     if (operation === 'insert' || operation === 'upsert') {
       for (const id of createdIds(operation, outcomes)) created.add(recordKey(id));
@@ -174,7 +176,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
         ? [id]
         : [];
     });
-    if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted);
+    if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted, held);
   };
 
   let ending: Promise<string | undefined> | undefined;
@@ -185,8 +187,15 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
       let queue: Promise<unknown> = Promise.resolve();
       return (config, records, contactPoints) => {
         const next = queue.then(async () => {
+          const { objectApiName, operation } = config;
+          const deletes = operation === 'delete' ? records.map((record) => record.Id) : [];
+          const ids = deletes.filter(
+            (id): id is string => typeof id === 'string' && !created.has(recordKey(id)),
+          );
+          const held =
+            ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
           const answer = await inner(config, records, contactPoints);
-          noteAnswer(config.objectApiName, config.operation, records, answer.outcomes);
+          noteAnswer(objectApiName, operation, records, answer.outcomes, held);
           return answer;
         });
         queue = next.catch(() => undefined);

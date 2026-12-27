@@ -646,6 +646,43 @@ describe('SyncOrchestrator — delta runs', () => {
       expect(result.created).toMatchObject({ runId: 'run-2', deleted: 1 });
     });
 
+    it('tell the run’s file who had last modified what they deleted, and when, as read before it', async () => {
+      await deletedAfterFirstRun();
+      const id = String(orgs.targetByKey('K-2')[0].Id);
+      const stamp = { LastModifiedDate: '2026-10-13T10:15:00.000Z', LastModifiedById: '005C' };
+      const deleted = vi.fn();
+      const creations = { runId: 'run-2', note: vi.fn(), flush: async () => undefined, deleted };
+      const queryTargetRows = vi.fn(async (soql: string) => {
+        if (!soql.includes('LastModifiedById') || !orgs.target.has(id)) return [];
+        return [{ Id: id, ...stamp }];
+      });
+
+      await orchestrator({ creations, queryTargetRows }).execute(
+        deltaConfig({ propagateDeletes: true }),
+      );
+
+      expect(deleted.mock.calls).toEqual([
+        ['Account', [id], [{ id, at: stamp.LastModifiedDate, by: '005C' }]],
+      ]);
+    });
+
+    it('go on when the target does not say who had last modified them', async () => {
+      await deletedAfterFirstRun();
+      const deleted = vi.fn();
+      const creations = { runId: 'run-2', note: vi.fn(), flush: async () => undefined, deleted };
+      const queryTargetRows = async (soql: string) => {
+        if (soql.includes('LastModifiedById')) throw new Error('INVALID_FIELD');
+        return [];
+      };
+
+      const result = await orchestrator({ creations, queryTargetRows }).execute(
+        deltaConfig({ propagateDeletes: true }),
+      );
+
+      expect(result.objectResults[0].delta).toMatchObject({ deleted: 1, deleteFailed: 0 });
+      expect(deleted).toHaveBeenCalledWith('Account', [expect.any(String)], []);
+    });
+
     it('keep a target record whose key a live source record still holds', async () => {
       await deletedAfterFirstRun();
       orgs.source.push({

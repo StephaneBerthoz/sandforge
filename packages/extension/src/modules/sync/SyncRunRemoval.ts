@@ -630,12 +630,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // But for a record someone else changed between that run and this one, or
   // while that run was still writing: this removal gave it back that change,
   // which the earlier run's removal would otherwise read as no change since
-  // it, and write over. Told apart by when the org dated it modified before
-  // this run first wrote it, and by whom (`SyncRunKept.heldBefore`): a
-  // colleague's edit between two runs of one configuration was stamped as
-  // the later run's, and lost.
+  // it, and write over, or delete. Told apart by when the org dated it
+  // modified before this run first wrote or deleted it, and by whom
+  // (`SyncRunKept.heldBefore`): a colleague's edit between two runs of one
+  // configuration was stamped as the later run's, and lost.
+  const givenBackStamps = { ...undeleted?.stamps, ...restored?.stamps };
   const changedBetween =
-    Object.keys(restored?.stamps ?? {}).length > 0
+    Object.keys(givenBackStamps).length > 0
       ? await changedBetweenRuns(input.org, run, input.earlierRuns ?? [])
       : new Map<string, ChangedBetween>();
   const earlierStamped: Array<{ runId: string; records: number }> = [];
@@ -645,7 +646,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   for (const { runId, keys } of earlier) {
     const { theirs, asItWrote } = changedBetween.get(runId) ?? {};
     const picked = Object.fromEntries(
-      Object.entries({ ...undeleted?.stamps, ...restored?.stamps }).filter(
+      Object.entries(givenBackStamps).filter(
         ([id]) => keys.has(id.slice(0, 15)) && !theirs?.has(id.slice(0, 15)),
       ),
     );
@@ -960,16 +961,15 @@ export interface ChangedBetween {
 }
 
 /**
- * Of the records a run wrote over, per earlier run of the same target, those
- * someone changed since that run or as it still wrote, before this one: the
- * org dated each modified after the earlier run's last write — on the org's
- * clock, by the reading that run kept of it, with the leeway a removal reads
- * it with — and before this run first
- * wrote it (`SyncRunKept.heldBefore`), as someone other than the user the
- * removal writes as; or before that last write, by someone the earlier run's
- * own removal would keep it for (`changedAsEarlierRunWrote`). Where people
- * sign in as that same user, their changes cannot be told from the runs'. By
- * run id.
+ * Of the records a run wrote over or deleted, per earlier run of the same
+ * target, those someone changed since that run or as it still wrote, before
+ * this one: the org dated each modified after the earlier run's last write —
+ * on the org's clock, by the reading that run kept of it, with the leeway a
+ * removal reads it with — and before this run first wrote it
+ * (`SyncRunKept.heldBefore`), as someone other than the user the removal
+ * writes as; or before that last write, by someone the earlier run's own
+ * removal would keep it for (`changedAsEarlierRunWrote`). Where people sign in
+ * as that same user, their changes cannot be told from the runs'. By run id.
  */
 export async function changedBetweenRuns(
   org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,

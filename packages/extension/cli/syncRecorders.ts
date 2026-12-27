@@ -196,9 +196,9 @@ export function bothRecorders(
       file.overwrote?.(objectApiName, notWritten);
     },
     // Kept in the run's file, which --remove brings them back from.
-    deleted: (objectApiName, ids) => {
+    deleted: (objectApiName, ids, held) => {
       summary.deleted?.(objectApiName, ids);
-      file.deleted?.(objectApiName, ids);
+      file.deleted?.(objectApiName, ids, held);
     },
     // Which source record each record written came from: in the run's file,
     // which --verify reads them from.

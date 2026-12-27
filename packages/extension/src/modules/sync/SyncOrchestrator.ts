@@ -76,7 +76,7 @@ import {
   resolveMatchKeys,
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
-import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
+import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import {
   DeletionsSimulated,
@@ -209,6 +209,7 @@ import {
   createdUnkeptWords,
   fileStoppedResult,
   unkeptResult,
+  type HeldStamp,
   type SyncCreationRecorder,
 } from './SyncRunCreations.js';
 import { createdIds } from './BulkDataWriter.js';
@@ -1835,10 +1836,14 @@ export class SyncOrchestrator {
     // refused.
     /** Records of the target the run deleted, as the source had deleted them. */
     let deletedCount = 0;
-    const noteDeleted = (objectApiName: string, targetIds: readonly string[]): void => {
+    const noteDeleted = (
+      objectApiName: string,
+      targetIds: readonly string[],
+      held: readonly HeldStamp[],
+    ): void => {
       if (targetIds.length === 0) return;
       // Kept in the run's file: its removal brings them back from the recycle bin.
-      this.deps.creations?.deleted?.(objectApiName, targetIds);
+      this.deps.creations?.deleted?.(objectApiName, targetIds, held);
       deletedCount += targetIds.length;
       links.noteDeleted(targetIds);
       const forget = idMap?.forget?.bind(idMap);
@@ -2065,7 +2070,7 @@ export class SyncOrchestrator {
           deletions = await this.carryDeletions(
             waiting.objectConfig,
             waiting.changedSince,
-            (ids) => noteDeleted(name, ids),
+            (ids, held) => noteDeleted(name, ids, held),
             await this.leftHangingUnder(name, objectResults, notReadWhole),
             { objects: sortedObjects, kept: keptInTarget },
           );
@@ -3220,6 +3225,8 @@ export class SyncOrchestrator {
    * cannot tie to a deleted source record. The deletes go through the run's
    * writer, its cancel and its pause.
    *
+   * @param onDeleted - Told of those it deleted, with who had last modified
+   *   each, and when ({@link stampsBeforeDelete}).
    * @param hanging - The objects some records of which the run did not write
    *   as the source holds them, that may still hang from one of these in the
    *   target ({@link leftHangingUnder}): none is then deleted, and said.
@@ -3230,7 +3237,7 @@ export class SyncOrchestrator {
   private async carryDeletions(
     objectConfig: SyncObjectConfig,
     changedSince: string,
-    onDeleted: (targetIds: readonly string[]) => void,
+    onDeleted: (targetIds: readonly string[], held: readonly HeldStamp[]) => void,
     hanging: HangingUnder,
     run: Pick<HangingInput, 'objects' | 'kept'>,
   ): Promise<CarriedDeletions> {
@@ -3284,6 +3291,11 @@ export class SyncOrchestrator {
       transformRules: [],
       addOnFields: [],
     };
+    const { creations, queryTargetRows } = this.deps;
+    const held =
+      creations?.deleted && queryTargetRows
+        ? await stampsBeforeDelete(queryTargetRows, objectConfig.objectApiName, ids)
+        : [];
     let answered: { outcomes: OperationOutcome[]; notes: string[] };
     try {
       answered = await this.deps.dataSync.write(
@@ -3292,11 +3304,11 @@ export class SyncOrchestrator {
       );
     } catch (err: unknown) {
       // The deletes sent before a cancel are done: forgotten all the same.
-      if (err instanceof WriteCancelledError) onDeleted(deletedIdsOf(ids, err.written));
+      if (err instanceof WriteCancelledError) onDeleted(deletedIdsOf(ids, err.written), held);
       throw err;
     }
     const deleted = deletedIdsOf(ids, answered.outcomes);
-    onDeleted(deleted);
+    onDeleted(deleted, held);
     const written = buildObjectResult(
       objectConfig.objectApiName,
       'delete',
