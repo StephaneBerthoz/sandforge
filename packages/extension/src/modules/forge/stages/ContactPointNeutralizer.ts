@@ -190,7 +190,7 @@ export interface ContactPointField {
    * short address is drawn the same from one run to the next.
    */
   readonly key?: boolean;
-  /** The org refuses a second record holding the same value of it. */
+  /** The org written to refuses a second record holding the same value of it. */
   readonly unique?: boolean;
 }
 
@@ -228,12 +228,18 @@ export function contactPointFieldInfos(fields: readonly DescribedContactPoint[])
  *
  * @param fields - The object's fields, with their type and length.
  * @param rename - Source to target field names, from the run's field map.
+ * @param targetFields - The target's fields, when `fields` are not: the
+ *   target refuses the second record of a value, so whether a field is held
+ *   unique is read from it, by the name a row holds the field under. A field
+ *   it does not name is read as `fields` has it.
  */
 export function contactPointFieldsOf(
   fields: readonly FieldInfo[],
   rename: Readonly<Record<string, string>> = {},
+  targetFields: readonly Pick<FieldInfo, 'name' | 'unique'>[] = [],
 ): ContactPointField[] {
   const found: ContactPointField[] = [];
+  const inTarget = new Map(targetFields.map((field) => [field.name.toLowerCase(), field]));
   for (const field of fields) {
     const type = (field.type ?? '').toLowerCase();
     const kind = contactPointOf(field.name, type);
@@ -242,13 +248,15 @@ export function contactPointFieldsOf(
     const fallback =
       type === 'email' ? EMAIL_FIELD_LENGTH : type === 'phone' ? PHONE_FIELD_LENGTH : 0;
     const length = field.length !== undefined && field.length > 0 ? field.length : fallback;
+    const name = rename[field.name] ?? field.name;
+    const written = inTarget.get(name.toLowerCase()) ?? field;
     found.push({
-      name: rename[field.name] ?? field.name,
+      name,
       kind,
       typed,
       ...(length > 0 ? { maxLength: length } : {}),
       ...(field.externalId === true ? { key: true } : {}),
-      ...(field.unique === true ? { unique: true } : {}),
+      ...(written.unique === true ? { unique: true } : {}),
     });
   }
   return found;
@@ -351,13 +359,16 @@ export class ContactPointNeutralizer {
    * @param fields - The object's source fields, with their type and length.
    * @param rename - Source to target field names: the rows hold a renamed
    *   field under its target's name.
+   * @param targetFields - The target's fields, which say those it holds
+   *   unique: see {@link contactPointFieldsOf}.
    */
   forObject(
     objectApiName: string,
     fields: readonly FieldInfo[],
     rename: Readonly<Record<string, string>> = {},
+    targetFields?: readonly Pick<FieldInfo, 'name' | 'unique'>[],
   ): RowNeutralizer | undefined {
-    const points = contactPointFieldsOf(fields, rename);
+    const points = contactPointFieldsOf(fields, rename, targetFields);
     if (points.length === 0) return undefined;
     return (row) => {
       for (const point of points) {

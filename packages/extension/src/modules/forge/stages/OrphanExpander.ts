@@ -733,7 +733,7 @@ export class OrphanExpander {
     // address, a value it removed —, which a duplicate refusal names by chance:
     // see `contactPointsDrawn`. What it changed and did not draw — `.invalid`
     // after an address, a key's short address — stays as read.
-    input.contactPoints?.forObject(objectName, fields, rename)?.(cleaned);
+    input.contactPoints?.forObject(objectName, fields, rename, targetSets?.fields)?.(cleaned);
     const drawn = contactPointsDrawn(asRead, cleaned);
     for (const [field, value] of Object.entries(cleaned)) {
       if (value !== asRead[field] && !drawn.has(field)) asRead[field] = value;

@@ -265,6 +265,40 @@ describe('ContactPointNeutralizer', () => {
     expect(new Set(elsewhere.map((row) => row['Mobile_Key__c'])).size).toBe(1);
   });
 
+  it('reads whether a field is held unique from the target’s fields, where the rows give them, by the name a row holds it under', () => {
+    const written = ['0171/3920012', '01713920012'];
+    const numbers = (
+      source: FieldInfo,
+      target: readonly Pick<FieldInfo, 'name' | 'unique'>[],
+      rename: Record<string, string> = {},
+    ): number => {
+      const name = rename[source.name] ?? source.name;
+      const neutralize = new ContactPointNeutralizer('salt').forObject(
+        'Contact',
+        [source],
+        rename,
+        target,
+      );
+      const rows = written.map((number): Record<string, unknown> => ({ [name]: number }));
+      for (const row of rows) neutralize?.(row);
+      return new Set(rows.map((row) => row[name])).size;
+    };
+    const phone = field('Phone', 'phone', 40);
+    const heldInTheSource = { ...phone, unique: true as const };
+
+    // The target refuses the second record, whatever the source holds.
+    expect(numbers(phone, [{ name: 'Phone', unique: true }])).toBe(2);
+    expect(
+      numbers(phone, [{ name: 'Phone' }, { name: 'Direct_Line__c', unique: true }], {
+        Phone: 'Direct_Line__c',
+      }),
+    ).toBe(2);
+    // One person keeps one number where the target takes it twice.
+    expect(numbers(heldInTheSource, [{ name: 'Phone' }])).toBe(1);
+    // A field the target does not name is read as the source has it.
+    expect(numbers(heldInTheSource, [])).toBe(2);
+  });
+
   it('gives two writings laid out apart one number still in a field held unique', () => {
     const [spaced, dotted] = neutralized(
       new ContactPointNeutralizer('salt'),

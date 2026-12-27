@@ -256,6 +256,53 @@ describe('OrphanExpander', () => {
     ]);
   });
 
+  it('gives two parents whose number is typed two ways two numbers in a field the target alone holds unique', async () => {
+    const OTHER_ID = '001AP00ORPHAN34';
+    const written = new Map([
+      [ORPHAN_ID, '0171/3920012'],
+      [OTHER_ID, '01713920012'],
+    ]);
+    const id: FieldInfo = { name: 'Id', queryable: true, createable: false, isReference: false };
+    const phone = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: true,
+      isReference: false,
+      type: 'phone',
+      length: 40,
+      ...more,
+    });
+    let created = 0;
+    const deps = makeDeps({
+      describeFields: vi
+        .fn<ExpanderDeps['describeFields']>()
+        .mockImplementation(async (org) =>
+          org === 'src' ? [id, phone('Phone')] : [id, phone('Direct_Line__c', { unique: true })],
+        ),
+      queryRecords: vi
+        .fn<ExpanderDeps['queryRecords']>()
+        .mockImplementation(async (_org, soql) =>
+          [...written].flatMap(([Id, Phone]) => (soql.includes(Id) ? [{ Id, Phone }] : [])),
+        ),
+      insertRecords: vi
+        .fn<ExpanderDeps['insertRecords']>()
+        .mockImplementation(async () => [
+          { id: `001NEW${(created += 1)}`, success: true, errors: [] },
+        ]),
+    });
+    const { input } = makeInput(deps, {
+      records: [...written.keys()].map((AccountId, n) => ({ Id: `02iOLD${n}`, AccountId })),
+      contactPoints: new ContactPointNeutralizer('salt'),
+      fieldMappings: { Account: { Phone: 'Direct_Line__c' } },
+    });
+
+    await new OrphanExpander(deps).expandForNode(input);
+
+    const sent = vi.mocked(deps.insertRecords).mock.calls.flatMap(([, , rows]) => rows);
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent.map((row) => row['Direct_Line__c'])).size).toBe(2);
+  });
+
   it('links the child to a parent the target already holds when it refuses the copy and names it', async () => {
     const deps: Pick<
       ForgeExecutorDeps,

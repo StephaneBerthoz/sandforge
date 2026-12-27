@@ -444,6 +444,8 @@ export interface CleanNodeRecordsInput {
    * the source holds them: the run was told to keep them.
    */
   contactPoints?: ContactPointNeutralizer;
+  /** The target's fields, which say those it holds unique; absent, read from the source's. */
+  targetFields?: readonly FieldInfo[];
   /**
    * The user's decisions on the row once it is whole and before its picklist
    * values are checked: a value mapped to another or left out, a default
@@ -542,6 +544,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     recordTypeValues,
     businessAccounts,
     contactPoints,
+    targetFields,
     decide,
     currencies,
     currencyFields = NO_CURRENCY_FIELDS,
@@ -564,7 +567,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
   const lookupFields = fieldInfos.filter((f) => f.isReference).map((f) => f.name);
   /** The lookups by name: a text field that holds an id is never taken for one. */
   const lookupNames = new Set(lookupFields);
-  const neutralize = contactPoints?.forObject(objectApiName, fieldInfos, fieldRename);
+  const neutralize = contactPoints?.forObject(objectApiName, fieldInfos, fieldRename, targetFields);
   /** Whether the insert carries a lookup: createable in both orgs, or written under a rename. */
   const carriedAtInsert = (field: FieldInfo): boolean =>
     creatableFields.has(field.name) || fieldRename[field.name] !== undefined;

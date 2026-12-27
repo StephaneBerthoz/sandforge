@@ -19865,6 +19865,7 @@ export class ForgeExecutor {
         recordTypeValues: recordTypes?.byRecordType,
         businessAccounts,
         contactPoints: state.contactPoints ?? undefined,
+        targetFields,
         // The user's decisions on the row's values, for the record type it
         // goes in with in the target.
         decide: (row, recordTypeId) =>

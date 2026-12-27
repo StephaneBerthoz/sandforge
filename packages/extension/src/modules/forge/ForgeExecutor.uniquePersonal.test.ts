@@ -616,3 +616,46 @@ describe('a row refused on a unique field the run anonymizes, its pseudonym the 
     expect(target.records.size).toBe(3);
   });
 });
+
+describe('a phone number typed two ways, in a field the target alone holds unique', () => {
+  const NUMBERS = ['0171/3920012', '01713920012'];
+  const phone = (name: string, more: Partial<FieldInfo> = {}): FieldInfo =>
+    field(name, { type: 'phone', length: 40, ...more });
+  const contacts = (line: FieldInfo): Contacts => ({
+    fields: [...contactFields(false), phone('Phone')],
+    target: [...contactFields(false), line],
+    rows: NUMBERS.map((Phone, i) => ({
+      Id: contactId('S', i + 1),
+      LastName: `Person ${i + 1}`,
+      Phone,
+    })),
+  });
+  const cases: Array<[string, FieldInfo, ExecuteOptions]> = [
+    ['of the same name', phone('Phone', { unique: true }), {}],
+    [
+      'the field map writes it to',
+      phone('Direct_Line__c', { unique: true }),
+      { fieldMappings: { Contact: { Phone: 'Direct_Line__c' } } },
+    ],
+  ];
+
+  it.each(cases)('goes to two records with two numbers, in a field %s', async (_, line, mapped) => {
+    const of = contacts(line);
+    const target = uniqueTarget(false, of.target);
+
+    const dry = await run(
+      target,
+      false,
+      { anonymization: undefined, dryRun: true, ...mapped },
+      {},
+      of,
+    );
+    const { summary } = await run(target, false, { anonymization: undefined, ...mapped }, {}, of);
+
+    expect(dry.summary).toMatchObject({ wouldInsertCount: 2, failedCount: 0 });
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 0 });
+    const written = [...target.records.values()].map((record) => record[line.name]);
+    expect(new Set(written).size).toBe(2);
+    for (const number of written) expect(NUMBERS).not.toContain(number);
+  });
+});
