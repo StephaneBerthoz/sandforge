@@ -1077,6 +1077,8 @@ export function earlierOfTheRun(
 /** What the removals of a run keep beside its journal, for the reading of one of its summaries. */
 interface KeptBesideItsJournal {
   file: string;
+  /** The records that journal names, which what is left was told among. */
+  created: ForgeRunObjectRecords[];
   earlier?: EarlierRemovals;
   /** Why the file there cannot be read, said after its name. */
   unread?: string;
@@ -1119,15 +1121,16 @@ async function keptBesideItsJournal(
   if (!existsSync(file)) return undefined;
   const read = await journals.readAt(journal, 'all');
   if (!read) return undefined;
+  const created = journalRemovalPlan(read);
   let text: string;
   try {
     text = held.get(resolvePath(file)) ?? savedText(file);
   } catch (err: unknown) {
-    return { file, unread: `cannot be read: ${extractErrorMessage(err)}` };
+    return { file, created, unread: `cannot be read: ${extractErrorMessage(err)}` };
   }
-  const kept = readEarlierRemovals(text, runKey(journalRemovalPlan(read)));
-  if ('refusal' in kept) return { file, unread: kept.refusal };
-  return kept.earlier ? { file, earlier: kept.earlier } : undefined;
+  const kept = readEarlierRemovals(text, runKey(created));
+  if ('refusal' in kept) return { file, created, unread: kept.refusal };
+  return kept.earlier ? { file, created, earlier: kept.earlier } : undefined;
 }
 
 /**
@@ -1169,6 +1172,7 @@ export async function leftByEarlierRemovals(
     records: stillLeft(
       forgeRemovalPlanLeft({ objects: created, removalLeft: ownEarlier?.removalLeft }),
       runEarlier?.removalLeft,
+      beside && 'created' in beside ? beside.created : undefined,
     ),
     ...(removalStamps ? { removalStamps } : {}),
     unread,
@@ -1227,21 +1231,23 @@ export function writeWhole(path: string, value: unknown, ownerOnly = false): str
 }
 
 /**
- * What each removals file of a run names it by — that beside its journal, and
- * that beside what the removal was given —: the records it created, as
- * `summary` and the journal now say them.
+ * What each removals file of a run names it by — that beside each of its
+ * journals, the one the summary names and the one that is a copy of, and that
+ * beside what the removal was given —: the records it created, as `summary`
+ * and those journals now say them.
  */
 async function recordsByRemovalsFile(
   journals: ForgeRunJournal,
-  journal: string,
+  itsJournals: readonly string[],
   summaryPath: string,
   summary: RunSummary,
 ): Promise<Map<string, ForgeRunObjectRecords[]>> {
-  const whole = await journals.readAt(journal, 'all');
-  return new Map([
-    [resolvePath(removalsPath(journal)), whole ? journalRemovalPlan(whole) : []],
-    [resolvePath(removalsPath(summaryPath)), removalPlan(summary)],
-  ]);
+  const files = new Map<string, ForgeRunObjectRecords[]>();
+  for (const journal of itsJournals) {
+    const whole = await journals.readAt(journal, 'all');
+    files.set(resolvePath(removalsPath(journal)), whole ? journalRemovalPlan(whole) : []);
+  }
+  return files.set(resolvePath(removalsPath(summaryPath)), removalPlan(summary));
 }
 
 /**
@@ -1445,36 +1451,36 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // The insert calls the run had under way when it stopped, their answer
   // never kept: looked for in the target before the removal is planned, and
   // what it holds of them kept in the journal as the run's, removed with the
-  // rest. A run killed during a call left that call's records behind.
-  const journalOfRun = read.summary.journal;
+  // rest. A run killed during a call left that call's records behind. Given a
+  // copy of the journal, in the one it is a copy of too, each for its own
+  // open calls: read for the copy alone, once the org had not answered for the
+  // other, the records of the call were never named there.
   let reconciled: InFlightReconciliation | undefined;
-  if (
-    journalOfRun !== undefined &&
-    existsSync(journalOfRun) &&
-    nodeRunJournal(journalDirOf()).callsInFlightAt(journalOfRun) > 0
-  ) {
+  const withCallsOpen = toHold.filter(
+    (journal) => existsSync(journal) && journalsHere.callsInFlightAt(journal) > 0,
+  );
+  if (withCallsOpen.length > 0) {
     const { conn, org } = await reach();
     if (read.summary.targetOrgId !== undefined && !sameRecord(read.summary.targetOrgId, org.id)) {
       refuseBeforeAnyRead(otherOrgRefusal(read.summary.targetOrgId));
     }
-    const journals = nodeRunJournal(journalDirOf());
     const recordsOf = (summary: RunSummary) =>
-      recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, summary);
+      recordsByRemovalsFile(journalsHere, toHold, args.summaryPath, summary);
     const had = await recordsOf(read.summary);
-    reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
-    // In the journal it is a copy of too, while the target still holds them:
-    // it went on naming the call as one to look for, once nothing was left.
-    if (copiedFrom !== undefined && journals.callsInFlightAt(copiedFrom) > 0) {
-      await journals.reconcileAt(copiedFrom, inFlightTargetOf(conn));
+    for (const journal of withCallsOpen) {
+      const found = await journalsHere.reconcileAt(journal, inFlightTargetOf(conn));
+      if (journal === itsJournal) reconciled = found;
     }
-    for (const line of inFlightLines(reconciled, args.target, 'removal')) say(line);
+    for (const line of reconciled ? inFlightLines(reconciled, args.target, 'removal') : []) {
+      say(line);
+    }
     // What a job that ended wrote is in the journal, whichever row each
     // record is: removed with the run's. Live, the line said the journal
     // named none of 2 522 rows whose 2 520 records it named. A job the org
     // has not ended is said on its own line, with what it may still write:
     // live, the line said the rows of a job open, nothing processed, stayed.
-    const underway = (reconciled.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
-    const unnamed = unnamedUncertainRows(reconciled) - underway;
+    const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
+    const unnamed = (reconciled ? unnamedUncertainRows(reconciled) : 0) - underway;
     if (unnamed > 0) {
       say(
         `  the journal names none of the ${unnamed} row(s) that may be in ${args.target}: they ` +
@@ -1678,7 +1684,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     objects: created,
     removalLeft: ownEarlier?.removalLeft,
   });
-  const plan = stillLeft(ownPlan, (ofTheRun ?? beside)?.earlier?.removalLeft);
+  const itsJournals = ofTheRun ?? beside;
+  const plan = stillLeft(ownPlan, itsJournals?.earlier?.removalLeft, itsJournals?.created);
   const count = (objects: readonly ForgeRunObjectRecords[]): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);
   removedEarlier = count(created) - count(plan);
@@ -2497,7 +2504,7 @@ async function previewRemoval(
     const { conn } = await reach();
     journals = journals.addingInMemory(journalOfRun);
     const recordsOf = (of: RunSummary) =>
-      recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, of);
+      recordsByRemovalsFile(journals, [journalOfRun], args.summaryPath, of);
     const had = await recordsOf(summary);
     reconciled = await journals.reconcileAt(
       journalOfRun,
@@ -2570,7 +2577,8 @@ async function previewRemoval(
     objects: created,
     removalLeft: before.earlier?.removalLeft,
   });
-  const plan = stillLeft(ownPlan, (ofTheRun ?? beside)?.earlier?.removalLeft);
+  const itsJournals = ofTheRun ?? beside;
+  const plan = stillLeft(ownPlan, itsJournals?.earlier?.removalLeft, itsJournals?.created);
   const leftByOtherParts = ofTheRun ? partsLeft(ofTheRun) : [];
   const count = (objects: readonly ForgeRunObjectRecords[]): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);

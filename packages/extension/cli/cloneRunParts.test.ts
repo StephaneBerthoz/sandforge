@@ -377,6 +377,14 @@ describe('what a removal of one part is handed of the others', () => {
     expect(stillLeft(plan, [])).toEqual([]);
   });
 
+  it('keeps of a plan a record the journal that says what is left does not name', () => {
+    const plan = [{ objectApiName: 'Contact', ids: [id('003', 1), id('003', 2)] }];
+    const named = [{ objectApiName: 'Contact', ids: [id('003', 1).slice(0, 15)] }];
+
+    expect(stillLeft(plan, [], named)).toEqual([{ objectApiName: 'Contact', ids: [id('003', 2)] }]);
+    expect(stillLeft(plan, [], plan)).toEqual([]);
+  });
+
   it('lists every removal span once, in the order they ran', () => {
     const first = { first: at('11:00:00'), last: at('11:00:20'), userId: '005000000000001AAA' };
     const second = { first: at('12:00:00'), last: at('12:00:20'), userId: '005000000000001' };

@@ -45,6 +45,7 @@ import {
   reconcileInFlight,
   rowFingerprint,
 } from '../src/modules/forge/ForgeInFlight.js';
+import { ForgeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { clockLine } from '../src/modules/forge/journalClock.js';
 import {
@@ -212,10 +213,13 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   let stamps: ResumeStamps;
   /** What the org says of the Bulk API job a call of the run went as. */
   let job: { state: string; endedAt?: string; results: Array<Record<string, unknown>> };
+  /** Whether the org fails to answer a query, as a test says. */
+  let unanswered: (soql: string) => boolean;
 
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const targetConn = {
     query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+      if (unanswered(soql)) throw new Error('the org does not answer');
       if (soql.includes(' FROM Organization ')) return page([{ Id: TARGET_ORG, IsSandbox: true }]);
       // A record's date, which a run is dated by from its journal, and what
       // the run's user created as a call the run was killed during went.
@@ -669,6 +673,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     journalOf192 = false;
     stamps = new ResumeStamps(() => false);
     job = { state: 'InProgress', results: [] };
+    unanswered = () => false;
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
     });
@@ -1975,6 +1980,67 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
       expect(left()).toEqual({});
       expect(await inventoryRows()).toEqual([]);
+    });
+
+    describe('the run killed during a call, that call looked for once from a copy of its journal alone', () => {
+      const NAMED: Rows = CONTACTS.map((contact, n) => [contact, { LastName: `Contact ${n}` }]);
+      beforeEach(async () => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await killedDuring('Contact', ['10:00:03', '10:00:05'], NAMED);
+        keepJournal();
+        given = join(dir, 'copy of the run.ndjson');
+        copyFileSync(journal, given);
+      });
+
+      it('names the contact a colleague changed, and no other record, once the next removal has read it for the call too', async () => {
+        edited('Contact', CONTACTS[0], '10:04:00', { Phone: '1' }, COLLEAGUE);
+        let reads = 0;
+        unanswered = (soql) => / FROM Contact WHERE CreatedById = /.test(soql) && ++reads === 2;
+        setClock(at('10:05:00'));
+        expect(await run(['--remove', given, '--target', 'TGT', '--json'])).toBe(3);
+        expect(reads).toBe(2);
+        expect(left()).toEqual({ Contact: 1 });
+        expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 2 } }]);
+
+        expect((await remove('10:06:00')).exit).toBe(3);
+        expect(await inventoried()).toEqual({ Contact: 1 });
+
+        expect((await remove('10:07:00', '--include-changed')).status).toBe('success');
+        expect(left()).toEqual({});
+        expect(await inventoryRows()).toEqual([]);
+      });
+
+      it('lets a removal by the copy take the contact it does not name, a colleague having changed the name it is told by', async () => {
+        const reconcileAt = ForgeRunJournal.prototype.reconcileAt;
+        let failed = false;
+        vi.spyOn(ForgeRunJournal.prototype, 'reconcileAt').mockImplementation(async function (
+          this: ForgeRunJournal,
+          filePath,
+          target,
+        ) {
+          if (filePath === journal && !failed) {
+            failed = true;
+            throw new Error('the org does not answer');
+          }
+          return await reconcileAt.call(this, filePath, target);
+        });
+        setClock(at('10:03:00'));
+        await expect(run(['--remove', given, '--target', 'TGT'])).rejects.toThrow(
+          'the org does not answer',
+        );
+        expect(left()).toEqual({ Account: 1, Contact: 2 });
+        edited('Contact', CONTACTS[0], '10:04:00', { LastName: 'Typed' }, COLLEAGUE);
+
+        expect((await remove('10:05:00')).exit).toBe(3);
+        expect(left()).toEqual({ Contact: 1 });
+        expect(existsSync(removalsPath(journal))).toBe(true);
+
+        const rest = await remove('10:06:00', '--include-changed');
+        expect(counts(rest.objects)).toEqual([['Contact', 1, 1, 0, 0]]);
+        expect(rest.status).toBe('success');
+        expect(left()).toEqual({});
+      });
     });
 
     it('is left to the journal of another run that has the name of the copy’s', async () => {

@@ -121,15 +121,24 @@ export function idsOf(plan: readonly ForgeRunObjectRecords[]): string[] {
  * Of `plan`, the records `left` still names, by either length of their ids:
  * every one of them when `left` is undefined — no removal of the run said
  * what it left.
+ *
+ * @param named - The records `left` was told among, when another file than
+ *   the plan's names them: one it does not name was in no removal it speaks
+ *   of, and stays in the plan.
  */
 export function stillLeft(
   plan: readonly ForgeRunObjectRecords[],
   left: readonly string[] | undefined,
+  named?: readonly ForgeRunObjectRecords[],
 ): ForgeRunObjectRecords[] {
   if (left === undefined) return plan.map((object) => ({ ...object, ids: [...object.ids] }));
   const keys = new Set(left.map((id) => id.slice(0, 15)));
+  const known = named && new Set(idsOf(named).map((id) => id.slice(0, 15)));
   return plan.flatMap((object) => {
-    const ids = object.ids.filter((id) => keys.has(id.slice(0, 15)));
+    const ids = object.ids.filter((id) => {
+      const key = id.slice(0, 15);
+      return keys.has(key) || known?.has(key) === false;
+    });
     return ids.length > 0 ? [{ objectApiName: object.objectApiName, ids }] : [];
   });
 }
