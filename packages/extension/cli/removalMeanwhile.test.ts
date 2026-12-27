@@ -132,6 +132,12 @@ interface RemovedJson {
     restored?: RemovedObject[];
     userNames?: Record<string, string>;
   };
+  preview: {
+    planned: number;
+    giveBack: { objects: RemovedObject[]; notKept: number };
+    userNames: Record<string, string>;
+  };
+  notes: string[];
 }
 
 let dir: string;
@@ -362,5 +368,114 @@ describe('sandforge sync --remove, of records it wrote over that someone changed
     expect(code).toBe(0);
     expect(json?.result.userNames).toEqual({ [INTEGRATION]: 'Data integration' });
     expect(names()).toEqual({ Before: 24 });
+  });
+
+  /** The lines of `said` about the accounts given back, and the ones under them. */
+  const accountLines = (said: string): string[] => {
+    const lines = said.split('\n');
+    const at = lines.findIndex((line) => line.startsWith('  Account: '));
+    const next = lines.findIndex((line, n) => n > at && !line.startsWith('      '));
+    return lines.slice(at, next);
+  };
+
+  it('says beforehand, with --preview, whose accounts stay and who changed them, as the removal then does', async () => {
+    theirs(HELD[0], COLLEAGUE);
+    org.edit('Account', HELD[1], { Name: 'Since' }, INTEGRATION);
+    org.trash('Account', HELD[2]);
+
+    const { code, said } = await remove(syncMain, '--preview');
+    expect(code).toBe(0);
+    expect(accountLines(said)).toEqual([
+      '  Account: 21 of 24 to give back their values from before the run; 1 left as they are, ' +
+        'changed since the run, 1 left as they are, changed by someone else while the run was ' +
+        'still writing, 1 no longer in the org',
+      '      last changed by: A colleague 1 · Data integration 1',
+    ]);
+    // What it now reads is no longer said unread, and nothing was written.
+    expect(said).not.toContain('to give back were changed since');
+    expect(org.updates).toEqual([]);
+
+    const { json } = await remove(syncMain, '--preview', '--json');
+    expect(json?.preview).toMatchObject({
+      planned: 0,
+      giveBack: {
+        objects: [
+          {
+            objectApiName: 'Account',
+            upTo: 24,
+            toGiveBack: 21,
+            changedSince: 2,
+            keptChanged: 2,
+            keptChangedDuring: 1,
+            changedBy: { [COLLEAGUE]: 1, [INTEGRATION]: 1 },
+            alreadyGone: 1,
+            unread: 0,
+          },
+        ],
+        notKept: 0,
+      },
+      userNames: { [COLLEAGUE]: 'A colleague', [INTEGRATION]: 'Data integration' },
+    });
+
+    const removed = await remove(syncMain, '--json');
+    expect(lineOf(removed.json?.result.restored, 'Account')).toMatchObject({
+      restored: 21,
+      keptChanged: 2,
+      keptChangedDuring: 1,
+      alreadyGone: 1,
+    });
+  });
+
+  it('names beforehand, with --preview, who it reads as the automation, and says how to keep one of theirs', async () => {
+    for (const id of HELD) theirs(id, INTEGRATION);
+
+    const { said } = await remove(syncMain, '--preview');
+
+    expect(accountLines(said)).toEqual([
+      '  Account: 24 of 24 to give back their values from before the run',
+      expect.stringContaining('24 last changed as the run wrote by Data integration, who changed'),
+    ]);
+    expect(said).toContain("to keep a record read as the target's automation's, change any field");
+  });
+
+  it('counts all of them to give back with --include-changed, and how many someone changed', async () => {
+    theirs(HELD[0], COLLEAGUE);
+
+    const { said } = await remove(syncMain, '--preview', '--include-changed');
+
+    expect(accountLines(said)).toEqual([
+      '  Account: 24 of 24 to give back their values from before the run, 1 of them changed since',
+      '      last changed by: A colleague 1',
+    ]);
+  });
+
+  it('says of accounts it cannot read that a removal would not give them back', async () => {
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (/ FROM Account WHERE Id IN/.test(soql)) throw new Error('QUERY_TIMEOUT: too long');
+      return query(soql);
+    };
+
+    const { said } = await remove(syncMain, '--preview');
+
+    expect(accountLines(said)).toEqual([
+      '  Account: 0 of 24 to give back their values from before the run; 24 left, not read',
+      '      QUERY_TIMEOUT: too long',
+    ]);
+  });
+
+  it('says its rule of a run that created nothing without what goes from under a record that stays', async () => {
+    const { said } = await remove(syncMain);
+
+    expect(said).toContain(
+      'stay as they are (--include-changed gives them back their values from before the run)',
+    );
+    expect(said).toContain(
+      "is read as the target's automation, and goes, or gets its values back (--preview counts it",
+    );
+    expect(said).not.toContain('under a record that stays');
+
+    const { said: told } = await remove(syncMain, '--include-changed');
+    expect(told).not.toContain('go too');
   });
 });

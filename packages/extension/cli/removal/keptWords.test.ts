@@ -124,6 +124,33 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
     expect(rule).toContain('(a preview counts it)');
   });
 
+  it('says of a sync that a record goes, or gets its values back', () => {
+    const rule = changedRuleLines(false, { givesBack: true });
+
+    expect(rule).toHaveLength(3);
+    expect(rule[0]).toMatch(
+      /\(--include-changed takes them, or gives them back their values from before the run\)$/,
+    );
+    expect(rule[1]).toContain('and goes, or gets its values back (--preview counts it');
+    expect(changedRuleLines(true, { givesBack: true })).toEqual([
+      'records changed since the run go too, and what was added to them since; those the run ' +
+        'wrote over get their values from before it back',
+    ]);
+  });
+
+  it('says nothing of what goes from under a record where none is deleted', () => {
+    const rule = changedRuleLines(false, { givesBack: true, deletes: false });
+
+    expect(rule).toEqual([
+      'records changed since the run, or by someone else while it was still writing, stay as ' +
+        'they are (--include-changed gives them back their values from before the run)',
+      expect.stringContaining('and goes, or gets its values back (--preview counts it'),
+    ]);
+    expect(changedRuleLines(true, { givesBack: true, deletes: false })).toEqual([
+      'records changed since the run get their values from before it back too',
+    ]);
+  });
+
   it('says only that they go too once they are included', () => {
     expect(changedRuleLines(true)).toEqual([
       'records changed since the run go too, and what was added to them since',

@@ -49,7 +49,7 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
 
 import { makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import { PREVIEW_BACK_UNREAD, PREVIEW_UNREAD } from './removal/previewRemoval.js';
+import { PREVIEW_GIVEN_BACK_UNREAD, PREVIEW_UNREAD } from './removal/previewRemoval.js';
 import { main, parseRemoveArgs } from './sandforge-sync.js';
 
 /*
@@ -202,7 +202,7 @@ describe('sandforge-sync --remove --preview', () => {
     });
     expect(answer.refusals).toEqual([]);
     // What it does not read is said: its counts to give back are the most.
-    expect(answer.notes).toEqual([PREVIEW_BACK_UNREAD, PREVIEW_UNREAD]);
+    expect(answer.notes).toEqual([PREVIEW_GIVEN_BACK_UNREAD, PREVIEW_UNREAD]);
     // Nothing was written: the target as the run left it, no mark beside the run's file.
     expect(target.all('Account')).toEqual([
       expect.objectContaining({ Id: HELD, Name: 'After' }),
@@ -241,9 +241,7 @@ describe('sandforge-sync --remove --preview', () => {
 
     expect(stdout).toContain(`sandforge sync --remove  ${runId}  --preview  of TGT`);
     expect(stdout).toContain('preview: what a removal would do; nothing was written');
-    expect(stdout).toContain(
-      '  Account: up to 1 to give back their values from before the run, fewer if changed since',
-    );
+    expect(stdout).toContain('  Account: 1 of 1 to give back their values from before the run\n');
     expect(stdout).toContain('  Account: 1 to delete of 1');
     expect(stdout.indexOf('to give back')).toBeLessThan(stdout.indexOf('to delete of'));
     // Its last line names what takes the run back: run as audit --left gives

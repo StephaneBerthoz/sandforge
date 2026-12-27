@@ -7,10 +7,10 @@
  * Seed's removal had it; Sync's, which deletes, gives values back and brings
  * records back from the recycle bin, had none, and an agent asked to take a
  * Sync run back had to run the removal to learn what it would do. A Sync
- * run's preview also says what its removal gives back and brings back, as
- * most a removal would write: which records were changed since, which the
- * restore leaves, and which are still in the recycle bin, is not read, and the
- * preview says so.
+ * run's preview also says what its removal gives back, less what someone
+ * changed, by the removal's own rule and with who; and what it brings back, as
+ * most a removal would write: which are still in the recycle bin is not read,
+ * and the preview says so.
  */
 import type { Connection } from 'jsforce';
 import type { ForgeRemovalSteps, ForgeSweepListing } from '@sandforge/shared';
@@ -35,7 +35,7 @@ import {
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
 } from '../../src/modules/forge/ForgeRunGate.js';
-import { previewSyncRun } from '../../src/modules/sync/SyncRunRemoval.js';
+import { previewSyncRun, type GivenBackPreview } from '../../src/modules/sync/SyncRunRemoval.js';
 import {
   syncRemovalPlan,
   type SyncRunCreations,
@@ -59,9 +59,12 @@ import {
 import {
   heldByAutomationNotes,
   heldCounted,
+  lastChangedByLines,
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
+import { keptAsChangedWords } from './keptWords.js';
+import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
   sweepClassOptions,
   sweepListingLines,
@@ -101,13 +104,14 @@ export interface RunRemovalPreview {
   userNames: Record<string, string>;
   /**
    * Of a Sync run, what its removal gives back of the records the run wrote
-   * over, before it deletes anything: per object, the most it would give back,
-   * fewer if some were changed since (left unless `--include-changed`) or
-   * are gone; how many keep the run's values, their values from before no
-   * longer kept; and until when the backup store keeps the rest.
+   * over, before it deletes anything: per object, those whose values from
+   * before are kept (`upTo`), and of these how many it would give back, leave
+   * as someone changed them and find gone; how many keep the run's values,
+   * their values from before no longer kept; and until when the backup store
+   * keeps the rest.
    */
   giveBack?: {
-    objects: Array<{ objectApiName: string; upTo: number }>;
+    objects: Array<GiveBackObject>;
     notKept: number;
     keptUntil?: string;
   };
@@ -119,17 +123,27 @@ export interface RunRemovalPreview {
   bringBack?: Array<{ objectApiName: string; upTo: number }>;
 }
 
+/** What a removal would give back of one object: `upTo`, the records it sets out to, then what becomes of each. */
+export type GiveBackObject = { objectApiName: string; upTo: number } & Partial<
+  Omit<GivenBackPreview, 'objectApiName' | 'planned'>
+>;
+
 /**
- * What a Sync run's preview does not read of what its removal gives back and
- * brings back: which records were changed since the run, which are gone, and
- * which deleted records are still in the recycle bin. Its counts are the most
- * a removal would write.
+ * What a Sync run's preview does not read of what its removal gives back:
+ * whether the org still takes each value.
+ */
+export const PREVIEW_GIVEN_BACK_UNREAD =
+  'not read by a preview: which values from before the run the org no longer takes, such as a ' +
+  'picklist value deactivated since: the records to give back are the most a removal would write';
+
+/**
+ * What a Sync run's preview does not read of what its removal brings back:
+ * which of the deleted records are still in the recycle bin. Its count is the
+ * most a removal would bring back.
  */
 export const PREVIEW_BACK_UNREAD =
-  'not read by a preview: which of the records to give back were changed since the run — a ' +
-  'removal leaves those as they are, unless --include-changed — or are gone, and which of ' +
-  'those to bring back are still in the recycle bin: the counts to give back and to bring ' +
-  'back are the most a removal would write';
+  'not read by a preview: which of the records to bring back are still in the recycle bin: ' +
+  'their count is the most a removal would bring back';
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. */
 export function removalPreviewJson(answer: {
@@ -175,6 +189,30 @@ export function removalPreviewJson(answer: {
   )}\n`;
 }
 
+/** What a preview says of one object's records to give back, as the removal then says what it did of them. */
+function giveBackLines(
+  o: GiveBackObject,
+  includeChanged: boolean,
+  userNames: Readonly<Record<string, string>>,
+): string[] {
+  const named = namedIn(userNames);
+  const { keptChanged = 0, changedSince = 0, alreadyGone = 0, unread = 0 } = o;
+  const left = [
+    ...keptAsChangedWords({ ...o, keptChanged }, 'run', 'left as they are'),
+    alreadyGone > 0 ? `${alreadyGone} no longer in the org` : '',
+    unread > 0 ? `${unread} left, not read` : '',
+  ].filter(Boolean);
+  return [
+    `  ${o.objectApiName}: ${o.toGiveBack ?? o.upTo} of ${o.upTo} to give back their values from ` +
+      'before the run' +
+      (includeChanged && changedSince > 0 ? `, ${changedSince} of them changed since` : '') +
+      (left.length > 0 ? `; ${left.join(', ')}` : ''),
+    ...lastChangedByLines(o.changedBy ?? {}, named),
+    ...redatedByAutomationLines(o.redatedByAutomation, named),
+    ...(o.reasons ?? []).map((reason) => `      ${reason}`),
+  ];
+}
+
 /** What `--remove --preview` prints without `--json`. Exported so it can be tested. */
 export function removalPreviewLines(
   preview: RunRemovalPreview,
@@ -187,12 +225,8 @@ export function removalPreviewLines(
   for (const o of preview.bringBack ?? []) {
     lines.push(`  ${o.objectApiName}: up to ${o.upTo} the run deleted to bring back from the bin`);
   }
-  for (const o of preview.giveBack?.objects ?? []) {
-    lines.push(
-      `  ${o.objectApiName}: up to ${o.upTo} to give back their values from before the run, ` +
-        'fewer if changed since',
-    );
-  }
+  const givenBack = preview.giveBack?.objects ?? [];
+  for (const o of givenBack) lines.push(...giveBackLines(o, includeChanged, preview.userNames));
   if ((preview.giveBack?.notKept ?? 0) > 0) {
     lines.push(
       `  values from before no longer kept: ${preview.giveBack?.notKept} record(s) the run ` +
@@ -203,7 +237,11 @@ export function removalPreviewLines(
     lines.push(`  values from before kept until ${preview.giveBack.keptUntil}`);
   }
   lines.push(
-    ...previewObjectLines(preview.objects, { includeChanged, userNames: preview.userNames }),
+    ...previewObjectLines(preview.objects, {
+      includeChanged,
+      userNames: preview.userNames,
+      also: givenBack,
+    }),
   );
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
   return [...lines, ...notes];
@@ -261,8 +299,16 @@ export interface PreviewCommand {
   back?: PreviewBack;
 }
 
-/** A preview's counts of what the removal gives back and brings back, as the JSON says them. */
-function backOf(back: PreviewBack | undefined): Pick<RunRemovalPreview, 'giveBack' | 'bringBack'> {
+/**
+ * A preview's counts of what the removal gives back and brings back, as the
+ * JSON says them.
+ *
+ * @param read - What the records to give back were read as, once they were.
+ */
+function backOf(
+  back: PreviewBack | undefined,
+  read: readonly GivenBackPreview[] = [],
+): Pick<RunRemovalPreview, 'giveBack' | 'bringBack'> {
   if (!back) return {};
   const upTo = (objects: PreviewBack['giveBack']) =>
     objects.map(({ objectApiName, ids }) => ({ objectApiName, upTo: ids.length }));
@@ -270,7 +316,14 @@ function backOf(back: PreviewBack | undefined): Pick<RunRemovalPreview, 'giveBac
     ...(back.giveBack.length > 0 || back.notKept > 0
       ? {
           giveBack: {
-            objects: upTo(back.giveBack),
+            objects:
+              read.length > 0
+                ? read.map(({ objectApiName, planned, ...counts }) => ({
+                    objectApiName,
+                    upTo: planned,
+                    ...counts,
+                  }))
+                : upTo(back.giveBack),
             notKept: back.notKept,
             ...(back.keptUntil !== undefined ? { keptUntil: back.keptUntil } : {}),
           },
@@ -335,7 +388,8 @@ export async function previewRemoval(
     /** Whether a removal has anything to do: its notes say what to do otherwise. */
     left = true,
   ): void => {
-    if (backLeft) notes.push(PREVIEW_BACK_UNREAD);
+    if ((back?.giveBack.length ?? 0) > 0) notes.push(PREVIEW_GIVEN_BACK_UNREAD);
+    if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
       process.stdout.write(
@@ -470,9 +524,9 @@ export async function previewRemoval(
   if (automationStop && !args.acceptAutomation) {
     refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
   }
-  // Nothing of the run left to delete, the sweep goes alone, or the values
-  // given back and the records brought back.
-  if (plan.length === 0) {
+  // Nothing of the run left to delete nor to give back: the sweep goes alone,
+  // or the records brought back.
+  if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {
     if (!backLeft) notes.push('nothing left of the run to remove');
     answer({ planned: 0, objects: [], userNames: {}, ...backPreview }, refusals);
     return;
@@ -529,10 +583,13 @@ export async function previewRemoval(
   // among its copies above, and the pass the others its deletes leave empty.
   // Each set is judged by the records it names, as the preview sends or
   // keeps each.
-  const takenAfter = await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
-    kept: read.outcome.previewKept ?? new Set<string>(),
-    ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
-  });
+  const takenAfter: Awaited<ReturnType<typeof setsTakenAfterPreviewed>> =
+    plan.length > 0
+      ? await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
+          kept: read.outcome.previewKept ?? new Set<string>(),
+          ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
+        })
+      : {};
   if (takenAfter.note) notes.push(takenAfter.note);
   notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
   const ofTheRun = heldCounted(preview.objects);
@@ -545,7 +602,7 @@ export async function previewRemoval(
       objects,
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
-      ...backPreview,
+      ...backOf(back, read.givenBack),
     },
     refusals,
   );

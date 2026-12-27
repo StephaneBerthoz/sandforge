@@ -121,24 +121,47 @@ export function keepAutomationsLines(
  * before it deletes: its rule, and the option that takes the rest.
  *
  * @param preview - What says how many beforehand, where the command has one.
+ * @param givesBack - Whether what wrote them wrote over records too, which
+ *   the removal gives their values from before back: a Sync run's.
+ * @param deletes - Whether it has any record to delete: one that has none
+ *   gives values back alone, and takes nothing from under a record that stays.
  */
 export function changedRuleLines(
   includeChanged: boolean,
-  { of = 'run', preview = '--preview' }: { of?: string; preview?: string } = {},
+  {
+    of = 'run',
+    preview = '--preview',
+    givesBack = false,
+    deletes = true,
+  }: { of?: string; preview?: string; givesBack?: boolean; deletes?: boolean } = {},
 ): string[] {
   if (includeChanged) {
+    if (!deletes)
+      return [`records changed since the ${of} get their values from before it back too`];
+    const words =
+      of === 'run' ? INCLUDE_CHANGED_WORDS : INCLUDE_CHANGED_WORDS.replace('the run', `the ${of}`);
     return [
-      of === 'run' ? INCLUDE_CHANGED_WORDS : INCLUDE_CHANGED_WORDS.replace('the run', `the ${of}`),
+      givesBack
+        ? `${words}; those the ${of} wrote over get their values from before it back`
+        : words,
     ];
   }
+  const option = ownOptionWords('--include-changed', 'removal');
+  const changed = `records changed since the ${of}, or by someone else while it was still writing,`;
+  const givenBack = `gives them back their values from before the ${of}`;
   return [
-    `records changed since the ${of}, or by someone else while it was still writing, stay, ` +
-      'as do those records added since depend on ' +
-      `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
+    deletes
+      ? `${changed} stay, as do those records added since depend on (${option} takes them` +
+        `${givesBack ? `, or ${givenBack}` : ''})`
+      : `${changed} stay as they are (${option} ${givenBack})`,
     `what a user changed who changed nearly all the ${of} wrote, or nearly all of one object ` +
-      `as the ${of} wrote it, is read as the target's automation, and goes (${preview} counts ` +
-      'it and names that user)',
-    `what the ${of} wrote under a record that stays goes all the same, but for the lines of ` +
-      `an order or a contract that is activated (${preview} counts it)`,
+      `as the ${of} wrote it, is read as the target's automation, and goes` +
+      `${givesBack ? ', or gets its values back' : ''} (${preview} counts it and names that user)`,
+    ...(deletes
+      ? [
+          `what the ${of} wrote under a record that stays goes all the same, but for the lines of ` +
+            `an order or a contract that is activated (${preview} counts it)`,
+        ]
+      : []),
   ];
 }

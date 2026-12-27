@@ -59,6 +59,16 @@ export function heldByAutomationNotes(
   ];
 }
 
+/** Who last modified the records someone changed since, those with the most first; nothing for none. */
+export function lastChangedByLines(
+  changedBy: Readonly<Record<string, number>>,
+  named: (userId: string) => string,
+): string[] {
+  const by = Object.entries(changedBy).sort((a, b) => b[1] - a[1]);
+  if (by.length === 0) return [];
+  return [`      last changed by: ${by.map(([user, n]) => `${named(user)} ${n}`).join(' · ')}`];
+}
+
 /** The lines a preview says of each object, and what keeps a record it reads as the automation's. */
 export function previewObjectLines(
   objects: readonly PreviewedObject[],
@@ -66,12 +76,15 @@ export function previewObjectLines(
     includeChanged,
     userNames,
     of = 'run',
+    also = [],
   }: {
     includeChanged: boolean;
     /** What the users the counts name are called, by Id. */
     userNames: Readonly<Record<string, string>>;
     /** What wrote the records, as its command calls it. */
     of?: string;
+    /** What it says beside them, of records it gives their values back: whose changes it reads as the automation's. */
+    also?: ReadonlyArray<Pick<ForgeUndoObjectResult, 'redatedByAutomation'>>;
   },
 ): string[] {
   const named = namedIn(userNames);
@@ -88,16 +101,13 @@ export function previewObjectLines(
       o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
       o.unread > 0 ? `${o.unread} left, not read` : '',
     ].filter(Boolean);
-    const by = Object.entries(o.changedBy).sort((a, b) => b[1] - a[1]);
     return [
       `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-      ...(by.length > 0
-        ? [`      last changed by: ${by.map(([user, n]) => `${named(user)} ${n}`).join(' · ')}`]
-        : []),
+      ...lastChangedByLines(o.changedBy, named),
       ...keptLines(o, named, 'goes', of),
       ...tookAlongLines(o, of, 'would take'),
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });
-  return [...lines, ...keepAutomationsLines(objects, of)];
+  return [...lines, ...keepAutomationsLines([...objects, ...also], of)];
 }

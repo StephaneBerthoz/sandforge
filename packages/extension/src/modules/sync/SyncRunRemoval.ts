@@ -22,6 +22,7 @@
  */
 
 import type {
+  ForgeRedatedByAutomation,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
   SyncRemovalResult,
@@ -30,11 +31,12 @@ import type {
 import {
   CLOCK_LEEWAY_MS,
   removeRunRecords,
+  whoChangedUnread,
   type RemovalOrg,
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
-import { automationNames, userNamesOf } from '../forge/changedWhileWriting.js';
+import { automationNames, redatedAlso, userNamesOf } from '../forge/changedWhileWriting.js';
 import { removalMark, removalStatus } from '../forge/removalOutcome.js';
 import type { SyncCopiedFile } from './SyncFiles.js';
 import type { SyncLinkForgetter } from './SyncIdMap.js';
@@ -50,7 +52,8 @@ import {
 import { withPersonPair, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import type { LimitSplitting } from '../../core/common/governorLimit.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { idLists } from '../dataops/RecordRemoval.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   orgAheadOf,
   restoreOverwrites,
@@ -221,54 +224,100 @@ export interface SyncRunRemovalOutcome {
   stoppedForUndeletable?: true;
 }
 
+/** A list of the records a removal gives back their values, as the org holds them now. */
+interface OverwrittenRead {
+  objectApiName: string;
+  ids: readonly string[];
+  /** Those still in the org. */
+  rows: Array<{
+    id: string;
+    /** Whether nobody changed it since the run, nor someone else while it was still writing. */
+    unchanged: boolean;
+    /** Who last modified it, by id, where the org says. */
+    by?: string;
+  }>;
+  /** Why none of them could be read, in the org's words. */
+  unread?: string;
+  /** Why who last modified them could not be, when their dates were. */
+  whoUnread?: string;
+}
+
 /**
- * Of the records a removal gives back their values, by their first fifteen
- * characters, those the org dates modified no later than the run's end on
- * its clock, or than what an earlier removal left on them: unchanged since
- * the run. A read that fails leaves its records out, taken for changed.
+ * Read the records a removal gives back their values, a list at a time: the
+ * one the org dates modified no later than the run's end on its clock, or
+ * than what an earlier removal left on it, is unchanged since the run.
  *
- * @param meanwhile - Leaves out those someone else changed as the run still
- *   wrote, read before the undeletes date them as the removal's user.
+ * @param meanwhile - Tells those someone else changed as the run still
+ *   wrote, for changed.
  */
-async function unchangedSinceTheRun(
+async function* readOverwritten(
   org: Pick<RemovalOrg, 'query'>,
-  back: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+  back: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
   runEnd: number,
   stampsBefore: Readonly<Record<string, string>>,
   meanwhile: Pick<WrittenOverChanges, 'judge' | 'whose'> | undefined,
-): Promise<Set<string>> {
+): AsyncGenerator<OverwrittenRead> {
   const stamped = new Map(
     Object.entries(stampsBefore).map(([id, at]) => [id.slice(0, 15), Date.parse(at)]),
   );
-  const unchanged = new Set<string>();
   const datedOf = (row: Record<string, unknown>): number =>
     Date.parse(String(row.LastModifiedDate ?? ''));
   const isStamped = (row: Record<string, unknown>): boolean =>
     datedOf(row) <= (stamped.get(String(row.Id).slice(0, 15)) ?? Number.NaN);
-  for (const { objectApiName, ids } of back) {
+  for (const { objectApiName, ids: all } of back) {
     const object = assertSoqlIdentifier(objectApiName);
-    for (const list of idLists(ids)) {
+    for (let at = 0; at < all.length; at += RECORDS_PER_CALL) {
+      const ids = all.slice(at, at + RECORDS_PER_CALL);
+      const [list] = idLists(ids, RECORDS_PER_CALL);
       const read = async (columns: readonly string[]): Promise<Array<Record<string, unknown>>> =>
         (await org.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
           .records as Array<Record<string, unknown>>;
       let rows: Array<Record<string, unknown>>;
+      let whoUnread: string | undefined;
       try {
         // Of an object that does not say who changed its records, when they were alone.
         rows = meanwhile
-          ? await read(WHO_CHANGED_COLUMNS).catch(() => read(['LastModifiedDate']))
+          ? await read(WHO_CHANGED_COLUMNS).catch((err: unknown) => {
+              whoUnread = extractErrorMessage(err);
+              return read(['LastModifiedDate']);
+            })
           : await read(['LastModifiedDate']);
         await meanwhile?.judge(
           objectApiName,
           rows.filter((row) => !isStamped(row)),
         );
-      } catch {
+      } catch (err: unknown) {
+        yield { objectApiName, ids, rows: [], unread: extractErrorMessage(err) };
         continue;
       }
-      for (const row of rows) {
-        if (typeof row.Id !== 'string' || meanwhile?.whose(row.Id)?.by === 'someone') continue;
-        if (datedOf(row) <= runEnd || isStamped(row)) unchanged.add(row.Id.slice(0, 15));
-      }
+      yield {
+        objectApiName,
+        ids,
+        rows: rows.flatMap((row) => {
+          if (typeof row.Id !== 'string') return [];
+          const unchanged =
+            meanwhile?.whose(row.Id)?.by !== 'someone' &&
+            (datedOf(row) <= runEnd || isStamped(row));
+          const by = row.LastModifiedById;
+          return [{ id: row.Id, unchanged, ...(typeof by === 'string' ? { by } : {}) }];
+        }),
+        ...(whoUnread !== undefined ? { whoUnread } : {}),
+      };
     }
+  }
+}
+
+/**
+ * Of the records a removal gives back their values, by their first fifteen
+ * characters, those unchanged since the run ({@link readOverwritten}). A read
+ * that fails leaves its records out, taken for changed.
+ */
+async function unchangedSinceTheRun(
+  ...asked: Parameters<typeof readOverwritten>
+): Promise<Set<string>> {
+  const unchanged = new Set<string>();
+  for await (const { rows } of readOverwritten(...asked)) {
+    for (const row of rows) if (row.unchanged) unchanged.add(row.id.slice(0, 15));
   }
   return unchanged;
 }
@@ -699,9 +748,11 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  * reads the run before its first write — the run's span, what its earlier
  * removals stamped and when they ran — and nothing written, to the org or to
  * where what the run's removals did is kept (`RunRemovalOptions.previewOnly`).
- * What it would give back of the records the run wrote over, and bring back
- * of those it deleted, is not read here: a Sync run's preview counts them
- * from its plan, as the most a removal would write (`previewRemoval`).
+ * What it would give back of the records the run wrote over is read by the
+ * same rule: which stay as someone changed them, and whose changes it reads
+ * as the target's automation's. What it would bring back of those the run
+ * deleted is not read here: a Sync run's preview counts them from its plan,
+ * as the most a removal would write (`previewRemoval`).
  *
  * What hangs from the records is read too, as the removal reads it at each
  * object's turn (`RunRemovalOptions.previewHeld`): an account someone had
@@ -712,7 +763,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  *   the run wrote over whose values from before are still kept: those the
  *   removal gives back before its first delete hold nothing either.
  * @returns The removal's outcome, its `preview` set unless it was stopped,
- *   and how many records it sets out to take.
+ *   how many records it sets out to take, and what it would do with each
+ *   object's records of `givesBack`.
  */
 export async function previewSyncRun(
   input: Pick<
@@ -721,8 +773,9 @@ export async function previewSyncRun(
   > & {
     givesBack?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
   },
-): Promise<{ outcome: RunRemovalOutcome; planned: number }> {
+): Promise<{ outcome: RunRemovalOutcome; planned: number; givenBack?: GivenBackPreview[] }> {
   const { run } = input;
+  const givesBack = input.givesBack ?? [];
   const plan = syncRemovalPlan(run);
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
   const outcome = await removeRunRecords(input.org, plan, {
@@ -736,12 +789,109 @@ export async function previewSyncRun(
     previewHeld: true,
     sayTakenUnderKept: true,
     ...(input.automationMade ? { automationMade: input.automationMade } : {}),
-    ...((input.givesBack ?? []).length > 0
-      ? { givenBackFirst: givenBackFirst(input, input.givesBack ?? [], wroteOver) }
+    ...(givesBack.length > 0
+      ? { givenBackFirst: givenBackFirst(input, givesBack, wroteOver) }
       : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
-  return { outcome, planned: plan.reduce((sum, object) => sum + object.ids.length, 0) };
+  const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
+  if (givesBack.length === 0 || !outcome.preview) return { outcome, planned };
+  const givenBack = await previewGivenBack(input, givesBack, wroteOver);
+  const { preview, ...stopped } = outcome;
+  if (!givenBack) return { outcome: stopped, planned };
+  const named = givenBack.flatMap(({ changedBy, redatedByAutomation }) => [
+    ...Object.keys(changedBy),
+    ...(redatedByAutomation?.users ?? []),
+  ]);
+  const unnamed = named.filter((user) => preview.userNames[user] === undefined);
+  const userNames = { ...preview.userNames, ...(await userNamesOf(input.org, unnamed)) };
+  return { outcome: { ...outcome, preview: { ...preview, userNames } }, planned, givenBack };
+}
+
+/** What a removal would do with the records of one object the run wrote over, nothing written. */
+export interface GivenBackPreview {
+  objectApiName: string;
+  /** Those whose values from before the run are kept: what the removal sets out to give back. */
+  planned: number;
+  /** Those it would give their values back; the org may still refuse some. */
+  toGiveBack: number;
+  /** Those someone changed since the run, or someone else as it still wrote. */
+  changedSince: number;
+  /** Of those, the ones it leaves as they are: all of them, unless changed records are included. */
+  keptChanged: number;
+  /** Of `keptChanged`: see `SyncRestoreObjectResult.keptChangedDuring`. */
+  keptChangedDuring?: number;
+  /** Who last modified the records changed since, by user Id: how many each. */
+  changedBy: Record<string, number>;
+  /** As the removal counts them: see `SyncRestoreObjectResult.redatedByAutomation`. */
+  redatedByAutomation?: ForgeRedatedByAutomation;
+  /** Those no longer in the org. */
+  alreadyGone: number;
+  /** Those that could not be read, which the removal would leave. */
+  unread: number;
+  /** Why some could not be read, or not whole, in the org's words. */
+  reasons: string[];
+}
+
+/**
+ * What a removal would do with the records of `givesBack`, told as
+ * `restoreOverwrites` tells them; nothing once it was stopped.
+ */
+async function previewGivenBack(
+  {
+    run,
+    org,
+    includeChanged,
+    signal,
+  }: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged' | 'signal'>,
+  givesBack: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
+  wroteOver: WrittenOverChanges | undefined,
+): Promise<GivenBackPreview[] | undefined> {
+  const objects = new Map<string, GivenBackPreview>();
+  const runEnd = await runEndOnOrgClock(org, writtenUntil(run));
+  const stamps = run.removal?.removalStamps ?? {};
+  const reads = readOverwritten(org, givesBack, runEnd, stamps, wroteOver);
+  for (;;) {
+    if (signal?.aborted) return undefined;
+    const next = await reads.next();
+    if (next.done) return [...objects.values()];
+    const { objectApiName, ids, rows, unread, whoUnread } = next.value;
+    const object = objects.get(objectApiName) ?? {
+      objectApiName,
+      planned: 0,
+      toGiveBack: 0,
+      changedSince: 0,
+      keptChanged: 0,
+      changedBy: {},
+      alreadyGone: 0,
+      unread: 0,
+      reasons: [],
+    };
+    objects.set(objectApiName, object);
+    object.planned += ids.length;
+    const reason = unread ?? (whoUnread !== undefined ? whoChangedUnread(whoUnread) : undefined);
+    if (reason !== undefined && !object.reasons.includes(reason)) object.reasons.push(reason);
+    if (unread !== undefined) {
+      object.unread += ids.length;
+      continue;
+    }
+    object.alreadyGone += ids.length - rows.length;
+    for (const { id, unchanged, by } of rows) {
+      const change = wroteOver?.whose(id);
+      if (unchanged || includeChanged) object.toGiveBack++;
+      if (unchanged) {
+        if (change?.by !== 'automation' || includeChanged) continue;
+        const { redatedByAutomation: before } = object;
+        object.redatedByAutomation = redatedAlso(before, change.userId, false);
+        continue;
+      }
+      object.changedSince++;
+      if (by !== undefined) object.changedBy[by] = (object.changedBy[by] ?? 0) + 1;
+      if (includeChanged) continue;
+      object.keptChanged++;
+      if (change?.by === 'someone') object.keptChangedDuring = (object.keptChangedDuring ?? 0) + 1;
+    }
+  }
 }
 
 /**

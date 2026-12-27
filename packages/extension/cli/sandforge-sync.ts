@@ -613,9 +613,10 @@ Remove what a run created:
                          --accept-unread-call and --accept-unread-job alone
                          settle at your word, nothing of the run taken back.
   --preview              say what the removal would do, and do nothing: what it
-                         brings back from the recycle bin and gives back of
-                         what the run wrote over, at most — which of those
-                         were changed since, or left the bin, is not read —,
+                         brings back from the recycle bin, at most — which of
+                         those left the bin is not read —, what the run wrote
+                         over that it gives back, and what of it it leaves as
+                         someone changed it,
                          per object the records it would delete, keep as
                          changed since and who changed them, keep for records
                          that stay and hang from them, find gone, or leave
@@ -628,7 +629,8 @@ Remove what a run created:
                          kept otherwise, and give back their values from
                          before the run to the records it wrote over that
                          were changed so
-                         Removed without it, read as the target's automation:
+                         Removed without it, or given back their values from
+                         before the run, read as the target's automation:
                          what a user changed as the run wrote, or within 10 s
                          of being created once it had ended, who changed nearly
                          all it wrote, or nearly all of one object as it wrote
@@ -4543,7 +4545,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
   if (plan.length === 0 && back.length === 0 && bringBack.length === 0) {
     say('nothing left of the run to remove');
-  } else for (const line of changedRuleLines(args.includeChanged)) say(line);
+  }
+  const rule = { givesBack: kept.kept.length > 0, deletes: plan.length > 0 };
+  for (const line of rule.givesBack || rule.deletes
+    ? changedRuleLines(args.includeChanged, rule)
+    : []) {
+    say(line);
+  }
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +

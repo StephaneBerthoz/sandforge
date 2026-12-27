@@ -2,10 +2,11 @@
  * What the removal of a Sync run gives back of the records it wrote over, when
  * someone else changed them while the run was still writing: a colleague's
  * value stays, counted, and stays again at the next removal; what the
- * target's own automation dated anew is given back, and named.
+ * target's own automation dated anew is given back, and named. Its preview
+ * says each beforehand.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { removeSyncRun } from './SyncRunRemoval';
+import { previewSyncRun, removeSyncRun } from './SyncRunRemoval';
 import {
   readRemovalState,
   syncRestorePlan,
@@ -333,6 +334,81 @@ describe('the removal of a run whose overwritten records someone changed while i
     expect(told).not.toHaveProperty('counted');
   });
 
+  /** What a preview says of the records to give back, beside what the removal then does of them. */
+  const previewed = async (
+    includeChanged = false,
+    signal?: AbortSignal,
+  ): Promise<Awaited<ReturnType<typeof previewSyncRun>>> => {
+    const of = run(store.of());
+    return previewSyncRun({
+      run: of,
+      org,
+      includeChanged,
+      runUserId: MEMORY_ORG_USER,
+      givesBack: syncRestorePlan(of),
+      ...(signal ? { signal } : {}),
+    });
+  };
+
+  it('counts in its preview what the removal then keeps and gives back, twice', async () => {
+    changed(org, 'Account', ACCOUNTS[0], 50, COLLEAGUE);
+    changed(org, 'Account', ACCOUNTS[1], 300, COLLEAGUE);
+
+    for (const planned of [12, 2]) {
+      const { givenBack, outcome } = await previewed();
+      expect(givenBack?.[0]).toEqual({
+        objectApiName: 'Account',
+        planned,
+        toGiveBack: planned - 2,
+        changedSince: 2,
+        keptChanged: 2,
+        keptChangedDuring: 1,
+        changedBy: { [COLLEAGUE]: 2 },
+        alreadyGone: 0,
+        unread: 0,
+        reasons: [],
+      });
+      expect(outcome.preview?.userNames).toEqual({ [COLLEAGUE]: 'Colleague' });
+      expect(back(await remove(), 'Account')).toMatchObject({
+        restored: planned - 2,
+        keptChanged: 2,
+        keptChangedDuring: 1,
+      });
+    }
+
+    const { givenBack } = await previewed(true);
+    expect(givenBack?.[0]).toMatchObject({ toGiveBack: 2, changedSince: 2, keptChanged: 0 });
+  });
+
+  it('names in its preview the integration whose changes the removal does not keep', async () => {
+    integrated();
+
+    const { givenBack, outcome } = await previewed();
+
+    expect(
+      givenBack?.map(({ toGiveBack, redatedByAutomation }) => [toGiveBack, redatedByAutomation]),
+    ).toEqual([
+      [12, { count: 12, users: [INTEGRATION] }],
+      [12, { count: 12, users: [INTEGRATION] }],
+    ]);
+    expect(outcome.preview?.userNames).toEqual({ [INTEGRATION]: 'Integration' });
+    expect(org.updates).toEqual([]);
+  });
+
+  it('says nothing of a preview stopped while it read what to give back', async () => {
+    const stop = new AbortController();
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes('FROM Account')) stop.abort();
+      return query(soql);
+    };
+
+    const { outcome, givenBack } = await previewed(false, stop.signal);
+
+    expect(outcome.preview).toBeUndefined();
+    expect(givenBack).toBeUndefined();
+  });
+
   it('gives back the records of an object that does not say who changed them, and says so', async () => {
     const query = org.query.bind(org);
     org.query = async (soql) => {
@@ -342,6 +418,12 @@ describe('the removal of a run whose overwritten records someone changed while i
       return query(soql);
     };
     changed(org, 'Contact', CONTACTS[0], 50, COLLEAGUE);
+
+    const { givenBack } = await previewed();
+    expect(givenBack?.[1]).toMatchObject({
+      toGiveBack: 12,
+      reasons: [expect.stringContaining('Who last modified them could not be read')],
+    });
 
     const result = await remove();
 

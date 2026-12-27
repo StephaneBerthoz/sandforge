@@ -3106,7 +3106,7 @@ export const TOOLS: readonly ServedTool[] = [
       'run id. Records changed since the run, or by someone else while it was still writing, ' +
       'are kept, unless includeChanged. A production org is refused. preview: true says per ' +
       'object what it would delete, what is gone already, what changed since and who changed ' +
-      'it, what a Sync removal gives back and brings back at most, and what a removal would be ' +
+      'it, what a Sync removal gives back, and brings back at most, and what a removal would be ' +
       'refused for, writing nothing and needing no confirm; otherwise it needs confirm, the ' +
       'alias of org. A run of this server still running is refused: run_stop stops it first. ' +
       'acceptAutomation lets it delete although ' +
@@ -3169,7 +3169,7 @@ export const TOOLS: readonly ServedTool[] = [
         preview: acceptance(
           'Say what the removal would do, and do nothing — per object the records it would ' +
             'delete, those gone already, those changed since the run and who changed them, of a ' +
-            'Sync run what it gives back and brings back at most, and what a removal now would ' +
+            'Sync run what it gives back, and brings back at most, and what a removal now would ' +
             'be refused for. It reads the org, writes nothing, and takes no confirm.',
         ),
       })

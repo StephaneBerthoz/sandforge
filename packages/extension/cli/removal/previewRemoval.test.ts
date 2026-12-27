@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PREVIEW_BACK_UNREAD,
+  PREVIEW_GIVEN_BACK_UNREAD,
   PREVIEW_UNREAD,
   removalPreviewJson,
   removalPreviewLines,
@@ -36,15 +37,56 @@ const SYNC_PREVIEW: RunRemovalPreview = {
 };
 
 describe('removalPreviewLines', () => {
-  it('says first what a Sync removal brings back and gives back, at most, then what it deletes', () => {
-    expect(removalPreviewLines(SYNC_PREVIEW, [], [PREVIEW_BACK_UNREAD], false)).toEqual([
+  it('says first what a Sync removal brings back, at most, and gives back, then what it deletes', () => {
+    const notes = [PREVIEW_GIVEN_BACK_UNREAD, PREVIEW_BACK_UNREAD];
+    expect(removalPreviewLines(SYNC_PREVIEW, [], notes, false)).toEqual([
       'preview: what a removal would do; nothing was written',
       '  Contact: up to 1 the run deleted to bring back from the bin',
-      '  Account: up to 2 to give back their values from before the run, fewer if changed since',
+      '  Account: 2 of 2 to give back their values from before the run',
       '  values from before no longer kept: 1 record(s) the run wrote over keep its values',
       '  values from before kept until 2027-01-21',
       '  Account: 1 to delete of 1',
-      PREVIEW_BACK_UNREAD,
+      ...notes,
+    ]);
+  });
+
+  it('says of what it gives back who changed what stays, and who it reads as the automation', () => {
+    const lines = removalPreviewLines(
+      {
+        ...SYNC_PREVIEW,
+        userNames: { '005A': 'A colleague' },
+        giveBack: {
+          objects: [
+            {
+              objectApiName: 'Account',
+              upTo: 9,
+              toGiveBack: 7,
+              changedSince: 2,
+              keptChanged: 2,
+              keptChangedDuring: 1,
+              changedBy: { '005A': 2 },
+              redatedByAutomation: { count: 4, users: ['005B'] },
+              alreadyGone: 0,
+              unread: 0,
+              reasons: [],
+            },
+          ],
+          notKept: 0,
+        },
+      },
+      [],
+      [],
+      false,
+    );
+
+    expect(lines.slice(2)).toEqual([
+      '  Account: 7 of 9 to give back their values from before the run; 1 left as they are, ' +
+        'changed since the run, 1 left as they are, changed by someone else while the run was ' +
+        'still writing',
+      '      last changed by: A colleague 2',
+      expect.stringContaining('4 last changed as the run wrote by 005B'),
+      '  Account: 1 to delete of 1',
+      expect.stringMatching(/^to keep a record read as the target's automation's/),
     ]);
   });
 
