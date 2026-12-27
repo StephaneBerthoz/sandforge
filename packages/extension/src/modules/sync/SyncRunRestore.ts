@@ -42,6 +42,7 @@ import {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
@@ -352,9 +353,9 @@ function answersOf(answer: unknown, count: number): UpdateAnswer[] {
 function refusalOf(answer: UpdateAnswer): { code?: string; words: string } {
   const error = answer.errors?.[0];
   if (error === undefined) return { words: 'The org gave no reason.' };
-  if (typeof error === 'string') return { words: error };
+  if (typeof error === 'string') return { words: onOneLine(error) };
   const code = error.statusCode;
-  const message = error.message ?? '';
+  const message = onOneLine(error.message ?? '');
   return {
     ...(code ? { code } : {}),
     words: code && message ? `${code}: ${message}` : code || message,

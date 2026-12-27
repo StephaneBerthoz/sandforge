@@ -5,6 +5,7 @@
  */
 
 import * as z from 'zod';
+import { onOneLine } from '../../core/common/onOneLine.js';
 
 /** One record's answer to an insert or an update, as the org gives it in a collection call. */
 export interface SaveAnswer {
@@ -41,9 +42,11 @@ export function saveAnswersOf(answer: unknown): SaveAnswer[] {
     const { success, id, errors } = parsed.data;
     const words = (errors ?? [])
       .map((error) =>
-        typeof error === 'string'
-          ? error
-          : [error.statusCode, error.message].filter((part) => part).join(': '),
+        onOneLine(
+          typeof error === 'string'
+            ? error
+            : [error.statusCode, error.message].filter((part) => part).join(': '),
+        ),
       )
       .filter((word) => word !== '');
     return {

@@ -1,5 +1,6 @@
 import { BulkApiManager, type BulkJobInfo, type BulkJobStatus } from './BulkApiManager.js';
 import { SF_LIMITS } from '@sandforge/shared';
+import { onOneLine } from '../common/onOneLine.js';
 import { buildBulkCsv, resultCells, rowKey, type BulkCsv, type CellMatch } from './bulkCsv.js';
 
 /** Result of a bulk API execution */
@@ -230,7 +231,7 @@ export function normalizeBulkJobResults(
     for (const row of rawResults.failedResults ?? []) {
       const error =
         typeof row['sf__Error'] === 'string' && row['sf__Error'].length > 0
-          ? row['sf__Error']
+          ? onOneLine(row['sf__Error'])
           : 'Unknown error';
       pending.push({
         row,

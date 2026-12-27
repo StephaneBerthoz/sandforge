@@ -1,3 +1,4 @@
+import { onOneLine } from './onOneLine.js';
 import { withoutSecrets } from './withoutSecrets.js';
 
 /**
@@ -87,7 +88,7 @@ function readAggregatedApiErrors(err: unknown): string | undefined {
   for (const entry of data) {
     if (typeof entry !== 'object' || entry === null) continue;
     const { message, errorCode } = entry as { message?: unknown; errorCode?: unknown };
-    const text = typeof message === 'string' ? message.trim() : '';
+    const text = typeof message === 'string' ? orgWords(message.trim()) : '';
     const code = typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : '';
     const line =
       text.length === 0 ? code : code === '' || text.includes(code) ? text : `${code}: ${text}`;
@@ -133,6 +134,17 @@ export function extractErrorMessage(err: unknown): string {
   return withoutSecrets(errorText(err));
 }
 
+/** A line that points, by a caret alone, at a word of the query above it. */
+const POINTS_AT_A_WORD = /^[^\S\n]*\^[^\S\n]*$/m;
+
+/**
+ * What the org said, on one line as a run's lines hold it; but the refusal of
+ * a query, whose caret points at the word it is of on the line above.
+ */
+function orgWords(message: string): string {
+  return POINTS_AT_A_WORD.test(message) ? message : onOneLine(message);
+}
+
 /** The text of {@link extractErrorMessage}, as the error holds it. */
 function errorText(err: unknown): string {
   const aggregated = readAggregatedApiErrors(err);
@@ -144,5 +156,5 @@ function errorText(err: unknown): string {
 
   if (code === undefined) return message.length === 0 ? 'Unknown error' : raw;
   if (message.length === 0) return code;
-  return message.includes(code) ? raw : `${code}: ${message}`;
+  return message.includes(code) ? orgWords(raw) : `${code}: ${orgWords(message)}`;
 }

@@ -18,6 +18,7 @@
 import type { SyncUndeleteObjectResult } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
@@ -83,9 +84,9 @@ interface UndeleteAnswer {
 function reasonOf(answer: UndeleteAnswer): string {
   const error = answer.errors?.[0];
   if (error === undefined) return 'The org gave no reason.';
-  if (typeof error === 'string') return error;
+  if (typeof error === 'string') return onOneLine(error);
   const code = error.statusCode ?? '';
-  const message = error.message ?? '';
+  const message = onOneLine(error.message ?? '');
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 

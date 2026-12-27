@@ -40,6 +40,7 @@ import type {
   SeedKnowledgeStep,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { SeedRowsWritten } from './SeedOrchestrator.js';
@@ -205,8 +206,11 @@ function refusalOf(raw: unknown): string {
   const row = saveResultSchema.safeParse(raw);
   const error = row.success ? row.data.errors?.[0] : undefined;
   if (error === undefined) return 'The org gave no reason.';
-  if (typeof error === 'string') return error;
-  return [error.statusCode, error.message].filter(Boolean).join(': ') || 'The org gave no reason.';
+  const words =
+    typeof error === 'string'
+      ? error
+      : [error.statusCode, error.message].filter(Boolean).join(': ');
+  return onOneLine(words) || 'The org gave no reason.';
 }
 
 /** Whether one row of a create's answer says the record was created. */

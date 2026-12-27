@@ -22,6 +22,7 @@ import type { Connection } from 'jsforce';
 import { recordWriteHeaders } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
@@ -152,7 +153,7 @@ function savedOf(answer: unknown): UsersSaveResult {
         : typeof error.errorCode === 'string'
           ? error.errorCode
           : 'UNKNOWN_ERROR',
-    message: typeof error.message === 'string' ? error.message : 'the org gave no words',
+    message: typeof error.message === 'string' ? onOneLine(error.message) : 'the org gave no words',
     fields: Array.isArray(error.fields) ? error.fields.filter((f) => typeof f === 'string') : [],
   }));
   const success = row.success === true;

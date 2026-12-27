@@ -708,10 +708,12 @@ describe('DataOpsHandler.anonymizeForPipeline', () => {
         recordsNotMasked: 2,
         objects: [{ objectApiName: 'Contact', total: 5, processed: 3, failed: 2, notMasked: 2 }],
       });
-      // Why, in the org's words: the rule's message, as the step says it.
+      // Why, as the step says it: the code, the rule's message, the field it named.
+      const message =
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX. [Phone]';
       expect(result.errors).toEqual([
-        { objectApiName: 'Contact', message: 'Phone must be written +33 X XX XX XX XX.' },
-        { objectApiName: 'Contact', message: 'Phone must be written +33 X XX XX XX XX.' },
+        { objectApiName: 'Contact', message },
+        { objectApiName: 'Contact', message },
       ]);
       expect(rows[1].Email).toBe('person2@example.com');
       expect(trail()).toEqual([expect.objectContaining({ outcome: 'partial' })]);

@@ -24,6 +24,7 @@ import type { Connection } from 'jsforce';
 import { isPricebookEntry, limitCauseOf } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { onOneLine } from '../common/onOneLine.js';
 import {
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
@@ -367,9 +368,9 @@ function refusedForTheLock(
 
 /** One error of a write, as the org said it: `CODE: message`. */
 export function describeError(error: WriteError): string {
-  if (typeof error === 'string') return error;
+  if (typeof error === 'string') return onOneLine(error);
   const code = codeOf(error);
-  const message = error.message ?? '';
+  const message = onOneLine(error.message ?? '');
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 

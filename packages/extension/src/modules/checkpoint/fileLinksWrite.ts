@@ -28,6 +28,7 @@
  */
 
 import * as z from 'zod';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { FileLinkLine } from './checkpointFiles.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
@@ -183,9 +184,11 @@ function answersOf(answer: unknown, count: number): LinkAnswer[] {
     const code = typeof first === 'object' ? first.statusCode : undefined;
     const words = (errors ?? [])
       .map((error) =>
-        typeof error === 'string'
-          ? error
-          : [error.statusCode, error.message].filter((part) => part).join(': '),
+        onOneLine(
+          typeof error === 'string'
+            ? error
+            : [error.statusCode, error.message].filter((part) => part).join(': '),
+        ),
       )
       .filter((word) => word !== '')
       .join('; ');

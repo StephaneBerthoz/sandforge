@@ -6,6 +6,11 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { recordErrorText } from '../src/core/common/existingRecordMatch.js';
+import { describeError } from '../src/core/removal/deleteRecords.js';
+import { answerRead } from './mcpAnswerDigest.js';
+import { keepAnswer } from './mcpRuns.js';
 import { HANDSHAKE_VERSIONS, INSTRUCTIONS, serve, type CommandRunner } from './sandforge-mcp.js';
 import { refusalLines } from './seedRunLines.js';
 import {
@@ -79,6 +84,112 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
     expect(withoutRecordValues(reason, NONE)).toEqual({ text: out, left: 1 });
     expect(withoutRecordValues(out, NONE)).toEqual({ text: out, left: 0 });
     expect(without(JSON.stringify([reason]))).toBe(JSON.stringify([out]));
+  });
+
+  describe('a message its org wrote on several lines', () => {
+    const message = 'This customer is blocked.\r\nCall first:\n\nMrs Quokka Smith, 3rd floor';
+
+    it('is left out to its last line in a string of JSON, its fields and the next reason kept', () => {
+      const reasons = [
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message}`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message} [Phone, Email]`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION:${message}:Phone Email --`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message} [Phone]; INVALID_EMAIL_ADDRESS: Email: ` +
+          'invalid email address: Quokka 1\nQuokka 2 [Email]; REQUIRED_FIELD_MISSING: Name (and 2 more)',
+        `Insert failed. First exception on row 0; first error: FIELD_CUSTOM_VALIDATION_EXCEPTION, ${message}: [Name]`,
+      ];
+      const out = [
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT}`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone, Email]`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION:${MESSAGE_LEFT_OUT}:Phone Email --`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]; INVALID_EMAIL_ADDRESS: Email: ` +
+          `invalid email address: ${VALUE_LEFT_OUT} [Email]; REQUIRED_FIELD_MISSING: Name (and 2 more)`,
+        `Insert failed. First exception on row 0; first error: FIELD_CUSTOM_VALIDATION_EXCEPTION, ${MESSAGE_LEFT_OUT}: [Name]`,
+      ];
+
+      expect(JSON.parse(without(JSON.stringify({ reasons, refused: 5 })))).toEqual({
+        reasons: out,
+        refused: 5,
+      });
+      // Read again, there is nothing more to leave out.
+      expect(withoutRecordValues(JSON.stringify(out), NONE)).toEqual({
+        text: JSON.stringify(out),
+        left: 0,
+      });
+    });
+
+    it('is left out with the line of JSON it holds, in a string that starts by other lines', () => {
+      const said =
+        'Contact: 1 refused\n{"created":2}\n  FIELD_CUSTOM_VALIDATION_EXCEPTION: Refused:\n' +
+        '{"customer":"Quokka Smith"}\nQuokka';
+
+      expect(JSON.parse(without(JSON.stringify({ said })))).toEqual({
+        said:
+          'Contact: 1 refused\n{"created":2}\n' +
+          `  FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT}`,
+      });
+    });
+
+    it('is on one line of what a run says, so left out of it whole: over REST, by a job, of a delete', () => {
+      const refusal = {
+        statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        message,
+        fields: ['Phone'],
+      };
+      const thrown = Object.assign(new Error(message), {
+        name: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        errorCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      });
+      const said = [
+        ...refusalLines([recordErrorText([refusal, refusal])]),
+        describeError(refusal),
+        extractErrorMessage(thrown),
+      ].join('\n');
+
+      expect(said).toContain('Mrs Quokka Smith');
+      expect(without(said).split('\n')).toEqual([
+        '1 × FIELD_CUSTOM_VALIDATION_EXCEPTION (Phone)',
+        `  FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]; ` +
+          `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT}`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT}`,
+      ]);
+    });
+  });
+
+  it('leaves out what follows a word in brackets, which is of the message, not a field it names', () => {
+    const reasons = [
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Client [Smith] is blocked, call Quokka_1',
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Client [Smith], see Quokka_2 [Phone]',
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Client [Smith]; NOTE: Quokka_3 [Phone]',
+      'INVALID_EMAIL_ADDRESS: Email: invalid email address: Quokka_4 [Smith] Quokka_5 [Email]',
+    ];
+    const out = [
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT}`,
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]`,
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]`,
+      `INVALID_EMAIL_ADDRESS: Email: invalid email address: ${VALUE_LEFT_OUT} [Email]`,
+    ];
+
+    expect(without(reasons.join('\n'))).toBe(out.join('\n'));
+    expect(JSON.parse(without(JSON.stringify(reasons)))).toEqual(out);
+  });
+
+  it('leaves out what a trigger refused a delete for, and keeps the line of its code it threw at', () => {
+    const lines =
+      'DELETE_FAILED: AccountGuard: execution of BeforeDelete\n\ncaused by: System.DmlException: ' +
+      'Quokka Smith\nstill owes [Name]\n\nClass.Guard.check: line 12, column 1\n' +
+      'Trigger.AccountGuard: line 5, column 1';
+    const [code, message] = ['DELETE_FAILED', lines.slice('DELETE_FAILED: '.length)];
+
+    expect(JSON.parse(without(JSON.stringify([lines])))).toEqual([
+      `DELETE_FAILED: AccountGuard: execution of BeforeDelete\n\n${MESSAGE_LEFT_OUT} [Name]\n\n` +
+        'Class.Guard.check: line 12, column 1\nTrigger.AccountGuard: line 5, column 1',
+    ]);
+    expect(without(describeError({ statusCode: code, message }))).toBe(
+      `DELETE_FAILED: AccountGuard: execution of BeforeDelete ${MESSAGE_LEFT_OUT} [Name] ` +
+        'Class.Guard.check: line 12, column 1 Trigger.AccountGuard: line 5, column 1',
+    );
   });
 
   it("leaves out the same words in a Bulk API job's form and an Apex DmlException's, the fields kept", () => {
@@ -636,6 +747,67 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     const read = JSON.stringify(out[1]);
     expect(read).not.toMatch(/Quokka|acme\.com|12 34 56 78/);
     expect(read).toContain(VALUE_LEFT_OUT);
+  });
+
+  it('gives none of them through a slice of a kept answer that starts past the code they follow', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-slices-'));
+    dirs.push(dir);
+    const answer = 'mr-20261227-101010-abcd';
+    const long = `${'Quokka '.repeat(400)}(max length=80) [Name]`;
+    await keepAnswer(dir, {
+      answer,
+      tool: 'seed_run',
+      keptAt: '2026-12-27T10:10:10.000Z',
+      text: [
+        'Contact: 2 refused',
+        `  STRING_TOO_LONG: Notes: data value too large: Quokka 1\nQuokka 2 (max length=60) [Notes__c]`,
+        `  STRING_TOO_LONG: Name: data value too large: ${long}`,
+        'journal em-20261222-232700-abcd',
+      ].join('\n'),
+      structuredContent: {
+        errors: [
+          { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: `Quokka ${long}` },
+          { code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'Quokka Smith' },
+        ],
+      },
+      isError: false,
+    });
+    const slice = async (path: string, offset = 0) =>
+      (await answerRead(dir, { answer, path, offset })).structuredContent.slice;
+
+    expect(await slice('/errors/1/message')).toBe(MESSAGE_LEFT_OUT);
+    expect(await slice('/errors/0/message', 500)).toBe('');
+    expect(await slice('lines/3', 1_000)).toBe('');
+    // A line keeps the number the answer cut named it by.
+    const lines = await slice('lines');
+    expect(JSON.stringify(lines)).not.toContain('Quokka');
+    expect(await slice('lines', 4)).toEqual(['journal em-20261222-232700-abcd']);
+  });
+
+  it('leaves out a message too long for the answer, cut to its first characters', async () => {
+    const [seed] = await answered(
+      () =>
+        Promise.resolve({
+          code: 3,
+          stderr: '',
+          stdout: JSON.stringify({
+            tool: 'sandforge-seed',
+            errors: Array.from({ length: 60 }, () => ({
+              statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              message: 'Quokka '.repeat(300),
+            })),
+          }),
+        }),
+      () => [
+        {
+          name: 'seed_run',
+          arguments: { org: 'DEV', template: 'prebuilt-crm-starter', dryRun: true },
+        },
+      ],
+    );
+
+    expect(seed?.structuredContent).toHaveProperty('cut');
+    expect(JSON.stringify(seed)).not.toContain('Quokka');
   });
 
   it('answers as before what quotes no value', async () => {

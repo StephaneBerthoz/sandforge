@@ -26,6 +26,7 @@ import {
   isAlreadyExistsError,
   isDuplicateRuleError,
 } from '@sandforge/shared';
+import { onOneLine } from './onOneLine.js';
 import { isValidSalesforceId18, to18 } from './salesforceId.js';
 
 /** One save error as the platform gave it: its code, its message, the fields it named. */
@@ -187,12 +188,14 @@ export const NO_STATUS_CODE = 'UNKNOWN_ERROR';
  * often does not: "invalid cross reference id" names no field.
  */
 export function saveErrorDetail(error: unknown): SaveErrorDetail {
-  if (typeof error === 'string') return { statusCode: NO_STATUS_CODE, message: error, fields: [] };
+  if (typeof error === 'string') {
+    return { statusCode: NO_STATUS_CODE, message: onOneLine(error), fields: [] };
+  }
   const parsed = saveErrorSchema.safeParse(error);
   if (!parsed.success) return { statusCode: NO_STATUS_CODE, message: 'Unknown error', fields: [] };
   return {
     statusCode: parsed.data.statusCode ?? parsed.data.errorCode ?? NO_STATUS_CODE,
-    message: parsed.data.message ?? '',
+    message: onOneLine(parsed.data.message ?? ''),
     fields: (parsed.data.fields ?? []).filter((f): f is string => typeof f === 'string'),
   };
 }
@@ -224,7 +227,7 @@ export function bulkSaveErrorDetail(sfError: string): SaveErrorDetail | undefine
   if (!match) return undefined;
   return {
     statusCode: match[1],
-    message: match[2],
+    message: onOneLine(match[2]),
     fields: match[3] === undefined ? [] : match[3].split(' '),
   };
 }
@@ -305,11 +308,11 @@ export function codeAndMessage(detail: Pick<SaveErrorDetail, 'statusCode' | 'mes
  * first, and the message after it.
  */
 export function formatSaveError(error: unknown): string {
-  if (typeof error === 'string') return error;
+  if (typeof error === 'string') return onOneLine(error);
   const parsed = saveErrorSchema.safeParse(error);
   if (!parsed.success) return 'Unknown error';
   const code = parsed.data.statusCode ?? parsed.data.errorCode;
-  const message = parsed.data.message ?? '';
+  const message = onOneLine(parsed.data.message ?? '');
   const line = code ? `${code}: ${message}` : message;
   const fields = (parsed.data.fields ?? []).filter((f): f is string => typeof f === 'string');
   if (fields.length === 0) return line;

@@ -4,6 +4,7 @@ import type { RelatedRecordCount, RemovalOutcome } from '@sandforge/shared';
 import { recordWriteHeaders } from '@sandforge/shared';
 
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import type { DescribedObject } from './DataQualityScanner.js';
@@ -288,8 +289,7 @@ function countAnswer(answer: unknown, objectApiName: string, counts: WriteCounts
     counts.failed++;
     if (counts.errors.length < ERROR_SAMPLE_LIMIT) {
       const first = parsed.success ? parsed.data.errors?.[0] : undefined;
-      const message =
-        typeof first === 'string' ? first : (first?.message ?? 'The org gave no reason.');
+      const message = formatSaveError(first ?? 'The org gave no reason.');
       counts.errors.push({ objectApiName, message });
     }
   }

@@ -222,6 +222,33 @@ describe('record removal', () => {
     ]);
   });
 
+  it('says a refusal by its code and on one line, whatever its admin wrote', async () => {
+    // Without its code, no reader of the answer could tell that the words
+    // were an admin's, which may quote the record.
+    const update = vi.fn(async () => [
+      {
+        success: false,
+        errors: [
+          {
+            statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+            message: 'The phone is not valid.\r\n\r\n  Ask Mrs Quokka.',
+            fields: ['Phone'],
+          },
+        ],
+      },
+    ]);
+
+    const counts = await updateRecords({ update }, 'Contact', [{ Id: '003000000000001AAA' }]);
+
+    expect(counts.errors).toEqual([
+      {
+        objectApiName: 'Contact',
+        message:
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: The phone is not valid. Ask Mrs Quokka. [Phone]',
+      },
+    ]);
+  });
+
   it('overwrites records in the org with the duplicate-rule waiver and the assignment rules off', async () => {
     // An erasure, or an order a removal drafts and gives its status back, is
     // an edit, and a duplicate rule can block an edit as it blocks a create.

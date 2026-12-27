@@ -71,6 +71,7 @@ import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   LIVE_ROWS,
@@ -590,7 +591,7 @@ function collectDmlError(
   errors: Array<{ message: string }> | undefined,
 ): void {
   if (sink.length >= DML_ERROR_SAMPLE_LIMIT) return;
-  sink.push({ objectApiName, message: errors?.[0]?.message ?? 'Unknown DML error' });
+  sink.push({ objectApiName, message: formatSaveError(errors?.[0] ?? 'Unknown DML error') });
 }
 
 /**

@@ -36,6 +36,7 @@ import * as z from 'zod';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 
+import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   readFieldDefinitions,
@@ -461,7 +462,7 @@ export async function purgeHistoryLines(
           }
           purged.refused++;
           const first = row.errors?.[0];
-          note(typeof first === 'string' ? first : (first?.message ?? 'The org gave no reason.'));
+          note(formatSaveError(first ?? 'The org gave no reason.'));
         }
         // An answer that names fewer lines than were sent says nothing of the rest.
         purged.refused += Math.max(0, part.length - rows.length);

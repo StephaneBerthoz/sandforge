@@ -31,6 +31,7 @@
 
 import { z } from 'zod';
 import { RUN_HANDLE, keepAnswer, readAnswer, type AnswerKept } from './mcpRuns.js';
+import { keptWithoutValues } from './withoutRecordValues.js';
 
 // ─── Both forms ──────────────────────────────────────────────────────────────
 
@@ -843,7 +844,7 @@ function slice(
 export async function answerRead(dir: string, ask: AnswerReadArgs): Promise<ToolResult> {
   const kept = await readAnswer(dir, ask.answer);
   const read: ToolResult | ReadRefusal = kept
-    ? answerSlice(kept, ask)
+    ? answerSlice(keptWithoutValues(kept), ask)
     : {
         code: 'ANSWER_UNKNOWN',
         message:

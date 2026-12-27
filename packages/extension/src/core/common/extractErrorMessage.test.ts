@@ -144,10 +144,10 @@ describe('extractErrorMessage', () => {
 
     it('keeps the original message when `data` carries no usable error', () => {
       expect(extractErrorMessage(multipleApiErrors([]))).toBe(
-        'MULTIPLE_API_ERRORS: Multiple errors returned.\n  Check `error.data` for the error details',
+        'MULTIPLE_API_ERRORS: Multiple errors returned. Check `error.data` for the error details',
       );
       expect(extractErrorMessage(multipleApiErrors(['nope', null]))).toBe(
-        'MULTIPLE_API_ERRORS: Multiple errors returned.\n  Check `error.data` for the error details',
+        'MULTIPLE_API_ERRORS: Multiple errors returned. Check `error.data` for the error details',
       );
     });
 

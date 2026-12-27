@@ -51,7 +51,7 @@ function readableError(err: unknown): Error {
     );
     const first = decoded.success ? decoded.data[0] : undefined;
     if (first?.message) {
-      return new Error(first.errorCode ? `${first.errorCode}: ${first.message}` : first.message);
+      return new Error(formatSaveError(first));
     }
   } catch {
     // Not an encoded error body: the message reads as it is.
