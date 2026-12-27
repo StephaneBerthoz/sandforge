@@ -57,6 +57,7 @@ import {
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
+import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 import {
@@ -278,6 +279,13 @@ const headSchema = z.object({
      * line of its object, whatever line that is.
      */
     answersNameJobs: z.literal(true).optional(),
+    /**
+     * Set by every recorder of a Sync run, which names the fields it wrote
+     * otherwise than it read them (`notAsReadSchema`): an object no line names had
+     * none. In a file without it, whether the run anonymized is not known.
+     * Read by the verification of a Sync run alone.
+     */
+    namesNotAsRead: z.literal(true).optional(),
     /**
      * The process writing the run — a window's extension host, a command
      * line — and when it started (`runWriter`): a run with no end whose
@@ -629,6 +637,24 @@ const copiesSchema = z.object({
   }),
 });
 
+/** The fields of one object a line names, as a line of the run's file holds them. */
+const fieldNamesSchema = z.array(objectSchema).min(1).max(800).optional();
+
+/**
+ * A line that names the fields of an object the run wrote otherwise than it
+ * read them (`FieldsNotAsRead`): those it anonymizes and the short texts it
+ * reads, before its first call of the object; those its rows went again
+ * without, once written. Field names alone.
+ */
+const notAsReadSchema = z.object({
+  notAsRead: z.object({
+    object: objectSchema,
+    anonymized: fieldNamesSchema,
+    shortTexts: fieldNamesSchema,
+    without: fieldNamesSchema,
+  }),
+});
+
 /** The most objects a checkpoint's line names in each of its lists. */
 const CHECKPOINT_OBJECTS_KEPT = 1_000;
 
@@ -820,7 +846,7 @@ export interface SyncRunCall {
 }
 
 /** What a run kept, read back from its file. */
-export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
+export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'> {
   /** How the run ended; absent from one a closed window stopped part way. */
   end?: z.infer<typeof endSchema>['end'];
   /** When the run last wrote something it created, on this machine's clock. */
@@ -918,6 +944,12 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
    * Absent when none.
    */
   unkept?: Array<{ objectApiName: string; fields: string[] }>;
+  /**
+   * Per object, the fields it wrote otherwise than it read them, by its own
+   * doing (`notAsRead`): none of an object it does not name. Absent from a
+   * file kept before files named them, of which it is not known.
+   */
+  notAsRead?: Record<string, FieldsNotAsRead>;
   /**
    * The checkpoint it took of what it writes before its first write, when it
    * was asked to (Checkpoint first): where a rewind to before the run goes.
@@ -1021,6 +1053,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const deletedByObject = new Map<string, Map<string, string>>();
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
+  /** The fields written otherwise than read, per object, by what the run did of them. */
+  const notAsRead = new Map<string, Map<keyof FieldsNotAsRead, Set<string>>>();
   /** When the records it wrote over were last modified before it, and by whom. */
   const heldBefore = new Map<string, { at: string; by?: string }>();
   /** Each source record's copy in the target, by the source record's id. */
@@ -1065,6 +1099,17 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const ofObject = unkeptByObject.get(object) ?? new Set<string>();
       for (const field of fields) ofObject.add(field);
       unkeptByObject.set(object, ofObject);
+      continue;
+    }
+    const own = notAsReadSchema.safeParse(value);
+    if (own.success) {
+      const { object, ...named } = own.data.notAsRead;
+      const ofObject = notAsRead.get(object) ?? new Map<keyof FieldsNotAsRead, Set<string>>();
+      for (const how of ['anonymized', 'shortTexts', 'without'] as const) {
+        const fields = named[how];
+        if (fields) ofObject.set(how, new Set([...(ofObject.get(how) ?? []), ...fields]));
+      }
+      notAsRead.set(object, ofObject);
       continue;
     }
     const deleted = deletedSchema.safeParse(value);
@@ -1178,9 +1223,10 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (ended.success) end = ended.data.end;
   }
   if (!head) return undefined;
-  // How the file's answers read is no part of the run.
-  const run: Omit<SyncRunHead, 'answersNameJobs'> = { ...head };
+  // How the file's lines read is no part of the run.
+  const run: Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'> = { ...head };
   delete (run as SyncRunHead).answersNameJobs;
+  delete (run as SyncRunHead).namesNotAsRead;
   const overwritten = overwrites.read();
   return {
     ...run,
@@ -1206,6 +1252,16 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
             objectApiName,
             fields: [...fields],
           })),
+        }
+      : {}),
+    ...(head.namesNotAsRead
+      ? {
+          notAsRead: Object.fromEntries(
+            [...notAsRead].map(([objectApiName, named]) => [
+              objectApiName,
+              Object.fromEntries([...named].map(([how, fields]) => [how, [...fields]])),
+            ]),
+          ),
         }
       : {}),
     ...(deletedByObject.size > 0
@@ -1593,6 +1649,12 @@ export interface SyncCreationRecorder {
    */
   unkept?(objectApiName: string, fields: readonly string[]): void;
   /**
+   * The run writes `fields` of `objectApiName` otherwise than it read them
+   * (`notAsRead`). Never begins the file: named before its first line, they
+   * are written with it, and a run that writes nothing leaves none.
+   */
+  notAsRead?(objectApiName: string, fields: FieldsNotAsRead): void;
+  /**
    * The run took `taken`, a checkpoint of what it writes, before its first
    * write: written with the file's first line, right after the line naming
    * the run, and never alone — a run that writes nothing leaves no file, and
@@ -1708,7 +1770,10 @@ export interface SendingCall {
 }
 
 /** What a run's recorder is told of the run when it begins. */
-export type SyncRunStart = Omit<SyncRunHead, 'startedAt' | 'answersNameJobs' | 'writer'> & {
+export type SyncRunStart = Omit<
+  SyncRunHead,
+  'startedAt' | 'answersNameJobs' | 'namesNotAsRead' | 'writer'
+> & {
   startedAt?: string;
 };
 
@@ -1773,6 +1838,10 @@ export class SyncRunCreations {
       ...start,
       startedAt: start.startedAt ?? new Date().toISOString(),
       answersNameJobs: true,
+      // Of the runs whose verification reads it: a Seed run names no such field.
+      ...((this.deps.runsDir ?? SYNC_RUNS_DIR) === SYNC_RUNS_DIR
+        ? { namesNotAsRead: true as const }
+        : {}),
       writer: { pid: host.pid, hostStartedAt: host.startedAt },
     };
     /** The Bulk API job each object's call under way is, once the org opened it. */
@@ -1793,8 +1862,11 @@ export class SyncRunCreations {
      * writes over nothing, and leaves no file.
      */
     let held: unknown;
-    /** The checkpoint taken before the run's first write, until the file begins. */
-    let checkpointHeld: unknown;
+    /**
+     * What the run says before its first write, the checkpoint it took and
+     * the fields it writes otherwise than it read them, until the file begins.
+     */
+    let saidBefore: unknown[] = [];
     /**
      * Put `line` in the file's queue, after every line before it: settled once
      * the file has it, refused (`RunFileLineError`) once it could not take it
@@ -1805,8 +1877,8 @@ export class SyncRunCreations {
       queued = true;
       const before = held;
       held = undefined;
-      const taken = checkpointHeld;
-      checkpointHeld = undefined;
+      const said = saidBefore;
+      saidBefore = [];
       /** Why the file did not take this line, once it did not. */
       let refused: string | undefined;
       writes = writes.then(async () => {
@@ -1823,7 +1895,7 @@ export class SyncRunCreations {
             await this.keepWithinBounds(start.runId).catch(() => undefined);
             await this.deps.appendFile(file, `${JSON.stringify({ run: head })}\n`);
           }
-          if (taken !== undefined) await this.deps.appendFile(file, `${JSON.stringify(taken)}\n`);
+          for (const each of said) await this.deps.appendFile(file, `${JSON.stringify(each)}\n`);
           if (before !== undefined) await this.deps.appendFile(file, `${JSON.stringify(before)}\n`);
           await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
         } catch (err: unknown) {
@@ -2026,13 +2098,32 @@ export class SyncRunCreations {
           },
         });
       },
+      notAsRead: (objectApiName, fields) => {
+        const named = (list: readonly string[] | undefined): string[] | undefined => {
+          const valid = (list ?? []).filter((field) => objectSchema.safeParse(field).success);
+          return valid.length > 0 ? valid.slice(0, 800) : undefined;
+        };
+        const line = notAsReadSchema.safeParse({
+          notAsRead: {
+            object: objectApiName,
+            anonymized: named(fields.anonymized),
+            shortTexts: named(fields.shortTexts),
+            without: named(fields.without),
+          },
+        });
+        if (!line.success) return;
+        const { anonymized, shortTexts, without } = line.data.notAsRead;
+        if (!anonymized && !shortTexts && !without) return;
+        if (queued) append(line.data);
+        else saidBefore.push(line.data);
+      },
       checkpoint: (taken) => {
         const line = checkpointSchema.safeParse({ checkpoint: taken });
         if (!line.success) return;
         // Taken before the first write, it waits for the file to begin; one
         // noted once the file has begun goes at once.
         if (queued) append(line.data);
-        else checkpointHeld = line.data;
+        else saidBefore.push(line.data);
       },
       runUser: (userId) => {
         if (!idSchema.safeParse(userId).success) return;

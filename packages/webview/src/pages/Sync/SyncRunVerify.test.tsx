@@ -207,6 +207,21 @@ describe('SyncVerificationParts', () => {
     expect(points.textContent).toContain('Contact.Email: 1');
   });
 
+  it('says that the run may have anonymized a field held otherwise, when its file does not name those it did', () => {
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [{ ...FOUND.rewritten[0], anonymizationUnknown: true }],
+        }}
+      />,
+    );
+
+    const said = screen.getByTestId('sync-verification-fields').textContent;
+    expect(said).toContain('rewritten by the target, or anonymized by the run itself');
+    expect(said).not.toContain('rewritten after the run wrote it');
+  });
+
   it('says the fields the run anonymized apart, not compared: they hold its pseudonyms', () => {
     render(
       <SyncVerificationParts

@@ -1900,6 +1900,8 @@ export class SyncOrchestrator {
     const push = async (result: SyncObjectResult): Promise<void> => {
       const settled = conflictsSettled.get(result.objectApiName);
       conflictsSettled.delete(result.objectApiName);
+      const without = result.writtenWithoutFields?.fields.map(({ field }) => field);
+      if (without) recorder?.notAsRead?.(result.objectApiName, { without });
       objectResults.push(withConflictsSettled(await kept(result), settled));
     };
 
@@ -4795,6 +4797,12 @@ export class SyncOrchestrator {
     const roles = await this.rolesWrittenWithTheirOpportunity(objectConfig, asRead, run, onWritten);
     const prepared = roles.prepared;
     run.ownWrites?.read(objectConfig.objectApiName, prepared.sources);
+    // Named in the run's file before the first call: what its verification
+    // leaves out of the fields the target rewrote.
+    if (run.anonymizer) {
+      const chosen = run.anonymizer.chosenOf(objectConfig.objectApiName);
+      this.deps.creations?.notAsRead?.(objectConfig.objectApiName, chosen);
+    }
     const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
     const asCopied = (result: SyncObjectResult): SyncObjectResult =>
       withKeptAsRead(

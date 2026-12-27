@@ -10,6 +10,7 @@ import { verifiedOrg, type SourceOrg } from '../../modules/forge/RunVerifier.js'
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
 import { deletedCount, type SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
 import {
   SyncRunVerifier,
   syncRunWrites,
@@ -145,6 +146,8 @@ export class SyncVerifyHandler implements DomainHandler {
         config?.keepContactPoints === true || entry?.result.contactPoints?.neutralized === false;
       // Its pseudonyms and its redacted short texts: not compared with the source.
       const anonymized = rewrittenFieldsOf(entry?.result.anonymization);
+      // With no history entry left of it, what its file says of both.
+      const told = entry ? undefined : toldByTheRunFile(run, config?.anonymize);
       // The pairs a saved configuration keeps between its runs: a file kept
       // before files named their copies falls back on them.
       let earlierCopies: Record<string, string> | undefined;
@@ -177,13 +180,16 @@ export class SyncVerifyHandler implements DomainHandler {
         ...(earlierCopies ? { earlierCopies } : {}),
         ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
         ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
+        ...(told?.writtenWithout ? { writtenWithout: told.writtenWithout } : {}),
+        ...(told?.anonymized ? { anonymized: told.anonymized } : {}),
+        ...(told?.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
         ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
         keepContactPoints,
       });
       // The short texts it read said apart from the fields it anonymized.
       const verification = withShortTextsApart(
         verified,
-        shortTextsReadOf(entry?.result.anonymization),
+        told ? told.shortTexts : shortTextsReadOf(entry?.result.anonymization),
       );
       recordWriteRun(this.deps, {
         action: 'sync_verify',

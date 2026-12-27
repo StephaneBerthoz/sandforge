@@ -111,6 +111,7 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
       firstWrittenAt: expect.any(String),
       lastWriteAt: expect.any(String),
       created: [{ objectApiName: 'Account', ids: [fakeId('001', 1), fakeId('001', 2)] }],
+      notAsRead: {},
     });
   });
 
@@ -1349,6 +1350,50 @@ describe('SyncRunCreations — the encrypted fields a run could not keep', () =>
     expect((await store.get('run-1'))?.unkept).toEqual([
       { objectApiName: 'Account', fields: ['Tax__c', 'Ssn__c'] },
     ]);
+  });
+});
+
+describe('SyncRunCreations — the fields a run wrote otherwise than it read them', () => {
+  it('reads back, per object, those it anonymized, the short texts it read and those it left out, by name', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    // Named before the first write: the file begins with them.
+    recorder.notAsRead?.('Contact', { anonymized: ['Email', 'LastName'], shortTexts: ['Title'] });
+    recorder.note('Contact', [fakeId('003', 1)]);
+    recorder.notAsRead?.('Contact', { without: ['Fax', 'not a field!'] });
+    recorder.notAsRead?.('Contact', { anonymized: ['Email'], without: ['Fax'] });
+    recorder.notAsRead?.('Account', { anonymized: [], shortTexts: [] });
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+    expect(run?.notAsRead).toEqual({
+      Contact: { anonymized: ['Email', 'LastName'], shortTexts: ['Title'], without: ['Fax'] },
+    });
+    expect(run).not.toHaveProperty('namesNotAsRead');
+  });
+
+  it('leaves no file of a run that names them and writes nothing', async () => {
+    const { deps, files } = memoryDisk();
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+    recorder.notAsRead?.('Contact', { anonymized: ['Email'] });
+    await recorder.end({ status: 'success' });
+
+    expect([...files.keys()]).toEqual([]);
+  });
+
+  it('tells a run that names none from a file kept before files named them', async () => {
+    const { deps, files } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.note('Contact', [fakeId('003', 1)]);
+    await recorder.end({ status: 'success' });
+
+    expect((await store.get('run-1'))?.notAsRead).toEqual({});
+    const [text] = files.values();
+    const older = String(text).replace('"namesNotAsRead":true,', '');
+    expect(older).not.toBe(text);
+    expect(readRunFile(older)).not.toHaveProperty('notAsRead');
   });
 });
 

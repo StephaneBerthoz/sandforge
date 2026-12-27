@@ -2387,6 +2387,7 @@
     "rewrittenField_one": "{{field}} anders auf {{formatted}} Datensatz",
     "rewrittenField_other": "{{field}} anders auf {{formatted}} Datensätzen",
     "rewrittenNote": "Ein Feld, das das Ziel anders hält, wurde nach dem Schreiben durch den Durchlauf neu geschrieben: von einem Flow, einem Trigger oder einem Wert, den das Ziel selbst setzt.",
+    "rewrittenNoteUnknown": "Ein Feld, das das Ziel anders hält, wurde vom Ziel neu geschrieben oder vom Durchlauf selbst anonymisiert: Welches von beiden zutrifft, ist nicht bekannt, da die Datei des Durchlaufs älter ist als die Version, die die von einem Durchlauf anonymisierten Felder nennt.",
     "objectUnchecked": "nicht verglichen: {{reason}}",
     "fieldsUnchecked": "Felder nicht mit der Quelle verglichen: {{reason}}",
     "contactPointsNoField": "Kein vom Durchlauf geschriebenes Feld enthält eine E-Mail-Adresse oder Telefonnummer.",

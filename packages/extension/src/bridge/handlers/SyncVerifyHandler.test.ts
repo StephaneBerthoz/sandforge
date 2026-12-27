@@ -18,6 +18,7 @@ import {
   nodeSyncRunCreations,
   type SyncRunCreations,
 } from '../../modules/sync/SyncRunCreations.js';
+import type { FieldsNotAsRead } from '../../modules/sync/notAsRead.js';
 import type { SyncRunToVerify } from '../../modules/sync/SyncRunVerifier.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -123,7 +124,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
   const errors = () =>
     posted<BaseMessage & { payload: { code: string; message: string } }>('sync:verify:error');
 
-  async function ran(runId = 'run-1'): Promise<void> {
+  async function ran(runId = 'run-1', notAsRead?: FieldsNotAsRead): Promise<void> {
     const recorder = creations.recorder({
       runId,
       configId: 'cfg-1',
@@ -131,6 +132,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
       sourceOrgId: SOURCE,
       targetOrgId: TARGET,
     });
+    if (notAsRead) recorder.notAsRead?.('Contact', notAsRead);
     recorder.note('Contact', [fakeId('003', 1)]);
     recorder.copies?.('Contact', [[fakeId('003', 1, 'SRC'), fakeId('003', 1)]]);
     await recorder.end({ status: 'success' });
@@ -324,6 +326,58 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(input.objects?.[0]?.objectApiName).toBe('Contact');
     expect(input.keepContactPoints).toBe(false);
     expect(input.earlierCopies).toEqual({});
+  });
+
+  it('leaves out, for a run no history entry holds any more, the fields its file names', async () => {
+    new SyncConfigStore(store).save(config());
+    await ran('run-2', { anonymized: ['Email'], shortTexts: ['Title'], without: ['Fax'] });
+    verifierAnswer = verification({
+      rewritten: [
+        {
+          objectApiName: 'Contact',
+          compared: 1,
+          sourceChanged: 0,
+          targetChanged: 0,
+          notInSource: 0,
+          fields: [],
+          anonymized: ['Email', 'Title'],
+        },
+      ],
+    });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-2' }));
+
+    const [{ input }] = verifierCalls;
+    expect(input.anonymized).toEqual({ Contact: ['Email', 'Title'] });
+    expect(input.writtenWithout).toEqual({ Contact: ['Fax'] });
+    expect(input).not.toHaveProperty('anonymizationUnknown');
+    const [response] = posted<BaseMessage & { payload: { verification: SyncRunVerification } }>(
+      'sync:verify:response',
+    );
+    expect(response?.payload.verification.rewritten[0]).toMatchObject({
+      anonymized: ['Email'],
+      shortTexts: ['Title'],
+    });
+  });
+
+  it('says that what such a run anonymized is not known when its file is older than their names, but of a configuration that anonymizes nothing', async () => {
+    const [runFile] = fs
+      .readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.ndjson'));
+    const file = path.join(dir, String(runFile));
+    fs.writeFileSync(
+      file,
+      fs.readFileSync(file, 'utf8').replace('"namesNotAsRead":true,', ''),
+      'utf8',
+    );
+    new SyncConfigStore(store).save(config());
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+    new SyncConfigStore(store).save(config({ anonymize: false }));
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(verifierCalls[0]?.input.anonymizationUnknown).toBe(true);
+    expect(verifierCalls[1]?.input).not.toHaveProperty('anonymizationUnknown');
   });
 
   it('compares no field of a run whose configuration is neither in its history entry nor saved', async () => {

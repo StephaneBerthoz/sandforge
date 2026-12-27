@@ -2387,6 +2387,7 @@
     "rewrittenField_one": "{{field}} diferente em {{formatted}} registro",
     "rewrittenField_other": "{{field}} diferente em {{formatted}} registros",
     "rewrittenNote": "Um campo que o destino mantém de outra forma foi reescrito depois que a execução o escreveu: por um Flow, um trigger ou um valor que o próprio destino define.",
+    "rewrittenNoteUnknown": "Um campo que o destino mantém de outra forma foi reescrito pelo destino ou anonimizado pela própria execução: não se sabe qual dos dois, porque o arquivo da execução é anterior à versão que nomeia os campos que uma execução anonimiza.",
     "objectUnchecked": "não comparado: {{reason}}",
     "fieldsUnchecked": "Campos não comparados com a origem: {{reason}}",
     "contactPointsNoField": "Nenhum campo escrito pela execução contém endereço de e-mail ou número de telefone.",

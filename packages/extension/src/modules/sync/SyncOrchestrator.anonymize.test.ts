@@ -153,6 +153,47 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     });
   });
 
+  it('names in the run’s file, before its first call, the fields it anonymizes and the short texts it reads, then those it left out', async () => {
+    const { orchestratorDeps } = deps(inMode('everything'));
+    const told: unknown[] = [];
+    const write = vi.fn(async () => {
+      told.push('call');
+      return {
+        outcomes: [{ id: fakeId('003', 9), success: true, errors: [] }],
+        notes: [],
+        currencies: [],
+        lookupsLeftOut: [],
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [{ field: 'Title', refusedBy: 'validation-rule', reason: 'refused', rows: 1 }],
+        },
+      };
+    });
+
+    await new SyncOrchestrator({
+      ...orchestratorDeps,
+      dataSync: { write } as unknown as SyncOrchestratorDeps['dataSync'],
+      creations: {
+        runId: 'run-1',
+        note: () => undefined,
+        notAsRead: (objectApiName, fields) => {
+          told.push({ objectApiName, ...fields });
+        },
+        flush: async () => undefined,
+      },
+    }).execute(config());
+
+    expect(told).toEqual([
+      {
+        objectApiName: 'Contact',
+        anonymized: ['Email', 'FirstName', 'LastName', 'MailingCity'],
+        shortTexts: ['Title'],
+      },
+      'call',
+      { objectApiName: 'Contact', without: ['Title'] },
+    ]);
+  });
+
   it('writes the same pseudonyms on the next run, with the salt kept', async () => {
     const first = deps(inMode('everything'));
     const second = deps(inMode('everything'));

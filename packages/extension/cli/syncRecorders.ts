@@ -205,6 +205,16 @@ export function bothRecorders(
     copies: (objectApiName, pairs) => {
       file.copies?.(objectApiName, pairs);
     },
+    // The encrypted fields it wrote whose values from before were read masked:
+    // in the run's file, which --remove says it does not give back.
+    unkept: (objectApiName, fields) => {
+      file.unkept?.(objectApiName, fields);
+    },
+    // The fields it wrote otherwise than it read them: in the run's file,
+    // which --verify leaves them out of the comparison from.
+    notAsRead: (objectApiName, fields) => {
+      file.notAsRead?.(objectApiName, fields);
+    },
     // The checkpoint taken first: named in the run's file, once it begins.
     checkpoint: (taken) => {
       summary.checkpoint?.(taken);

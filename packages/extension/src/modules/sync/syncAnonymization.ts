@@ -101,6 +101,7 @@ import {
   type FrozenSaltKeeper,
 } from '../frozendataset/FrozenSalt.js';
 import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { textsThatMaySayAName } from './textsLeftOut.js';
@@ -885,6 +886,19 @@ export class SyncRunAnonymizer {
    */
   keptAsReadOf(objectApiName: string): readonly string[] {
     return this.objects.get(objectApiName)?.matchedAsRead ?? [];
+  }
+
+  /**
+   * Of an object whose rows the run has anonymized, the fields it replaces
+   * and the short texts it reads, by name, for its file (`FieldsNotAsRead`);
+   * none before its first rows.
+   */
+  chosenOf(objectApiName: string): FieldsNotAsRead {
+    const selected = this.objects.get(objectApiName);
+    return {
+      anonymized: (selected?.fields ?? []).map((field) => field.name).sort(),
+      shortTexts: (selected?.texts ?? []).map((field) => field.name).sort(),
+    };
   }
 
   /** The fields of an object the run anonymizes, chosen once, with its first rows. */

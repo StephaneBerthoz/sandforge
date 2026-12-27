@@ -518,6 +518,88 @@ describe('sandforge-sync --verify', () => {
     expect(input.keepContactPoints).toBe(true);
   });
 
+  /** The file of a run named `runId`, whose head and lines say what it is given. */
+  function runFileSaying(runId: string, head: Record<string, unknown>, lines: unknown[]): void {
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sync-runs', `${runId}.ndjson`),
+      [
+        {
+          run: {
+            runId,
+            configId: 'sandforge-sync',
+            configName: 'sandforge-sync',
+            sourceOrgId: 'SRC',
+            targetOrgId: TARGET_ORG,
+            targetAlias: 'TGT',
+            startedAt: '2026-10-01T09:59:00.000Z',
+            ...head,
+          },
+        },
+        ...lines,
+        { object: 'Contact', created: [fakeId('003', 1)], at: '2026-10-01T09:59:40.000Z' },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+      'utf8',
+    );
+  }
+
+  it('leaves out of the comparison the fields a run’s file names, verified from its file alone', async () => {
+    // Every field the run had anonymized was said rewritten by the target.
+    runFileSaying('sandforge-sync-4', { namesNotAsRead: true }, [
+      { notAsRead: { object: 'Contact', anonymized: ['Email'], shortTexts: ['Title'] } },
+      { notAsRead: { object: 'Contact', without: ['Fax'] } },
+    ]);
+    verifierAnswer = verification({
+      rewritten: [
+        {
+          objectApiName: 'Contact',
+          compared: 1,
+          sourceChanged: 0,
+          targetChanged: 0,
+          notInSource: 0,
+          fields: [],
+          anonymized: ['Email', 'Title'],
+        },
+      ],
+    });
+
+    expect(await run(['--verify', 'sandforge-sync-4', '--target', 'TGT'])).toBeUndefined();
+
+    const [{ input }] = verifierCalls;
+    expect(input.anonymized).toEqual({ Contact: ['Email', 'Title'] });
+    expect(input.writtenWithout).toEqual({ Contact: ['Fax'] });
+    expect(input).not.toHaveProperty('anonymizationUnknown');
+    expect(stdout.join('')).toContain('1 field(s) the run anonymized: Email');
+    expect(stdout.join('')).toContain('1 short text(s) the run read for personal data');
+  });
+
+  it('says that what the run anonymized is not known when its file is older than their names, and where it is', async () => {
+    runFileSaying('sandforge-sync-5', {}, []);
+    verifierAnswer = verification({
+      rewritten: [
+        {
+          objectApiName: 'Contact',
+          compared: 1,
+          sourceChanged: 0,
+          targetChanged: 0,
+          notInSource: 0,
+          fields: [{ field: 'Email', records: 1 }],
+          anonymizationUnknown: true,
+        },
+      ],
+    });
+
+    expect(await run(['--verify', 'sandforge-sync-5', '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.anonymizationUnknown).toBe(true);
+    const said = stdout.join('');
+    expect(said).toContain('rewritten by the target, or anonymized by the run itself: not known');
+    expect(said).toContain('--verify of the summary it printed with --json tells them apart');
+    expect(said).not.toContain('rewritten as the run wrote them');
+  });
+
   it('compares no field of a run of a saved configuration whose store is not given, and says to give it', async () => {
     const path = file(runSummary({ configId: 'cfg-1' }));
 

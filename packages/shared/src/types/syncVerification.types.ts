@@ -53,6 +53,13 @@ export interface SyncRewrittenObject {
    * the run replaced there. Absent when it read none of the object's.
    */
   shortTexts?: string[];
+  /**
+   * Set when `fields` names some and nothing says whether the run anonymized
+   * them itself: verified from a file kept before files named the fields a
+   * run anonymizes, with no summary and no history entry of it. The target
+   * rewrote them, or they hold the run's pseudonyms.
+   */
+  anonymizationUnknown?: true;
   /** Why the object's records could not be compared, when they could not. */
   unchecked?: string;
 }

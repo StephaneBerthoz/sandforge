@@ -55,6 +55,29 @@ describe('bothRecorders', () => {
     expect(kept.firstWrittenAt()).toEqual(expect.any(String));
   });
 
+  it("keeps in the run's file the fields it wrote otherwise than it read them, and those whose values from before it could not keep", () => {
+    const named: unknown[] = [];
+    const both = bothRecorders(memoryCreations('run-1'), {
+      runId: 'run-1',
+      note: () => undefined,
+      unkept: (objectApiName, fields) => {
+        named.push({ unkept: objectApiName, fields });
+      },
+      notAsRead: (objectApiName, fields) => {
+        named.push({ notAsRead: objectApiName, fields });
+      },
+      flush: async () => undefined,
+    });
+
+    both.unkept?.('Account', ['Tax__c']);
+    both.notAsRead?.('Contact', { anonymized: ['Email'] });
+
+    expect(named).toEqual([
+      { unkept: 'Account', fields: ['Tax__c'] },
+      { notAsRead: 'Contact', fields: { anonymized: ['Email'] } },
+    ]);
+  });
+
   it('counts in the summary each call answered or broken once out, either of which may have written', () => {
     const kept = memoryCreations('run-1');
     const both = bothRecorders(kept, {

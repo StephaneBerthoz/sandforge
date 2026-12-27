@@ -122,7 +122,15 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
                 </li>
               ))}
             </ul>
-            {rewritten && <p>{t('syncVerify.rewrittenNote')}</p>}
+            {rewritten && (
+              <p>
+                {t(
+                  verification.rewritten.some((object) => object.anonymizationUnknown)
+                    ? 'syncVerify.rewrittenNoteUnknown'
+                    : 'syncVerify.rewrittenNote',
+                )}
+              </p>
+            )}
           </div>
         )
       )}

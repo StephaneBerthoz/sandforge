@@ -2387,6 +2387,7 @@
     "rewrittenField_one": "{{field}} autre sur {{formatted}} enregistrement",
     "rewrittenField_other": "{{field}} autre sur {{formatted}} enregistrements",
     "rewrittenNote": "Un champ que la cible tient autrement a été réécrit après que l'exécution l'a écrit : par un Flow, un déclencheur, ou une valeur que la cible fixe elle-même.",
+    "rewrittenNoteUnknown": "Un champ que la cible tient autrement a été réécrit par la cible, ou anonymisé par l'exécution elle-même : on ne sait pas lequel des deux, le fichier de l'exécution étant antérieur à la version qui nomme les champs qu'une exécution anonymise.",
     "objectUnchecked": "non comparé : {{reason}}",
     "fieldsUnchecked": "Champs non comparés à la source : {{reason}}",
     "contactPointsNoField": "Aucun champ écrit par l'exécution ne contient d'adresse e-mail ni de numéro de téléphone.",

@@ -318,6 +318,24 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     );
   });
 
+  it('says of a field held otherwise that the run may have anonymized it, when nothing names those it did', async () => {
+    // Of a file kept before files named them: the target was said to have
+    // rewritten every field the run had anonymized itself.
+    const verification = await verify(
+      { target: { [C1.t]: { LastName: 'Fontaine' } } },
+      { anonymizationUnknown: true },
+    );
+
+    const contact = verification.rewritten.find((o) => o.objectApiName === 'Contact');
+    expect(contact?.fields).toEqual([{ field: 'LastName', records: 1 }]);
+    expect(contact?.anonymizationUnknown).toBe(true);
+    // Every field as the run wrote it: nothing is left to tell apart.
+    expect(verification.rewritten.find((o) => o.objectApiName === 'Account')).not.toHaveProperty(
+      'anonymizationUnknown',
+    );
+    expect(verification.verdict).toBe('verified');
+  });
+
   it('compares a record as the run wrote it, through its configuration’s mappings, transformations and add-ons', async () => {
     const contact: SyncObjectConfig = {
       objectApiName: 'Contact',

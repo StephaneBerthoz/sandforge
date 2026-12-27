@@ -2387,6 +2387,7 @@
     "rewrittenField_one": "{{field}} held otherwise on {{formatted}} record",
     "rewrittenField_other": "{{field}} held otherwise on {{formatted}} records",
     "rewrittenNote": "A field the target holds otherwise was rewritten after the run wrote it: by a flow, a trigger, or a value the target sets itself.",
+    "rewrittenNoteUnknown": "A field the target holds otherwise was rewritten by the target, or anonymized by the run itself: which one is not known, the run's file being older than the version that names the fields a run anonymizes.",
     "objectUnchecked": "not compared: {{reason}}",
     "fieldsUnchecked": "Fields not compared with the source: {{reason}}",
     "contactPointsNoField": "No field the run wrote holds an email address or a phone number.",

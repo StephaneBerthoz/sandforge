@@ -110,6 +110,11 @@ export interface SyncRunToVerify {
    * comparison, where each would read as a field the target rewrote.
    */
   anonymized?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Set when nothing says which fields the run anonymized (`toldByTheRunFile`):
+   * a field the target holds otherwise is then not said to be the target's doing.
+   */
+  anonymizationUnknown?: true;
   /** Whether the run kept the emails and phone numbers as the source holds them. */
   keepContactPoints?: boolean;
   /**
@@ -495,6 +500,7 @@ export class SyncRunVerifier {
             runEnd,
             runBegan,
             anonymized: input.anonymized?.[object.objectApiName] ?? [],
+            ...(input.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
           }),
         );
       }
@@ -666,6 +672,8 @@ export class SyncRunVerifier {
       runBegan: number;
       /** The fields the run anonymized: they hold its pseudonyms, and are not compared. */
       anonymized: readonly string[];
+      /** Set when which ones it anonymized is not known. */
+      anonymizationUnknown?: true;
     },
   ): Promise<SyncRewrittenObject> {
     const name = object.objectApiName;
@@ -796,6 +804,7 @@ export class SyncRunVerifier {
     result.fields = [...differ.values()]
       .sort((a, b) => b.records - a.records || a.field.localeCompare(b.field))
       .slice(0, NAMED_REWRITTEN_FIELDS);
+    if (window.anonymizationUnknown && result.fields.length > 0) result.anonymizationUnknown = true;
     return notInTarget > 0 ? { ...result, notInTarget } : result;
   }
 

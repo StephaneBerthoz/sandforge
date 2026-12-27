@@ -36,6 +36,7 @@ import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js
 import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
 import {
   LINE_RUN,
   configTargetOf,
@@ -154,13 +155,15 @@ interface VerifySubject {
   /** The alias the run's orgs are named by. */
   source: string;
   /** Per object, the fields its rows were written again without. */
-  writtenWithout?: Record<string, string[]>;
+  writtenWithout?: Readonly<Record<string, readonly string[]>>;
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
   keptContactPoints?: boolean;
   /** Per object, the fields it anonymized and the short texts it read, when its summary says. */
-  anonymized?: Record<string, string[]>;
+  anonymized?: Readonly<Record<string, readonly string[]>>;
   /** Per object, the short texts it read, none of them a field it anonymized, said apart. */
   shortTexts?: Record<string, string[]>;
+  /** Set when neither a summary nor its file says which fields it anonymized. */
+  anonymizationUnknown?: true;
   /** The SFDMU export the run was of (`--sfdmu`), as its summary or its file names it. */
   ofExport?: string;
 }
@@ -266,6 +269,7 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
   const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
   return {
     run,
+    ...toldByTheRunFile(run),
     ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
     source: run.sourceOrgId,
     // A run of the line's objects is named by the command alone.
@@ -364,7 +368,11 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
               ? ', every field as the run wrote it'
               : `, ${o.fields.length} field(s) ${target} holds otherwise: ` +
                 o.fields.map((f) => `${f.field} on ${f.records}`).join(', ') +
-                " — rewritten as the run wrote them: the target's automation, or a value it sets itself"),
+                (o.anonymizationUnknown
+                  ? ' — rewritten by the target, or anonymized by the run itself: not known, its ' +
+                    'file having been kept before files named the fields a run anonymizes. ' +
+                    '--verify of the summary it printed with --json tells them apart'
+                  : " — rewritten as the run wrote them: the target's automation, or a value it sets itself")),
       );
       // The short texts it read, on their own line: most hold what the
       // source holds, and said among the fields it anonymized they counted
@@ -454,6 +462,8 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
       if (config) {
         objects = config.objects;
         keepContactPoints ||= config.keepContactPoints === true;
+        // One that says it anonymizes nothing settles what its file does not say.
+        if (config.anonymize === false) delete subject.anonymizationUnknown;
       } else {
         configurationUnknown = `${args.store} keeps no configuration ${run.configId}`;
       }
@@ -502,6 +512,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     ...(earlierCopies ? { earlierCopies } : {}),
     ...(subject.writtenWithout ? { writtenWithout: subject.writtenWithout } : {}),
     ...(subject.anonymized ? { anonymized: subject.anonymized } : {}),
+    ...(subject.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
     ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
     keepContactPoints,
   };
