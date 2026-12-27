@@ -61,14 +61,51 @@ export function targetKeyOf(objectConfig: SyncObjectConfig): string | null {
  * none. Lower-cased: the platform matches a text External ID regardless of
  * case unless the field says otherwise, and an 18-character record id stays
  * unique in any case.
+ *
+ * @param caseSensitive - Whether the field says otherwise (`caseSensitive` in
+ *   its describe): `K1` and `k1` are then two keys.
  */
-export function simulationKey(value: unknown): string | null {
+export function simulationKey(value: unknown, caseSensitive = false): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
     return null;
   }
   const text = String(value);
-  return text === '' ? null : text.toLowerCase();
+  if (text === '') return null;
+  return caseSensitive ? text : text.toLowerCase();
+}
+
+/**
+ * What an org answers of each of `values`, by the key as {@link simulationKey}
+ * gives it for a field that tells keys apart by case or not. What asks the
+ * org answers by key in lower case: of such a field, the values that differ
+ * by case alone go in requests of their own, each answered for itself.
+ *
+ * @param ask - Asks the org of some of the values, its answer by lower-cased key.
+ */
+export async function askedByKey<T>(
+  values: readonly (string | number | boolean)[],
+  caseSensitive: boolean,
+  ask: (values: Array<string | number | boolean>) => Promise<ReadonlyMap<string, T>>,
+): Promise<ReadonlyMap<string, T>> {
+  if (!caseSensitive) return ask([...values]);
+  const requests: Array<Map<string, string | number | boolean>> = [];
+  for (const value of values) {
+    const key = simulationKey(value);
+    if (key === null) continue;
+    let request = requests.find((one) => !one.has(key) || one.get(key) === value);
+    if (!request) requests.push((request = new Map()));
+    request.set(key, value);
+  }
+  const answers = new Map<string, T>();
+  for (const request of requests) {
+    const answered = await ask([...request.values()]);
+    for (const [key, value] of request) {
+      const answer = answered.get(key);
+      if (answer !== undefined) answers.set(String(value), answer);
+    }
+  }
+  return answers;
 }
 
 /**
@@ -235,16 +272,22 @@ export const REFUSED_BY_THE_TARGET: ReadonlySet<SimulatedRecord> = new Set([
   'ambiguous',
 ]);
 
-/** What the write would do with one record: see {@link SimulatedRecord}. */
+/**
+ * What the write would do with one record: see {@link SimulatedRecord}.
+ *
+ * @param caseSensitive - Whether the key's field tells keys apart by case,
+ *   `inTarget` then being by the key as written ({@link askedByKey}).
+ */
 export function simulateRecord(
   objectConfig: SyncObjectConfig,
   record: Record<string, unknown>,
   inTarget: ReadonlyMap<string, number>,
+  caseSensitive = false,
 ): SimulatedRecord {
   const operation = objectConfig.operation;
   const keyField = targetKeyOf(objectConfig);
   if (keyField === null) return 'insert';
-  const key = simulationKey(record[keyField]);
+  const key = simulationKey(record[keyField], caseSensitive);
   // A delete sends ids alone: a record without one is not sent at all.
   if (key === null) return operation === 'delete' ? 'notSent' : 'noKey';
   const held = inTarget.get(key) ?? 0;
@@ -574,6 +617,7 @@ export function refusedOnTheirFields(
  *   value the rows carry, by the value as {@link simulationKey} gives it.
  * @param ownOf - The fields of the row at a position whose value is the run's
  *   own (`ownFieldsOfRow`).
+ * @param caseSensitive - The unique fields that tell values apart by case.
  * @returns The positions of the rows refused and of those linked, a note
  *   per field, and the code of each note that counts rows refused.
  */
@@ -581,6 +625,7 @@ export function refusedOnUniqueValues(
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   heldByField: ReadonlyMap<string, ReadonlyMap<string, number>>,
   ownOf: (position: number) => ReadonlySet<string> = () => new Set(),
+  caseSensitive: ReadonlySet<string> = new Set(),
 ): {
   refused: Set<number>;
   linked: Set<number>;
@@ -598,7 +643,7 @@ export function refusedOnUniqueValues(
     let inTarget = 0;
     let twice = 0;
     rows.forEach((payload, position) => {
-      const key = simulationKey(payload[field]);
+      const key = simulationKey(payload[field], caseSensitive.has(field));
       if (key === null) return;
       const holding = held.get(key) ?? 0;
       if (holding === 1 && ownOf(position).has(field)) {

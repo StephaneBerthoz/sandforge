@@ -30,12 +30,23 @@ const LEAD_FIELDS = [
   { name: 'Email', createable: true, type: 'email', idLookup: true, externalId: false },
 ];
 
-const describeTarget = async (objectApiName: string) =>
+/** An External ID of the lead, unique, whose `K1` and `k1` are two keys when `caseSensitive`. */
+const codeField = (caseSensitive: boolean) => ({
+  name: 'Code__c',
+  createable: true,
+  type: 'string',
+  idLookup: true,
+  externalId: true,
+  unique: true,
+  caseSensitive,
+});
+
+const describing = (caseSensitive: boolean) => async (objectApiName: string) =>
   targetWriteFieldsOf({
     name: objectApiName,
     createable: true,
     updateable: true,
-    fields: LEAD_FIELDS,
+    fields: [...LEAD_FIELDS, codeField(caseSensitive)],
   });
 
 /** One upsert call the target was sent: the rows, in order. */
@@ -45,8 +56,12 @@ type UpsertCall = Array<Record<string, unknown>>;
  * A target that answers an upsert as the org does, call by call: a key two
  * rows of the call carry refuses both; a key it holds once updates that
  * record; one it holds nowhere creates a record, which the next call finds.
+ *
+ * @param caseSensitive - Whether it tells keys apart by their case.
  */
-function upsertTarget(held: ReadonlyArray<Record<string, unknown>> = []) {
+function upsertTarget(held: ReadonlyArray<Record<string, unknown>> = [], caseSensitive = false) {
+  const keyOf = (value: unknown): string | null =>
+    typeof value !== 'string' || value === '' ? null : caseSensitive ? value : value.toLowerCase();
   const records = held.map((row) => ({ ...row }));
   const calls: UpsertCall[] = [];
   let made = 0;
@@ -56,11 +71,11 @@ function upsertTarget(held: ReadonlyArray<Record<string, unknown>> = []) {
         calls.push(rows.map((row) => ({ ...row })));
         const inCall = new Map<string, number>();
         for (const row of rows) {
-          const value = simulationKey(row[key]);
+          const value = keyOf(row[key]);
           if (value !== null) inCall.set(value, (inCall.get(value) ?? 0) + 1);
         }
         return rows.map((row) => {
-          const value = simulationKey(row[key]);
+          const value = keyOf(row[key]);
           if (value !== null && (inCall.get(value) ?? 0) > 1) {
             return {
               success: false,
@@ -73,7 +88,7 @@ function upsertTarget(held: ReadonlyArray<Record<string, unknown>> = []) {
               ],
             };
           }
-          const matched = records.filter((record) => simulationKey(record[key]) === value);
+          const matched = records.filter((record) => keyOf(record[key]) === value);
           if (matched.length === 1) {
             Object.assign(matched[0], row);
             return { success: true, id: String(matched[0]['Id']), errors: [], created: false };
@@ -85,7 +100,7 @@ function upsertTarget(held: ReadonlyArray<Record<string, unknown>> = []) {
       },
     }),
   };
-  return { connection, calls, records };
+  return { connection, calls, records, keyOf, describeTarget: describing(caseSensitive) };
 }
 
 function orchestrator(
@@ -107,7 +122,7 @@ function orchestrator(
       update: unused,
       upsert: (object, key, records, batchSize) => writer.upsert(object, key, records, batchSize),
       delete: unused,
-      describeTargetFields: describeTarget,
+      describeTargetFields: target.describeTarget,
     }),
     conflictResolver: new ConflictResolver(),
     fieldMapping: new FieldMappingService(),
@@ -117,22 +132,24 @@ function orchestrator(
     // What the target holds of each key, as the simulation asks it.
     findInTarget: async (_org, _objectConfig, keyField, keys) => {
       const held = new Map<string, number>();
-      const asked = new Set(keys.map((key) => simulationKey(key)));
+      const asked = new Set(keys.map((key) => target.keyOf(key)));
       for (const record of target.records) {
+        // The rows the org finds, counted by key as a lookup counts them.
         const key = simulationKey(record[keyField]);
-        if (key !== null && asked.has(key)) held.set(key, (held.get(key) ?? 0) + 1);
+        if (key === null || !asked.has(target.keyOf(record[keyField]))) continue;
+        held.set(key, (held.get(key) ?? 0) + 1);
       }
       return held;
     },
-    describeTargetFields: describeTarget,
+    describeTargetFields: target.describeTarget,
   });
 }
 
-function leads(batchSize: number): SyncConfig {
+function leads(batchSize: number, externalIdField = 'Email'): SyncConfig {
   const object: SyncObjectConfig = {
     objectApiName: 'Lead',
     operation: 'upsert',
-    externalIdField: 'Email',
+    externalIdField,
     fieldMappings: [],
     transformRules: [],
     excludedFields: [],
@@ -209,5 +226,42 @@ describe('an upsert whose read holds two records of one key', () => {
 
     expect(result.objectResults[0]).toMatchObject({ success: 2, failed: 2 });
     expect(simulated.objects[0]).toMatchObject({ insert: 2, update: 0, refused: 2 });
+  });
+});
+
+describe('an upsert whose read holds two keys that differ by case alone', () => {
+  const CODED = [
+    { Id: '00Q000000000001AAA', LastName: 'Upper', Company: 'A', Code__c: 'K1' },
+    { Id: '00Q000000000002AAA', LastName: 'Lower', Company: 'A', Code__c: 'k1' },
+  ];
+  const HELD = [{ Id: '00Q000000000099AAA', LastName: 'Held', Code__c: 'k1' }];
+
+  it.each([
+    [
+      'two to create where the target tells them apart',
+      true,
+      [],
+      { insert: 2, update: 0, refused: 0 },
+    ],
+    [
+      'one to create and one to update where it holds the other',
+      true,
+      HELD,
+      { insert: 1, update: 1, refused: 0 },
+    ],
+    ['refused where it does not', false, [], { insert: 0, update: 0, refused: 2 }],
+  ])('counts them %s, as the run finds them', async (_what, caseSensitive, held, counts) => {
+    const config = leads(200, 'Code__c');
+
+    const { objects } = await orchestrator(upsertTarget(held, caseSensitive), CODED).simulate(
+      config,
+    );
+    const run = await orchestrator(upsertTarget(held, caseSensitive), CODED).execute(config);
+
+    expect(objects[0]).toMatchObject(counts);
+    expect(run.objectResults[0]).toMatchObject({
+      success: counts.insert + counts.update,
+      failed: counts.refused,
+    });
   });
 });

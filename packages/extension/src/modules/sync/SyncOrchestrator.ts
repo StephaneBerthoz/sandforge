@@ -97,6 +97,7 @@ import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
 import { contactPointsReadBy } from '../forge/stages/contactPointForms.js';
 import {
+  askedByKey,
   REFUSED_BY_THE_TARGET,
   keysCarried,
   refusedOnTheirFields,
@@ -4281,16 +4282,24 @@ export class SyncOrchestrator {
       : undefined;
 
     const keyField = keyNames ? null : targetKeyOf(objectConfig);
+    // A key the target tells apart by its case is two records' in `K1` and
+    // `k1`: the run writes both, and a simulation said both refused.
+    const tellsCase = new Set(
+      (target?.fields ?? []).flatMap((f) => (f.caseSensitive === true ? [f.name] : [])),
+    );
+    const byCase = keyField !== null && tellsCase.has(keyField);
     let inTarget: ReadonlyMap<string, number> = new Map();
     if (keyField !== null) {
       const keys = new Map<string, string | number | boolean>();
       for (const record of sentRecords) {
         const value = record[keyField];
-        const key = simulationKey(value);
+        const key = simulationKey(value, byCase);
         if (key !== null) keys.set(key, value as string | number | boolean);
       }
       if (keys.size > 0) {
-        inTarget = await find(config.targetOrgId, objectConfig, keyField, [...keys.values()]);
+        inTarget = await askedByKey([...keys.values()], byCase, async (asked) =>
+          find(config.targetOrgId, objectConfig, keyField, asked),
+        );
       }
     }
 
@@ -4299,7 +4308,7 @@ export class SyncOrchestrator {
     // requires is asked only of a record it would create.
     const simulated: SimulatedRecord[] = sentRecords.map((record, k) => {
       const found = keyRows?.[k];
-      if (!found) return simulateRecord(objectConfig, record, inTarget);
+      if (!found) return simulateRecord(objectConfig, record, inTarget, byCase);
       if (keyRefused?.refusedAt.has(k)) return 'noKey';
       return 'found' in found ? 'update' : 'insert';
     });
@@ -4311,7 +4320,7 @@ export class SyncOrchestrator {
       objectConfig.operation === 'upsert' && keyField !== null && keyField.toLowerCase() !== 'id'
         ? repeatedKeysOf(
             keyField,
-            sentRecords.map((record) => simulationKey(record[keyField])),
+            sentRecords.map((record) => simulationKey(record[keyField], byCase)),
             simulated,
             writeCallsOf(
               sentRecords.length,
@@ -4368,13 +4377,15 @@ export class SyncOrchestrator {
       const values = new Map<string, string | number | boolean>();
       for (const k of creating) {
         const value = rows.payloads[k][field.name];
-        const key = simulationKey(value);
+        const key = simulationKey(value, tellsCase.has(field.name));
         if (key !== null) values.set(key, value as string | number | boolean);
       }
       if (values.size === 0) continue;
       heldByField.set(
         field.name,
-        await find(config.targetOrgId, objectConfig, field.name, [...values.values()]),
+        await askedByKey([...values.values()], tellsCase.has(field.name), async (asked) =>
+          find(config.targetOrgId, objectConfig, field.name, asked),
+        ),
       );
     }
     const unique = refusedOnUniqueValues(
@@ -4391,6 +4402,7 @@ export class SyncOrchestrator {
           made,
         );
       },
+      tellsCase,
     );
     for (const position of unique.refused) refusedAt.add(creating[position]);
     // Linked to the record the target holds, as the run links them: neither
@@ -5349,9 +5361,10 @@ export class SyncOrchestrator {
       .describeTargetFields?.(objectConfig.objectApiName)
       .catch(() => undefined);
     const required = requiredTextsOf(described?.fields ?? []);
+    const byCase = described?.fields?.find((f) => f.name === keyField)?.caseSensitive === true;
     const { operation } = objectConfig;
     const keyOf = (record: Record<string, unknown>): string | null =>
-      simulationKey(record[keyField]);
+      simulationKey(record[keyField], byCase);
     let heldKeys: ReadonlySet<string> | undefined;
     if (compared) {
       heldKeys = new Set(compared.held.flatMap((record) => keyOf(record) ?? []));
@@ -5361,12 +5374,15 @@ export class SyncOrchestrator {
       );
       const keys = keysCarried(asked, keyField);
       if (keys.length > 0) {
-        heldKeys = await this.deps
-          .findInTarget?.(config.targetOrgId, objectConfig, keyField, keys)
-          .then(
+        const find = this.deps.findInTarget;
+        heldKeys =
+          find &&
+          (await askedByKey(keys, byCase, async (asked) =>
+            find(config.targetOrgId, objectConfig, keyField, asked),
+          ).then(
             (held) => new Set(held.keys()),
             () => undefined,
-          );
+          ));
       }
     }
     return leaveTextsOut({
