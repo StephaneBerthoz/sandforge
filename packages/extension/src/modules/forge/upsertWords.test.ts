@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   INSERTED_OR_UPDATED,
   updatedNote,
@@ -131,6 +131,44 @@ describe('upsertKeyAtTheRead', () => {
     },
   );
 
+  it('takes a key the run anonymizes after every other, and as read when it alone matches the rows', () => {
+    const personal = new Set(['Alt__c']);
+    const run = { ...UPSERTS, personal };
+    const rows = [
+      { Ext__c: 'a', Alt__c: 'x' },
+      { Ext__c: 'b', Alt__c: 'y' },
+    ];
+    // By name alone, Alt__c came first.
+    expect(upsertKeyAtTheRead(run, FIELDS, CREATABLE, rows)).toBe('Ext__c');
+    const repeated = rows.map((row) => ({ ...row, Ext__c: 'a' }));
+    expect(upsertKeyAtTheRead(run, FIELDS, CREATABLE, repeated)).toBe('Alt__c');
+    // Its value goes under another name, anonymized: no key under either.
+    const renamed = { Alt__c: 'Ext__c' };
+    expect(upsertKeyAtTheRead({ ...run, renamed }, FIELDS, CREATABLE, rows)).toBeUndefined();
+    // Cut by the user, a personal key is none, whatever its values.
+    const cut = new Set(['Alt__c']);
+    expect(upsertKeyAtTheRead({ ...run, cut }, FIELDS, CREATABLE, repeated)).toBeUndefined();
+  });
+
+  it('takes no key a value of which the run cuts to the length of the target', () => {
+    const rows = [
+      { Ext__c: 'a', Alt__c: 'four' },
+      { Ext__c: 'b', Alt__c: 'fives' },
+    ];
+    const cutTo = (length: number) =>
+      upsertKeyAtTheRead(
+        { ...UPSERTS, cut: new Set(['Alt__c']), lengths: new Map([['Alt__c', length]]) },
+        FIELDS,
+        CREATABLE,
+        rows,
+      );
+    expect(cutTo(4)).toBe('Ext__c');
+    expect(cutTo(5)).toBe('Alt__c');
+    // Not one the user has cut: sent whole, for the target to judge.
+    const lengths = new Map([['Alt__c', 4]]);
+    expect(upsertKeyAtTheRead({ ...UPSERTS, lengths }, FIELDS, CREATABLE, rows)).toBe('Alt__c');
+  });
+
   it('takes nothing of a field left out of the run, whatever it is renamed to', () => {
     const rows = [{ Ext__c: 'a', Alt__c: null }];
     const run = { upserts: true, renamed: { Alt__c: 'Ext__c' }, excluded: ['Alt__c'] };
@@ -140,25 +178,52 @@ describe('upsertKeyAtTheRead', () => {
 
 describe('wouldBeWrittenAtTheRead', () => {
   const run = (upsertMode: 'auto' | 'off', preread = new Map()) => ({
-    config: { upsertMode, fieldMappings: {}, fieldExclusions: {} },
+    targetOrgId: 'TGT',
+    anonymize: null,
+    config: {
+      upsertMode,
+      fieldMappings: {},
+      fieldExclusions: {},
+      decisions: { truncatedFieldsOf: () => new Set<string>() },
+    },
     preread,
   });
-
-  it('says the rows read would be upserted only of a run that upserts with a writer that can', () => {
-    const rows = [{ Ext__c: 'a' }];
-    const writer = { upsertRecords: () => undefined };
-    expect(wouldBeWrittenAtTheRead(run('auto'), writer, 'Contact', FIELDS, CREATABLE, rows)).toBe(
-      wouldBeWritten('Ext__c'),
-    );
-    expect(wouldBeWrittenAtTheRead(run('auto'), {}, 'Contact', FIELDS, CREATABLE, rows)).toBe(
-      'would be inserted',
-    );
-    expect(wouldBeWrittenAtTheRead(run('off'), writer, 'Contact', FIELDS, CREATABLE, rows)).toBe(
-      'would be inserted',
-    );
+  /** A writer that upserts into a target that describes `fields`, or will not say them. */
+  const writer = (
+    fields: readonly { name: string; createable: boolean }[] | 'unread' = FIELDS,
+  ) => ({
+    upsertRecords: () => undefined,
+    describeFields: vi.fn(async () => {
+      if (fields === 'unread') throw new Error('INVALID_SESSION_ID');
+      return fields;
+    }),
   });
 
-  it('picks the key on every row read of the object, those read before with them', () => {
+  it('says the rows read would be upserted only of a run that upserts with a writer that can', async () => {
+    const rows = [{ Ext__c: 'a' }];
+    const said = (mode: 'auto' | 'off', by: Parameters<typeof wouldBeWrittenAtTheRead>[1]) =>
+      wouldBeWrittenAtTheRead(run(mode), by, 'Contact', FIELDS, CREATABLE, rows);
+    const inserts = { describeFields: writer().describeFields };
+
+    expect(await said('auto', writer())).toBe(wouldBeWritten('Ext__c'));
+    expect(await said('auto', inserts)).toBe('would be inserted');
+    expect(await said('off', inserts)).toBe('would be inserted');
+    expect(inserts.describeFields).not.toHaveBeenCalled();
+  });
+
+  it('names no key the target does not let the run set, and the source’s when the target will not say', async () => {
+    const rows = [{ Ext__c: 'a', Alt__c: 'x' }];
+    const said = (by: ReturnType<typeof writer>) =>
+      wouldBeWrittenAtTheRead(run('auto'), by, 'Contact', FIELDS, CREATABLE, rows);
+    const closed = FIELDS.map((f) => (f.name === 'Alt__c' ? { ...f, createable: false } : f));
+
+    expect(await said(writer())).toBe(wouldBeWritten('Alt__c'));
+    expect(await said(writer(closed))).toBe(wouldBeWritten('Ext__c'));
+    expect(await said(writer([]))).toBe('would be inserted');
+    expect(await said(writer('unread'))).toBe(wouldBeWritten('Alt__c'));
+  });
+
+  it('picks the key on every row read of the object, those read before with them', async () => {
     // Read again, a contact whose key repeats one read before: the write
     // picks its key on all of them, and upserts by another.
     const before = new Map([
@@ -172,9 +237,8 @@ describe('wouldBeWrittenAtTheRead', () => {
         },
       ],
     ]);
-    const writer = { upsertRecords: () => undefined };
     expect(
-      wouldBeWrittenAtTheRead(run('auto', before), writer, 'Contact', FIELDS, CREATABLE, [
+      await wouldBeWrittenAtTheRead(run('auto', before), writer(), 'Contact', FIELDS, CREATABLE, [
         { Ext__c: 'b', Alt__c: 'x' },
       ]),
     ).toBe(wouldBeWritten('Ext__c'));

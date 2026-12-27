@@ -281,6 +281,12 @@ describe('the key of a run that upserts, chosen on the rows as read', () => {
     rows: SOURCE.map((row, i) => ({ ...row, [legacy]: `L-${i + 1}` })),
   });
 
+  /** The same, with a code of twelve characters that is an External ID too, the first by name. */
+  const withCode = ({ fields, rows }: Contacts): Contacts => ({
+    fields: [...fields, field('A_Code__c', { length: 20, externalId: true })],
+    rows: rows.map((row, i) => ({ ...row, A_Code__c: `CODE-1234-0${i + 1}` })),
+  });
+
   it.each(['Legacy_Id__c', 'A_Legacy_Id__c'])(
     'upserts by %s, a key that is no person’s, and anonymizes the social security number',
     async (legacy) => {
@@ -374,6 +380,58 @@ describe('the key of a run that upserts, chosen on the rows as read', () => {
     }
     expect(summary.keysAsRead).toBeUndefined();
   });
+
+  it.each<[string, string, Partial<ExecuteOptions>, (contacts: Contacts) => Contacts]>([
+    [
+      'a personal one that comes first by name',
+      'Legacy_Id__c',
+      {},
+      // Customer_SSN__c, before Legacy_Id__c: what the read said, and the write then went by the other.
+      (contacts) => contacts,
+    ],
+    [
+      'one that comes first by name, which the user has cut to the length of a shorter target',
+      'Legacy_Id__c',
+      { decisions: { truncateFields: [{ object: 'Contact', field: 'A_Code__c' }] } },
+      (contacts) => ({
+        ...withCode(contacts),
+        target: [...contacts.fields, field('A_Code__c', { length: 4, externalId: true })],
+      }),
+    ],
+    [
+      'the same, no value of it longer than the target takes',
+      'A_Code__c',
+      { decisions: { truncateFields: [{ object: 'Contact', field: 'A_Code__c' }] } },
+      withCode,
+    ],
+    [
+      'one that comes first by name, which the target does not let the run set',
+      'Legacy_Id__c',
+      {},
+      (contacts) => ({
+        ...withCode(contacts),
+        target: [...contacts.fields, field('A_Code__c', { createable: false, externalId: true })],
+      }),
+    ],
+  ])(
+    'is the one a dry run names at the read, at the write, and the run goes by, beside %s',
+    async (_case, key, options, of) => {
+      const contacts = of(withLegacy('Legacy_Id__c'));
+      const as = { upsertMode: 'auto', ...options } as const;
+      const target = uniqueTarget(true, contacts.fields);
+
+      const dry = await run(uniqueTarget(true), true, { ...as, dryRun: true }, {}, contacts);
+      await run(target, true, as, {}, contacts);
+
+      expect(target.upsertRecords.mock.calls[0]?.[2]).toBe(key);
+      const said = dry.events.flatMap(({ message }) =>
+        message?.includes('would be')
+          ? [/would be .*? on (\w+)|would be inserted/.exec(message)]
+          : [],
+      );
+      expect(said.map((words) => words?.[1])).toEqual([key, key]);
+    },
+  );
 
   it('names the personal key it wrote as read, on a dry run as on the run', async () => {
     const dry = await run(uniqueTarget(true), true, { upsertMode: 'auto', dryRun: true });

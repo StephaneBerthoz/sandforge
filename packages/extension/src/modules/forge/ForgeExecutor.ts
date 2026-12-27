@@ -13732,7 +13732,7 @@ export class ForgeExecutor {
         progress: 0,
         message:
           `[dry-run] ${parent}: ${fresh.length - withTheirAccount} ${more}record(s) ` +
-          wouldBeWrittenAtTheRead(state, this.deps, parent, fields, createableSet, fresh) +
+          (await wouldBeWrittenAtTheRead(state, this.deps, parent, fields, createableSet, fresh)) +
           (withTheirAccount > 0
             ? `, ${withTheirAccount} ${more}would be written by the platform with ${writtenWithWords(parent)}`
             : '') +
@@ -14227,7 +14227,7 @@ export class ForgeExecutor {
           progress: 0,
           message:
             `[dry-run] ${node.objectApiName}: ${inserted} record(s) ` +
-            wouldBeWrittenAtTheRead(
+            (await wouldBeWrittenAtTheRead(
               state,
               this.deps,
               node.objectApiName,
@@ -14235,7 +14235,7 @@ export class ForgeExecutor {
               createableSet,
               records,
               cursor?.carry.tableKeys,
-            ) +
+            )) +
             (withTheirAccount > 0
               ? `, ${withTheirAccount} would be written by the platform with ${writtenWithWords(node.objectApiName)}`
               : '') +
@@ -16808,14 +16808,14 @@ export class ForgeExecutor {
           progress: 0,
           message:
             `[dry-run] ${objectApiName}: ${added - withTheirAccount} more record(s) ` +
-            wouldBeWrittenAtTheRead(
+            (await wouldBeWrittenAtTheRead(
               state,
               this.deps,
               objectApiName,
               fields,
               createableSet,
               records,
-            ) +
+            )) +
             (withTheirAccount > 0
               ? `, ${withTheirAccount} more would be written by the platform with ${writtenWithWords(objectApiName)}`
               : '') +
