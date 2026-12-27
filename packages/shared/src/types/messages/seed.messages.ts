@@ -142,6 +142,11 @@ export interface SeedDescribeObjectResponse extends BaseMessage {
       label: string;
       type: string;
       required: boolean;
+      /**
+       * Set when its describe names a default value: a record goes in without
+       * one, so a CSV import asks for no column of it.
+       */
+      hasDefault?: true;
       picklistValues: string[];
       referenceTo: string[];
       length: number;

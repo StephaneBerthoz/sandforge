@@ -2,6 +2,7 @@ import React, { useCallback, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, AlertTriangle, X, ArrowRight } from 'lucide-react';
 import type { CsvColumnMapping, SeedFieldInfo } from '@sandforge/shared';
+import { requiredFieldsUnmapped } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
 
@@ -217,6 +218,20 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
     [columnMappings],
   );
 
+  /** The fields every new record needs that no column goes to, as the check names them. */
+  const requiredUnmapped = useMemo(
+    () =>
+      requiredFieldsUnmapped(
+        createableFields.map(({ apiName, label, required }) => ({
+          name: apiName,
+          label,
+          needsValue: required,
+        })),
+        new Set(columnMappings.map((mapping) => mapping.sfFieldApiName)),
+      ),
+    [createableFields, columnMappings],
+  );
+
   return (
     <div className="flex flex-col gap-3" data-testid="csv-column-mapper">
       {/* Summary */}
@@ -258,6 +273,19 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
             />
           );
         })}
+      </div>
+
+      {/* Above Next, which stays open: a trigger or a Flow may fill them. The
+          check alone named them, once it was asked for. */}
+      <div role="status">
+        {requiredUnmapped.length > 0 && (
+          <p className="text-xs text-status-warning" data-testid="mapping-required-unmapped">
+            {t('seed.csv.validation.requiredUnmapped', {
+              count: requiredUnmapped.length,
+              fields: requiredUnmapped.map(({ field, label }) => `${label} (${field})`).join(', '),
+            })}
+          </p>
+        )}
       </div>
     </div>
   );

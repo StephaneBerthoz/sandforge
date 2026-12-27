@@ -357,6 +357,43 @@ describe('SeedOpsHandler', () => {
     ]);
   });
 
+  it('marks the required fields a record goes in without, as its describe gives them a default', async () => {
+    // The map step of a CSV import asks for a column of each required field but these.
+    const required = (name: string, defaultValue: unknown) => ({
+      name,
+      label: name,
+      type: 'string',
+      nillable: false,
+      defaultedOnCreate: false,
+      defaultValue,
+      length: 80,
+      createable: true,
+    });
+    mockGetConn.mockResolvedValue({
+      describe: vi.fn().mockResolvedValue({
+        label: 'Region',
+        fields: [required('Name', null), required('Code__c', 'EU')],
+      }),
+    } as never);
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-defaults',
+        type: 'seed:describe-object',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', objectApiName: 'Region__c' },
+      }),
+    );
+
+    const response = vi.mocked(deps.broker.postToWebview).mock.calls[0][0] as BaseMessage & {
+      payload: { fields: Array<{ fieldApiName: string; required: boolean; hasDefault?: true }> };
+    };
+    expect(response.payload.fields.map((f) => [f.fieldApiName, f.required, f.hasDefault])).toEqual([
+      ['Name', true, undefined],
+      ['Code__c', true, true],
+    ]);
+  });
+
   it("names the object on each field, so the wizard gives a contact's name field a person's name", async () => {
     // The wizard builds a field's first rule from the field this answers and
     // nothing else; without its object, a contact's nickname got a company.

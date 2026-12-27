@@ -286,6 +286,29 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(screen.queryByTestId('csv-back-button')).toBeNull();
   });
 
+  it('names under the mapping the fields every new record needs, as long as no column goes to them', async () => {
+    // They were named by the check alone, once Next was pressed.
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Contact', [
+      { ...field('LastName'), label: 'Last Name', required: true },
+      { ...field('Region__c'), label: 'Region', required: true, hasDefault: true },
+      field('Title'),
+    ]);
+    await pickFile('Family,Title\nDoe,CEO\n', 'Doe');
+    fireEvent.click(next());
+
+    expect(screen.getByTestId('mapping-required-unmapped').textContent).toBe(
+      'Every new record needs this field, and no column of the file goes to it: Last Name (LastName). Map a column to it, or add the missing column to the file.',
+    );
+    // A trigger of the org may fill it: the check is still offered.
+    expect(next().disabled).toBe(false);
+    mapColumn('Family', 'LastName');
+    expect(screen.queryByTestId('mapping-required-unmapped')).toBeNull();
+    mapColumn('Family', '');
+    expect(screen.getByTestId('mapping-required-unmapped')).toBeDefined();
+  });
+
   it('offers Proceed Anyway for one bad row of a long file, and says before Execute which values are in no list', async () => {
     await openMapStep(99);
     fireEvent.click(next());

@@ -205,7 +205,8 @@ function csvFieldsOf(fields: DescribedFields): SeedFieldInfo[] {
     apiName: field.fieldApiName,
     label: field.label,
     type: field.type,
-    required: field.required,
+    // The check asks for no column of a field its describe gives a default to.
+    required: field.required && !field.hasDefault,
     defaultValue: null,
     picklistValues: field.picklistValues,
     ...(field.referenceTo.length > 0 ? { referenceTo: field.referenceTo[0] } : {}),

@@ -520,6 +520,7 @@ export {
   seedTemplateLink,
 } from './utils/editor-link.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
+export { requiredFieldsUnmapped, type FieldOnCreate } from './utils/required-fields.js';
 export {
   freeSyncConfigName,
   syncConfigNameRefused,

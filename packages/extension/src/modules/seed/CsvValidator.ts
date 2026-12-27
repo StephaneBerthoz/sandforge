@@ -1,4 +1,5 @@
 import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
+import { requiredFieldsUnmapped } from '@sandforge/shared';
 import { hasValuesOfItsOwn } from '../forge/stages/RecordTypePicklists.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
@@ -41,22 +42,20 @@ function needsValue(field: DescribeField): boolean {
 
 /**
  * The fields every new record needs that no column goes to: the check said
- * such a file valid, and the org refused each of its rows. The name of a
- * person account is made of its `LastName`.
+ * such a file valid, and the org refused each of its rows.
  */
 function requiredUnmapped(
   fields: readonly DescribeField[],
   mapped: ReadonlySet<string>,
 ): { field: string; label: string }[] {
-  return fields
-    .filter(
-      (field) =>
-        field.createable !== false &&
-        needsValue(field) &&
-        !mapped.has(field.name) &&
-        !(field.name === 'Name' && mapped.has('LastName')),
-    )
-    .map(({ name, label }) => ({ field: name, label }));
+  return requiredFieldsUnmapped(
+    fields.map((field) => ({
+      name: field.name,
+      label: field.label,
+      needsValue: field.createable !== false && needsValue(field),
+    })),
+    mapped,
+  );
 }
 
 /** A cell of a unique field as the org compares it: as written, letters in any case for one. */

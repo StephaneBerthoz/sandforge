@@ -1635,6 +1635,7 @@ export class SeedOpsHandler implements DomainHandler {
           type: string;
           nillable: boolean;
           defaultedOnCreate: boolean;
+          defaultValue?: unknown;
           unique?: boolean;
           picklistValues?: { value: string; active?: boolean }[];
           referenceTo?: string[];
@@ -1651,6 +1652,7 @@ export class SeedOpsHandler implements DomainHandler {
           label: f.label,
           type: f.type,
           required: !f.nillable && !f.defaultedOnCreate,
+          ...(f.defaultValue != null ? { hasDefault: true as const } : {}),
           // Those the org still takes: an inactive one was offered, and drawn.
           picklistValues: activeValues(f),
           referenceTo: f.referenceTo ?? [],
