@@ -81,6 +81,7 @@ afterAll(() => {
 async function answerBehind(
   port: number,
   args: readonly string[],
+  user = 'jane:s3cret',
 ): Promise<{ code: number | null; answer: Record<string, unknown>; said: string }> {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
@@ -90,7 +91,7 @@ async function answerBehind(
     PATH: bin,
     HOME: join(folder, 'home'),
     SANDFORGE_JOURNAL_DIR: join(folder, 'home', '.sandforge'),
-    HTTPS_PROXY: `http://jane:s3cret@127.0.0.1:${port}`,
+    HTTPS_PROXY: `http://${user}@127.0.0.1:${port}`,
   });
   const child = spawn(
     process.execPath,
@@ -149,6 +150,29 @@ describe.skipIf(process.platform === 'win32')('a command behind a proxy that ref
           /^DEV was not reached, and sandforge seed writes to no org it cannot tell from a production one\. .* Nothing was written\.$/,
         ) as unknown,
       });
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'says an address nothing can read, and none of the user nor the password Node would print of it',
+    async () => {
+      for (const user of ['jane.doe:s3#cret', 'jane.doe:50%cret']) {
+        const { code, answer, said } = await answerBehind(
+          proxy.port,
+          ['monitor', '--org', 'DEV', '--op', 'api-usage'],
+          user,
+        );
+
+        expect(code, said).toBe(1);
+        expect(answer['refused']).toEqual({
+          code: 'ORG_TEMPORARILY_UNREACHABLE',
+          message: expect.stringMatching(
+            /^The proxy HTTPS_PROXY names, .* was not called: the user or the password in its address/,
+          ) as unknown,
+        });
+        expect(said).not.toMatch(/jane|doe|cret|DEP0170|URIError|\n\s+at /);
+      }
     },
     STARTS_WITHIN,
   );
