@@ -3134,6 +3134,7 @@ describe('ForgeHandler', () => {
         contactPoints: 'neutralized',
         contactPointFields: 2,
         contactPointValues: 5,
+        startedAt: expect.any(String),
       });
     });
 
@@ -3149,6 +3150,7 @@ describe('ForgeHandler', () => {
         contactPoints: 'kept',
         contactPointFields: 0,
         contactPointValues: 0,
+        startedAt: expect.any(String),
       });
     });
 
@@ -3354,7 +3356,7 @@ describe('ForgeHandler', () => {
         expect.objectContaining({
           outcome: 'cancelled',
           objects: [{ objectApiName: 'Account', created: 2, updated: 0, deleted: 0, failed: 0 }],
-          details: {},
+          details: { startedAt: expect.any(String) },
         }),
       ]);
     });
@@ -3455,7 +3457,7 @@ describe('ForgeHandler', () => {
         expect.objectContaining({
           outcome: 'cancelled',
           objects: [{ objectApiName: 'Account', created: 0, updated: 0, deleted: 0, failed: 2 }],
-          details: {},
+          details: { startedAt: expect.any(String) },
         }),
       ]);
     });

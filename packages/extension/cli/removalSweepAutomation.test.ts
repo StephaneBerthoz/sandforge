@@ -19,6 +19,7 @@ import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationRea
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun } from './auditTrail.js';
 import { main as cloneMain } from './sandforge-clone.js';
 import { main as seedMain } from './sandforge-seed.js';
@@ -797,6 +798,31 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(org.ids('Task')).toEqual([fakeId('00T', 1)]);
       expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
       expect(stdout).not.toContain('--sweep-untied is refused');
+    });
+
+    it('takes none beside a restore begun as this run wrote and ended an hour after it', async () => {
+      // Dated by its end alone, it was seen by no one: what came late went,
+      // some of it brought back by the restore.
+      const run = {
+        action: 'backup_restore',
+        module: 'dataops',
+        operationId: 'beside-3',
+        orgId: ORG_ID,
+        outcome: 'success',
+        objects: [],
+      } as const;
+      noteRunBegun(run, 0, new Date('2026-10-01T10:00:03.000Z'));
+      noteRunWritten(run);
+      auditCliRun(
+        run,
+        new Map([[ORG_ID, { alias: 'TGT', username: '' }]]),
+        new Date('2026-10-01T11:00:00.000Z'),
+      );
+
+      expect(await remove('--sweep', '--sweep-late', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
+      expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
     });
   });
 

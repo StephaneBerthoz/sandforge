@@ -14,6 +14,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
+import { auditedRunsOf, otherRunsInSweep } from './removalSweep.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import {
@@ -1898,6 +1899,33 @@ describe('DataOpsHandler', () => {
         expect(trail).not.toContain('Industry');
       });
 
+      it('dates a restore from its first write, so that the sweep of a clone it began beside sees it, ended an hour later', async () => {
+        // Dated by its end alone, it was no run of the clone's window, and
+        // --sweep-late took what its records had the org make.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T09:04:00.000Z') });
+        const { upsert } = await mockConnection();
+        upsert.mockImplementation(async () => {
+          vi.setSystemTime(new Date('2026-10-15T10:04:00.000Z'));
+          return [{ success: true, id: '001000000000001' }];
+        });
+        const store = storeWithBackup([backedUpRecord]);
+
+        await handler.handle(rollbackMsg('org-1')).finally(() => vi.useRealTimers());
+
+        const { entries } = new AuditTrailStore(store).list();
+        expect(entries).toEqual([
+          expect.objectContaining({
+            outcome: 'success',
+            timestamp: '2026-10-15T10:04:00.000Z',
+            details: { startedAt: '2026-10-15T09:04:00.000Z' },
+          }),
+        ]);
+        const cloned = { first: '2026-10-15T09:00:00.000Z', last: '2026-10-15T09:05:00.000Z' };
+        expect(otherRunsInSweep(cloned, auditedRunsOf(entries))).toEqual([
+          { ids: [], idsUntold: true },
+        ]);
+      });
+
       it('stops a restore cancelled through its registry entry before its next batch, and records it cancelled with what it wrote', async () => {
         const { upsert } = await mockConnection();
         const registry = new BackgroundOperationRegistry();
@@ -2705,6 +2733,8 @@ describe('DataOpsHandler', () => {
         sourceOrgId: 'org-1',
         outcome: 'partial',
         objects: [{ objectApiName: 'Contact', created: 0, updated: 1, deleted: 0, failed: 1 }],
+        // When it began to write, for the sweep of a run beside it.
+        details: { startedAt: expect.stringMatching(/^2\d{3}-.*Z$/) },
       });
       // Neither the value masked nor the value it was masked with.
       const stored = JSON.stringify([store.get('audit:trail'), store.get('lineage:runs')]);
@@ -3875,11 +3905,12 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
       const runs = (audited() as AuditLogEntry[]).filter(
         (one) => one.action === 'anonymize_execute',
       );
+      const startedAt = expect.any(String);
       expect(runs.map((one) => [one.operationId, one.outcome, one.details])).toEqual(
         expect.arrayContaining([
-          ['run-1', 'cancelled', { organizationId }],
-          ['run-2', 'cancelled', { organizationId, resumes: 'run-1' }],
-          ['run-3', 'success', { organizationId, resumes: 'run-1' }],
+          ['run-1', 'cancelled', { organizationId, startedAt }],
+          ['run-2', 'cancelled', { organizationId, resumes: 'run-1', startedAt }],
+          ['run-3', 'success', { organizationId, resumes: 'run-1', startedAt }],
         ]),
       );
       expect(runs).toHaveLength(3);

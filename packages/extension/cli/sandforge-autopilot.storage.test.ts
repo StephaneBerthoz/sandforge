@@ -120,6 +120,7 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
     const before = trail().length;
 
     await main(argv('--object', 'Lead', '--plan-only'));
+    const asked = Date.now();
     await main(argv('--object', 'Lead', '--json'));
 
     const added = trail().slice(before);
@@ -128,6 +129,10 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
     ).toEqual([['autopilot_execute', 'autopilot', 'success', 'cli', ORG_ID, 'TGT']]);
     expect(added[0]?.objects?.find((o) => o.objectApiName === 'Lead')?.created).toBeGreaterThan(0);
     expect(added[0]?.userId).toMatch(/^sha256:/);
+    // When it began to write, for the sweep of a run it wrote beside.
+    const began = Date.parse(String(added[0]?.details['startedAt']));
+    expect(began).toBeGreaterThanOrEqual(asked);
+    expect(began).toBeLessThanOrEqual(Date.parse(added[0]?.timestamp ?? ''));
   });
 
   it('records a run stopped before its first write as stopped, under the code of a cancel, and one stopped once it wrote as cancelled', async () => {

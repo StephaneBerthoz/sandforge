@@ -566,6 +566,43 @@ describe('recordWriteRun', () => {
     expect(records(org)).toEqual({ mb: 7, runs: 2, minutes: 1 });
   });
 
+  it('dates a run from when it was let through to write, for the sweep of another run to tell when it wrote', () => {
+    // A restore begun in the window of a clone and ended an hour after it was
+    // dated by its end alone, and the sweep of the clone's removal took what
+    // the restore had brought back under the clone's records.
+    const deps = makeDeps();
+    const detailsOf = (operationId: string) =>
+      new AuditTrailStore(deps.configStore)
+        .list()
+        .entries.find((entry) => entry.operationId === operationId)?.details;
+    const began = new Date('2026-10-15T09:04:00.000Z');
+    const ended = new Date('2026-10-15T10:04:00.000Z');
+    for (const action of ['backup_restore', 'anonymize_execute'] as const) {
+      noteRunBegun({ action, orgId: 'org-t', operationId: `op-${action}` }, 0, began);
+      // Noted again as it goes on: it began at the first.
+      noteRunBegun({ action, orgId: 'org-t', operationId: `op-${action}` }, 0, ended);
+      recordWriteRun(deps, run({ action, operationId: `op-${action}` }), ended);
+      expect(detailsOf(`op-${action}`)).toEqual({ startedAt: began.toISOString() });
+    }
+
+    // One that says itself when it began is dated as it says.
+    noteRunBegun({ action: 'frozen_load', orgId: 'org-t', operationId: 'op-load' }, 4, ended);
+    const details = { startedAt: began.toISOString() };
+    recordWriteRun(deps, run({ action: 'frozen_load', operationId: 'op-load', details }), ended);
+    expect(detailsOf('op-load')).toEqual(details);
+
+    // Stopped before it wrote, or another entry under its operation: no date.
+    noteRunBegun({ action: 'seed_execute', orgId: 'org-t', operationId: 'op-stop' }, 0, began);
+    recordWriteRun(deps, run({ action: 'checkpoint_take', operationId: 'op-stop' }), ended);
+    expect(detailsOf('op-stop')).toEqual({});
+    recordWriteRun(
+      deps,
+      run({ action: 'seed_execute', operationId: 'op-stop', outcome: 'stopped', objects: [] }),
+      ended,
+    );
+    expect(detailsOf('op-stop')).toEqual({});
+  });
+
   it("weighs a run's end as its gate weighed each record of it, when the gate says", () => {
     // 10 person accounts let through at 4 KB each, ended as 10 accounts.
     const org = '00D000000000005AAA';

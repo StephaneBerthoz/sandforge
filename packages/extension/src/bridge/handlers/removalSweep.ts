@@ -374,9 +374,10 @@ export function inSweepWindow(
 
 /**
  * The writes the audit trail alone keeps of: what no run file names, for a
- * sweep of another module's run. Of all but a load, only the end is dated: one
- * that wrote in the window and ended past it, more than a quarter of an hour
- * on, is not seen.
+ * sweep of another module's run. Each entry says when its run began
+ * (`noteRunBegun`), so one that wrote in the window is seen however long after
+ * it ended; an entry of a version before 1.96.0 dates the end alone, but for a
+ * load, and one killed before its end leaves none.
  */
 const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'autopilot_execute',
@@ -397,10 +398,9 @@ const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
 
 /**
  * The runs the audit trail names of an org that no run file does, as the sweep
- * of a run of another module is told of them, dated by when each ended, and by
- * when it began where its entry says so, as a load's does: what they wrote is
- * not named, and they count all the same. Nothing of a run that was stopped
- * before it wrote.
+ * of a run of another module is told of them, from when each began, where its
+ * entry says so, to when it ended: what they wrote is not named, and they
+ * count all the same. Nothing of a run that was stopped before it wrote.
  *
  * @param own - The action of the module the sweep is for, which tells its own runs apart.
  */

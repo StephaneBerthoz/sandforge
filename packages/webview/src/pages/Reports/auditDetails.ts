@@ -25,7 +25,12 @@ const WORDED_VALUES: ReadonlySet<string> = new Set([
 ]);
 
 /** The details that hold a date, read as the entry's own timestamp is. */
-const DATE_VALUES: ReadonlySet<string> = new Set(['grantedAt', 'loadedAt']);
+const DATE_VALUES: ReadonlySet<string> = new Set([
+  'grantedAt',
+  'lastWriteAt',
+  'loadedAt',
+  'startedAt',
+]);
 
 /** A key the catalogue does not name, in words: `recordsLeft` reads "Records left". */
 function spelledOut(key: string): string {

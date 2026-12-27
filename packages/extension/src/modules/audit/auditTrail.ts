@@ -367,19 +367,39 @@ export function noteRunWritten(
   run: Pick<WriteRun, 'action' | 'orgId' | 'objects'> & Partial<Pick<WriteRun, 'operationId'>>,
   now: Date = new Date(),
 ): void {
+  const begun = begunAs(run);
+  if (begun) begun.ended = true;
   if (!RECORD_WRITES.has(run.action)) return;
   noteStorageWritten(run.orgId, writtenOfCounts(run.objects ?? []), {
     now,
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
   });
-  if (run.operationId !== undefined) begunHere.delete(run.operationId);
+}
+
+/** A run this process noted as begun: what it does, the org it writes to, since when. */
+interface RunBegun {
+  action: AuditAction;
+  orgId: string;
+  at: string;
+  /** Its end is noted ({@link noteRunWritten}). */
+  ended?: true;
 }
 
 /**
- * The runs this process noted as begun ({@link noteRunBegun}) and not yet as
- * ended ({@link noteRunWritten}), by operation: the org each writes to.
+ * The runs this process noted as begun ({@link noteRunBegun}), by operation:
+ * those that ended stay, as a command line notes what a run wrote before it
+ * makes its entry, which says when the run began.
  */
-const begunHere = new Map<string, string>();
+const begunHere = new Map<string, RunBegun>();
+
+/**
+ * What a run was noted as begun with, or undefined: a checkpoint taken for a
+ * run, recorded under its operation, is not that run.
+ */
+function begunAs(run: Pick<WriteRun, 'action'> & { operationId?: string }): RunBegun | undefined {
+  const begun = run.operationId !== undefined ? begunHere.get(run.operationId) : undefined;
+  return begun?.action === run.action ? begun : undefined;
+}
 
 /**
  * End a run this process noted as begun, once its operation is over, when
@@ -392,10 +412,10 @@ const begunHere = new Map<string, string>();
  * @param now - When its operation ended (injected by tests).
  */
 export function endRunBegun(operationId: string, now: Date = new Date()): void {
-  const orgId = begunHere.get(operationId);
-  if (orgId === undefined) return;
-  begunHere.delete(operationId);
-  noteStorageEnded(orgId, operationId, { now });
+  const begun = begunHere.get(operationId);
+  if (begun === undefined || begun.ended) return;
+  begun.ended = true;
+  noteStorageEnded(begun.orgId, operationId, { now });
 }
 
 /**
@@ -416,6 +436,10 @@ export interface RunEstimate {
  * did not see each other: the second read room the first was about to take.
  * Given what the gate weighed a record of each object at, what the run wrote
  * is weighed so once it ends: a person account at 4 KB, not as any account.
+ *
+ * Its entry says when it began ({@link auditEntryOf}), a run no gate weighed
+ * included, as a restore or a masking, given 0: the sweep of a run it wrote
+ * beside tells by it that it did (`auditedRunsOf`).
  * Never throws.
  */
 export function noteRunBegun(
@@ -423,13 +447,21 @@ export function noteRunBegun(
   estimate: number | RunEstimate,
   now: Date = new Date(),
 ): void {
+  const begun = begunAs(run);
+  // Noted again as it goes on, it began at the first.
+  if (begun === undefined || begun.ended) {
+    begunHere.set(run.operationId, {
+      action: run.action,
+      orgId: run.orgId,
+      at: now.toISOString(),
+    });
+  }
   if (!RECORD_WRITES.has(run.action)) return;
   const { mb, rowBytes } = typeof estimate === 'number' ? { mb: estimate } : estimate;
   noteStorageBegun(run.orgId, run.operationId, mb, {
     now,
     ...(rowBytes !== undefined ? { rowBytes } : {}),
   });
-  begunHere.set(run.operationId, run.orgId);
 }
 
 /**
@@ -438,7 +470,9 @@ export function noteRunBegun(
  *
  * Nothing of the data goes in: object names and counts, the org, the
  * outcome, the guard's decision, the user as a hash of the username
- * ({@link auditUserKey}) and, for a path that says it, how the run was set up.
+ * ({@link auditUserKey}), when a run that wrote began, where this process
+ * noted it ({@link noteRunBegun}) and the run does not say it itself, and, for
+ * a path that says it, how the run was set up.
  * Error messages stay out too, because a Salesforce error can quote the value
  * it refused.
  *
@@ -466,6 +500,7 @@ export function auditEntryOf(
   const sourceOrgId = run.source?.origin === 'org' ? run.source.orgId : undefined;
   const sourceOrg = sourceOrgId !== undefined ? deps.orgManager.getOrg(sourceOrgId) : undefined;
   const sourceOrgAlias = sourceOrg ? orgDisplayName(sourceOrg) : undefined;
+  const startedAt = run.outcome === 'stopped' ? undefined : begunAs(run)?.at;
   return {
     id: run.replaces ?? crypto.randomUUID(),
     action: run.action,
@@ -487,7 +522,11 @@ export function auditEntryOf(
     ...(run.beforeRun ? { beforeRun: { ...run.beforeRun } } : {}),
     ...(run.fit ? { fit: { ...run.fit } } : {}),
     ...(run.orgReaction ? { orgReaction: run.orgReaction } : {}),
-    details: { ...run.details, ...(run.code ? { code: run.code } : {}) },
+    details: {
+      ...(startedAt !== undefined ? { startedAt } : {}),
+      ...run.details,
+      ...(run.code ? { code: run.code } : {}),
+    },
     timestamp: now.toISOString(),
   };
 }

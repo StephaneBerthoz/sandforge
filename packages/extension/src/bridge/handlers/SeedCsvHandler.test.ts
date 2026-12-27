@@ -569,7 +569,7 @@ describe('SeedCsvHandler', () => {
           expect.objectContaining({
             outcome: 'cancelled',
             objects: [{ objectApiName: 'Account', created: 1, updated: 0, deleted: 0, failed: 0 }],
-            details: {},
+            details: { startedAt: expect.any(String) },
           }),
         ]);
       });

@@ -84,6 +84,8 @@ describe('runGuardedRemoval', () => {
         outcome: 'success',
         guard: 'allowed',
         objects: [{ objectApiName: 'Contact', created: 0, updated: 0, deleted: 2, failed: 0 }],
+        // When it began to write, for the sweep of a run beside it.
+        details: { startedAt: expect.stringMatching(/^2\d{3}-.*Z$/) },
       }),
     ]);
   });

@@ -369,7 +369,12 @@ describe('DataOpsHandler — masking in slices', () => {
       expect.objectContaining({
         action: 'anonymize_execute',
         outcome: 'success',
-        details: { setId: 'run-1', sliceSize: 1000, slices: '1,2,3' },
+        details: {
+          startedAt: expect.any(String),
+          setId: 'run-1',
+          sliceSize: 1000,
+          slices: '1,2,3',
+        },
       }),
     ]);
     // Its progress names the slice and its phase.

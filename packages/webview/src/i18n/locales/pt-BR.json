@@ -4257,6 +4257,8 @@
       "answeredBy": "Resposta de",
       "trigger": "Gatilho",
       "grantedAt": "Confirmado em",
+      "startedAt": "Iniciado em",
+      "lastWriteAt": "Última gravação em",
       "checkpointId": "Ponto de verificação",
       "records": "Registros",
       "objects": "Objetos",

@@ -1589,8 +1589,8 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   }
 
   // What this machine's audit trail alone names — a Frozen load, an Autopilot
-  // run, a restore, a rewind —, dated by its end, a load from its start: its
-  // records are not named, and it counts all the same, as the panel counts it.
+  // run, a restore, a rewind —, from its start to its end: its records are not
+  // named, and it counts all the same, as the panel counts it.
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
@@ -1600,7 +1600,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
         ids: [],
         idsUntold: true,
         ...(createsNone ? { createsNone } : {}),
-        // One dated by its end alone may have written in the window before it.
+        // One an earlier version dated by its end alone may have written in the window before it.
         ...(from < to && outside(from, to) ? { outsideWindow: true } : {}),
       });
     }

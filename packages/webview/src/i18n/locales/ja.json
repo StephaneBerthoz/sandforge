@@ -3937,6 +3937,8 @@
       "answeredBy": "回答者",
       "trigger": "トリガー",
       "grantedAt": "承認日時",
+      "startedAt": "開始日時",
+      "lastWriteAt": "最後の書き込み日時",
       "checkpointId": "チェックポイント",
       "records": "レコード",
       "objects": "オブジェクト",

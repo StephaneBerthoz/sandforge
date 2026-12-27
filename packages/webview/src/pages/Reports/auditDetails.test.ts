@@ -50,6 +50,12 @@ describe('auditDetailLines', () => {
     ]);
   });
 
+  it('says when a run began and last wrote as a date, not as the instant the host kept', () => {
+    expect(
+      said({ startedAt: '2026-10-15T09:04:00.000Z', lastWriteAt: '2026-10-15T10:03:58.000Z' }),
+    ).toEqual(['Began at: 2026-10-15 09:04:00', 'Last write at: 2026-10-15 10:03:58']);
+  });
+
   it('spells out a key no catalogue names, so a newer host stays readable', () => {
     expect(said({ recordsTakenBack: 3, some_other_key: 'x' })).toEqual([
       'Records taken back: 3',

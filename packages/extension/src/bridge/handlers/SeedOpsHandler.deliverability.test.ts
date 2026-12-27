@@ -387,7 +387,10 @@ describe('SeedOpsHandler — a seed on the emails of what still runs', () => {
 
     expect(steps).toContain('deliverability read');
     expect(steps).not.toContain('question');
-    expect(auditEntry()?.details).toEqual({ deliverability: 'withheld' });
+    expect(auditEntry()?.details).toEqual({
+      deliverability: 'withheld',
+      startedAt: expect.any(String),
+    });
   });
 
   it('reads nothing of an org whose automation sends nothing', async () => {

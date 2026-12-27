@@ -176,7 +176,7 @@ import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { withGivenAnswer, type SafetyTier } from '../../core/precheck/ProductionGuard.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { noteStorageWritten } from '../../modules/forge/storageWritten.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import {
@@ -4406,6 +4406,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       held = holding.held;
 
+      noteRunBegun(run, 0);
       sendOperationStarted(
         this.deps,
         rollbackOpId,
@@ -6988,6 +6989,7 @@ export class DataOpsHandler implements DomainHandler {
       const description = replies.pipeline
         ? `Pipeline anonymization with ${template.name}`
         : `Anonymizing with ${template.name}`;
+      noteRunBegun(run, 0);
       sendOperationStarted(this.deps, operationId, 'dataops', description);
       unrecorded = true;
       begun = true;

@@ -4257,6 +4257,8 @@
       "answeredBy": "Réponse de",
       "trigger": "Déclencheur",
       "grantedAt": "Confirmé le",
+      "startedAt": "Commencé le",
+      "lastWriteAt": "Dernière écriture le",
       "checkpointId": "Point de contrôle",
       "records": "Enregistrements",
       "objects": "Objets",

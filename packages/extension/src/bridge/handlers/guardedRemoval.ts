@@ -16,7 +16,7 @@ import {
 } from './HandlerTypes.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { removalOutcome } from '../../modules/dataops/RecordRemoval.js';
 import type { WriteCounts } from '../../modules/dataops/RecordRemoval.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
@@ -161,6 +161,8 @@ export async function runGuardedRemoval(
     };
   }
 
+  // Its entry says when it began: the sweep of a run it wrote beside reads it.
+  noteRunBegun({ action: removal.action, orgId: removal.orgId, operationId }, 0);
   sendOperationStarted(deps, operationId, 'dataops', removal.description);
   const stop = new AbortController();
   let settle: (err?: unknown) => void = () => {};

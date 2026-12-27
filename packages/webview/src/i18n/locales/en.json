@@ -4257,6 +4257,8 @@
       "answeredBy": "Answered by",
       "trigger": "Trigger",
       "grantedAt": "Confirmed at",
+      "startedAt": "Began at",
+      "lastWriteAt": "Last write at",
       "checkpointId": "Checkpoint",
       "records": "Records",
       "objects": "Objects",

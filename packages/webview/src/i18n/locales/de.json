@@ -4257,6 +4257,8 @@
       "answeredBy": "Antwort von",
       "trigger": "Auslöser",
       "grantedAt": "Bestätigt am",
+      "startedAt": "Begonnen am",
+      "lastWriteAt": "Letzter Schreibvorgang am",
       "checkpointId": "Prüfpunkt",
       "records": "Datensätze",
       "objects": "Objekte",
