@@ -10,10 +10,10 @@ import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
   keyedShuffle,
   namesHeldBy,
-  PERSONA_FIELD_MAP,
+  personaPartOf,
   PersonaRegistry,
 } from '../autopilot/SmartAnonymizer.js';
-import type { HeldNames } from '../autopilot/SmartAnonymizer.js';
+import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
@@ -27,9 +27,10 @@ const LEAD_ADDRESS_FIELDS: Readonly<Record<string, keyof AnonymizedPersona>> = {
   PostalCode: 'postalCode',
 };
 
-/** The part of a persona a field takes, when it takes one. */
-function personaFieldOf(fieldApiName: string): keyof AnonymizedPersona | undefined {
-  if (Object.hasOwn(PERSONA_FIELD_MAP, fieldApiName)) return PERSONA_FIELD_MAP[fieldApiName];
+/** The part of a persona a field of an object takes, when it takes one. */
+function personaFieldOf(objectApiName: string, fieldApiName: string): PersonaPart | undefined {
+  const part = personaPartOf(objectApiName, fieldApiName);
+  if (part !== undefined) return part;
   if (Object.hasOwn(LEAD_ADDRESS_FIELDS, fieldApiName)) return LEAD_ADDRESS_FIELDS[fieldApiName];
   return undefined;
 }
@@ -57,7 +58,7 @@ function knownValuesOf(
       !isPersonNameField(field) &&
       !namesSomeoneWhole(rule.objectApiName, field) &&
       !namesAParty(field) &&
-      personaFieldOf(field) === undefined &&
+      personaFieldOf(rule.objectApiName, field) === undefined &&
       !isContactPointValue(value)
     ) {
       return [];
@@ -448,7 +449,7 @@ export class AnonymizationEngine {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
     const registry = this.registryFor(rule);
     const persona = registry.getPersona(personaKey, names);
-    const personaField = personaFieldOf(rule.fieldApiName);
+    const personaField = personaFieldOf(rule.objectApiName, rule.fieldApiName);
     if (personaField === 'email') {
       return undeliverable(persona.email);
     }

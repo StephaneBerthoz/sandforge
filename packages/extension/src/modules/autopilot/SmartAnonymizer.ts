@@ -8,6 +8,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sandforge/shared';
 
+import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { namePartOf } from './namedPersonFields.js';
 
@@ -98,6 +99,24 @@ export const PERSONA_FIELD_MAP: Record<string, keyof AnonymizedPersona> = {
   PersonMailingPostalCode: 'postalCode',
   PersonOtherPostalCode: 'postalCode',
 };
+
+/** What a field takes of a persona: one of its parts, or its first and last name together. */
+export type PersonaPart = keyof AnonymizedPersona | 'wholeName';
+
+/**
+ * What a field of an object takes of a persona, when it takes something. The
+ * `Name` of a record that is someone -- a technician, whoever writes in by a
+ * messaging channel -- is theirs; any other's is a company's, as an account's.
+ */
+export function personaPartOf(
+  objectApiName: string,
+  fieldApiName: string,
+): PersonaPart | undefined {
+  if (!Object.hasOwn(PERSONA_FIELD_MAP, fieldApiName)) return undefined;
+  return fieldApiName === 'Name' && namesSomeoneWhole(objectApiName, fieldApiName)
+    ? 'wholeName'
+    : PERSONA_FIELD_MAP[fieldApiName];
+}
 
 /**
  * Keyed Fisher-Yates permutation of the characters of `value`.
@@ -212,11 +231,17 @@ function nameIndexOf(hash: number): number {
 export interface HeldNames {
   readonly firstName?: unknown;
   readonly lastName?: unknown;
+  /** The name of a record that is someone, in one field. */
+  readonly wholeName?: unknown;
 }
 
 /** The names a record of the platform holds in the fields a persona fills. */
 export function namesHeldBy(record: Readonly<Record<string, unknown>>): HeldNames {
-  return { firstName: record['FirstName'], lastName: record['LastName'] };
+  return {
+    firstName: record['FirstName'],
+    lastName: record['LastName'],
+    wholeName: record['Name'],
+  };
 }
 
 /** A name as two spellings of it compare: 'RILEY', ' Riley' and 'Rìley' are one name. */
@@ -320,9 +345,11 @@ export class PersonaRegistry {
 
     const heldFirst = nameKey(held.firstName);
     const heldLast = nameKey(held.lastName);
+    const heldWhole = nameKey(held.wholeName);
     const isHeld = (pick: number): boolean => {
-      const drawn = nameOf(pick);
-      return nameKey(drawn.firstName) === heldFirst || nameKey(drawn.lastName) === heldLast;
+      const first = nameKey(nameOf(pick).firstName);
+      const last = nameKey(nameOf(pick).lastName);
+      return first === heldFirst || last === heldLast || `${first} ${last}` === heldWhole;
     };
     let hash = keyedSeed(this.key, `persona:${sourceRecordId}`);
     /** The last draw that gives the record none of its own names back: what it takes once names run out. */
@@ -365,7 +392,8 @@ export class PersonaRegistry {
    *
    * @param held - The value it replaces.
    */
-  valueOver(persona: AnonymizedPersona, part: keyof AnonymizedPersona, held: unknown): string {
+  valueOver(persona: AnonymizedPersona, part: PersonaPart, held: unknown): string {
+    if (part === 'wholeName') return `${persona.firstName} ${persona.lastName}`;
     const drawn = persona[part];
     const list = part === 'company' ? this.companies : part === 'city' ? this.cities : undefined;
     if (list === undefined || nameKey(drawn) !== nameKey(held)) return drawn;
@@ -627,9 +655,9 @@ export class SmartAnonymizer {
     names: HeldNames,
   ): string {
     const persona = this.personaRegistry.getPersona(recordId, names);
-    const personaKey = PERSONA_FIELD_MAP[fieldApiName];
-    if (personaKey) {
-      return this.personaRegistry.valueOver(persona, personaKey, value);
+    const part = personaPartOf(objectApiName, fieldApiName);
+    if (part) {
+      return this.personaRegistry.valueOver(persona, part, value);
     }
     // Fallback: a fixed-width token keyed with the salt, so it cannot be
     // matched back to a record id by recomputing it.

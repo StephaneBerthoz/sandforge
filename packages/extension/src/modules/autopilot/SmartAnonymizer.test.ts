@@ -274,6 +274,32 @@ describe('SmartAnonymizer', () => {
       expect(second).toStrictEqual(first);
     });
 
+    it('gives a record that is someone, named in Name alone, a first and a last name, and an account a company', () => {
+      const named = (objectApiName: string, id: string) =>
+        anonymizer.anonymize(
+          [{ Id: id, Name: 'Jeanne Martinez' }],
+          [
+            makeRule({
+              objectApiName: objectApiName as ApiName,
+              fieldApiName: 'Name',
+              fieldType: 'string',
+              fieldLength: 255,
+            }),
+          ],
+          objectApiName as ApiName,
+        )[0]?.Name;
+
+      for (const [objectApiName, id] of [
+        ['ServiceResource', '0Hnxx000001'],
+        ['MessagingEndUser', '0PAxx000001'],
+      ] as const) {
+        const written = named(objectApiName, id);
+        const persona = registry.getPersona(id);
+        expect(written, objectApiName).toBe(`${persona.firstName} ${persona.lastName}`);
+      }
+      expect(named('Account', '001xx000001')).toBe(registry.getPersona('001xx000001').company);
+    });
+
     describe('a source anonymized before, whose names are the ones a persona draws from', () => {
       const FIELDS = ['FirstName', 'LastName', 'Company', 'MailingCity'];
       const rules = FIELDS.map((fieldApiName) => makeRule({ fieldApiName, method: 'fake' }));
@@ -318,6 +344,17 @@ describe('SmartAnonymizer', () => {
           'Contact' as ApiName,
         );
         expect(row?.FirstName).not.toBe(firstName);
+      });
+
+      it('gives a record named in Name alone another whole name than its own', () => {
+        const { firstName, lastName } = new PersonaRegistry('some-key').getPersona('0Hnxx000001');
+        const [row] = new SmartAnonymizer(undefined, 'some-key').anonymize(
+          [{ Id: '0Hnxx000001', Name: `${firstName} ${lastName}` }],
+          [makeRule({ objectApiName: 'ServiceResource' as ApiName, fieldApiName: 'Name' })],
+          'ServiceResource' as ApiName,
+        );
+        expect(row?.Name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+        expect(row?.Name).not.toBe(`${firstName} ${lastName}`);
       });
 
       it('gives the same person again under the same key to the same record', () => {

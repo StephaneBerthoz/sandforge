@@ -586,7 +586,9 @@ mask:
   run out. A run stopped before checkpoints kept them is resumed as before,
   and may give again a name that run gave; the output log says so. A lead's
   street, city and postal code made up by Fake are a street, a city and a
-  postal code, as a contact's mailing address is
+  postal code, as a contact's mailing address is. The `Name` of a record that
+  is someone, a service resource's or a messaging end user's, takes a first
+  and a last name since 1.96.0; an account's takes a company's
 - **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
   email, phone and mailing address, and an account's billing street and
   phone. GDPR Complete masks the same, the same way, and the other standard

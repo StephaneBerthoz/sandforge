@@ -238,6 +238,26 @@ describe('AnonymizationEngine', () => {
       }
     });
 
+    it('makes up a first and a last name for a technician’s Name, and a company for an account’s', () => {
+      const named = (objectApiName: string): unknown =>
+        engine.anonymize(
+          [{ Id: '0Hnxx0000000001', Name: 'Jeanne Martinez' }],
+          [{ objectApiName, fieldApiName: 'Name', method: 'fake', config: {} }],
+        )[0]?.Name;
+
+      const person = named('ServiceResource');
+      const [firstName, lastName] = String(person).split(' ');
+      const again = engine.anonymize(
+        [{ Id: '0Hnxx0000000001', FirstName: 'Jeanne', LastName: 'Martinez' }],
+        [
+          { objectApiName: 'Contact', fieldApiName: 'FirstName', method: 'fake', config: {} },
+          { objectApiName: 'Contact', fieldApiName: 'LastName', method: 'fake', config: {} },
+        ],
+      )[0];
+      expect(again).toMatchObject({ FirstName: firstName, LastName: lastName });
+      expect(named('Account')).not.toBe(person);
+    });
+
     it('gives a value masked on its own, with no record, another than itself', () => {
       const names = new AnonymizationEngine(undefined, 'some-key');
       const rule: DataOpsAnonymizationRule = {
