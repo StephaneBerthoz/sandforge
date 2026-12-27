@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
-import { forgeRunAnonymization, startInRunMode } from './forgeRunMode';
+import { forgeRunAnonymization, startInRunMode, templateModeOf } from './forgeRunMode';
 
 const mockPostMessage = vi.fn();
 
@@ -28,6 +28,28 @@ describe('forgeRunAnonymization', () => {
       anonymizePII: true,
       anonymizationMode: 'everything',
     });
+  });
+});
+
+describe('templateModeOf', () => {
+  const config = {
+    inputMode: 'record' as const,
+    depth: 'direct' as const,
+    anonymizePII: true,
+    skipEmpty: false,
+    batchSize: 'auto' as const,
+  };
+
+  it('is everything of a template saved from a run that anonymized everything, and no other', () => {
+    expect(templateModeOf({ config: { ...config, anonymizationMode: 'everything' } })).toBe(
+      'everything',
+    );
+    expect(templateModeOf({ config })).toBe('standard');
+    expect(
+      templateModeOf({
+        config: { ...config, anonymizePII: false, anonymizationMode: 'everything' },
+      }),
+    ).toBe('standard');
   });
 });
 

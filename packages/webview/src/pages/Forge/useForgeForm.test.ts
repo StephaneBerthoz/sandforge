@@ -1139,6 +1139,21 @@ describe('applying a saved template', () => {
       expect(useForgeStore.getState().anonymizeFieldChoices).toEqual([
         { objectApiName: 'Contact', fieldNames: ['Email'] },
       ]);
+      expect(useForgeStore.getState().anonymizeChoicesOf).toBe('standard');
+    });
+
+    it('keeps with them the mode the template was saved in', () => {
+      const saved = {
+        ...DECIDED,
+        config: {
+          ...DECIDED.config,
+          anonymizePII: true,
+          anonymizationMode: 'everything' as const,
+        },
+      };
+      applyThen(saved, () => undefined);
+
+      expect(useForgeStore.getState().anonymizeChoicesOf).toBe('everything');
     });
 
     it('sends a past run’s decisions with its replay, and drops a template’s fields and files', () => {

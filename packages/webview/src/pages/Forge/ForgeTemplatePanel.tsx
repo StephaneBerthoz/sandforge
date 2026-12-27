@@ -2,10 +2,15 @@ import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { X, Check, Pencil, Trash2, Download, Upload } from 'lucide-react';
-import { BUILTIN_FORGE_TEMPLATES, orgDisplayName } from '@sandforge/shared';
+import {
+  BUILTIN_FORGE_TEMPLATES,
+  forgeTemplateObjectsSetAside,
+  orgDisplayName,
+} from '@sandforge/shared';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { cn } from '../../theme';
 import type { ForgeTemplate } from '../../stores/useForgeStore';
+import { defaultRunMode, useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import type { ForgeTemplatesManager } from './useForgeTemplates';
 import { depthKeyOf } from './useForgeForm';
 import type { TemplateTargetOutcome } from './useForgeForm';
@@ -33,6 +38,8 @@ interface AppliedTemplate {
   name: string;
   target: TemplateTargetOutcome;
   targetLabel: string;
+  /** Whether the setting has the runs go in a mode that sets its list of fields aside. */
+  fieldsSetAside: boolean;
 }
 
 /** The name an org is shown under. */
@@ -76,6 +83,7 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
   const { t } = useTranslation();
   const [applied, setApplied] = useState<AppliedTemplate | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const defaultMode = useAnonymizationModeStore((s) => defaultRunMode(s.setting));
 
   const targetLabelOf = (tpl: ForgeTemplate): string | null => {
     if (!tpl.targetOrgId) return null;
@@ -86,7 +94,13 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
   const apply = (tpl: ForgeTemplate): void => {
     const target = onApplyTemplate(tpl);
     const org = orgs.find((o) => o.id === tpl.targetOrgId);
-    setApplied({ name: tpl.name, target, targetLabel: org ? orgLabel(org) : '' });
+    setApplied({
+      name: tpl.name,
+      target,
+      targetLabel: org ? orgLabel(org) : '',
+      fieldsSetAside:
+        tpl.config.anonymizePII && forgeTemplateObjectsSetAside(tpl, defaultMode).length > 0,
+    });
   };
 
   return (
@@ -410,6 +424,7 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
           {applied.target === 'set' &&
             ` ${t('forge.savedTemplate.targetSet', { org: applied.targetLabel })}`}
           {applied.target === 'missing' && ` ${t('forge.savedTemplate.targetMissing')}`}
+          {applied.fieldsSetAside && ` ${t('forge.savedTemplate.fieldsSetAside')}`}
         </p>
       )}
     </div>

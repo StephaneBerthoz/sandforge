@@ -5097,6 +5097,7 @@
       "applied": "«{{name}}» aplicada: su profundidad, límites, opciones y anonimización están en el formulario; los objetos que deja fuera, sus decisiones y su copia de archivos acompañan a la ejecución que descubre.",
       "targetSet": "Org de destino fijada en {{org}}.",
       "targetMissing": "La org en la que escribió no está conectada aquí: elija una org de destino.",
+      "fieldsSetAside": "Ha elegido anonimizar todo de forma predeterminada: la lista de campos personales que guarda esta plantilla se deja de lado y la ejecución anonimiza lo que SandForge reconoce en esos objetos.",
       "import": "Importar una plantilla",
       "export": "Exportar",
       "exportLabel": "Exportar {{name}} a un archivo",

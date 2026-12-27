@@ -5097,6 +5097,7 @@
       "applied": "« {{name}} » appliqué : sa profondeur, ses plafonds, ses options et son anonymisation sont reportés dans le formulaire ; les objets qu'il laisse de côté, ses décisions et sa copie des fichiers suivent l'exécution qu'il découvre.",
       "targetSet": "Org cible réglée sur {{org}}.",
       "targetMissing": "L'org dans laquelle il a écrit n'est pas connectée ici : choisissez une org cible.",
+      "fieldsSetAside": "Vous avez choisi de tout anonymiser par défaut : la liste de champs personnels que garde ce modèle est mise de côté, et l'exécution anonymise ce que SandForge reconnaît sur ces objets.",
       "import": "Importer un modèle",
       "export": "Exporter",
       "exportLabel": "Exporter {{name}} dans un fichier",

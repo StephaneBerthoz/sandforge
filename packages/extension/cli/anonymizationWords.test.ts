@@ -136,12 +136,9 @@ describe('copiedFieldsLines', () => {
     ]);
   });
 
-  it('names no flag where a template chose the fields, nor one its reader cannot give', () => {
-    const [chosen] = copiedFieldsLines(
-      { mode: 'standard', copied },
-      { source: 'SRC', anonymizeFields: [] },
-    );
-    expect(chosen).toMatch(/\(--json names each\)$/);
+  it('names no flag in the mode that is that flag, nor one its reader cannot give', () => {
+    const [everything] = copiedFieldsLines({ mode: 'everything', copied }, { source: 'SRC' });
+    expect(everything).toMatch(/\(--json names each\)$/);
 
     vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env');
     const [relayed] = copiedFieldsLines({ mode: 'standard', copied }, { source: 'SRC' });

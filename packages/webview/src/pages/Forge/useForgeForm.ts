@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
-import { startInRunMode } from './forgeRunMode';
+import { startInRunMode, templateModeOf } from './forgeRunMode';
 import type { KeyboardEvent, MutableRefObject } from 'react';
 import {
   BUILTIN_FORGE_TEMPLATES,
@@ -1268,7 +1268,10 @@ export function useForgeForm(): ForgeFormState {
       offToTheSource(template.config);
       setCarried(carriedChoices(template.config));
       setCarriedFiles(template.files ?? null);
-      setAnonymizeFieldChoices(template.anonymization?.fields ?? null);
+      setAnonymizeFieldChoices(
+        template.anonymization?.fields ?? null,
+        template.anonymization ? templateModeOf(template) : null,
+      );
       if (template.anonymization) {
         setAnonymizationRules(template.anonymization.rules);
         setAnonymizationPresetId(template.anonymization.presetId ?? '');

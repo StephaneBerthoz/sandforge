@@ -57,6 +57,7 @@ import { SfSessionError } from './sfFailure.js';
 import {
   anonymizationOfPlan,
   copiedFieldsLines,
+  fieldsSetAsideLine,
   personalDataWords,
   personalFieldsCopiedOf,
   type CloneAnonymization,
@@ -2406,6 +2407,7 @@ export function choicesLines(
     | 'objectSoqlFilters'
     | 'ownerMappings'
     | 'fieldMappings'
+    | 'fieldsSetAside'
   >,
 ): string[] {
   if (!args.choicesFrom) return [];
@@ -2434,6 +2436,7 @@ export function choicesLines(
       lines.push(`  renamed: ${object}.${from} → ${to}`);
     }
   }
+  if (args.fieldsSetAside) lines.push(fieldsSetAsideLine(args.fieldsSetAside));
   const decided = args.decisions;
   const scope = (recordType: string | undefined): string =>
     recordType !== undefined ? ` (record type ${recordType})` : '';

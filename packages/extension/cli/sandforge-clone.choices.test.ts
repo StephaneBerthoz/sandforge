@@ -358,6 +358,66 @@ describe('--template', () => {
   });
 });
 
+describe('--template and everything asked for', () => {
+  const ASKED: Array<[string, string[], string | undefined]> = [
+    ['--anonymize-everything', ['--anonymize-everything'], undefined],
+    ['SANDFORGE_ANONYMIZATION=everything', [], 'everything'],
+  ];
+  /** GRAPH as the mode names it: the name of the account and its fax besides. */
+  const NAMED: ForgeGraph = {
+    ...GRAPH,
+    nodes: [node('Account', ['Phone', 'Fax', 'Name']), node('Contact', ['Email'])],
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each(ASKED)(
+    'sets aside, with %s, the fields a template of the mode standard lists, and says so by its name',
+    (_label, flags, variable) => {
+      if (variable !== undefined) vi.stubEnv('SANDFORGE_ANONYMIZATION', variable);
+
+      const args = parseArgs(argv('--template', fileOf('tpl.json', TEMPLATE), ...flags));
+
+      expect(args.anonymizationMode).toBe('everything');
+      expect(withTemplateFields(NAMED, args.anonymizeFields).nodes[0]?.anonymizeFields).toEqual([
+        'Phone',
+        'Fax',
+        'Name',
+      ]);
+      expect(choicesLines(args)).toContain(
+        '  fields to anonymize: the list the template "Accounts with their cases" holds for ' +
+          'Account is set aside, everything being asked for: the run anonymizes there what ' +
+          'SandForge recognizes as personal. Without that, the list holds',
+      );
+      // The methods its author chose are kept.
+      expect(args.anonymizationRules).toEqual({ phone: 'redact' });
+    },
+  );
+
+  it('keeps the fields a template saved in the mode everything lists: its author unticked the others', () => {
+    const saved = {
+      ...TEMPLATE,
+      config: { ...TEMPLATE.config, anonymizationMode: 'everything' },
+    };
+
+    const args = parseArgs(argv('--template', fileOf('tpl.json', saved), '--anonymize-everything'));
+
+    expect(withTemplateFields(NAMED, args.anonymizeFields).nodes[0]?.anonymizeFields).toEqual([
+      'Phone',
+    ]);
+    expect(choicesLines(args).join('\n')).not.toContain('set aside');
+  });
+
+  it('keeps the list of a template when everything is not asked for', () => {
+    const args = parseArgs(argv('--template', fileOf('tpl.json', TEMPLATE)));
+
+    expect(args.anonymizeFields).toEqual(TEMPLATE.anonymization.fields);
+    expect(choicesLines(args).join('\n')).not.toContain('set aside');
+  });
+});
+
 describe('choicesLines', () => {
   it('says what the file brings, the flags included, each decision on a line', () => {
     const args = parseArgs(argv('--record', RECORD, '--config', fileOf('clone.json', CONFIG)));

@@ -1,4 +1,4 @@
-import type { ForgeConfig, RunAnonymizationMode } from '@sandforge/shared';
+import type { ForgeConfig, ForgeTemplate, RunAnonymizationMode } from '@sandforge/shared';
 
 import { startInMode } from '../../stores/useAnonymizationModeStore';
 
@@ -24,6 +24,12 @@ export function forgeRunAnonymization(
 ): ForgeRunAnonymizationChoice {
   if (mode !== 'everything') return { anonymizePII: anonymize };
   return { anonymizePII: answered || anonymize, anonymizationMode: 'everything' };
+}
+
+/** The mode a template was saved in: `everything` of a run that anonymized in it. */
+export function templateModeOf(template: Pick<ForgeTemplate, 'config'>): RunAnonymizationMode {
+  const { anonymizePII, anonymizationMode } = template.config;
+  return anonymizePII && anonymizationMode === 'everything' ? 'everything' : 'standard';
 }
 
 /**

@@ -69,6 +69,55 @@ function executed(): Record<string, unknown> | undefined {
   return call?.[1] as Record<string, unknown> | undefined;
 }
 
+describe('adoptDiscoveredGraph — the fields a template kept', () => {
+  const EVERYTHING: ForgeConfig = { ...CONFIG, anonymizationMode: 'everything' };
+  const selected = (): string[] | undefined =>
+    useForgeStore.getState().graph?.nodes[0]?.anonymizeFields;
+
+  beforeEach(() => {
+    const store = useForgeStore.getState();
+    store.reset();
+    store.setAnonymizationPresetId('preset:gdpr-default');
+  });
+
+  it('sets the preset and the fields of a template of the mode standard aside in a run that anonymizes everything', () => {
+    const store = useForgeStore.getState();
+    store.setAnonymizeFieldChoices(
+      [{ objectApiName: 'Contact', fieldNames: ['Email'] }],
+      'standard',
+    );
+    store.setConfig(EVERYTHING);
+
+    adoptDiscoveredGraph(DISCOVERED);
+
+    expect(selected()).toEqual(['Email', 'Title', 'Description']);
+    // Review names no preset over fields it did not choose.
+    expect(useForgeStore.getState().anonymizationPresetId).toBe('');
+  });
+
+  it('keeps those of a template saved in the mode, and those of any in a standard run', () => {
+    const store = useForgeStore.getState();
+    const choices = [{ objectApiName: 'Contact', fieldNames: ['Email', 'Title'] }];
+    store.setAnonymizeFieldChoices(choices, 'everything');
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(selected()).toEqual(['Email', 'Title']);
+
+    store.setAnonymizeFieldChoices(choices, 'standard');
+    store.setConfig(CONFIG);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(selected()).toEqual(['Email', 'Title']);
+  });
+
+  it('keeps the preset picked in Review, which no template brought', () => {
+    useForgeStore.getState().setConfig(EVERYTHING);
+
+    adoptDiscoveredGraph(DISCOVERED);
+
+    expect(selected()).toEqual(['Email']);
+  });
+});
+
 describe('directRun — the answer to a Clone directly, page or no page', () => {
   beforeEach(() => {
     mockSendBridgeMessage.mockClear();

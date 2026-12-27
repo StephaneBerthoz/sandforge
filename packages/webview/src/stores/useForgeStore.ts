@@ -23,6 +23,7 @@ import type {
   ForgeGap,
   ForgeGapSource,
   ForgeTargetGaps,
+  RunAnonymizationMode,
   RunCheckpointEstimate,
   RunCheckpointInfo,
 } from '@sandforge/shared';
@@ -413,6 +414,7 @@ const INITIAL_STATE = {
   anonymizationRules: { ...DEFAULT_ANONYMIZATION_RULES },
   anonymizationPresetId: '',
   anonymizeFieldChoices: null as ForgeAnonymizeFieldChoice[] | null,
+  anonymizeChoicesOf: null as RunAnonymizationMode | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
   checkpointFirst: false,
@@ -497,8 +499,17 @@ export interface ForgeState {
    * past run is.
    */
   anonymizeFieldChoices: ForgeAnonymizeFieldChoice[] | null;
-  /** Keep the personal fields a template anonymized, or none (null). */
-  setAnonymizeFieldChoices: (choices: ForgeAnonymizeFieldChoice[] | null) => void;
+  /**
+   * The mode the template whose preset and fields these are was saved in, null
+   * for no template's. Chosen among what `standard` finds, they are set aside
+   * by a run in the mode `everything` (`adoptDiscoveredGraph`).
+   */
+  anonymizeChoicesOf: RunAnonymizationMode | null;
+  /** Keep the personal fields a template anonymized, with the mode it was saved in, or none (null). */
+  setAnonymizeFieldChoices: (
+    choices: ForgeAnonymizeFieldChoice[] | null,
+    savedIn?: RunAnonymizationMode | null,
+  ) => void;
   /**
    * Whether the run copies the files of the records it clones, how large a
    * file it copies, and whether the user accepted that files are copied as
@@ -1671,8 +1682,11 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set({ anonymizationPresetId });
   },
 
-  setAnonymizeFieldChoices(anonymizeFieldChoices: ForgeAnonymizeFieldChoice[] | null): void {
-    set({ anonymizeFieldChoices });
+  setAnonymizeFieldChoices(
+    anonymizeFieldChoices: ForgeAnonymizeFieldChoice[] | null,
+    anonymizeChoicesOf: RunAnonymizationMode | null = null,
+  ): void {
+    set({ anonymizeFieldChoices, anonymizeChoicesOf });
   },
 
   addLog(entry: ForgeLogEntry): void {

@@ -5097,6 +5097,7 @@
       "applied": "“{{name}}” applied: its depth, caps, options and anonymization are set in the form; the objects it leaves out, its decisions and its file copy go with the run it discovers.",
       "targetSet": "Target org set to {{org}}.",
       "targetMissing": "The org it wrote to is not connected here: pick a target org.",
+      "fieldsSetAside": "You chose to anonymize everything by default: the list of personal fields this template keeps is set aside, and the run anonymizes what SandForge recognizes on those objects.",
       "import": "Import a template",
       "export": "Export",
       "exportLabel": "Export {{name}} to a file",

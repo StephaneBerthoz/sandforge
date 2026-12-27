@@ -163,22 +163,35 @@ export interface CloneAnonymization {
 }
 
 /**
+ * What a clone in the mode everything says of a template whose list of fields
+ * it sets aside, among the choices the template brings.
+ */
+export function fieldsSetAsideLine(aside: {
+  template: string;
+  objects: readonly string[];
+}): string {
+  return (
+    `  fields to anonymize: the list the template "${aside.template}" holds for ` +
+    `${aside.objects.join(', ')} is set aside, everything being asked for: the run anonymizes ` +
+    'there what SandForge recognizes as personal. Without that, the list holds'
+  );
+}
+
+/**
  * The line a clone that anonymizes says of the fields it copies as they are,
  * before it reads a row; none when it copies none. It names the option that
- * has them replaced too, but where a template chose the fields itself.
+ * has them replaced too, those a template's list leaves out among them.
  */
 export function copiedFieldsLines(
   { mode, copied }: CloneAnonymization,
-  run: { source: string; anonymizeFields?: unknown },
+  run: { source: string },
 ): string[] {
   const objects = Object.entries(copied).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
   if (objects.length === 0) return [];
   const more =
-    mode === 'standard' && run.anonymizeFields === undefined
-      ? `; ${ownOptionWords(ANONYMIZE_EVERYTHING_FLAG)} replaces them too`
-      : '';
+    mode === 'standard' ? `; ${ownOptionWords(ANONYMIZE_EVERYTHING_FLAG)} replaces them too` : '';
   return [
     `copies as ${run.source} holds them ${countWords(copied)} it recognizes as personal: ` +
       `${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')} (--json ` +

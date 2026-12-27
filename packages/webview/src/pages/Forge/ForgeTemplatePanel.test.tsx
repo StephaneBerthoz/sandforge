@@ -7,6 +7,7 @@ import fr from '../../i18n/locales/fr.json';
 import { ForgeTemplatePanel } from './ForgeTemplatePanel';
 import { readTemplateFile } from './forgeTemplateRead';
 import type { ForgeTemplatesManager } from './useForgeTemplates';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 
 const SAVED: ForgeTemplate = {
   id: 'tpl-1',
@@ -121,6 +122,46 @@ describe('ForgeTemplatePanel', () => {
     expect(screen.getByTestId('forge-template-applied').textContent).toBe(
       i18n.t('forge.savedTemplate.applied', { name: 'Open cases' }),
     );
+  });
+
+  describe('while everything is anonymized by default', () => {
+    afterEach(() => {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    });
+
+    const LISTING: ForgeTemplate = {
+      ...SAVED,
+      config: { ...SAVED.config, anonymizePII: true },
+      anonymization: { rules: {}, fields: [{ objectApiName: 'Case', fieldNames: ['Subject'] }] },
+    };
+    const said = (template: ForgeTemplate): string | null => {
+      const { unmount } = render(
+        <ForgeTemplatePanel
+          manager={manager({ templates: [template] })}
+          selectedTemplate=""
+          onSelectTemplate={vi.fn()}
+          onApplyTemplate={vi.fn().mockReturnValue('none')}
+          orgs={[]}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('forge-template-apply-tpl-1'));
+      const text = screen.getByTestId('forge-template-applied').textContent;
+      unmount();
+      return text;
+    };
+
+    it('says that the fields a template of the mode standard lists are set aside', () => {
+      const aside = i18n.t('forge.savedTemplate.fieldsSetAside');
+      expect(said(LISTING)).not.toContain(aside);
+
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      expect(said(LISTING)).toContain(aside);
+      expect(
+        said({ ...LISTING, config: { ...LISTING.config, anonymizationMode: 'everything' } }),
+      ).not.toContain(aside);
+      // One that does not anonymize leaves the switch off: nothing is replaced for it to say.
+      expect(said({ ...LISTING, config: SAVED.config })).not.toContain(aside);
+    });
   });
 
   it('labels the rename fields and says why a rename failed', () => {

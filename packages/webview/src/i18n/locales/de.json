@@ -5097,6 +5097,7 @@
       "applied": "„{{name}}“ angewendet: Tiefe, Obergrenzen, Optionen und Anonymisierung stehen im Formular; die Objekte, die sie auslässt, ihre Entscheidungen und ihre Dateikopie gehen mit dem Durchlauf, den sie ermittelt.",
       "targetSet": "Ziel-Org auf {{org}} gesetzt.",
       "targetMissing": "Die Org, in die sie geschrieben hat, ist hier nicht verbunden: Wählen Sie eine Ziel-Org.",
+      "fieldsSetAside": "Sie haben gewählt, standardmäßig alles zu anonymisieren: Die Liste personenbezogener Felder dieser Vorlage bleibt unberücksichtigt, und der Durchlauf anonymisiert, was SandForge auf diesen Objekten erkennt.",
       "import": "Vorlage importieren",
       "export": "Exportieren",
       "exportLabel": "{{name}} in eine Datei exportieren",

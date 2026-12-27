@@ -43,6 +43,7 @@ import {
   forgeDepthSchema,
   forgeSampleStrataSchema,
   forgeSampleWindowBound,
+  forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
   soqlRootIssueWords,
   soqlRootQuery,
@@ -231,6 +232,11 @@ export interface CliArgs {
   anonymizationRules: ForgeAnonymizationMethods;
   /** The personal fields `--template` anonymizes on each object; undefined = discovery's choice. */
   anonymizeFields: Array<{ objectApiName: string; fieldNames: string[] }> | undefined;
+  /**
+   * The template whose list of fields the run sets aside, and the objects it
+   * lists them on: a run in the mode everything, of a template saved in another.
+   */
+  fieldsSetAside?: { template: string; objects: string[] };
   /** The file the run's choices were read from, as its output names it. */
   choicesFrom: { flag: ChoicesFlag; path: string } | undefined;
   /**
@@ -881,11 +887,14 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          user or field, and --owners the file's owners.
   --template <file.json> a template the Template tab exported: its decisions,
                          exclusions, filters and mappings, as --config takes
-                         them, and its depth, caps, anonymization — every
-                         personal field when saved from a run in that mode,
-                         as --anonymize-everything —, contact points and
-                         orphan parents, each unless its flag is
-                         given. Its record is cloned when --record is not
+                         them, and its depth, caps, anonymization — the mode
+                         of --anonymize-everything when saved from a run in
+                         it —, contact points and orphan parents, each unless
+                         its flag is given. The personal fields it lists are
+                         the ones anonymized on their objects, but where the
+                         run is asked for everything and the template was not
+                         saved in that mode: its list is then set aside, and
+                         a line says so. Its record is cloned when --record is not
                          given; a template of a query needs --record, or
                          --object. Not with --config.
   --remap-csv <file>     write the source→target ID remap table to a CSV
@@ -2643,6 +2652,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // refused of every clone, not of those alone that would have gone by it.
   const asked = lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG) || templateEverything, env);
   const anonymizationMode: RunAnonymizationMode = has('--no-anonymize') ? 'standard' : asked;
+  // The list of a template saved in `standard` would have the other personal
+  // fields of its objects copied as read: set aside, as an environment does.
+  const setAside = template ? forgeTemplateObjectsSetAside(template, anonymizationMode) : [];
   const anonymize =
     !has('--no-anonymize') &&
     (has('--anonymize') ||
@@ -2747,7 +2759,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     rehearse: has('--rehearse'),
     decisions,
     anonymizationRules: { ...template?.anonymization?.rules },
-    anonymizeFields: template?.anonymization?.fields,
+    anonymizeFields: setAside.length > 0 ? undefined : template?.anonymization?.fields,
+    ...(template && setAside.length > 0
+      ? { fieldsSetAside: { template: template.name, objects: setAside } }
+      : {}),
     choicesFrom: choicesFlag && choicesPath ? { flag: choicesFlag, path: choicesPath } : undefined,
     audit: auditArg(args),
     resume: resumeArg(args),
