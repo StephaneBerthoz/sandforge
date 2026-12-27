@@ -418,6 +418,37 @@ describe('useQuickSeed', () => {
     expect(mockMutate.mock.calls[2][0].template).not.toHaveProperty('keepContactPoints');
   });
 
+  it('names on Seed again the fields the run said it replaced, and none on another template', () => {
+    const { result, rerender } = renderHook(() => useQuickSeed());
+    act(() => {
+      result.current.startQuickSeed(mockTemplate);
+    });
+    expect(result.current.contactPointsReplaced).toEqual([]);
+    mockMutationState = {
+      ...mockMutationState,
+      data: {
+        status: 'success',
+        objectResults: [
+          { objectApiName: 'Account' },
+          {
+            objectApiName: 'Contact',
+            contactPointsReplaced: [{ field: 'Direct_Line__c', kind: 'phone' }],
+          },
+        ],
+      },
+    };
+    rerender();
+    act(() => {
+      result.current.seedAgain();
+    });
+    expect(result.current.contactPointsReplaced).toEqual(['Contact.Direct_Line__c']);
+
+    act(() => {
+      result.current.startQuickSeed(mockTemplate);
+    });
+    expect(result.current.contactPointsReplaced).toEqual([]);
+  });
+
   it('goes back from a refusal to the confirmation with the boxes as they were set', () => {
     const { result, rerender } = renderHook(() => useQuickSeed());
     act(() => {
@@ -497,7 +528,7 @@ describe('useQuickSeed', () => {
     act(() => {
       result.current.execute();
     });
-    mockMutationState = { ...mockMutationState, data: { status: 'partial' } };
+    mockMutationState = { ...mockMutationState, data: { status: 'partial', objectResults: [] } };
     rerender();
     expect(result.current.phase).toBe('results');
     mockReset.mockClear();

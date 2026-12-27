@@ -91,6 +91,8 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
     written.map((obj) => [obj.objectApiName, countOf(obj.objectApiName, obj.recordCount)]),
   );
   const refused = refusedForEmails(automation, records, quickSeed.muteAutomation);
+  // The email and phone fields by the types of the org: a name does not tell each.
+  const contactPointFields = automation.preview?.contactPointFields;
 
   /*
    * The counts are one line, each object's inputs behind Change the counts:
@@ -270,13 +272,15 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               <SeedContactPointRulesNotice
                 automation={automation}
                 orgName={runOrgName}
-                written={writtenBy(written, quickSeed.keepContactPoints)}
+                written={writtenBy(written, quickSeed.keepContactPoints, contactPointFields)}
               />
 
               {/* The addresses and numbers the template sets itself, and the
                   choice to keep them: the run replaced them unsaid. */}
               <TemplateContactPointsOption
                 objects={written}
+                {...(contactPointFields ? { described: contactPointFields } : {})}
+                replacedBefore={quickSeed.contactPointsReplaced}
                 checked={quickSeed.keepContactPoints}
                 onChange={quickSeed.setKeepContactPoints}
                 testId="quick-seed-keep-contact-points"

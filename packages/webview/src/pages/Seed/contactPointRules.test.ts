@@ -59,8 +59,27 @@ describe('writesContactPoints', () => {
   it('tells a run that writes an email or a phone from one that writes neither', () => {
     expect(writesContactPoints(writtenBy(DRAWN, false))).toBe(true);
     expect(writesContactPoints(writtenBy(SET, true))).toBe(false);
+    expect(writesContactPoints([{ objectApiName: 'Contact', fields: ['Courriel__c'] }])).toBe(true);
     expect(writesContactPoints([{ objectApiName: 'Account', fields: ['Name', 'Site'] }])).toBe(
       false,
     );
+  });
+
+  it('tells it by the type the org gives a field, before its name', () => {
+    const drawn = contacts([
+      { fieldApiName: 'Direct_Line__c', ruleType: 'faker', config: {} },
+      { fieldApiName: 'Mobile_Users__c', ruleType: 'random', config: {} },
+    ]);
+    const described = (type: string) => [
+      {
+        objectApiName: 'Contact',
+        fields: [
+          { name: 'Direct_Line__c', type },
+          { name: 'Mobile_Users__c', type: 'double' },
+        ],
+      },
+    ];
+    expect(writesContactPoints(writtenBy(drawn, false, described('phone')))).toBe(true);
+    expect(writesContactPoints(writtenBy(drawn, false, described('string')))).toBe(false);
   });
 });

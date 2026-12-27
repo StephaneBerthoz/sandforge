@@ -44,6 +44,22 @@ describe('TemplateContactPointsOption', () => {
     );
   });
 
+  it('offers it for a field the last run said it replaced, of an object this one writes', () => {
+    render(
+      <TemplateContactPointsOption
+        objects={contactWith('jane@acme.com')}
+        replacedBefore={['Contact.Reach__c', 'Contact.Email', 'Lead.Email']}
+        checked={false}
+        onChange={vi.fn()}
+        testId="keep"
+      />,
+    );
+
+    expect(screen.getByTestId('keep-option').textContent).toContain(
+      ': Contact.Email, Contact.Reach__c.',
+    );
+  });
+
   it('draws nothing for a template that sets none', () => {
     const { container } = render(
       <TemplateContactPointsOption

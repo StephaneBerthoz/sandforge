@@ -312,6 +312,10 @@ describe('SeedOpsHandler — the org automation and the emails', () => {
       rules: [],
       unread: 'INSUFFICIENT_ACCESS: no Tooling access',
     });
+    // The fields that hold one, by the type the org gives them.
+    expect(named.contactPointFields).toEqual([
+      { objectApiName: 'Contact', fields: [{ name: 'Email', type: 'email' }] },
+    ]);
     // The rest of the read is answered all the same.
     expect(unread.objects).toHaveLength(1);
   });

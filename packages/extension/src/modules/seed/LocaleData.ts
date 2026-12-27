@@ -7,6 +7,8 @@
 
 import { FIRST_NAMES, LAST_NAMES, companiesOf } from './localeNames.js';
 
+export { isReservedEmailDomain } from '@sandforge/shared';
+
 /** Supported locale identifiers */
 export type SupportedLocale = 'en_US' | 'fr_FR' | 'de_DE' | 'es_ES' | 'ja_JP' | 'pt_BR';
 
@@ -298,31 +300,6 @@ export const LOCALE_DATA: Record<SupportedLocale, LocaleDataSet> = {
     ] as const,
   },
 } as const;
-
-/**
- * The second-level domains RFC 2606 reserves for examples, and the top-level
- * domains RFC 2606 and RFC 6761 reserve so that they are never delegated: no
- * mailbox under any of them belongs to anybody.
- */
-const RESERVED_SECOND_LEVEL_DOMAINS: readonly string[] = [
-  'example.com',
-  'example.net',
-  'example.org',
-];
-const RESERVED_TOP_LEVEL_DOMAINS: readonly string[] = ['example', 'invalid', 'test'];
-
-/**
- * Whether mail to this domain reaches nobody: it is one of the reserved
- * second-level domains or under one, or it ends in a reserved top-level domain.
- */
-export function isReservedEmailDomain(domain: string): boolean {
-  const host = domain.toLowerCase().replace(/\.$/, '');
-  return (
-    RESERVED_SECOND_LEVEL_DOMAINS.some(
-      (reserved) => host === reserved || host.endsWith(`.${reserved}`),
-    ) || RESERVED_TOP_LEVEL_DOMAINS.some((tld) => host.endsWith(`.${tld}`))
-  );
-}
 
 /**
  * The digits after the country code's '+', or after the international prefix

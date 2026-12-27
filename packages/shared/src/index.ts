@@ -515,6 +515,19 @@ export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';
 export { encryptedViewWords } from './utils/encrypted-view.js';
 export { remadeRefused, remadeRequiredWithin, waysToWriteBack } from './utils/remade-required.js';
+export {
+  EMAIL_ADDRESS,
+  WRITTEN_PHONE,
+  apiNameWords,
+  contactPointOf,
+  isNumberOfPhoneField,
+  isReservedEmailDomain,
+  isShortOfAPhone,
+  isWholePhone,
+  isWrittenPhone,
+  namesAPhone,
+  takesText,
+} from './utils/contact-points.js';
 export { HAND_WORK_OBJECTS, isHandWorkObject } from './utils/hand-work.js';
 export {
   LINK_TEMPLATE_PARAM,

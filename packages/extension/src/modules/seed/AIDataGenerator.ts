@@ -1,12 +1,18 @@
-import { DataRowsReplySchema, parseModelJson, type FieldRule } from '@sandforge/shared';
-
 import {
-  LOCALE_DATA,
+  DataRowsReplySchema,
+  EMAIL_ADDRESS,
+  WRITTEN_PHONE,
   isReservedEmailDomain,
-  isReservedPhone,
-  localeOfPhone,
-  reservedPhone,
-} from './LocaleData';
+  isWholePhone,
+  isWrittenPhone,
+  namesAPhone,
+  parseModelJson,
+  type FieldRule,
+} from '@sandforge/shared';
+
+import { LOCALE_DATA, isReservedPhone, localeOfPhone, reservedPhone } from './LocaleData';
+
+export { EMAIL_ADDRESS, WRITTEN_PHONE, isWrittenPhone } from '@sandforge/shared';
 
 /** Function signature for calling an AI model */
 export type CallAIFn = (prompt: string) => Promise<string>;
@@ -141,52 +147,6 @@ export function parseAIResponse(response: string): Record<string, unknown>[] {
 }
 
 /**
- * An email address inside any text: its local part, and its domain. The local
- * part starts where a run of the characters it may hold starts, so a long run
- * with no '@' in it is read once and not once per character.
- */
-export const EMAIL_ADDRESS =
-  /(?<![\p{L}\p{N}._%+-])([\p{L}\p{N}._%+-]+)@((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+\p{L}{2,63})(?![\p{L}\p{N}-])/gu;
-
-/**
- * A field that holds a phone number by its name, without its `__c` or `__pc`
- * suffix: `Phone`, `MobilePhone`, `Fax`, `Telefono__c`, `Tel__c`.
- */
-const PHONE_FIELD = /phone|mobile|fax|telef|^tel$/i;
-
-/** A value made of nothing but a phone number's characters. */
-const WHOLE_PHONE = /^\+?[\d ()./-]+$/;
-
-/**
- * A number written to be dialled, inside free text: in international form
- * (+33 …), with an area code in brackets ((415) …), national with its leading
- * 0 (06 12 34 56 78), in the North American 3-3-4 grouping, or in the national
- * forms of Spain and Brazil, which have no leading 0: a Spanish number's nine
- * digits from 6 to 9 grouped 3-3-3 or 3-2-2-2 (912 345 678, 612 34 56 78),
- * and a Brazilian one's area code before a hyphenated number (11 91234-5678).
- * Its digit groups are joined by one separator, or follow a bracket: the full
- * stop ending a sentence does not join the next one's figures to it, and no
- * run of digits can be split two ways, which would let a long one stall the
- * match. A run of digits written any other way — an amount, an IBAN, a SIRET —
- * is left as it is: turned into a phone number it would be corrupted for
- * nothing. A Spanish number is grouped as an amount written with spaces is, so
- * one next to a currency sign, followed by decimals or by more digit groups is
- * read as the amount or the identifier it is. None starts inside a word, an
- * email address or a longer run of digit groups.
- */
-export const WRITTEN_PHONE =
-  /(?<![\w+.@-])(?<!\d )(?:(?:\+\d+|\(\d{1,4}\)|0\d*)(?:[ ./-]?\(\d+\)|[ ./-]\d+|(?<=\))\d+)*|\d{3}[ .-]\d{3}[ .-]\d{4}|(?<![€$£¥] ?)(?:[6-9]\d{2}(?<sep>[ .-])\d{3}\k<sep>\d{3}|[6-9]\d{2} \d{2} \d{2} \d{2}|[1-9]{2} (?:9 ?)?\d{4}-\d{4})(?![ ./,-]?\d| ?[€$£¥%]))(?![\w@])/g;
-
-/** A date, which a national number's leading 0 and its separators would otherwise take for one. */
-const DATE = /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/;
-
-/**
- * Digits a phone number written in text has at least, and at most: fewer is a
- * short code or a fragment, more is longer than E.164 lets a number be.
- */
-const PHONE_DIGITS = { least: 8, most: 15 } as const;
-
-/**
  * The record with its contact details made to reach nobody: an email address
  * on a domain that is not reserved moves to one that is (`acme.com` becomes
  * `acme.example`), and a phone number nobody holds stays while any other is
@@ -215,16 +175,11 @@ function reachNobodyIn(
   phoneFields: ReadonlySet<string>,
   replacement: (written: string) => string,
 ): unknown {
-  const phoneField = phoneFields.has(field) || PHONE_FIELD.test(field.replace(/__p?c$/i, ''));
+  const phoneField = phoneFields.has(field) || namesAPhone(field);
   // A model writes a number as a JSON number now and then.
   const written =
     typeof value === 'number' ? String(value) : typeof value === 'string' ? value : undefined;
-  if (
-    phoneField &&
-    written !== undefined &&
-    /\d/.test(written) &&
-    WHOLE_PHONE.test(written.trim())
-  ) {
+  if (phoneField && written !== undefined && isWholePhone(written)) {
     return isReservedPhone(written) ? value : replacement(written);
   }
   if (typeof value !== 'string') return value;
@@ -235,12 +190,6 @@ function reachNobodyIn(
     .replace(WRITTEN_PHONE, (number: string) =>
       isWrittenPhone(number) && !isReservedPhone(number) ? replacement(number) : number,
     );
-}
-
-/** Whether a match of {@link WRITTEN_PHONE} has a phone number's digits, and is not a date. */
-export function isWrittenPhone(number: string): boolean {
-  const digits = number.replace(/\D/g, '').length;
-  return digits >= PHONE_DIGITS.least && digits <= PHONE_DIGITS.most && !DATE.test(number);
 }
 
 /**

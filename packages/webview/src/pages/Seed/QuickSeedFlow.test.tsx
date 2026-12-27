@@ -133,6 +133,7 @@ const baseQuickSeed: QuickSeedState = {
   muteAutomation: false,
   checkpointFirst: false,
   keepContactPoints: false,
+  contactPointsReplaced: [],
   stoppedCheckpoint: undefined,
   canSetUpAgain: false,
   isRunning: false,
@@ -754,6 +755,83 @@ describe('QuickSeedFlow', () => {
       );
       fireEvent.click(screen.getByTestId('quick-seed-keep-contact-points'));
       expect(setKeepContactPoints).toHaveBeenCalledWith(true);
+    });
+
+    it('names a phone field its name does not tell once the org gave its type, and one the last run replaced', () => {
+      const [account, contact] = mockTemplate.objects;
+      const quickSeed: QuickSeedState = {
+        ...baseQuickSeed,
+        phase: 'confirm',
+        selectedTemplate: {
+          ...mockTemplate,
+          objects: [
+            account,
+            {
+              ...contact,
+              fieldRules: [
+                {
+                  fieldApiName: 'Direct_Line__c',
+                  ruleType: 'static',
+                  config: { staticValue: '+33 6 12 34 56 78' },
+                },
+              ],
+            },
+          ],
+        },
+        selectedOrgId: 'org-1',
+      };
+      const option = () => screen.queryByTestId('quick-seed-keep-contact-points-option');
+      const { rerender } = render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
+      expect(option()).toBeNull();
+
+      // The run's result says to tick the box: it is there, whatever was read of the org.
+      rerender(
+        <QuickSeedFlow
+          quickSeed={{ ...quickSeed, contactPointsReplaced: ['Contact.Direct_Line__c'] }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(option()?.textContent).toContain('Contact.Direct_Line__c');
+      rerender(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
+
+      const [asked] = posted('seed:automation') as unknown as Array<{ id: string }>;
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'resp-fields',
+              type: 'seed:automation:response',
+              timestamp: Date.now(),
+              correlationId: asked.id,
+              payload: {
+                orgId: 'org-1',
+                objects: ['Account', 'Contact'],
+                preview: {
+                  org: 'dev1',
+                  objectsRead: ['Account', 'Contact'],
+                  objects: [],
+                  emailsPerRecord: [],
+                  alertsAsSingle: false,
+                  bypasses: [],
+                  bypassesHeld: [],
+                  unread: [],
+                  blinded: false,
+                  conditionsNotRead: 0,
+                  contactPointRules: { rules: [] },
+                  contactPointFields: [
+                    { objectApiName: 'Account', fields: [{ name: 'Phone', type: 'phone' }] },
+                    {
+                      objectApiName: 'Contact',
+                      fields: [{ name: 'Direct_Line__c', type: 'phone' }],
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        );
+      });
+      expect(option()?.textContent).toContain('Contact.Direct_Line__c');
     });
 
     it('offers on the confirmation the box that mutes what a set of the org silences, ticking the run', () => {

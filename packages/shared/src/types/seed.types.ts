@@ -963,6 +963,22 @@ export interface SeedAutomationPreview {
    * the read a run makes before it writes.
    */
   contactPointRules?: SeedContactPointRules;
+  /**
+   * The email and phone fields of each object described for the confirmation,
+   * which a template read alone tells by their names and no type: a phone field
+   * named `Direct_Line__c` was not announced. An object whose describe failed
+   * is left out. Absent from the read a run makes before it writes.
+   */
+  contactPointFields?: SeedContactPointFields[];
+}
+
+/**
+ * The fields of an object that hold an email or a phone number, or are named
+ * for one, with the type the org gives each: `contactPointOf` tells which.
+ */
+export interface SeedContactPointFields {
+  objectApiName: string;
+  fields: Array<{ name: string; type: string }>;
 }
 
 /**

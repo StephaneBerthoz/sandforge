@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readSeedContactPointRules } from './seedContactPointRules.js';
+import { readSeedContactPointRules, readSeedContactPoints } from './seedContactPointRules.js';
 
 const ruleId = (n: number): string => `03d${String(n).padStart(12, '0')}AAA`;
 const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -31,6 +31,8 @@ function orgWith(rules: OrgRule[], held: string[] = []) {
       field('Email', 'email'),
       field('Assistant_Mail__c', 'email', { nillable: false }),
       field('Phone', 'phone'),
+      field('Direct_Line__c', 'phone'),
+      field('Mobile_Users__c', 'double'),
       field('Description', 'textarea'),
     ],
   }));
@@ -145,5 +147,50 @@ describe('readSeedContactPointRules', () => {
       unread: 'INSUFFICIENT_ACCESS: no Tooling access',
     });
     expect((await readSeedContactPointRules({} as never, ['Contact'])).unread).toBeDefined();
+  });
+});
+
+describe('readSeedContactPoints', () => {
+  const inTime = <T>(_what: string, read: () => Promise<T>): Promise<T> => read();
+
+  it('gives the fields that hold one or are named for one, by the types of the org, each object described once', async () => {
+    const { conn, described } = orgWith([EMAIL_FORMAT]);
+
+    const read = await readSeedContactPoints(conn, ['Contact', 'Case'], inTime);
+
+    const fields = [
+      { name: 'Email', type: 'email' },
+      { name: 'Assistant_Mail__c', type: 'email' },
+      { name: 'Phone', type: 'phone' },
+      { name: 'Direct_Line__c', type: 'phone' },
+      { name: 'Mobile_Users__c', type: 'double' },
+    ];
+    expect(read.contactPointFields).toEqual([
+      { objectApiName: 'Contact', fields },
+      { objectApiName: 'Case', fields },
+    ]);
+    expect(read.contactPointRules.rules.map(({ name }) => name)).toEqual(['Email_Format']);
+    expect(described.mock.calls.map(([name]) => name).sort()).toEqual(['Case', 'Contact']);
+  });
+
+  it('leaves out an object the org would not describe, and goes on past a read out of time', async () => {
+    const { conn, described } = orgWith([]);
+    described.mockImplementationOnce(async () => {
+      throw new Error('NOT_FOUND');
+    });
+
+    expect(
+      (await readSeedContactPoints(conn, ['Gone__c', 'Contact'], inTime)).contactPointFields.map(
+        ({ objectApiName }) => objectApiName,
+      ),
+    ).toEqual(['Contact']);
+    expect(
+      await readSeedContactPoints(conn, ['Contact'], (what) =>
+        Promise.reject(new Error(`${what} timed out`)),
+      ),
+    ).toEqual({
+      contactPointRules: { rules: [], unread: 'seed validation rules timed out' },
+      contactPointFields: [],
+    });
   });
 });

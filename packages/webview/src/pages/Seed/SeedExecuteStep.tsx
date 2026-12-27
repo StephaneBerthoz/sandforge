@@ -242,7 +242,11 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
           <SeedContactPointRulesNotice
             automation={automation}
             orgName={orgName}
-            written={writtenBy(contactPoints.objects, contactPoints.checked)}
+            written={writtenBy(
+              contactPoints.objects,
+              contactPoints.checked,
+              automation.preview?.contactPointFields,
+            )}
           />
         </div>
       )}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { FieldRule } from '@sandforge/shared';
 import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 import {
+  contactPointFieldsReplaced,
   contactPointFieldsSet,
   rulesOfTheRun,
   withContactPointsKept,
@@ -48,6 +49,68 @@ describe('contactPointFieldsSet', () => {
     ]);
   });
 
+  it('knows a field by the words the run reads it by, in French as in English', () => {
+    expect(
+      fieldsOf([
+        fixed('Tel__c', '06 12 34 56 78'),
+        fixed('SMS_Number__c', '+33 6 12 34 56 78'),
+        fixed('Courriel__c', 'jane@acme.com'),
+        fixed('Hotel_Name__c', 'jane@acme.com'),
+      ]),
+    ).toEqual(['Contact.Tel__c', 'Contact.SMS_Number__c', 'Contact.Courriel__c']);
+  });
+
+  it('knows a field by the type the org gives it, before its rule and its name', () => {
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        fieldRules: [fixed('Direct_Line__c', '4158675309'), fixed('Email_Count__c', '12345678')],
+        rows: [{ key: 'a', values: { Hotline__c: '4158675309', Mobile_Users__c: 120 } }],
+      },
+    ];
+    expect(contactPointFieldsSet(objects)).toEqual(['Contact.Mobile_Users__c']);
+    const described = [
+      {
+        objectApiName: 'Contact',
+        fields: [
+          { name: 'Direct_Line__c', type: 'phone' },
+          { name: 'Email_Count__c', type: 'double' },
+          { name: 'Hotline__c', type: 'phone' },
+          { name: 'Mobile_Users__c', type: 'double' },
+        ],
+      },
+    ];
+    expect(contactPointFieldsSet(objects, described)).toEqual([
+      'Contact.Direct_Line__c',
+      'Contact.Hotline__c',
+    ]);
+    // Another object's fields say nothing of these.
+    expect(contactPointFieldsSet(objects, [{ ...described[0], objectApiName: 'Lead' }])).toEqual([
+      'Contact.Mobile_Users__c',
+    ]);
+  });
+
+  it('reads the addresses and numbers written in any text of a row or a pick', () => {
+    expect(
+      contactPointFieldsSet([
+        {
+          objectApiName: 'Case',
+          fieldRules: [
+            {
+              fieldApiName: 'Subject',
+              ruleType: 'picklist_random',
+              config: { picklistValues: ['Late delivery', 'Call 06 12 34 56 78'] },
+            },
+          ],
+          rows: [
+            { key: 'a', values: { Description: 'Write to jane@acme.com', Origin: 'Phone' } },
+            { key: 'b', values: { Reason: 'Since 01/02/2026', Comments: '12 500 euros' } },
+          ],
+        },
+      ]),
+    ).toEqual(['Case.Subject', 'Case.Description']);
+  });
+
   it('names no field that holds none, nor an address that reaches nobody', () => {
     expect(
       fieldsOf([
@@ -81,6 +144,24 @@ describe('contactPointFieldsSet', () => {
     for (const template of PREBUILT_SEED_TEMPLATES) {
       expect(contactPointFieldsSet(template.objects)).toEqual([]);
     }
+  });
+});
+
+describe('contactPointFieldsReplaced', () => {
+  it('names each field of a run’s result that got one that reaches nobody', () => {
+    const result = {
+      objectResults: [
+        { objectApiName: 'Account' },
+        {
+          objectApiName: 'Contact',
+          contactPointsReplaced: [
+            { field: 'Email', kind: 'email' },
+            { field: 'Tel__c', kind: 'phone' },
+          ],
+        },
+      ],
+    } as Parameters<typeof contactPointFieldsReplaced>[0];
+    expect(contactPointFieldsReplaced(result)).toEqual(['Contact.Email', 'Contact.Tel__c']);
   });
 });
 

@@ -1,4 +1,21 @@
-import type { FieldRule, SeedRow } from '@sandforge/shared';
+import type {
+  FieldRule,
+  SeedContactPointFields,
+  SeedExecutionResult,
+  SeedRow,
+} from '@sandforge/shared';
+import {
+  EMAIL_ADDRESS,
+  WRITTEN_PHONE,
+  contactPointOf,
+  isNumberOfPhoneField,
+  isReservedEmailDomain,
+  isShortOfAPhone,
+  isWholePhone,
+  isWrittenPhone,
+  namesAPhone,
+  takesText,
+} from '@sandforge/shared';
 
 /** The part of a template's object read here, as the wizard's own field configurations give it too. */
 export interface ContactPointsObject {
@@ -7,79 +24,112 @@ export interface ContactPointsObject {
   rows?: readonly SeedRow[];
 }
 
-/** An email address inside a text, its domain apart. */
-const ADDRESS = /[^\s@<>"',;]+@([^\s@<>"',;]+\.[^\s@<>"',;.]+)/g;
-/** The domains no mailbox can be at: an address there is written as it is. */
-const RESERVED_DOMAIN = /(^|\.)(example\.(com|net|org)|example|invalid|test)$/i;
-/** A field a name says holds an email or a phone number, where its rule gives no type. */
-const EMAIL_NAME = /e-?mail/i;
-const PHONE_NAME = /phone|mobile|fax/i;
-/** The types a text named for one can have: `HasOptedOutOfEmail` is a checkbox. */
-const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'email', 'phone']);
-/** Fewer digits are an extension or a code, not a number to dial. */
-const LEAST_DIGITS = 7;
+/** The type of a field, as the org gives it, else as its rule does; a text when neither is known. */
+type TypeOfField = (fieldApiName: string, ruleType?: string) => string;
 
-function holdsAnAddress(text: string): boolean {
-  return [...text.matchAll(ADDRESS)].some(([, domain]) => !RESERVED_DOMAIN.test(domain ?? ''));
+/** Whether a text holds an address or a number the run replaces, as it reads one. */
+function holdsOne(text: string, isItsNumber: boolean): boolean {
+  return (
+    (isItsNumber && isWholePhone(text)) ||
+    [...text.matchAll(EMAIL_ADDRESS)].some(([, , domain]) => !isReservedEmailDomain(domain)) ||
+    [...text.matchAll(WRITTEN_PHONE)].some(([number]) => isWrittenPhone(number))
+  );
 }
 
-/** Digits, and the `#` a pattern draws one for. */
-function digitsOf(text: string): number {
-  return text.replace(/[^\d#]/g, '').length;
+/** Whether a rule sets one: in a field that holds one alone, any other text goes as it is typed. */
+function ruleSetsOne(fieldApiName: string, type: string, text: string): boolean {
+  const kind = contactPointOf(fieldApiName, type);
+  if (!kind) return false;
+  const isPhoneText = kind === 'phone' && type.toLowerCase() !== 'phone';
+  return !(isPhoneText && isShortOfAPhone(text)) && holdsOne(text, kind === 'phone');
 }
 
-/** The texts a rule writes that its author typed, rather than drew or read of a record. */
-function typedTexts({ ruleType, config }: Pick<FieldRule, 'ruleType' | 'config'>): unknown[] {
+/** Whether a row's value, or a pick's, is one: an address or a number in any of their texts. */
+function givenHoldsOne(fieldApiName: string, type: string, text: string): boolean {
+  return (
+    takesText(type) &&
+    holdsOne(text, namesAPhone(fieldApiName) || isNumberOfPhoneField(fieldApiName, type, text))
+  );
+}
+
+/**
+ * The text a rule writes that its author typed, rather than drew or read of a
+ * record, as the first record gets it: a sequence with its number, a pattern
+ * with its digits.
+ */
+function typedText({ ruleType, config }: Pick<FieldRule, 'ruleType' | 'config'>): string {
+  const start = String(config.sequenceStart ?? 1);
+  const text = config.sequencePrefix ?? '';
   switch (ruleType) {
     case 'static':
-      return [config.staticValue];
+      return String(config.staticValue ?? '');
     case 'sequence':
-      return [config.sequencePrefix];
+      return text.includes('{n}') ? text.split('{n}').join(start) : `${text}${start}`;
     case 'formula':
-      return [config.formula];
+      return config.formula ?? '';
     case 'regex':
-      return [config.regexPattern];
-    case 'picklist_random':
-      return config.picklistValues ?? [];
+      return (config.regexPattern ?? '').replace(/#/g, '1');
     default:
-      return [];
+      return '';
   }
 }
 
-function setsOne(fieldApiName: string, fieldType: string | undefined, texts: unknown[]): boolean {
-  const type = fieldType?.toLowerCase();
-  if (type !== undefined && !TEXT_TYPES.has(type)) return false;
-  const isEmail = type === 'email' || EMAIL_NAME.test(fieldApiName);
-  const isPhone = type === 'phone' || PHONE_NAME.test(fieldApiName);
-  return texts.some((text) => {
-    if (typeof text !== 'string' && typeof text !== 'number') return false;
-    const written = String(text);
-    return (isEmail && holdsAnAddress(written)) || (isPhone && digitsOf(written) >= LEAST_DIGITS);
-  });
+/** How the type of an object's field is told: by the org's describe first. */
+export function typesOf(
+  objectApiName: string,
+  described: readonly SeedContactPointFields[],
+): TypeOfField {
+  const types = new Map(
+    described
+      .filter((object) => object.objectApiName === objectApiName)
+      .flatMap(({ fields }) => fields.map(({ name, type }) => [name, type] as const)),
+  );
+  return (fieldApiName, ruleType) => types.get(fieldApiName) ?? ruleType ?? 'string';
 }
 
 /**
  * The email and phone fields a template sets itself to an address or a number
  * someone may be reached at, `Contact.Email`: the ones the run replaces, and
- * offers to keep. Told from the rules and the rows alone, before the org is
- * read: what a run replaced is said by its result.
+ * offers to keep, told by the words and the types the run reads them by
+ * (`contactPointOf`).
+ *
+ * @param described - The fields the org says hold one, once it is read: until
+ *   then a field goes by its rule's type and its name.
  */
-export function contactPointFieldsSet(objects: readonly ContactPointsObject[]): string[] {
-  const fields = new Set<string>();
+export function contactPointFieldsSet(
+  objects: readonly ContactPointsObject[],
+  described: readonly SeedContactPointFields[] = [],
+): string[] {
+  const set = new Set<string>();
   for (const { objectApiName, fieldRules, rows } of objects) {
-    const types = new Map(fieldRules.map((rule) => [rule.fieldApiName, rule.fieldType]));
+    const typeOf = typesOf(objectApiName, described);
+    const ruleTypes = new Map(fieldRules.map((rule) => [rule.fieldApiName, rule.fieldType]));
     for (const rule of fieldRules) {
-      if (setsOne(rule.fieldApiName, rule.fieldType, typedTexts(rule))) {
-        fields.add(`${objectApiName}.${rule.fieldApiName}`);
-      }
+      const { fieldApiName, fieldType, ruleType, config } = rule;
+      const type = typeOf(fieldApiName, fieldType);
+      const setsOne =
+        ruleType === 'picklist_random'
+          ? (config.picklistValues ?? []).some((value) => givenHoldsOne(fieldApiName, type, value))
+          : ruleSetsOne(fieldApiName, type, typedText(rule));
+      if (setsOne) set.add(`${objectApiName}.${fieldApiName}`);
     }
     for (const row of rows ?? []) {
       for (const [field, value] of Object.entries(row.values)) {
-        if (setsOne(field, types.get(field), [value])) fields.add(`${objectApiName}.${field}`);
+        const type = typeOf(field, ruleTypes.get(field));
+        if (givenHoldsOne(field, type, String(value ?? ''))) set.add(`${objectApiName}.${field}`);
       }
     }
   }
-  return [...fields];
+  return [...set];
+}
+
+/** The email and phone fields a run said it replaced, `Contact.Email`: offered to be kept by the next. */
+export function contactPointFieldsReplaced(
+  result: Pick<SeedExecutionResult, 'objectResults'>,
+): string[] {
+  return result.objectResults.flatMap(({ objectApiName, contactPointsReplaced = [] }) =>
+    contactPointsReplaced.map(({ field }) => `${objectApiName}.${field}`),
+  );
 }
 
 /** The rules the wizard's run writes its objects by, as its field configurations hold them. */

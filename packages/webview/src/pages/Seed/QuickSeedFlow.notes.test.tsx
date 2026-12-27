@@ -91,6 +91,7 @@ const RESULTS: QuickSeedState = {
   muteAutomation: false,
   checkpointFirst: false,
   keepContactPoints: false,
+  contactPointsReplaced: [],
   stoppedCheckpoint: undefined,
   canSetUpAgain: false,
   isRunning: false,

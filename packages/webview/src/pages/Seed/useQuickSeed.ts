@@ -19,7 +19,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import type { ObjectProgress } from './Step7_Execute';
 import { templateWithCounts, withCount, writtenCount } from './templateCounts';
 import type { TemplateCounts } from './templateCounts';
-import { withContactPointsKept } from './templateContactPoints';
+import { contactPointFieldsReplaced, withContactPointsKept } from './templateContactPoints';
 import { fittedRunOf, useSeedFitRefusal, type FittedSeedRun } from './SeedFitProposal';
 
 /**
@@ -70,6 +70,11 @@ export interface QuickSeedState {
    * template's own file says, off when it says nothing.
    */
   keepContactPoints: boolean;
+  /**
+   * The template's own email and phone fields its last run said it replaced,
+   * `Contact.Email`: the confirmation Seed again opens offers to keep them.
+   */
+  contactPointsReplaced: readonly string[];
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
   /**
@@ -176,6 +181,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
   const [muteAutomation, setMuteAutomation] = useState(false);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
   const [keepContactPoints, setKeepContactPoints] = useState(false);
+  const [contactPointsReplaced, setContactPointsReplaced] = useState<readonly string[]>([]);
   const [executionResult, setExecutionResult] = useState<SeedExecutionResult | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -216,6 +222,8 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
   useEffect(() => {
     if (executeMutation.data) {
       setExecutionResult(executeMutation.data);
+      const replaced = contactPointFieldsReplaced(executeMutation.data);
+      setContactPointsReplaced((before) => [...new Set([...before, ...replaced])]);
       setPhase('results');
     }
   }, [executeMutation.data]);
@@ -240,6 +248,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
       setMuteAutomation(false);
       setCheckpointFirst(false);
       setKeepContactPoints(template.keepContactPoints === true);
+      setContactPointsReplaced([]);
       /* The org is preselected, so that a first seed is a click on Start:
          the one whoever opened this flow named, on the first template only;
          else the one chosen for an earlier template; else the org selected in
@@ -452,6 +461,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
     muteAutomation,
     checkpointFirst,
     keepContactPoints,
+    contactPointsReplaced,
     stoppedCheckpoint,
     canSetUpAgain: error !== null && !isRunning && executeMutation.errorCode !== RUN_OUTLIVED_WAIT,
     isRunning,

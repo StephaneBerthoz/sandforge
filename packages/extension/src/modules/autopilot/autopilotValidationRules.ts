@@ -21,7 +21,7 @@
  * made, never on the activation path.
  */
 
-import type { Connection } from 'jsforce';
+import type { Connection, DescribeSObjectResult } from 'jsforce';
 import type {
   AutopilotPlanValidationRules,
   AutopilotRefusal,
@@ -67,6 +67,14 @@ export interface PlanRulesReads {
   ) => Promise<ReadonlyArray<{ name: string; kind: ForgeContactPointKind }>>;
 }
 
+/** How an object is described: over the connection, or once for several reads of it. */
+export type ObjectDescribe = (objectApiName: string) => Promise<DescribeSObjectResult>;
+
+/** Each object asked of the org, every time. */
+export function describeOver(conn: Pick<Connection, 'sobject'>): ObjectDescribe {
+  return (objectApiName) => conn.sobject(objectApiName).describe();
+}
+
 /** A value of a row as text, or nothing. */
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -75,9 +83,13 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
  * line and the panel alike: the rules over its Tooling API, every page, as
  * Sync's simulation reads them, their formulas in Tooling composites; what
  * its user holds over its data API.
+ *
+ * @param describe - What describes an object a rule reads, when it was or will
+ *   be described for something else too.
  */
 export function planRulesReadsOver(
   conn: Pick<Connection, 'query' | 'queryMore' | 'tooling' | 'version' | 'request' | 'sobject'>,
+  describe: ObjectDescribe = describeOver(conn),
 ): PlanRulesReads {
   const { tooling } = conn;
   return {
@@ -112,7 +124,7 @@ export function planRulesReadsOver(
       ),
     unreachable: async (objectApiName) =>
       contactPointFieldsOf(
-        (await conn.sobject(objectApiName).describe()).fields.map((field) => ({
+        (await describe(objectApiName)).fields.map((field) => ({
           name: field.name,
           type: field.type,
           ...(typeof field.length === 'number' ? { length: field.length } : {}),

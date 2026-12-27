@@ -874,7 +874,7 @@ export class SeedOpsHandler implements DomainHandler {
       // The mute it offers is planned for what the run writes: the objects
       // asked about inserted, and the article versions written again when
       // the run publishes them, a scenario's.
-      const [read, contactPointRules] = await Promise.all([
+      const [read, contactPoints] = await Promise.all([
         this.readAutomation(
           validated.orgId,
           conn,
@@ -882,21 +882,20 @@ export class SeedOpsHandler implements DomainHandler {
           orgDisplayName(org, validated.orgId),
           seedWritesOfObjects(validated.objects, validated.publishes === true),
         ),
-        // The rules that may refuse the emails and phone numbers the run
-        // writes: said beside, and a read of them that fails holds nothing back.
-        new TimeoutManager(AUTOMATION_TIMEOUT_MS)
-          .withTimeout('seed validation rules', async () => {
-            const { readSeedContactPointRules } =
-              await import('../../modules/seed/seedContactPointRules.js');
-            return readSeedContactPointRules(conn, validated.objects);
-          })
-          .catch((err: unknown) => ({ rules: [], unread: extractErrorMessage(err) })),
+        // The fields that hold an email or a phone number, and the rules that
+        // may refuse those the run writes: said beside, and a read of them
+        // that fails holds nothing back.
+        import('../../modules/seed/seedContactPointRules.js').then(({ readSeedContactPoints }) =>
+          readSeedContactPoints(conn, validated.objects, (what, reads) =>
+            new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(what, reads),
+          ),
+        ),
       ]);
       if ('error' in read) throw new Error(read.error);
       const response = buildResponse(this.deps, msg, 'seed:automation:response', {
         orgId: validated.orgId,
         objects: validated.objects,
-        preview: { ...read.preview, contactPointRules },
+        preview: { ...read.preview, ...contactPoints },
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
