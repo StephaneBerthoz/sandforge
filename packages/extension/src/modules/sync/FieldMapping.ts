@@ -172,8 +172,31 @@ export function fieldReadFor(
   return MOVES_ITS_SOURCE.has(mapping.type) ? mapping.sourceField : undefined;
 }
 
+/**
+ * The source field that holds what the source's texts may say of a target
+ * field: the one its value is taken from or, where a constant or a formula
+ * writes it, the source's own of the same name.
+ */
+export function fieldHeldFor(mappings: readonly FieldMapping[], targetField: string): string {
+  return fieldReadFor(mappings, targetField) ?? targetField;
+}
+
+/** The source fields a formula writes a target field from; none where no formula does. */
+export function fieldsOfFormulaFor(
+  mappings: readonly FieldMapping[],
+  targetField: string,
+): string[] {
+  const wanted = nameKey(targetField);
+  return mappings
+    .filter((one) => one.type === 'formula' && nameKey(one.targetField) === wanted)
+    .flatMap(({ sourceField }) => {
+      const named = [...sourceField.matchAll(FIELD_OF_A_FORMULA)].map(([, field]) => field);
+      return named.length > 0 ? named : [sourceField];
+    });
+}
+
 /** The value of `field` in `record`, matched whatever its case. */
-function valueOf(record: Record<string, unknown>, field: string): unknown {
+export function valueOf(record: Record<string, unknown>, field: string): unknown {
   if (field in record) return record[field];
   const wanted = nameKey(field);
   const key = Object.keys(record).find((name) => nameKey(name) === wanted);
@@ -223,18 +246,20 @@ const MAPPING_HANDLERS: Record<MappingType, MappingHandler> = {
   add_on: (record, mapping) => valueOf(record, mapping.sourceField),
 };
 
+/** A field a formula names: `{FirstName}`. */
+const FIELD_OF_A_FORMULA = /\{(\w+)\}/g;
+
 /**
  * Evaluate a simple formula expression against a record.
  * The formula is the source field name by default; complex formulas
  * concatenate field references in {FieldName} syntax.
  */
 function evaluateFormula(record: Record<string, unknown>, formula: string): unknown {
-  const fieldRefPattern = /\{(\w+)\}/g;
-  if (!fieldRefPattern.test(formula)) {
+  if (formula.search(FIELD_OF_A_FORMULA) < 0) {
     return record[formula];
   }
 
-  return formula.replace(/\{(\w+)\}/g, (_match, fieldName: string) => {
+  return formula.replace(FIELD_OF_A_FORMULA, (_match, fieldName: string) => {
     const val = record[fieldName];
     return val !== null && val !== undefined ? String(val) : '';
   });

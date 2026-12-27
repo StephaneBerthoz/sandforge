@@ -261,6 +261,69 @@ describe('SyncNames', () => {
     expect(unread).toBeUndefined();
   });
 
+  it('reads with a name the fields a formula makes it of, and leaves out one the source does not show', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName', 'Salutation'],
+        pages: [[person(1, 'Marie', 'Dupont', { Salutation: 'Ms.' })]],
+      },
+    });
+    const names = new SyncNames(written);
+    const config = object('Contact', {
+      fieldMappings: [
+        { sourceField: '{Salutation} {Rank__c}', targetField: 'firstname', type: 'formula' },
+      ],
+    });
+    await names.readAhead([{ config, fields: async () => [FIRST, LAST] }], source, () => false);
+
+    expect(asked).toEqual([
+      'SELECT Id, FirstName, LastName, Salutation FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
+    expect(read(names, 'Marie Dupont called')).toBe('<Ms. > <Dupont> called');
+  });
+
+  it('looks for the names a constant writes over, whichever field holds them, and keeps the pair the others make', async () => {
+    const { source } = sourceOf({
+      Guest__c: {
+        fields: ['Id', 'First_Name__c', 'Last_Name__c', 'Prenom__c', 'AssistantName'],
+        pages: [
+          [
+            {
+              Id: fakeId('a01', 1),
+              First_Name__c: 'Marie',
+              Last_Name__c: 'Dupont',
+              Prenom__c: 'Paul',
+              AssistantName: 'Anne Roy',
+            },
+          ],
+        ],
+      },
+    });
+    const constant = (targetField: string) => ({
+      sourceField: 'Test',
+      targetField,
+      type: 'constant' as const,
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [
+        {
+          config: object('Guest__c', {
+            fieldMappings: [constant('Prenom__c'), constant('AssistantName')],
+          }),
+          fields: async () => [
+            { ...FIRST, name: 'First_Name__c' },
+            { ...LAST, name: 'Last_Name__c' },
+          ],
+        },
+      ],
+      source,
+      () => false,
+    );
+
+    expect(read(names, 'Marie Dupont and Anne Roy')).toBe('<Marie> <Dupont> and Test');
+  });
+
   it('looks for a first name alone in the texts of the records that point at its person', () => {
     const names = new SyncNames(written);
     names.of(object('Contact'), [FIRST, LAST], [person(1, 'Marie', 'Dupont')]);

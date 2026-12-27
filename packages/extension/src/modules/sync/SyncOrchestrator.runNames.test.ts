@@ -1121,6 +1121,96 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(result.status).toBe('partial');
   });
 
+  /** A run over the contact, one or both of its names written by a mapping of its own. */
+  const mappedNames = async (...fieldMappings: SyncObjectConfig['fieldMappings']) => {
+    const { deps, written, did } = orgs();
+    const result = await new SyncOrchestrator(deps).execute(
+      config([
+        objectConfig('Account'),
+        objectConfig('Contact', { fieldMappings }),
+        objectConfig('Case'),
+      ]),
+    );
+    return { result, written, did };
+  };
+
+  it.each([
+    ['FirstName', 'constant', 'Test'],
+    ['LastName', 'constant', 'Test'],
+    ['FirstName', 'formula', '{FirstName} (copy)'],
+    ['LastName', 'formula', 'Contact {Ext_Id__c}'],
+  ] as const)(
+    'looks for the people whose %s a %s writes by the name the source holds, and ends in success',
+    async (targetField, type, sourceField) => {
+      const { result, written } = await mappedNames({ sourceField, targetField, type });
+
+      expect(result.status).toBe('success');
+      expect(result.anonymization?.namesInTexts?.unread).toBeUndefined();
+      expect(result.anonymization?.namesInTexts?.people).toBe(1);
+      // What the record holds, the texts say, read before it was written.
+      const { FirstName, LastName } = written.Contact[0];
+      expect([FirstName, LastName]).not.toContain('Marie');
+      expect([FirstName, LastName]).not.toContain('Dupont');
+      expect(written.Account[0].Description).toBe(
+        `Spoke to ${String(LastName)} ${String(FirstName)}, Rose waters the garden.`,
+      );
+      expect(written.Case[0].Subject).toBe(`${String(FirstName)} ${String(LastName)} called`);
+    },
+  );
+
+  it('looks for the people both of whose names a constant writes', async () => {
+    const { result, written } = await mappedNames(
+      { sourceField: 'Test', targetField: 'FirstName', type: 'constant' },
+      { sourceField: 'Person', targetField: 'lastname', type: 'constant' },
+    );
+
+    expect(result.status).toBe('success');
+    expect(written.Case[0].Subject).toBe('Test Person called');
+    expect(written.Account[0].Description).toBe('Spoke to Person Test, Rose waters the garden.');
+  });
+
+  it('takes for hidden the name a constant writes where the source does not show its own', async () => {
+    const source = SOURCE();
+    delete source.Contact[0].FirstName;
+    const { deps } = orgs({ source });
+
+    const result = await new SyncOrchestrator(deps).execute(
+      config([
+        objectConfig('Contact', {
+          fieldMappings: [{ sourceField: 'Test', targetField: 'FirstName', type: 'constant' }],
+        }),
+      ]),
+    );
+
+    expect(result.anonymization?.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
+    expect(result.status).toBe('partial');
+  });
+
+  it('names in a comment the company of its case, whose account a constant writes', async () => {
+    const source = SOURCE();
+    source.Case[0].SystemModstamp = OLD;
+    const { deps, written } = orgs({ source });
+    const run = config(
+      [
+        objectConfig('Account'),
+        objectConfig('Case', {
+          fieldMappings: [
+            { sourceField: fakeId('001', 7), targetField: 'AccountId', type: 'constant' },
+          ],
+        }),
+        objectConfig('CaseComment'),
+      ],
+      { mode: 'delta' },
+    );
+
+    const result = await new SyncOrchestrator({ ...deps, ...deltaOf(run) }).execute(run);
+
+    expect(result.anonymization?.namesInTexts?.unread).toBeUndefined();
+    expect(written.CaseComment[0].CommentBody).toContain(`${ORANGE} pays`);
+  });
+
   it('says in a simulation what a run would read, and writes nothing', async () => {
     const { deps, written, did } = orgs();
 

@@ -52,7 +52,7 @@ import {
   type NameFields,
 } from '../forge/namesOfTheRun.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
-import { fieldReadFor, mapFields, valueReadFor } from './FieldMapping.js';
+import { fieldHeldFor, fieldsOfFormulaFor, mapFields, valueOf } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
 import { sourceReadWhere } from './SyncDelta.js';
 import type { NamesLacking } from './textsLeftOut.js';
@@ -134,15 +134,39 @@ const LINKS_OF_EVERY_ORG: ReadonlySet<string> = new Set([
   'WhoId',
 ]);
 
-/** The source's field a target field is written from, among those the source shows. */
+/**
+ * The source's field that holds the name a target field is given, among those
+ * the source shows: its own where a constant or a formula writes the target's,
+ * for its texts say that one (`fieldHeldFor`).
+ */
 function sourceFieldOf(
   { fieldMappings }: SyncObjectConfig,
   shown: ReadonlyMap<string, string>,
 ): (name: string | undefined) => string | undefined {
-  return (name) => {
-    const read = name && fieldReadFor(fieldMappings, name);
-    return read ? shown.get(read.toLowerCase()) : undefined;
-  };
+  return (name) => (name ? shown.get(fieldHeldFor(fieldMappings, name).toLowerCase()) : undefined);
+}
+
+/** The source's fields a formula writes those target fields from, of those it shows. */
+function readByFormulas(
+  { fieldMappings }: SyncObjectConfig,
+  shown: ReadonlyMap<string, string>,
+  names: ReadonlyArray<string | undefined>,
+): Array<string | undefined> {
+  return names
+    .flatMap((name) => (name ? fieldsOfFormulaFor(fieldMappings, name) : []))
+    .map((name) => shown.get(name.toLowerCase()));
+}
+
+/** The platform's fields that hold a name, as it writes them: a mapping may write another case. */
+const NAMES_OF_THE_PLATFORM = ['FirstName', 'LastName', 'Name', 'SuppliedName', 'FromName'];
+
+/** The target fields a constant writes, which the run does not anonymize: one may be a name's. */
+function writtenByAConstant({ fieldMappings }: SyncObjectConfig): string[] {
+  const asThePlatform = (field: string): string =>
+    NAMES_OF_THE_PLATFORM.find((name) => name.toLowerCase() === field.toLowerCase()) ?? field;
+  return fieldMappings.flatMap(({ type, targetField }) =>
+    type === 'constant' ? [asThePlatform(targetField)] : [],
+  );
 }
 
 /** Why the names of an object are not read where its user does not see one of their two fields. */
@@ -151,8 +175,8 @@ const NAMES_HIDDEN = Object.assign(new Error('A first or a last name is hidden f
 });
 
 /**
- * Whether the source hides from its user the first or the last name the run
- * writes, whichever of its fields a mapping reads it in.
+ * Whether the source hides from its user the first or the last name of the
+ * people the run copies, whichever of its fields a mapping reads it in.
  */
 function hidesAName(
   objectApiName: string,
@@ -213,23 +237,23 @@ export class SyncNames {
   }
 
   /** Which of an object's anonymized fields hold names, by their target names. */
-  private fieldsOf(
-    { objectApiName }: SyncObjectConfig,
-    fields: readonly SyncAnonymizedField[],
-  ): Named {
+  private fieldsOf(config: SyncObjectConfig, fields: readonly SyncAnonymizedField[]): Named {
     const named = fields.filter(
       ({ treatment }) => typeof treatment === 'object' && NAME_GENERATORS.has(treatment.generator),
     );
-    return {
-      ...nameFieldsOf({
-        objectApiName,
-        selected: named.map(({ name }) => name),
-        fields: named.map(({ name }) => ({ name, type: 'string' })),
+    const among = (selected: readonly string[]): NameFields =>
+      nameFieldsOf({
+        objectApiName: config.objectApiName,
+        selected,
+        fields: selected.map((name) => ({ name, type: 'string' })),
         // One of the two names may be the key the write matches on, written as read.
-        unselected: ['FirstName', 'LastName'].filter(
-          (name) => !named.some((one) => one.name === name),
-        ),
-      }),
+        unselected: ['FirstName', 'LastName'].filter((name) => !selected.includes(name)),
+      });
+    const anonymized = named.map(({ name }) => name);
+    return {
+      ...among(anonymized),
+      // The source's texts say a name all the same where a constant writes over it.
+      ...among([...new Set([...anonymized, ...writtenByAConstant(config)])]),
       byName: new Map(named.map((field) => [field.name, field])),
     };
   }
@@ -243,13 +267,14 @@ export class SyncNames {
     if (!person && !company && whole.length === 0) return;
     const { fieldMappings, excludedFields } = config;
     const readFor = (source: Row, name: string): unknown =>
-      valueReadFor(source, fieldMappings, name);
+      valueOf(source, fieldHeldFor(fieldMappings, name));
     /** What the run writes for a field: of the value its mapping gives it. */
     const writtenFor = (source: Row, name: string): string | null => {
       const field = byName.get(name);
       // A field left out of the write is still read: its value takes the
       // pseudonym it has anywhere else.
-      const value = mapFields(source, fieldMappings, excludedFields)[name] ?? readFor(source, name);
+      const value =
+        valueOf(mapFields(source, fieldMappings, excludedFields), name) ?? readFor(source, name);
       const now = field ? this.written(field, value) : value;
       return typeof now === 'string' && now !== '' ? now : null;
     };
@@ -359,6 +384,7 @@ export class SyncNames {
           gave.length > 0
             ? ABOUT_A_MESSAGE.map((name) => shown.fields.get(name.toLowerCase()))
             : [];
+        const names = [...(both ? columnsOf(person) : []), people ? company : undefined, ...whole];
         const select = [
           ...new Set(
             [
@@ -366,6 +392,7 @@ export class SyncNames {
               ...(both ? columnsOf(person).map(from) : []),
               ofCompany,
               ...whole.map(from),
+              ...readByFormulas(config, shown.fields, names),
               ...gave,
               ...about,
               ...marks,
@@ -498,7 +525,9 @@ export class SyncNames {
     if (wanted.length === 0) return undefined;
     const { fields, keyPrefix } = await this.shownOf(objectApiName, source);
     const from = sourceFieldOf(config, fields);
-    const columns = wanted.map(from).filter((name) => name !== undefined);
+    const columns = [...wanted.map(from), ...readByFormulas(config, fields, wanted)].filter(
+      (name) => name !== undefined,
+    );
     if (links.some(({ field }) => LINKS_OF_EVERY_ORG.has(field) && from(field) === undefined)) {
       this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
       this.untold.add(objectApiName);
@@ -540,7 +569,7 @@ export class SyncNames {
         LINKS_OF_EVERY_ORG.has(field) &&
         !excludedFields.includes(field) &&
         objects.some((name) => this.objects.has(name)) &&
-        !((fieldReadFor(fieldMappings, field) ?? field) in sources[0]),
+        !(fieldHeldFor(fieldMappings, field) in sources[0]),
     );
     if (hidden) {
       this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
@@ -550,7 +579,7 @@ export class SyncNames {
     await this.parents.readFor(
       sources,
       opened.lookups.map(({ field, objects }) => ({
-        field: fieldReadFor(fieldMappings, field) ?? field,
+        field: fieldHeldFor(fieldMappings, field),
         objects: objects.filter((name) => this.objects.has(name)),
       })),
       held,
@@ -565,7 +594,7 @@ export class SyncNames {
   private async missPointedAt({ config, lookups }: Opened, sources: readonly Row[]): Promise<void> {
     if (this.undescribed.size === 0) return;
     for (const { field, objects } of lookups) {
-      const read = fieldReadFor(config.fieldMappings, field) ?? field;
+      const read = fieldHeldFor(config.fieldMappings, field);
       const ids = sources.map((source) => source[read]).filter(mayBeAnId);
       if (ids.length === 0) continue;
       for (const objectApiName of objects) {
@@ -619,7 +648,7 @@ export class SyncNames {
     if (this.untold.has(objectApiName)) return 'companies';
     const opened = this.objects.get(objectApiName);
     const aboutOneNotGiven = opened?.lookups.some(({ field, objects }) => {
-      const id = source[fieldReadFor(opened.config.fieldMappings, field) ?? field];
+      const id = source[fieldHeldFor(opened.config.fieldMappings, field)];
       if (!mayBeAnId(id)) return false;
       return this.parents?.lacks(id) === true || objects.some((name) => this.isUntold(name, id));
     });

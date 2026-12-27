@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { FieldMappingService, fieldReadFor, valueReadFor } from './FieldMapping';
+import {
+  FieldMappingService,
+  fieldHeldFor,
+  fieldReadFor,
+  fieldsOfFormulaFor,
+  valueReadFor,
+} from './FieldMapping';
 import type { FieldMapping, AddOnField } from '@sandforge/shared';
 
 describe('FieldMappingService', () => {
@@ -407,5 +413,33 @@ describe('fieldReadFor', () => {
     expect(
       fieldReadFor([{ sourceField: 'x', targetField: 'LastName', type: 'constant' }], 'LastName'),
     ).toBeUndefined();
+  });
+});
+
+describe('fieldHeldFor', () => {
+  it('names the source field a value is read from, and its own of the same name for one a constant or a formula writes', () => {
+    const mappings: FieldMapping[] = [
+      { sourceField: 'Prenom__c', targetField: 'FirstName', type: 'rename' },
+      { sourceField: 'Test', targetField: 'LastName', type: 'constant' },
+      { sourceField: '{Name} (copy)', targetField: 'Name', type: 'formula' },
+    ];
+
+    expect(fieldHeldFor(mappings, 'FirstName')).toBe('Prenom__c');
+    expect(fieldHeldFor(mappings, 'LastName')).toBe('LastName');
+    expect(fieldHeldFor(mappings, 'Name')).toBe('Name');
+  });
+});
+
+describe('fieldsOfFormulaFor', () => {
+  it('names the fields a formula makes a value of, a field given alone among them, and none for any other mapping', () => {
+    const mappings: FieldMapping[] = [
+      { sourceField: '{Salutation} {LastName}', targetField: 'lastname', type: 'formula' },
+      { sourceField: 'Prenom__c', targetField: 'FirstName', type: 'formula' },
+      { sourceField: '{x}', targetField: 'Name', type: 'constant' },
+    ];
+
+    expect(fieldsOfFormulaFor(mappings, 'LastName')).toEqual(['Salutation', 'LastName']);
+    expect(fieldsOfFormulaFor(mappings, 'FirstName')).toEqual(['Prenom__c']);
+    expect(fieldsOfFormulaFor(mappings, 'Name')).toEqual([]);
   });
 });
