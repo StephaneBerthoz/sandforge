@@ -936,4 +936,50 @@ describe('CloneResultsPanel', () => {
     expect(note.textContent).toContain('20 records stayed refused');
     expect(screen.queryByTestId('clone-results-limit-Account')).toBeNull();
   });
+
+  it('tells what a limit cost the updates of an object apart from what it cost its records', () => {
+    const [account] = mockPartialResult.objectResults;
+    const cost = {
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 119,
+      size: 30,
+      extraCalls: 4,
+      refusedAlone: 0,
+      notTried: 0,
+      allowed: 500,
+    };
+    const { rerender } = render(
+      <CloneResultsPanel
+        result={{
+          ...mockPartialResult,
+          objectResults: [{ ...account, limitCostOfUpdates: cost }],
+        }}
+        onDone={vi.fn()}
+      />,
+    );
+
+    const note = screen.getByTestId('clone-results-limit-updates-Account');
+    expect(note.textContent).toContain('Account — Large updates refused for a Salesforce limit');
+    expect(note.textContent).toContain('30 at a time, which took 4 more API requests');
+    expect(screen.queryByTestId('clone-results-limit-Account')).toBeNull();
+
+    rerender(
+      <CloneResultsPanel
+        result={{
+          ...mockPartialResult,
+          objectResults: [
+            { ...account, limitCost: { ...cost, from: 120 }, limitCostOfUpdates: cost },
+          ],
+        }}
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('clone-results-limit-Account').textContent).toContain(
+      'on a call of 120 records',
+    );
+    expect(screen.getByTestId('clone-results-limit-updates-Account').textContent).toContain(
+      'on a call of 119 records',
+    );
+  });
 });

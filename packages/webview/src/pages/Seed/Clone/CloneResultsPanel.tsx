@@ -79,9 +79,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
       fields.length > 0 ? [{ objectApiName, fields, encryptedUnread }] : [],
   );
 
-  /** Per object, what a limit of the target's automation cost its records. */
-  const limitCosts = result.objectResults.flatMap(({ objectApiName, limitCost }) =>
-    limitCost ? [{ objectApiName, limitCost }] : [],
+  /** Per object, what a limit of the target's automation cost its records, then their updates. */
+  const limitCosts = result.objectResults.flatMap(
+    ({ objectApiName, limitCost, limitCostOfUpdates }) => [
+      ...(limitCost ? [{ objectApiName, cost: limitCost, ofUpdates: false }] : []),
+      ...(limitCostOfUpdates ? [{ objectApiName, cost: limitCostOfUpdates, ofUpdates: true }] : []),
+    ],
   );
 
   /** Get page for a specific object. */
@@ -413,15 +416,19 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
             {/* A trigger or a Flow of the target passed a limit on a whole call:
                 the smaller calls it took, and the records still refused. */}
-            {limitCosts.map(({ objectApiName, limitCost }) => (
-              <div key={objectApiName} className="rounded-sm border border-(--sf-border) px-3 py-2">
-                <SeedLimitNote
-                  cost={limitCost}
-                  objectApiName={objectApiName}
-                  testId={`clone-results-limit-${objectApiName}`}
-                />
-              </div>
-            ))}
+            {limitCosts.map(({ objectApiName, cost, ofUpdates }) => {
+              const testId = `clone-results-limit-${ofUpdates ? 'updates-' : ''}${objectApiName}`;
+              return (
+                <div key={testId} className="rounded-sm border border-(--sf-border) px-3 py-2">
+                  <SeedLimitNote
+                    cost={cost}
+                    objectApiName={objectApiName}
+                    ofUpdates={ofUpdates}
+                    testId={testId}
+                  />
+                </div>
+              );
+            })}
 
             {/* Read without View Encrypted Data, an encrypted field gives its
                 mask: left out of every record rather than copied as the value. */}

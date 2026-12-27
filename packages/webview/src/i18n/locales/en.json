@@ -1704,6 +1704,7 @@
       "wayOut": "To write it as the template holds it, seed again with \"{{option}}\" ticked."
     },
     "limits": {
+      "updatesTitle": "Large updates refused for a Salesforce limit",
       "cause_one": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} record, and the org refused the whole call.",
       "cause_other": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} records, and the org refused the whole call.",
       "someAutomation": "A trigger or a Flow of the org",

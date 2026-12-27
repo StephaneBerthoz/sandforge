@@ -9,6 +9,8 @@ export interface SeedLimitNoteProps {
   cost: SeedLimitCost;
   /** The object the records are of, named where the note stands apart from it. */
   objectApiName?: string;
+  /** Whether the calls refused were updates, told apart from those that create the records. */
+  ofUpdates?: boolean;
   testId?: string;
 }
 
@@ -22,6 +24,7 @@ export interface SeedLimitNoteProps {
 export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
   cost,
   objectApiName,
+  ofUpdates = false,
   testId = 'seed-limit-note',
 }) => {
   const { t } = useTranslation();
@@ -44,7 +47,7 @@ export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
     >
       <span className="font-medium text-(--sf-text-primary)">
         {objectApiName !== undefined && <span className="font-mono">{objectApiName} — </span>}
-        {t('runResults.smallerCalls.title')}
+        {t(ofUpdates ? 'seed.limits.updatesTitle' : 'runResults.smallerCalls.title')}
       </span>
       <p>
         {t('seed.limits.cause', {

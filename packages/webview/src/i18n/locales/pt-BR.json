@@ -1704,6 +1704,7 @@
       "wayOut": "Para gravá-lo como o modelo o tem, execute o seed novamente com \"{{option}}\" marcado."
     },
     "limits": {
+      "updatesTitle": "Atualizações grandes recusadas por um limite do Salesforce",
       "cause_one": "{{who}} excedeu um limite do Salesforce ({{limit}}) em uma chamada de {{count}} registro, e a org recusou a chamada inteira.",
       "cause_other": "{{who}} excedeu um limite do Salesforce ({{limit}}) em uma chamada de {{count}} registros, e a org recusou a chamada inteira.",
       "someAutomation": "Um gatilho ou um Flow da org",

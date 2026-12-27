@@ -113,6 +113,12 @@ export interface CloneObjectResult {
    * object's records, sent again in smaller calls. Absent when none did.
    */
   limitCost?: SeedLimitCost;
+  /**
+   * What such a limit cost the updates of the object's records: the lookups a
+   * second pass fills in, the status an order or a contract gets back, the
+   * fields of a record the platform wrote. Absent when none did.
+   */
+  limitCostOfUpdates?: SeedLimitCost;
   /** Mapping of source record IDs to target record IDs, linked records included */
   idMappings: Array<{ sourceId: string; targetId: string }>;
   /** Errors encountered during insertion */

@@ -1589,6 +1589,7 @@
       "wayOut": "テンプレートのまま書き込むには、「{{option}}」をオンにしてもう一度 Seed を実行してください。"
     },
     "limits": {
+      "updatesTitle": "Salesforce の制限で拒否された大きな更新",
       "cause_other": "{{who}}が {{count}} 件のレコードの呼び出しで Salesforce の制限 ({{limit}}) を超えたため、組織はその呼び出し全体を拒否しました。",
       "someAutomation": "組織のトリガまたはフロー",
       "smaller_other": "この実行は {{size}} 件ずつ再送信し、API 要求を {{count}} 件追加で使用しました。",

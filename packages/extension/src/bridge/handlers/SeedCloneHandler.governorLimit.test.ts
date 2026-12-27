@@ -138,6 +138,17 @@ describe('a copy of records into an org whose trigger passes a Salesforce limit 
       refusedAlone: 0,
       notTried: 0,
     });
+    // The second pass had calls of its own refused: their cost is told apart.
+    const smaller = target.rest.slice(target.rest.lastIndexOf(119) + 1);
+    expect(result.objectResults[0]?.limitCostOfUpdates).toMatchObject({
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 119,
+      size: 30,
+      extraCalls: smaller.length,
+      refusedAlone: 0,
+      notTried: 0,
+    });
     // Each record written once, then once more to give it its parent.
     const names = target.written.flatMap(({ row }) => (row['Name'] ? [row['Name']] : []));
     expect(new Set(names).size).toBe(120);
@@ -158,5 +169,6 @@ describe('a copy of records into an org whose trigger passes a Salesforce limit 
 
     expect(result).toMatchObject({ status: 'success', totalInserted: 40 });
     expect(result.objectResults[0]).not.toHaveProperty('limitCost');
+    expect(result.objectResults[0]).not.toHaveProperty('limitCostOfUpdates');
   });
 });

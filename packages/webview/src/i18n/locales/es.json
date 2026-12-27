@@ -1704,6 +1704,7 @@
       "wayOut": "Para escribirlo tal como lo tiene la plantilla, repita el seed con «{{option}}» marcado."
     },
     "limits": {
+      "updatesTitle": "Actualizaciones grandes rechazadas por un límite de Salesforce",
       "cause_one": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registro, y la org rechazó toda la llamada.",
       "cause_other": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registros, y la org rechazó toda la llamada.",
       "someAutomation": "Un desencadenador o un Flow de la org",

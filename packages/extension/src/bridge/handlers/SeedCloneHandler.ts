@@ -2478,9 +2478,12 @@ export class SeedCloneHandler implements DomainHandler {
           objectResult.encryptedLeftOut = [...masked].sort();
           Object.assign(objectResult, encryptedUnreadOf(maskedOf));
         }
-        // And what a limit of the target's automation cost its records.
+        // And what a limit of the target's automation cost its records, then
+        // their updates: the second pass went by the writer's sizes.
         const limitCost = writer.limitCost(objectResult.objectApiName, 'insert');
         if (limitCost) objectResult.limitCost = limitCost;
+        const ofUpdates = writer.limitCost(objectResult.objectApiName, 'update');
+        if (ofUpdates) objectResult.limitCostOfUpdates = ofUpdates;
       }
       const totalSourceRecords = objectResults.reduce((sum, r) => sum + r.sourceCount, 0);
       const totalInserted = objectResults.reduce((sum, r) => sum + r.insertedCount, 0);

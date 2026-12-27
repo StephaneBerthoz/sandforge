@@ -1704,6 +1704,7 @@
       "wayOut": "Um sie so zu schreiben, wie die Vorlage sie enthält, wiederholen Sie den Seed mit aktivierter Option „{{option}}“."
     },
     "limits": {
+      "updatesTitle": "Wegen eines Salesforce-Limits abgelehnte große Aktualisierungen",
       "cause_one": "{{who}} hat bei einem Aufruf mit {{count}} Datensatz ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
       "cause_other": "{{who}} hat bei einem Aufruf mit {{count}} Datensätzen ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
       "someAutomation": "Ein Trigger oder ein Flow der Org",
