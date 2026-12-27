@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -378,5 +386,69 @@ describe('sandforge pipeline run, stopped while a Seed step writes', () => {
         takeBack: expect.stringMatching(/sandforge-seed\.ts --remove \S+ --target UAT$/),
       }),
     ]);
+  });
+});
+
+describe('sandforge pipeline, beside the snapshots of the other commands', () => {
+  it.each([
+    ['plan', ['plan']],
+    ['a dry run', ['run', '--dry-run']],
+    ['a run', ['run']],
+  ])('%s leaves the files of a snapshot taken two days ago', async (_what, words) => {
+    const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
+    world.env.copyIn('Contact', [{ LastName: 'Copied', Email: 'ada@example.com' }]);
+    const records = join(dir, 'journal', 'backups', 'backups');
+    mkdirSync(records, { recursive: true });
+    const kept = join(records, 'taken-by-dataops__Contact.ndjson');
+    writeFileSync(kept, '{"Id":"003000000000001AAA"}\n');
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+    utimesSync(kept, twoDaysAgo, twoDaysAgo);
+    const file = world.file({
+      orgs: ORGS,
+      steps: [
+        step('s1', 'Mask', 'anonymize', {
+          orgId: 'reg-uat',
+          templateId: CONTACT_POINTS.id,
+          object: 'Contact',
+        }),
+      ],
+      maskingTemplates: { [CONTACT_POINTS.id]: CONTACT_POINTS },
+    });
+
+    const run = await world.run([...words, '--file', file, '--json']);
+
+    expect(run.code).toBe(0);
+    // Nothing waits for the housekeeping: a removal it began ends in this time.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(existsSync(kept)).toBe(true);
+  });
+
+  it('lists the snapshot of its masking before the first record is written', async () => {
+    const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
+    world.env.copyIn('Contact', [{ LastName: 'Copied', Email: 'ada@example.com' }]);
+    const list = join(dir, 'journal', 'backups', 'snapshots.json');
+    const listedAtWrite: string[] = [];
+    world.env.onUpdate = () => {
+      listedAtWrite.push(existsSync(list) ? readFileSync(list, 'utf8') : '');
+    };
+    const file = world.file({
+      orgs: ORGS,
+      steps: [
+        step('s1', 'Mask', 'anonymize', {
+          orgId: 'reg-uat',
+          templateId: CONTACT_POINTS.id,
+          object: 'Contact',
+        }),
+      ],
+      maskingTemplates: { [CONTACT_POINTS.id]: CONTACT_POINTS },
+    });
+
+    const run = await world.run(['run', '--file', file, '--json']);
+
+    expect(run.code).toBe(0);
+    expect(listedAtWrite.length).toBeGreaterThan(0);
+    // Under the alias the run reached the org by, as every command lists it.
+    expect(listedAtWrite[0]).toContain('backup:');
+    expect(listedAtWrite[0]).toContain('UAT');
   });
 });

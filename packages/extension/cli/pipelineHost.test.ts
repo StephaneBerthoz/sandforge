@@ -1,20 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PipelineFileOrg, SalesforceOrg, SandforgePipelineFile } from '@sandforge/shared';
 import {
   createPipelineHost,
   hostedPipeline,
+  listSnapshotsAsTaken,
   liveKindOf,
   markStaging,
   matchOrg,
   saveCarried,
+  SharedBackupFolder,
   shareSnapshots,
   snapshotKeys,
 } from './pipelineHost.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
+import { nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../src/test/InMemoryConfigStoreBackend.js';
 
 /*
@@ -290,6 +301,101 @@ describe('shareSnapshots', () => {
     });
     expect(valueOf('backup:elsewhere')).toEqual({ operationId: 'elsewhere', orgId: 'unknown' });
     expect(valueOf('backup:masked:Contact')).toEqual([{ Id: '003', orgId: 'x' }]);
+  });
+});
+
+/** A snapshot `sandforge dataops` took, its file as old as said. */
+function snapshotOfDataOps(backupDir: string, id: string, ageMs: number): string {
+  const list = fileConfigStore(join(backupDir, 'snapshots.json'));
+  const takenAt = new Date(Date.now() - ageMs);
+  list.set(
+    `backup:${id}`,
+    { operationId: id, orgId: 'UAT', timestamp: takenAt.toISOString(), objects: [] },
+    'backups',
+  );
+  const name = `${id}__Contact.ndjson`;
+  const file = join(backupDir, 'backups', name);
+  writeFileSync(file, '{"Id":"003000000000001AAA"}\n');
+  utimesSync(file, takenAt, takenAt);
+  return name;
+}
+
+describe('the backups folder a pipeline shares', () => {
+  const DAY_MS = 24 * 60 * 60_000;
+  let backupDir: string;
+  beforeEach(() => {
+    backupDir = join(dir, 'backups');
+    mkdirSync(join(backupDir, 'backups'), { recursive: true });
+  });
+
+  it('leaves the files of the snapshots another command took, however old, when a pipeline opens', async () => {
+    const old = snapshotOfDataOps(backupDir, 'two-days-old', 2 * DAY_MS);
+    const recent = snapshotOfDataOps(backupDir, 'of-today', 60_000);
+    const pipelineHost = createPipelineHost({
+      storeDir: join(dir, 'store'),
+      backupDir,
+      log: () => undefined,
+      setting: <T>(_key: string, fallback: T): T => fallback,
+      notify: () => undefined,
+      sandforgeVersion: '1.95.0',
+    });
+    try {
+      // The housekeeping starts with the host and nothing waits for it: a
+      // whole run goes by, then as long as it ever took to remove a file.
+      await pipelineHost.host.request({
+        id: 'cli-run-1',
+        type: 'pipeline:execute',
+        responseType: 'pipeline:run:response',
+        payload: {
+          pipeline: {
+            id: 'p',
+            name: 'P',
+            steps: [{ id: 's', name: 'Tell', type: 'notification', config: { message: 'x' } }],
+          },
+        },
+        timeoutMs: 10_000,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(readdirSync(join(backupDir, 'backups')).sort()).toEqual([recent, old].sort());
+    } finally {
+      pipelineHost.dispose();
+    }
+  });
+
+  it('sweeps nothing by its own list, which names no snapshot of another command', async () => {
+    const old = snapshotOfDataOps(backupDir, 'two-days-old', 2 * DAY_MS);
+    const folder = new SharedBackupFolder(nodeBackupFiles(backupDir), false);
+    expect(await folder.sweep()).toEqual([]);
+    expect(readdirSync(join(backupDir, 'backups'))).toEqual([old]);
+  });
+
+  it('removes a snapshot of its own past its retention on a run, and none for a plan or a dry run', async () => {
+    const old = snapshotOfDataOps(backupDir, 'its-own', 40 * DAY_MS);
+    await new SharedBackupFolder(nodeBackupFiles(backupDir), true).delete('its-own', 'Contact');
+    expect(readdirSync(join(backupDir, 'backups'))).toEqual([old]);
+    await new SharedBackupFolder(nodeBackupFiles(backupDir), false).delete('its-own', 'Contact');
+    expect(readdirSync(join(backupDir, 'backups'))).toEqual([]);
+  });
+
+  it('lists a snapshot as the run takes it, so a run killed right after can be put back', () => {
+    const hostStore = store();
+    listSnapshotsAsTaken(hostStore, backupDir, (id) =>
+      id === SANDBOX.organizationId ? 'UAT' : undefined,
+    );
+    const listed = (): string[] =>
+      fileConfigStore(join(backupDir, 'snapshots.json')).getKeysByPrefix('backup:');
+    hostStore.set('backup:taken', { operationId: 'taken', orgId: SANDBOX.organizationId }, 'b');
+    hostStore.set('pipeline:saved:p', { id: 'p' }, 'pipelines');
+
+    expect(listed()).toEqual(['backup:taken']);
+    expect(fileConfigStore(join(backupDir, 'snapshots.json')).get('backup:taken')).toMatchObject({
+      orgId: 'UAT',
+      organizationId: SANDBOX.organizationId,
+    });
+    // Taken back by the run itself, or past its retention: listed no longer.
+    expect(hostStore.delete('backup:taken')).toBe(true);
+    expect(listed()).toEqual([]);
+    expect(hostStore.delete('pipeline:saved:p')).toBe(true);
   });
 });
 
