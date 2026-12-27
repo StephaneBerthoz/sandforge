@@ -5,10 +5,11 @@
  * A record of any object of the run may: one its filter leaves out or only the
  * target holds, which the run never reads; one the source moved whose lookup
  * the run does not write, or a conflict left to the target; one the run was to
- * delete and kept, for what hangs from it in turn. The run asks the target,
- * once it wrote everything, by lookup, so that the records with nothing under
- * them go, and the others stay and are said. The records the platform makes
- * with the one they hang from (`madeWithItsParent`) hold nothing back.
+ * delete and kept, for what hangs from it in turn or because the target
+ * refused it. The run asks the target, once it wrote everything, by lookup,
+ * so that the records with nothing under them go, and the others stay and are
+ * said. The records the platform makes with the one they hang from
+ * (`madeWithItsParent`) hold nothing back.
  */
 
 import type { SyncObjectConfig } from '@sandforge/shared';
@@ -180,7 +181,10 @@ export interface HangingInput {
   ids: readonly string[];
   /** The objects of the run. */
   objects: readonly SyncObjectConfig[];
-  /** Per object, the records the run was to delete and kept, by {@link keptKeys}. */
+  /**
+   * Per object, the records the run was to delete and did not, for what hangs
+   * from them or because the target refused it, by {@link keptKeys}.
+   */
   kept: ReadonlyMap<string, ReadonlySet<string>>;
   describe?: (objectApiName: string) => Promise<TargetWriteFields>;
   query?: (soql: string) => Promise<readonly unknown[]>;

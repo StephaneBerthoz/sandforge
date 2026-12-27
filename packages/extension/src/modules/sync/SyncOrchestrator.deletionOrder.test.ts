@@ -595,6 +595,41 @@ describe('the deletions of a delta run', () => {
     });
   });
 
+  it.each([
+    ['with a filter', "LastName = 'C'"],
+    ['without one', undefined],
+  ])(
+    'keep the account of a contact the target refuses to delete, an object %s, and send to that refusal',
+    async (_which, contactsWhere) => {
+      const given: Parameters<typeof orgs>[0] = {
+        refuseDelete: 'Contact',
+        ...(contactsWhere ? { contactsWhere } : {}),
+      };
+      const pair = orgs(given);
+      pair.source.Contact = [];
+      pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+      const result = await pair.run();
+      const [accounts, contacts] = result.objectResults;
+
+      expect(result.status).toBe('partial');
+      expect([AT, CT].map((id) => pair.target.has(id))).toEqual([true, true]);
+      expect(contacts.delta).toMatchObject({ deleted: 0, deleteFailed: 1 });
+      expect(contacts.errors.join()).toContain('FIELD_CUSTOM_VALIDATION_EXCEPTION');
+      expect(accounts.delta?.deletionError).toBe(
+        '1 record(s) of Account the source deleted are kept in the target: 1 record(s) of ' +
+          'Contact the run keeps in the target still hang from them there and would be deleted ' +
+          'with them. Settle what the lines of Contact say of those it keeps; or delete those ' +
+          'records of Account there by hand, with what hangs from them: each run looks for them ' +
+          'again until then.',
+      );
+
+      // What refused it settled, the next run carries both.
+      given.refuseDelete = undefined;
+      expect((await pair.run()).objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+    },
+  );
+
   describe('under contacts written before their accounts, which a cycle of lookups allows', () => {
     const written = { cycle: true, run: { objects: CONTACTS_FIRST } };
 

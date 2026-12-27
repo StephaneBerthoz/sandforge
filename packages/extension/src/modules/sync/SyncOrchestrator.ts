@@ -801,7 +801,7 @@ interface CarriedDeletions {
   notes: string[];
   /** Whether the pass read every deleted row it asked for, and kept none back. */
   complete: boolean;
-  /** The target records it kept for what hangs from them, by {@link keptKeys}. */
+  /** The target records it was to delete and did not, by {@link keptKeys}. */
   kept?: ReadonlySet<string>;
 }
 
@@ -2003,7 +2003,7 @@ export class SyncOrchestrator {
      * account there, went too, with what only the target held of it.
      */
     const deletionsWaiting = new Map<string, WaitingDeletions>();
-    /** Per object, the target records to delete that were kept: what they hang from stays too. */
+    /** Per object, the target records to delete that stayed: what they hang from stays too. */
     const keptInTarget = new Map<string, ReadonlySet<string>>();
     /** The objects whose read stopped at its bound, or that the write gate left out. */
     const notReadWhole = new Map<string, NotReadWhole>(
@@ -3248,12 +3248,21 @@ export class SyncOrchestrator {
     }
     const under = await this.stillHangingFrom(objectConfig.objectApiName, tally.ids, run);
     const ids = tally.ids.filter((id) => !under.holds(id));
-    const stays = under.said
-      ? { error: under.said, kept: keptKeys(tally.ids.filter(under.holds)) }
-      : {};
+    const keptBut = (deleted: readonly string[]) => {
+      const gone = new Set(deleted);
+      return keptKeys(tally.ids.filter((id) => !gone.has(id)));
+    };
+    const stays = under.said ? { error: under.said } : {};
     const said = under.said ? [under.said, ...notes] : notes;
     if (ids.length === 0) {
-      return { deleted: 0, deleteFailed: 0, ...stays, notes: said, complete: false };
+      return {
+        deleted: 0,
+        deleteFailed: 0,
+        ...stays,
+        notes: said,
+        complete: false,
+        kept: keptBut([]),
+      };
     }
     const deleteConfig: SyncObjectConfig = {
       ...objectConfig,
@@ -3273,7 +3282,8 @@ export class SyncOrchestrator {
       if (err instanceof WriteCancelledError) onDeleted(deletedIdsOf(ids, err.written));
       throw err;
     }
-    onDeleted(deletedIdsOf(ids, answered.outcomes));
+    const deleted = deletedIdsOf(ids, answered.outcomes);
+    onDeleted(deleted);
     const written = buildObjectResult(
       objectConfig.objectApiName,
       'delete',
@@ -3286,6 +3296,8 @@ export class SyncOrchestrator {
       ...stays,
       notes: [...written.errors, ...said],
       complete: !tally.truncated && !under.said,
+      // One whose delete the target refused too: its own lines say why.
+      kept: keptBut(deleted),
     };
   }
 
