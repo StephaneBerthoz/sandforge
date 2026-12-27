@@ -7455,6 +7455,7 @@
       "title": "Verificación posterior a la carga",
       "attempts_one": "{{count}} medición",
       "attempts_other": "{{count}} mediciones",
+      "manifestNotWritten": "Este veredicto es válido, pero no se pudo escribir en el manifiesto del dataset: {{reason}}. Cuando se pueda escribir en el manifiesto, pulse de nuevo Verificar para guardarlo ahí.",
       "status": {
         "passed": "Superada",
         "failed": "Fallida",

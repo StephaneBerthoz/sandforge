@@ -7455,6 +7455,7 @@
       "title": "Verificação pós-carga",
       "attempts_one": "{{count}} medição",
       "attempts_other": "{{count}} medições",
+      "manifestNotWritten": "Este veredito é válido, mas não pôde ser escrito no manifesto do dataset: {{reason}}. Quando for possível escrever no manifesto, use Verificar de novo para guardá-lo ali.",
       "status": {
         "passed": "Aprovada",
         "failed": "Falhou",

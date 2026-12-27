@@ -7455,6 +7455,7 @@
       "title": "Post-load verification",
       "attempts_one": "{{count}} measurement",
       "attempts_other": "{{count}} measurements",
+      "manifestNotWritten": "This verdict holds, but it could not be written into the dataset's manifest: {{reason}}. Once the manifest can be written, Verify again to keep it there.",
       "status": {
         "passed": "Passed",
         "failed": "Failed",

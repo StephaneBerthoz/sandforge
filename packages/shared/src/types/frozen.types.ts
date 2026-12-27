@@ -1355,7 +1355,14 @@ export interface FrozenVerifyVerdict {
   /** Measurements taken (2 identical snapshots stop the loop early). */
   attempts: number;
   measuredAt: string;
+  /** The dataset's manifest, once the verdict is written into it. */
   manifestPath?: string;
+  /**
+   * Why the verdict could not be written into the dataset's manifest — a
+   * folder that is read only, a full disk —, as the disk said it. The verdict
+   * holds all the same.
+   */
+  manifestNotWritten?: string;
   /**
    * Per object of the counting contract, what the verification found of it.
    * Absent from verdicts given before they were kept per object.

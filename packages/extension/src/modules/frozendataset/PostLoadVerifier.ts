@@ -20,6 +20,7 @@
 
 import * as fs from 'node:fs';
 import { personContactsOfAccounts } from '../../core/common/platformRecords.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { readCountingContract, type CountingContract } from './CountingContract.js';
@@ -35,6 +36,9 @@ export const DEFAULT_MEASUREMENT_INTERVAL_MS = 2_000;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 /** Default orphan sample size per mandatory lookup. */
 export const DEFAULT_ORPHAN_SAMPLE_SIZE = 10;
+
+/** What a disk answers a write into a file or a folder that may not be written, or once it is full. */
+const NOT_WRITABLE: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT']);
 
 /** One verification check outcome. */
 export interface PostLoadCheck {
@@ -60,6 +64,8 @@ export interface PostLoadVerdict {
   measuredAt: string;
   /** Manifest path when the verdict was consigned. */
   manifestPath?: string;
+  /** Why the manifest could not be written, when the verdict was to be consigned and was not. */
+  manifestNotWritten?: string;
   /**
    * Per object of the counting contract, what the stable reading found of it
    * — the last one when no two agreed: see {@link objectVerdictsOf}.
@@ -180,8 +186,12 @@ export class PostLoadVerifier {
     };
 
     if (options.manifestPath) {
-      this.consignVerdict(options.manifestPath, verdict, options.author);
-      verdict.manifestPath = this.sasGuard.assertOutsideRepo(options.manifestPath);
+      const notWritten = this.consignVerdict(options.manifestPath, verdict, options.author);
+      if (notWritten === undefined) {
+        verdict.manifestPath = this.sasGuard.assertOutsideRepo(options.manifestPath);
+      } else {
+        verdict.manifestNotWritten = notWritten;
+      }
     }
     emit({
       phase: 'verify',
@@ -192,7 +202,10 @@ export class PostLoadVerifier {
         (verdict.status === 'passed' && checksNotMade(checks).length > 0
           ? 'not fully checked'
           : verdict.status) +
-        ` (${attempts} measurement(s))`,
+        ` (${attempts} measurement(s))` +
+        (verdict.manifestNotWritten !== undefined
+          ? `; the verdict could not be written into the manifest: ${verdict.manifestNotWritten}`
+          : ''),
     });
     return verdict;
   }
@@ -528,10 +541,20 @@ export class PostLoadVerifier {
    * engine-owned union ('pending' | 'passed' | 'failed') with no 'unstable'
    * value, so an unstable verdict is consigned as 'failed' with the explicit
    * `verdict=unstable` marker in the detail (plus author and date).
+   *
+   * A manifest its disk does not let be written — a dataset in a folder that
+   * is read only, a full disk — leaves the verdict to be said: what was
+   * measured holds, and the reason is given back. A manifest inside a
+   * repository, or that does not read as one, still ends the verification.
    */
-  private consignVerdict(manifestPath: string, verdict: PostLoadVerdict, author?: string): void {
+  private consignVerdict(
+    manifestPath: string,
+    verdict: PostLoadVerdict,
+    author?: string,
+  ): string | undefined {
     const validated = this.sasGuard.assertOutsideRepo(manifestPath);
-    const manifest = parseManifest(JSON.parse(fs.readFileSync(validated, 'utf8')));
+    const before = fs.readFileSync(validated, 'utf8');
+    const manifest = parseManifest(JSON.parse(before));
     manifest.controls.dryRunLoad = {
       status: verdict.status === 'passed' ? 'passed' : 'failed',
       at: verdict.measuredAt,
@@ -541,7 +564,18 @@ export class PostLoadVerifier {
           .map((c) => `${c.name}=${c.notChecked ? 'not checked' : c.passed ? 'OK' : 'KO'}`)
           .join(', '),
     };
-    fs.writeFileSync(validated, serializeManifest(manifest), 'utf8');
+    try {
+      fs.writeFileSync(validated, serializeManifest(manifest), 'utf8');
+      return undefined;
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | null)?.code ?? '';
+      if (!NOT_WRITABLE.has(code)) throw err;
+      // A disk that filled up emptied the manifest first: the dataset would no longer load.
+      if (fs.readFileSync(validated, 'utf8') !== before) {
+        fs.writeFileSync(validated, before, 'utf8');
+      }
+      return extractErrorMessage(err);
+    }
   }
 }
 

@@ -2015,6 +2015,27 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says under the verdict that it could not be written into the manifest, and why', () => {
+    expect(
+      messageLines({
+        type: 'frozen:verify:result',
+        payload: {
+          verdict: {
+            status: 'passed',
+            attempts: 2,
+            measuredAt: '2026-10-16T11:00:00.000Z',
+            checks: [{ name: 'counts', passed: true, detail: 'All object counts match' }],
+            manifestNotWritten: 'EROFS: read-only file system',
+          },
+        },
+      }),
+    ).toEqual([
+      'verification: PASSED',
+      '  ok   counts: All object counts match',
+      '  the verdict could not be written into the manifest: EROFS: read-only file system',
+    ]);
+  });
+
   it('gives in the verdict of --json the checks that were not made, its status as before', async () => {
     const answerOf = (checks: unknown[]) =>
       frozenAnswer(

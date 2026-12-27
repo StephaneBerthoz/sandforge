@@ -2013,6 +2013,28 @@ describe('FrozenPage', () => {
     expect(within(result).getByText('1 record(s) not loaded')).toBeDefined();
   });
 
+  it('says under a verdict that could not be written into the manifest why, and that it holds', async () => {
+    useFrozenStore.setState({
+      tab: 'load',
+      status: statusFixture(),
+      verdict: {
+        status: 'passed',
+        checks: [{ name: 'counts', passed: true, detail: 'All object counts match' }],
+        attempts: 2,
+        measuredAt: '2026-08-01T11:05:00Z',
+        manifestNotWritten: 'EROFS: read-only file system',
+      },
+    });
+    render(<FrozenPage />);
+    await loadTabShown();
+    const result = screen.getByTestId('frozen-verify-result');
+    expect(within(result).getByText('Passed')).toBeDefined();
+    expect(within(result).getByTestId('frozen-verify-manifest-not-written').textContent).toBe(
+      "This verdict holds, but it could not be written into the dataset's manifest: EROFS: " +
+        'read-only file system. Once the manifest can be written, Verify again to keep it there.',
+    );
+  });
+
   it('gives a check that was not made a pill of its own, neither passed nor failed, and says no verdict passed over it', async () => {
     useFrozenStore.setState({
       tab: 'load',

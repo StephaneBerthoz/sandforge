@@ -2297,6 +2297,14 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 }))}
                 keyExtractor={(row) => row.name as string}
               />
+              {verdict.manifestNotWritten !== undefined && (
+                <p
+                  className="text-[11px] text-text-secondary"
+                  data-testid="frozen-verify-manifest-not-written"
+                >
+                  {t('frozen.verify.manifestNotWritten', { reason: verdict.manifestNotWritten })}
+                </p>
+              )}
             </div>
           </CardBody>
         </Card>

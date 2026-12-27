@@ -7455,6 +7455,7 @@
       "title": "Prüfung nach dem Laden",
       "attempts_one": "{{count}} Messung",
       "attempts_other": "{{count}} Messungen",
+      "manifestNotWritten": "Dieses Ergebnis gilt, konnte aber nicht in das Manifest des Datasets geschrieben werden: {{reason}}. Sobald das Manifest geschrieben werden kann, wählen Sie erneut Prüfen, um es dort festzuhalten.",
       "status": {
         "passed": "Bestanden",
         "failed": "Fehlgeschlagen",

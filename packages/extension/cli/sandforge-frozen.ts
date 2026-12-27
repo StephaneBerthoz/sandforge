@@ -2551,6 +2551,7 @@ export function messageLines(
       const v = p.verdict as {
         status: string;
         checks: FrozenPostLoadCheck[];
+        manifestNotWritten?: string;
       };
       const notMade = checksNotMade(v.checks);
       return [
@@ -2564,6 +2565,9 @@ export function messageLines(
           const found = c.notChecked ? '--  ' : c.passed ? 'ok  ' : 'FAIL';
           return `  ${found} ${said.name}: ${said.detail}`;
         }),
+        ...(v.manifestNotWritten !== undefined
+          ? [`  the verdict could not be written into the manifest: ${v.manifestNotWritten}`]
+          : []),
       ];
     }
     case 'frozen:remove:response': {

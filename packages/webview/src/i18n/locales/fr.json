@@ -7455,6 +7455,7 @@
       "title": "Vérification post-chargement",
       "attempts_one": "{{count}} relevé",
       "attempts_other": "{{count}} relevés",
+      "manifestNotWritten": "Ce verdict est valable, mais il n'a pas pu être écrit dans le manifeste du jeu de données : {{reason}}. Une fois que le manifeste peut être écrit, relancez Vérifier pour l'y garder.",
       "status": {
         "passed": "Réussie",
         "failed": "Échouée",
