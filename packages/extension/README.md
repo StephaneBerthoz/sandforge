@@ -16,7 +16,7 @@ A Developer Edition, a Trailhead playground or a fresh scratch org is all you ne
 
 [![Seed filling an empty org: Connect your first org, Import from Salesforce CLI, Fill with demo data, CRM Starter, Start seeding, What this run created](https://raw.githubusercontent.com/StephaneBerthoz/sandforge/master/assets/screenshots/seed-flow.gif)](https://raw.githubusercontent.com/StephaneBerthoz/sandforge/master/assets/screenshots/seed-flow.gif)
 
-0. **Install SandForge** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge); [Installation](#installation) gives the other ways.
+0. **Install SandForge** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge) ([other ways](#installation)).
 1. **Connect your org**: click the SandForge icon in the Activity Bar, then **Connect your first org**. It does not connect? [What to check](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md#cannot-connect-to-org).
 2. **Open Seed**: the launcher's **Fill \<alias\> with demo data** opens Seed on that org, on the confirmation of **CRM Starter**, marked _Start here_: about 300 linked accounts, contacts, products, opportunities and cases. An org with custom objects of its own that hold no record opens the **Generate data** wizard on them, ticked, instead.
 3. **Another template?** **Other templates** goes back to the gallery, where **Use this** opens any of them.
@@ -52,7 +52,7 @@ In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then cli
 
 ### From VSIX
 
-Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix), the latest release, then run **Extensions: Install from VSIX...** from the Command Palette.
+Download the latest [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix), then run **Extensions: Install from VSIX...** from the Command Palette.
 
 ---
 
@@ -97,7 +97,7 @@ Every Monday, the code on `master` seeds, clones, masks, syncs and takes back it
 
 ## From an AI agent
 
-**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. Either way the server needs Node.js 20.19 or later and the Salesforce CLI. This line works without the extension:
+**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. In a window open on WSL, SSH, a container or a codespace, add it with **MCP: Open Remote User Configuration** instead. The server needs Node.js 20.19 or later and the Salesforce CLI. Without the extension:
 
 ```bash
 claude mcp add sandforge -- npx -y sandforge mcp
@@ -231,12 +231,12 @@ The scripts run from npm or as an sf plugin ([Requirements](#requirements)), and
 | [Getting Started](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/getting-started.md)                | Install, connect an org and fill it                                                                                   |
 | [Forge: Dev Sandbox Quickstart](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/forge-quickstart.md) | Clone a record graph into your dev sandbox                                                                            |
 | [Forge: Reference](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/forge-reference.md)               | Every check, decision and file of a run                                                                               |
-| [Checkpoint & Rewind](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/modules/checkpoint.md)         | Take a checkpoint, preview a rewind, rewind the org, undo the rewind                                                  |
+| [Checkpoint & Rewind](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/modules/checkpoint.md)         | Take a checkpoint, preview a rewind, rewind, undo it                                                                  |
 | [Environments as code](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/environments.md)              | `sandforge.yaml`, its resources, and a sandbox handed back after a refresh                                            |
 | [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md)                | Sixteen scripts: seed, clone, sync, mask, rewind and undo the rewind, apply a `sandforge.yaml`; and four CI pipelines |
 | [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md)                                 | The tools an AI agent reaches                                                                                         |
 | [Configuration](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/configuration.md)                    | Every setting, the keyboard shortcuts and the languages                                                               |
-| [FAQ & Troubleshooting](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md)                      | Common questions and solutions to frequent issues                                                                     |
+| [FAQ & Troubleshooting](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md)                      | Common questions and issues                                                                                           |
 | [Upgrading](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md)                            | What a script or a CI job has to change                                                                               |
 
 ---
@@ -244,12 +244,10 @@ The scripts run from npm or as an sf plugin ([Requirements](#requirements)), and
 ## Support
 
 - [Website and guides: sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
-- [Report an issue](https://github.com/StephaneBerthoz/sandforge/issues)
+- [Report an issue](https://github.com/StephaneBerthoz/sandforge/issues) · [Request a feature](https://github.com/StephaneBerthoz/sandforge/issues/new?template=feature_request.yml)
 - [Ask a question (Q&A)](https://github.com/StephaneBerthoz/sandforge/discussions/new?category=q-a)
 - [Changelog](https://github.com/StephaneBerthoz/sandforge/blob/master/changelog.md)
 - [Security policy](https://github.com/StephaneBerthoz/sandforge/blob/master/SECURITY.md)
-
-Missing a feature? [Open a feature request](https://github.com/StephaneBerthoz/sandforge/issues/new?template=feature_request.yml).
 
 ## Author
 

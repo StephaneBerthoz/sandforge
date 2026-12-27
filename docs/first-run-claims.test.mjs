@@ -937,6 +937,30 @@ test('the Forge quickstart stays a quickstart, its reference in a page of its ow
   assert.ok(quickstart.includes(`"${label('auth.sfdxImport')}"`), 'the import, as labelled');
 });
 
+/**
+ * Both READMEs said the launcher and Home add the server to GitHub Copilot,
+ * with no condition. In a window open on WSL, SSH, a container or a codespace
+ * the extension gives its views no link to build that button on, and it is
+ * not there.
+ */
+test('the READMEs say where the button for GitHub Copilot is not offered, and the way there', () => {
+  // Positive control: a remote window is given no scheme for that link.
+  assert.match(
+    read(...EXT_SRC, 'providers', 'webviewHtml.ts'),
+    /return env\.remoteName === undefined \? env\.uriScheme : undefined;/,
+    'installSchemeOf moved: re-point this gate',
+  );
+  for (const readme of READMES) {
+    const said = section(read(readme), '## From an AI agent');
+    assert.match(said, /GitHub Copilot/, readme);
+    assert.match(
+      said,
+      /In a window open on WSL, SSH, a container or a codespace[^\n]*\*\*MCP: Open Remote User Configuration\*\*/,
+      readme,
+    );
+  }
+});
+
 // ── the labels the guides name ────────────────────────────────────────────
 
 /** The guides a reader follows step by step, the archive of withdrawn pages left out. */
