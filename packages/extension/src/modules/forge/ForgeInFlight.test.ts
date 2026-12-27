@@ -1128,12 +1128,12 @@ describe('a clone of the whole org killed once its Bulk API job of cases was clo
 
     const outcome = await reconcileInFlight(file, org);
 
-    expect(uncertainRows(outcome)).toBe(2522);
+    expect(uncertainRows(outcome)).toBe(2520);
     expect(outcome.underway).toEqual([
       {
         objectApiName: 'Case',
         jobId: JOB,
-        rows: 2522,
+        rows: 2520,
         state: 'Open',
         processed: 0,
         openUntil: '2026-11-13T15:49:00.000Z',
@@ -1147,6 +1147,50 @@ describe('a clone of the whole org killed once its Bulk API job of cases was clo
         '2026-11-13T15:49:00.000Z, in about 47 minute(s), aborts it if it is open still, then ' +
         'writes its rows',
     );
+  });
+
+  it('counts apart, of a job not ended or one it could not read, the rows of the same values kept out of it, which never left', async () => {
+    const info = { state: 'InProgress', numberRecordsProcessed: 800 } as const;
+    for (const read of [
+      { state: 'running', info },
+      { state: 'unread', reason: 'INVALIDJOB: no such job' },
+    ] satisfies JobResultsRead[]) {
+      const file = memoryRunFile(killedJournal(true));
+      const org = {
+        ...targetHolding([]),
+        readJob: vi.fn(async (): Promise<JobResultsRead> => read),
+      };
+
+      const outcome = await reconcileInFlight(file, org);
+
+      expect(outcome.uncertain, read.state).toEqual([{ objectApiName: 'Case', rows: 2520 }]);
+      expect(outcome.notFound, read.state).toEqual([{ objectApiName: 'Case', rows: 2 }]);
+      expect(outcome.keptOutOfJobs, read.state).toEqual([{ objectApiName: 'Case', rows: 2 }]);
+      expect(inFlightLines(outcome, 'TGT')).toEqual(
+        expect.arrayContaining([
+          '  not in TGT, written by the resume: 2 Case',
+          "  of those, never sent, their values the same as another row's and kept out of the " +
+            'Bulk API job for it: 2 Case',
+          '  may already be in TGT: 2520 Case',
+        ]),
+      );
+      // What a removal leaves behind is what the job holds, never the two.
+      expect(unnamedUncertainRows(outcome), read.state).toBe(2520);
+    }
+  });
+
+  it('takes every row for the job’s of a journal that kept no key of them, which tells none apart', async () => {
+    const file = memoryRunFile(killedJournal(false));
+    const org = {
+      ...targetHolding([]),
+      readJob: vi.fn(async (): Promise<JobResultsRead> => ({ state: 'running' })),
+    };
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(uncertainRows(outcome)).toBe(2522);
+    expect(outcome.underway?.[0]?.rows).toBe(2522);
+    expect(outcome.keptOutOfJobs).toBeUndefined();
   });
 });
 

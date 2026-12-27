@@ -418,6 +418,7 @@ import {
 import {
   inFlightLines,
   inFlightTargetOf,
+  keptOutWords,
   uncertainRows,
   type InFlightReconciliation,
 } from '../src/modules/forge/ForgeInFlight.js';
@@ -1082,6 +1083,7 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
         : `${head}: ${target} writes it to its end whatever became of the run.`,
     );
   }
+  if (reconciled.keptOutOfJobs) said.push(keptOutWords(reconciled.keptOutOfJobs));
   if (untold > 0) {
     said.push(
       `${untold} of them went in a Bulk API job that wrote records the journal cannot tell ` +

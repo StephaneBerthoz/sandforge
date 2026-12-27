@@ -1221,6 +1221,40 @@ describe('sandforge-clone --summary', () => {
         expect(said).not.toContain('--write-uncertain');
       });
 
+      it('says each row under what became of it: in the job, or kept out of it and never sent', () => {
+        const said = uncertainRefusal(
+          {
+            calls: 1,
+            found: [],
+            notFound: [{ objectApiName: 'FeedItem', rows: 1270 }],
+            keptOutOfJobs: [{ objectApiName: 'FeedItem', rows: 1270 }],
+            uncertain: [{ objectApiName: 'FeedItem', rows: 2206 }],
+            unread: [],
+            underway: [
+              {
+                objectApiName: 'FeedItem',
+                jobId: '750000000000001AAA',
+                rows: 2206,
+                state: 'InProgress',
+                processed: 0,
+              },
+            ],
+          },
+          'TGT',
+        );
+
+        expect(said).toBe(
+          '2206 row(s) may already be in TGT (2206 FeedItem), sent by insert calls the run had ' +
+            'under way when it stopped, their answer never kept. 2206 of them went in Bulk API ' +
+            'job 750000000000001AAA (FeedItem), which TGT holds InProgress, 0 row(s) processed: ' +
+            'TGT writes it to its end whatever became of the run. 1270 more row(s) of those ' +
+            "calls (1270 FeedItem) were never sent: their values are the same as another row's, " +
+            'which kept them out of the job. The target holds none of them, and the resume ' +
+            'writes them. Nothing was written. Run the same --resume again once job ' +
+            '750000000000001AAA has ended: it reads what the job wrote, row by row.',
+        );
+      });
+
       it('says a job the org is still writing, and to take the run up once it has ended', () => {
         const said = uncertainRefusal(
           {

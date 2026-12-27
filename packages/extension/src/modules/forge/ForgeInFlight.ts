@@ -492,7 +492,10 @@ export interface InFlightJobUnderway {
   objectApiName: string;
   /** The job, by the id the org gave it. */
   jobId: string;
-  /** The rows of the call it went as, not mapped yet: among the uncertain. */
+  /**
+   * The rows it holds, not mapped yet: among the uncertain. Those of its call
+   * kept out of it are not (`InFlightReconciliation.keptOutOfJobs`).
+   */
   rows: number;
   /** Its state as the org says it: `Open`, `UploadComplete` or `InProgress`. */
   state?: string;
@@ -530,6 +533,14 @@ export interface InFlightReconciliation {
    * tell from them.
    */
   underway?: InFlightJobUnderway[];
+  /**
+   * Per object, of the rows not found, those kept out of a Bulk API job the
+   * org has not ended, or that could not be read: rows of the same values,
+   * which its results could not have told apart, held back for calls of
+   * their own that were never sent. The target holds none of them whatever
+   * the job writes.
+   */
+  keptOutOfJobs?: InFlightObjectRows[];
   /**
    * Per object, of the uncertain rows, those of a Bulk API job that ended:
    * which of them a record it wrote is cannot be told, and every record it
@@ -644,6 +655,31 @@ interface JobCall {
 }
 
 /**
+ * Of `rows`, not mapped yet, those the job `call` went as holds, and those
+ * kept out of it: rows of the call that share a key (`jobRowKeys`), to be
+ * written by REST once the job had answered, which it never did. A call kept
+ * without its rows' keys, or an upsert, tells none apart: all are the job's.
+ */
+function heldByTheJob(
+  call: SentCall,
+  rows: readonly SentRow[],
+): { inJob: SentRow[]; keptOut: SentRow[] } {
+  const perKey = new Map<string, number>();
+  if (call.upsertField === undefined) {
+    for (const { jobKey } of call.rows) {
+      if (jobKey !== undefined) perKey.set(jobKey, (perKey.get(jobKey) ?? 0) + 1);
+    }
+  }
+  const inJob: SentRow[] = [];
+  const keptOut: SentRow[] = [];
+  for (const row of rows) {
+    const shared = row.jobKey !== undefined && (perKey.get(row.jobKey) ?? 0) > 1;
+    (shared ? keptOut : inJob).push(row);
+  }
+  return { inJob, keptOut };
+}
+
+/**
  * Read back by its job the call `call`, its rows not mapped yet `rows`.
  *
  * Each result of the job is laid on its row by the key the journal kept of
@@ -682,12 +718,23 @@ function reconcileByJob(
     tally(outcome.notFound, objectApiName, rows.length);
     return { lines: [closed], taken: [] };
   }
-  if (read.state === 'running') {
-    tally(outcome.uncertain, objectApiName, rows.length);
+  if (read.state === 'running' || read.state === 'unread') {
+    // What the job does with its rows is not known yet; those kept out of it
+    // never left. Live, a refusal said 3 476 rows had gone in a job of 2 206.
+    const { inJob, keptOut } = heldByTheJob(call, rows);
+    tally(outcome.uncertain, objectApiName, inJob.length);
+    if (keptOut.length > 0) {
+      tally(outcome.notFound, objectApiName, keptOut.length);
+      tally((outcome.keptOutOfJobs ??= []), objectApiName, keptOut.length);
+    }
+    if (read.state === 'unread') {
+      outcome.unread.push({ objectApiName, reason: read.reason });
+      return { lines: [], taken: [] };
+    }
     (outcome.underway ??= []).push({
       objectApiName,
       jobId: job.jobId,
-      rows: rows.length,
+      rows: inJob.length,
       ...(read.info ? { state: read.info.state } : {}),
       ...(read.info?.numberRecordsProcessed !== undefined
         ? { processed: read.info.numberRecordsProcessed }
@@ -695,11 +742,6 @@ function reconcileByJob(
       ...(read.openUntil ? { openUntil: read.openUntil } : {}),
       ...(read.graceLeftMs !== undefined ? { graceLeftMs: read.graceLeftMs } : {}),
     });
-    return { lines: [], taken: [] };
-  }
-  if (read.state === 'unread') {
-    outcome.unread.push({ objectApiName, reason: read.reason });
-    tally(outcome.uncertain, objectApiName, rows.length);
     return { lines: [], taken: [] };
   }
   const reconciled =
@@ -1430,6 +1472,12 @@ export function inFlightLines(
         : `  not in ${org}, nothing of them to remove: ${each(reconciled.notFound)}`,
     );
   }
+  if ((reconciled.keptOutOfJobs ?? []).length > 0) {
+    lines.push(
+      `  of those, never sent, their values the same as another row's and kept out of the ` +
+        `Bulk API job for it: ${each(reconciled.keptOutOfJobs ?? [])}`,
+    );
+  }
   if (reconciled.uncertain.length > 0) {
     lines.push(`  may already be in ${org}: ${each(reconciled.uncertain)}`);
   }
@@ -1503,6 +1551,21 @@ function underwayWords(job: InFlightJobUnderway, before: 'resume' | 'removal'): 
     (before === 'resume'
       ? 'a resume once it has ended reads what it wrote'
       : 'a removal once it has ended takes what it wrote')
+  );
+}
+
+/**
+ * What a resume that stops before it writes says of the rows kept out of a
+ * job whose end is not known (`InFlightReconciliation.keptOutOfJobs`): beside
+ * the rows the target may hold, and none of them.
+ */
+export function keptOutWords(keptOut: readonly InFlightObjectRows[]): string {
+  const each = keptOut.map(({ objectApiName, rows }) => `${rows} ${objectApiName}`).join(', ');
+  const total = keptOut.reduce((sum, { rows }) => sum + rows, 0);
+  return (
+    `${total} more row(s) of those calls (${each}) were never sent: their values are the same as ` +
+    "another row's, which kept them out of the job. The target holds none of them, and the " +
+    'resume writes them.'
   );
 }
 
