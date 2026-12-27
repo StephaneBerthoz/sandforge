@@ -57,7 +57,13 @@ import type {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { DELETED_PAST_DRAFT, STATUS_LIFECYCLES } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  DELETED_PAST_DRAFT,
+  STATUS_LIFECYCLES,
+} from '../../core/common/platformRecords.js';
 import { columnGroups, idsPerStatement } from '../../core/common/wideRead.js';
 import {
   bulkJobRequests,
@@ -1063,6 +1069,13 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
  * contacts held nothing but their account relations was estimated 173
  * requests and sent 84, twenty relationships priced five reads each.
  *
+ * Records of an object that go once its others have (`afterOthers`, one count
+ * a round, `RunRemovalOptions.sentLast`) are read for what depends on them and
+ * deleted a round at a time; those the org may refuse at their turn (`again`)
+ * once more, in the removal's second try. Priced with the rest, the rewind of
+ * three accounts, one of which the org refused until the others had gone, was
+ * estimated 76 requests and sent 129, live.
+ *
  * @param pageRecords - The records of an object the removal is handed a page
  *   at a time, and checks its dependents for a page at a time: a rewind's
  *   spooled plan comes in pages of 2,000 (`RUN_RECORDS_PAGE`), each of more
@@ -1075,6 +1088,8 @@ export function removalCost(
     dependents: number;
     pointing?: number;
     objectApiName?: string;
+    afterOthers?: readonly number[];
+    again?: number;
   }>,
   pageRecords = Number.POSITIVE_INFINITY,
 ): Cost {
@@ -1082,21 +1097,25 @@ export function removalCost(
   if (removed.length === 0) return NOTHING;
   return sum(
     calls(REMOVAL_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
-    ...removed.map(({ records, dependents, pointing, objectApiName }) => {
+    ...removed.map(({ records, dependents, pointing, objectApiName, afterOthers, again }) => {
       const batchCount = batches(records);
+      const later = [...(afterOthers ?? []), again ?? 0].filter((round) => round > 0);
+      const first = Math.max(0, records - (afterOthers ?? []).reduce((all, n) => all + n, 0));
       /** Per page: one of more than one batch asks each relationship first, and reads those that answer. */
       let dependentReads = 0;
-      for (let left = records; left > 0; left -= pageRecords) {
-        const page = batches(Math.min(left, pageRecords));
-        dependentReads +=
-          page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents;
+      const readsOf = (page: number): number =>
+        page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents;
+      for (let left = first; left > 0; left -= pageRecords) {
+        dependentReads += readsOf(batches(Math.min(left, pageRecords)));
       }
+      for (const round of later) dependentReads += readsOf(batches(round));
       return sum(
         calls(1, SECONDS_PER_SMALL_CALL),
         calls(batchCount, SECONDS_PER_READ),
         calls(dependentReads, SECONDS_PER_DEPENDENTS_READ),
         toDraftCost(objectApiName, batchCount, dependentReads),
-        deletesCost(records, objectApiName),
+        deletesCost(first, objectApiName),
+        ...later.map((round) => deletesCost(round, objectApiName)),
       );
     }),
   );
@@ -1196,6 +1215,7 @@ export interface DiffEstimateInput {
         RewindDiff,
         | 'undoCannot'
         | 'withParentDeleted'
+        | 'accountsAfterOthers'
         | 'parentsOutsideRequests'
         | 'fieldsRequests'
         | 'described'
@@ -1829,7 +1849,11 @@ function mayHangFrom(
  * preview's worth of work. Not counted: a record sent again without a field
  * the org refused, what the org's automation does in answer, a second pass
  * for what the first left refused, and the records the first leaves for one
- * of these reasons, which the read after it finds.
+ * of these reasons, which the read after it finds. The second try of a
+ * removal is counted where the org may refuse an account until another has
+ * gone and nothing tells which: a checkpoint that does not hold the relations
+ * between contacts and accounts, of accounts such relations hang from
+ * ({@link mayBeRefusedFirst}).
  */
 export function rewindWritesCost(input: RewindEstimateInput): Cost {
   const objects = input.diff.objects;
@@ -2001,6 +2025,12 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
           records: sentFirst(object),
           dependents: relationships(object.objectApiName).dependents,
           pointing: relationships(object.objectApiName).pointing,
+          ...(object.objectApiName === ACCOUNT
+            ? {
+                afterOthers: input.diff.accountsAfterOthers ?? [],
+                again: Math.min(sentFirst(object), mayBeRefusedFirst(object)),
+              }
+            : {}),
         })),
         { objectApiName: DUPLICATE_SET_OBJECT, records: sets, dependents: 1 },
       ],
@@ -2068,6 +2098,17 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
     passTwo,
     underWrites,
   );
+}
+
+/**
+ * Of the accounts a rewind deletes, those the org may refuse at their turn: a
+ * contact of one, made since outside the checkpoint, may be related to another
+ * account, which its relations, outside the checkpoint too, would tell.
+ */
+function mayBeRefusedFirst(accounts: RewindDiffObject): number {
+  const outside = (objectApiName: string): number =>
+    accounts.outside.find((child) => child.objectApiName === objectApiName)?.parents ?? 0;
+  return outside(CONTACT) > 0 ? outside(ACCOUNT_CONTACT_RELATION) : 0;
 }
 
 /** Links a rewind writes: those it removes, inserts again and gives their sharing back. */

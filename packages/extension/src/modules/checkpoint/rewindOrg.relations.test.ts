@@ -1003,6 +1003,104 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
     expect(sent(t).flat()).not.toContain(relation(12));
   });
 
+  describe('the estimate of their rewind', () => {
+    /** What the rewind of `t` sent, against what its own preview estimated. */
+    async function sentAndEstimated(
+      t: Taken,
+      { objects }: { objects?: string[] } = {},
+    ): Promise<{ sent: number; estimated: number; status: string }> {
+      clock.now = PREVIEWED;
+      const preview = await previewCheckpoint(
+        { org: t.org, store: t.store },
+        {
+          ...request(t),
+          ...(objects ? { objects } : {}),
+          acceptOutside: true,
+          reusesPreview: true,
+        },
+      );
+      if (!preview.previewed) throw new Error(preview.refusal.message);
+      const result = resultOf(
+        await rewound(t, preview.diff.previewId, {
+          request: {
+            ...(objects ? { objects } : {}),
+            acceptOutside: true,
+            acceptNoUndo: true,
+            reusesPreview: preview.diff,
+          },
+        }),
+      );
+      return {
+        sent: result.apiRequests.used,
+        estimated: preview.estimate.apiRequests,
+        status: result.status,
+      };
+    }
+
+    /** Three accounts a run made, as fifty objects hang from an account in a real org. */
+    async function threeAccounts(
+      more: (org: RewindTestOrg) => void,
+      objects = ['Account', 'Contact', RELATION],
+    ): Promise<Taken> {
+      const t = await taken(atCheckpoint, relationsOrg(0, 50), objects);
+      clock.now = SINCE;
+      for (const n of [4, 6, 7]) accountMade(t.org, n);
+      contactMade(t.org, 4, account(4));
+      contactMade(t.org, 5, account(4));
+      more(t.org);
+      return t;
+    }
+
+    it('holds what it sends when one account waits for the two others, as the rewind of a Sync, live', async () => {
+      const t = await threeAccounts((org) => {
+        relatedTo(org, 14, 4, 6);
+        relatedTo(org, 15, 5, 7);
+      });
+
+      const { sent: used, estimated, status } = await sentAndEstimated(t);
+
+      expect(status).toBe('success');
+      expect(estimated).toBeGreaterThanOrEqual(used);
+      expect(estimated - used).toBeLessThanOrEqual(5);
+    });
+
+    it('holds what it sends when the relations are to an account that stays, as the rewind of a Seed, live, limited to accounts too', async () => {
+      const related = (org: RewindTestOrg): void => {
+        relatedTo(org, 14, 4, 1);
+        relatedTo(org, 15, 5, 1);
+      };
+
+      const whole = await sentAndEstimated(await threeAccounts(related));
+      removeTaken();
+      const limited = await sentAndEstimated(await threeAccounts(related), {
+        objects: ['Account'],
+      });
+
+      for (const { sent: used, estimated, status } of [whole, limited]) {
+        expect(status).toBe('success');
+        expect(estimated).toBeGreaterThanOrEqual(used);
+        expect(estimated - used).toBeLessThanOrEqual(8);
+      }
+    });
+
+    it('counts a second try of the accounts when the checkpoint does not hold the relations that would tell which wait', async () => {
+      const t = await threeAccounts(
+        (org) => {
+          relatedTo(org, 14, 4, 6);
+          relatedTo(org, 15, 5, 7);
+        },
+        ['Account'],
+      );
+
+      const { sent: used, estimated, status } = await sentAndEstimated(t);
+
+      // Refused at its turn, the first account went in the second try.
+      expect(sent(t)).toEqual([[account(4), account(6), account(7)], [account(4)]]);
+      expect(status).toBe('success');
+      expect(estimated).toBeGreaterThanOrEqual(used);
+    });
+  });
+
   it('says the org’s own words when it still refuses an account once the rest has gone', async () => {
     const t = await afterTheRun();
     const diff = await previewed(t);

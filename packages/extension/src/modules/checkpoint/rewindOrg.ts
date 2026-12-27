@@ -387,6 +387,7 @@ import {
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { withUserNames } from './residualNames.js';
+import { accountsByRound } from './rewindRelations.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
 import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
@@ -2391,6 +2392,7 @@ class Rewind {
         withParentDeleted: first.plan.objects.flatMap(({ objectApiName, withParentDeleted }) =>
           withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
         ),
+        accountsAfterOthers: accountsByRound(first.plan.sentLast),
       },
       ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
       automationRequests: 0,
