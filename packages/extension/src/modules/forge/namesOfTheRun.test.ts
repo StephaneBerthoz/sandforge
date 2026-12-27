@@ -362,12 +362,12 @@ describe('the names read before the first write', () => {
     expect(names.report()).toEqual({
       namesInTexts: { people: 2, companies: 0, sendersApart: 1 },
     });
-    // A page of rows each, as the run's estimate counts them.
+    // A page of rows each, and the one past the bound, as the run's estimate counts them.
     const rows = new Map([
       ['Case', 5_000],
       ['EmailMessage', 900_000],
     ]);
-    expect(await namesAheadRequests(rows, from)).toBe(3 + 100);
+    expect(await namesAheadRequests(rows, from)).toBe(3 + 101);
   });
 
   it('says it met its bound where an object holds more messages than it reads, no name of them read or not', async () => {
