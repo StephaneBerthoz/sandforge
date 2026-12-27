@@ -2856,6 +2856,12 @@ export interface ForgeContactPointsReport {
    * when the target refused none.
    */
   refusedForms?: ForgeContactPointRefusal[];
+  /**
+   * Of an Autopilot run that kept them under a framework: the email and phone
+   * fields a rule of the framework replaced on the objects written, never in
+   * the target as the source holds them. Absent when none was.
+   */
+  replacedByFramework?: Array<{ objectApiName: string; field: string }>;
 }
 
 /**

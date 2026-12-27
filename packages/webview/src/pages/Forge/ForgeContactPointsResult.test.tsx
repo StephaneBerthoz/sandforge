@@ -27,6 +27,32 @@ describe('ForgeContactPointsResult', () => {
     expect(screen.queryByTestId('forge-results-contact-points-kept')).toBeNull();
   });
 
+  it('names the fields a framework replaced in a run that kept the others, and says those were kept', () => {
+    const KEPT: ForgeContactPointsReport = { neutralized: false, fields: [], values: 0 };
+    const { rerender } = render(
+      <ForgeContactPointsResult
+        report={{
+          ...KEPT,
+          replacedByFramework: [
+            { objectApiName: 'Contact', field: 'Email' },
+            { objectApiName: 'Contact', field: 'Phone' },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-results-contact-points-replaced').textContent).toBe(
+      'The framework replaced the emails and phone numbers of Contact.Email, Contact.Phone. ' +
+        'Those of any other field were written as the source holds them, as the run was asked: ' +
+        "the target org's automation may have emailed or texted real people through them.",
+    );
+    expect(screen.queryByTestId('forge-results-contact-points-kept')).toBeNull();
+
+    rerender(<ForgeContactPointsResult report={KEPT} />);
+    expect(screen.getByTestId('forge-results-contact-points-kept')).toBeDefined();
+    expect(screen.queryByTestId('forge-results-contact-points-replaced')).toBeNull();
+  });
+
   it('says how many phone numbers were left empty once the fictional range ran out, and nothing when none was', () => {
     const { rerender } = render(
       <ForgeContactPointsResult report={{ ...NEUTRALIZED, numbersExhausted: 3 }} />,

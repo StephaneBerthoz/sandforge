@@ -19,7 +19,8 @@ export interface ForgeContactPointsResultProps {
  * wrote: neutralized them — every address under `.invalid`, every number a
  * fictional one — with how many values in how many fields, field by field; or
  * wrote them as the source holds them, as it was asked, which the target's
- * automation may have used to reach real people.
+ * automation may have used to reach real people — but for the fields an
+ * Autopilot run's framework replaced, named.
  */
 export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> = ({
   report,
@@ -30,6 +31,7 @@ export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> =
   // Each count is a phrase of its own, in the form its language gives it.
   const values = t('runResults.contactPoints.values', { count: report.values });
   const fields = t('common.fieldCount', { count: report.fields.length });
+  const replaced = report.replacedByFramework ?? [];
   return (
     <section
       aria-labelledby={headingId}
@@ -44,7 +46,13 @@ export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> =
       <h3 id={headingId} className="font-medium text-text-primary">
         {t('runResults.contactPoints.title')}
       </h3>
-      {!report.neutralized ? (
+      {!report.neutralized && replaced.length > 0 ? (
+        <p className="mt-0.5" data-testid="forge-results-contact-points-replaced">
+          {t('runResults.contactPoints.keptBesideFramework', {
+            fields: replaced.map((r) => `${r.objectApiName}.${r.field}`).join(', '),
+          })}
+        </p>
+      ) : !report.neutralized ? (
         <p className="mt-0.5" data-testid="forge-results-contact-points-kept">
           {t(
             simulation ? 'runResults.contactPoints.keptSimulated' : 'runResults.contactPoints.kept',

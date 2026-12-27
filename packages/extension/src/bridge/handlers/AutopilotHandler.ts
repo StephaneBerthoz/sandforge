@@ -100,6 +100,7 @@ import {
   type BeforeRunAsk,
   type BeforeRunCheckpoints,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
+import { contactPointsOfRun } from '../../modules/autopilot/keptContactPoints.js';
 import {
   copiedCheckboxesOf,
   detectPersonalFields,
@@ -1998,13 +1999,13 @@ export class AutopilotHandler implements DomainHandler {
           : status,
         result.contactPoints,
       );
-      // Neutralized, field by field, or kept as the page asked: the audit had
-      // them, and the results said nothing of either.
-      const contactPoints: ForgeContactPointsReport | undefined =
-        result.contactPoints ??
-        (payload.keepContactPoints === true && result.totalSuccess > 0
-          ? { neutralized: false, fields: [], values: 0 }
-          : undefined);
+      // Neutralized, field by field, or kept as the page asked, but for those
+      // the framework replaced: the audit had them, and the results said
+      // nothing of either.
+      const contactPoints =
+        payload.keepContactPoints === true
+          ? contactPointsOfRun(result, rules)
+          : result.contactPoints;
       // The rules its plan named, on what it wrote: nothing is asked again.
       const { duplicateRulesOnWritten } =
         await import('../../modules/autopilot/autopilotDuplicateRules.js');

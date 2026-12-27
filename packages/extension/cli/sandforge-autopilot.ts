@@ -30,6 +30,7 @@ import type {
   AutopilotRefusal,
   ComplianceFrameworkType,
   ExecutionPlan,
+  ForgeContactPointsReport,
   ForgeTargetAutomation,
   FrozenSmallerCalls,
   RecordTypeGiven,
@@ -113,6 +114,7 @@ import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
+import { contactPointsOfRun } from '../src/modules/autopilot/keptContactPoints.js';
 import {
   classificationLines,
   copiedCheckboxesOf,
@@ -1689,7 +1691,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(`  cut since the fit: ${result.cutSinceFit}, read naming a record the fit cut`);
   }
   if (result.fatalError) log(`  the run died with: ${result.fatalError}`);
-  for (const line of contactPointLines(result)) log(line);
+  for (const line of contactPointLines(contactPointsOfRun(result, rules))) log(line);
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
@@ -1856,12 +1858,23 @@ export function requiredLookupsOutsideRunLines(
 
 /**
  * What the run did with the emails and phone numbers it wrote: how many it
- * neutralized, in which fields, or that it kept them as read. Exported so it
- * can be tested.
+ * neutralized, in which fields, or that it kept them as read, but for those
+ * its framework replaced. Nothing of a run that kept them and wrote no record.
+ * Exported so it can be tested.
  */
-export function contactPointLines(result: Pick<ExecutionResult, 'contactPoints'>): string[] {
-  const report = result.contactPoints;
-  if (!report) return ['emails and phone numbers: written as read (--keep-contact-points)'];
+export function contactPointLines(report: ForgeContactPointsReport | undefined): string[] {
+  if (!report) return [];
+  if (!report.neutralized) {
+    const replaced = (report.replacedByFramework ?? [])
+      .map((f) => `${f.objectApiName}.${f.field}`)
+      .join(', ');
+    return [
+      replaced === ''
+        ? 'emails and phone numbers: written as read (--keep-contact-points)'
+        : `emails and phone numbers: replaced by the framework in ${replaced}; those of any other ` +
+          'field written as read (--keep-contact-points)',
+    ];
+  }
   if (report.values === 0) return ['emails and phone numbers: none to neutralize'];
   const fields = report.fields.map((f) => `${f.objectApiName}.${f.field} ${f.values}`).join(', ');
   return [

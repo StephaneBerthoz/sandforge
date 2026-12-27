@@ -237,8 +237,10 @@ describe('AutopilotHandler — what each node came to', () => {
   async function execute(
     executePlan: Mock,
     payload: Record<string, unknown> = {},
+    rules: readonly unknown[] = [],
   ): Promise<Array<BaseMessage & { payload: unknown }>> {
     const orchestrator = createMockOrchestrator(executePlan);
+    (orchestrator.buildCompliance as Mock).mockReturnValue({ profile: {}, rules });
     (orchestrator.scanSchemas as Mock).mockResolvedValue({
       objectDescribes: new Map(),
       recordCounts: new Map([['Account', 5]]),
@@ -555,6 +557,41 @@ describe('AutopilotHandler — what each node came to', () => {
     });
     // Nothing went in: no address of the source reached the target.
     expect(await saidOf(wrote(0), { keepContactPoints: true })).toBeUndefined();
+  });
+
+  it('names the emails and phones the framework replaced in a run that kept the others', async () => {
+    const executePlan = vi.fn().mockResolvedValue({
+      totalSuccess: 5,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Account'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: { Account: { written: 5, linked: 0, failed: 0, refusals: [] } },
+    });
+    const rule = (fieldApiName: string, fieldType: string) => ({
+      objectApiName: 'Account',
+      fieldApiName,
+      fieldType,
+      method: 'fake',
+      piiCategory: 'PII',
+      aiConfidence: 0.9,
+      userOverridden: false,
+    });
+
+    await execute(executePlan, { keepContactPoints: true }, [
+      rule('PersonEmail', 'email'),
+      rule('Name', 'string'),
+    ]);
+
+    const completed = postedMessages(deps).find((m) => m.type === 'autopilot:completed');
+    expect(completed?.payload).toMatchObject({
+      contactPoints: {
+        neutralized: false,
+        replacedByFramework: [{ objectApiName: 'Account', field: 'PersonEmail' }],
+      },
+    });
   });
 
   it('ends a node on the records it left to the platform, which it neither wrote nor failed', async () => {

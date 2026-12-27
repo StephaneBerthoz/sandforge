@@ -173,6 +173,27 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
     });
   });
 
+  it('says the emails and phones a framework replaced in a run told to keep them', async () => {
+    const { written } = orgs();
+
+    await main(argv('--compliance', 'gdpr', '--keep-contact-points'));
+
+    const emails = (written['Contact'] ?? []).map((row) => String(row['Email']));
+    expect(emails).toHaveLength(40);
+    expect(emails.filter((email) => !email.endsWith('@example.com'))).toEqual([]);
+    const said = [...out, ...err].join('');
+    expect(said).toMatch(
+      /emails and phone numbers: replaced by the framework in Contact\.Email[^;]*; those of any other field written as read/,
+    );
+
+    out = [];
+    err = [];
+    await main(argv('--compliance', 'none', '--keep-contact-points'));
+    expect([...out, ...err].join('')).toContain(
+      'emails and phone numbers: written as read (--keep-contact-points)\n',
+    );
+  });
+
   describe('a line that names a framework where the environment asks for everything', () => {
     const FIRST = 'SANDFORGE_ANONYMIZATION=everything is set, and --compliance';
 

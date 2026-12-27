@@ -875,43 +875,58 @@ describe('contactPointLines', () => {
   it('says how many emails and phone numbers the run neutralized, and where, or that it kept them', () => {
     expect(
       contactPointLines({
-        contactPoints: {
-          neutralized: true,
-          fields: [
-            { objectApiName: 'Contact', field: 'Email', kind: 'email', values: 3 },
-            { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 2 },
-          ],
-          values: 5,
-        },
+        neutralized: true,
+        fields: [
+          { objectApiName: 'Contact', field: 'Email', kind: 'email', values: 3 },
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 2 },
+        ],
+        values: 5,
       }),
     ).toEqual([
       'emails and phone numbers: 5 neutralized (Contact.Email 3, Contact.Phone 2) -- addresses ' +
         'under .invalid, numbers fictional',
     ]);
-    expect(
-      contactPointLines({ contactPoints: { neutralized: true, fields: [], values: 0 } }),
-    ).toEqual(['emails and phone numbers: none to neutralize']);
-    expect(contactPointLines({})).toEqual([
+    expect(contactPointLines({ neutralized: true, fields: [], values: 0 })).toEqual([
+      'emails and phone numbers: none to neutralize',
+    ]);
+    expect(contactPointLines({ neutralized: false, fields: [], values: 0 })).toEqual([
       'emails and phone numbers: written as read (--keep-contact-points)',
+    ]);
+    // It kept them and wrote no record.
+    expect(contactPointLines(undefined)).toEqual([]);
+  });
+
+  it('names those the framework replaced in a run that kept them, and says the others went as read', () => {
+    expect(
+      contactPointLines({
+        neutralized: false,
+        fields: [],
+        values: 0,
+        replacedByFramework: [
+          { objectApiName: 'Contact', field: 'Email' },
+          { objectApiName: 'Contact', field: 'Phone' },
+        ],
+      }),
+    ).toEqual([
+      'emails and phone numbers: replaced by the framework in Contact.Email, Contact.Phone; those ' +
+        'of any other field written as read (--keep-contact-points)',
     ]);
   });
 
   it('says the records a format rule of the target refused under the first form, written under another or without the field', () => {
     const lines = contactPointLines({
-      contactPoints: {
-        neutralized: true,
-        fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
-        values: 1,
-        refusedForms: [
-          {
-            objectApiName: 'Contact',
-            field: 'Email',
-            kind: 'email',
-            otherForm: 1,
-            withoutField: 0,
-          },
-        ],
-      },
+      neutralized: true,
+      fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 }],
+      values: 1,
+      refusedForms: [
+        {
+          objectApiName: 'Contact',
+          field: 'Email',
+          kind: 'email',
+          otherForm: 1,
+          withoutField: 0,
+        },
+      ],
     });
 
     expect(lines.at(-1)).toBe('    Contact.Email  1 under .test, 0 without it');
