@@ -26,6 +26,8 @@ export interface NumbersRefused {
   rowOf: (index: number) => RuledSyncRow;
   /** Asks the target. */
   query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
+  /** What has a row whose number another person shares written; absent, what a Sync offers. */
+  wayOut?: string;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface NumbersRefused {
  */
 export async function linkedByTheirNumber(
   outcomes: readonly OperationOutcome[],
-  { objectApiName, rowOf, query }: NumbersRefused,
+  { objectApiName, rowOf, query, wayOut = ITS_OWN_NUMBER }: NumbersRefused,
 ): Promise<OperationOutcome[]> {
   const refused = outcomes.map((outcome, index) =>
     outcome.success || !outcome.existingId || outcome.duplicateMatch
@@ -52,7 +54,7 @@ export async function linkedByTheirNumber(
     const verdict = number ? names.verdict(number.id, number.row) : 'same';
     if (!number || verdict === 'same') return outcome;
     const [first = '', ...rest] = outcome.errors;
-    const note = `${fictionalNumberNote(number.fields, verdict)} ${ITS_OWN_NUMBER}`;
+    const note = `${fictionalNumberNote(number.fields, verdict)} ${wayOut}`;
     return { ...outcome, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
   });
 }
@@ -62,16 +64,23 @@ export async function linkedByTheirNumber(
  * the name of a record named on such a number read before the link is made.
  *
  * @param rowAt - The row at a place among the write's records.
+ * @param wayOut - As {@link NumbersRefused}'s.
  */
 export function rowLinksOf(
   objectApiName: string,
   rowAt: (at: number) => RuledSyncRow,
+  wayOut?: string,
 ): Required<Pick<WriterCalls, 'linksTaken' | 'readNamed' | 'ruledAlone'>> {
   /** The names read for a row a rule refused on its own, by its place. */
   const names = new Map<number, NamesHeld>();
   return {
     linksTaken: (at, outcomes, query) =>
-      linkedByTheirNumber(outcomes, { objectApiName, rowOf: (index) => rowAt(at[index]), query }),
+      linkedByTheirNumber(outcomes, {
+        objectApiName,
+        rowOf: (index) => rowAt(at[index]),
+        query,
+        ...(wayOut !== undefined ? { wayOut } : {}),
+      }),
     readNamed: async (at, answer, query) => {
       const number = onAFictionalNumber(rowAt(at), answer);
       if (!number) return;

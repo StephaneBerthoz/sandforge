@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { cloneRowLinks } from './cloneRuledRows.js';
@@ -56,6 +56,7 @@ const links = (
   } = {},
 ) => {
   const rows = cloneRowLinks({
+    objectApiName: 'Account',
     read: [over.read ?? READ],
     fields: FIELDS,
     neutralized: over.neutralized ?? true,
@@ -97,6 +98,71 @@ describe('cloneRowLinks', () => {
 
     expect(answer?.existingId).toBeUndefined();
     expect(answer?.errors[0]).toContain(`the rule matched this one on ${on}`);
+  });
+
+  describe('a number of the range kept for fiction, which the source already held', () => {
+    /** A record copied from an org a run filled: its numbers go as read. */
+    const FICTIONAL = '+33 6 39 98 12 34';
+    const held = { ...READ, Phone: FICTIONAL, Mobile_Key__c: FICTIONAL };
+    const sent = { ...SENT, Phone: FICTIONAL, Mobile_Key__c: FICTIONAL };
+    /** The target, whose record of that number goes by `name`. */
+    const target = (name: string) => vi.fn(async (_soql: string) => [{ Id: HELD, Name: name }]);
+    /** What a record sent on its own comes to, its answer read as the writer reads it. */
+    const refusedOn = async (fields: string[], query = target('Globex')) => {
+      const { calls } = links({ read: held, sent });
+      const answer = ruled(...fields);
+      await calls.readNamed?.(0, answer, query);
+      return { outcome: calls.ruledAlone?.(0, answer), query };
+    };
+
+    it('links a record the rule matched on that number alone to the one that carries its name', async () => {
+      const { outcome, query } = await refusedOn(['Phone'], target('ACME '));
+
+      expect(outcome?.existingId).toBe(HELD);
+      expect(query.mock.calls).toEqual([
+        [expect.stringMatching(/^SELECT Id, Name FROM Account WHERE Id IN \(/)],
+      ]);
+    });
+
+    it("leaves it refused when the record named is another person's, and says why", async () => {
+      const { outcome } = await refusedOn(['Phone']);
+
+      expect(outcome?.existingId).toBeUndefined();
+      expect(outcome?.errors[0]).toMatch(
+        /Phone holds a phone number of the range kept for fiction, which two people may share, and that record does not carry this one's name\./,
+      );
+    });
+
+    it('links a record the rule matched on its name as well, and asks nothing', async () => {
+      const { outcome, query } = await refusedOn(['Name', 'Phone']);
+
+      expect(outcome?.existingId).toBe(HELD);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('reads the name too of the record that holds that number in a unique field', async () => {
+      const rows = links({ read: held, sent });
+      const refused = [indexed('Mobile_Key__c')];
+      const own = await rows.calls.linksTaken?.([0], refused, target('Acme'));
+      const other = await rows.calls.linksTaken?.([0], refused, target('Globex'));
+
+      expect(rows.settled(own ?? [])[0].existingId).toBe(HELD);
+      const [answer] = rows.settled(other ?? []);
+      expect(answer.existingId).toBeUndefined();
+      // The copy leaves no field out of an object: that way out is not offered.
+      expect(answer.errors[0]).toMatch(/give it another number in the source\.$/);
+    });
+  });
+
+  it('links no record the rule matched on a lookup alone it was sent without, blank in the target as well', () => {
+    // Nothing else of the record is the copy's own.
+    const answer = links({
+      read: { Name: 'Acme', ParentId: READ.ParentId },
+      sent: { Name: 'Acme' },
+    }).calls.ruledAlone?.(0, ruled('ParentId'));
+
+    expect(answer?.existingId).toBeUndefined();
+    expect(answer?.errors[0]).toContain('the rule matched this one on ParentId, ');
   });
 
   it('links a record a unique index refused on a field written as read, an address under .invalid included', () => {
@@ -150,6 +216,7 @@ describe('cloneRowLinks', () => {
 
   it('reads a record sent again by the place it has among those read, and by its last values', () => {
     const rows = cloneRowLinks({
+      objectApiName: 'Account',
       read: [READ, { ...READ, Name: 'Globex' }],
       fields: FIELDS,
       neutralized: true,

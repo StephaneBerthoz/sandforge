@@ -12,9 +12,13 @@
  * The copy writes most fields as read, and draws a fictional number for every
  * phone unless told to keep them. A rule, or a unique index, that met one of
  * those names whoever holds the same number by chance: such a record stays
- * refused, and says what would have it linked.
+ * refused, and says what would have it linked. One refused on nothing but a
+ * number of the range kept for fiction, written as read from an org a run
+ * filled before, is linked to the record that carries its name alone
+ * (`uniqueNumberLinks.ts`): two people may hold that number.
  */
 
+import { lookupsAmong } from '../../core/common/ruleMatchedFields.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { namedFields } from '../forge/refusalWaysOut.js';
 import { unreachableFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
@@ -25,15 +29,20 @@ import {
 } from '../forge/uniquePersonalFields.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
-import { ruledRowLink } from '../sync/ruledRowLink.js';
+import { ruledRowLink, type RuledSyncRow } from '../sync/ruledRowLink.js';
+import { rowLinksOf } from '../sync/uniqueNumberLinks.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
 /** The option of the copy's page that writes the emails and phone numbers as read. */
 const KEEP_THEM = 'tick Keep emails and phone numbers as they are';
 
+/** What has a record whose number another person shares written: the copy leaves no field out. */
+const ANOTHER_NUMBER = 'To have it written, give it another number in the source.';
+
 /** The records one object's write of the copy sends. */
 export interface CloneRowsRead {
+  objectApiName: string;
   /** The records as the source holds them. */
   read: readonly Row[];
   /** The target's fields of the object. */
@@ -61,7 +70,7 @@ export function cloneRowLinks(rows: CloneRowsRead): CloneRowLinks {
   const contactPoint = (field: string): boolean => unreachable(field) !== undefined;
   const described = new Set(rows.fields.map(({ name }) => name.toLowerCase()));
   /** The fields that name a record: a lookup holds the id of the copy, not the source's. */
-  const lookups = new Set(rows.fields.filter((f) => f.isReference).map(({ name }) => name));
+  const lookups = lookupsAmong(rows.fields);
   /** The contact points a record may be sent with, which a refused form of one leaves out. */
   const contactFields = rows.fields
     .filter((field) => field.createable && contactPoint(field.name))
@@ -69,8 +78,8 @@ export function cloneRowLinks(rows: CloneRowsRead): CloneRowLinks {
 
   /** Each record as it was last sent, by its place. */
   const lastSent = new Map<number, Row>();
-  const link = (at: number, answer: OperationOutcome): OperationOutcome => {
-    if (answer.success) return answer;
+  /** The record at a place, from what the source holds to what the target was sent last. */
+  const rowOf = (at: number): RuledSyncRow => {
     const sent = lastSent.get(at) ?? {};
     const source = rows.read[at] ?? {};
     // As the copy made the row before its lookups named copies and its
@@ -79,17 +88,27 @@ export function cloneRowLinks(rows: CloneRowsRead): CloneRowLinks {
     const made: Record<string, unknown> = Object.fromEntries(
       Object.entries(sent).map(([field, value]) => [
         field,
-        lookups.has(field) || contactPoint(field) ? source[field] : value,
+        lookups.has(field.toLowerCase()) || contactPoint(field) ? source[field] : value,
       ]),
     );
     for (const field of contactFields) made[field] = source[field];
-    if (answer.duplicateMatch) {
-      return ruledRowLink(
-        { sent, made, source, mappings: [], contactPoint, described, keepThem: KEEP_THEM },
-        answer,
-      );
-    }
-    return answer.existingId ? uniqueRowLink(sent, made, contactPoint, answer) : answer;
+    return {
+      sent,
+      made,
+      source,
+      mappings: [],
+      contactPoint,
+      described,
+      lookups,
+      keepThem: KEEP_THEM,
+    };
+  };
+  const link = (at: number, answer: OperationOutcome): OperationOutcome => {
+    if (answer.success) return answer;
+    if (answer.duplicateMatch) return ruledRowLink(rowOf(at), answer);
+    if (!answer.existingId) return answer;
+    const { sent, made } = rowOf(at);
+    return uniqueRowLink(sent, made, contactPoint, answer);
   };
 
   /** The rows a call of their own answered, already linked or not. */
@@ -100,12 +119,15 @@ export function cloneRowLinks(rows: CloneRowsRead): CloneRowLinks {
         lastSent.set(place, sent[i]);
         alone.delete(place);
       });
+      const named = rowLinksOf(rows.objectApiName, (i) => rowOf(at[i]), ANOTHER_NUMBER);
       return {
         sending: () => undefined,
         answered: () => undefined,
+        linksTaken: named.linksTaken,
+        readNamed: named.readNamed,
         ruledAlone: (i, answer) => {
           alone.add(at[i]);
-          return link(at[i], answer);
+          return answer.duplicateMatch ? named.ruledAlone(i, answer) : link(at[i], answer);
         },
       };
     },

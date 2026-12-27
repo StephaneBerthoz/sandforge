@@ -49,7 +49,12 @@ export interface CloneInserted {
 /** Insert the records of one object: see the module. */
 export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
   const { objectApiName, rows, fields, neutralizer } = input;
-  const links = cloneRowLinks({ read: input.read, fields, neutralized: neutralizer !== undefined });
+  const links = cloneRowLinks({
+    objectApiName,
+    read: input.read,
+    fields,
+    neutralized: neutralizer !== undefined,
+  });
   const send = (sent: Record<string, unknown>[], at: readonly number[]) =>
     input.insert(sent, links.calls(sent, at));
   let first: OperationOutcome[];
