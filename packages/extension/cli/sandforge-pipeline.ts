@@ -1429,10 +1429,15 @@ async function planOrRun(
   /** The steps said as they ended. */
   const told = new Set<string>();
   const stepIndex = new Map(file.pipeline.steps.map((step, index) => [step.id, index]));
+  let reached: RunOrg[] = [];
+  const aliasOfId = (orgId: string): string | undefined =>
+    reached.find((org) => org.org?.id === orgId)?.alias;
   try {
     try {
       pipelineHost = createPipelineHost({
         storeDir: hostStore,
+        keepsBackups: hostStore !== store,
+        aliasOf: aliasOfId,
         log: (line) => say.line(`  ${line}`),
         setting: settingOf(file, args.timeoutMs),
         notify: (message) => say.line(`  notification: ${message}`),
@@ -1453,6 +1458,7 @@ async function planOrRun(
     }
     const planned = await planIn(pipelineHost, file, args, deps, base);
     planned.digestMatches = digestMatches;
+    reached = planned.orgs;
     if (stoppedBy !== undefined) {
       endWith(stopExitCode(stoppedBy));
       return;
@@ -1525,8 +1531,6 @@ async function planOrRun(
       return;
     }
     const run = payloadOf(answer) as unknown as PipelineRun & { dryRun?: boolean };
-    const aliasOfId = (orgId: string): string | undefined =>
-      planned.orgs.find((org) => org.org?.id === orgId)?.alias;
     const syncTarget = (configId: string): string | undefined => {
       const key = file.syncConfigs[configId]?.targetOrgId;
       return planned.orgs.find((org) => org.key === key)?.alias;
@@ -1710,6 +1714,7 @@ async function confirmVerb(
   try {
     pipelineHost = createPipelineHost({
       storeDir: store,
+      keepsBackups: true,
       log: (line) => say.line(`  ${line}`),
       setting: settingOf(file, undefined),
       notify: () => undefined,

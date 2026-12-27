@@ -46,7 +46,11 @@ import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { ProductionGuard, type SafetyTier } from '../src/core/precheck/ProductionGuard.js';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { OrgRegistry } from '../src/core/connection/OrgRegistry.js';
-import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import {
+  BackupRecordStore,
+  nodeBackupFiles,
+  type BackupRecordStoreDeps,
+} from '../src/modules/dataops/BackupRecordStore.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { SeedTemplateStore } from '../src/modules/seed/SeedTemplateStore.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
@@ -74,6 +78,10 @@ export interface PipelineHostOptions {
   journalDir?: string;
   /** Where the snapshots of an Anonymize or a Backup step, and what a Sync writes over, are kept. */
   backupDir?: string;
+  /** A plan or a dry run: it removes no backup, not even one of its own past its retention. */
+  keepsBackups?: boolean;
+  /** The alias of an org by the id the host registered it under, which a run's snapshots are listed by. */
+  aliasOf?: (registeredId: string) => string | undefined;
 }
 
 /** The host, with what the command reads and writes of it besides its requests. */
@@ -96,6 +104,33 @@ function declined(orgName: string | undefined, tier: SafetyTier): string | undef
     ? `${orgName ?? 'the org'} is taken for a production org, and a pipeline from the command ` +
         'line writes to none'
     : undefined;
+}
+
+/**
+ * The backups folder, as the host of one pipeline may touch it. The other
+ * commands, and every other pipeline, keep their snapshots in it, and its list
+ * is `snapshots.json`; the host's own store names the snapshots of its own
+ * runs alone. The housekeeping a handler starts with goes by that store: it
+ * took every other snapshot for one cut short before it was listed, and
+ * removed its files a day after it was taken, the list still naming it. What a
+ * backup cut short leaves is swept by the commands whose list it is.
+ */
+export class SharedBackupFolder extends BackupRecordStore {
+  /** @param keepsAll - A plan or a dry run, which removes no file at all. */
+  constructor(
+    files: BackupRecordStoreDeps,
+    private readonly keepsAll: boolean,
+  ) {
+    super(files);
+  }
+
+  override sweep(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
+
+  override async delete(operationId: string, objectApiName: string): Promise<void> {
+    if (!this.keepsAll) await super.delete(operationId, objectApiName);
+  }
 }
 
 /**
@@ -161,7 +196,11 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
         },
       } as Partial<InfraServices> as InfraServices);
       wiring.handlers.setBackgroundRegistry(registry);
-      wiring.handlers.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(backupDir)));
+      const keepsAll = options.keepsBackups === true;
+      if (!keepsAll) listSnapshotsAsTaken(wiring.configStore, backupDir, options.aliasOf);
+      wiring.handlers.setBackupRecordStore(
+        new SharedBackupFolder(nodeBackupFiles(backupDir), keepsAll),
+      );
       wiring.handlers.setSyncRunCreations(nodeSyncRunCreations(journalDir));
       wiring.handlers.setSeedRunCreations(nodeSeedRunCreations(journalDir));
       wired = { configStore: wiring.configStore, orgRegistry: wiring.orgRegistry };
@@ -452,6 +491,33 @@ function listedUnderAlias(
     ...meta,
     orgId: alias,
     organizationId: typeof meta.organizationId === 'string' ? meta.organizationId : meta.orgId,
+  };
+}
+
+/**
+ * List in the backups folder each snapshot as the host's store lists it, and
+ * no longer once the store does not: before a masking writes its first record,
+ * where {@link shareSnapshots} comes after the run. A run killed in between
+ * left a snapshot no command listed, whose files the next one swept a day later.
+ *
+ * A list that cannot be written fails the snapshot, as the host's own store
+ * would: nothing is masked that no command could put back.
+ */
+export function listSnapshotsAsTaken(
+  hostStore: ConfigStore,
+  backupDir: string,
+  aliasOf: (registeredId: string) => string | undefined = () => undefined,
+): void {
+  const list = (): ConfigStore => fileConfigStore(join(backupDir, 'snapshots.json'));
+  const set = hostStore.set.bind(hostStore);
+  const remove = hostStore.delete.bind(hostStore);
+  hostStore.set = <T>(key: string, value: T, category?: string): void => {
+    set(key, value, category);
+    if (key.startsWith(SNAPSHOT_KEY)) list().set(key, listedUnderAlias(value, aliasOf), 'backups');
+  };
+  hostStore.delete = (key: string): boolean => {
+    if (key.startsWith(SNAPSHOT_KEY)) list().delete(key);
+    return remove(key);
   };
 }
 
