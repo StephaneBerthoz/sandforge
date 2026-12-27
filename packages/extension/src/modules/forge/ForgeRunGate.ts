@@ -112,6 +112,7 @@ import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
 import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { datesReadRequests } from './resumeStamps.js';
 import { heldReadsOf } from './stages/UpsertedOver.js';
@@ -284,6 +285,8 @@ export interface WritePlanObject {
   mayBeByThePlatform?: ForgeMayBeByThePlatform;
   /** Of a run that takes another up, how many reads of dates a call of its writes takes: see `ForgeWriteBoundary`. */
   datesRead?: number;
+  /** Set on the object whose write makes the run read both orgs' currencies: see `ForgeWriteBoundary`. */
+  currencies?: true;
 }
 
 /** What a run is about to write: per object, the most first, and in all. */
@@ -427,6 +430,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
         ...(mayAdd > 0 ? { mayAdd } : {}),
         ...(mayBeByThePlatform && mayBeByThePlatform.rows > 0 ? { mayBeByThePlatform } : {}),
         ...(datesRead ? { datesRead } : {}),
+        ...(object.currencies ? { currencies: object.currencies } : {}),
       };
       return counted
         ? {
@@ -1285,8 +1289,10 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   up, the reads of how each write finds and leaves the records of that run
  *   above it, at most (`datesReadRequests`); what the files it copies send,
  *   at most (`fileRequests`); a call per Knowledge article, each published on
- *   its own, and the read of which are still drafts, at most; and what was
- *   sent the target before the gate (`sentBefore`):
+ *   its own, and the read of which are still drafts, at most; the read of its
+ *   currencies, when rows carry one and the run has not read them yet, at most
+ *   ({@link CURRENCY_REQUESTS_MOST}); and what was sent the target before the
+ *   gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
  *   target's automation, its record types and limits read for the run, and
@@ -1391,6 +1397,7 @@ export function forgeRequestPartsOf(input: {
         : runRequestsEstimate([...writes, ...updates])) +
       Math.max(0, input.fileRequests ?? 0) +
       publications +
+      (input.plan.objects.some((object) => object.currencies) ? CURRENCY_REQUESTS_MOST : 0) +
       reads +
       dates +
       Math.max(0, input.sentBefore ?? 0),

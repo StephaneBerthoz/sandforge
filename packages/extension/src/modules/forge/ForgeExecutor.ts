@@ -194,6 +194,7 @@ import {
   type RecordTypeTally,
 } from './stages/recordTypeTally.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
+import { withCurrenciesRead } from './currencyRequests.js';
 import {
   CurrencyReplacementTally,
   currencyFieldsOf,
@@ -202,6 +203,7 @@ import {
   followsItsParentsCurrency,
   replacementCurrency,
   CURRENCY_FOLLOWS,
+  CURRENCY_REQUESTS_MOST,
   type CurrencyChange,
   type RunCurrencies,
 } from '../../core/common/recordCurrencies.js';
@@ -1146,6 +1148,8 @@ export interface ForgeWriteBoundary {
     leftEmpty?: readonly ForgeLookupLeftEmpty[];
     /** Of a run that takes another up, through how many lookups its writes read the dates of the records of that run, at every level. */
     datesRead?: number;
+    /** Set on the first whose write makes the run read both orgs' currencies: see `withCurrenciesRead`. */
+    currencies?: true;
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in
@@ -3719,14 +3723,6 @@ function samplesOfParentsNotWritten(
           ],
     }));
 }
-
-/**
- * The most requests a read of an org's currencies sends
- * (`readOrgCurrencies`): its `CurrencyType`, whether it dates its rates, and
- * the dated rates. What the gate of a clone of the whole org prices of the
- * source's when it reads them first (`pricesReplacedAtTheGate`).
- */
-const CURRENCIES_READ_MOST = 3;
 
 /**
  * The most rows the gate of a clone of the whole org reads by id to count out
@@ -6972,7 +6968,9 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const answer = await config.beforeWrite({
-        objects: await this.stamps.withDatesRead(objects),
+        objects: await this.stamps.withDatesRead(
+          await withCurrenciesRead(objects, state, this.deps.describeFields),
+        ),
         ...(capped ? { capped } : {}),
         ...(readBack > 0 ? { readBack } : {}),
         ...(state.fileRequests > 0 ? { fileRequests: state.fileRequests } : {}),
@@ -8727,7 +8725,9 @@ export class ForgeExecutor {
     // prices as the run's: it said fewer requests than the run then took.
     const readBack = config.dryRun && !everything ? 0 : await this.readBackRequests(state, objects);
     const answer = await beforeWrite({
-      objects: await this.stamps.withDatesRead(objects),
+      objects: await this.stamps.withDatesRead(
+        await withCurrenciesRead(objects, state, this.deps.describeFields),
+      ),
       ...(perObject !== undefined && pastTheCap.length > 0
         ? { capped: { perObject, objects: pastTheCap } }
         : {}),
@@ -9062,7 +9062,7 @@ export class ForgeExecutor {
     const prices = read.filter((row) => !state.heldInTheOrg.has(String(row['Id'])));
     const input = await this.priceCurrencyInput(state, prices, fields);
     const sent =
-      pages + (currenciesUnread && state.currencies !== undefined ? CURRENCIES_READ_MOST : 0);
+      pages + (currenciesUnread && state.currencies !== undefined ? CURRENCY_REQUESTS_MOST : 0);
     if (!input) {
       // A target of one currency takes one price per product of a book: the
       // others stand for it (`keptPrices`), counted out as the write leaves

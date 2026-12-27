@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CURRENCY_REQUESTS_MOST,
   CURRENCY_SETTINGS_SOQL,
   CURRENCY_TYPES_SOQL,
   CurrencyReplacementTally,
@@ -107,6 +108,38 @@ describe('readOrgCurrencies and readRunCurrencies', () => {
 
     expect(await readOrgCurrencies(refused)).toBeUndefined();
     expect(await readRunCurrencies(async () => SOURCE_ROWS, refused)).toBeUndefined();
+  });
+});
+
+describe('CURRENCY_REQUESTS_MOST', () => {
+  /** What an org counts of a read of its currencies, its settings and its access to dated rates answering so. */
+  async function countedOf(settings: unknown, creatable: boolean): Promise<number> {
+    let counted = 0;
+    await readOrgCurrencies(
+      async (soql) => {
+        counted += 1;
+        if (soql === CURRENCY_TYPES_SOQL) return TARGET_ROWS;
+        if (soql === DATED_RATES_ON_SOQL) {
+          return [{ RunningUserEntityAccess: { IsCreatable: creatable } }];
+        }
+        return [];
+      },
+      async (soql) => {
+        // A Tooling query, which an org counted twice when asked live.
+        counted += 2;
+        if (settings === undefined) throw new Error('INSUFFICIENT_ACCESS');
+        expect(soql).toBe(CURRENCY_SETTINGS_SOQL);
+        return [{ Metadata: { enableCurrencyEffectiveDates: settings } }];
+      },
+    );
+    return counted;
+  }
+
+  it('is the most an org counts of a read of its currencies, whatever it answers', async () => {
+    expect(await countedOf(false, false)).toBe(3);
+    expect(await countedOf(true, false)).toBe(4);
+    expect(await countedOf(undefined, false)).toBe(4);
+    expect(await countedOf(undefined, true)).toBe(CURRENCY_REQUESTS_MOST);
   });
 });
 

@@ -8,7 +8,7 @@ import type {
   FieldInfo,
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
-import { writePlanOf } from './ForgeRunGate.js';
+import { forgeRequestPartsOf, writePlanOf } from './ForgeRunGate.js';
 import type { ForgeGraph, ForgeGraphNode, ForgeGraphEdge } from '@sandforge/shared';
 import { forgeRunLinkedKept, STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
 import { logger } from '../../logger.js';
@@ -5546,6 +5546,59 @@ describe('ForgeExecutor', () => {
             summary.createdByObject.find((c) => c.objectApiName === 'PricebookEntry')?.sourceIds,
           ).toHaveLength(4);
           expect(summary.errors).toEqual([]);
+        });
+
+        it('tells its gate its rows make it read both orgs’ currencies, priced no less than the target counts of them, on a dry run too', async () => {
+          // Read once past the gate that prices the run, they were in no
+          // price: its `CurrencyType`, its currency settings, a Tooling
+          // query the org counts twice, and its dated rates. A run that has
+          // prices reads them before its gate, which counts what it sent.
+          const run = async (of: ForgeGraph, dryRun: boolean) => {
+            const { orgDeps } = gbpDeal(bothCurrencies());
+            const read = orgDeps.queryRecords;
+            const boundaries: ForgeWriteBoundary[] = [];
+            const counted = { before: 0, past: 0 };
+            const ofTheTarget = (org: string, soql: string, requests: number): void => {
+              if (org !== 'tgt') return;
+              if (!/ FROM (CurrencyType|CurrencySettings|DatedConversionRate)/.test(soql)) return;
+              counted[boundaries.length === 0 ? 'before' : 'past'] += requests;
+            };
+            orgDeps.queryRecords = async (org, soql, onTruncated) => {
+              ofTheTarget(org, soql, 1);
+              return soql.includes('FROM DatedConversionRate') ? [] : read(org, soql, onTruncated);
+            };
+            orgDeps.queryTooling = async (org, soql) => {
+              ofTheTarget(org, soql, 2);
+              return soql.includes('FROM CurrencySettings')
+                ? [{ Metadata: { enableCurrencyEffectiveDates: true } }]
+                : [];
+            };
+            await new ForgeExecutor(orgDeps).execute(of, 'src', 'tgt', onProgress, {
+              rootRecordId: OPPORTUNITY,
+              rootObjectApiName: 'Opportunity',
+              dryRun,
+              beforeWrite: async (boundary) => void boundaries.push(boundary),
+            });
+            const plan = writePlanOf(boundaries[0]?.objects ?? []);
+            const unmarked = {
+              ...plan,
+              objects: plan.objects.map((object) => ({ ...object, currencies: undefined })),
+            };
+            const priced =
+              forgeRequestPartsOf({ plan }).run - forgeRequestPartsOf({ plan: unmarked }).run;
+            return { priced, ...counted };
+          };
+
+          for (const dryRun of [false, true]) {
+            const { priced, before, past } = await run(
+              makeGraph([makeNode('Opportunity')]),
+              dryRun,
+            );
+            expect({ before, past }).toEqual({ before: 0, past: 1 + 2 + 1 });
+            expect(priced).toBeGreaterThanOrEqual(past);
+            // The prices its products name: read before the gate, priced as sent.
+            expect(await run(graph(), dryRun)).toEqual({ priced: 0, before: 4, past: 0 });
+          }
         });
 
         it('writes a price the source holds in no other currency converted, and says so', async () => {

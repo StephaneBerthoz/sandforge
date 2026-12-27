@@ -4255,6 +4255,31 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       ).toEqual([expect.objectContaining({ Name: 'Partners' })]);
     });
 
+    it('has read both orgs’ currencies to count them, and marks no object for a read its write does not send', async () => {
+      const { schema, graph, targetHolds } = catalog();
+      const marked = async (of: ForgeGraph) => {
+        const orgs = wholeOrg(schema, { targetHolds });
+        const boundaries: ForgeWriteBoundary[] = [];
+        await orgs.executor.execute(of, 'src', 'tgt', () => undefined, {
+          stream: { everything: true },
+          dryRun: true,
+          beforeWrite: async (b: ForgeWriteBoundary) => void boundaries.push(b),
+        });
+        return (boundaries[0]?.objects ?? [])
+          .filter((object) => object.currencies)
+          .map((object) => object.objectApiName);
+      };
+
+      expect(await marked(graph)).toEqual([]);
+
+      // Accounts alone, which no gate reads: their write reads them.
+      schema['Account'] = {
+        fields: [text('Name'), text('CurrencyIsoCode', 'picklist')],
+        rows: [{ Id: sourceId('Account', 1), Name: 'Acme', CurrencyIsoCode: 'GBP' }],
+      };
+      expect(await marked(graphOf([node('Account', 1)], []))).toEqual(['Account']);
+    });
+
     /**
      * A target of GBP alone: no `CurrencyIsoCode`, no `CurrencyType`, and a
      * book takes one price per product whatever currency it is sent in. Its

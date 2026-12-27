@@ -78,6 +78,15 @@ export const DATED_RATES_ON_SOQL =
   'SELECT RunningUserEntityAccess.IsCreatable FROM EntityDefinition ' +
   "WHERE QualifiedApiName = 'DatedConversionRate'";
 
+/**
+ * The most a read of an org's currencies takes of its day's API requests
+ * ({@link readOrgCurrencies}), as the org counts them: its `CurrencyType`; its
+ * currency settings, a query of the Tooling API, which an org counted twice
+ * when asked live; the user's access to dated rates, where the settings did
+ * not say; and the dated rates.
+ */
+export const CURRENCY_REQUESTS_MOST = 1 + 2 + 1 + 1;
+
 /** Every dated rate of an org, each currency's periods in order. */
 export const DATED_RATES_SOQL =
   'SELECT IsoCode, ConversionRate, StartDate, NextStartDate FROM DatedConversionRate ' +

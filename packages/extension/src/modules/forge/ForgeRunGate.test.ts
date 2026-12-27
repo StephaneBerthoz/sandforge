@@ -71,6 +71,7 @@ import {
   writePlanLines,
   writePlanOf,
 } from './ForgeRunGate.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { noteStorageWritten } from './storageWritten.js';
 import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
@@ -2566,6 +2567,18 @@ describe('the named parts of a run’s API requests', () => {
     expect(
       forgeRequestPartsOf({ plan, mayBlock: new Set(['Account', 'Contact', 'Lead']) }),
     ).toEqual({ ...without, duplicates: 60 + ROWS_SENT_ALONE });
+  });
+
+  it('counts among the run’s own requests the one read of the target’s currencies its rows make it send, whatever their number', () => {
+    const of = (accounts: { currencies?: true }) =>
+      forgeRequestPartsOf({
+        plan: writePlanOf([
+          { objectApiName: 'Account', rows: rows(60), ...accounts },
+          { objectApiName: 'Contact', rows: rows(400) },
+        ]),
+      });
+
+    expect(of({ currencies: true })).toEqual({ run: of({}).run + CURRENCY_REQUESTS_MOST });
   });
 
   it('counts among the run’s own requests the reads an upsert makes of the rows the target holds', () => {
