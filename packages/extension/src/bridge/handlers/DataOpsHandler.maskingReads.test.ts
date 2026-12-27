@@ -744,6 +744,40 @@ describe('DataOpsHandler — what a masking reads', () => {
         );
       });
 
+      it.each([
+        ['twenty minutes before the run', () => new Date(Date.now() - 20 * 60_000).toISOString()],
+        ['years before, as a load that sets the date gives it', () => '2020-01-01T00:00:00.000Z'],
+      ])(
+        'is counted with more than the run names, that came before it read the object, dated %s',
+        async (_when, dated) => {
+          let loaded = false;
+          let written = false;
+          const org: SlicedOrg = orgOf([person(1_001), person(1_002)], {
+            beforeQuery: (soql) => {
+              if (loaded || !readsRowsToMask(soql)) return;
+              loaded = true;
+              const CreatedDate = dated();
+              for (let n = 1; n <= 2_500; n++) {
+                org.insert({ ...person(10_000 + n), CreatedDate });
+              }
+            },
+            afterUpdate: () => {
+              if (written) return;
+              written = true;
+              for (let n = 1; n <= 298; n++) org.insert(late(idOf('003', n)));
+            },
+          });
+
+          await run({ snapshot: true });
+
+          expect(org.rows.filter((row) => row.Email !== MASKED)).toHaveLength(2_798);
+          const answer = last('dataops:anonymize:response');
+          expect(answer).toMatchObject({ status: 'partial', recordsNotInSnapshot: 2_798 });
+          expect(answer?.message).toContain('(Contact 2798)');
+          expect((await verified()).totals.notKept).toBe(2_798);
+        },
+      );
+
       it('is counted by the verification of the run, whose verdict agrees with it', async () => {
         writtenThen(2, (o) => o.insert(late()));
         await run({ snapshot: true });

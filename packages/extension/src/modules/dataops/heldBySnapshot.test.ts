@@ -208,23 +208,38 @@ describe('HeldBySnapshot', () => {
       expect(said.at(-1)).toEqual({ keep: { objectApiName: 'Contact', ...left } });
     });
 
-    it('counts none twice of those it had counted past the ones it names', async () => {
+    it('tells by Id those it had counted past the ones it names, and adds each other', async () => {
       const { held } = snapshotOf([]);
       const work = workOf();
       await held.of(work.tally);
       const read = Array.from({ length: MAX_NOT_IN_SNAPSHOT_NAMED + 5 }, (_, i) => i + 1);
       held.only(work, rowsOf(...read));
 
-      // The five it does not name are found again, and one more.
+      // The five it does not name may be found again or not: their creation date decides.
       const isNew = held.notYetLeft(work);
       const came = [...read, read.length + 1].map((n) => `${idOf(n)}AAA`).filter(isNew);
-      expect(came).toHaveLength(6);
-      held.leftMeanwhile(work, { records: 6, ids: came });
+      expect(came).toEqual([`${idOf(read.length + 1)}AAA`]);
+      held.leftMeanwhile(work, { records: 1, ids: came });
       expect(work.tally.notInSnapshot).toBe(read.length + 1);
 
-      const again = work.tally.notInSnapshot;
-      held.leftMeanwhile(work, { records: 6, ids: came });
-      expect(work.tally.notInSnapshot).toBe(again);
+      held.leftMeanwhile(work, { records: 1, ids: came });
+      expect(work.tally.notInSnapshot).toBe(read.length + 1);
+    });
+
+    it('counts none twice of those the run it resumes had counted past the ones it names', async () => {
+      const { held } = snapshotOf([], true);
+      const ids = Array.from({ length: MAX_NOT_IN_SNAPSHOT_NAMED }, (_, i) => `${idOf(i + 1)}AAA`);
+      const work = workOf('Contact', {
+        afterId: `${idOf(9_999)}AAA`,
+        notInSnapshot: { records: ids.length + 5, ids },
+      });
+      held.carryOn([work]);
+      await held.of(work.tally);
+
+      // The five no Id is kept of, and one more.
+      held.leftMeanwhile(work, { records: 6, ids: [`${idOf(9_000)}AAA`] });
+
+      expect(work.tally.notInSnapshot).toBe(ids.length + 6);
     });
 
     it('leaves the snapshot saying that all is not said when it could not be looked for', async () => {

@@ -83,6 +83,8 @@ export class HeldBySnapshot {
   private met = 0;
   /** Of a resume, per object, the records the runs before it left that it does not read again. */
   private readonly before = new Map<string, string[]>();
+  /** Per object, the records this run read and left past those it names. */
+  private readonly unnamed = new Map<string, Set<string>>();
 
   constructor(
     readonly snapshotId: string,
@@ -147,6 +149,10 @@ export class HeldBySnapshot {
     const known = together(progress.notInSnapshot, undefined, ids);
     progress.notInSnapshot = known;
     if (known) this.snapshot.said.keep({ objectApiName: tally.objectApiName, ...known });
+    const named = new Set((known?.ids ?? []).map(idKey));
+    const unnamed = this.unnamed.get(tally.objectApiName) ?? new Set<string>();
+    this.unnamed.set(tally.objectApiName, unnamed);
+    for (const id of ids) if (!named.has(idKey(id))) unnamed.add(idKey(id));
     return kept;
   }
 
@@ -155,10 +161,12 @@ export class HeldBySnapshot {
     return this.snapshot.takenAt;
   }
 
-  /** Of that object, whether a record is one it holds no copy of, and that is not named as left. */
-  notYetLeft({ progress }: MaskedWork): (id: string) => boolean {
+  /** Of that object, whether a record is one it holds no copy of, and that this run knows not left. */
+  notYetLeft({ tally, progress }: MaskedWork): (id: string) => boolean {
     const named = new Set((progress.notInSnapshot?.ids ?? []).map(idKey));
-    return (id) => !this.held.has(idKey(id)) && !named.has(idKey(id));
+    const unnamed = this.unnamed.get(tally.objectApiName);
+    return (id) =>
+      !this.held.has(idKey(id)) && !named.has(idKey(id)) && unnamed?.has(idKey(id)) !== true;
   }
 
   /**
@@ -169,8 +177,10 @@ export class HeldBySnapshot {
    */
   leftMeanwhile({ tally, progress }: MaskedWork, came: LeftOfObject): void {
     const before = progress.notInSnapshot ?? { records: 0, ids: [] };
-    // One counted before, past those named, is among them: it is not counted twice.
-    const fresh = came.records - (before.records - before.ids.length);
+    // One a run before this one counted past those it named is among them: it
+    // is not counted twice. Those of this run are known by Id.
+    const unnamed = this.unnamed.get(tally.objectApiName)?.size ?? 0;
+    const fresh = came.records - Math.max(before.records - before.ids.length - unnamed, 0);
     if (fresh <= 0) return;
     tally.notInSnapshot = (tally.notInSnapshot ?? 0) + fresh;
     tally.notInSnapshotIds = firstNamed([...(tally.notInSnapshotIds ?? []), ...came.ids]);
