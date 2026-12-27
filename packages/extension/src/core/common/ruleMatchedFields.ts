@@ -31,14 +31,15 @@ export function refusedByADuplicateRule(errors: readonly string[]): boolean {
 
 /**
  * A field a duplicate rule compared a refused row on, and what the answer
- * says the record it matched holds in it: `same`, the row's value; `other`,
- * another value or none (`fieldDiffs`' `Different`, `Null`); `unsaid` when
+ * says the record it matched holds in it: `same`, the row's value; `near`, one
+ * a fuzzy method finds alike (`fieldDiffs`' `Similar`); `other`, another
+ * value, or none as the row does (`Different`, `Null`); `unsaid` when
  * the items of the rule named it, which say nothing of values, nor whether
  * the rule needs every item or one of them (its `BooleanFilter`).
  */
 export interface MatchedField {
   name: string;
-  compared: 'same' | 'other' | 'unsaid';
+  compared: 'same' | 'near' | 'other' | 'unsaid';
 }
 
 /**
@@ -58,9 +59,10 @@ export function fieldsMatchedOn(
 ): readonly MatchedField[] | undefined {
   if (!match) return undefined;
   const differing = new Set(match.differing);
+  const near = new Set(match.near);
   let fields = match.fields.map((name): MatchedField => ({
     name,
-    compared: differing.has(name) ? 'other' : 'same',
+    compared: near.has(name) ? 'near' : differing.has(name) ? 'other' : 'same',
   }));
   if (fields.length === 0) {
     if (match.rules.length === 0) return undefined;
@@ -128,10 +130,10 @@ function comparable(name: string, row: RowWritten): boolean {
  * alone, a number drawn counts when no other field they name holds a value
  * as read, the one thing the rule may then have matched instead.
  *
- * With none of those, the fields the row holds no value in, when nothing it
- * holds is what the rule matched (`holdsNoneOf`): a rule that matches blank
- * fields names the record of whoever holds none, and the row's children went
- * under a stranger's record for want of an email on both.
+ * With none of those, the fields the row holds no value in, when no value it
+ * holds is what the rule matched it by (`holdsNoneOf`): a rule that matches
+ * blank fields names the record of whoever holds none, and the row's children
+ * went under a stranger's record for want of an email on both.
  *
  * Undefined when a field the rule named is one the run cannot tell the value
  * of (`comparable`): the match is then unknown, and the row goes the prudent
@@ -154,13 +156,13 @@ export function matchedOnTheRunsOwn(
   const drawnUnsaid: string[] = [];
   let matchedAsRead = false;
   /** The fields the row holds no value in, and whether the rule may have matched it on another. */
-  const blank: MatchedField[] = [];
+  const blank: string[] = [];
   let matchedOnAValue = false;
   for (const { name, compared } of matchedOn) {
     const field = byLowerCase.get(name.toLowerCase()) ?? name;
     const value = payload[field];
     const asRead = read[field];
-    if (isEmpty(value)) blank.push({ name: field, compared });
+    if (isEmpty(value)) blank.push(field);
     else if (compared !== 'other') matchedOnAValue = true;
     if (isEmpty(value)) {
       if (!isEmpty(asRead)) own.add(field);
@@ -176,10 +178,7 @@ export function matchedOnTheRunsOwn(
     }
   }
   if (!matchedAsRead) for (const field of drawnUnsaid) own.add(field);
-  if (own.size > 0 || matchedOnAValue) return [...own];
-  return blank
-    .filter(({ compared }) => compared !== 'other' || blank.length === matchedOn.length)
-    .map(({ name }) => name);
+  return own.size > 0 || matchedOnAValue ? [...own] : blank;
 }
 
 /**

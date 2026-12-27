@@ -414,8 +414,8 @@ describe('duplicateRuleMatchOf', () => {
     expect(duplicateRuleMatchOf(otherwise, 'Account').ids).toEqual([ACCOUNT_18]);
   });
 
-  it('says which fields it compared the matched record holds another value of, or none', () => {
-    // fieldDiffs says Same, Different or Null of each field the rule compares.
+  it('says which fields it compared the matched record holds otherwise, and which a fuzzy method finds alike', () => {
+    // fieldDiffs says Same, Similar, Different or Null of each field the rule compares.
     const error = {
       statusCode: 'DUPLICATES_DETECTED',
       message: 'Use one of these records?',
@@ -431,6 +431,7 @@ describe('duplicateRuleMatchOf', () => {
                   { name: 'LastName', difference: 'Same' },
                   { name: 'Phone', difference: 'Different' },
                   { name: 'Email', difference: 'Null' },
+                  { name: 'FirstName', difference: 'Similar' },
                 ],
                 record: { attributes: { type: 'Contact' }, Id: CONTACT_18 },
               },
@@ -442,13 +443,15 @@ describe('duplicateRuleMatchOf', () => {
 
     expect(duplicateRuleMatchOf(error, 'Contact')).toEqual({
       ids: [CONTACT_18],
-      fields: ['LastName', 'Phone', 'Email'],
-      differing: ['Phone', 'Email'],
+      fields: ['LastName', 'Phone', 'Email', 'FirstName'],
+      differing: ['Phone', 'Email', 'FirstName'],
+      near: ['FirstName'],
       rules: ['Contact_Name_Or_Phone'],
     });
     expect(toSaveOutcome({ success: false, errors: [error] }, 'Contact').duplicateMatch).toEqual({
-      fields: ['LastName', 'Phone', 'Email'],
-      differing: ['Phone', 'Email'],
+      fields: ['LastName', 'Phone', 'Email', 'FirstName'],
+      differing: ['Phone', 'Email', 'FirstName'],
+      near: ['FirstName'],
       rules: ['Contact_Name_Or_Phone'],
     });
   });

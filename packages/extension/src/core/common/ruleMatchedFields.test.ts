@@ -27,6 +27,20 @@ describe('fieldsMatchedOn', () => {
     ]);
   });
 
+  it('tells a value a fuzzy method finds alike from another one', () => {
+    expect(
+      fieldsMatchedOn({
+        fields: ['LastName', 'Phone'],
+        differing: ['LastName', 'Phone'],
+        near: ['LastName'],
+        rules: ['R'],
+      }),
+    ).toEqual([
+      { name: 'LastName', compared: 'near' },
+      { name: 'Phone', compared: 'other' },
+    ]);
+  });
+
   it('reads the items of every rule the answer names when it lists no field', () => {
     const items: Record<string, string[]> = { A: ['LastName'], B: ['Email', 'LastName'] };
     expect(fieldsMatchedOn({ fields: [], rules: ['A', 'B'] }, (rule) => items[rule])).toEqual([
@@ -183,10 +197,27 @@ describe('matchedOnTheRunsOwn', () => {
     expect(holdsNoneOf(blank ?? [], row)).toBe(true);
     // Said by the rule's items alone, as well.
     expect(matchedOnTheRunsOwn([{ name: 'Email', compared: 'unsaid' }], row)).toEqual(['Email']);
-    // The one value the row holds is not the record's: the empty field is what matched.
+    // The one value the row holds is not the record's: the empty field is
+    // what matched, which the answer says `Null` of.
     expect(
-      matchedOnTheRunsOwn([{ name: 'Phone', compared: 'other' }, ...same('Email')], row),
+      matchedOnTheRunsOwn(
+        [
+          { name: 'Phone', compared: 'other' },
+          { name: 'Email', compared: 'other' },
+        ],
+        row,
+      ),
     ).toEqual(['Email']);
+    // A name a fuzzy method finds alike is a value the rule matched.
+    expect(
+      matchedOnTheRunsOwn(
+        [
+          { name: 'LastName', compared: 'near' },
+          { name: 'Email', compared: 'other' },
+        ],
+        row,
+      ),
+    ).toEqual([]);
     // One field empty, another holding the value read: linked, as it was.
     expect(matchedOnTheRunsOwn(same('Email', 'LastName'), row)).toEqual([]);
     expect(

@@ -85,11 +85,14 @@ export interface DuplicateMatch {
    */
   fields: string[];
   /**
-   * Of `fields`, those the answer says the matched record holds another
-   * value of, or none (`difference` `Different` or `Null`, never `Same`):
-   * compared, and not what the rule found the row by. Absent when none is.
+   * Of `fields`, those the answer does not say the matched record holds the
+   * same value of: another one (`difference` `Different`), one a fuzzy method
+   * finds alike (`Similar`), or none on either side (`Null`). Absent when
+   * none is.
    */
   differing?: string[];
+  /** Of `differing`, those a fuzzy method found alike. Absent when none is. */
+  near?: string[];
   /** The matching rules that matched, by DeveloperName (`matchResults[].rule`). */
   rules: string[];
 }
@@ -374,6 +377,8 @@ export function duplicateRuleMatchOf(
   const fields = new Set<string>();
   /** Fields an entry says the record holds as the row does, or does not say how. */
   const same = new Set<string>();
+  /** Fields an entry says a fuzzy method found alike. */
+  const near = new Set<string>();
   const rules = new Set<string>();
   for (const match of result.data.matchResults ?? []) {
     for (const { record, fieldDiffs } of match.matchRecords ?? []) {
@@ -388,14 +393,17 @@ export function duplicateRuleMatchOf(
         if (!name) continue;
         fields.add(name);
         if (difference === undefined || difference === 'Same') same.add(name);
+        else if (difference === 'Similar') near.add(name);
       }
     }
   }
   const differing = [...fields].filter((name) => !same.has(name));
+  const alike = differing.filter((name) => near.has(name));
   return {
     ids,
     fields: [...fields],
     ...(differing.length > 0 ? { differing } : {}),
+    ...(alike.length > 0 ? { near: alike } : {}),
     rules: [...rules],
   };
 }
@@ -429,6 +437,7 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
   const differing = [...new Set(ruled.flatMap((match) => match.differing ?? []))].filter(
     (field) => !same.has(field),
   );
+  const near = differing.filter((field) => ruled.some((match) => match.near?.includes(field)));
   const rules = [...new Set(ruled.flatMap((match) => match.rules))];
   return {
     id: parsed.data.id ?? '',
@@ -440,7 +449,14 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
     errorDetails: errors.map(saveErrorDetail),
     ...(matches.length > 0 ? { duplicateMatchIds: matches } : {}),
     ...(fields.length + rules.length > 0
-      ? { duplicateMatch: { fields, ...(differing.length > 0 ? { differing } : {}), rules } }
+      ? {
+          duplicateMatch: {
+            fields,
+            ...(differing.length > 0 ? { differing } : {}),
+            ...(near.length > 0 ? { near } : {}),
+            rules,
+          },
+        }
       : {}),
   };
 }
