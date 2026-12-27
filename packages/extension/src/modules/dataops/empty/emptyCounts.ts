@@ -54,6 +54,7 @@ import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
+  CONTACT_FIELD,
 } from '../../../core/common/platformRecords.js';
 import { REFUSING_CASCADES } from '../../../core/removal/refusingCascades.js';
 import { PERSON_ACCOUNT_FLAG } from '../../checkpoint/checkpointFields.js';
@@ -191,6 +192,12 @@ export type EmptyRefusalCode =
   | 'standardPriceBook'
   /** Direct relations of contacts to their accounts, which go only with their contacts. */
   | 'directContactRelation'
+  /**
+   * Relations of the contacts going along with the accounts emptied to other
+   * accounts: the org refuses an account while one of its contacts holds one,
+   * and two accounts whose contacts are related each to the other stay.
+   */
+  | 'relatedToOtherAccounts'
   /** Person accounts' contacts, which go only with their accounts. */
   | 'personAccountContact';
 
@@ -915,6 +922,21 @@ export async function countEmpty(
           { soql: 'IsDirect = true', exact: !affected.routes.has(CONTACT) },
         ]);
       }
+    }
+    // An account the org refuses for such a relation goes in a later round,
+    // once the account it leads to has gone. Emptied too, the contacts or the
+    // relations go by their own pass, and hold none.
+    if (
+      mayGo(ACCOUNT) &&
+      affected.emptied.has(ACCOUNT) &&
+      affected.along.includes(CONTACT) &&
+      affected.along.includes(ACCOUNT_CONTACT_RELATION)
+    ) {
+      const goes = namesDeleted(ACCOUNT_CONTACT_RELATION, CONTACT_FIELD, CONTACT);
+      refusal('relatedToOtherAccounts', ACCOUNT_CONTACT_RELATION, [
+        { soql: 'IsDirect = false', exact: goes !== undefined },
+        ...(goes ? [goes] : []),
+      ]);
     }
     const contact = describes.get(CONTACT);
     if (

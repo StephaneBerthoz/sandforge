@@ -274,6 +274,12 @@ describe('countEmpty, objects picked', () => {
 
     expect(counts.refusals).toEqual([
       { code: 'activatedOrder', objectApiName: 'Order', records: { records: 1 } },
+      // A contact of the first account is related to the second.
+      {
+        code: 'relatedToOtherAccounts',
+        objectApiName: 'AccountContactRelation',
+        records: { records: 1 },
+      },
     ]);
   });
 
@@ -327,6 +333,11 @@ describe('countEmpty, objects picked', () => {
         objectApiName: 'Order',
         records: { records: 1, atMost: true },
       },
+      {
+        code: 'relatedToOtherAccounts',
+        objectApiName: 'AccountContactRelation',
+        records: { records: 1, atMost: true },
+      },
     ]);
   });
 
@@ -359,6 +370,26 @@ describe('countEmpty, objects picked', () => {
         records: { records: 5 },
       },
     ]);
+  });
+
+  it('counts the relations of contacts to other accounts that may keep the accounts emptied, unless their contacts or they are emptied too', async () => {
+    const accounts = await counted(noCases(), ['Account']);
+
+    expect(accounts.refusals).toContainEqual({
+      code: 'relatedToOtherAccounts',
+      objectApiName: 'AccountContactRelation',
+      records: { records: 1 },
+    });
+    for (const more of ['Contact', 'AccountContactRelation']) {
+      const both = await counted(noCases(), ['Account', more]);
+      expect(both.refusals.map(({ code }) => code)).not.toContain('relatedToOtherAccounts');
+    }
+    // Contacts emptied without their accounts take their relations along.
+    const contacts = await counted(noCases(), ['Contact']);
+    expect(contacts.refusals.map(({ code }) => code)).not.toContain('relatedToOtherAccounts');
+    // The contact of an account a case keeps stays with it, and holds no other.
+    const kept = await counted(salesOrg(), ['Account']);
+    expect(kept.refusals.map(({ code }) => code)).not.toContain('relatedToOtherAccounts');
   });
 
   it('says a person account’s contact goes only with its account, and names what keeps contacts', async () => {

@@ -769,6 +769,25 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     );
   });
 
+  it('names what to empty too where the relations of contacts keep their accounts', async () => {
+    const lines = await linesOf(() => ({
+      refusals: [
+        {
+          code: 'relatedToOtherAccounts',
+          objectApiName: 'AccountContactRelation',
+          records: { records: 3 },
+        },
+      ],
+    }));
+
+    expect(lines).toContain(
+      '  AccountContactRelation: 3 — relation(s) of contacts to other accounts: Salesforce ' +
+        'refuses an account until the accounts its contacts are related to have gone, so two ' +
+        'whose contacts are related each to the other stay, unless AccountContactRelation is ' +
+        'emptied too',
+    );
+  });
+
   it('says what blocks stays, what it keeps of an emptied object, and those going along that block', async () => {
     const lines = await linesOf((preview) => ({
       passes: preview.passes.map((pass) =>

@@ -1866,7 +1866,11 @@ sandbox instead ([below](#from-the-command-line)).
   a record what blocks keeps, which stays as it is —, the standard
   price book is kept, a direct relation of a contact to its account goes with
   its contact, and a person account's contact with its account, never sent
-  on its own;
+  on its own. Where contacts going along with the accounts emptied are related
+  to other accounts too, it counts those relations: Salesforce refuses an
+  account until the accounts its contacts are related to have gone, so two
+  accounts whose contacts are related each to the other stay, unless
+  `AccountContactRelation` -- or the contacts -- are emptied with them;
 - what no undo would bring back: records Salesforce requires to go before a
   record they name, such as an opportunity before the price book its lookup
   restricts, an entitlement before its account, or a custom price, which

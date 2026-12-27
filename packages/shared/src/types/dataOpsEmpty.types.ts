@@ -129,6 +129,7 @@ export type DataOpsEmptyLikelyRefusalCode =
   | 'activatedOrderLeft'
   | 'standardPriceBook'
   | 'directContactRelation'
+  | 'relatedToOtherAccounts'
   | 'personAccountContact';
 
 /** A likely refusal, counted. */

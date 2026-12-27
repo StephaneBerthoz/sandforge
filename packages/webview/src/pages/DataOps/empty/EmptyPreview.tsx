@@ -79,6 +79,7 @@ const LIKELY_KEYS: Readonly<Record<DataOpsEmptyLikelyRefusalCode, string>> = {
   activatedOrderLeft: 'dataopsEmpty.preview.likely.activatedOrderLeft',
   standardPriceBook: 'dataopsEmpty.preview.likely.standardPriceBook',
   directContactRelation: 'dataopsEmpty.preview.likely.directContactRelation',
+  relatedToOtherAccounts: 'dataopsEmpty.preview.likely.relatedToOtherAccounts',
   personAccountContact: 'dataopsEmpty.preview.likely.personAccountContact',
 };
 

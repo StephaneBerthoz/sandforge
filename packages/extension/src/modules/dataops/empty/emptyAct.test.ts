@@ -17,6 +17,7 @@ import {
   emptySalesSpecs,
   fakeId,
 } from '../../../test/memoryEmptyOrg.js';
+import type { FixtureObject } from '../../../test/emptyFixtureOrg.js';
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../../core/precheck/consultProductionGuard.js';
 import type { OrgLockOutcome } from '../../checkpoint/OrgCheckpointStore.js';
@@ -279,6 +280,97 @@ describe('a run, and its undo', () => {
     expect(contacts).toEqual([SALES.contactAlone]);
     expect(org.live('Account')).toEqual([]);
     expect(org.live('Contact')).toEqual([]);
+  });
+
+  it('says which relations keep accounts related both ways, leaves those alone, and empties them with the relations as its preview says', async () => {
+    // Four accounts, one contact under each: the first two related each to
+    // the other's account, the third's to the fourth, whose own is to none.
+    const account = (n: number): string => fakeId('001', n);
+    const contact = (n: number): string => fakeId('003', n);
+    const relation = (n: number, of: number, to: number) => ({
+      Id: fakeId('07k', n),
+      ContactId: contact(of),
+      AccountId: account(to),
+      IsDirect: of === to,
+    });
+    const specs = (): FixtureObject[] => [
+      {
+        name: 'Account',
+        fields: [{ name: 'Name' }],
+        children: [
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+        ],
+        rows: [1, 2, 3, 4].map((n) => ({ Id: account(n), Name: `Account ${n}` })),
+      },
+      {
+        name: 'Contact',
+        fields: [
+          { name: 'LastName' },
+          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+        ],
+        children: [
+          { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+        ],
+        rows: [1, 2, 3, 4].map((n) => ({
+          Id: contact(n),
+          LastName: `Contact ${n}`,
+          AccountId: account(n),
+        })),
+      },
+      {
+        name: 'AccountContactRelation',
+        fields: [
+          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+          { name: 'ContactId', referenceTo: ['Contact'], relationshipName: 'Contact' },
+          { name: 'IsDirect' },
+        ],
+        rows: [
+          ...[1, 2, 3, 4].map((n) => relation(n, n, n)),
+          relation(5, 1, 2),
+          relation(6, 2, 1),
+          relation(7, 3, 4),
+        ],
+      },
+    ];
+    const org = new MemoryEmptyOrg(specs());
+    const kept = await previewed(contextOf(org), { mode: 'objects', objects: ['Account'] });
+
+    expect(kept.preview.refusals).toEqual([
+      {
+        code: 'relatedToOtherAccounts',
+        objectApiName: 'AccountContactRelation',
+        records: { records: 3 },
+      },
+    ]);
+    const answer = await runEmptyAct(contextOf(org), { confirmed: kept, accord: {} });
+
+    // The third went once the fourth had; the first two wait for each other.
+    expect(answer.ran && answer.result.status).toBe('partial');
+    expect(org.live('Account')).toEqual([account(1), account(2)]);
+    expect(answer.ran && answer.result.passes[0].reasons.join()).toContain(
+      'related to other accounts',
+    );
+    expect(org.sent.map(({ objectApiName }) => objectApiName)).not.toContain(
+      'AccountContactRelation',
+    );
+
+    // The ways out the preview's words and the page name.
+    for (const [more, said] of [
+      ['AccountContactRelation', ['directContactRelation']],
+      ['Contact', []],
+    ] as const) {
+      const again = new MemoryEmptyOrg(specs());
+      const context = contextOf(again, { store: new EmptyJournalStore(join(root, more)) });
+      const both = await previewed(context, { mode: 'objects', objects: ['Account', more] });
+      expect(both.preview.refusals.map(({ code }) => code)).toEqual(said);
+      const gone = await runEmptyAct(context, { confirmed: both, accord: {}, acceptNoUndo: true });
+
+      expect(gone.ran && gone.result.status).toBe('success');
+      for (const object of ['Account', 'Contact', 'AccountContactRelation']) {
+        expect(again.live(object)).toEqual([]);
+      }
+    }
   });
 
   it('sets an activated order back to Draft first, and deletes it', async () => {

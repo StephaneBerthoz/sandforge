@@ -53,6 +53,30 @@ describe('EmptyPreview', () => {
     );
   });
 
+  it('names what to empty too where the relations of contacts keep their accounts', () => {
+    const answer = previewAnswer();
+    renderPreview({
+      answer: {
+        ...answer,
+        preview: {
+          ...answer.preview,
+          refusals: [
+            {
+              code: 'relatedToOtherAccounts',
+              objectApiName: 'AccountContactRelation',
+              records: { records: 3 },
+            },
+          ],
+        },
+      },
+    });
+    expect(screen.getByTestId('empty-preview-likely-relatedToOtherAccounts')).toHaveTextContent(
+      '3 indirect AccountContactRelation: an account is refused until the accounts its contacts ' +
+        'are related to have gone, so two whose contacts are related each to the other stay, ' +
+        'unless AccountContactRelation is emptied too',
+    );
+  });
+
   it('draws the button that empties under it all, saying the act and its size', () => {
     const { onEmpty } = renderPreview();
     const button = screen.getByTestId('empty-preview-empty');
