@@ -64,7 +64,11 @@ import {
   objectsOfId,
   withObjectsLeftOut,
 } from '../forge/stages/ScopeResolver.js';
-import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
+import {
+  encryptedUnreadOf,
+  maskedEncryptedFields,
+  viewsEncryptedDataOnce,
+} from '../sync/encryptedFields.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import { renderQueryTemplate } from './queryTemplates.js';
@@ -596,7 +600,7 @@ export class FrozenDatasetExtractor {
     // An encrypted field the source's user reads masked is not kept: the
     // value read is the mask, which a load wrote into the target as if it
     // were the value. Named in the dataset as not kept.
-    const encryptedNotKept = await this.leaveOutWhatReadsMasked(recordsByObject, fieldsOf);
+    const notKept = await this.leaveOutWhatReadsMasked(recordsByObject, fieldsOf);
 
     // Stable referenceIds: per object, records sorted by source ID, then
     // numbered — identical exports produce identical referenceIds,
@@ -637,7 +641,7 @@ export class FrozenDatasetExtractor {
       ...(standardPricebookSourceId ? { standardPricebookSourceId } : {}),
       leftToThePlatform: leftToThePlatform.counts(),
       ...(exclusionCosts.length > 0 ? { exclusionCosts } : {}),
-      ...(encryptedNotKept.length > 0 ? { encryptedNotKept } : {}),
+      ...(notKept.encryptedNotKept.length > 0 ? notKept : {}),
     };
   }
 
@@ -645,12 +649,13 @@ export class FrozenDatasetExtractor {
    * Take out of the rows read the classic encrypted fields the source's user
    * reads masked, lacking View Encrypted Data (`maskedEncryptedFields`): each
    * object described once, the permission asked only of a source holding
-   * such a field. Returns those a row held, as `Object.Field`, sorted.
+   * such a field. Returns those a row held, as `Object.Field`, sorted, with
+   * why the source would not say whether the user views them.
    */
   private async leaveOutWhatReadsMasked(
     recordsByObject: ReadonlyMap<string, ReadonlyMap<string, Record<string, unknown>>>,
     fieldsOf: (objectApiName: string) => Promise<ScopableField[]>,
-  ): Promise<string[]> {
+  ): Promise<{ encryptedNotKept: string[]; encryptedUnread?: string }> {
     const maskedOf = maskedEncryptedFields(
       viewsEncryptedDataOnce((soql) => this.deps.query(soql)),
       async (objectApiName) => ({ fields: await fieldsOf(objectApiName) }),
@@ -668,7 +673,7 @@ export class FrozenDatasetExtractor {
         if (held) notKept.push(`${objectApiName}.${field}`);
       }
     }
-    return notKept.sort();
+    return { encryptedNotKept: notKept.sort(), ...encryptedUnreadOf(maskedOf) };
   }
 
   /**

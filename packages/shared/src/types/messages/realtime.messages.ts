@@ -165,7 +165,7 @@ export interface RealTimeStartedResponse extends BaseMessage {
      * is read as reads masked, lacking View Encrypted Data: left out of every
      * change written rather than copied as their masks. Absent when none is.
      */
-    encryptedLeftOut?: Array<{ objectApiName: string; fields: string[] }>;
+    encryptedLeftOut?: Array<{ objectApiName: string; fields: string[]; encryptedUnread?: string }>;
     error?: string;
   };
 }
@@ -228,7 +228,7 @@ export interface RealTimeStatusResponse extends BaseMessage {
     notes?: string[];
     error?: string;
     /** The encrypted fields the session's changes go without, per object, as `realtime:started` says them. */
-    encryptedLeftOut?: Array<{ objectApiName: string; fields: string[] }>;
+    encryptedLeftOut?: Array<{ objectApiName: string; fields: string[]; encryptedUnread?: string }>;
     /**
      * The org the session writes to, as its start named it: a panel opened
      * again since knows it from here alone. Absent while no session is held.

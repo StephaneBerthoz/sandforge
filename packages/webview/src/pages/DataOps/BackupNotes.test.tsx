@@ -37,4 +37,19 @@ describe('BackupNotes', () => {
     );
     expect(container.querySelectorAll('p')).toHaveLength(2);
   });
+
+  it('gives the org’s words when it would not say whether the user views the encrypted fields', () => {
+    render(
+      <BackupNotes
+        id="op-1"
+        objects={[{ objectApiName: 'Contact', notKept: ['SSN__c'], encryptedUnread: 'ECONNRESET' }]}
+      />,
+    );
+
+    expect(screen.getByTestId('backup-not-kept-op-1-Contact').textContent).toBe(
+      'Contact: SSN__c not kept — encrypted fields, and whether the user SandForge connects as ' +
+        'has View Encrypted Data could not be read (ECONNRESET). A restore leaves them as the ' +
+        'org holds them. Back up again once the org answers to keep them.',
+    );
+  });
 });

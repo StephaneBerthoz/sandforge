@@ -54,6 +54,7 @@ import { join, resolve } from 'node:path';
 import {
   checkpointIdSchema,
   checkpointIgnoredFieldsSchema,
+  encryptedViewWords,
   firedOnRemovalStepsOf,
   rewindWroteNothing,
   type CheckpointCustomSettingKind,
@@ -1502,13 +1503,16 @@ function fieldsLeftOutLines(
 ): string[] {
   const byReason = new Map<string, string[]>();
   for (const object of objects) {
-    for (const { field, reason } of object.leftOutFields) {
-      byReason.set(reason, [...(byReason.get(reason) ?? []), `${object.objectApiName}.${field}`]);
+    for (const { field, reason, unread } of object.leftOutFields) {
+      const why =
+        unread === undefined
+          ? (FIELD_LEFT_OUT_WORDS[reason] ?? reason)
+          : `encrypted, and ${encryptedViewWords(unread, 'the user SandForge connects as')}: Rewind won’t touch them`;
+      byReason.set(why, [...(byReason.get(why) ?? []), `${object.objectApiName}.${field}`]);
     }
   }
   return [...byReason].map(
-    ([reason, fields]) =>
-      `  fields left out (${fields.length}): ${someOf(fields)} — ${FIELD_LEFT_OUT_WORDS[reason] ?? reason}`,
+    ([why, fields]) => `  fields left out (${fields.length}): ${someOf(fields)} — ${why}`,
   );
 }
 

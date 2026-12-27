@@ -96,6 +96,11 @@ export interface CloneObjectResult {
    */
   encryptedLeftOut?: string[];
   /**
+   * Why the org would not say whether that user has View Encrypted Data, in
+   * its words, when it would not: the fields are left out all the same.
+   */
+  encryptedUnread?: string;
+  /**
    * Orders or contracts written as drafts, the only status Salesforce takes of
    * a new one, that did not get the status they had in the source: the target
    * refused it, for the `reasons` listed, or a cancel came first. They count

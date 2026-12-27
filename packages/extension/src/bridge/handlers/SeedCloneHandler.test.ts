@@ -2049,9 +2049,13 @@ describe('SeedCloneHandler', () => {
 
       /**
        * Contacts holding an encrypted field, read by a user who views it in
-       * clear or not; `queries` gets each read.
+       * clear or not, or whom the org would not answer for (`Error`); `queries`
+       * gets each read.
        */
-      function contactsWithEncryptedField(viewsEncrypted: boolean, queries: string[]): void {
+      function contactsWithEncryptedField(
+        viewsEncrypted: boolean | Error,
+        queries: string[],
+      ): void {
         mockGetConn.mockResolvedValue({
           describe: vi.fn(async () => ({
             keyPrefix: '003',
@@ -2063,6 +2067,7 @@ describe('SeedCloneHandler', () => {
           })),
           query: vi.fn(async (soql: string) => {
             queries.push(soql);
+            if (soql === PERMISSION_SOQL && viewsEncrypted instanceof Error) throw viewsEncrypted;
             return soql === PERMISSION_SOQL
               ? { records: [{ PermissionsViewEncryptedData: viewsEncrypted }], done: true }
               : { records: [], done: true };
@@ -2100,6 +2105,25 @@ describe('SeedCloneHandler', () => {
         };
         expect(result.status).toBe('success');
         expect(result.objectResults[0].encryptedLeftOut).toEqual(['SSN__c']);
+        expect(result.objectResults[0]).not.toHaveProperty('encryptedUnread');
+      });
+
+      it('leaves it out as well when the org would not say whether the user views it, and gives its words', async () => {
+        contactsWithEncryptedField(new Error('ECONNRESET'), []);
+
+        await handler.handle(
+          buildMsg('seed:clone:execute', clonePayload({ objects: [{ objectApiName: 'Contact' }] })),
+        );
+
+        const sent = writer.insert.mock.calls.flatMap(
+          (c) => c[1] as Array<Record<string, unknown>>,
+        );
+        expect(sent).toEqual([{ LastName: 'Doe' }, { LastName: 'Roe' }]);
+        const [response] = posted(deps, 'seed:clone:execute:response');
+        expect((response.payload as { objectResults: unknown[] }).objectResults[0]).toMatchObject({
+          encryptedLeftOut: ['SSN__c'],
+          encryptedUnread: 'ECONNRESET',
+        });
       });
 
       it('writes it as before for a user who views encrypted data, and names nothing', async () => {

@@ -2907,30 +2907,37 @@ describe('messageLines', () => {
     );
   });
 
-  it('names at extraction the encrypted fields it did not keep, read masked', () => {
-    const lines = messageLines({
-      type: 'frozen:extract:response',
-      payload: {
-        recordCount: 2,
-        datasetDir: '/sas/dataset',
-        manifest: {
-          version: '1.0.0',
-          volumetry: { measured: { Contact: 2 } },
-          coverage: {
-            objects: 1,
-            truncated: false,
-            maxNodes: 50,
-            unboundedObjects: [],
-            filesLeftOut: [],
-            encryptedNotKept: ['Contact.SSN__c'],
+  it('names at extraction the encrypted fields it did not keep, and why', () => {
+    const extracted = (why: { encryptedUnread?: string } = {}) =>
+      messageLines({
+        type: 'frozen:extract:response',
+        payload: {
+          recordCount: 2,
+          datasetDir: '/sas/dataset',
+          manifest: {
+            version: '1.0.0',
+            volumetry: { measured: { Contact: 2 } },
+            coverage: {
+              objects: 1,
+              truncated: false,
+              maxNodes: 50,
+              unboundedObjects: [],
+              filesLeftOut: [],
+              encryptedNotKept: ['Contact.SSN__c'],
+              ...why,
+            },
           },
         },
-      },
-    });
+      });
 
-    expect(lines).toContain(
-      'not kept, encrypted and read masked: the user the source is read as lacks View ' +
-        'Encrypted Data, and the masks are not copied: Contact.SSN__c',
+    expect(extracted()).toContain(
+      'not kept, encrypted, never copied as masks: the user the source is read as lacks View ' +
+        'Encrypted Data: Contact.SSN__c',
+    );
+    // The source never answered: no permission is said to lack.
+    expect(extracted({ encryptedUnread: 'ECONNRESET' })).toContain(
+      'not kept, encrypted, never copied as masks: whether the user the source is read as has ' +
+        'View Encrypted Data could not be read (ECONNRESET): Contact.SSN__c',
     );
   });
 });

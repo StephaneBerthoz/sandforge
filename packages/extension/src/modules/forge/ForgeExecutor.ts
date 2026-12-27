@@ -388,7 +388,12 @@ import {
   wouldBeWrittenAtTheRead,
   wouldBeWrittenRows,
 } from './upsertWords.js';
-import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
+import {
+  encryptedUnreadOf,
+  maskedEncryptedFields,
+  viewsEncryptedDataOnce,
+  type MaskedFieldsOf,
+} from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import type { RunRetried } from './runRetried.js';
 import {
@@ -2892,7 +2897,7 @@ interface ExecutionState {
    * (`maskedEncryptedFields`), each object described once, View Encrypted
    * Data asked once a run, of a source holding such a field.
    */
-  readonly maskedSourceFields: (objectApiName: string) => Promise<string[]>;
+  readonly maskedSourceFields: MaskedFieldsOf;
   /** Per object, the encrypted fields left out of its records, read masked. */
   readonly encryptedFieldsLeftOut: Map<string, Set<string>>;
   /** The fields the rows carried a value of that the target took none of, and why. */
@@ -12252,7 +12257,11 @@ export class ForgeExecutor {
       ...(state.encryptedFieldsLeftOut.size > 0
         ? {
             encryptedFieldsLeftOut: [...state.encryptedFieldsLeftOut].map(
-              ([objectApiName, fields]) => ({ objectApiName, fields: [...fields].sort() }),
+              ([objectApiName, fields]) => ({
+                objectApiName,
+                fields: [...fields].sort(),
+                ...encryptedUnreadOf(state.maskedSourceFields),
+              }),
             ),
           }
         : {}),

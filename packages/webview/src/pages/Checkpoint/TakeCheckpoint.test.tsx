@@ -149,6 +149,24 @@ describe('TakeCheckpoint', () => {
     ).toBeInTheDocument();
   });
 
+  it('gives the org’s words when it would not say whether the user views the encrypted fields', () => {
+    renderTake();
+    answerScope({
+      objects: (scopeAnswer().objects ?? []).map((object) => ({
+        ...object,
+        leftOutFields: object.leftOutFields.map((left) =>
+          left.reason === 'encrypted' ? { ...left, unread: 'ECONNRESET' } : left,
+        ),
+      })),
+    });
+
+    expect(screen.getByTestId('checkpoint-encrypted').textContent).toBe(
+      'Contact.SSN__c: encrypted, and whether admin@example.com can view encrypted data could ' +
+        'not be read (ECONNRESET). The checkpoint will not hold their values, so Rewind will not ' +
+        'touch them. Read again once the org answers.',
+    );
+  });
+
   it('says before it runs what the take costs, holds and cannot keep', () => {
     renderTake();
     answerScope();

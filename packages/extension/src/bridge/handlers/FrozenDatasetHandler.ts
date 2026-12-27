@@ -3862,6 +3862,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           // them out, and a load of it leaves out the fields the target
           // encrypts unless told to write them.
           encryptedNotKept: extracted.encryptedNotKept ?? [],
+          ...(extracted.encryptedUnread ? { encryptedUnread: extracted.encryptedUnread } : {}),
         },
       });
 

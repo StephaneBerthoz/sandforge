@@ -85,9 +85,11 @@ and **Delete**:
   SandForge connects as lacks View Encrypted Data, which the API answers
   masked: the Backups tab names it per object, of a backup and of a set of
   slices, and so do the log, `sandforge backup`, its `--list` and a pipeline
-  step's summary; `--json` answers it as `notKept`, per object. A restore
-  leaves it as the org holds it. Kept, the mask was written back over the
-  real value
+  step's summary; `--json` answers it as `notKept`, per object. When the org
+  would not say whether that user has the permission, the field is not kept
+  either, and each of them gives the org's words (`encryptedUnread` in
+  `--json`): take the backup again once it answers. A restore leaves it as the
+  org holds it. Kept, the mask was written back over the real value
 - The content of a file is not kept: `Attachment.Body`, `Document.Body`,
   `ContentVersion.VersionData` and any other field whose describe type is
   `base64`, which a query answers as the address to download it from. The rest

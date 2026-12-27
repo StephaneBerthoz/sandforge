@@ -123,6 +123,20 @@ describe('what a run prints of an object', () => {
     ).toBe('Account: 4 processed, 1 succeeded, 0 failed, 0 skipped, 3 linked');
   });
 
+  it('prints the encrypted fields its records went without, and whether the user lacks the permission or the org would not say', () => {
+    const encryptedLeftOut = ['Tax_Id__c', 'Passport__c'];
+    expect(objectWrittenLines({ encryptedLeftOut })).toEqual([
+      'Tax_Id__c, Passport__c: encrypted, left out of every record written, never copied as ' +
+        'masks: the user the source is read as lacks View Encrypted Data',
+    ]);
+    // Said as lacking, a read cut short sent its reader to grant what the user holds.
+    expect(objectWrittenLines({ encryptedLeftOut, encryptedUnread: 'ECONNRESET' })).toEqual([
+      'Tax_Id__c, Passport__c: encrypted, left out of every record written, never copied as ' +
+        'masks: whether the user the source is read as has View Encrypted Data could not be ' +
+        'read (ECONNRESET)',
+    ]);
+  });
+
   it('prints the contact roles linked to the ones the platform wrote with their opportunity, and what an update gave them', () => {
     expect(objectWrittenLines({ writtenByThePlatform: { records: 2, given: 2 } })).toEqual([
       '2 record(s) linked to the contact role the platform wrote with their opportunity, for ' +

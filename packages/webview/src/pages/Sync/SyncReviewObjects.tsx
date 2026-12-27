@@ -166,13 +166,22 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
         </p>
       )}
       {/* Review said nothing of them, and the run copied the masks. */}
-      {encrypted.map(({ objectApiName, fields }) => (
+      {encrypted.map(({ objectApiName, fields, encryptedUnread }) => (
         <p
           key={objectApiName}
           className="text-xs text-status-warning"
           data-testid={`sync-review-encrypted-${objectApiName}`}
         >
-          {t('sync.reviewObjects.encrypted', { object: objectApiName, fields: fields.join(', ') })}
+          {encryptedUnread === undefined
+            ? t('sync.reviewObjects.encrypted', {
+                object: objectApiName,
+                fields: fields.join(', '),
+              })
+            : t('sync.reviewObjects.encryptedUnread', {
+                object: objectApiName,
+                fields: fields.join(', '),
+                reason: encryptedUnread,
+              })}
         </p>
       ))}
       {/* A record that comes under such a filter was read by no delta run,

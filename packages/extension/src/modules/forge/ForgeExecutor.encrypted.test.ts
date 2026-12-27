@@ -78,9 +78,10 @@ const graphOf = (...objects: string[]): ForgeGraph => ({
 
 /**
  * A source holding the tables above, whose user views encrypted data in clear
- * or not, and a target that takes every record it is sent.
+ * or not, or which would not say (`Error`), and a target that takes every
+ * record it is sent.
  */
-function fakeOrgs(viewsEncrypted: boolean) {
+function fakeOrgs(viewsEncrypted: boolean | Error) {
   const sent: Record<string, Array<Record<string, unknown>>> = {};
   const asked: string[] = [];
   let next = 0;
@@ -89,6 +90,7 @@ function fakeOrgs(viewsEncrypted: boolean) {
     queryRecords: vi.fn(async (org: string, soql: string) => {
       if (org !== 'src') return [];
       asked.push(soql);
+      if (soql === PERMISSION_SOQL && viewsEncrypted instanceof Error) throw viewsEncrypted;
       if (soql === PERMISSION_SOQL) return [{ PermissionsViewEncryptedData: viewsEncrypted }];
       return selectRows(SOURCE, soql);
     }),
@@ -132,6 +134,24 @@ describe('ForgeExecutor, encrypted fields the source reads masked', () => {
     expect(summary.encryptedFieldsLeftOut).toEqual([
       { objectApiName: 'Account', fields: ['TaxId__c'] },
       { objectApiName: 'Contact', fields: ['SSN__c'] },
+    ]);
+  });
+
+  it('leaves them out as well when the source would not say whether its user views them, and gives its words', async () => {
+    const { deps, sent } = fakeOrgs(new Error('ECONNRESET'));
+
+    const summary = await new ForgeExecutor(deps).execute(
+      graphOf('Contact'),
+      'src',
+      'tgt',
+      () => undefined,
+      OF_THE_CONTACT,
+    );
+
+    expect(JSON.stringify(sent)).not.toContain('***');
+    expect(summary.encryptedFieldsLeftOut).toEqual([
+      { objectApiName: 'Account', fields: ['TaxId__c'], encryptedUnread: 'ECONNRESET' },
+      { objectApiName: 'Contact', fields: ['SSN__c'], encryptedUnread: 'ECONNRESET' },
     ]);
   });
 

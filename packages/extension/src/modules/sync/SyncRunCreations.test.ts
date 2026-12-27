@@ -1350,6 +1350,21 @@ describe('SyncRunCreations — the encrypted fields a run could not keep', () =>
     expect((await store.get('run-1'))?.unkept).toEqual([
       { objectApiName: 'Account', fields: ['Tax__c', 'Ssn__c'] },
     ]);
+    expect(await store.get('run-1')).not.toHaveProperty('encryptedUnread');
+  });
+
+  it('reads back why the org would not say whether its user views them', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.overwriting?.('Account', 'sync-before-run-1', [fakeId('001', 41)]);
+    recorder.unkept?.('Account', ['Tax__c'], 'ECONNRESET');
+    await recorder.end({ status: 'success' });
+
+    expect(await store.get('run-1')).toMatchObject({
+      unkept: [{ objectApiName: 'Account', fields: ['Tax__c'] }],
+      encryptedUnread: 'ECONNRESET',
+    });
   });
 });
 

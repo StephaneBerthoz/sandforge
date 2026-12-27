@@ -9,6 +9,7 @@ import type {
 import { mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
+import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 
 /** What an object's result says its write did beside its refusals. */
 type WrittenResult = Pick<
@@ -23,6 +24,7 @@ type WrittenResult = Pick<
   | 'lookupsFromEarlierRuns'
   | 'writtenWithoutFields'
   | 'encryptedLeftOut'
+  | 'encryptedUnread'
   | 'recordTypeGiven'
   | 'sentAgainForALock'
 >;
@@ -137,7 +139,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
     <ul className="flex flex-col gap-0.5 text-xs text-text-secondary" data-testid={testId}>
       {encrypted.length > 0 && (
         <li className="text-status-warning" data-testid={`${testId}-encrypted`}>
-          {t('runResults.encryptedLeftOut', { fields: encrypted.join(', ') })}
+          {encryptedLeftOutText(t, encrypted, result.encryptedUnread)}
         </li>
       )}
       {conflicts && (

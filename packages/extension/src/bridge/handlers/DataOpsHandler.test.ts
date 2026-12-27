@@ -2148,7 +2148,10 @@ describe('DataOpsHandler', () => {
       expect(response?.payload.totalRecords).toBe(1);
     });
 
-    it('keeps no encrypted field its user reads masked, and says so in the backup it lists', async () => {
+    it.each([
+      ['its user reads masked', undefined],
+      ['of a user the org would not answer for, in its words', 'ECONNRESET'],
+    ])('keeps no encrypted field %s, and says so in the backup it lists', async (_of, unread) => {
       // Kept, the mask was the value from before, and a restore wrote it
       // back over the real one.
       const conn = mockOrg([{ Id: '001', Name: 'Acme' }], []);
@@ -2159,11 +2162,12 @@ describe('DataOpsHandler', () => {
           { name: 'Tax_Id__c', type: 'encryptedstring' },
         ],
       });
-      conn.query.mockImplementation(async (soql: string) =>
-        soql.includes('UserPermissionAccess')
-          ? answer([{ PermissionsViewEncryptedData: false }])
-          : answer([{ Id: '001', Name: 'Acme' }]),
-      );
+      conn.query.mockImplementation(async (soql: string) => {
+        if (!soql.includes('UserPermissionAccess')) return answer([{ Id: '001', Name: 'Acme' }]);
+        if (unread !== undefined) throw new Error(unread);
+        return answer([{ PermissionsViewEncryptedData: false }]);
+      });
+      const why = unread === undefined ? {} : { encryptedUnread: unread };
       const { getJsforceConnection } = await import('../../core/connection/ConnectionHelper.js');
       vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
       const stored = new Map<string, unknown>();
@@ -2189,7 +2193,7 @@ describe('DataOpsHandler', () => {
 
       expect(conn.query.mock.calls.map(([soql]) => soql)).toContain('SELECT Id, Name FROM Account');
       expect(stored.get('backup:bk-encrypted')).toMatchObject({
-        objects: [{ objectApiName: 'Account', recordCount: 1, notKept: ['Tax_Id__c'] }],
+        objects: [{ objectApiName: 'Account', recordCount: 1, notKept: ['Tax_Id__c'], ...why }],
       });
       await handler.handle(
         inboundRequest({
@@ -2200,9 +2204,10 @@ describe('DataOpsHandler', () => {
         } as BaseMessage),
       );
       const listed = posted().find((m) => m.type === 'backup:list:result');
-      expect(
-        (listed?.payload.backups as Array<{ objectResults: unknown[] }>)[0].objectResults,
-      ).toEqual([expect.objectContaining({ objectApiName: 'Account', notKept: ['Tax_Id__c'] })]);
+      const [held] = (listed?.payload.backups as Array<{ objectResults: unknown[] }>)[0]
+        .objectResults;
+      expect(held).toMatchObject({ objectApiName: 'Account', notKept: ['Tax_Id__c'], ...why });
+      if (unread === undefined) expect(held).not.toHaveProperty('encryptedUnread');
     });
 
     it('keeps an encrypted field as any other when its user reads it in clear', async () => {

@@ -508,7 +508,7 @@ import {
   typedOnce,
 } from './clone/productionSource.js';
 import {
-  READ_MASKED,
+  leftOutEncrypted,
   REFUSED_IT,
   lookupLeftEmptySchema,
   writtenWithoutFieldsSchema,
@@ -2106,7 +2106,10 @@ export function summaryLines(
   // gives its mask: the clone leaves it out rather than write the mask.
   const masked = summary.encryptedFieldsLeftOut ?? [];
   if (masked.length > 0) {
-    lines.push('', `left out, ${READ_MASKED} (${masked.length} object(s)):`);
+    lines.push(
+      '',
+      `left out, ${leftOutEncrypted(masked[0]?.encryptedUnread)} (${masked.length} object(s)):`,
+    );
     for (const { objectApiName, fields } of masked) {
       lines.push(`  ${objectApiName}  ${fields.join(', ')}`);
     }

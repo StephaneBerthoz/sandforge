@@ -328,11 +328,29 @@ describe('restoreOverwrites', () => {
     });
 
     expect(outcome.objects[0].reasons).toEqual([
-      "Account.Tax__c: not kept, encrypted — the run's user cannot view encrypted data, and " +
+      "Account.Tax__c: not kept, encrypted — the run's user lacks View Encrypted Data, and " +
         'read their values from before masked; left as the run wrote them',
     ]);
     // Nothing of that field is sent: the rest is given back as it was.
     expect(org.updates.flatMap(({ records }) => records).some((r) => 'Tax__c' in r)).toBe(false);
+  });
+
+  it('says the org would not answer for the run’s user, where it would not', async () => {
+    const outcome = await restoreOverwrites({
+      org,
+      plan: PLAN,
+      backups: backups(BEFORE),
+      lastWriteAt: minutesAgo(10),
+      includeChanged: false,
+      unkept: [{ objectApiName: 'Account', fields: ['Tax__c'] }],
+      encryptedUnread: 'ECONNRESET',
+    });
+
+    expect(outcome.objects[0].reasons).toEqual([
+      "Account.Tax__c: not kept, encrypted — whether the run's user has View Encrypted Data " +
+        'could not be read (ECONNRESET), and their values from before may have been masks; left ' +
+        'as the run wrote them',
+    ]);
   });
 
   it('leaves a record changed since the run as it is, unless the changed ones are included', async () => {

@@ -7,7 +7,7 @@
  * the fields left out.
  */
 
-import type { BackupObjectNotes } from '@sandforge/shared';
+import { encryptedViewWords, type BackupObjectNotes } from '@sandforge/shared';
 
 import { archivedIn } from './archivedActivities.js';
 
@@ -17,6 +17,7 @@ export function notesOf(
 ): Omit<BackupObjectNotes, 'objectApiName'> {
   return {
     ...(object.notKept?.length ? { notKept: [...object.notKept] } : {}),
+    ...(object.encryptedUnread !== undefined ? { encryptedUnread: object.encryptedUnread } : {}),
     ...(object.fileContents?.length ? { fileContents: [...object.fileContents] } : {}),
     ...(object.archived ? { archived: object.archived } : {}),
   };
@@ -38,6 +39,8 @@ export function addNotes(
     const named = slice[key];
     if (named?.length) held[key] = [...new Set([...(held[key] ?? []), ...named])];
   }
+  const unread = held.encryptedUnread ?? slice.encryptedUnread;
+  if (unread !== undefined) held.encryptedUnread = unread;
   if (slice.archived) held.archived = (held.archived ?? 0) + slice.archived;
 }
 
@@ -66,9 +69,9 @@ export function notesWords(objects: readonly BackupObjectNotes[]): string[] {
     return [
       ...(encrypted.length > 0
         ? [
-            `${o.objectApiName}: ${encrypted.join(', ')} not kept, encrypted fields the user ` +
-              'SandForge connects as reads masked, lacking View Encrypted Data: a restore leaves ' +
-              'them as the org holds them',
+            `${o.objectApiName}: ${encrypted.join(', ')} not kept, encrypted fields: ` +
+              `${encryptedViewWords(o.encryptedUnread, 'the user SandForge connects as')}, and a ` +
+              'restore leaves them as the org holds them',
           ]
         : []),
       ...(files.length > 0

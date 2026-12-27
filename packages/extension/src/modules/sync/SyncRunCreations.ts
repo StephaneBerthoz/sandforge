@@ -602,6 +602,8 @@ const unkeptSchema = z.object({
     object: objectSchema,
     fields: z.array(objectSchema).min(1).max(800),
     why: z.literal('encrypted'),
+    /** Why the org would not say whether the user views them, when it would not. */
+    unread: z.string().optional(),
     at: dateSchema,
   }),
 });
@@ -968,6 +970,8 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    * Absent when none.
    */
   unkept?: Array<{ objectApiName: string; fields: string[] }>;
+  /** Why the org would not say whether the run's user views them, when it would not. */
+  encryptedUnread?: string;
   /**
    * Per object, the fields it wrote otherwise than it read them, by its own
    * doing (`notAsRead`): none of an object it does not name. Absent from a
@@ -1086,6 +1090,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
   const notAsRead = new Map<string, Map<keyof FieldsNotAsRead, Set<string>>>();
+  let encryptedUnread: string | undefined;
   /** When the records it wrote over were last modified before it, and by whom. */
   const heldBefore = new Map<string, { at: string; by?: string }>();
   /** Each source record's copy in the target, by the source record's id. */
@@ -1128,7 +1133,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     }
     const unkept = unkeptSchema.safeParse(value);
     if (unkept.success) {
-      const { object, fields } = unkept.data.unkept;
+      const { object, fields, unread } = unkept.data.unkept;
+      encryptedUnread ??= unread;
       const ofObject = unkeptByObject.get(object) ?? new Set<string>();
       for (const field of fields) ofObject.add(field);
       unkeptByObject.set(object, ofObject);
@@ -1290,6 +1296,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
             objectApiName,
             fields: [...fields],
           })),
+          ...(encryptedUnread !== undefined ? { encryptedUnread } : {}),
         }
       : {}),
     ...(head.namesNotAsRead
@@ -1684,9 +1691,10 @@ export interface SyncCreationRecorder {
   /**
    * A call is about to write `fields` of `objectApiName`, classic encrypted
    * fields the run's user reads masked, to records the target holds: their
-   * values from before are not kept, written at once, as field names.
+   * values from before are not kept, written at once, as field names. `unread`
+   * is why the org would not say whether that user views them.
    */
-  unkept?(objectApiName: string, fields: readonly string[]): void;
+  unkept?(objectApiName: string, fields: readonly string[], unread?: string): void;
   /**
    * The run writes `fields` of `objectApiName` otherwise than it read them
    * (`notAsRead`). Never begins the file: named before its first line, they
@@ -2149,7 +2157,7 @@ export class SyncRunCreations {
           });
         }
       },
-      unkept: (objectApiName, fields) => {
+      unkept: (objectApiName, fields, unread) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
         const valid = fields.filter((field) => objectSchema.safeParse(field).success);
         if (valid.length === 0) return;
@@ -2158,6 +2166,7 @@ export class SyncRunCreations {
             object: objectApiName,
             fields: valid.slice(0, 800),
             why: 'encrypted',
+            ...(unread !== undefined ? { unread } : {}),
             at: new Date().toISOString(),
           },
         });

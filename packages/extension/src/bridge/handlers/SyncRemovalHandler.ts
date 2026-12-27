@@ -408,6 +408,7 @@ export class SyncRemovalHandler implements DomainHandler {
             notKeptEncrypted: run.unkept.flatMap(({ objectApiName, fields }) =>
               fields.map((field) => `${objectApiName}.${field}`),
             ),
+            ...(run.encryptedUnread !== undefined ? { encryptedUnread: run.encryptedUnread } : {}),
           }
         : {}),
       ...(bringBack.length > 0

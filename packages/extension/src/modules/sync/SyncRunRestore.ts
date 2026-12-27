@@ -34,10 +34,11 @@
  * refused (414, or 431) and is now read in column groups.
  */
 
-import type {
-  AuditObjectCounts,
-  SyncRestoreObjectResult,
-  SyncUndeleteObjectResult,
+import {
+  encryptedViewWords,
+  type AuditObjectCounts,
+  type SyncRestoreObjectResult,
+  type SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -140,6 +141,8 @@ export interface SyncRestoreInput {
    * reasons, as left as the run wrote them.
    */
   unkept?: ReadonlyArray<{ objectApiName: string; fields: readonly string[] }>;
+  /** Why the org would not say whether the run's user views them (`SyncRunKept.encryptedUnread`). */
+  encryptedUnread?: string;
   /**
    * Told each record it counts given back whole (`restored`) or no longer in
    * the org (`alreadyGone`), by the id the plan names it by: a rewind tells
@@ -461,8 +464,11 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     if (masked && masked.fields.length > 0) {
       tally.reason(
         `${masked.fields.map((field) => `${objectApiName}.${field}`).join(', ')}: not kept, ` +
-          "encrypted — the run's user cannot view encrypted data, and read their values from " +
-          'before masked; left as the run wrote them',
+          `encrypted — ${encryptedViewWords(input.encryptedUnread, "the run's user")}, and ` +
+          (input.encryptedUnread === undefined
+            ? 'read their values from before masked'
+            : 'their values from before may have been masks') +
+          '; left as the run wrote them',
       );
     }
     if (cancelled || input.signal?.aborted) {

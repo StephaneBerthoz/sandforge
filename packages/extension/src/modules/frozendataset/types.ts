@@ -106,6 +106,8 @@ export interface ExtractedDataset {
    * View Encrypted Data. Absent when none is.
    */
   encryptedNotKept?: string[];
+  /** Why the source would not say whether its user views encrypted data, when it would not. */
+  encryptedUnread?: string;
 }
 
 /** A pseudonymized record of the frozen dataset. */

@@ -975,7 +975,12 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       )}
       {kept.notKeptEncrypted && kept.notKeptEncrypted.length > 0 && (
         <p className="text-[11px] text-text-primary" data-testid="sync-removal-not-kept-encrypted">
-          {t('runRemoval.sync.notKeptEncrypted', { fields: kept.notKeptEncrypted.join(', ') })}
+          {kept.encryptedUnread === undefined
+            ? t('runRemoval.sync.notKeptEncrypted', { fields: kept.notKeptEncrypted.join(', ') })
+            : t('runRemoval.sync.notKeptEncryptedUnread', {
+                fields: kept.notKeptEncrypted.join(', '),
+                reason: kept.encryptedUnread,
+              })}
         </p>
       )}
       {kept.writtenAgain && offered && (

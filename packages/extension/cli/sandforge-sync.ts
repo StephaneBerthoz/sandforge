@@ -84,6 +84,7 @@ import {
   type RunAnonymizationMode,
   FILE_COPY_CEILING_MB,
   SYNC_FILES_MAX_RUN_MB,
+  encryptedViewWords,
   fieldlessTransformRefusal,
   fieldlessTransformRules,
   guardTierOf,
@@ -2018,7 +2019,7 @@ export function simulationLines(
     }
     if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
-      lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [])}`);
+      lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [], o.encryptedUnread)}`);
     }
     for (const line of simulatedConflictLines(o, simulation.conflictStrategy)) {
       lines.push(`      ${line}`);
@@ -2167,6 +2168,7 @@ export function objectWrittenLines(
     | 'lookupsFromEarlierRuns'
     | 'writtenWithoutFields'
     | 'encryptedLeftOut'
+    | 'encryptedUnread'
     | 'matchKey'
     | 'conflictsSettled'
     | 'delta'
@@ -2175,7 +2177,7 @@ export function objectWrittenLines(
   const lines: string[] = conflictsSettledLines(result);
   if (result.matchKey) lines.push(matchKeyLine(result.matchKey));
   if ((result.encryptedLeftOut ?? []).length > 0) {
-    lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? []));
+    lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? [], result.encryptedUnread));
   }
   const linked = result.linkedToExisting;
   if (linked) {
@@ -2234,12 +2236,12 @@ export function objectWrittenLines(
 
 /**
  * What the command says of the encrypted fields the source's user reads
- * masked, which the run left out: a run and a dry run alike.
+ * masked, or may, which the run left out: a run and a dry run alike.
  */
-export function encryptedLeftOutLine(fields: readonly string[]): string {
+export function encryptedLeftOutLine(fields: readonly string[], unread?: string): string {
   return (
-    `${fields.join(', ')}: encrypted, and read masked by the user the source is read as ` +
-    '(it lacks View Encrypted Data): left out of every record written, never copied as masks'
+    `${fields.join(', ')}: encrypted, left out of every record written, never copied as masks: ` +
+    encryptedViewWords(unread, 'the user the source is read as')
   );
 }
 

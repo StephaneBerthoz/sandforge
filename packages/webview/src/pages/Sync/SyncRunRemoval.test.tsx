@@ -1854,6 +1854,19 @@ describe('SyncRunRemoval', () => {
     );
   });
 
+  it('gives the org’s words when it would not say whether the run’s user views them', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, notKeptEncrypted: ['Contact.Tax__c'], encryptedUnread: 'ECONNRESET' },
+    });
+
+    expect(screen.getByTestId('sync-removal-not-kept-encrypted').textContent).toBe(
+      "Not kept, encrypted: Contact.Tax__c. Whether the run's user can view encrypted data could " +
+        'not be read (ECONNRESET), and their values from before may have been masks: a removal ' +
+        'leaves them as the run wrote them.',
+    );
+  });
+
   describe('a run whose removal found what it created gone, a rewind having deleted it', () => {
     /** Its removal at 11:00 found it all gone: nothing is left. */
     const REMOVED: SyncRunRemovalInfo = {

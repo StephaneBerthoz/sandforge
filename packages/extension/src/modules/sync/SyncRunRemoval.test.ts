@@ -325,6 +325,25 @@ describe('removeSyncRun, of a run that wrote over records of the target', () => 
     expect(syncRestorePlan({ ...overwriting(), removal: store.state })).toEqual([]);
   });
 
+  it('names the encrypted fields it could not give back, with why the org would not say whether the run’s user views them', async () => {
+    const { result } = await removeSyncRun({
+      run: {
+        ...overwriting(),
+        unkept: [{ objectApiName: 'Contact', fields: ['SSN__c'] }],
+        encryptedUnread: 'ECONNRESET',
+      },
+      org: written(),
+      includeChanged: false,
+      store: stateStore(),
+      backups,
+    });
+
+    expect(result.restored?.[0]?.reasons.join('\n')).toContain(
+      "Contact.SSN__c: not kept, encrypted — whether the run's user has View Encrypted Data " +
+        'could not be read (ECONNRESET)',
+    );
+  });
+
   it('gives back the rest of a record whose account from before is in the recycle bin since, names the lookup left, never counts the record gone, and keeps the account it stays under', async () => {
     const org = written();
     // Deleted since by a colleague: the org refuses the lookup to it in the

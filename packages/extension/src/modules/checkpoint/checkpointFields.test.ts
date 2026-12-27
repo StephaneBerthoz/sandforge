@@ -155,6 +155,17 @@ describe('captureProjection', () => {
     expect(masked.leftOutFields).toContainEqual({ field: 'Ssn__c', reason: 'encrypted' });
     expect(masked.fields).toContain('Shield_Notes__c');
 
+    const unread = await captureProjection(CASE, {
+      viewsEncryptedData: false,
+      encryptedUnread: 'ECONNRESET',
+    });
+    expect(unread.fields).toEqual(masked.fields);
+    expect(unread.leftOutFields).toContainEqual({
+      field: 'Ssn__c',
+      reason: 'encrypted',
+      unread: 'ECONNRESET',
+    });
+
     const clear = await captureProjection(CASE, { viewsEncryptedData: true });
     expect(clear.fields).toContain('Ssn__c');
     expect(clear.leftOutFields.map((f) => f.field)).not.toContain('Ssn__c');

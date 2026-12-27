@@ -153,6 +153,7 @@ import type { TargetAutomationReader } from '../../modules/forge/TargetAutomatio
 import type { FieldInfo } from '../../modules/forge/ForgeExecutor.js';
 import { contactPointsOfRun, neutralizeSyncRows } from '../../modules/sync/syncContactPoints.js';
 import {
+  encryptedUnreadOf,
   maskedEncryptedFields,
   viewsEncryptedDataOnce,
 } from '../../modules/sync/encryptedFields.js';
@@ -2413,7 +2414,10 @@ export class SeedCloneHandler implements DomainHandler {
         }
         // And without the encrypted fields read masked.
         const masked = encryptedLeftOut.get(objectResult.objectApiName);
-        if (masked) objectResult.encryptedLeftOut = [...masked].sort();
+        if (masked) {
+          objectResult.encryptedLeftOut = [...masked].sort();
+          Object.assign(objectResult, encryptedUnreadOf(maskedOf));
+        }
       }
       const totalSourceRecords = objectResults.reduce((sum, r) => sum + r.sourceCount, 0);
       const totalInserted = objectResults.reduce((sum, r) => sum + r.insertedCount, 0);

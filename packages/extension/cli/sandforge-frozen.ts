@@ -47,6 +47,7 @@
  * pnpm build:shared.
  */
 
+import { leftOutEncrypted } from './clone/fieldsLeftEmpty.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -1947,6 +1948,7 @@ export function messageLines(
           keptWithoutARule?: string[];
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
+          encryptedUnread?: string;
         };
       };
       const discovery = p.discovery as FrozenDiscoveryOrigin | undefined;
@@ -2009,8 +2011,7 @@ export function messageLines(
         // Read masked, the dataset would hold the masks.
         ...((m.coverage?.encryptedNotKept ?? []).length > 0
           ? [
-              'not kept, encrypted and read masked: the user the source is read as lacks View ' +
-                `Encrypted Data, and the masks are not copied: ` +
+              `not kept, ${leftOutEncrypted(m.coverage?.encryptedUnread)}: ` +
                 (m.coverage?.encryptedNotKept ?? []).join(', '),
             ]
           : []),

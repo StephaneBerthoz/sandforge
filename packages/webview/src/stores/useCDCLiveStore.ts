@@ -72,6 +72,8 @@ export interface RefusedObject {
 interface EncryptedLeftOut {
   objectApiName: string;
   fields: string[];
+  /** Why the source org would not say whether its user views them, when it would not. */
+  encryptedUnread?: string;
 }
 
 /** Connection status for the CDC stream. */

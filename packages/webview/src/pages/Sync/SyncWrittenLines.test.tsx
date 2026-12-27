@@ -169,6 +169,19 @@ describe('SyncWrittenLines', () => {
     expect(hasWrittenLines({})).toBe(false);
   });
 
+  it('says the source would not answer for its user, and never that a permission lacks', () => {
+    render(
+      <SyncWrittenLines
+        result={{ encryptedLeftOut: ['Tax_Id__c'], encryptedUnread: 'ECONNRESET' }}
+        testId="lines"
+      />,
+    );
+
+    const said = screen.getByTestId('lines-encrypted').textContent;
+    expect(said).toContain('has View Encrypted Data could not be read (ECONNRESET)');
+    expect(said).not.toContain('lacking');
+  });
+
   it('says the encrypted fields every record went without, read masked from the source, in the panel language', async () => {
     const result = { encryptedLeftOut: ['Tax_Id__c'] };
     const { unmount } = render(<SyncWrittenLines result={result} testId="lines" />);

@@ -521,8 +521,11 @@ describe('a Sync run held to what the target has left, before its first write', 
   });
 
   describe('of contacts holding an encrypted field the source user reads masked', () => {
-    /** The orgs of {@link mockOrgs}, the contacts holding a tax id the source answers masked. */
-    function maskedOrgs(contacts: number) {
+    /**
+     * The orgs of {@link mockOrgs}, the contacts holding a tax id the source
+     * answers masked; `unread`, the org would not say whether its user views it.
+     */
+    function maskedOrgs(contacts: number, unread?: string) {
       const orgs = mockOrgs(contacts);
       const plain = vi.mocked(getJsforceConnection).getMockImplementation();
       vi.mocked(getJsforceConnection).mockImplementation(async (orgId, ...rest) => {
@@ -535,6 +538,10 @@ describe('a Sync run held to what the target has left, before its first write', 
         return {
           ...conn,
           query: vi.fn(async (soql: string) => {
+            if (soql.includes('PermissionsViewEncryptedData')) {
+              if (unread !== undefined) throw new Error(unread);
+              return { records: [{ PermissionsViewEncryptedData: false }] };
+            }
             const answer = await query(soql);
             return /^SELECT Id, LastName\b.* FROM Contact/.test(soql)
               ? {
@@ -588,6 +595,26 @@ describe('a Sync run held to what the target has left, before its first write', 
       expect(answer.payload.encrypted).toEqual([
         { objectApiName: 'Contact', fields: ['Tax_Id__c'] },
       ]);
+    });
+
+    it('gives the org’s words when it would not say whether the user views it, on Review and in the run result', async () => {
+      // Both said the permission lacked, which sent the reader to grant one the user holds.
+      const { create } = maskedOrgs(1, 'ECONNRESET');
+
+      await send(handler, 'sync:write-order', 'order-enc', { config: config() });
+      await send(handler, 'sync:execute', 'run-enc', { config: config() });
+
+      const [answer] = posted(deps, 'sync:write-order:response');
+      expect(answer.payload.encrypted).toEqual([
+        { objectApiName: 'Contact', fields: ['Tax_Id__c'], encryptedUnread: 'ECONNRESET' },
+      ]);
+      const [ran] = posted(deps, 'sync:execute:response');
+      expect(JSON.stringify(ran.payload)).toContain(
+        '"encryptedLeftOut":["Tax_Id__c"],"encryptedUnread":"ECONNRESET"',
+      );
+      const sent = create.mock.calls.flatMap(([batch]) => batch as Array<Record<string, unknown>>);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.some((row) => 'Tax_Id__c' in row)).toBe(false);
     });
   });
 });

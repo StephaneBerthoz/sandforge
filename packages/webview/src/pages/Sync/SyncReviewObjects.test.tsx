@@ -164,6 +164,24 @@ describe('SyncReviewObjects', () => {
         orderLoading={false}
         orderUnread={false}
         saved={false}
+        encrypted={[
+          { objectApiName: 'Contact', fields: ['Tax_Id__c'], encryptedUnread: 'ECONNRESET' },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('sync-review-encrypted-Contact').textContent).toBe(
+      'Contact: Tax_Id__c are encrypted, and whether the user SandForge reads the source org as ' +
+        'has View Encrypted Data could not be read (ECONNRESET). The run leaves them out of ' +
+        'every record, as they may be masks; open Review again once the org answers.',
+    );
+
+    rerender(
+      <SyncReviewObjects
+        entries={ENTRIES}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved={false}
       />,
     );
     expect(screen.queryByTestId('sync-review-encrypted-Contact')).toBeNull();

@@ -1361,16 +1361,23 @@ describe('sandforge-clone summary', () => {
 
     expect(lines).toEqual(
       expect.arrayContaining([
-        'left out, encrypted and read masked: the user the source is read as lacks View ' +
-          'Encrypted Data, and the masks are not copied (1 object(s)):',
+        'left out, encrypted, never copied as masks: the user the source is read as lacks View ' +
+          'Encrypted Data (1 object(s)):',
         '  Contact  SSN__c, Tax__c',
       ]),
     );
     expect(jsonResult(summary({ encryptedFieldsLeftOut })).encryptedFieldsLeftOut).toEqual(
       encryptedFieldsLeftOut,
     );
-    expect(summaryLines(summary({})).some((line) => line.includes('read masked'))).toBe(false);
+    expect(summaryLines(summary({})).some((line) => line.includes('encrypted'))).toBe(false);
     expect(jsonResult(summary({})).encryptedFieldsLeftOut).toBeUndefined();
+
+    // The source never answered: no permission is said to lack.
+    const unread = [{ ...encryptedFieldsLeftOut[0], encryptedUnread: 'ECONNRESET' }];
+    expect(summaryLines(summary({ encryptedFieldsLeftOut: unread }))).toContain(
+      'left out, encrypted, never copied as masks: whether the user the source is read as has ' +
+        'View Encrypted Data could not be read (ECONNRESET) (1 object(s)):',
+    );
   });
 
   it('names, per object and field, the picklist values replaced or left out, and why', () => {

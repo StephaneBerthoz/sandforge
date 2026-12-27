@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
-  READ_MASKED,
   fieldsLeftEmptyNotes,
+  leftOutEncrypted,
   lookupLeftEmptySchema,
   writtenWithoutFieldsSchema,
 } from './fieldsLeftEmpty.js';
@@ -93,10 +93,21 @@ describe('the fields a clone’s records went without, in lines', () => {
     const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] }];
 
     expect(fieldsLeftEmptyNotes({ encryptedFieldsLeftOut }, true)).toEqual([
-      `Contact: would be sent without SSN__c, Tax__c: ${READ_MASKED}`,
+      `Contact: would be sent without SSN__c, Tax__c: ${leftOutEncrypted(undefined)}`,
     ]);
     expect(fieldsLeftEmptyNotes({ encryptedFieldsLeftOut }, false)).toEqual([
-      `Contact: sent without SSN__c, Tax__c: ${READ_MASKED}`,
+      `Contact: sent without SSN__c, Tax__c: ${leftOutEncrypted(undefined)}`,
+    ]);
+  });
+
+  it('says the source would not answer for its user, where it would not, and never that a permission lacks', () => {
+    const encryptedFieldsLeftOut = [
+      { objectApiName: 'Contact', fields: ['SSN__c'], encryptedUnread: 'ECONNRESET' },
+    ];
+
+    expect(fieldsLeftEmptyNotes({ encryptedFieldsLeftOut }, false)).toEqual([
+      'Contact: sent without SSN__c: encrypted, never copied as masks: whether the user the ' +
+        'source is read as has View Encrypted Data could not be read (ECONNRESET)',
     ]);
   });
 

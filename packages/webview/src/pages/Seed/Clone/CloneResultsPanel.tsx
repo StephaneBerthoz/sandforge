@@ -17,6 +17,7 @@ import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { formatNumber } from '../../../utils/formatters';
+import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -73,8 +74,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   );
   /** Per object, the encrypted fields the source's user reads masked, which its records went without. */
   const encryptedLeftOut = result.objectResults.flatMap(
-    ({ objectApiName, encryptedLeftOut: fields = [] }) =>
-      fields.length > 0 ? [{ objectApiName, fields }] : [],
+    ({ objectApiName, encryptedLeftOut: fields = [], encryptedUnread }) =>
+      fields.length > 0 ? [{ objectApiName, fields, encryptedUnread }] : [],
   );
 
   /** Get page for a specific object. */
@@ -411,11 +412,13 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                 className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
                 data-testid="clone-results-encrypted"
               >
-                {encryptedLeftOut.map(({ objectApiName, fields }) => (
+                {encryptedLeftOut.map(({ objectApiName, fields, encryptedUnread }) => (
                   <li key={objectApiName}>
-                    {t('runResults.encryptedLeftOut', {
-                      fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
-                    })}
+                    {encryptedLeftOutText(
+                      t,
+                      fields.map((field) => `${objectApiName}.${field}`),
+                      encryptedUnread,
+                    )}
                   </li>
                 ))}
               </ul>

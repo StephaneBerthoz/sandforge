@@ -1383,6 +1383,19 @@ describe('takeCheckpoint — every record or nothing', () => {
 });
 
 describe('scopeCheckpoint', () => {
+  it('leaves an encrypted field out as well when the org would not say whether the user views it, with its words', async () => {
+    const h = harness();
+    seed(h.org);
+    h.org.failing = (what) =>
+      what.startsWith('SELECT PermissionsViewEncryptedData ') ? new Error('ECONNRESET') : undefined;
+
+    const scope = await scopeCheckpoint(h.deps, request());
+
+    expect(
+      scope.objects.find((object) => object.objectApiName === 'Account')?.leftOutFields,
+    ).toContainEqual({ field: 'Secret__c', reason: 'encrypted', unread: 'ECONNRESET' });
+  });
+
   it('says what a take would hold, leave out and cost, reading no record and keeping nothing', async () => {
     const h = harness();
     seed(h.org);

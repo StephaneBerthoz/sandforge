@@ -956,6 +956,10 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
       .filter((field) => field.reason === 'encrypted')
       .map((field) => `${object.objectApiName}.${field.field}`),
   );
+  /** Of those, why the org would not say whether the user views them, when it would not. */
+  const encryptedUnread = objects
+    .flatMap((object) => object.leftOutFields)
+    .find((field) => field.unread !== undefined)?.unread;
   const hidden = objects.reduce(
     (sum, object) => sum + object.leftOutFields.filter((field) => field.reason === 'fls').length,
     0,
@@ -1054,11 +1058,17 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
         )}
         {encrypted.length > 0 && (
           <p data-testid="checkpoint-encrypted">
-            {t('checkpoint.take.encrypted', {
-              count: encrypted.length,
-              fields: listWords(encrypted, t),
-              user: username,
-            })}
+            {encryptedUnread === undefined
+              ? t('checkpoint.take.encrypted', {
+                  count: encrypted.length,
+                  fields: listWords(encrypted, t),
+                  user: username,
+                })
+              : t('checkpoint.take.encryptedUnread', {
+                  fields: listWords(encrypted, t),
+                  user: username,
+                  reason: encryptedUnread,
+                })}
           </p>
         )}
         {hidden > 0 && (

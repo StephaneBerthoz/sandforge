@@ -706,6 +706,11 @@ export interface BackupObjectNotes {
    */
   notKept?: string[];
   /**
+   * Why the org would not say whether that user has View Encrypted Data, in
+   * its words, when it would not: the fields are left out all the same.
+   */
+  encryptedUnread?: string;
+  /**
    * Of `notKept`, the fields that hold a file's content, such as an
    * attachment's `Body`, which a query answers as the address to download it
    * from. Absent when none.

@@ -9,6 +9,7 @@ import { CDCSubscriptionPanel } from './CDCSubscriptionPanel';
 import { CDCMetricsDashboard } from './CDCMetricsDashboard';
 import { CDCEventFeed } from './CDCEventFeed';
 import { RealtimeSessionRuns } from './syncRemovalParts';
+import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 
 /** The standard channel every object selected in Setup → Change Data Capture publishes on. */
 const STANDARD_CHANNEL = 'ChangeEvents';
@@ -146,11 +147,13 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           the session's changes go without it rather than copy the mask. */}
       {encryptedLeftOut.length > 0 && (
         <ul className="text-xs text-status-warning" data-testid="realtime-encrypted">
-          {encryptedLeftOut.map(({ objectApiName, fields }) => (
+          {encryptedLeftOut.map(({ objectApiName, fields, encryptedUnread }) => (
             <li key={objectApiName}>
-              {t('runResults.encryptedLeftOut', {
-                fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
-              })}
+              {encryptedLeftOutText(
+                t,
+                fields.map((field) => `${objectApiName}.${field}`),
+                encryptedUnread,
+              )}
             </li>
           ))}
         </ul>

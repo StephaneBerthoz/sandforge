@@ -192,6 +192,27 @@ describe('SyncRemovalHandler', () => {
       expect(removalOrg).not.toHaveBeenCalled();
     });
 
+    it('names the encrypted fields the run could not keep, with why the org would not say whether its user views them', async () => {
+      const recorder = creations.recorder({
+        runId: 'run-2',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      });
+      recorder.note('Account', [A1]);
+      recorder.unkept?.('Account', ['Tax__c'], 'ECONNRESET');
+      await recorder.end({ status: 'success' });
+
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-2' }));
+
+      expect(info()).toMatchObject({
+        notKeptEncrypted: ['Account.Tax__c'],
+        encryptedUnread: 'ECONNRESET',
+      });
+    });
+
     it("offers nothing on a production org, with the guard's reason", async () => {
       orgType = 'Production';
       edition = 'Enterprise Edition';

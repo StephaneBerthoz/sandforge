@@ -432,7 +432,7 @@ describe('FrozenDatasetExtractor — encrypted fields the source reads masked', 
   const PERMISSION_SOQL = 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess';
 
   /** The dossier's deps, its contacts holding an encrypted field, read by a user who views it or not. */
-  function encryptedDeps(viewsEncrypted: boolean, captured: string[]) {
+  function encryptedDeps(viewsEncrypted: boolean | Error, captured: string[]) {
     const base = buildDeps(captured);
     return {
       describeFields: async (objectApiName: string): Promise<ScopableField[]> =>
@@ -445,6 +445,7 @@ describe('FrozenDatasetExtractor — encrypted fields the source reads masked', 
       query: async (soql: string): Promise<Record<string, unknown>[]> => {
         if (soql === PERMISSION_SOQL) {
           captured.push(soql);
+          if (viewsEncrypted instanceof Error) throw viewsEncrypted;
           return [{ PermissionsViewEncryptedData: viewsEncrypted }];
         }
         const rows = await base.query(soql);
@@ -468,6 +469,19 @@ describe('FrozenDatasetExtractor — encrypted fields the source reads masked', 
     expect(contacts).toHaveLength(2);
     for (const record of contacts) expect(record.fields).not.toHaveProperty('SSN__c');
     expect(dataset.encryptedNotKept).toEqual(['Contact.SSN__c']);
+    expect(dataset.encryptedUnread).toBeUndefined();
+  });
+
+  it('keeps none either when the source would not say whether its user views it, and records its words', async () => {
+    const dir = makeTmpDir();
+
+    const dataset = await new FrozenDatasetExtractor(
+      encryptedDeps(new Error('ECONNRESET'), []),
+    ).extract(makeOptions(dir, []));
+
+    expect(JSON.stringify(dataset.objects)).not.toContain('***');
+    expect(dataset.encryptedNotKept).toEqual(['Contact.SSN__c']);
+    expect(dataset.encryptedUnread).toBe('ECONNRESET');
   });
 
   it('keeps it as before for a user who views encrypted data, and records nothing', async () => {

@@ -120,6 +120,7 @@ import {
   userLookupsGivenUpOf,
   type ForgeShortfalls,
 } from './forgeOutcome';
+import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -2011,11 +2012,13 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             className="rounded-sm border border-subtle px-4 py-2 text-xs text-status-warning space-y-0.5"
             data-testid="forge-results-encrypted"
           >
-            {result.encryptedFieldsLeftOut.map(({ objectApiName, fields }) => (
+            {result.encryptedFieldsLeftOut.map(({ objectApiName, fields, encryptedUnread }) => (
               <li key={objectApiName}>
-                {t('runResults.encryptedLeftOut', {
-                  fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
-                })}
+                {encryptedLeftOutText(
+                  t,
+                  fields.map((field) => `${objectApiName}.${field}`),
+                  encryptedUnread,
+                )}
               </li>
             ))}
           </ul>

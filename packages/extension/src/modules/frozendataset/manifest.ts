@@ -117,6 +117,8 @@ export interface ManifestCoverage {
    * write them (`FrozenLoadOptions.writeEncrypted`).
    */
   encryptedNotKept?: string[];
+  /** Why the source would not say whether its user views encrypted data, when it would not. */
+  encryptedUnread?: string;
 }
 
 /**

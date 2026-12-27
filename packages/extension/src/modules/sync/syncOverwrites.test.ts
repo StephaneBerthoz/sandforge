@@ -9,6 +9,7 @@ import {
   syncOverwriteKeeper,
   type OverwriteBackup,
 } from './syncOverwrites';
+import { viewsEncryptedDataOnce } from './encryptedFields';
 import type { TargetWriteFields } from './targetWriteFields';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -284,6 +285,37 @@ describe('syncOverwriteKeeper', () => {
     expect(kept).toEqual([{ objectApiName: 'Account', records: [{ Id: A1, Name: 'Before 1' }] }]);
     expect(unkept).toEqual([{ object: 'Account', fields: ['Tax__c'] }]);
     expect(viewsEncrypted).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the run’s file why the org would not say whether the user views the field', async () => {
+    const { query } = target();
+    const { backup, recorder } = keeping();
+    const unkept = vi.fn();
+    const keeper = syncOverwriteKeeper({
+      query,
+      backup,
+      recorder: { ...recorder, unkept },
+      describe: async (): Promise<TargetWriteFields> => ({
+        creatable: new Set(['Tax__c']),
+        references: new Set(),
+        fields: [
+          {
+            name: 'Tax__c',
+            queryable: true,
+            createable: true,
+            isReference: false,
+            type: 'encryptedstring',
+          },
+        ],
+      }),
+      viewsEncrypted: viewsEncryptedDataOnce(async () => {
+        throw new Error('ECONNRESET');
+      }),
+    });
+
+    await keeper.before('Account', 'update', [{ Id: A1, Tax__c: '123-45-6789' }]);
+
+    expect(unkept.mock.calls).toEqual([['Account', ['Tax__c'], 'ECONNRESET']]);
   });
 
   it('keeps an encrypted field as any other when the run’s user reads it in clear', async () => {

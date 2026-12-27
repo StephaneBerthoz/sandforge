@@ -455,7 +455,7 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
     const answer = readForgeRun(stdout);
     const lines = runResultLines(applyOf(answer), 'apply');
     expect(lines.filter((line) => line.includes('without'))).toEqual([
-      '      Account: sent without Tax__c: encrypted and read masked: the user the source is read as lacks View Encrypted Data, and the masks are not copied',
+      '      Account: sent without Tax__c: encrypted, never copied as masks: the user the source is read as lacks View Encrypted Data',
       "      Account: written without Phone__c on 1 row: a validation rule refused it; --json gives the org's message",
       "      Account: written without Kind__c on 1 row: a restricted picklist refused its value; --json gives the org's message",
       '      Account: written without Partner__c on 1 row: a lookup filter refused the record it names',
@@ -483,7 +483,7 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
     await clone(...withRefusals(), '--dry-run');
 
     expect(forgeDryRunCount(readForgeDryRun(stdout)).notes).toEqual([
-      'Account: would be sent without Tax__c: encrypted and read masked: the user the source is read as lacks View Encrypted Data, and the masks are not copied',
+      'Account: would be sent without Tax__c: encrypted, never copied as masks: the user the source is read as lacks View Encrypted Data',
     ]);
   });
 });

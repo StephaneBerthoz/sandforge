@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { fieldsToBackUp, fileContentFields } from './backupFields.js';
 
 const ID = { name: 'Id', type: 'id' };
@@ -37,6 +38,20 @@ describe('fieldsToBackUp', () => {
       select: 'Id, SSN__c',
       notKept: ['Body'],
     });
+  });
+
+  it('leaves it out as well when the org would not say, and gives its words', async () => {
+    const cut = viewsEncryptedDataOnce(async () => {
+      throw new Error('ECONNRESET');
+    });
+    expect(await fieldsToBackUp([ID, SSN], cut)).toEqual({
+      select: 'Id',
+      notKept: ['SSN__c'],
+      fileContents: [],
+      encryptedUnread: 'ECONNRESET',
+    });
+    // No encrypted field, nothing to give a reason for.
+    expect(await fieldsToBackUp([ID, BODY], cut)).not.toHaveProperty('encryptedUnread');
   });
 });
 

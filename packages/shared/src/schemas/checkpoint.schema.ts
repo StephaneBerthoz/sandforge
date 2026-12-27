@@ -179,7 +179,14 @@ const checkpointObjectSchema = z.object({
   fingerprint: z.string().regex(/^[0-9a-f]{64}$/, 'Expected a sha256, hex'),
   fields: z.array(apiNameSchema).max(5000),
   leftOutFields: z
-    .array(z.object({ field: apiNameSchema, reason: checkpointLeftOutFieldReasonSchema }))
+    .array(
+      z.object({
+        field: apiNameSchema,
+        reason: checkpointLeftOutFieldReasonSchema,
+        // Of an encrypted field, when the org would not say whether the user views it.
+        unread: z.string().optional(),
+      }),
+    )
     .max(5000),
   // Absent for any object but a custom setting held by name, and from a
   // checkpoint taken before custom settings could be held.

@@ -16,6 +16,7 @@ import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
+import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 
 /**
  * The most records of one object a run holds, which no setting raises: the
@@ -271,9 +272,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                 className="mt-2 text-xs text-status-warning"
                 data-testid={`sync-simulation-encrypted-${o.objectApiName}`}
               >
-                {t('runResults.encryptedLeftOut', {
-                  fields: (o.encryptedLeftOut ?? []).join(', '),
-                })}
+                {encryptedLeftOutText(t, o.encryptedLeftOut ?? [], o.encryptedUnread)}
               </p>
             )}
             {/* The type the target gives the records the run would create

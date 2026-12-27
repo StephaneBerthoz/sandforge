@@ -27,10 +27,16 @@ export const BackupNotes: React.FC<{
                 className="mt-2 text-xs text-status-warning"
                 data-testid={`backup-not-kept-${id}-${o.objectApiName}`}
               >
-                {t('dataops.backupNotKeptEncrypted', {
-                  object: o.objectApiName,
-                  fields: encrypted.join(', '),
-                })}
+                {o.encryptedUnread === undefined
+                  ? t('dataops.backupNotKeptEncrypted', {
+                      object: o.objectApiName,
+                      fields: encrypted.join(', '),
+                    })
+                  : t('dataops.backupNotKeptEncryptedUnread', {
+                      object: o.objectApiName,
+                      fields: encrypted.join(', '),
+                      reason: o.encryptedUnread,
+                    })}
               </p>
             )}
             {/* Kept, the address of a file was written back as its content. */}

@@ -6,7 +6,11 @@
  * wrote the mask, or the address, over what the org holds.
  */
 
-import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
+import {
+  ENCRYPTED_FIELD_TYPE,
+  encryptedUnreadOf,
+  type ViewsEncrypted,
+} from '../sync/encryptedFields.js';
 
 /** A field as its object's describe names and types it. */
 export interface DescribedField {
@@ -33,6 +37,8 @@ export interface FieldsToBackUp {
   notKept: string[];
   /** Of those, the ones that hold a file's content. */
   fileContents: string[];
+  /** Why the org would not say whether the user reads the encrypted ones in clear. */
+  encryptedUnread?: string;
 }
 
 /**
@@ -41,7 +47,7 @@ export interface FieldsToBackUp {
  */
 export async function fieldsToBackUp(
   fields: readonly DescribedField[],
-  viewsEncrypted?: () => Promise<boolean>,
+  viewsEncrypted?: ViewsEncrypted,
 ): Promise<FieldsToBackUp> {
   const fileContents = fileContentFields(fields);
   const encrypted = fields.filter((f) => f.type === ENCRYPTED_FIELD_TYPE).map((f) => f.name);
@@ -53,5 +59,6 @@ export async function fieldsToBackUp(
     select: names.filter((name) => !left.has(name)).join(', '),
     notKept: names.filter((name) => left.has(name)),
     fileContents,
+    ...(masked.length > 0 ? encryptedUnreadOf(viewsEncrypted) : {}),
   };
 }

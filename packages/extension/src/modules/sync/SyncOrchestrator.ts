@@ -95,6 +95,7 @@ import { WriteCancelledError } from './WriteCancelledError.js';
 import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
+import { encryptedUnreadOf, type MaskedFieldsOf } from './encryptedFields.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
 import { contactPointsReadBy } from '../forge/stages/contactPointForms.js';
@@ -280,7 +281,7 @@ export interface SyncOrchestratorDeps {
    * (`encryptedLeftOut`). Read masked, the value a run copied was the mask
    * itself. Without it, every field read goes on to the write.
    */
-  maskedSourceFields?: (objectApiName: string) => Promise<readonly string[]>;
+  maskedSourceFields?: MaskedFieldsOf;
   /**
    * The source's describe of an object, for the formulas a delta read's
    * filter names (`filterNotFollowed`). Without it, or where it fails, the
@@ -856,6 +857,8 @@ interface PreparedObject {
   alreadyLinked: number;
   /** The encrypted fields the source's user reads masked, taken out of every record read. */
   encryptedLeftOut?: string[];
+  /** Why the org would not say whether it does, when it would not. */
+  encryptedUnread?: string;
   /** Of an object matched on fields, by source id, the texts a record takes if the run creates it. */
   textsIfCreated?: SyncWriteRun['textsIfCreated'];
 }
@@ -864,13 +867,19 @@ interface PreparedObject {
  * An object's result naming the encrypted fields its records went without,
  * read masked from the source: see `SyncObjectResult.encryptedLeftOut`.
  */
-function withEncryptedLeftOut<T extends { encryptedLeftOut?: string[] }>(
+function withEncryptedLeftOut<T extends { encryptedLeftOut?: string[]; encryptedUnread?: string }>(
   result: T,
-  prepared: Pick<PreparedObject, 'encryptedLeftOut'>,
+  { encryptedLeftOut = [], encryptedUnread }: EncryptedLeftOut,
 ): T {
-  const fields = prepared.encryptedLeftOut ?? [];
-  return fields.length > 0 ? { ...result, encryptedLeftOut: [...fields] } : result;
+  if (encryptedLeftOut.length === 0) return result;
+  return {
+    ...result,
+    encryptedLeftOut: [...encryptedLeftOut],
+    ...(encryptedUnread !== undefined ? { encryptedUnread } : {}),
+  };
 }
+
+type EncryptedLeftOut = Pick<PreparedObject, 'encryptedLeftOut' | 'encryptedUnread'>;
 
 /**
  * Per object an insert of a saved configuration writes, the source records an
@@ -4561,7 +4570,7 @@ export class SyncOrchestrator {
       skipped: outcome.skipped + linkedAt.size + prepared.alreadyCopied + roles.linked,
       ...alreadyFieldsOf(prepared),
       ...(roles.linked > 0 ? { writtenByThePlatform: roles.linked } : {}),
-      ...(prepared.encryptedLeftOut ? { encryptedLeftOut: [...prepared.encryptedLeftOut] } : {}),
+      ...withEncryptedLeftOut<EncryptedLeftOut>({}, prepared),
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
       ...(matchKey ? { matchKey } : {}),
       refused: outcome.refused + rows.held.length + refusedAt.size + heldWith.length,
@@ -5167,7 +5176,8 @@ export class SyncOrchestrator {
       read.some((record) => Object.prototype.hasOwnProperty.call(record, field)),
     );
     for (const record of read) for (const field of encryptedLeftOut) delete record[field];
-    const leftOutNamed = encryptedLeftOut.length > 0 ? { encryptedLeftOut } : {};
+    const leftOutNamed =
+      encryptedLeftOut.length > 0 ? { encryptedLeftOut, ...encryptedUnreadOf(maskedOf) } : {};
 
     // What the platform writes itself is left out of a write that creates
     // records, and said: see `writtenByThePlatform`. Sent, a tracked change is

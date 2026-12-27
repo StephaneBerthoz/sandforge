@@ -177,6 +177,8 @@ export type LeftOutFieldReason = 'fls' | 'encrypted' | 'base64' | 'compound';
 export interface LeftOutField {
   field: string;
   reason: LeftOutFieldReason;
+  /** Of an encrypted field, why the org would not say whether the user views it, when it would not. */
+  unread?: string;
 }
 
 /** What a checkpoint keeps of one object. */
@@ -194,6 +196,8 @@ export interface CaptureOptions {
    * (`viewsEncryptedData`): without it, the API answers them masked.
    */
   viewsEncryptedData: boolean;
+  /** Why the org would not say, when it would not: taken for a user who does not. */
+  encryptedUnread?: string;
 }
 
 /**
@@ -305,8 +309,10 @@ export async function captureProjection(
   // In the describe's order, as the org lists its fields.
   for (const name of candidates) {
     const reason = reasonOf.get(name);
-    if (reason !== undefined) leftOutFields.push({ field: name, reason });
-    else if (writableNames.has(name)) kept.push(name);
+    if (reason !== undefined) {
+      const unread = reason === 'encrypted' ? options.encryptedUnread : undefined;
+      leftOutFields.push({ field: name, reason, ...(unread !== undefined ? { unread } : {}) });
+    } else if (writableNames.has(name)) kept.push(name);
   }
   if (file) leftOutFields.push({ field: FILE_BODY, reason: 'base64' });
   return { fields: kept, leftOutFields };

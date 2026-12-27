@@ -58,7 +58,7 @@ function config(overrides?: Partial<SyncConfig>): SyncConfig {
 }
 
 /** The orchestrator's deps, the write a spy that keeps the records it is handed. */
-function deps(masked?: readonly string[]) {
+function deps(masked?: readonly string[], unread?: string) {
   const written: Array<Array<Record<string, unknown>>> = [];
   const result: SyncObjectResult = {
     objectApiName: 'Contact',
@@ -96,7 +96,14 @@ function deps(masked?: readonly string[]) {
       { Id: fakeId('003', 9), LastName: 'Roe', Tax_Id__c: '***-**-9876', Ext_Id__c: 'C-1' },
     ]),
     findInTarget: vi.fn(async () => new Map([['C-1', 1]])),
-    ...(masked ? { maskedSourceFields: vi.fn(async () => masked) } : {}),
+    ...(masked
+      ? {
+          maskedSourceFields: Object.assign(
+            vi.fn(async () => [...masked]),
+            { unread: () => unread },
+          ),
+        }
+      : {}),
   };
   return { orchestratorDeps, written };
 }
@@ -109,6 +116,7 @@ describe('SyncOrchestrator, of an encrypted field the source user reads masked',
 
     expect(written).toEqual([[{ Id: C1, LastName: 'Roe', Ext_Id__c: 'C-1' }]]);
     expect(result.objectResults[0].encryptedLeftOut).toEqual(['Tax_Id__c']);
+    expect(result.objectResults[0]).not.toHaveProperty('encryptedUnread');
   });
 
   it('copied the mask as read when nothing said the field was masked', async () => {
@@ -140,6 +148,19 @@ describe('SyncOrchestrator, of an encrypted field the source user reads masked',
     const simulated = await new SyncOrchestrator(orchestratorDeps).simulate(config());
 
     expect(simulated.objects[0].encryptedLeftOut).toEqual(['Tax_Id__c']);
+  });
+
+  it('gives the org’s words with it, on the run as on the simulation, when it would not say whether the user views it', async () => {
+    const { orchestratorDeps, written } = deps(['Tax_Id__c'], 'ECONNRESET');
+    const orchestrator = new SyncOrchestrator(orchestratorDeps);
+
+    const [simulated] = (await orchestrator.simulate(config())).objects;
+    const [ran] = (await orchestrator.execute(config())).objectResults;
+
+    const said = { encryptedLeftOut: ['Tax_Id__c'], encryptedUnread: 'ECONNRESET' };
+    expect(simulated).toMatchObject(said);
+    expect(ran).toMatchObject(said);
+    expect(written[0][0]).not.toHaveProperty('Tax_Id__c');
   });
 
   it('names none of a field the read did not carry, and asks nothing of an object that read no record', async () => {

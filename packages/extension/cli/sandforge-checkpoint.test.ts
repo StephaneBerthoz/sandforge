@@ -3403,6 +3403,32 @@ describe('custom settings', () => {
     );
   });
 
+  it('says before a take whether the user lacks View Encrypted Data, or the org would not say', () => {
+    const scope = (unread?: string) => ({
+      mode: 'everything' as const,
+      objects: [
+        {
+          objectApiName: 'Contact',
+          label: 'Contact',
+          records: 2,
+          undeletable: true,
+          leftOutFields: [
+            { field: 'SSN__c', reason: 'encrypted' as const, ...(unread ? { unread } : {}) },
+          ],
+        },
+      ],
+      leftOut: [],
+      estimate,
+    });
+
+    const [lacks] = scopeLines('DEV-SB', scope()).filter((line) => line.includes('Contact.SSN__c'));
+    expect(lacks).not.toContain('could not be read');
+    expect(scopeLines('DEV-SB', scope('ECONNRESET'))).toContain(
+      '  fields left out (1): Contact.SSN__c — encrypted, and whether the user SandForge ' +
+        'connects as has View Encrypted Data could not be read (ECONNRESET): Rewind won’t touch them',
+    );
+  });
+
   it('says before a take the custom settings it keeps, with their kinds and rows, and those it leaves with the flag that keeps them; and answers them in --json', () => {
     const scope = {
       mode: 'everything' as const,

@@ -1,31 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  encryptedUnreadOf,
   maskedEncryptedFields,
   readEncryptedView,
-  viewsEncryptedData,
   viewsEncryptedDataOnce,
 } from './encryptedFields';
 
-describe('viewsEncryptedData', () => {
+describe('readEncryptedView', () => {
   it('reads the running user’s View Encrypted Data permission', async () => {
     const query = vi.fn(async () => [{ PermissionsViewEncryptedData: true }]);
 
-    expect(await viewsEncryptedData(query)).toBe(true);
+    expect(await readEncryptedView(query)).toEqual({ views: true });
     expect(query).toHaveBeenCalledWith(
       'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess',
     );
-    expect(await viewsEncryptedData(async () => [{ PermissionsViewEncryptedData: false }])).toBe(
-      false,
-    );
-  });
-
-  it('takes an org that will not say for one whose user reads them masked', async () => {
-    expect(
-      await viewsEncryptedData(async () => {
-        throw new Error('INVALID_FIELD');
-      }),
-    ).toBe(false);
-    expect(await viewsEncryptedData(async () => [])).toBe(false);
   });
 
   it('tells a permission the org would not say from one the user lacks', async () => {
@@ -83,6 +71,28 @@ describe('maskedEncryptedFields', () => {
     );
 
     expect(await masked('Contact')).toEqual([]);
+  });
+
+  it('gives, beside the fields it names, why the org would not say whether its user views them', async () => {
+    const cut = maskedEncryptedFields(
+      viewsEncryptedDataOnce(async () => {
+        throw new Error('ECONNRESET');
+      }),
+      contact,
+    );
+    // Nothing was asked yet: there is no reason to give.
+    expect(encryptedUnreadOf(cut)).toEqual({});
+
+    expect(await cut('Contact')).toEqual(['SSN__c']);
+    expect(encryptedUnreadOf(cut)).toEqual({ encryptedUnread: 'ECONNRESET' });
+
+    const lacking = maskedEncryptedFields(
+      viewsEncryptedDataOnce(async () => [{ PermissionsViewEncryptedData: false }]),
+      contact,
+    );
+    expect(await lacking('Contact')).toEqual(['SSN__c']);
+    expect(encryptedUnreadOf(lacking)).toEqual({});
+    expect(encryptedUnreadOf(undefined)).toEqual({});
   });
 
   it('asks nothing of the permission for an object that has no encrypted field', async () => {

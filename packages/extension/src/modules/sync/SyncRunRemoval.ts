@@ -379,6 +379,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               includeChanged,
               ...(Object.keys(stamps).length > 0 ? { stamps } : {}),
               ...(run.unkept ? { unkept: run.unkept } : {}),
+              ...(run.encryptedUnread !== undefined
+                ? { encryptedUnread: run.encryptedUnread }
+                : {}),
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });

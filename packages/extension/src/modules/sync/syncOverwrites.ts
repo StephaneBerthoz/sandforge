@@ -29,7 +29,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
-import { ENCRYPTED_FIELD_TYPE } from './encryptedFields.js';
+import { ENCRYPTED_FIELD_TYPE, type ViewsEncrypted } from './encryptedFields.js';
 
 /** Where the values a run writes over go before it writes: one backup of the DataOps store. */
 export interface OverwriteBackup {
@@ -63,7 +63,7 @@ export interface SyncOverwriteKeeperDeps {
    * from before was written back by the run's removal, or counted given back.
    * Absent, they are kept as any field.
    */
-  viewsEncrypted?: () => Promise<boolean>;
+  viewsEncrypted?: ViewsEncrypted;
 }
 
 /** See the module's comment. */
@@ -560,7 +560,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           if (fresh.length > 0) {
             for (const field of fresh) named.add(field);
             unkeptNamed.set(objectName, named);
-            deps.recorder.unkept?.(objectName, fresh);
+            deps.recorder.unkept?.(objectName, fresh, deps.viewsEncrypted?.unread?.());
           }
         }
         if (keeping.size === 0) {

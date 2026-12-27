@@ -433,6 +433,11 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    * target encrypts unless told to write them.
    */
   encryptedNotKept?: string[];
+  /**
+   * Why the org would not say whether that user has View Encrypted Data, in
+   * its words, when it would not: the fields are left out all the same.
+   */
+  encryptedUnread?: string;
 }
 
 /**

@@ -73,6 +73,7 @@ import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTr
 import { listLive } from './liveRun.js';
 import type { LiveRun } from './liveRun.js';
 import {
+  encryptedUnreadOf,
   maskedEncryptedFields,
   viewsEncryptedDataOnce,
 } from '../../modules/sync/encryptedFields.js';
@@ -280,7 +281,7 @@ interface RunningSession {
   /** Stops listening for a cancel, once the session has ended another way. */
   detach: () => void;
   /** Per object it writes, the encrypted fields its changes go without, read masked. */
-  encryptedLeftOut?: Array<{ objectApiName: string; fields: string[] }>;
+  encryptedLeftOut?: Array<{ objectApiName: string; fields: string[]; encryptedUnread?: string }>;
   /**
    * Writes how a session that writes ended into what it kept (`sessionRun`),
    * once; nothing for one that only watches, or in a window that keeps no
@@ -818,6 +819,7 @@ export class RealtimeHandler implements DomainHandler {
             .map(async (plan) => ({
               objectApiName: plan.objectApiName,
               fields: [...(await maskedSourceFields(plan.objectApiName))].sort(),
+              ...encryptedUnreadOf(maskedSourceFields),
             })),
         )
       ).filter((object) => object.fields.length > 0);

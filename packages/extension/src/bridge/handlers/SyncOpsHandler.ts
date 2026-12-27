@@ -169,8 +169,10 @@ import {
   type BackupRecordFiles,
 } from '../../modules/sync/syncOverwrites.js';
 import {
+  encryptedUnreadOf,
   maskedEncryptedFields,
   viewsEncryptedDataOnce,
+  type MaskedFieldsOf,
 } from '../../modules/sync/encryptedFields.js';
 import { filterNotFollowed } from '../../modules/sync/filterNotFollowed.js';
 import { savedConfigIdMap, type SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
@@ -391,7 +393,7 @@ interface SyncReaders {
   /** The target's records a bidirectional run compares its rows with: see `targetByKey`. */
   queryTarget: TargetByKeyFn;
   /** The encrypted fields the source's user reads masked: see `SyncOrchestratorDeps.maskedSourceFields`. */
-  maskedSourceFields: (objectApiName: string) => Promise<string[]>;
+  maskedSourceFields: MaskedFieldsOf;
   /** The source's describe of an object, the cached one: see `SyncOrchestratorDeps.sourceFields`. */
   sourceFields: NonNullable<SyncOrchestratorDeps['sourceFields']>;
   countSource: OrchestratorCountFn;
@@ -1575,7 +1577,9 @@ export class SyncOpsHandler implements DomainHandler {
     const out: SyncEncryptedFieldsMasked[] = [];
     for (const object of objects) {
       const fields = await masked(object.objectApiName);
-      if (fields.length > 0) out.push({ objectApiName: object.objectApiName, fields });
+      if (fields.length > 0) {
+        out.push({ objectApiName: object.objectApiName, fields, ...encryptedUnreadOf(masked) });
+      }
     }
     return out;
   }

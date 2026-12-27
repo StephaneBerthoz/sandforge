@@ -27,7 +27,9 @@ export interface EncryptedView {
 /**
  * Whether the running user reads encrypted fields in clear, an answer that
  * never came told apart from a permission the user lacks: said as lacking, a
- * read cut short sent its reader to grant what the user already holds.
+ * read cut short sent its reader to grant what the user already holds. An org
+ * that will not say is taken for one that does not: a field read masked and
+ * kept as the value from before writes the mask back.
  */
 export async function readEncryptedView(query: RowsQuery): Promise<EncryptedView> {
   try {
@@ -41,30 +43,49 @@ export async function readEncryptedView(query: RowsQuery): Promise<EncryptedView
 }
 
 /**
- * Whether the running user reads encrypted fields in clear. An org that will
- * not say is taken for one that does not: a field read masked and kept as
- * the value from before writes the mask back.
+ * Whether a user reads encrypted fields in clear, as a run asks it: `unread`
+ * gives, once it was asked, why the org would not say, when it would not. The
+ * fields are left out all the same, and named with that reason.
  */
-export async function viewsEncryptedData(query: RowsQuery): Promise<boolean> {
-  return (await readEncryptedView(query)).views;
+export interface ViewsEncrypted {
+  (): Promise<boolean>;
+  unread?(): string | undefined;
 }
 
 /**
- * {@link viewsEncryptedData}, asked once, the first time a call writes an
+ * {@link readEncryptedView}, asked once, the first time a call writes an
  * encrypted field, and answered from then on without asking again.
  */
-export function viewsEncryptedDataOnce(query: RowsQuery): () => Promise<boolean> {
-  let asked: Promise<boolean> | undefined;
-  return () => {
-    asked ??= viewsEncryptedData(query);
-    return asked;
+export function viewsEncryptedDataOnce(query: RowsQuery): ViewsEncrypted {
+  let asked: Promise<EncryptedView> | undefined;
+  let unread: string | undefined;
+  const views = async (): Promise<boolean> => {
+    asked ??= readEncryptedView(query);
+    const view = await asked;
+    unread = view.unread;
+    return view.views;
   };
+  return Object.assign(views, { unread: () => unread });
+}
+
+/** Why the org would not say whether the user views encrypted data, for what names the fields left out. */
+export function encryptedUnreadOf(views: Pick<ViewsEncrypted, 'unread'> | undefined): {
+  encryptedUnread?: string;
+} {
+  const unread = views?.unread?.();
+  return unread === undefined ? {} : { encryptedUnread: unread };
 }
 
 /** An object's fields as a describe names and types them. */
 export type FieldsDescribe = (
   objectApiName: string,
 ) => Promise<{ fields: ReadonlyArray<{ name: string; type?: string }> }>;
+
+/** The encrypted fields of an object read masked, with why the org would not say ({@link ViewsEncrypted}). */
+export interface MaskedFieldsOf {
+  (objectApiName: string): Promise<string[]>;
+  unread?(): string | undefined;
+}
 
 /**
  * The classic encrypted fields of an object that the user a connection runs
@@ -81,11 +102,11 @@ export type FieldsDescribe = (
  * @param describe - The object's describe.
  */
 export function maskedEncryptedFields(
-  viewsEncrypted: () => Promise<boolean>,
+  viewsEncrypted: ViewsEncrypted,
   describe: FieldsDescribe,
-): (objectApiName: string) => Promise<string[]> {
+): MaskedFieldsOf {
   const byObject = new Map<string, Promise<string[]>>();
-  return (objectApiName) => {
+  const masked = (objectApiName: string): Promise<string[]> => {
     let fields = byObject.get(objectApiName);
     if (!fields) {
       fields = (async () => {
@@ -104,4 +125,5 @@ export function maskedEncryptedFields(
     }
     return fields;
   };
+  return Object.assign(masked, { unread: () => viewsEncrypted.unread?.() });
 }

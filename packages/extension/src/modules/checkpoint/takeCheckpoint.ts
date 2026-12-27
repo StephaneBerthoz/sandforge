@@ -124,7 +124,7 @@ import {
 } from '../dataops/BackupRecordStore.js';
 import type { ApiBudget } from '../forge/ForgeRunGate.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
-import { viewsEncryptedData } from '../sync/encryptedFields.js';
+import { readEncryptedView } from '../sync/encryptedFields.js';
 import {
   CheckpointStoreError,
   DEFAULT_KEEP_DAYS,
@@ -782,7 +782,11 @@ async function describeScope(
       );
     }
   }
-  const encrypted = await viewsEncryptedData(async (soql) => (await org.query(soql)).records);
+  const encrypted = await readEncryptedView(async (soql) => (await org.query(soql)).records);
+  const view = {
+    viewsEncryptedData: encrypted.views,
+    ...(encrypted.unread !== undefined ? { encryptedUnread: encrypted.unread } : {}),
+  };
   const labels = new Map(
     global.sobjects.map((object: GlobalObject) => [object.name, labelOf(object)]),
   );
@@ -797,7 +801,7 @@ async function describeScope(
       scoped,
       label: labels.get(scoped.objectApiName) ?? scoped.objectApiName,
       describe,
-      capture: await objectCapture(describe, all, { viewsEncryptedData: encrypted }),
+      capture: await objectCapture(describe, all, view),
       ...(settingNames.has(scoped.objectApiName)
         ? { customSetting: customSettingKindOf(describe) }
         : {}),

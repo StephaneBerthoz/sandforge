@@ -49,12 +49,13 @@ const LEAD_FIELDS: DescribedField[] = [
 /** An org answering `SELECT … FROM Lead WHERE <field> IN (…)` from memory. */
 function memoryReader(
   rows: Array<Record<string, unknown>>,
-  options: { encryptedTitle?: boolean } = {},
+  options: { encryptedTitle?: boolean; permissionUnread?: string } = {},
 ): OrgReader {
   return {
     async query(soql) {
       // The user it reads as views no encrypted data in clear.
       if (soql === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
+        if (options.permissionUnread !== undefined) throw new Error(options.permissionUnread);
         return [{ PermissionsViewEncryptedData: false }];
       }
       const match = /FROM Lead WHERE (\w+) IN \((.*)\)/.exec(soql);
@@ -123,6 +124,8 @@ function setup(
     noGuard?: boolean;
     /** The source's Title an encrypted field, read masked. */
     encryptedTitle?: boolean;
+    /** Why the source would not say whether its user views encrypted data. */
+    permissionUnread?: string;
   } = {},
 ) {
   const broker = createMockBroker();
@@ -139,6 +142,9 @@ function setup(
   const transport = fakeTransport(options.refused);
   const source = memoryReader([{ Id: '00QSOURCE0000001AA', Ext__c: 'K1' }], {
     encryptedTitle: options.encryptedTitle === true,
+    ...(options.permissionUnread !== undefined
+      ? { permissionUnread: options.permissionUnread }
+      : {}),
   });
   const target = memoryReader(
     options.targetRows ?? [
@@ -391,6 +397,19 @@ describe('RealtimeHandler', () => {
     expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject({
       encryptedLeftOut: [{ objectApiName: 'Lead', fields: ['Title'] }],
     });
+  });
+
+  it('gives with them the source’s words when it would not say whether its user views them', async () => {
+    const { handler, ofType } = setup({ encryptedTitle: true, permissionUnread: 'ECONNRESET' });
+
+    await handler.handle(start());
+    await handler.handle(request('realtime:status'));
+
+    const encryptedLeftOut = [
+      { objectApiName: 'Lead', fields: ['Title'], encryptedUnread: 'ECONNRESET' },
+    ];
+    expect(ofType('realtime:started')[0].payload).toMatchObject({ encryptedLeftOut });
+    expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject({ encryptedLeftOut });
   });
 
   /*

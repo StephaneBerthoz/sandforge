@@ -2426,13 +2426,19 @@ export interface ForgeFilesReport {
 
 /**
  * The fields of one object a run left out because they hold a file's content:
- * read through the API, each gave the address of its file, never the file.
+ * read through the API, each gave the address of its file, never the file. Or
+ * because they are encrypted, and read masked.
  */
 export interface ForgeFieldsLeftOut {
   /** API name of the object. */
   objectApiName: string;
   /** The fields left empty in every record of it the run wrote. */
   fields: string[];
+  /**
+   * Of encrypted fields, why the org would not say whether the user has View Encrypted Data, in
+   * its words, when it would not: the fields are left out all the same.
+   */
+  encryptedUnread?: string;
 }
 
 /**

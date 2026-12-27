@@ -12,7 +12,7 @@
  * clone it ran. In one place, so that a name changed is changed for both.
  */
 import { z } from 'zod';
-import type { ForgeFieldRefusal } from '@sandforge/shared';
+import { encryptedViewWords, type ForgeFieldRefusal } from '@sandforge/shared';
 import { API_NAME_RE, summaryIdSchema } from '../removal/sweepCli.js';
 
 const apiNameSchema = z.string().regex(API_NAME_RE);
@@ -26,10 +26,16 @@ export const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
   'inactive-owner': 'the target holds the owner it names inactive',
 };
 
-/** Why an encrypted field is left out of the records, as the summary says it. */
-export const READ_MASKED =
-  'encrypted and read masked: the user the source is read as lacks View Encrypted Data, and ' +
-  'the masks are not copied';
+/**
+ * Why encrypted fields are left out of the records, as the summary says it:
+ * `unread` is why the source would not say whether its user views them.
+ */
+export function leftOutEncrypted(unread: string | undefined): string {
+  return (
+    'encrypted, never copied as masks: ' +
+    encryptedViewWords(unread, 'the user the source is read as')
+  );
+}
 
 /** Each refusal a clone tells, all of them: one added to its type is one to add here. */
 const REFUSALS = {
@@ -39,16 +45,19 @@ const REFUSALS = {
   'inactive-owner': 'inactive-owner',
 } as const satisfies { [Refusal in ForgeFieldRefusal]: Refusal };
 
-/** A list of the fields a clone left out of every record of an object, by object. */
-const fieldsLeftOutSchema = z.array(
+/** `result.fileContentFieldsLeftOut` of a clone: by object, the fields it left out of every record. */
+export const fileContentFieldsLeftOutSchema = z.array(
   z.object({ objectApiName: apiNameSchema, fields: z.array(apiNameSchema) }),
 );
 
 /** `result.encryptedFieldsLeftOut` of a clone. */
-export const encryptedFieldsLeftOutSchema = fieldsLeftOutSchema;
-
-/** `result.fileContentFieldsLeftOut` of a clone. */
-export const fileContentFieldsLeftOutSchema = fieldsLeftOutSchema;
+export const encryptedFieldsLeftOutSchema = z.array(
+  z.object({
+    objectApiName: apiNameSchema,
+    fields: z.array(apiNameSchema),
+    encryptedUnread: z.string().optional(),
+  }),
+);
 
 /**
  * `result.writtenWithoutFields` of a clone: `reason` is the org's own
@@ -99,9 +108,9 @@ export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): st
       `file's content: ${fields.join(', ')}`,
   );
   const masked = (left.encryptedFieldsLeftOut ?? []).map(
-    ({ objectApiName, fields }) =>
+    ({ objectApiName, fields, encryptedUnread }) =>
       `${objectApiName}: ${dryRun ? 'would be sent' : 'sent'} without ${fields.join(', ')}: ` +
-      READ_MASKED,
+      leftOutEncrypted(encryptedUnread),
   );
   const refused = new Map<string, { said: string; rows: number; why: string }>();
   const at = (objectApiName: string, field: string, refusedBy: ForgeFieldRefusal) => {

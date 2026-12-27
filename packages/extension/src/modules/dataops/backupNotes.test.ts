@@ -21,10 +21,22 @@ describe('what a backup says of the rows it holds', () => {
     for (const slice of [{ notKept: ['SSN__c'] }, { notKept: ['SSN__c'] }]) addNotes(held, slice);
     expect(notedObjects([held])).toEqual([{ objectApiName: 'Contact', notKept: ['SSN__c'] }]);
     expect(notesWords([held])).toEqual([
-      'Contact: SSN__c not kept, encrypted fields the user SandForge connects as reads masked, ' +
-        'lacking View Encrypted Data: a restore leaves them as the org holds them',
+      'Contact: SSN__c not kept, encrypted fields: the user SandForge connects as lacks View ' +
+        'Encrypted Data, and a restore leaves them as the org holds them',
     ]);
     expect(listedNotes(held)).toBe('(without SSN__c)');
+  });
+
+  it('never says a permission the org would not read lacks, in a slice as in the set', () => {
+    const held = { objectApiName: 'Contact' };
+    const slice = { notKept: ['SSN__c'], encryptedUnread: 'ECONNRESET' };
+    for (const said of [slice, { notKept: ['SSN__c'] }]) addNotes(held, said);
+    expect(notedObjects([held])).toEqual([{ objectApiName: 'Contact', ...slice }]);
+    expect(notesWords([held])).toEqual([
+      'Contact: SSN__c not kept, encrypted fields: whether the user SandForge connects as has ' +
+        'View Encrypted Data could not be read (ECONNRESET), and a restore leaves them as the ' +
+        'org holds them',
+    ]);
   });
 
   it("tells a file's content from the encrypted fields, among the fields it did not keep", () => {

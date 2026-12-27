@@ -303,6 +303,8 @@ export interface CheckpointLeftOutField {
   /** The field's API name. */
   field: string;
   reason: CheckpointLeftOutFieldReason;
+  /** Of an encrypted field, why the org would not say whether the user views it, when it would not. */
+  unread?: string;
 }
 
 /** One object of a checkpoint, as it was read. */

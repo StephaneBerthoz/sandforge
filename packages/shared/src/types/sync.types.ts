@@ -703,6 +703,11 @@ export interface SyncRunRemovalInfo {
    */
   notKeptEncrypted?: string[];
   /**
+   * Why the org would not say whether the run’s user has View Encrypted Data, in
+   * its words, when it would not: they were not kept all the same.
+   */
+  encryptedUnread?: string;
+  /**
    * What a removal brings back from the recycle bin now, per object: the
    * records it deleted that no removal has brought back. Absent when none.
    */
@@ -1069,6 +1074,11 @@ export interface SyncObjectResult {
    */
   encryptedLeftOut?: ApiName[];
   /**
+   * Why the org would not say whether that user has View Encrypted Data, in
+   * its words, when it would not: the fields are left out all the same.
+   */
+  encryptedUnread?: string;
+  /**
    * The record type the target gave the records the run created of the
    * object without one, read back from them. Absent when there is nothing to
    * say: none was created so, or the target has no type of the object but
@@ -1225,6 +1235,8 @@ export interface SyncWriteOrder {
 export interface SyncEncryptedFieldsMasked {
   objectApiName: ApiName;
   fields: ApiName[];
+  /** See {@link SyncObjectResult.encryptedUnread}. */
+  encryptedUnread?: string;
 }
 
 /**
@@ -1605,6 +1617,8 @@ export interface SyncObjectSimulation {
   writtenByThePlatform?: number;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
+  /** See {@link SyncObjectResult.encryptedUnread}. */
+  encryptedUnread?: string;
   /** Of an object matched on fields: what the read of its key found, as a run reads it. */
   matchKey?: SyncMatchKeyOutcome;
   /**
