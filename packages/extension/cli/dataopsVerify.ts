@@ -24,6 +24,7 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf } from './invocation.js';
 import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
+import { readOrgRecord } from './targetKind.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
@@ -185,9 +186,8 @@ export async function verifyMain(argv: string[]): Promise<void> {
     return;
   }
   const session = await loadOrg(args.org);
-  const identity = await new AuthProvider().validateConnection(
-    session.accessToken,
-    session.instanceUrl,
+  const identity = await readOrgRecord(args.org, () =>
+    new AuthProvider().validateConnection(session.accessToken, session.instanceUrl),
   );
   const org = {
     alias: args.org,

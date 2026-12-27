@@ -229,6 +229,29 @@ describe('sandforge-seed --remove --preview', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it.each([['--preview'], ['--include-changed']])(
+    'names View Setup and Configuration, %s, for an org whose user may not read its Organization record',
+    async (flag) => {
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async () => {
+          throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+            errorCode: 'INVALID_TYPE',
+          });
+        }),
+      } as unknown as Connection);
+
+      await expect(
+        main(argv('--remove', file, '--target', 'TGT', flag, '--json')),
+      ).rejects.toMatchObject({
+        code: 'ORG_UNTYPED',
+        message: expect.stringMatching(
+          /^TGT would not show its Organization record .* View Setup and Configuration permission/,
+        ),
+      });
+      expect(org.deletes).toEqual([]);
+    },
+  );
+
   it('prints what a removal would do, per object, and writes nothing, to the org or beside the summary', async () => {
     const { session, writes } = readOnly(org);
     vi.mocked(removalOrg).mockReturnValue(session);

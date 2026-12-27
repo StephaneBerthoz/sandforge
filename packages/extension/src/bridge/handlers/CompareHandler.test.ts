@@ -265,6 +265,36 @@ describe('CompareHandler', () => {
     expect(typeof response.payload.drift.matchCount).toBe('number');
   });
 
+  it('names View Setup and Configuration when an org will not show the Organization record a drift compares', async () => {
+    const { getJsforceConnection } = await import('../../core/connection/ConnectionHelper.js');
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      query: vi.fn().mockRejectedValue(
+        Object.assign(new Error("sObject type 'Organization' is not supported."), {
+          name: 'INVALID_TYPE',
+          errorCode: 'INVALID_TYPE',
+        }),
+      ),
+      limitInfo: undefined,
+    } as never);
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-cmp-refused',
+        type: 'compare:drift',
+        timestamp: Date.now(),
+        payload: { sourceOrgId: 'src', targetOrgId: 'tgt' },
+      }),
+    );
+
+    const [answer] = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([message]) => message as { type: string; payload: { message?: string } },
+    );
+    expect(answer.type).toBe('compare:error');
+    expect(answer.payload.message).toMatch(
+      /would not show its Organization record .* View Setup and Configuration permission/,
+    );
+  });
+
   describe('compare:permissions against orgs that hold more than a page', () => {
     interface PermissionSetRow {
       Id: string;

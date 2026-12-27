@@ -124,7 +124,7 @@ import {
   type DryRunVerdict,
 } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
-import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
+import { productionTargetRefusal, readOrgRecord, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -1677,9 +1677,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const session = await loadOrg(args.org);
   // Typed as the extension types an org it connects (`orgTypeOf`): its
   // `Organization` record, `IsSandbox` and its edition.
-  const identity = await new AuthProvider().validateConnection(
-    session.accessToken,
-    session.instanceUrl,
+  const identity = await readOrgRecord(args.org, () =>
+    new AuthProvider().validateConnection(session.accessToken, session.instanceUrl),
   );
   const org = {
     alias: args.org,

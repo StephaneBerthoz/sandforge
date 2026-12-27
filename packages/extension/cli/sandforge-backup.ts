@@ -62,6 +62,7 @@ import {
 } from './dataOpsAutomationCli.js';
 import { refusedLine } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
+import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { goneWords, recordsGoneOf, slicesGoneOf, type RecordsGone } from './recordsGone.js';
 import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
@@ -568,7 +569,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Production Guard took every org for a production one, and a restore into
   // a Developer Edition or a sandbox was refused as one into production:
   // `--restore` wrote nowhere.
-  const identity = await new AuthProvider().validateConnection(org.accessToken, org.instanceUrl);
+  const identity = await readOrgRecord(org.alias, () =>
+    new AuthProvider().validateConnection(org.accessToken, org.instanceUrl),
+  );
   const typed = {
     alias: org.alias,
     // The Organization Id the connection answered with: what the erasures

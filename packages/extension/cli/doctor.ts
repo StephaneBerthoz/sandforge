@@ -184,7 +184,9 @@ const KIND_WRITES: Readonly<Record<OrgKind, string>> = {
   sandbox: 'SandForge writes to it',
   developerEdition: 'SandForge writes to it',
   production: 'SandForge writes nothing to it',
-  unknown: 'SandForge reads what it is before it writes, and refuses a production org',
+  unknown:
+    'SandForge reads what it is before it writes, by the View Setup and Configuration ' +
+    'permission of its user, and refuses a production org',
 };
 
 /** `n` of a kind, in words: `1 sandbox`, `2 sandboxes`. */
@@ -675,7 +677,8 @@ function listedLine(held: string, counts: OrgCounts): DoctorLine {
       status: 'warn',
       said:
         `${held} sf does not say what ${counts.unknown === 1 ? 'one of them is' : 'some of them are'}: ` +
-        'a command that writes reads it first, and refuses a production org.',
+        'a command that writes reads it first, by the View Setup and Configuration permission ' +
+        'of its user, and refuses a production org.',
       ...unlisted,
     };
   }
@@ -883,8 +886,9 @@ async function readOrgKind(alias: string): Promise<OrgKind> {
   } catch (err: unknown) {
     if (!organizationRefused(err)) throw err;
   }
-  if (org.scratch === true) return 'scratch';
+  // A scratch org too: each command that writes types the org from that record alone.
   if (typed === undefined) return 'unknown';
+  if (org.scratch === true) return 'scratch';
   if (typed.sandbox) return 'sandbox';
   return isProductionTarget(typed) ? 'production' : 'developerEdition';
 }

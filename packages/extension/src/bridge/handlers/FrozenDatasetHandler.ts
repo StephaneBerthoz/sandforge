@@ -230,6 +230,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import { organizationRead } from '../../core/precheck/orgKindLive.js';
 import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
@@ -3075,7 +3076,9 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async replayTargetOf(targetOrgId: string): Promise<ReplayTargetIdentity> {
     const access = this.buildTargetOrgAccess();
     const name = this.orgNameOf(targetOrgId);
-    const [row] = await access.query(targetOrgId, 'SELECT Id FROM Organization');
+    const [row] = await organizationRead(name, () =>
+      access.query(targetOrgId, 'SELECT Id FROM Organization'),
+    );
     if (typeof row?.Id !== 'string') {
       throw new Error(`${name} did not say which org it is: nothing was read or written.`);
     }

@@ -28,14 +28,31 @@ import { withoutWebPage } from '../src/core/common/webPage.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import {
   isProductionTarget,
+  organizationRead,
   organizationRefused,
+  OrgUntypedError,
   typeTarget,
   type TypedTarget,
 } from '../src/core/precheck/orgKindLive.js';
 import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET, PROXY_REFUSED } from './jsonFailure.js';
 import type { RunRefusal } from './runRefused.js';
 
-export { isProductionTarget, typeTarget, type TypedTarget };
+export { isProductionTarget, OrgUntypedError, typeTarget, type TypedTarget };
+
+/**
+ * What `read` answers of the Organization record of the org `alias` names, for
+ * a command that types the org without refusing it. A record its user may not
+ * read ends the command on the permission that lets it, under `ORG_UNTYPED`
+ * with `--json`, whichever way the command prints what it ends on.
+ */
+export async function readOrgRecord<T>(alias: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await organizationRead(alias, read);
+  } catch (err: unknown) {
+    if (err instanceof OrgUntypedError) noteRefusal(ORG_UNTYPED, err.message);
+    throw err;
+  }
+}
 
 /** What a command was about to do to the org: write records, or delete them. */
 export type TargetAction = 'write' | 'delete';

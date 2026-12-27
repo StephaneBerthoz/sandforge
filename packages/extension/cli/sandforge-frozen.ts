@@ -105,6 +105,7 @@ import {
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
+import { OrgUntypedError, readOrgRecord } from './targetKind.js';
 import {
   SWEEP_CLASS_FLAGS,
   apiRequestsLine,
@@ -1061,8 +1062,9 @@ async function registerOrg(
   const conn = makeConn(session);
   let typed: TypedOrg;
   try {
-    typed = await typeOrg(conn);
+    typed = await readOrgRecord(alias, () => typeOrg(conn));
   } catch (err: unknown) {
+    if (err instanceof OrgUntypedError) throw err;
     const why = err instanceof Error ? err.message : String(err);
     throw new Error(`Could not read the Organization record of '${alias}': ${why}`);
   }

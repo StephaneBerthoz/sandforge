@@ -23,6 +23,8 @@
  */
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import type { CliArgs } from './args.js';
+import { organizationRead } from '../../src/core/precheck/orgKindLive.js';
+import { readOrgRecord } from '../targetKind.js';
 import { productionRefusal, type TypedOrg } from './remove.js';
 
 /** The source as the clone read it: typed from its Organization record, or why it could not be. */
@@ -125,11 +127,11 @@ export async function sourceAnonymizationOf(
   typeSource: () => Promise<TypedOrg>,
 ): Promise<{ rule: SourceRule; typed?: TypedOrg }> {
   if (wholeOrg) {
-    const typed = await typeSource();
+    const typed = await readOrgRecord(args.source, typeSource);
     return { rule: sourceRuleOf(args, true, { typed }), typed };
   }
   if (!readsSource(args, false)) return { rule: sourceRuleOf(args, false, undefined) };
-  const read: SourceRead = await typeSource().then(
+  const read: SourceRead = await organizationRead(args.source, typeSource).then(
     (typed) => ({ typed }),
     (err: unknown) => ({ unread: extractErrorMessage(err) }),
   );

@@ -31,6 +31,7 @@ import {
   step,
 } from './testing/pipelineWorld.js';
 import type { PlanRefusal } from './sandforge-pipeline.js';
+import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import { typedWord } from './invocation.js';
 
 /*
@@ -134,6 +135,38 @@ describe('sandforge pipeline plan', () => {
       expect(refusalsOf(accepted.stdout)).toEqual([]);
       expect(accepted.stderr).toContain(`taken, as --accept-org ${name}=${WORLD_TARGET_ID} says.`);
     }
+  });
+
+  it('names View Setup and Configuration for an org whose user may not read its Organization record, never a sign-in', async () => {
+    const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
+    vi.spyOn(AuthProvider.prototype, 'validateConnection').mockRejectedValue(
+      Object.assign(new Error("sObject type 'Organization' is not supported."), {
+        errorCode: 'INVALID_TYPE',
+      }),
+    );
+    const file = world.file({
+      orgs: {
+        'reg-uat': {
+          alias: 'UAT',
+          organizationId: WORLD_TARGET_ID,
+          kind: 'sandbox',
+          staging: false,
+        },
+      },
+      steps: [SEED],
+      seedTemplates: TEMPLATES,
+    });
+
+    const refused = await world.run(['plan', '--file', file, '--json']);
+
+    expect(refused.code).toBe(2);
+    const [refusal] = refusalsOf(refused.stdout);
+    expect(refusal).toMatchObject({ code: 'ORG_NOT_CONNECTED', org: 'reg-uat' });
+    expect(refusal?.message).toMatch(/^UAT would not show its Organization record/);
+    expect(refusal?.wayOut).toBe(
+      'give the user UAT signs in as View Setup and Configuration, or sign in under that alias ' +
+        'as a user who has it.',
+    );
   });
 
   it('says the kind changed when a file that names a sandbox reaches a Developer Edition org', async () => {

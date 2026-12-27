@@ -136,6 +136,7 @@ import {
   type RunRefusal,
 } from '../runRefused.js';
 import { REFUSED_EXIT, untypedTargetCode, untypedTargetRefusal } from '../targetKind.js';
+import { organizationRefused, untypedWords } from '../../src/core/precheck/orgKindLive.js';
 import { UNDELETABLE_NOT_LEFT, undeletableAnswer } from '../undeletableAnswer.js';
 import {
   targetAutomationReader,
@@ -343,9 +344,11 @@ export async function typeRunOrg(
           })
         : notReached !== undefined
           ? `${alias} was not reached. ${notReached.said} ${notReached.fix} Nothing of the run was read.`
-          : `${alias} did not say what org it is (${extractErrorMessage(err)}), and a run is read ` +
-            `in the org it wrote to only. "sf org display --target-org ${alias}" says what sf ` +
-            'holds for it. Nothing of the run was read.';
+          : organizationRefused(err)
+            ? `${untypedWords(alias, err, 'organizationRefused')} Nothing of the run was read.`
+            : `${alias} did not say what org it is (${extractErrorMessage(err)}), and a run is read ` +
+              `in the org it wrote to only. "sf org display --target-org ${alias}" says what sf ` +
+              'holds for it. Nothing of the run was read.';
     // On one line: jsforce says an org that answers a page of HTML in eight.
     const message = words.replace(/\s*\n\s*/g, ' ');
     process.stderr.write(`${refusedLine({ code: untypedTargetCode(err), message })}\n`);

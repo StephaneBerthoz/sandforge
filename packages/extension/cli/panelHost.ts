@@ -33,6 +33,7 @@ import { join } from 'node:path';
 import type { BaseMessage, SalesforceOrg } from '@sandforge/shared';
 import { PROTOCOL_VERSION, SF_LIMITS, orgRegistrationOf, orgTypeOf } from '@sandforge/shared';
 import { loadOrg, takeLoadingRequests } from './sfSession.js';
+import { readOrgRecord } from './targetKind.js';
 import type { SfOrg } from './sfSession.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ExtensionHandlers } from '../src/bridge/ExtensionHandlers.js';
@@ -381,9 +382,8 @@ export function createPanelHost(options: PanelHostOptions): PanelHost {
       const session = await loadOrg(alias);
       sentLoading += takeLoadingRequests(session);
       // The query OrgHandler types a connection from.
-      const identity = await authProvider.validateConnection(
-        session.accessToken,
-        session.instanceUrl,
+      const identity = await readOrgRecord(alias, () =>
+        authProvider.validateConnection(session.accessToken, session.instanceUrl),
       );
       const org = orgFromIdentity(session, identity, {
         typeScratch: options.typeScratchOrgs === true,

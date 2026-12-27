@@ -119,6 +119,7 @@ export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import {
   isProductionTarget,
+  readOrgRecord,
   refuseProductionTarget,
   typeTarget,
   type TypedTarget,
@@ -3674,7 +3675,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
   requestsSent = countRequests(conn);
-  const org = await typeTarget(conn);
+  const org = await readOrgRecord(args.target, () => typeTarget(conn));
   // A listing deletes nothing; a removal and a sweep delete, and are refused
   // before either reads anything outside a sandbox or a Developer Edition.
   const production = removalRefusal(args.target, org, 'sandforge seed');

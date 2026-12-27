@@ -9,6 +9,8 @@ import {
   isProductionTarget,
   startFirstCountAt,
   typeTarget,
+  organizationRead,
+  OrgUntypedError,
   untypedCauseOf,
   untypedWords,
 } from './orgKindLive.js';
@@ -112,6 +114,38 @@ describe('why an org could not be typed', () => {
         'the View Setup and Configuration permission, which the user SandForge connects as ' +
         'lacks: give it to them, or connect as a user who has it.',
     );
+  });
+});
+
+describe('organizationRead', () => {
+  const RECORD_REFUSED = Object.assign(new Error("sObject type 'Organization' is not supported."), {
+    name: 'INVALID_TYPE',
+    errorCode: 'INVALID_TYPE',
+  });
+
+  it('gives what the read answers', async () => {
+    expect(await organizationRead('DEV-SB', async () => 'read')).toBe('read');
+  });
+
+  it('says the permission a refused record takes, under ORG_UNTYPED, the org’s own error kept as its cause', async () => {
+    const refused = organizationRead('DEV-SB', () => Promise.reject(RECORD_REFUSED));
+
+    await expect(refused).rejects.toBeInstanceOf(OrgUntypedError);
+    await expect(refused).rejects.toMatchObject({
+      code: 'ORG_UNTYPED',
+      message: untypedWords('DEV-SB', RECORD_REFUSED, 'organizationRefused'),
+      cause: RECORD_REFUSED,
+    });
+  });
+
+  it('gives on as they came a session refused, an org that did not answer and any other failure, which other words lift', async () => {
+    for (const failure of [
+      Object.assign(new Error('Session expired or invalid'), { errorCode: 'INVALID_SESSION_ID' }),
+      Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+      new Error('MALFORMED_QUERY: unexpected token'),
+    ]) {
+      await expect(organizationRead('DEV-SB', () => Promise.reject(failure))).rejects.toBe(failure);
+    }
   });
 });
 

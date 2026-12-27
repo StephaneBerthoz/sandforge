@@ -295,6 +295,27 @@ describe('--files from a source the rule anonymizes', () => {
     ).toBeUndefined();
   });
 
+  it('names View Setup and Configuration for a source whose user may not read its Organization record', async () => {
+    const typeSource = async (): Promise<never> => {
+      throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+        errorCode: 'INVALID_TYPE',
+      });
+    };
+    const asked = { source: 'SRC', anonymize: false, anonymizeGiven: false, files: undefined };
+
+    // A clone of a record goes on, and anonymizes: its line says what lets the source be told.
+    const { rule } = await sourceAnonymizationOf(asked, false, typeSource);
+    expect(rule.anonymize).toBe(true);
+    expect(rule.why).toMatch(
+      /could not be read: SRC would not show its Organization record .* View Setup and Configuration permission/,
+    );
+    // A clone of the whole org ends on it.
+    await expect(sourceAnonymizationOf(asked, true, typeSource)).rejects.toMatchObject({
+      code: 'ORG_UNTYPED',
+      message: expect.stringContaining('View Setup and Configuration permission'),
+    });
+  });
+
   it('is not refused for a sandbox', async () => {
     expect(await ruleOf(['--record', RECORD, '--files'], 'sandbox')).toEqual({ anonymize: false });
   });

@@ -30,7 +30,7 @@ import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, removalsPathOf, runFileOf, runOfSummary } from './sandforge-sync.js';
 import { SFDMU_FLAG, readSfdmuExport } from './sfdmuExport.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { typeTarget } from './targetKind.js';
+import { readOrgRecord, typeTarget } from './targetKind.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js';
 import { savedText } from './savedText.js';
@@ -483,7 +483,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   say(`sandforge sync --verify  ${args.subject}  in ${args.target}`);
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
-  const org = await typeTarget(conn);
+  const org = await readOrgRecord(args.target, () => typeTarget(conn));
   if (
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)

@@ -5,7 +5,7 @@ import type {
   GuardDecision,
   MetadataComponentType,
 } from '@sandforge/shared';
-import { guardTierOf } from '@sandforge/shared';
+import { guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { DeploymentComponentRef, DeploymentReport, DeployTestLevel } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError, sendOperationProgress } from './HandlerTypes.js';
@@ -20,6 +20,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { organizationRead } from '../../core/precheck/orgKindLive.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import {
@@ -929,12 +930,15 @@ export class CompareHandler implements DomainHandler {
       const fetchOrgSettings = async (
         conn: Awaited<ReturnType<typeof getJsforceConnection>>,
         label: string,
+        name: string,
       ) => {
         const settings: Record<string, string> = {};
 
-        const companyInfo = await queryAll<Record<string, string>>(
-          conn,
-          'SELECT Name, LanguageLocaleKey, DefaultLocaleSidKey, TimeZoneSidKey, FiscalYearStartMonth FROM Organization LIMIT 1',
+        const companyInfo = await organizationRead(name, () =>
+          queryAll<Record<string, string>>(
+            conn,
+            'SELECT Name, LanguageLocaleKey, DefaultLocaleSidKey, TimeZoneSidKey, FiscalYearStartMonth FROM Organization LIMIT 1',
+          ),
         );
         checkApiLimits(conn.limitInfo, `compare:drift companyInfo ${label}`);
         if (companyInfo[0]) {
@@ -948,9 +952,11 @@ export class CompareHandler implements DomainHandler {
         return settings;
       };
 
+      const nameOf = (orgId: string): string =>
+        orgDisplayName(this.deps.orgManager.getOrg(orgId), orgId);
       const [sourceSettings, targetSettings] = await Promise.all([
-        fetchOrgSettings(sourceConn, 'source'),
-        fetchOrgSettings(targetConn, 'target'),
+        fetchOrgSettings(sourceConn, 'source', nameOf(payload.sourceOrgId)),
+        fetchOrgSettings(targetConn, 'target', nameOf(payload.targetOrgId)),
       ]);
 
       const allKeys = new Set([...Object.keys(sourceSettings), ...Object.keys(targetSettings)]);

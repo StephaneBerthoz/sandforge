@@ -343,6 +343,22 @@ describe('the source of a forge resource, read at the plan', () => {
     });
   });
 
+  it('names View Setup and Configuration for a source whose user may not read its Organization record', async () => {
+    const refused = {
+      query: vi.fn(async () => {
+        throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+          errorCode: 'INVALID_TYPE',
+        });
+      }),
+    } as unknown as Pick<Connection, 'query'>;
+
+    expect(await readForgeSource(refused, byQuery(), 'uat', 'SRC')).toEqual({
+      refusal: expect.stringMatching(
+        /^the uat org \(SRC\) could not be read: SRC would not show its Organization record .* View Setup and Configuration permission/,
+      ),
+    });
+  });
+
   it('says a source that would not say what it is, or would not answer the query', async () => {
     const silent = { query: vi.fn(async () => ({ records: [] })) } as unknown as Pick<
       Connection,

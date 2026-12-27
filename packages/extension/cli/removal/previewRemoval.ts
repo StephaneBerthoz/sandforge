@@ -76,7 +76,7 @@ import {
 import { acceptedJobsIn } from '../unreadJobs.js';
 import { countRequests } from '../../src/core/precheck/orgKindLive.js';
 import { loadOrg, makeConn } from '../sfSession.js';
-import { typeTarget, type TypedTarget } from '../targetKind.js';
+import { readOrgRecord, typeTarget, type TypedTarget } from '../targetKind.js';
 import { relayTakes } from '../relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { elapsedSince } from '../elapsedSince.js';
@@ -434,7 +434,7 @@ export async function previewRemoval(
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
   requestsSent = countRequests(conn);
-  const org = await typeTarget(conn);
+  const org = await readOrgRecord(args.target, () => typeTarget(conn));
   if (
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)

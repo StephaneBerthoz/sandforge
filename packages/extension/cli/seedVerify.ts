@@ -41,7 +41,7 @@ import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { removalsPathOf, runFileOf } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { typeTarget } from './targetKind.js';
+import { readOrgRecord, typeTarget } from './targetKind.js';
 import { savedText } from './savedText.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { verifiedOrg } from '../src/modules/forge/RunVerifier.js';
@@ -379,7 +379,7 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
   say(`sandforge seed --verify  ${args.subject}  in ${args.target}`);
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
-  const org = await typeTarget(conn);
+  const org = await readOrgRecord(args.target, () => typeTarget(conn));
   if (
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)

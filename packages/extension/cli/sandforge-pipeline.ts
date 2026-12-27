@@ -91,6 +91,7 @@ import type { ApprovalAnswer } from '../src/modules/automation/ApprovalGate.js';
 import { grantRefusalWords } from '../src/modules/automation/RewindGrants.js';
 import { syncRunFileId } from '../src/modules/sync/SyncRunCreations.js';
 import type { ApprovalQuestionText } from '../src/services.js';
+import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 
 const HELP = `sandforge pipeline — run an Automation pipeline exported from VS Code, without the editor.
 
@@ -1043,11 +1044,17 @@ async function planIn(
     try {
       org = await host.connect(each.alias);
     } catch (err: unknown) {
+      // The org answered, and signing in again as the same user changes nothing.
+      const untyped = err instanceof OrgUntypedError;
       refusals.push({
         code: 'ORG_NOT_CONNECTED',
         org: each.key,
-        message: `${each.alias} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
-        wayOut: `"sf org display --target-org ${each.alias}" says what sf holds for it; sign in to it under that alias.`,
+        message: untyped
+          ? err.message
+          : `${each.alias} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
+        wayOut: untyped
+          ? `give the user ${each.alias} signs in as View Setup and Configuration, or sign in under that alias as a user who has it.`
+          : `"sf org display --target-org ${each.alias}" says what sf holds for it; sign in to it under that alias.`,
       });
       orgs.push(each);
       continue;

@@ -156,6 +156,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
+import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { rewindVerdict } from './moduleVerdicts.js';
@@ -4074,6 +4075,9 @@ export async function main(
       try {
         return await host.connect(alias);
       } catch (err: unknown) {
+        if (err instanceof OrgUntypedError) {
+          throw new Stop({ code: err.code, message: err.message });
+        }
         throw new Stop({
           code: 'NOT_CONNECTED',
           // What sf said of the alias says what to do; "could not be reached"

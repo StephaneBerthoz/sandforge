@@ -77,7 +77,7 @@ import { commandOf, nameOf, typedWord } from './invocation.js';
 import { SfSessionError } from './sfFailure.js';
 import type { InfraServices } from '../src/bridge/handlers/HandlerTypes.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { countRequests } from '../src/core/precheck/orgKindLive.js';
+import { countRequests, OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
 import {
@@ -1132,6 +1132,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     try {
       org = await host.connect(args.target);
     } catch (err: unknown) {
+      if (err instanceof OrgUntypedError) {
+        throw new Stop({
+          code: err.code,
+          message: `${err.message} Nothing was read or deleted.`,
+        });
+      }
       throw new Stop({
         code: 'NOT_CONNECTED',
         // What sf said of the alias says what to do; "could not be reached"

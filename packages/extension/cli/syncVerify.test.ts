@@ -195,6 +195,24 @@ describe('sandforge-sync --verify', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('names View Setup and Configuration for an org whose user may not read its Organization record', async () => {
+    vi.mocked(makeConn).mockReturnValue({
+      query: vi.fn(async () => {
+        throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+          errorCode: 'INVALID_TYPE',
+        });
+      }),
+    } as unknown as Connection);
+
+    expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toMatchObject({
+      code: 'ORG_UNTYPED',
+      message: expect.stringMatching(
+        /^TGT would not show its Organization record .* View Setup and Configuration permission/,
+      ),
+    });
+    expect(verifierCalls).toHaveLength(0);
+  });
+
   it('exits 2 on a flag it does not read, or with no target, before any org is reached', async () => {
     expect(await run(['--verify', 'x.json', '--target', 'TGT', '--include-changed'])).toBe(2);
     expect(await run(['--verify', 'x.json'])).toBe(2);

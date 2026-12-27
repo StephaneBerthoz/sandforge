@@ -285,6 +285,46 @@ describe('OrgHandler', () => {
       },
     );
 
+    it('names View Setup and Configuration when the user signed in may not read the Organization record', async () => {
+      deps.authProvider = {
+        authenticate: vi.fn().mockResolvedValue({
+          success: true,
+          accessToken: 'not-a-token',
+          instanceUrl: 'https://acme.my.salesforce.com',
+        }),
+        validateConnection: vi.fn().mockRejectedValue(
+          Object.assign(new Error("sObject type 'Organization' is not supported."), {
+            name: 'INVALID_TYPE',
+            errorCode: 'INVALID_TYPE',
+          }),
+        ),
+      } as unknown as HandlerDeps['authProvider'];
+
+      await handler.handle(
+        createMsg('org:connect', {
+          orgId: '',
+          alias: 'uat',
+          authMethod: 'usernamePassword',
+          username: 'u@example.com',
+          password: 'secret',
+          loginUrl: 'https://login.salesforce.com',
+        }),
+      );
+
+      const posted = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+        ([message]) => message as { type: string; payload: { code?: string; message?: string } },
+      );
+      const refused = posted.find((message) => message.type === 'org:error');
+      expect(refused?.payload.code).toBe('ORG_UNTYPED');
+      expect(refused?.payload.message).toBe(
+        "uat would not show its Organization record (sObject type 'Organization' is not " +
+          'supported.): reading it takes the View Setup and Configuration permission, which the ' +
+          'user SandForge connects as lacks: give it to them, or connect as a user who has it. ' +
+          'The org was not added.',
+      );
+      expect(deps.orgRegistry.saveOrg).not.toHaveBeenCalled();
+    });
+
     it('sends username/password credentials to the origin of the login URL', async () => {
       const authenticate = vi.fn().mockResolvedValue({ success: false, error: 'bad password' });
       deps.authProvider = { authenticate } as unknown as HandlerDeps['authProvider'];

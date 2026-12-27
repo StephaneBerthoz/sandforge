@@ -124,6 +124,36 @@ export function untypedWords(orgName: string, err: unknown, cause: UntypedCause)
   }
 }
 
+/**
+ * An org whose user may not read its Organization record, in the words of
+ * {@link untypedWords}. The code is the one a refusal of such an org already
+ * answers under.
+ */
+export class OrgUntypedError extends Error {
+  readonly code = 'ORG_UNTYPED';
+
+  constructor(orgName: string, err: unknown) {
+    super(untypedWords(orgName, err, 'organizationRefused'), { cause: err });
+    this.name = 'OrgUntypedError';
+  }
+}
+
+/**
+ * What `read` answers of `orgName`'s Organization record; a record its user
+ * may not read is an {@link OrgUntypedError}. Salesforce answers that read
+ * "sObject type 'Organization' is not supported.", which names no permission.
+ * Any other failure, a refused session or a network's, is thrown as it came:
+ * its own words are read further on.
+ */
+export async function organizationRead<T>(orgName: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (err: unknown) {
+    if (untypedCauseOf(err) !== 'organizationRefused') throw err;
+    throw new OrgUntypedError(orgName, err);
+  }
+}
+
 /** The path of a SOAP endpoint: the partner API's, the Metadata API's, any other. */
 const SOAP_ENDPOINT = /\/services\/Soap\//;
 

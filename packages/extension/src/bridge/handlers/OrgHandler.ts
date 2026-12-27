@@ -41,7 +41,7 @@ import {
   withDeadline,
 } from '../../core/connection/ConnectionHelper.js';
 import { cannotAssignPermissionSets } from '../../modules/forge/AutomationMuteLease.js';
-import { typeTarget } from '../../core/precheck/orgKindLive.js';
+import { organizationRead, OrgUntypedError, typeTarget } from '../../core/precheck/orgKindLive.js';
 import { parseHttpsUrl } from '../../core/common/parseHttpsUrl.js';
 import { DeviceLogin } from '../../core/connection/DeviceLogin.js';
 import type {
@@ -786,7 +786,7 @@ export class OrgHandler implements DomainHandler {
     try {
       const said = await withDeadline(
         this.connectTo({ instanceUrl, accessToken, version: org.metadata.apiVersion }).then(
-          (connection) => typeTarget(connection),
+          (connection) => organizationRead(org.alias, () => typeTarget(connection)),
         ),
         TYPE_ON_IMPORT_TIMEOUT_MS,
         `the org did not answer within ${TYPE_ON_IMPORT_TIMEOUT_MS / 1000} s`,
@@ -870,9 +870,9 @@ export class OrgHandler implements DomainHandler {
     }
 
     try {
-      const identity = await this.deps.authProvider.validateConnection(
-        authResult.accessToken,
-        authResult.instanceUrl,
+      const { accessToken, instanceUrl } = authResult;
+      const identity = await organizationRead(payload.alias ?? payload.username ?? 'The org', () =>
+        this.deps.authProvider.validateConnection(accessToken, instanceUrl),
       );
 
       // Typed as an org imported from the CLI is (`orgTypeOf`): a Developer
@@ -928,22 +928,22 @@ export class OrgHandler implements DomainHandler {
 
       this.notifyConnected('Connected', org);
     } catch (err: unknown) {
-      const message = extractErrorMessage(err);
+      const untyped = err instanceof OrgUntypedError;
+      const message = untyped
+        ? `${err.message} The org was not added.`
+        : `Auth succeeded but org validation failed: ${extractErrorMessage(err)}`;
       this.deps.log(`[ERR] org:username-password: ${message}`);
+      if (untyped) {
+        sendNotification(this.deps, 'error', 'Validation Failed', message);
+        this.failConnect(msg, message, err.code);
+        return;
+      }
       const facts: OrgFailureFacts = { failure: { code: 'notAdded', reason: orgReasonOf(err) } };
-      sendNotification(
-        this.deps,
-        'error',
-        'Validation Failed',
-        `Auth succeeded but org validation failed: ${message}`,
-        { code: 'ORG_UNREADABLE', facts },
-      );
-      this.failConnect(
-        msg,
-        `Auth succeeded but org validation failed: ${message}`,
-        'ORG_VALIDATION_FAILED',
+      sendNotification(this.deps, 'error', 'Validation Failed', message, {
+        code: 'ORG_UNREADABLE',
         facts,
-      );
+      });
+      this.failConnect(msg, message, 'ORG_VALIDATION_FAILED', facts);
     }
   }
 

@@ -284,6 +284,24 @@ describe('sandforge-seed --verify', () => {
     expect(verifierCalls).toHaveLength(1);
   });
 
+  it('names View Setup and Configuration for an org whose user may not read its Organization record', async () => {
+    vi.mocked(makeConn).mockReturnValue({
+      query: vi.fn(async () => {
+        throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+          errorCode: 'INVALID_TYPE',
+        });
+      }),
+    } as unknown as Connection);
+
+    expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toMatchObject({
+      code: 'ORG_UNTYPED',
+      message: expect.stringMatching(
+        /^TGT would not show its Organization record .* View Setup and Configuration permission/,
+      ),
+    });
+    expect(verifierCalls).toHaveLength(0);
+  });
+
   it('refuses an org that is not the one the run wrote to, reading nothing of the run', async () => {
     organization = { Id: OTHER_ORG_ID, IsSandbox: true };
     const path = file(runSummary());

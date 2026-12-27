@@ -205,6 +205,20 @@ describe('sandforge doctor', () => {
     for (const secret of PRIVATE) expect(printed).not.toContain(secret);
   });
 
+  it('names the permission a command reads an org by, for one sf does not say the kind of', async () => {
+    const untyped = { alias: 'acme-new', username: 'new@example.com', instanceUrl: DE.instanceUrl };
+    await runDoctor({ json: false }, deps({ listOrgs: async () => listOf([untyped]) }));
+
+    expect(lineOf('sf holds')).toContain(
+      'a command that writes reads it first, by the View Setup and Configuration permission of ' +
+        'its user, and refuses a production org.',
+    );
+    expect(lineOf('acme-new')).toContain(
+      'SandForge reads what it is before it writes, by the View Setup and Configuration ' +
+        'permission of its user, and refuses a production org',
+    );
+  });
+
   it('names no alias off a terminal, and leaves the org of its next line to the person', async () => {
     await runDoctor(
       { json: false },

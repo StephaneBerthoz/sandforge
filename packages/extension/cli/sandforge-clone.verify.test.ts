@@ -463,6 +463,26 @@ describe('sandforge-clone --verify', () => {
       expect(verifierCalls).toEqual([]);
     });
 
+    it('names View Setup and Configuration for an org whose user may not read its Organization record', async () => {
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async () => {
+          throw Object.assign(new Error("sObject type 'Organization' is not supported."), {
+            errorCode: 'INVALID_TYPE',
+          });
+        }),
+      } as unknown as Connection);
+
+      expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toBe(1);
+
+      expect(stderr.join('')).toContain(
+        "refused (ORG_UNTYPED): TGT would not show its Organization record (sObject type 'Organization' " +
+          'is not supported.): reading it takes the View Setup and Configuration permission, which ' +
+          'the user SandForge connects as lacks: give it to them, or connect as a user who has ' +
+          'it. Nothing of the run was read.',
+      );
+      expect(verifierCalls).toEqual([]);
+    });
+
     it('takes what an earlier removal of the summary kept beside it as no change since the run', async () => {
       const path = file(runSummary());
       const stamps = { [TGT('001', 1)]: '2026-10-01T11:00:07.000+0000' };

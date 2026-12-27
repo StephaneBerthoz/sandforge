@@ -95,13 +95,22 @@ describe('what sandforge doctor --org reads an org as', () => {
     expect(world.queries).toBe(3);
   });
 
-  it('reads a scratch org as one, even where its user may not read the Organization record', async () => {
+  it('reads a scratch org as one by its record, and as one SandForge writes nothing to where its user may not read it', async () => {
     world.scratch = true;
-    world.refusal = Object.assign(new Error('INSUFFICIENT_ACCESS: no access'), {
-      errorCode: 'INSUFFICIENT_ACCESS',
-    });
+    world.record = { sandbox: true };
     expect((await doctorOrg()).line?.said).toBe(
       '<alias>: its session works; a scratch org, which SandForge writes to.',
+    );
+    // Every command that writes reads the record first, a scratch org's too, and
+    // refuses under ORG_UNTYPED an org that will not show it.
+    answered = [];
+    world.refusal = Object.assign(new Error("sObject type 'Organization' is not supported."), {
+      errorCode: 'INVALID_TYPE',
+    });
+    const { line } = await doctorOrg();
+    expect(line?.said).toContain('SandForge writes nothing to it');
+    expect(line?.fix).toBe(
+      'Give the user View Setup and Configuration, or sign in as a user who has it.',
     );
   });
 

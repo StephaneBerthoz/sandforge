@@ -75,6 +75,7 @@ import { rootsSha256, rootsStatement } from '../../../src/modules/forge/stages/Q
 import { rootsDirOf } from '../../../src/modules/forge/roots/rootPlanStore.js';
 import {
   isProductionTarget,
+  organizationRead,
   typeTarget,
   type TypedTarget,
 } from '../../../src/core/precheck/orgKindLive.js';
@@ -657,7 +658,7 @@ export async function readForgeSource(
   const what = `the ${role} org (${alias})`;
   let typed: TypedTarget;
   try {
-    typed = await typeTarget(conn);
+    typed = await organizationRead(alias, () => typeTarget(conn));
   } catch (err: unknown) {
     return { refusal: `${what} could not be read: ${messageOf(err)}` };
   }
