@@ -16,6 +16,7 @@ import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure';
 import { targetWriteFieldsOf } from './targetWriteFields';
 import type { SyncDeltaReads } from './SyncDelta';
 import type { SyncFileDeps } from './SyncFiles';
+import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate';
 import type { ConfigStore } from '../../core/storage/ConfigStore';
 import type { FileCopyDeps } from '../forge/stages/FileCopier';
 
@@ -1295,6 +1296,57 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     expect(orgs.deleteFromTarget).not.toHaveBeenCalled();
     expect(orgs.targetFiles.attachments.map((a) => a.Id)).toEqual([ATT_2]);
     expect(result.objectResults[0].files?.replaced).toBeUndefined();
+  });
+
+  it('tells its gate what copying its files sends the target, and sends no more, its simulation as well', async () => {
+    const told: Array<number | undefined> = [];
+    const gate = {
+      hold: vi.fn(async (counted: SyncCountedWrite) => {
+        told.push(counted.fileRequests);
+        return { answer: { go: true as const } };
+      }),
+      measure: vi.fn(async (counted: SyncCountedWrite) => {
+        told.push(counted.fileRequests);
+        return undefined;
+      }),
+    } as unknown as SyncWriteGate;
+    const updateRecords = vi.fn(async (_org: string, _object: string, rows: unknown[]) =>
+      rows.map(() => ({ id: '', success: true, errors: [] })),
+    );
+    const files = { ...fileDeps(), copy: { ...orgs.copy, updateRecords } };
+    // The report hangs on an account of each object as well.
+    orgs.sourceFiles.links.push({
+      ContentDocumentId: DOC_1,
+      LinkedEntityId: A3,
+      ShareType: 'V',
+      Visibility: 'AllUsers',
+    });
+    const twoObjects = config({
+      objects: [
+        accounts(),
+        accounts({ objectApiName: 'Partner__c', where: "Type = 'Out'", insertOrder: 1 }),
+      ],
+    });
+    const run = () => orchestrator({ files, writeGate: gate, countSource: async () => 2 } as never);
+
+    await run().simulate(twoObjects);
+    const planned = orgs.fileQueries.length;
+    await run().execute(twoObjects);
+
+    // The report: its insert, two reads back, two updates at most and a call
+    // of links, then the links of the second object; the other file, on one
+    // record; and the note.
+    expect(told).toEqual([6 + 1 + 5 + 1, 6 + 1 + 5 + 1]);
+    const readBack = orgs.fileQueries
+      .slice(planned)
+      .filter((asked) => /^target: SELECT (ContentDocumentId|Id, ShareType)/.test(asked));
+    const sent =
+      readBack.length +
+      vi.mocked(orgs.copy.insertFile).mock.calls.length +
+      vi.mocked(orgs.copy.insertRecords).mock.calls.length +
+      updateRecords.mock.calls.length;
+    expect(sent).toBeGreaterThan(8);
+    expect(sent).toBeLessThanOrEqual(13);
   });
 
   describe('a simulation', () => {

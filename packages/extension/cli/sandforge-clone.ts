@@ -7721,6 +7721,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       plan,
       updatedAfterInsert: [...updatedNames],
       ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
+      ...(boundary.fileRequests !== undefined ? { fileRequests: boundary.fileRequests } : {}),
       ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
       mute: muteLeaseRequests(mute?.plan),
       ...deliverabilityPartOf(emails?.ofRun),

@@ -103,6 +103,7 @@ import {
   FORGE_REST_ONLY_OBJECTS,
 } from './ForgeBatchStrategy.js';
 import { RUN_CANCELLED } from './forgeAudit.js';
+import { countedFileRequests } from './stages/FileCopier.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';
@@ -1281,10 +1282,10 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   reads of the target as it writes each object
  *   ({@link WHOLE_ORG_TARGET_READS_PER_OBJECT}); of a run that takes another
  *   up, the reads of how each write finds and leaves the records of that run
- *   above it, at most (`datesReadRequests`); a call per file it copies
- *   (`files`); a call per Knowledge article, each published on its own, and
- *   the read of which are still drafts, at most; and what was sent the
- *   target before the gate (`sentBefore`):
+ *   above it, at most (`datesReadRequests`); what the files it copies send,
+ *   at most (`fileRequests`); a call per Knowledge article, each published on
+ *   its own, and the read of which are still drafts, at most; and what was
+ *   sent the target before the gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
  *   target's automation, its record types and limits read for the run, and
@@ -1324,8 +1325,8 @@ export function forgeRequestPartsOf(input: {
   readFirst?: ReadonlySet<string>;
   /** How the run sends its writes when it writes through the Bulk API; absent, every one by REST. */
   bulk?: ForgeBulkWrites;
-  /** The files the run copies, a call each. */
-  files?: number;
+  /** What copying the run's files sends, at most (`fileRequestsOf`, `countedFileRequests`). */
+  fileRequests?: number;
   /**
    * The requests the command line sent the target before the gate priced
    * the run, counted as they went (`countRequests`), the read of the
@@ -1360,7 +1361,6 @@ export function forgeRequestPartsOf(input: {
     .map(({ objectApiName, rows }) => ({ objectApiName, rows }));
   const { bulk } = input;
   const duplicates = requestsForRuledRows(writes, input.mayBlock);
-  const files = input.files !== undefined && input.files > 0 ? input.files : 0;
   // Published one at a time, those of them the source holds published: which are, no count says.
   const publications = input.plan.objects
     .filter(({ objectApiName }) => ARTICLE_OBJECT.test(objectApiName))
@@ -1388,7 +1388,7 @@ export function forgeRequestPartsOf(input: {
             0,
           )
         : runRequestsEstimate([...writes, ...updates])) +
-      files +
+      Math.max(0, input.fileRequests ?? 0) +
       publications +
       reads +
       dates +
@@ -1418,11 +1418,11 @@ export interface WholeOrgMeasures {
    */
   emailTextBytes?: number;
   /**
-   * The files it copies, as the source summed them: how many, and their
-   * bytes. Absent when it copies none, as it does unless asked; `unmeasured`
+   * The files it copies, as the source summed them: how many, those of them
+   * that are attachments, and their bytes. Absent when it copies none, as it does unless asked; `unmeasured`
    * when the source would neither sum them nor list them.
    */
-  files?: { count: number; bytes: number } | { unmeasured: true };
+  files?: { count: number; bytes: number; attachments?: number } | { unmeasured: true };
   /**
    * The requests its reads of the source still send once its gate lets it
    * through. Absent, the gate counts them: a page per 2,000 rows of each
@@ -1808,6 +1808,8 @@ export interface ForgeWriteBudgetInput {
   plan: Pick<WritePlan, 'objects' | 'leftOut'>;
   updatedAfterInsert?: readonly string[];
   readBack?: number;
+  /** Of a run that holds its files: what copying them sends, see {@link forgeRequestPartsOf}. */
+  fileRequests?: number;
   checkpoint?: RunCheckpointEstimate;
   mute?: number;
   deliverability?: number;
@@ -1865,7 +1867,7 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
       ...(whole
         ? {
             bulk: whole.measures.restOnly ? { restOnly: whole.measures.restOnly } : {},
-            ...(files && 'count' in files ? { files: files.count } : {}),
+            ...(files && 'count' in files ? { fileRequests: countedFileRequests(files) } : {}),
           }
         : {}),
     }),

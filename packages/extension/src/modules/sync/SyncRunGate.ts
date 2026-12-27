@@ -243,6 +243,8 @@ export interface SyncCountedWrite {
    * measured with them. Absent when none.
    */
   owedLookups?: Array<{ objectApiName: string; rows: number; batchSize?: number }>;
+  /** What copying the run's files sends the target, at most (`plannedFileRequests`). Absent when it copies none. */
+  fileRequests?: number;
 }
 
 /** Whether an object's write creates records: an insert, or an upsert that may. */
@@ -938,7 +940,8 @@ export async function measureSyncWrite(
           duplicateRules,
         }) +
         reads +
-        pastTheGate,
+        pastTheGate +
+        (counted.fileRequests ?? 0),
       ...checkpointPartOf(checkpoint),
       ...mutePartOf(measures.mutePlan?.()),
       ...(counted.readBack !== undefined && counted.readBack > 0

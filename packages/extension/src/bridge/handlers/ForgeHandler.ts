@@ -5797,6 +5797,7 @@ export class ForgeHandler implements DomainHandler {
         plan,
         ...(run.updatedAfterInsert ? { updatedAfterInsert: run.updatedAfterInsert } : {}),
         ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
+        ...(boundary.fileRequests !== undefined ? { fileRequests: boundary.fileRequests } : {}),
         ...(estimate ? { checkpoint: estimate } : {}),
         ...(leaseRequests !== undefined ? { mute: leaseRequests } : {}),
         ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),

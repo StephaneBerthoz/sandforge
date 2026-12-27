@@ -639,6 +639,41 @@ describe('ForgeExecutor, copying the files of the records it clones', () => {
     expect(summary.files?.lookupFailure).toBeUndefined();
   });
 
+  it('tells its gate what copying its files sends the target, on a dry run as on a run, and sends no more', async () => {
+    const told: Array<number | undefined> = [];
+    const run = async (options: ExecuteOptions) => {
+      const { deps } = fakeOrgs();
+      const updateRecords = vi.fn(async (_org: string, _object: string, rows: unknown[]) =>
+        rows.map(() => ({ id: '', success: true, errors: [] })),
+      );
+      await new ForgeExecutor({ ...deps, updateRecords }).execute(
+        GRAPH,
+        'src',
+        'tgt',
+        () => undefined,
+        {
+          ...SCOPED,
+          ...options,
+          beforeWrite: async ({ fileRequests }) => void told.push(fileRequests),
+        },
+      );
+      const ofFiles = [...deps.queryRecords.mock.calls, ...deps.insertRecords.mock.calls].filter(
+        ([org, asked]) => org === 'tgt' && /Content(Version|DocumentLink)/.test(asked),
+      );
+      return ofFiles.length + deps.insertFile.mock.calls.length;
+    };
+
+    expect(await run({ dryRun: true, files: FILES })).toBe(0);
+    const sent = await run({ files: FILES });
+    await run({});
+
+    // The contract: its insert, two reads back, two updates at most, and the
+    // link to the contact; the note: its insert.
+    expect(told).toEqual([6 + 1, 6 + 1, undefined]);
+    expect(sent).toBeGreaterThan(2);
+    expect(sent).toBeLessThanOrEqual(7);
+  });
+
   it('says on a dry run that the files would not fit, without stopping it', async () => {
     const { deps } = fakeOrgs(0);
 

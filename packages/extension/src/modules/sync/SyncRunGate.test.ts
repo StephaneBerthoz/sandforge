@@ -119,6 +119,14 @@ describe('syncWritePlan', () => {
 });
 
 describe('measureSyncWrite', () => {
+  it('prices what copying the files of its records sends the target', async () => {
+    const accounts = counted([{ objectApiName: 'Account', operation: 'insert', rows: 20 }]);
+    const without = await measureSyncWrite(accounts, measures());
+    const withFiles = await measureSyncWrite({ ...accounts, fileRequests: 60 }, measures());
+
+    expect(withFiles.check.apiRequests!.estimate).toBe(without.check.apiRequests!.estimate + 60);
+  });
+
   it('asks the target nothing for a run that writes nothing', async () => {
     const readStorage = vi.fn();
     const readApiBudget = vi.fn();

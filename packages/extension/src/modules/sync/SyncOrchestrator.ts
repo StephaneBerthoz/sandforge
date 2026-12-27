@@ -212,6 +212,7 @@ import {
 import {
   copyPlannedFiles,
   fileStorageShortfallRefusal,
+  plannedFileRequests,
   planRunFiles,
   SyncFilesRefusedError,
   type SyncFileDeps,
@@ -1241,7 +1242,8 @@ function lookupPassesOf(
  *   the target of those lookups before it writes them (`asksPast`), whether
  *   it reads back the dates of what it wrote (`dates`, `ownWrites`), and the
  *   relations it takes the platform's for, where the rows told them
- *   (`relationsLinked`).
+ *   (`relationsLinked`); and what copying its files sends (`files`,
+ *   `plannedFileRequests`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1261,6 +1263,7 @@ function countedWriteOf(
     asksPast?: number;
     dates?: boolean;
     relationsLinked?: number;
+    files?: number;
   } = {},
 ): GateInput {
   let alreadyCopied = 0;
@@ -1343,6 +1346,7 @@ function countedWriteOf(
     ...(relations > 0 ? { relationsByThePlatform: relations } : {}),
     ...(relationsOut > 0 ? { relationsLinked: relationsOut } : {}),
     ...(describedAgain > 0 ? { describedAgain } : {}),
+    ...(past.files !== undefined && past.files > 0 ? { fileRequests: past.files } : {}),
   };
 }
 
@@ -1765,6 +1769,7 @@ export class SyncOrchestrator {
               earlier.links,
               gateReads,
             ),
+            ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
           },
         ),
         earlier,
@@ -4083,6 +4088,7 @@ export class SyncOrchestrator {
                 dates:
                   OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
                   undefined,
+                ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
               },
             ),
             earlier,

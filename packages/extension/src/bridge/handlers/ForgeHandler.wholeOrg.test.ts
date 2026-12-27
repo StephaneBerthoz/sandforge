@@ -792,7 +792,9 @@ describe('forge:execute of the whole org', () => {
       };
       use(
         orchestratorHanding(
-          boundaryOf(measuresOf({ files: { count: 40, bytes: 300 * MB, overCeiling: 0 } })),
+          boundaryOf(
+            measuresOf({ files: { count: 40, attachments: 0, bytes: 300 * MB, overCeiling: 0 } }),
+          ),
         ),
       );
 
@@ -824,7 +826,9 @@ describe('forge:execute of the whole org', () => {
       };
       use(
         orchestratorHanding(
-          boundaryOf(measuresOf({ files: { count: 40, bytes: 3 * MB, overCeiling: 0 } })),
+          boundaryOf(
+            measuresOf({ files: { count: 40, attachments: 0, bytes: 3 * MB, overCeiling: 0 } }),
+          ),
         ),
       );
 

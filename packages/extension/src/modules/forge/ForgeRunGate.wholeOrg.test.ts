@@ -197,10 +197,15 @@ describe('the run part of a clone that writes through the Bulk API', () => {
     ).toBe(11);
   });
 
-  it('counts the second pass’s updates as jobs too, and a call per file copied', () => {
+  it('counts the second pass’s updates as jobs too, and what copying its files sends', () => {
     expect(
-      forgeRequestPartsOf({ plan, bulk: {}, updatedAfterInsert: ['Case', 'Account'], files: 40 }),
-    ).toEqual({ run: CASES + REST + CASES + 3 + 40 + TARGET_READS });
+      forgeRequestPartsOf({
+        plan,
+        bulk: {},
+        updatedAfterInsert: ['Case', 'Account'],
+        fileRequests: 240,
+      }),
+    ).toEqual({ run: CASES + REST + CASES + 3 + 240 + TARGET_READS });
   });
 });
 
@@ -698,7 +703,7 @@ describe('the dry run of a clone of the whole org, stopped at its gate', () => {
   ];
   const measures: WholeOrgMeasures = {
     emailTextBytes: 40 * MB,
-    files: { count: 450, bytes: 300 * MB },
+    files: { count: 450, bytes: 300 * MB, attachments: 50 },
   };
 
   it('says what the run would insert and take of both orgs, reading their limits and nothing else, writing nothing', async () => {
@@ -724,16 +729,17 @@ describe('the dry run of a clone of the whole org, stopped at its gate', () => {
     ]);
     expect(dry.totalRows).toBe(29_800);
     // The tasks in 15 REST calls, the emails in 6, the accounts in 4 with the 2
-    // the write links by their value, the files a call each, and what it
-    // reads of the target as it writes the four objects; and the read of
-    // whether the target delivers its emails, which this dry run did not
-    // make, at the most a run's sends.
+    // the write links by their value, the files six calls each and the
+    // attachments one, and what it reads of the target as it writes the four
+    // objects; and the read of whether the target delivers its emails, which
+    // this dry run did not make, at the most a run's sends.
     const targetReads = 4 * WHOLE_ORG_TARGET_READS_PER_OBJECT;
+    const files = 400 * 6 + 50;
     expect(dry.targetRequests).toMatchObject({
       verdict: 'fits',
-      estimate: CASES + 15 + 6 + 4 + 450 + targetReads + 2,
+      estimate: CASES + 15 + 6 + 4 + files + targetReads + 2,
       remaining: 4_900_000,
-      parts: { run: CASES + 15 + 6 + 4 + 450 + targetReads, deliverability: 2 },
+      parts: { run: CASES + 15 + 6 + 4 + files + targetReads, deliverability: 2 },
     });
     expect(dry.sourceRequests).toMatchObject({
       verdict: 'fits',

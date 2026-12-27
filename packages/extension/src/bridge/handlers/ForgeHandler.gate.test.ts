@@ -2584,6 +2584,18 @@ describe('forge:execute, the gate before the first write', () => {
       expect(calls).not.toContain('written');
     });
 
+    it('prices what copying the files of its records sends it', async () => {
+      limits = leaving(4);
+      handler.setForgeOrchestrator(orchestratorHanding({ ...boundaryOf(1), fileRequests: 60 }), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(refusal()).toContain('The run takes about 67 API requests');
+      expect(calls).not.toContain('written');
+    });
+
     it('prices too what the discovery of the graph it runs sent the target, never what it sent the source', async () => {
       limits = leaving(8);
       discovering(graphOf(), { source: 6, target: 4 });

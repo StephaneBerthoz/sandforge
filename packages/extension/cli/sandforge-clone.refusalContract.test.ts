@@ -458,3 +458,21 @@ describe('sandforge-clone, one alias given as the source and the target', () => 
     }
   });
 });
+
+describe('sandforge-clone, the price of the files it copies', () => {
+  it('is in what its gate announces of the target, its insert, its two reads back and its sharing', async () => {
+    const priced = async (...files: string[]): Promise<number> => {
+      const plays = await playRow(
+        { tool: 'sandforge-clone', run, arrange: () => cloneOrgs({ file: true }) },
+        { ...TABLE[0]!, line: lineOf(ENERGY, ...files) },
+      );
+      const dry = JSON.parse(plays.find(({ mode }) => mode === 'dry run --json')!.run.stdout) as {
+        apiRequests: { target: { estimate: number } };
+      };
+      return dry.apiRequests.target.estimate;
+    };
+
+    // The file storage the target has left is read before the gate, a request more.
+    expect(await priced('--files')).toBe((await priced()) + 5 + 1);
+  });
+});

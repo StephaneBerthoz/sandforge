@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 import type { ForgeFilesReport } from '@sandforge/shared';
 import {
+  fileRequestsOf,
+  countedFileRequests,
   copiedByTheRunRetried,
   copyFiles,
   fileFingerprint,
@@ -527,6 +529,93 @@ describe('copyFiles', () => {
         { objectApiName: 'ContentDocumentLink', stage: 'insert', failedCount: 1 },
       ]);
       expect(errors[0]?.samples[0]?.messages[0]).toContain('INVALID_FIELD: not for this file');
+    });
+  });
+
+  describe('the requests they send the target', () => {
+    /** A target that shares each file otherwise than the source, and how many requests it was sent. */
+    function counting() {
+      let requests = 0;
+      const answers = (count: number) =>
+        Array.from({ length: count }, () => ({ id: 'x', success: true, errors: [] }));
+      const deps = targetDeps({
+        queryRecords: vi.fn(async (_orgId: string, soql: string) => {
+          requests++;
+          return soql.includes('FROM ContentDocumentLink')
+            ? [{ Id: '06ATGT1', ShareType: 'C', Visibility: 'SharedUsers' }]
+            : [{ ContentDocumentId: '069NEW001' }];
+        }),
+        updateRecords: vi.fn(async () => {
+          requests++;
+          return answers(1);
+        }),
+        insertRecords: vi.fn(async (_orgId: string, _object: string, records: unknown[]) => {
+          requests += Math.ceil(records.length / 200);
+          return answers(records.length);
+        }),
+      });
+      const inserted = () => requests + vi.mocked(deps.insertFile).mock.calls.length;
+      return { deps, sent: inserted };
+    }
+    const shared = (n: number, hosts: FileToCopy['hosts']): FileToCopy =>
+      file({ sourceId: id('069', 100 + n), hosts });
+    const onCase = (n: number) => ({
+      id: id('500', 1_000 + n),
+      shareType: 'V',
+      visibility: 'AllUsers',
+    });
+    const attachment = file({
+      objectApiName: 'Attachment',
+      sourceId: id('00P', 1),
+      body: { objectApiName: 'Attachment', id: id('00P', 1) },
+      hosts: [{ id: CASE_1 }],
+    });
+
+    it('are at most those announced for ten files shared otherwise than the target shares them', async () => {
+      const files = Array.from({ length: 10 }, (_, n) => shared(n, file().hosts));
+      const { deps, sent } = counting();
+
+      await run(files, deps);
+
+      // The insert, two reads back, two updates of the sharing and the link.
+      expect(sent()).toBe(10 * 6);
+      expect(fileRequestsOf(files)).toBe(sent());
+      expect(countedFileRequests({ count: 10 })).toBe(sent());
+    });
+
+    it('are at most those announced for attachments, versions, copies to link and files on many records', async () => {
+      const remapper = createdCases();
+      for (let n = 0; n < 402; n++) remapper.add(onCase(n).id, `500MANY${n}`, 'Case');
+      const into = { documentId: '069HELD', linked: ['500NEW1'] };
+      const files = [
+        attachment,
+        shared(1, [file().hosts[0]!]),
+        shared(
+          2,
+          Array.from({ length: 402 }, (_, n) => onCase(n)),
+        ),
+        { ...shared(3, file().hosts), into },
+        { ...shared(4, file().hosts), into: { ...into, unchanged: true } },
+        { ...shared(5, [file().hosts[0]!]), into: { ...into, unchanged: true } },
+      ];
+      const { deps, sent } = counting();
+
+      await run(files, deps, remapper);
+
+      expect(sent()).toBe(1 + 5 + (5 + 3) + 2 + 1 + 0);
+      expect(fileRequestsOf(files, (sourceId) => remapper.get(sourceId))).toBe(sent());
+      // Which records a copy is linked to not known, it may be linked to them all.
+      expect(fileRequestsOf(files)).toBe(sent() + 1);
+    });
+
+    it('are those of the links alone for a file handed again with the records of another object', () => {
+      const one = shared(1, file().hosts);
+      expect(fileRequestsOf([one, one])).toBe(6 + 1);
+    });
+
+    it('are one an attachment of the files counted and not read', () => {
+      expect(countedFileRequests({ count: 10, attachments: 4 })).toBe(6 * 6 + 4);
+      expect(countedFileRequests({ count: 0 })).toBe(0);
     });
   });
 

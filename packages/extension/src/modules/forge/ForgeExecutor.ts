@@ -341,6 +341,7 @@ import {
   copiedByTheRunRetried,
   copyFiles,
   dryRunLine,
+  fileRequestsOf,
   filesRunError,
   ForgeFilesRefusedError,
   lookupFailure,
@@ -1162,6 +1163,8 @@ export interface ForgeWriteBoundary {
    * dry run, which reads none back, and when there is none to read.
    */
   readBack?: number;
+  /** What copying the files of the rows read sends the target, at most (`fileRequestsOf`). Absent when there is none. */
+  fileRequests?: number;
   /**
    * Of a clone of the whole org (`stream.everything`), what it measured of
    * both orgs besides the counts, for its gate to weigh the run on: see
@@ -1241,13 +1244,15 @@ export interface WholeOrgBoundary extends WholeOrgMeasures {
   /**
    * Of a run that copies files, the files it may copy as the source sums
    * them: the latest version of every Salesforce File kept in Salesforce and
-   * every attachment within the largest file copied (`count`, `bytes`) —
+   * every attachment within the largest file copied (`count`, `attachments`, `bytes`) —
    * those on the records the run creates are copied, so these are the most it
    * copies — and how many are past that size, which no clone copies
    * (`overCeiling`); `unmeasured` when the source would neither sum nor list
    * them. Absent when the run copies none.
    */
-  files?: { count: number; bytes: number; overCeiling: number } | { unmeasured: true };
+  files?:
+    | { count: number; attachments: number; bytes: number; overCeiling: number }
+    | { unmeasured: true };
   /**
    * The requests the run's reads of the source take still, past those made
    * before the gate (the counts, the describes, the text of the emails, the
@@ -2918,6 +2923,8 @@ interface ExecutionState {
    * whose files the run copies, when it is asked to. Empty otherwise.
    */
   readonly fileScope: Map<string, string[]>;
+  /** What copying the files chosen sends the target: see `ForgeWriteBoundary.fileRequests`. */
+  fileRequests: number;
   /** What the run did with the files, kept up to date as it goes; `null` when it copies none. */
   files: ForgeFilesReport | null;
   /** Per object, the fields left out of its records because they hold a file's content. */
@@ -6068,6 +6075,7 @@ export class ForgeExecutor {
       privateContacts: new PrivateContacts(runGraph, this.deps, targetOrgId),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
+      fileRequests: 0,
       files: null,
       fileContentFieldsLeftOut: new Map<string, Set<string>>(),
       maskedSourceFields: maskedEncryptedFields(
@@ -6967,6 +6975,7 @@ export class ForgeExecutor {
         objects: await this.stamps.withDatesRead(objects),
         ...(capped ? { capped } : {}),
         ...(readBack > 0 ? { readBack } : {}),
+        ...(state.fileRequests > 0 ? { fileRequests: state.fileRequests } : {}),
         ...(state.roots ? { roots: boundaryRootsOf(state.roots) } : {}),
         dryRun: config.dryRun,
       });
@@ -9473,9 +9482,12 @@ export class ForgeExecutor {
   private async filesOfTheOrg(
     state: ExecutionState,
     maxFileBytes: number,
-  ): Promise<{ bytes: number; count: number; overCeiling: number } | undefined> {
+  ): Promise<
+    { bytes: number; count: number; attachments: number; overCeiling: number } | undefined
+  > {
     let bytes = 0;
     let count = 0;
+    let attachments = 0;
     let overCeiling = 0;
     for (const { object, size, where } of WHOLE_ORG_FILES) {
       const within = [where, `${size} <= ${maxFileBytes}`].filter(Boolean).join(' AND ');
@@ -9484,12 +9496,13 @@ export class ForgeExecutor {
       if (!summed) return undefined;
       bytes += summed.bytes;
       count += summed.count;
+      if (object === 'Attachment') attachments = summed.count;
       const beyond = await this.deps
         .countRecords?.(state.sourceOrgId, `SELECT COUNT() FROM ${object} WHERE ${past}`)
         .catch((): undefined => undefined);
       overCeiling += beyond ?? 0;
     }
-    return { bytes, count, overCeiling };
+    return { bytes, count, attachments, overCeiling };
   }
 
   /** The bytes and number of the files of `object` under `where`: see `filesOfTheOrg`. */
@@ -12461,6 +12474,7 @@ export class ForgeExecutor {
     // Taking up a run that stopped: what it copied is not copied again, only
     // linked to the records it lacks, and is neither planned nor measured.
     const takenUp = await this.filesCopiedBefore(state, selected.files, deps);
+    state.fileRequests = fileRequestsOf(takenUp, (sourceId) => state.remapper.get(sourceId));
     const selection = {
       ...selected,
       files: takenUp.filter((file) => file.into?.unchanged !== true),

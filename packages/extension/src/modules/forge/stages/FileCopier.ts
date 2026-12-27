@@ -704,6 +704,60 @@ export function fileFingerprint(
   };
 }
 
+/** The links to records one call writes, as a call writes any record. */
+const LINKS_PER_CALL = 200;
+
+/**
+ * The calls {@link copyFiles} sends the target for a Salesforce File it holds
+ * no copy of, at most, besides its links: the insert of its version, the read
+ * of the document that made, the read of the link made with it, and the two
+ * updates that share it as the source does (`shareAsTheSource`).
+ */
+const NEW_DOCUMENT_CALLS = 5;
+
+/**
+ * The requests {@link copyFiles} sends the target for `files`, at most: each
+ * new Salesforce File its insert, what is read back of it, its sharing and
+ * its links; a version of an earlier copy its insert and its links; a copy
+ * that holds the version already its links alone, as a file handed twice the
+ * second time; an attachment its insert.
+ *
+ * @param copyOf - The target's id of a source record, where it is known
+ *   before the run writes: a copy linked to it already is not linked again.
+ */
+export function fileRequestsOf(
+  files: readonly FileToCopy[],
+  copyOf: (sourceId: string) => string | undefined = () => undefined,
+): number {
+  const met = new Set<string>();
+  return files.reduce((sum, { body, hosts, into, sourceId }) => {
+    if (body.objectApiName === 'Attachment') return sum + 1;
+    const again = met.has(sourceId);
+    met.add(sourceId);
+    if (!into && !again) {
+      return sum + NEW_DOCUMENT_CALLS + Math.ceil(Math.max(0, hosts.length - 1) / LINKS_PER_CALL);
+    }
+    const unlinked = hosts.filter(({ id }) => {
+      const copy = copyOf(id);
+      return copy === undefined || into?.linked.includes(copy) !== true;
+    });
+    const insert = again || into?.unchanged ? 0 : 1;
+    return sum + insert + Math.ceil(unlinked.length / LINKS_PER_CALL);
+  }, 0);
+}
+
+/**
+ * {@link fileRequestsOf} for files counted and not read, those of a clone of
+ * the whole org: each Salesforce File taken as new, its links as one call.
+ *
+ * @param files.attachments - Those of them that are attachments.
+ */
+export function countedFileRequests(files: { count: number; attachments?: number }): number {
+  const count = Math.max(0, files.count);
+  const attachments = Math.min(count, files.attachments ?? 0);
+  return (count - attachments) * (NEW_DOCUMENT_CALLS + 1) + attachments;
+}
+
 /** A version's fields: its title and file name. Who sees the document stays as the copy has it. */
 function versionFields(fields: Record<string, unknown>): Record<string, unknown> {
   const kept: Record<string, unknown> = {};

@@ -5416,7 +5416,12 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         stream: { everything: true },
       });
 
-      expect(gates[0]?.wholeOrg?.files).toEqual({ bytes: 123_456, count: 7, overCeiling: 2 });
+      expect(gates[0]?.wholeOrg?.files).toEqual({
+        bytes: 123_456,
+        count: 7,
+        attachments: 0,
+        overCeiling: 2,
+      });
 
       const asked = vi.mocked(orgs.deps.queryRecords).mock.calls.map(([, soql]) => soql);
       expect(asked.filter((soql) => /^SELECT SUM\(/.test(soql))).toEqual([
@@ -5452,6 +5457,7 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       expect(gates[0]?.wholeOrg?.files).toEqual({
         bytes: 10 + 20 + 30 + 5 + 6,
         count: 5,
+        attachments: 2,
         overCeiling: 1,
       });
     });

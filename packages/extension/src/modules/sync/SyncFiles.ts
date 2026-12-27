@@ -54,6 +54,7 @@ import {
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import {
   copyFiles,
+  fileRequestsOf,
   lookupFailure,
   plannedFilesReport,
   remainingStorageBytes,
@@ -977,6 +978,26 @@ export async function planRunFiles(input: {
       : {}),
   };
   return plan;
+}
+
+/**
+ * What copying the files of a run sends the target, at most, for its gate to
+ * price: each file as the copy sends it (`fileRequestsOf`), and the calls
+ * that delete the earlier copies of the attachments replaced.
+ *
+ * @param links - Per source record earlier runs wrote, its copy in the target.
+ */
+export function plannedFileRequests(
+  plan: Pick<SyncFilePlan, 'objects'>,
+  links: ReadonlyMap<string, string> = new Map(),
+): number {
+  const objects = [...plan.objects.values()];
+  return (
+    fileRequestsOf(
+      objects.flatMap(({ files }) => files),
+      (id) => links.get(id) ?? objects.find(({ held }) => held.has(id))?.held.get(id),
+    ) + objects.reduce((sum, { replacing }) => sum + Math.ceil(replacing.size / DELETE_BATCH), 0)
+  );
 }
 
 /** What copying one object's files came to. */
