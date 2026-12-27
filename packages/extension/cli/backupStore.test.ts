@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import {
   defaultBackupStoreOf,
   deletionsByOrg,
+  expiredLine,
   openBackupStore,
   restoredSliceLines,
   restoreTargetOf,
@@ -56,6 +57,33 @@ describe('defaultBackupStoreOf', () => {
       parseDataOpsArgs(['node', 'sandforge-dataops', 'anonymize', '--org', 'O', '--restore', 's'])
         .storeDir,
     ).toBe(store);
+  });
+});
+
+describe('expiredLine', () => {
+  const expired = { operationId: 'snap-1', days: 30, takenAt: '2026-10-01T09:00:00.000Z' };
+
+  it('says what the retention removed, and of a dry run what a run would remove', () => {
+    expect(expiredLine(expired)).toBe(
+      'removed snapshot snap-1, taken 2026-10-01T09:00:00.000Z: past the retention of 30 day(s) ' +
+        '(--max-age-days, 0 keeps them all)',
+    );
+    expect(expiredLine(expired, true)).toBe(
+      'a run would first remove snapshot snap-1, taken 2026-10-01T09:00:00.000Z: past the ' +
+        'retention of 30 day(s) (--max-age-days, 0 keeps them all); a dry run removes nothing',
+    );
+  });
+
+  it('names what goes with the snapshot of a Sync run, gone or still to go', () => {
+    const ofRun = { ...expired, syncRunId: 'run-7' };
+    expect(expiredLine(ofRun)).toContain(
+      '. It held what the Sync run run-7 wrote over: removing that run with sandforge sync ' +
+        '--remove no longer puts those values back',
+    );
+    expect(expiredLine(ofRun, true)).toContain(
+      '. It holds what the Sync run run-7 wrote over: once it is gone, removing that run with ' +
+        'sandforge sync --remove no longer puts those values back',
+    );
   });
 });
 

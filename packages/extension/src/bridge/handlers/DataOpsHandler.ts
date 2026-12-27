@@ -1369,6 +1369,7 @@ export class DataOpsHandler implements DomainHandler {
     checkpoints: () => new MaskingCheckpointStore(this.deps.configStore),
     log: (line) => this.deps.log(line),
     apply: () => this.applyWord(),
+    readOnly: () => this.backupRecords?.readOnly === true,
   });
 
   /**
@@ -3427,6 +3428,7 @@ export class DataOpsHandler implements DomainHandler {
     const days = backupMaxAgeDays(this.deps.services);
     if (days <= 0) return;
     const takenBefore = now - days * DAY_MS;
+    const removed = this.backupRecords?.readOnly ? 'A run would remove' : 'Removed';
     try {
       const since = this.retentionSince(now);
       for (const key of this.backupMetaKeys()) {
@@ -3446,7 +3448,9 @@ export class DataOpsHandler implements DomainHandler {
             ? ` — the values the Sync run ${meta.runId ?? '(unknown)'} wrote over, which ` +
               'removing that run no longer puts back'
             : '';
-        this.deps.log(`[INFO] Removed backup ${key}: taken more than ${days} day(s) ago${ofRun}`);
+        this.deps.log(
+          `[INFO] ${removed} backup ${key}: taken more than ${days} day(s) ago${ofRun}`,
+        );
         this.expiryListener?.({
           operationId: key.slice('backup:'.length),
           days,
@@ -3464,7 +3468,7 @@ export class DataOpsHandler implements DomainHandler {
         if (this.backupBusy(set.orgId)) continue;
         await this.removeSliceSet(set);
         this.deps.log(
-          `[INFO] Removed set of slices ${set.setId}: last moved more than ${days} day(s) ago` +
+          `[INFO] ${removed} set of slices ${set.setId}: last moved more than ${days} day(s) ago` +
             (set.state === 'open' ? ', its run left open and now over' : ''),
         );
         this.expiryListener?.({ operationId: set.setId, days, takenAt: set.startedAt });

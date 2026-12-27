@@ -172,13 +172,14 @@ and **Delete**:
   removing the run gives back: only their age takes those, and the run's card
   says until when. `sandforge backup` and `sandforge dataops` apply the same
   retention as they start, `--max-age-days` setting it (0 keeps them all), and
-  name on stderr each backup they remove, a Sync run's said as the run's. A
-  backup taken before
-  that setting existed is kept until you delete it: the retention counts from
-  the first start that had it, so an upgrade never takes a backup away. The Backups tab deletes
-  one, or every backup of the org; disconnecting an org asks whether its
-  backups go with it, and an erasure, or a masking verified with no value
-  left, offers to delete those taken before it, with the checkpoints
+  name on stderr each backup they remove, a Sync run's said as the run's; a
+  `--dry-run` of `sandforge dataops` leaves the store as it is, and names those
+  a run would first remove. A backup taken before that setting existed is kept
+  until you delete it: the retention counts from the first start that had it, so
+  an upgrade never takes a backup away. The Backups tab deletes one, or every
+  backup of the org; disconnecting an org asks whether its backups go with it,
+  and an erasure, or a masking verified with no value left, offers to delete
+  those taken before it, with the checkpoints
   ([What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
   A set of slices is never one of the ten: it goes whole, its age counted
   from when it last moved, and a slice is never deleted alone (see

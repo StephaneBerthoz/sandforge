@@ -21,12 +21,22 @@ import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/Config
 import { shareCommandLineRuns } from './auditTrail.js';
 import { sayCommittedFile } from './homeInGit.js';
 
-export function fileConfigStore(path: string): ConfigStore {
-  const backend: ConfigStoreBackend = {
-    getData: () =>
-      existsSync(path)
-        ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConfigEntry>)
-        : {},
+/**
+ * @param options.readOnly - Set for a dry run: what is set or deleted is held
+ *   in memory, for the rest of the command to read, and the file stays as it is.
+ */
+export function fileConfigStore(path: string, options: { readOnly?: boolean } = {}): ConfigStore {
+  const onDisk = (): Record<string, ConfigEntry> =>
+    existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConfigEntry>) : {};
+  let held: Record<string, ConfigEntry> | undefined;
+  const inMemory: ConfigStoreBackend = {
+    getData: () => (held ??= onDisk()),
+    setData: (data) => {
+      held = data;
+    },
+  };
+  const inFile: ConfigStoreBackend = {
+    getData: onDisk,
     // Its owner's alone to read: a store can hold what a run kept of an org.
     // Written beside it, then put in its place, the file is the one before or
     // the one after, never half of one: written in place, a process killed as
@@ -39,7 +49,7 @@ export function fileConfigStore(path: string): ConfigStore {
       renameSync(next, path);
     },
   };
-  const store = new ConfigStore(backend);
+  const store = new ConfigStore(options.readOnly ? inMemory : inFile);
   store.initialize();
   shareCommandLineRuns(store);
   sayCommittedFile(path);

@@ -944,17 +944,14 @@ describe('sandforge-dataops', () => {
 
         stderr = '';
         vi.setSystemTime(Date.parse('2026-11-15T09:00:00.000Z'));
-        await run(
-          'anonymize',
-          '--org',
-          'ORG',
-          '--object',
-          'Contact',
-          '--template',
-          'tpl-gdpr-standard',
-          '--dry-run',
-        );
-        expect(stderr).toContain(`removed snapshot ${snapshotId}`);
+        const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+        const template = ['--template', 'tpl-gdpr-standard'];
+        // A dry run says it, and leaves it: the next command still finds it to remove.
+        await run(...line, ...template, '--dry-run');
+        expect(stderr).toContain(`a run would first remove snapshot ${snapshotId}, taken `);
+        stderr = '';
+        await run(...line, ...template, '--yes');
+        expect(stderr).toContain(`removed snapshot ${snapshotId}, taken `);
       } finally {
         vi.useRealTimers();
       }

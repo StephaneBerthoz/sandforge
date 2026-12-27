@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -18,6 +18,24 @@ describe('fileConfigStore', () => {
       const second = fileConfigStore(path);
       expect(second.get('backup:op-1')).toEqual({ operationId: 'op-1', totalRecords: 3 });
       expect(second.getKeysByPrefix('backup:')).toEqual(['backup:op-1']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('holds what a dry run sets and deletes in memory, its file left as it is', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-cli-test-'));
+    const path = join(dir, 'snapshots.json');
+    try {
+      fileConfigStore(path).set('backup:op-1', { operationId: 'op-1' }, 'backups');
+      const before = readFileSync(path, 'utf8');
+
+      const dry = fileConfigStore(path, { readOnly: true });
+      dry.set('backup:op-2', { operationId: 'op-2' }, 'backups');
+      expect(dry.delete('backup:op-1')).toBe(true);
+
+      expect(dry.getKeysByPrefix('backup:')).toEqual(['backup:op-2']);
+      expect(readFileSync(path, 'utf8')).toBe(before);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

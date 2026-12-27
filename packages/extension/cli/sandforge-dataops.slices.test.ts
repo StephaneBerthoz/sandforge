@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -41,8 +50,10 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { SlicedOrg, type SlicedOrgOptions, type SlicedRow } from '../src/test/slicedOrg.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
+import { filesUnder } from './testing/filesUnder.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
+import { UNLISTED_KEY } from '../src/modules/dataops/unlistedBackups.js';
 import {
   main,
   maskingInterruptedLine,
@@ -420,6 +431,62 @@ describe('sandforge-dataops in slices', () => {
       expect(await run(org, ...line('--abandon', '--yes'))).toBeUndefined();
       expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
       expect(org.row(idOf(7))?.Email).not.toBe('person7@example.com');
+    });
+
+    it('leaves the store as it is in a dry run, whatever its age, and says what a run would first remove, which the run then does', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+      const setId = sets()[0]!.setId;
+      expect(keys()).toEqual([`${setId}.key`]);
+      // Forty days on, in a store whose retention has been in force for a year,
+      // with the file of a snapshot whose command was killed as it took it, noted
+      // before its first record.
+      const DAY = 24 * 60 * 60_000;
+      const kept = join(store, 'snapshots.json');
+      const aged = readFileSync(kept, 'utf8').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) =>
+        new Date(Date.parse(at) - 40 * DAY).toISOString(),
+      );
+      writeFileSync(kept, aged);
+      fileConfigStore(kept).set(
+        'backupRetention:since',
+        new Date(Date.now() - 365 * DAY).toISOString(),
+      );
+      fileConfigStore(kept).set(
+        `${UNLISTED_KEY}lost`,
+        new Date(Date.now() - 40 * DAY).toISOString(),
+      );
+      const lost = join(store, 'backups', 'lost__Contact.ndjson');
+      writeFileSync(lost, '{}\n');
+      utimesSync(lost, (Date.now() - 40 * DAY) / 1000, (Date.now() - 40 * DAY) / 1000);
+      const before = filesUnder(store);
+      const would =
+        /a run would first remove snapshot (\S+), taken \S+: past the retention of 30 day\(s\) \(--max-age-days, 0 keeps them all\); a dry run removes nothing/;
+
+      // Of the resume, which would find its set gone; and of a new run, which it would not stop.
+      expect(await run(org, ...line('--slices', '--resume', '--dry-run'))).toBe(1);
+      expect(would.exec(stderr)?.[1]).toBe(setId);
+      expect(stderr).toContain('There is nothing to resume');
+      expect(stdout + stderr).not.toMatch(/\bRemoved\b|\bremoved snapshot/);
+      expect(filesUnder(store)).toEqual(before);
+      expect(await run(org, ...line('--slices', '--dry-run'))).toBeUndefined();
+      expect(would.exec(stderr)?.[1]).toBe(setId);
+      expect(filesUnder(store)).toEqual(before);
+
+      // The way out the line names: kept whatever its age, the resume carries it on.
+      const forever = ['--max-age-days', '0'];
+      expect(
+        await run(org, ...line('--slices', '--resume', '--dry-run', ...forever)),
+      ).toBeUndefined();
+      expect(stdout).toContain('a resume carries on run');
+      expect(stderr).toBe('');
+      expect(filesUnder(store)).toEqual(before);
+
+      // The run applies the retention, its set, its slices and its key gone.
+      expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+      expect(stderr).toMatch(new RegExp(`^removed snapshot ${setId}, taken `, 'm'));
+      expect(sets().map((set) => set.setId)).not.toContain(setId);
+      expect(keys()).toEqual([]);
+      expect(existsSync(lost)).toBe(false);
     });
 
     it("refuses a new run while a set of the template is open, in the handler's words, naming --resume and --abandon: exit 1, nothing masked", async () => {

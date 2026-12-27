@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -326,6 +327,32 @@ describe('a journal no process writes any more, adopted', () => {
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects).toEqual([
       { objectApiName: 'Contact', done: false, afterId: idOf(2), refused: [] },
     ]);
+  });
+
+  it('reads the journal for a dry run and leaves it on the disk, read once by it, for the resume to adopt', () => {
+    const progress = contactProgress();
+    begin(journalsOf(), progress)?.sent(progress, batchOf(1, 2));
+    const written = readFileSync(journalFile(), 'utf8');
+    // What a dry run changes in its store, it holds in memory.
+    const inMemory = new ConfigStore(new InMemoryConfigStoreBackend());
+    inMemory.initialize();
+    const dry = journalsOf({
+      checkpoints: () => new MaskingCheckpointStore(inMemory),
+      readOnly: () => true,
+    });
+
+    for (let reading = 0; reading < 2; reading++) {
+      const { checkpoints: read, refusal } = dry.reading('org-1', 'tpl-1');
+      expect(refusal).toBeUndefined();
+      expect(read.load('org-1', 'tpl-1', FINGERPRINT)?.objects[0].afterId).toBe(idOf(2));
+    }
+
+    expect(said).toHaveLength(1);
+    expect(readFileSync(journalFile(), 'utf8')).toBe(written);
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+    journalsOf().adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects[0].afterId).toBe(idOf(2));
+    expect(existsSync(journalFile())).toBe(false);
   });
 
   it('leaves the journal of a run this handler writes, and adopts one another handler of the process left', () => {

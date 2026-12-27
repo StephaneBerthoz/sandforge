@@ -216,6 +216,11 @@ export interface MaskingJournalsDeps {
    * the words of whoever reads it, a sentence's middle: Apply, by default.
    */
   apply?: () => string;
+  /**
+   * Whether the store is a dry run's: a journal is read for where its run
+   * stopped, and stays on the disk, where the resume finds it.
+   */
+  readOnly?: () => boolean;
 }
 
 /**
@@ -429,6 +434,9 @@ export class MaskingJournals {
    */
   private readonly runsHere = new Set<string>();
 
+  /** The files a dry run took for where their run stopped, and left on the disk. */
+  private readonly leftThere = new Set<string>();
+
   constructor(private readonly deps: MaskingJournalsDeps) {}
 
   /** The folder the journals go in; none when the host keeps no backups on its disk. */
@@ -557,6 +565,16 @@ export class MaskingJournals {
       .of(runId, whole ? (marks) => marks.filter((mark) => this.died(mark)) : undefined);
   }
 
+  /**
+   * Take a journal away once what it says is kept. A dry run keeps it in
+   * memory alone: its file stays, and is not read again here.
+   */
+  private take(file: string, quietly = false): void {
+    if (this.deps.readOnly?.()) this.leftThere.add(file);
+    else if (quietly) removeQuietly(file);
+    else rmSync(file, { force: true });
+  }
+
   private adopt(
     orgId: string,
     templateId: string,
@@ -569,9 +587,10 @@ export class MaskingJournals {
     if (this.writing.has(file)) {
       return { state: 'writing', refusal: resumeRefusals.writtenHere(run) };
     }
+    if (this.leftThere.has(file)) return { state: 'none' };
     const read = readJournal(file);
     if ('none' in read) {
-      rmSync(file, { force: true });
+      this.take(file);
       return { state: 'none' };
     }
     if ('unread' in read) {
@@ -646,7 +665,7 @@ export class MaskingJournals {
     // answer either way, and stays, named.
     if (settled !== undefined && head.since !== settled.runId) {
       if (head.runId === settled.runId || settled.superseded.includes(head.runId)) {
-        removeQuietly(file);
+        this.take(file, true);
         const whose =
           head.runId === settled.runId
             ? 'a run that said where it got as it ended'
@@ -674,7 +693,7 @@ export class MaskingJournals {
     if (head.beyond !== undefined && made.sent) {
       checkpoints.clear(orgId, templateId);
       takeNotes();
-      rmSync(file, { force: true });
+      this.take(file);
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, the org ` +
           `having refused more than ${MAX_CHECKPOINT_REFUSED} of its records, more than a ` +
@@ -687,13 +706,13 @@ export class MaskingJournals {
     // back; the notes of the runs it would have taken the place of stay.
     if (!made.sent) {
       checkpoints.unmark(orgId, templateId, head.runId);
-      rmSync(file, { force: true });
+      this.take(file);
       return { state: 'unchanged' };
     }
     if (!made.checkpoint) {
       checkpoints.clear(orgId, templateId);
       takeNotes();
-      rmSync(file, { force: true });
+      this.take(file);
       this.deps.log(`${said} stopped without ending, its last call answered: nothing is left.`);
       return { state: 'cleared' };
     }
@@ -701,7 +720,7 @@ export class MaskingJournals {
     if (refused > MAX_CHECKPOINT_REFUSED || !checkpointSchema.safeParse(made.checkpoint).success) {
       checkpoints.clear(orgId, templateId);
       takeNotes();
-      rmSync(file, { force: true });
+      this.take(file);
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, leaving ` +
           `${refused} record(s) the org refused and the rows of the call it stopped during, ` +
@@ -720,7 +739,7 @@ export class MaskingJournals {
       return { state: 'kept', refusal: resumeRefusals.notKept(run, head.runId, why) };
     }
     takeNotes();
-    rmSync(file, { force: true });
+    this.take(file);
     this.deps.log(
       `${said} stopped without ending: where it got is kept from its journal, and a resume ` +
         'carries it on.',

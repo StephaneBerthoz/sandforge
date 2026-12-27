@@ -457,6 +457,22 @@ describe('nodeBackupFiles', () => {
     expect(await files.exists(path.join(dir, 'backups', 'wv-listed__Contact.ndjson'))).toBe(true);
   });
 
+  it('removes no file for a dry run, neither a backup it is asked to delete nor one left without metadata', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
+    await new BackupRecordStore(nodeBackupFiles(dir)).begin('wv-crashed', 'Contact');
+    const file = path.join(dir, 'backups', 'wv-crashed__Contact.ndjson');
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+    await utimes(file, twoDaysAgo, twoDaysAgo);
+    const store = new BackupRecordStore({ ...nodeBackupFiles(dir), readOnly: true });
+
+    expect((await store.sweep(['wv-crashed'], 24 * 60 * 60_000, Date.now())).removed).toEqual([]);
+    // Said as a run would find it, for what is noted of it.
+    expect(await store.delete('wv-crashed', 'Contact')).toBe('removed');
+    expect(await store.delete('wv-crashed', 'Lead')).toBe('absent');
+
+    expect(await nodeBackupFiles(dir).exists(file)).toBe(true);
+  });
+
   it.runIf(process.platform !== 'win32')(
     'writes a backup readable by its owner alone, its folder too',
     async () => {

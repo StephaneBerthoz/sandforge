@@ -47,6 +47,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { filesUnder } from './testing/filesUnder.js';
 import { main } from './sandforge-dataops';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
@@ -230,9 +231,12 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     const landed = rows.slice(200, 400).map((r) => ({ ...r }));
     stdout = '';
     stderr = '';
+    const before = filesUnder(store);
 
     expect(await run(...LINE, '--resume', '--dry-run')).toBeUndefined();
 
+    // The journal of the run killed among them, read for where it stopped.
+    expect(filesUnder(store)).toEqual(before);
     // Read back by Id as it says: the org took the call whole.
     expect(stdout).toContain(
       '  Contact: reads back by Id the 200 record(s) of the call it stopped during, whose ' +

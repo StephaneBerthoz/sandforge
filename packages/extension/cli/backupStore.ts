@@ -22,8 +22,11 @@ import {
   slicesOf,
   type BackupSet,
 } from '../src/modules/dataops/slices/backupSet.js';
+import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { listedNotes } from '../src/modules/dataops/backupNotes.js';
 import { erasedSinceKept, erasuresOf } from '../src/modules/dataops/restoreErasure.js';
+import { fileRunKeys, type RunKeyStore } from '../src/modules/dataops/slices/runKeyStore.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -163,18 +166,49 @@ export function settingsOf(args: {
   };
 }
 
+/** What a masking keeps in its store: the list of it all, the snapshots' records, the keys of its runs in slices. */
+export interface MaskingStore {
+  config: ConfigStore;
+  records: BackupRecordStore;
+  keys: RunKeyStore;
+}
+
+/**
+ * The store of a masking, as its command opens it. A dry run removes nothing
+ * from it, neither the snapshots past their age nor the journal of a run
+ * killed: what it would change it sees changed, in memory, so that it says
+ * what a run meets. The three are opened together: a journal taken off the
+ * disk for a checkpoint held in memory alone would be lost.
+ */
+export function maskingStore(storeDir: string, dryRun: boolean): MaskingStore {
+  const config = fileConfigStore(join(storeDir, 'snapshots.json'), { readOnly: dryRun });
+  const files = nodeBackupFiles(storeDir);
+  const keys = fileRunKeys(storeDir);
+  return dryRun
+    ? {
+        config,
+        records: new BackupRecordStore({ ...files, readOnly: true }),
+        keys: { ...keys, delete: () => Promise.resolve() },
+      }
+    : { config, records: new BackupRecordStore(files), keys };
+}
+
 /**
  * A snapshot the retention removed, as the line on stderr says it: the one a
  * Sync run kept of what it wrote over named, since removing that run no
  * longer puts those values back.
+ *
+ * @param dryRun - Said of a dry run, which removes none.
  */
-export function expiredLine(expired: BackupExpired): string {
+export function expiredLine(expired: BackupExpired, dryRun = false): string {
   const head =
-    `removed snapshot ${expired.operationId}` +
+    `${dryRun ? 'a run would first remove' : 'removed'} snapshot ${expired.operationId}` +
     `${expired.takenAt !== undefined ? `, taken ${expired.takenAt}` : ''}: ` +
-    `past the retention of ${expired.days} day(s) (--max-age-days, 0 keeps them all)`;
+    `past the retention of ${expired.days} day(s) (--max-age-days, 0 keeps them all)` +
+    (dryRun ? '; a dry run removes nothing' : '');
   return expired.syncRunId !== undefined
-    ? `${head}. It held what the Sync run ${expired.syncRunId || '(unknown)'} wrote over: ` +
+    ? `${head}. It ${dryRun ? 'holds' : 'held'} what the Sync run ` +
+        `${expired.syncRunId || '(unknown)'} wrote over: ${dryRun ? 'once it is gone, ' : ''}` +
         'removing that run with sandforge sync --remove no longer puts those values back'
     : head;
 }

@@ -37,6 +37,7 @@ import {
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
+  maskingStore,
   restoreErasedSince,
   restoreTargetOf,
   settingsOf,
@@ -44,14 +45,13 @@ import {
   valuesOf,
 } from './backupStore.js';
 import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { anonymizationSettingRefusal, lineRunMode } from './anonymizationSetting.js';
 import { confirm } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
-import { fileConfigStore } from './fileConfigStore.js';
 import {
   BACKUP_CAP_MAX,
   BACKUP_CAP_MIN,
@@ -64,9 +64,7 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
-import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { BackupSetStore, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
-import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { bytesWords, diskNeeded } from '../src/modules/dataops/slices/slicePlan.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { journalDirOf } from './sandforge-clone.js';
@@ -270,7 +268,8 @@ Options:
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
                          that run then no longer puts back; 0 keeps them all
-                         (default: 30)
+                         (default: 30). A --dry-run removes none, and names those
+                         a run would first remove
   --store <dir>          where snapshots, saved templates and checkpoints live, a
                          folder of your own, and the key of each run in slices
                          until its set ends, in keys/, read by its owner alone;
@@ -1704,7 +1703,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const production = WRITING_MODES.includes(args.mode)
     ? productionMasking(args.org, identity, args.mode === 'restore')
     : undefined;
-  const configStore = fileConfigStore(join(args.storeDir, 'snapshots.json'));
+  const dryRun = args.mode === 'dry-run';
+  const kept = maskingStore(args.storeDir, dryRun);
+  const configStore = kept.config;
 
   // What the panel would have received, kept rather than posted; the progress
   // of a run is printed as it goes, every tenth of the way.
@@ -1776,17 +1777,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const handler = new DataOpsHandler(handlerDeps);
   // What the template leaves, read by a dry run: the panel's own handler of it.
   const templateHandler = new DataOpsTemplateHandler(handlerDeps);
-  // Every snapshot the retention removes is said on stderr, the one a Sync
-  // run kept named, and the retention runs to its end before anything else.
+  // Every snapshot the retention removes, or would after a dry run, is said on
+  // stderr, the one a Sync run kept named, and the retention runs to its end
+  // before anything else.
   handler.setExpiryListener((expired) =>
-    process.stderr.write(`${saidLine(expiredLine(expired))}\n`),
+    process.stderr.write(`${saidLine(expiredLine(expired, dryRun))}\n`),
   );
   // The key of a run in slices, kept in the store until its set ends, and
   // gone with a set the retention removes as the store is opened: without
   // it, a resume by another command was refused, its key lost with the
   // process that drew it.
-  handler.setRunKeyStore(fileRunKeys(args.storeDir));
-  handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(args.storeDir)));
+  handler.setRunKeyStore(kept.keys);
+  handler.setBackupRecordStore(kept.records);
   await handler.swept();
   // The Sync runs the command line kept: a restore of a run's snapshot reads
   // when the run last wrote, and leaves what changed since as it is.
@@ -2503,7 +2505,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     } else {
       // Against the values the run kept, in the store it kept them in.
       const verifier = new DataOpsVerifyHandler(handlerDeps);
-      verifier.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(args.storeDir)));
+      verifier.setBackupRecordStore(kept.records);
       const outcome = await verifyAndSay(
         verifier,
         { orgId: args.org, backupId },

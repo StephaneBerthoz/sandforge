@@ -29,6 +29,8 @@ export interface BackupRecordStoreDeps {
   rm: (filePath: string) => Promise<void>;
   /** The files directly in a directory, each with when it was last written; none when it is not there. */
   listFiles: (dirPath: string) => Promise<StoredFile[]>;
+  /** Set for a dry run: the store removes no file, whatever it is asked. */
+  readOnly?: true;
 }
 
 /** A file of a directory, and when it was last written. */
@@ -190,6 +192,11 @@ export class BackupRecordStore {
     );
   }
 
+  /** Whether the store is a dry run's, which removes nothing: what it is asked to remove, a run would. */
+  get readOnly(): boolean {
+    return this.deps.readOnly === true;
+  }
+
   /** Absolute path of one object's records within a backup, in one form or the other. */
   private filePath(
     operationId: string,
@@ -290,7 +297,8 @@ export class BackupRecordStore {
 
   /**
    * Remove one object's records, in whichever form they were written. Missing
-   * files are not an error.
+   * files are not an error. A dry run's store removes none, and says of them
+   * what a run would.
    */
   async delete(operationId: string, objectApiName: string): Promise<RecordsRemoval> {
     let here = false;
@@ -298,6 +306,7 @@ export class BackupRecordStore {
     for (const form of ['lines', 'array'] as const) {
       const file = this.filePath(operationId, objectApiName, form);
       here = (await this.deps.exists(file)) || here;
+      if (this.readOnly) continue;
       await this.deps.rm(file).catch(() => {
         left = true;
       });
@@ -333,6 +342,7 @@ export class BackupRecordStore {
     olderThanMs: number,
     now: number,
   ): Promise<{ removed: string[]; emptied: string[]; kept: string[] }> {
+    if (this.readOnly) return { removed: [], emptied: [], kept: [] };
     const removed: string[] = [];
     const emptied: string[] = [];
     const kept: string[] = [];
