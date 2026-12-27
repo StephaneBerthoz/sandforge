@@ -430,13 +430,11 @@ describe('objectsReadFirst', () => {
   };
 
   it('names the objects with a key and a field only an insert sets, as the target describes them', async () => {
-    const keys = ['Lot__c', 'Contact', 'Lead'].map((objectApiName) => ({
-      objectApiName,
-      field: 'Ext__c',
-    }));
+    const objects = ['Lot__c', 'Contact', 'Lead'];
+    const keys = objects.map((objectApiName) => ({ objectApiName, field: 'Ext__c' }));
 
     const first = await objectsReadFirst(
-      { keys, setAside: [], unread: [], targetUnread: [] },
+      { objects, keys, setAside: [], unread: [], targetUnread: [] },
       target,
     );
 
