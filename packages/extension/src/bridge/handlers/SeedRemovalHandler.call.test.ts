@@ -81,10 +81,15 @@ function targetOrg() {
     ['Account', [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }]],
   ]);
   const bin = new Map<string, Row>();
+  const session = { viewAllData: true };
   const pick = (row: Row, columns: string): Record<string, unknown> =>
     Object.fromEntries(columns.split(', ').map((c) => [c, row[c]]));
   const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
     const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    // Read as a user who holds View All Data, unless a test says not.
+    if (soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
+      return answer([{ PermissionsViewAllData: session.viewAllData }]);
+    }
     const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
     if (deleted) {
       const wanted = deleted[1].split(', ').map((q) => q.slice(1, -1));
@@ -178,7 +183,7 @@ function targetOrg() {
       ),
     }),
   };
-  return { conn, rows };
+  return { conn, rows, session };
 }
 
 /** Nothing of the target's automation runs on the seed's objects. */
@@ -465,6 +470,24 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     });
     expect((await runs.get('seed-killed'))?.brokenCalls).toBeUndefined();
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
+  });
+
+  it('keeps the call named by the sweep and by the list of a user without View All Data, and says who settles it', async () => {
+    org.rows.set('Contact', []);
+    org.session.viewAllData = false;
+
+    await handler.handle(buildMsg('seed:remove:sweep', { runId: 'seed-killed' }));
+    expect(posted('seed:remove:sweep:response')[0]?.call).toMatchObject({ settled: false });
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+    expect(removed()).toMatchObject({
+      status: 'partial',
+      inFlightCall: {
+        settled: false,
+        said: expect.stringContaining('as a user who has View All Data'),
+      },
+    });
+    expect((await runs.get('seed-killed'))?.inFlight).toBeDefined();
   });
 
   it('takes the sweep confirmed after its list settled the call, nothing else left of the seed, never refused as done already', async () => {

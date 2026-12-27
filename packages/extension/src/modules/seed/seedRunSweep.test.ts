@@ -578,7 +578,11 @@ describe('seedWrittenBetween', () => {
     await sweepInputOfRun(
       run,
       clock,
-      { ...org, serverTime: async () => '2026-10-18T09:30:00.000Z' },
+      {
+        ...org,
+        serverTime: async () => '2026-10-18T09:30:00.000Z',
+        query: async () => ({ totalSize: 0, records: [] }),
+      },
       () =>
         seedSweepInput(
           org,

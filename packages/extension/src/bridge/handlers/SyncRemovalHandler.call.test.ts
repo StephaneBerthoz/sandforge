@@ -88,10 +88,15 @@ function targetOrg() {
     ['Account', [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }]],
   ]);
   const bin = new Map<string, Row>();
+  const session = { viewAllData: true };
   const pick = (row: Row, columns: string): Record<string, unknown> =>
     Object.fromEntries(columns.split(', ').map((c) => [c, row[c]]));
   const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
     const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    // Read as a user who holds View All Data, unless a test says not.
+    if (soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
+      return answer([{ PermissionsViewAllData: session.viewAllData }]);
+    }
     const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
     if (deleted) {
       const wanted = deleted[1].split(', ').map((q) => q.slice(1, -1));
@@ -185,7 +190,7 @@ function targetOrg() {
       ),
     }),
   };
-  return { conn, rows };
+  return { conn, rows, session };
 }
 
 /** Nothing of the target's automation runs on the run's objects. */
@@ -503,6 +508,37 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(await nextRun('Invoice__c')).toEqual({});
     // Nothing deleted: the account the run created is still there.
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
+  });
+
+  it('keeps the call named by the sweep and by the list of a user without View All Data, and says who settles it', async () => {
+    // Nothing of the call was shown to that user, who may not see it: the
+    // list settled the call, and the run's next removals named it no more.
+    org.rows.set('Contact', []);
+    org.session.viewAllData = false;
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+
+    const listed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .find((message) => message.type === 'sync:remove:sweep:response');
+    expect(listed?.payload.call).toMatchObject({ objectApiName: 'Contact', settled: false });
+    expect((await runs.get('run-killed'))?.inFlight).toBeDefined();
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect((await runs.get('run-killed'))?.inFlight).toBeDefined();
+    const removed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .find((message) => message.type === 'sync:remove:response');
+    expect(removed?.payload.result).toMatchObject({
+      status: 'partial',
+      inFlightCall: {
+        settled: false,
+        said: expect.stringContaining('as a user who has View All Data'),
+      },
+    });
   });
 
   it('takes the sweep confirmed after its list settled the call, nothing else left of the run, never refused as done already', async () => {

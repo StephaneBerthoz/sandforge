@@ -507,6 +507,23 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stderr).not.toContain('stopped during a call');
     });
 
+    it('leaves the call named when the listing was read as a user without View All Data, exit 0 as before', async () => {
+      killedJournal(dir, QUICK_LINES);
+      withoutTheCallsContacts();
+      org.session.viewAllData = false;
+
+      expect(await remove('--sweep-list', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during stays named: nothing of it was ' +
+          'found, but the user the org is read as has no View All Data, and a record it cannot ' +
+          "see may still be there: the run's removal, its sweep or its listing, settles the call " +
+          'as a user who has View All Data\n',
+      );
+      await expect(openCalls()).resolves.toHaveLength(1);
+    });
+
     it('leaves the call named while the listing finds its contacts, and says what takes them', async () => {
       killedJournal(dir, QUICK_LINES);
 
@@ -585,14 +602,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       await remove('--sweep-list');
       await expect(openCalls()).resolves.toEqual([]);
       const reads = [...new Set(org.queries.slice(before))];
-      // Those the mark rests on: the reads of the call's object, and those
-      // that date the load's records, in the org and its recycle bin.
+      // Those the mark rests on: the reads of the call's object, those that
+      // date the load's records, in the org and its recycle bin, and the one
+      // that tells whether the user it is read as sees them all.
       const resting = reads.filter(
         (soql) =>
-          /\bFROM\s+Contact\b/i.test(soql) ||
+          /\bFROM\s+(Contact|UserPermissionAccess)\b/i.test(soql) ||
           /^SELECT Id, CreatedDate FROM (Account|Case) WHERE Id IN/i.test(soql),
       );
-      expect(resting.length).toBeGreaterThanOrEqual(3);
+      expect(resting.length).toBeGreaterThanOrEqual(4);
       for (const soql of resting) {
         // Written again, the journal names the call open.
         killedJournal(dir, QUICK_LINES);

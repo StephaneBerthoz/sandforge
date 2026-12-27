@@ -168,6 +168,8 @@ describe('what a sweep of a run that stopped during a call is told', () => {
   };
   const removal = {
     serverTime: vi.fn(async () => new Date(AT + 3_000).toISOString()),
+    // Read as a user who holds View All Data.
+    query: async () => ({ totalSize: 1, records: [{ PermissionsViewAllData: true }] }),
     queryDeleted: vi.fn(async () => ({
       records: [{ Id: '001000000000001AAA', CreatedDate: '2026-10-14T08:00:03.000Z' }],
     })),
@@ -485,6 +487,7 @@ describe('settling the call once a sweep looked through its window', () => {
   const clockAt = (ahead: number | undefined, createdAt = '2026-10-14T08:00:03.000Z') => ({
     ahead: () => ahead,
     recordsDated: async () => ({ first: createdAt, last: createdAt }),
+    unseen: async () => undefined,
   });
   const base = { run, call: CALL, listing: covering, clock: clockAt(0), now };
 
@@ -677,7 +680,7 @@ describe('settling the call once a sweep looked through its window', () => {
     const undated = await settleCoveredCall({
       ...base,
       store,
-      clock: { ahead: () => 0, recordsDated: async () => undefined },
+      clock: { ahead: () => 0, recordsDated: async () => undefined, unseen: async () => undefined },
       by: 'sweep-list',
     });
     expect(undated.line).toContain(
@@ -691,7 +694,11 @@ describe('settling the call once a sweep looked through its window', () => {
       ...base,
       run: { runId: 'run-cut', created: [] },
       store: { settleInFlight: async () => true },
-      clock: { ahead: () => 600_000, recordsDated: async () => undefined },
+      clock: {
+        ahead: () => 600_000,
+        recordsDated: async () => undefined,
+        unseen: async () => undefined,
+      },
       listing: listing(AT + 600_000 - 5_000, AT + 600_000 + SWEEP_TRAIL_MS),
       by: 'sweep-list',
     });

@@ -79,8 +79,8 @@ export interface LoadCallToSettle {
    * mapping that failed once let the mark go without the clock's check.
    */
   created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | { unread: string };
-  /** The org, to read its clock and how it dated those records. */
-  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
+  /** The org, to read its clock, how it dated those records, and whether its user sees them all. */
+  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted' | 'query'>;
   /** What the sweep listed, or the listing that names what it was to take. */
   listing: ForgeSweepListing | undefined;
   /** What the sweep did, for one that ran: what it left, rather than what its listing found. */
@@ -154,6 +154,7 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
     };
   }
   const clock = orgClock();
+  clock.readsOrg(removal);
   await clock
     .of(() => removal.serverTime())()
     .catch(() => undefined);
@@ -319,7 +320,7 @@ export interface RemovalCalls {
 export async function removalCallsOf(input: {
   store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
   load: LoadWithCalls;
-  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
+  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted' | 'query'>;
   sweeping: { readonly listing: ForgeSweepListing | undefined } | undefined;
   sweep: ForgeSweepResult | undefined;
   signal?: AbortSignal;

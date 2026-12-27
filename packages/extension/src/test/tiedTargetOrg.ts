@@ -17,6 +17,9 @@
  * failed on a real org (a feed item keeps no `LastModifiedById`). Its counts
  * also go five to a `/composite` (`compositeOver`).
  *
+ * Asked whether the user it is read as holds View All Data, it answers yes
+ * unless told (`session`), and serves every row either way.
+ *
  * Every read and every write is noted in order (`events`), as a write path's
  * order test counts them.
  *
@@ -94,6 +97,8 @@ export interface TiedOrgState {
   events: TiedEvent[];
   /** What a delete does to other records beside what the shapes say: a roll-up restamping its parent. */
   hooks: { onDestroy?: (object: string, row: TiedRow) => void };
+  /** The user it is read as: one who holds View All Data unless a test says not. */
+  session: { viewAllData: boolean };
   /** The subrequests of each composite sent. */
   composites: number[];
   add(object: string, ...rows: TiedRow[]): void;
@@ -141,6 +146,14 @@ function connOf(
     );
     if (!parts) throw new Error(`MALFORMED_QUERY: ${soql}`);
     const [, columns, object, where, ordered, limit] = parts;
+    // The one row the org always answers, of the session's user: a test's own, where it added one.
+    if (
+      soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess' &&
+      !org.rows.has(object)
+    ) {
+      const records = [{ PermissionsViewAllData: org.session.viewAllData }];
+      return { totalSize: 1, done: true, records };
+    }
     if (!org.rows.has(object)) {
       throw Object.assign(new Error(`INVALID_TYPE: sObject type '${object}' is not supported.`), {
         errorCode: 'INVALID_TYPE',
@@ -416,6 +429,7 @@ export function tiedTargetOrg(user: string, options: TiedOrgOptions = {}): TiedT
     queries: [],
     events: [],
     hooks: {},
+    session: { viewAllData: true },
     composites: [],
     add(object, ...rows) {
       org.rows.set(object, [...(org.rows.get(object) ?? []), ...rows]);

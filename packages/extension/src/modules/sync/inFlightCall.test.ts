@@ -31,10 +31,19 @@ const listing = (made: number): ForgeSweepListing => ({
   handWork: [],
 });
 
-/** The org's clock, read once: as this machine's. */
-async function clockReadNow() {
+/** An org read as a user who holds View All Data, or not. */
+const readAs = (viewAllData: boolean) => ({
+  query: vi.fn(async () => ({
+    totalSize: 1,
+    records: [{ PermissionsViewAllData: viewAllData }] as unknown[],
+  })),
+});
+
+/** The org's clock, read once: as this machine's, the org read as a user who sees every record. */
+async function clockReadNow(org = readAs(true)) {
   const clock = orgClock(() => Date.parse('2026-09-20T12:00:00.000Z'));
   await clock.of(async () => '2026-09-20T12:00:00.000Z')();
+  clock.readsOrg(org);
   return clock;
 }
 
@@ -149,6 +158,66 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
   });
 });
 
+describe('settleCoveredCall, by what a user without View All Data was shown', () => {
+  const run = { runId: 'run-1', created: [] };
+  const call = { objectApiName: 'Contact', rows: 2, at: AT };
+  const settledAs = async (org: ReturnType<typeof readAs>, made = 0) => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const said = await settleCoveredCall({
+      store,
+      run,
+      call,
+      listing: listing(made),
+      clock: await clockReadNow(org),
+      by: 'sweep-list',
+    });
+    return { said, store };
+  };
+
+  it('keeps the call named: what sharing hides from that user is no record gone', async () => {
+    // Records of the call the reader could not see were in the org: the listing
+    // found nothing, the call was settled, and no removal named it again.
+    const { said, store } = await settledAs(readAs(false));
+
+    expect(said).toEqual({
+      settled: false,
+      line:
+        '  the call of 2 Contact row(s) the run stopped during stays named: nothing of it was ' +
+        'found, but the user the org is read as has no View All Data, and a record it cannot ' +
+        "see may still be there: the run's removal, its sweep or its listing, settles the call " +
+        'as a user who has View All Data',
+    });
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
+  it('keeps it named when the permission could not be read, or no org was given to read it', async () => {
+    const refusing = readAs(true);
+    refusing.query.mockRejectedValue(new Error('INVALID_TYPE: UserPermissionAccess'));
+    const { said, store } = await settledAs(refusing);
+
+    expect(said.settled).toBe(false);
+    expect(said.line).toContain(
+      'has View All Data could not be read (INVALID_TYPE: UserPermissionAccess)',
+    );
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+    expect(await orgClock().unseen()).toBe('the user the org is read as is not known');
+  });
+
+  it('asks for it once, and only of a call it would settle', async () => {
+    const seesAll = readAs(true);
+    expect((await settledAs(seesAll)).said.settled).toBe(true);
+    expect(seesAll.query).toHaveBeenCalledTimes(1);
+
+    const left = readAs(false);
+    expect((await settledAs(left, 2)).said.line).toContain('2 tied to the run');
+    expect(left.query).not.toHaveBeenCalled();
+
+    const clock = await clockReadNow(seesAll);
+    await Promise.all([clock.unseen(), clock.unseen()]);
+    expect(seesAll.query).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('settleCoveredCall, of a run that created nothing', () => {
   const run = { runId: 'run-1', created: [] };
   /** The call as a machine five minutes behind the org dated it: 10:02:05 by the org's clock. */
@@ -235,6 +304,7 @@ describe('the dating of a run’s records a call is settled by, read past its en
    */
   function orgHolding(kept: readonly string[], middle?: () => void) {
     return {
+      ...readAs(true),
       serverTime: async () => '2026-09-20T12:00:00.000Z',
       queryDeleted: vi.fn(async (soql: string) => {
         if (soql.includes(`'${ids[200]}'`)) middle?.();
@@ -249,7 +319,7 @@ describe('the dating of a run’s records a call is settled by, read past its en
 
   /** The call settled, or not, by a listing that found nothing, the records dated by `org`. */
   async function settledBy(
-    org: Pick<ReturnType<typeof orgHolding>, 'serverTime' | 'queryDeleted'>,
+    org: Pick<ReturnType<typeof orgHolding>, 'serverTime' | 'queryDeleted' | 'query'>,
     stop: AbortController,
   ) {
     const clock = orgClock(() => Date.parse('2026-09-20T12:00:00.000Z'));
@@ -288,6 +358,7 @@ describe('the dating of a run’s records a call is settled by, read past its en
   /** The org failing the statement of the run's accounts that `fails` names, holding none of them. */
   function orgFailing(fails: (soql: string) => boolean) {
     return {
+      ...readAs(true),
       serverTime: async () => '2026-09-20T12:00:00.000Z',
       queryDeleted: vi.fn(async (soql: string) => {
         if (fails(soql)) throw new Error('request to the org failed, reason: ECONNRESET');

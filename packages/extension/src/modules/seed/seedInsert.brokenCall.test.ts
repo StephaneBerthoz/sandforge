@@ -288,6 +288,7 @@ describe('a Seed run whose REST call broke once out', () => {
         {
           queryDeleted: async () => ({ records: [] }),
           serverTime: async () => new Date().toISOString(),
+          query: async () => ({ totalSize: 0, records: [] }),
         },
         async () => ({}) as SweepInput,
       );

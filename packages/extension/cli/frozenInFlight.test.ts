@@ -535,6 +535,7 @@ describe('settleLoadCall', () => {
   /** The org: its clock as this machine's, the load's account dated as it wrote it. */
   const org = {
     serverTime: async () => new Date().toISOString(),
+    query: async () => ({ totalSize: 1, records: [{ PermissionsViewAllData: true }] }),
     queryDeleted: async () => ({
       records: [{ Id: '001000000000001AAA', CreatedDate: '2026-10-01T10:00:02.000+0000' }],
     }),

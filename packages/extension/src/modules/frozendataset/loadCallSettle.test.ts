@@ -41,6 +41,11 @@ const SWEPT: ForgeSweepResult = { status: 'success', objects: [], unread: [], ha
 function orgOf() {
   return {
     serverTime: vi.fn(async () => new Date().toISOString()),
+    // Read as a user who holds View All Data.
+    query: vi.fn(async () => ({
+      totalSize: 1,
+      records: [{ PermissionsViewAllData: true }] as unknown[],
+    })),
     queryDeleted: vi.fn(async () => ({
       records: [{ Id: ACCOUNT, CreatedDate: '2026-10-01T10:00:01.000+0000' }],
     })),
@@ -88,6 +93,20 @@ describe('settleLoadCall', () => {
 
     await expect(settled).resolves.toMatchObject({ settled: true });
     expect(store.settleCall).toHaveBeenCalledWith(CALL, CALL.at, 'sweep', expect.any(String));
+  });
+
+  it('settles nothing by what a user without View All Data was shown, and says who settles it', async () => {
+    // Its sweep found nothing of the call: records of it that user cannot see
+    // stayed in the org, and no step of the load named the call again.
+    const org = orgOf();
+    org.query.mockResolvedValue({ totalSize: 1, records: [{ PermissionsViewAllData: false }] });
+    const { store, settled } = settling({ removal: org });
+
+    const said = await settled;
+    expect(said.settled).toBe(false);
+    expect(said.line).toContain('stays named: nothing of it was found, but the user the org is ');
+    expect(said.line).toContain('as a user who has View All Data');
+    expect(store.settleCall).not.toHaveBeenCalled();
   });
 
   it('settles nothing when the mapping that names the load’s records could not be read', async () => {

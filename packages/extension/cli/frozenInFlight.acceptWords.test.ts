@@ -35,6 +35,7 @@ describe('settleLoadCall, a call no sweep can check', () => {
       created: [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }],
       removal: {
         serverTime: async () => new Date().toISOString(),
+        query: async () => ({ totalSize: 1, records: [{ PermissionsViewAllData: true }] }),
         queryDeleted: async () => ({ records: [] }),
       },
       listing: LISTING,

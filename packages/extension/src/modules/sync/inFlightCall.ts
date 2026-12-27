@@ -23,7 +23,9 @@
  * the org's clock stood as the run wrote, by the reading its file keeps
  * (`clockReadings`), or, of a file that keeps none, when the sweep read it
  * ({@link orgClock}), checked against how the org dated the run's own
- * records, and a call that cannot be placed so settles nothing.
+ * records, and a call that cannot be placed so settles nothing. Nor does what
+ * a user without View All Data was shown: a sweep and its listing leave out,
+ * without a word, what sharing hides from the user they read as.
  *
  * Kept here, beside the runs it settles, for the Sync page's removal as for
  * the command lines: settled by the command line alone, a call a closed
@@ -34,6 +36,7 @@
 
 import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { unseenIn, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
 import { aheadAt } from './clockReadings.js';
@@ -302,6 +305,13 @@ export interface OrgClock {
    * never told how.
    */
   recordsDated(): Promise<ForgeWrittenBetween | null | undefined>;
+  /** The org the sweep reads, whose user {@link OrgClock.unseen} is told of. */
+  readsOrg(org: ReadAsConnection): void;
+  /**
+   * Why what was read of the org may leave a record out ({@link unseenIn}),
+   * read once when asked; undefined for a user who sees every record.
+   */
+  unseen(): Promise<string | undefined>;
 }
 
 /**
@@ -315,6 +325,8 @@ export function orgClock(now: () => number = () => Date.now()): OrgClock {
   let ahead: number | undefined;
   let dating: (() => Promise<ForgeWrittenBetween | null | undefined>) | undefined;
   let dated: Promise<ForgeWrittenBetween | null | undefined> | undefined;
+  let read: ReadAsConnection | undefined;
+  let unseen: Promise<string | undefined> | undefined;
   return {
     of: (serverTime) => async () => {
       const before = now();
@@ -331,6 +343,13 @@ export function orgClock(now: () => number = () => Date.now()): OrgClock {
       dated ??= dating ? dating().catch(() => undefined) : Promise.resolve(undefined);
       return dated;
     },
+    readsOrg: (org) => {
+      read = org;
+    },
+    unseen: () =>
+      (unseen ??= read
+        ? unseenIn(read, 'the org')
+        : Promise.resolve('the user the org is read as is not known')),
   };
 }
 
@@ -392,7 +411,7 @@ const RECORDS_DATING_STATEMENTS = 2;
 export async function sweepInputOfRun(
   run: SyncRunKept,
   clock: OrgClock,
-  removal: Pick<RemovalOrg, 'queryDeleted' | 'serverTime'>,
+  removal: Pick<RemovalOrg, 'queryDeleted' | 'serverTime' | 'query'>,
   build: (serverTime: () => Promise<string>) => Promise<SweepInput>,
   signal?: AbortSignal,
 ): Promise<SweepInput> {
@@ -406,6 +425,7 @@ export async function sweepInputOfRun(
   ];
   if (objects.length === 0) return input;
   if (calls.length > 0) {
+    clock.readsOrg(removal);
     // Read, and none of them left: `null`, nothing of the org's to date the
     // window by. The sweep's own read went through them all: finding none,
     // nothing is read again. Finding some, the read looks at the first ids
@@ -623,7 +643,7 @@ export async function settleCoveredCall(input: {
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;
-  clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
+  clock: Pick<OrgClock, 'ahead' | 'recordsDated' | 'unseen'>;
   /** How an option of a sweep is named in the line: as it is unless given. */
   optionWords?: OptionWords;
   /**
@@ -729,6 +749,15 @@ export async function settleCoveredCall(input: {
   if (left !== undefined) return stays(left);
   const apart = await clockApart(input.run, input.clock, ahead);
   if (apart !== undefined) return stays(apart);
+  // Asked last, of a call nothing else keeps named: one read of the org.
+  const unseen = await input.clock.unseen();
+  if (unseen !== undefined) {
+    return stays(
+      `nothing of it was found, but ${unseen}, and a record it cannot see may still be there: ` +
+        "the run's removal, its sweep or its listing, settles the call as a user who has View " +
+        'All Data',
+    );
+  }
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const kept = await input.store
     .settleInFlight(input.run.runId, call, by, settledAt)
@@ -781,7 +810,7 @@ export async function callAfterSweep(input: {
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;
-  clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
+  clock: Pick<OrgClock, 'ahead' | 'recordsDated' | 'unseen'>;
   /** How an option of a sweep is named in the line: as it is unless given. */
   optionWords?: OptionWords;
   /** Set where the org takes no delete: see {@link settleCoveredCall}. */

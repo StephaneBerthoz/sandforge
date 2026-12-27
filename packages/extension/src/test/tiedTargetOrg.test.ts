@@ -166,4 +166,14 @@ describe('tiedTargetOrg', () => {
     expect(restamped).toEqual(['Task']);
     expect(target.composites).toEqual([1]);
   });
+
+  it('answers whether the user it is read as holds View All Data: yes, unless told', async () => {
+    const target = org();
+    const read = async () =>
+      (await target.conn.query('SELECT PermissionsViewAllData FROM UserPermissionAccess')).records;
+
+    expect(await read()).toEqual([{ PermissionsViewAllData: true }]);
+    target.session.viewAllData = false;
+    expect(await read()).toEqual([{ PermissionsViewAllData: false }]);
+  });
 });
