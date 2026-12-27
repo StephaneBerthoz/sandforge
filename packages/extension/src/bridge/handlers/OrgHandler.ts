@@ -16,7 +16,12 @@ import {
   orgTypeOf,
   parseSalesforceLoginUrl,
 } from '@sandforge/shared';
-import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
+import type {
+  HandlerDeps,
+  DomainHandler,
+  InboundRequest,
+  NotificationOptions,
+} from './HandlerTypes.js';
 import { buildResponse, sendNotification, sendHandlerError } from './HandlerTypes.js';
 import {
   validatePayload,
@@ -365,6 +370,7 @@ export class OrgHandler implements DomainHandler {
           'warning',
           'Auth Method',
           `${payload.authMethod} is not yet supported.`,
+          { code: 'ORG_SIGN_IN_FAILED' },
         );
         this.failConnect(msg, `${payload.authMethod} is not yet supported.`, 'UNSUPPORTED_AUTH');
         break;
@@ -401,11 +407,14 @@ export class OrgHandler implements DomainHandler {
    */
   private notifyCliMissing(why: string): void {
     if (this.deps.sfdxBridge.cliTimedOut()) {
-      sendNotification(this.deps, 'error', 'Salesforce CLI', `${SF_CLI_TIMED_OUT_MESSAGE} ${why}`);
+      sendNotification(this.deps, 'error', 'Salesforce CLI', `${SF_CLI_TIMED_OUT_MESSAGE} ${why}`, {
+        code: 'SF_CLI_TIMED_OUT',
+      });
       return;
     }
     sendNotification(this.deps, 'error', 'Salesforce CLI', `${SF_CLI_MISSING_MESSAGE} ${why}`, {
       actions: [{ label: 'Install the CLI', command: 'sf-cli-install', url: SF_CLI_INSTALL_URL }],
+      code: 'SF_CLI_NOT_FOUND',
     });
   }
 
@@ -464,7 +473,7 @@ export class OrgHandler implements DomainHandler {
           ? await this.deps.sfdxBridge.listOrgs(leftOut)
           : await this.deps.sfdxBridge.findOrgs(chosen, leftOut);
       if (results.length === 0 && unreadable.length > 0) {
-        const message = this.reportUnreadable(unreadable);
+        const { message, toast } = this.reportUnreadable(unreadable);
         // One org whose login ended is no failure of the import: the page opens
         // the browser sign-in on it and says why, where a red error named the
         // command to type.
@@ -472,7 +481,7 @@ export class OrgHandler implements DomainHandler {
           this.failConnect(msg, CLI_LOGIN_ENDED_MESSAGE, 'CLI_LOGIN_ENDED');
           return;
         }
-        sendNotification(this.deps, 'error', 'Import Failed', message);
+        sendNotification(this.deps, 'error', 'Import Failed', message, toast);
         this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
         return;
       }
@@ -505,10 +514,13 @@ export class OrgHandler implements DomainHandler {
         'success',
         'Import',
         `Imported ${results.length} org(s) from SF CLI.`,
+        { code: 'ORGS_IMPORTED', params: { count: results.length } },
       );
       if (unreadable.length > 0) {
         // It stays up: it names orgs the user expected, and why they are missing.
-        sendNotification(this.deps, 'warning', 'Import', this.reportUnreadable(unreadable), {
+        const { message, toast } = this.reportUnreadable(unreadable);
+        sendNotification(this.deps, 'warning', 'Import', message, {
+          ...toast,
           autoDismissMs: null,
         });
       }
@@ -518,7 +530,7 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:sfdx-import: ${message}`);
-      sendNotification(this.deps, 'error', 'Import Failed', message);
+      sendNotification(this.deps, 'error', 'Import Failed', message, { code: 'ORG_IMPORT_FAILED' });
       this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
     }
   }
@@ -600,7 +612,7 @@ export class OrgHandler implements DomainHandler {
         return {
           error:
             unreadable.length > 0
-              ? this.reportUnreadable(unreadable)
+              ? this.reportUnreadable(unreadable).message
               : 'The Salesforce CLI did not show this org.',
         };
       }
@@ -621,7 +633,10 @@ export class OrgHandler implements DomainHandler {
    *
    * @returns What the user reads: which orgs, and why.
    */
-  private reportUnreadable(unreadable: readonly SfdxUnreadableOrg[]): string {
+  private reportUnreadable(unreadable: readonly SfdxUnreadableOrg[]): {
+    message: string;
+    toast: Pick<NotificationOptions, 'code' | 'params'>;
+  } {
     for (const org of unreadable) {
       this.deps.log(
         `[WARN] org:import: ${org.why === 'notConnected' ? 'not connected' : 'no access token for'} ` +
@@ -634,7 +649,7 @@ export class OrgHandler implements DomainHandler {
       orgs.map((org) => `${orgDisplayName(org)} (${org.reason})`).join('; ');
     const noToken = unreadable.filter((org) => org.why !== 'notConnected');
     const notConnected = unreadable.filter((org) => org.why === 'notConnected');
-    return [
+    const message = [
       ...(notConnected.length > 0
         ? [
             `The Salesforce CLI cannot reach these orgs, so they were not imported: ` +
@@ -646,6 +661,23 @@ export class OrgHandler implements DomainHandler {
         ? [`No access token from the Salesforce CLI, so not imported: ${named(noToken)}`]
         : []),
     ].join(' ');
+    return {
+      message,
+      toast: { code: 'ORGS_NOT_IMPORTED', params: { orgs: named([...notConnected, ...noToken]) } },
+    };
+  }
+
+  /**
+   * Say an org is connected, by the name SandForge calls it.
+   *
+   * @param title - The title of a panel that words the notification by no code.
+   */
+  private notifyConnected(title: string, org: SalesforceOrg): void {
+    const name = orgDisplayName(org);
+    sendNotification(this.deps, 'success', title, `${name} connected.`, {
+      code: 'ORG_CONNECTED',
+      params: { org: name },
+    });
   }
 
   /**
@@ -762,7 +794,9 @@ export class OrgHandler implements DomainHandler {
     payload: OrgConnectRequest['payload'],
   ): Promise<void> {
     if (!payload.username || !payload.password) {
-      sendNotification(this.deps, 'error', 'Auth', 'Username and password are required.');
+      sendNotification(this.deps, 'error', 'Auth', 'Username and password are required.', {
+        code: 'ORG_SIGN_IN_FAILED',
+      });
       this.failConnect(msg, 'Username and password are required.', 'MISSING_CREDENTIALS');
       return;
     }
@@ -786,6 +820,7 @@ export class OrgHandler implements DomainHandler {
         'error',
         'Auth Failed',
         authResult.error ?? 'Authentication failed',
+        { code: 'ORG_SIGN_IN_FAILED' },
       );
       this.failConnect(msg, authResult.error ?? 'Authentication failed', 'AUTH_FAILED');
       return;
@@ -848,7 +883,7 @@ export class OrgHandler implements DomainHandler {
       this.deps.broker.postToWebview(statusMsg);
       this.deps.log(`[TX] ${statusMsg.type} id=${statusMsg.id}`);
 
-      sendNotification(this.deps, 'success', 'Connected', `${orgDisplayName(org)} connected.`);
+      this.notifyConnected('Connected', org);
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:username-password: ${message}`);
@@ -857,6 +892,7 @@ export class OrgHandler implements DomainHandler {
         'error',
         'Validation Failed',
         `Auth succeeded but org validation failed: ${message}`,
+        { code: 'ORG_UNREADABLE', params: { detail: message } },
       );
       this.failConnect(
         msg,
@@ -888,7 +924,7 @@ export class OrgHandler implements DomainHandler {
           : parsed.reason === 'not-origin'
             ? `Login URL must name a host only, with no path, query or credentials: "${loginUrl}".`
             : `Invalid login URL: "${loginUrl}".`;
-    sendNotification(this.deps, 'error', 'Auth', reason);
+    sendNotification(this.deps, 'error', 'Auth', reason, { code: 'ORG_SIGN_IN_FAILED' });
     this.failConnect(msg, reason, 'INVALID_LOGIN_URL');
     return undefined;
   }
@@ -922,7 +958,7 @@ export class OrgHandler implements DomainHandler {
       }
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:oauth-web: ${message}`);
-      sendNotification(this.deps, 'error', 'OAuth Failed', message);
+      sendNotification(this.deps, 'error', 'OAuth Failed', message, { code: 'ORG_SIGN_IN_FAILED' });
       this.failConnect(msg, message, 'OAUTH_WEB_FAILED');
     } finally {
       this.pendingSignIns.delete(msg.id);
@@ -955,7 +991,9 @@ export class OrgHandler implements DomainHandler {
     } catch (err: unknown) {
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:jwt: ${message}`);
-      sendNotification(this.deps, 'error', 'JWT Sign-in Failed', message);
+      sendNotification(this.deps, 'error', 'JWT Sign-in Failed', message, {
+        code: 'ORG_SIGN_IN_FAILED',
+      });
       this.failConnect(msg, message, 'JWT_LOGIN_FAILED');
     }
   }
@@ -1028,7 +1066,9 @@ export class OrgHandler implements DomainHandler {
       }
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:oauth-device: ${message}`);
-      sendNotification(this.deps, 'error', 'Device Sign-in Failed', message);
+      sendNotification(this.deps, 'error', 'Device Sign-in Failed', message, {
+        code: 'ORG_SIGN_IN_FAILED',
+      });
       this.failConnect(msg, message, 'OAUTH_DEVICE_FAILED');
     } finally {
       this.pendingSignIns.delete(msg.id);
@@ -1109,7 +1149,7 @@ export class OrgHandler implements DomainHandler {
     const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
     stopIfCancelled();
     const [savedId] = await this.saveImported([imported], onFile);
-    sendNotification(this.deps, 'success', via, `${orgDisplayName(imported.org)} connected.`);
+    this.notifyConnected(via, imported.org);
     this.ackConnect(msg, savedId ?? imported.org.id);
   }
 
@@ -1152,7 +1192,9 @@ export class OrgHandler implements DomainHandler {
     const { orgId } = parsed;
 
     if (!this.deps.orgManager.getOrg(orgId as UUID)) {
-      sendNotification(this.deps, 'warning', 'Orgs', `Unknown org: ${orgId}`);
+      sendNotification(this.deps, 'warning', 'Orgs', `Unknown org: ${orgId}`, {
+        code: 'ORG_UNKNOWN',
+      });
       return;
     }
 

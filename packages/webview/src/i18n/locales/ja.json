@@ -160,6 +160,23 @@
       "title": "インポート",
       "message": "Salesforce CLI にはまだ接続済みの組織がありません。組織ページの「ブラウザでログイン」を使用してください。Salesforce のログイン画面が開きます。"
     },
+    "orgToasts": {
+      "importTitle": "インポート",
+      "imported_other": "Salesforce CLI から {{count}} 件の組織をインポートしました。",
+      "importFailedTitle": "インポートに失敗しました",
+      "notImportedTitle": "インポートされなかった組織",
+      "notImported": "Salesforce CLI から次の組織を取得できなかったため、インポートしませんでした: {{orgs}}。CLI または「ブラウザでログイン」で、それぞれの組織にもう一度ログインしてください。期限が切れたスクラッチ組織はもう存在しないため、新しく作成してください。",
+      "connectedTitle": "組織に接続しました",
+      "connected": "{{org}} に接続しました。",
+      "signInFailedTitle": "ログインに失敗しました",
+      "unreadableTitle": "組織を追加できませんでした",
+      "unreadable": "ログインはできましたが、組織を追加できませんでした: {{detail}}",
+      "unknownTitle": "組織が見つかりません",
+      "unknown": "SandForge はこの組織をもう保持していません。「組織」ページからインポートするか、もう一度接続してください。",
+      "cliMissing": "このマシンに Salesforce CLI（sf）が見つかりません。組織のインポートとブラウザでのログインには CLI が必要です。インストールしてから、もう一度お試しください。",
+      "cliTimedOut": "Salesforce CLI（sf）が 30 秒以内に応答しませんでした。初回の起動は遅いことがあります。もう一度お試しください。",
+      "installCli": "Salesforce CLI をインストール"
+    },
     "orgRibbon": {
       "label": "この実行の組織",
       "copiedFrom": "コピー元",

@@ -100,6 +100,8 @@ export interface NotificationMessage extends BaseMessage {
      * panel knows no wording for the code.
      */
     code?: string;
+    /** What the panel's wording of `code` says of this one: a count, an org's name. */
+    params?: Record<string, string | number>;
   };
 }
 

@@ -170,6 +170,24 @@
       "title": "Import",
       "message": "La Salesforce CLI ne contient encore aucune org connectée. Utilisez Se connecter dans le navigateur sur la page Organisations : la page de connexion Salesforce s'y ouvre."
     },
+    "orgToasts": {
+      "importTitle": "Import",
+      "imported_one": "{{count}} org importée depuis la Salesforce CLI.",
+      "imported_other": "{{count}} orgs importées depuis la Salesforce CLI.",
+      "importFailedTitle": "Échec de l'import",
+      "notImportedTitle": "Orgs non importées",
+      "notImported": "La Salesforce CLI n'a pas pu donner ces orgs à SandForge, qui ne les a donc pas importées : {{orgs}}. Reconnectez-vous à chacune, avec la CLI ou par Se connecter dans le navigateur. Une scratch org dont la date est passée n'existe plus : créez-en une nouvelle.",
+      "connectedTitle": "Org connectée",
+      "connected": "{{org}} est connectée.",
+      "signInFailedTitle": "Échec de la connexion",
+      "unreadableTitle": "Org non ajoutée",
+      "unreadable": "La connexion a réussi, mais l'org n'a pas pu être ajoutée : {{detail}}",
+      "unknownTitle": "Org introuvable",
+      "unknown": "SandForge ne connaît plus cette org : importez-la ou reconnectez-la depuis la page Organisations.",
+      "cliMissing": "SandForge ne trouve aucune Salesforce CLI (sf) sur cette machine. L'import des orgs et la connexion dans le navigateur en ont besoin : installez-la, puis réessayez.",
+      "cliTimedOut": "La Salesforce CLI (sf) n'a pas répondu en 30 secondes. Réessayez : son premier démarrage peut être lent.",
+      "installCli": "Installer la Salesforce CLI"
+    },
     "orgRibbon": {
       "label": "Les orgs de cette exécution",
       "copiedFrom": "Copié depuis",

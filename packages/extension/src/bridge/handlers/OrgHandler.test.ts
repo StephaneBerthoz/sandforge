@@ -852,7 +852,12 @@ describe('OrgHandler', () => {
       expect(confirmed[0].correlationId).toBe('req-99');
       expect(confirmed[0].payload).toEqual({ orgId: '00D000000000002AAA', status: 'connected' });
       expect(notifications()).toEqual([
-        expect.objectContaining({ level: 'success', message: 'uat connected.' }),
+        expect.objectContaining({
+          level: 'success',
+          message: 'uat connected.',
+          code: 'ORG_CONNECTED',
+          params: { org: 'uat' },
+        }),
       ]);
     });
 
@@ -895,12 +900,20 @@ describe('OrgHandler', () => {
       expect(deps.orgRegistry.saveOrg).toHaveBeenCalledTimes(1);
       expect(deps.orgRegistry.saveOrg).toHaveBeenCalledWith(ALPHA.org, ALPHA.credentials);
       expect(notifications()).toEqual([
-        expect.objectContaining({ level: 'success', message: 'Imported 1 org(s) from SF CLI.' }),
+        // Each under a code, with what the panel needs to word it.
+        expect.objectContaining({
+          level: 'success',
+          message: 'Imported 1 org(s) from SF CLI.',
+          code: 'ORGS_IMPORTED',
+          params: { count: 1 },
+        }),
         {
           level: 'warning',
           title: 'Import',
           message:
             'No access token from the Salesforce CLI, so not imported: uat (sf did not answer within 30 s — check the Salesforce CLI)',
+          code: 'ORGS_NOT_IMPORTED',
+          params: { orgs: 'uat (sf did not answer within 30 s — check the Salesforce CLI)' },
         },
       ]);
       expect(posted().find((m) => m.type === 'org:statusChanged')?.correlationId).toBe('req-99');

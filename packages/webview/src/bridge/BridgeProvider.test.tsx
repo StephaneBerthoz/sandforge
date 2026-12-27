@@ -337,6 +337,72 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('says what became of an org import or a sign-in in the language of the page', async () => {
+    // "Imported 3 org(s) from SF CLI." was the first toast of a new user, in
+    // English whatever the language.
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    /** The title and the message of the toast one notification of the extension shows. */
+    const toastOf = (
+      code: string,
+      params?: Record<string, string | number>,
+      actions?: unknown[],
+    ): string[] => {
+      fireMessage({
+        id: `n-${code}`,
+        type: 'notification',
+        timestamp: Date.now(),
+        payload: {
+          level: 'success',
+          title: 'Host title',
+          message: 'Host words',
+          code,
+          ...(params ? { params } : {}),
+          ...(actions ? { actions } : {}),
+        },
+      });
+      const toast = useNotificationStore.getState().notifications[0];
+      return [toast.title, toast.message, ...(toast.actions ?? []).map((action) => action.label)];
+    };
+    expect(toastOf('ORGS_IMPORTED', { count: 1 })).toEqual([
+      'Import',
+      '1 org imported from the Salesforce CLI.',
+    ]);
+
+    const switched = changeLanguageLazy('fr');
+    await act(async () => {
+      await answerCapturedLocaleRequests(mockPostMessage);
+      expect(await switched).toBe(true);
+    });
+    expect(toastOf('ORGS_IMPORTED', { count: 1 })[1]).toBe(
+      '1 org importée depuis la Salesforce CLI.',
+    );
+    expect(toastOf('ORGS_IMPORTED', { count: 3 })[1]).toBe(
+      '3 orgs importées depuis la Salesforce CLI.',
+    );
+    expect(toastOf('ORG_CONNECTED', { org: 'uat' })).toEqual([
+      'Org connectée',
+      'uat est connectée.',
+    ]);
+    expect(toastOf('ORGS_NOT_IMPORTED', { orgs: 'uat (expired)' })[1]).toContain('uat (expired)');
+    expect(toastOf('ORG_UNREADABLE', { detail: 'No rows' })[1]).toContain('No rows');
+    expect(
+      toastOf('SF_CLI_NOT_FOUND', undefined, [
+        { label: 'Install the CLI', command: 'sf-cli-install', url: 'https://example.com' },
+      ])[2],
+    ).toBe('Installer la Salesforce CLI');
+    // What Salesforce or the CLI answered is theirs: the title alone is worded.
+    expect(toastOf('ORG_IMPORT_FAILED')).toEqual(["Échec de l'import", 'Host words']);
+    expect(toastOf('ORG_SIGN_IN_FAILED')).toEqual(['Échec de la connexion', 'Host words']);
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
   it('should surface a bridge:error as an error notification', () => {
     // The broker drops the offending message, so nothing else will ever
     // report it — without this listener the sender just waits out a timeout.

@@ -170,6 +170,24 @@
       "title": "Import",
       "message": "Die Salesforce CLI enthält noch keine verbundene Org. Nutzen Sie Im Browser anmelden auf der Seite Organisationen: Die Salesforce-Anmeldeseite öffnet sich dort."
     },
+    "orgToasts": {
+      "importTitle": "Import",
+      "imported_one": "{{count}} Org aus der Salesforce CLI importiert.",
+      "imported_other": "{{count}} Orgs aus der Salesforce CLI importiert.",
+      "importFailedTitle": "Import fehlgeschlagen",
+      "notImportedTitle": "Orgs nicht importiert",
+      "notImported": "Die Salesforce CLI konnte SandForge diese Orgs nicht geben, daher wurden sie nicht importiert: {{orgs}}. Melden Sie sich bei jeder erneut an, mit der CLI oder über „Im Browser anmelden“. Eine abgelaufene Scratch-Org gibt es nicht mehr: Erstellen Sie eine neue.",
+      "connectedTitle": "Org verbunden",
+      "connected": "{{org}} ist verbunden.",
+      "signInFailedTitle": "Anmeldung fehlgeschlagen",
+      "unreadableTitle": "Org nicht hinzugefügt",
+      "unreadable": "Die Anmeldung war erfolgreich, aber die Org konnte nicht hinzugefügt werden: {{detail}}",
+      "unknownTitle": "Org nicht gefunden",
+      "unknown": "SandForge kennt diese Org nicht mehr: Importieren oder verbinden Sie sie erneut auf der Seite „Organisationen“.",
+      "cliMissing": "SandForge findet auf diesem Rechner keine Salesforce CLI (sf). Der Import von Orgs und die Anmeldung im Browser brauchen sie: Installieren Sie sie und versuchen Sie es dann erneut.",
+      "cliTimedOut": "Die Salesforce CLI (sf) hat nicht innerhalb von 30 Sekunden geantwortet. Versuchen Sie es erneut: Ihr erster Start kann lange dauern.",
+      "installCli": "Salesforce CLI installieren"
+    },
     "orgRibbon": {
       "label": "Die Orgs dieses Durchlaufs",
       "copiedFrom": "Kopiert aus",

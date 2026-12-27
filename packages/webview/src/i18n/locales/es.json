@@ -170,6 +170,24 @@
       "title": "Importación",
       "message": "La Salesforce CLI aún no tiene ninguna org conectada. Use Iniciar sesión en el navegador en la página Organizaciones: se abre la página de inicio de sesión de Salesforce."
     },
+    "orgToasts": {
+      "importTitle": "Importación",
+      "imported_one": "{{count}} org importada desde la Salesforce CLI.",
+      "imported_other": "{{count}} orgs importadas desde la Salesforce CLI.",
+      "importFailedTitle": "Error de importación",
+      "notImportedTitle": "Orgs no importadas",
+      "notImported": "La Salesforce CLI no pudo dar estas orgs a SandForge, así que no se importaron: {{orgs}}. Vuelva a iniciar sesión en cada una, con la CLI o con Iniciar sesión en el navegador. Una scratch org cuya fecha ha pasado ya no existe: cree una nueva.",
+      "connectedTitle": "Org conectada",
+      "connected": "{{org}} está conectada.",
+      "signInFailedTitle": "Error de inicio de sesión",
+      "unreadableTitle": "Org no añadida",
+      "unreadable": "El inicio de sesión funcionó, pero no se pudo añadir la org: {{detail}}",
+      "unknownTitle": "Org no encontrada",
+      "unknown": "SandForge ya no tiene esta org: impórtela o conéctela de nuevo desde la página Organizaciones.",
+      "cliMissing": "SandForge no encuentra ninguna Salesforce CLI (sf) en este equipo. La importación de orgs y el inicio de sesión en el navegador la necesitan: instálela y vuelva a intentarlo.",
+      "cliTimedOut": "La Salesforce CLI (sf) no respondió en 30 segundos. Vuelva a intentarlo: su primer arranque puede ser lento.",
+      "installCli": "Instalar la Salesforce CLI"
+    },
     "orgRibbon": {
       "label": "Las orgs de esta ejecución",
       "copiedFrom": "Copiado desde",

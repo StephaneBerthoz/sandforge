@@ -420,6 +420,8 @@ export interface NotificationOptions {
    * code shows.
    */
   code?: string;
+  /** What the panel's wording of `code` says of this one: a count, an org's name. */
+  params?: Record<string, string | number>;
 }
 
 /**
@@ -454,6 +456,7 @@ export function sendNotification(
       ...(autoDismissMs === null ? {} : { autoDismissMs }),
       ...(options.actions ? { actions: options.actions } : {}),
       ...(options.code ? { code: options.code } : {}),
+      ...(options.params ? { params: options.params } : {}),
     },
   };
   deps.broker.postToWebview(notification);

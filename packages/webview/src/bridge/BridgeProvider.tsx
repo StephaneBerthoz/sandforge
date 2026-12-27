@@ -38,14 +38,16 @@ const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
 
 /**
  * The host notifications said in the interface language, by the code they
- * carry: their message, and their title where it is more than a module's
- * name. A notification with a code not listed here shows the host's words,
- * which are English — the first extraction's salt was titled "Frozen dataset
- * salt" in every language over a translated message. The keys are in
- * `common`, which every panel starts with: any panel can be the one the
- * notification reaches, and Frozen's namespace comes only with its page.
+ * carry: their message, with the figures and names they come with, and their
+ * title where it is more than a module's name. One whose message is what
+ * Salesforce or the CLI answered keeps it, under a title of the panel's. A
+ * notification with a code not listed here shows the host's words, which are
+ * English — the first extraction's salt was titled "Frozen dataset salt" in
+ * every language over a translated message. The keys are in `common`, which
+ * every panel starts with: any panel can be the one the notification reaches,
+ * and Frozen's namespace comes only with its page.
  */
-const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message: string; title?: string }>> = {
+const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?: string }>> = {
   AUTOPILOT_NOT_READY: { message: 'common.refusal.autopilotNotReady' },
   FROZEN_SALT_CREATED: {
     message: 'common.frozenSalt.created',
@@ -60,6 +62,29 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message: string; title?:
     title: 'common.homeInGit.title',
   },
   NO_CLI_ORGS: { message: 'common.noCliOrgs.message', title: 'common.noCliOrgs.title' },
+  ORG_CONNECTED: {
+    message: 'common.orgToasts.connected',
+    title: 'common.orgToasts.connectedTitle',
+  },
+  ORG_IMPORT_FAILED: { title: 'common.orgToasts.importFailedTitle' },
+  ORG_SIGN_IN_FAILED: { title: 'common.orgToasts.signInFailedTitle' },
+  ORG_UNKNOWN: { message: 'common.orgToasts.unknown', title: 'common.orgToasts.unknownTitle' },
+  ORG_UNREADABLE: {
+    message: 'common.orgToasts.unreadable',
+    title: 'common.orgToasts.unreadableTitle',
+  },
+  ORGS_IMPORTED: { message: 'common.orgToasts.imported', title: 'common.orgToasts.importTitle' },
+  ORGS_NOT_IMPORTED: {
+    message: 'common.orgToasts.notImported',
+    title: 'common.orgToasts.notImportedTitle',
+  },
+  SF_CLI_NOT_FOUND: { message: 'common.orgToasts.cliMissing' },
+  SF_CLI_TIMED_OUT: { message: 'common.orgToasts.cliTimedOut' },
+};
+
+/** The buttons of a host notification, by the command each carries: their label is the host's English. */
+const NOTIFICATION_ACTION_KEYS: Readonly<Record<string, string>> = {
+  'sf-cli-install': 'common.orgToasts.installCli',
 };
 
 /** Props for BridgeProvider. */
@@ -183,6 +208,7 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
         autoDismissMs?: number;
         actions?: NotificationAction[];
         code?: string;
+        params?: Record<string, string | number>;
       };
     }
   >('notification', (msg) => {
@@ -191,11 +217,14 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
     useNotificationStore.getState().addNotification({
       level: msg.payload.level,
       title: key?.title ? t(key.title) : msg.payload.title,
-      message: key ? t(key.message) : msg.payload.message,
+      message: key?.message ? t(key.message, msg.payload.params ?? {}) : msg.payload.message,
       autoDismissMs: msg.payload.autoDismissMs,
       // Dropped until now: a host notification could carry buttons and the
       // toast rendered none of them.
-      actions: msg.payload.actions,
+      actions: msg.payload.actions?.map((action) => {
+        const label = NOTIFICATION_ACTION_KEYS[action.command];
+        return label ? { ...action, label: t(label) } : action;
+      }),
     });
     if (msg.payload.level === 'error' || msg.payload.level === 'success') {
       useOrgStore.getState().setConnecting(false);

@@ -170,6 +170,24 @@
       "title": "Import",
       "message": "The Salesforce CLI holds no connected org yet. Use Log in with your browser on the Organizations page: it opens the Salesforce login page."
     },
+    "orgToasts": {
+      "importTitle": "Import",
+      "imported_one": "{{count}} org imported from the Salesforce CLI.",
+      "imported_other": "{{count}} orgs imported from the Salesforce CLI.",
+      "importFailedTitle": "Import failed",
+      "notImportedTitle": "Orgs not imported",
+      "notImported": "The Salesforce CLI could not give SandForge these orgs, so they were not imported: {{orgs}}. Log in to each again, with the CLI or with Log in with your browser. A scratch org past its date is gone: create a new one.",
+      "connectedTitle": "Org connected",
+      "connected": "{{org}} is connected.",
+      "signInFailedTitle": "Sign-in failed",
+      "unreadableTitle": "Org not added",
+      "unreadable": "The sign-in worked, but the org could not be added: {{detail}}",
+      "unknownTitle": "Org not found",
+      "unknown": "SandForge no longer holds this org: import it or connect it again from the Organizations page.",
+      "cliMissing": "SandForge finds no Salesforce CLI (sf) on this machine. Importing orgs and logging in with your browser need it: install it, then try again.",
+      "cliTimedOut": "The Salesforce CLI (sf) did not answer within 30 seconds. Try again: its first start can be slow.",
+      "installCli": "Install the Salesforce CLI"
+    },
     "orgRibbon": {
       "label": "The orgs of this run",
       "copiedFrom": "Copied from",
