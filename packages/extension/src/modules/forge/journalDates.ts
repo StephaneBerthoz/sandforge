@@ -9,6 +9,7 @@ import type { Connection } from 'jsforce';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { orgAheadOf } from '../seed/seedRunSweep.js';
+import { LATE_BY_MS } from './lateLanding.js';
 
 /**
  * What dating a run from its journal reads of the org it wrote to. Its clock
@@ -36,6 +37,8 @@ export interface JournalRecord {
 /** A record its run created, with when the part that did began, on the clock of the machine that ran it. */
 export interface JournalCreated extends JournalRecord {
   since?: string;
+  /** Found in the target since the run had stopped, by a call it had no answer to. */
+  found?: true;
 }
 
 /**
@@ -45,6 +48,8 @@ export interface JournalCreated extends JournalRecord {
 export interface JournalWriteBounds {
   first?: JournalCreated;
   lastCreated?: JournalCreated;
+  /** The objects of the records so found. */
+  foundOf?: string[];
   /** The last records it wrote to since they were created, the last first. */
   lastUpdated?: JournalRecord[];
   /** The last articles it sent to be published after those, whose answer no line says. */
@@ -118,10 +123,13 @@ export async function datedByTarget(
   // job wrote, live.
   const jobEnded = epochOf(bounds.jobEnded);
   if (jobEnded > to) to = jobEnded;
+  const landed = Math.max(jobEnded || 0, lastCreated.found ? ended.at : 0);
+  const landedLate = scope === 'run' && (await dates.landedLate(landed)) ? bounds.foundOf : [];
   return {
     first: new Date(from).toISOString(),
     last: new Date(to).toISOString(),
     ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
+    ...(landedLate?.length ? { landedLate } : {}),
     ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
   };
 }
@@ -211,6 +219,12 @@ class DatesRead {
     if (!(await this.mayBeItsWrite(stamp))) return undefined;
     if (first && (await this.changedByAnother(record, since))) return undefined;
     return { at: stamp, byStamp: true };
+  }
+
+  /** Whether a call or a job that ended at `landed`, on the target's clock, went on past when the run stopped. */
+  async landedLate(landed: number): Promise<boolean> {
+    if (!(landed > 0) || this.bounds.stoppedAt === undefined) return false;
+    return landed > epochOf(this.bounds.stoppedAt) + (await this.ahead()) + LATE_BY_MS;
   }
 
   /** When the first call of the run went, on the target's clock; undefined where it cannot be read. */

@@ -913,6 +913,26 @@ describe("a run's journal", () => {
     });
   });
 
+  it('says of the last record it created that it was found once the run had stopped, and of which objects such records are', async () => {
+    const { deps, files } = memoryDisk();
+    const file = path.join('/storage', 'forge-runs', 'killed.ndjson');
+    files.set(
+      file,
+      [
+        `{"run":{"journalId":"killed","targetOrgId":"tgt-org","startedAt":"${STARTED.toISOString()}"}}`,
+        `["c","${ACCOUNT_A}","${NEW_ACCOUNT_A}","Account"]`,
+        `["c","${CONTACT_A}","${NEW_CONTACT_A}","Contact","found"]`,
+        '',
+      ].join('\n'),
+    );
+
+    expect(new ForgeRunJournal(deps).writeBoundsAt(file)).toMatchObject({
+      first: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
+      lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A, found: true },
+      foundOf: ['Contact'],
+    });
+  });
+
   it('says when a run, or its part, stopped writing: its end, or its last call, never the end a window gave it since', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);

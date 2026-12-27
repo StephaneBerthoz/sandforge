@@ -89,6 +89,44 @@ describe('datedByTarget', () => {
     });
   });
 
+  describe('of a run killed during a call or a Bulk API job', () => {
+    const found = (created: string) =>
+      holding({
+        [ACCOUNT]: { CreatedDate: '2026-10-13T10:00:02.000+0000' },
+        [CONTACT]: { CreatedDate: created },
+      }).target;
+    const lost: JournalWriteBounds = {
+      ...BOUNDS,
+      lastCreated: { objectApiName: 'Contact', id: CONTACT, found: true },
+      foundOf: ['Contact'],
+    };
+
+    it('says what it wrote when it landed long after the run had stopped', async () => {
+      const late = found('2026-10-13T10:02:40.000+0000');
+
+      expect(await datedByTarget(lost, late, 'run')).toMatchObject({ landedLate: ['Contact'] });
+      // The span of what a part created tells no change.
+      expect(await datedByTarget(lost, late, 'part')).not.toHaveProperty('landedLate');
+      // The run had its answer: what is dated so late is its own second pass's.
+      expect(await datedByTarget(BOUNDS, late, 'run')).not.toHaveProperty('landedLate');
+    });
+
+    it('says nothing of it when it landed as the run stopped', async () => {
+      const dated = await datedByTarget(lost, found('2026-10-13T10:02:05.000+0000'), 'run');
+
+      expect(dated).not.toHaveProperty('landedLate');
+    });
+
+    it('says it of a job by when the org ended it, whichever record of it the journal names last', async () => {
+      const job = { ...lost, jobEnded: '2026-10-13T10:09:00.000Z' };
+
+      expect(await datedByTarget(job, found('2026-10-13T10:02:05.000+0000'), 'run')).toMatchObject({
+        last: '2026-10-13T10:09:00.000Z',
+        landedLate: ['Contact'],
+      });
+    });
+  });
+
   it('begins no later than the first call when the second pass saved the first record again', async () => {
     const { target } = holding(
       {

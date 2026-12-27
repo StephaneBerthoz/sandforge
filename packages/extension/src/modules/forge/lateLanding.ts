@@ -20,11 +20,38 @@
  * A clone never taken up is dated from its journal, and does end with that
  * landing. What the org dated in between tells who modified it last: a record
  * someone else than the run's user did is theirs ({@link changedOnceStopped}).
- * One the call dated anew after them no longer says so, and goes.
+ * One that call dated anew no longer says so: it stays too, counted apart, as
+ * of a run taken up. Gone with the run, an order took along what a colleague
+ * had typed in it while its last item was landing, and nothing said so.
  */
 import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { SAME_SAVE_MS } from './sweepTies.js';
+
+/**
+ * How long past when the run stopped a call may end and still be read as
+ * ended with it: the drift of one clock from the other, the second the org
+ * rounds its dates to, and a call of an ordinary length.
+ */
+export const LATE_BY_MS = 10_000;
+
+/** A call that landed once its run had stopped, for one whose end it is. */
+export interface LateCall {
+  /** From when what is modified no longer tells the run's writes from it, on the org's clock. */
+  after: number;
+  /** When the run began: a record created before it copies the date of its source. */
+  start: number;
+  /** The objects it wrote: a copied date does not tell its records from those there before. */
+  objects: readonly string[];
+}
+
+/** Of the records modified once a run had stopped, by key, those a removal of it keeps. */
+export interface ChangedOnceStopped {
+  /** Those someone changed meanwhile. */
+  theirs: Set<string>;
+  /** Those there before the call that landed late, which the org dated anew: whether someone changed them too is not told. */
+  redated: Set<string>;
+}
 
 /** When a call landed, on the org's clock, and what it wrote. */
 export interface Landing {
@@ -82,7 +109,8 @@ export async function landingAfter(
  * stopped writing and no later than its last call landed, the keys of those
  * its user did not leave so: someone changed them meanwhile. One whose last
  * modifier the org does not say is told by its dates: never modified since it
- * was created, it is the run's; any other is taken for theirs.
+ * was created, it is the run's; any other is taken for theirs. With them,
+ * those of the run's user a call that landed late (`late`) dated anew.
  *
  * @param user - The user the run wrote as, when it is known.
  */
@@ -91,8 +119,10 @@ export async function changedOnceStopped(
   objectApiName: string,
   ids: readonly string[],
   user: string | undefined,
-): Promise<Set<string>> {
+  late?: LateCall,
+): Promise<ChangedOnceStopped> {
   const theirs = new Set(ids.map((id) => id.slice(0, 15)));
+  const redated = new Set<string>();
   const read = async (
     columns: readonly string[],
     runs: (row: Record<string, unknown>) => boolean,
@@ -106,12 +136,22 @@ export async function changedOnceStopped(
       return false;
     }
   };
+  const datedAnew = (row: Record<string, unknown>): boolean => {
+    if (!late || !(Date.parse(String(row.LastModifiedDate)) > late.after)) return false;
+    const created = Date.parse(String(row.CreatedDate));
+    if (created > late.after) return false;
+    return !(created < late.start && late.objects.includes(objectApiName));
+  };
   const byAuthor = await read(
-    ['LastModifiedById'],
-    (row) =>
-      user !== undefined &&
-      typeof row.LastModifiedById === 'string' &&
-      row.LastModifiedById.slice(0, 15) === user.slice(0, 15),
+    ['LastModifiedById', ...(late ? ['CreatedDate', 'LastModifiedDate'] : [])],
+    (row) => {
+      const itsUser =
+        user !== undefined &&
+        typeof row.LastModifiedById === 'string' &&
+        row.LastModifiedById.slice(0, 15) === user.slice(0, 15);
+      if (itsUser && datedAnew(row)) redated.add(String(row.Id).slice(0, 15));
+      return itsUser;
+    },
   );
   if (!byAuthor || user === undefined) {
     await read(
@@ -119,5 +159,5 @@ export async function changedOnceStopped(
       (row) => Date.parse(String(row.LastModifiedDate)) <= Date.parse(String(row.CreatedDate)),
     );
   }
-  return theirs;
+  return { theirs, redated };
 }

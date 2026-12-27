@@ -1425,7 +1425,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       const TASK = copied('00T', 8);
 
       /** The account, an order and the task a flow opened on it, then the order's item, landed late. */
-      async function killed(beforeItLands?: () => void): Promise<void> {
+      async function killed(beforeItLands?: () => void, landed = '10:00:43'): Promise<void> {
         await begin('10:00:00');
         await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
         await wrote('Order', '10:00:02', [
@@ -1440,15 +1440,67 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         });
         await killedDuring(
           'OrderItem',
-          ['10:00:03', '10:00:43'],
+          ['10:00:03', landed],
           [[ITEMS[0], { OrderId: ORDERS[0].target }]],
           beforeItLands,
         );
         keepJournal();
       }
 
-      it('goes whole when nobody changed anything', async () => {
-        await killed();
+      it.each<[string, (() => void) | undefined]>([
+        [
+          'a colleague having changed it before',
+          () => edited('Order', ORDERS[0], '10:00:20', { Description: 'Call first' }, COLLEAGUE),
+        ],
+        ['nobody having changed it', undefined],
+      ])(
+        'keeps the order dated anew as its item landed, and says so, until told to take it, %s',
+        async (_what, meanwhile) => {
+          await killed(meanwhile);
+          // Dated by the call, and as the run's user: who changed it before is not told.
+          expect(org.all('Order')[0]).toMatchObject({ LastModifiedById: MEMORY_ORG_USER });
+
+          setClock(at('10:05:00'));
+          expect(await run(['--remove', journal, '--target', 'TGT', '--preview'])).toBeUndefined();
+          expect(said).toEqual(
+            expect.arrayContaining([
+              '  Order: 1 kept, dated anew since the run of 1',
+              expect.stringContaining('whether someone changed it too cannot be told'),
+            ]),
+          );
+          const removed = await remove('10:05:00');
+
+          expect(counts(removed.objects)).toEqual([
+            ['OrderItem', 1, 1, 0, 0],
+            ['Order', 1, 0, 1, 0],
+            ['Account', 1, 0, 0, 1, 'Order'],
+          ]);
+          expect(removed.objects[1]?.keptRedated).toBe(1);
+          expect(removed.exit).toBe(3);
+          expect(left()).toEqual({ Account: 1, Order: 1, Task: 1 });
+
+          expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
+          expect(left()).toEqual({});
+        },
+      );
+
+      it('goes whole when the call it was killed during ended with it', async () => {
+        await killed(undefined, '10:00:05');
+
+        expect((await remove('10:05:00')).status).toBe('success');
+        expect(left()).toEqual({});
+      });
+
+      it('goes whole, its last records and their dates copied from the source, when that call wrote under none it had', async () => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await wrote('Product2', '10:00:02', [[PRODUCTS[0], { Name: 'P' }]]);
+        await killedDuring(
+          'Contact',
+          ['10:00:03', '10:00:43'],
+          [[copied('003', 1), { CreatedDate: '2019-05-01T08:00:00.000+0000' }]],
+        );
+        keepJournal();
 
         expect((await remove('10:05:00')).status).toBe('success');
         expect(left()).toEqual({});
@@ -1461,12 +1513,12 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         expect(counts(removed.objects)).toEqual([
           ['OrderItem', 1, 1, 0, 0],
-          ['Order', 1, 1, 0, 0],
+          ['Order', 1, 0, 1, 0],
           ['Account', 1, 0, 1, 0],
         ]);
-        expect(removed.objects[2]?.takenUnderKept).toEqual({ count: 1, objects: ['Order'] });
+        expect(removed.objects.map((o) => o.keptRedated)).toEqual([undefined, 1, undefined]);
         expect(removed.exit).toBe(3);
-        expect(left()).toEqual({ Account: 1, Task: 1 });
+        expect(left()).toEqual({ Account: 1, Order: 1, Task: 1 });
 
         expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
         expect(left()).toEqual({});
@@ -1477,8 +1529,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         const removed = await remove('10:05:00');
 
-        expect(counts(removed.objects).at(-1)).toEqual(['Account', 1, 0, 0, 1, 'Task']);
-        expect(left()).toEqual({ Account: 1, Task: 1 });
+        expect(counts(removed.objects).at(-1)).toEqual(['Account', 1, 0, 0, 1, 'Task', 'Order']);
+        expect(left()).toEqual({ Account: 1, Order: 1, Task: 1 });
       });
     });
 
@@ -1821,6 +1873,16 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         },
       ],
       [
+        'the run’s own user changing the task a flow made as the run wrote, before it lands',
+        async () => {
+          await ordersWritten();
+          opened('10:00:02');
+          await killedDuring('OrderItem', ['10:00:03', '10:00:43'], items, () =>
+            edited('Task', TASK, '10:00:20', { Subject: 'Call first' }),
+          );
+        },
+      ],
+      [
         'a colleague changing the task a flow made as it landed',
         async () => {
           await killedInItsItems();
@@ -2067,9 +2129,10 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       ['removed once taken up', true, false],
     ])('%s', (_how, takenUp, bySummary) => {
       it.each([
-        ...KILLED.map(([what, play]) => [`killed during a call, ${what}`, play] as const),
-        ...ANSWERED,
-      ])('%s', async (_what, play) => {
+        ...KILLED.map(([what, play]) => [`killed during a call, ${what}`, play, true] as const),
+        // Written under again by the run itself, what someone had typed is not told.
+        ...ANSWERED.map(([what, play]) => [what, play, false] as const),
+      ])('%s', async (_what, play, told) => {
         org.add('User', { Id: ROBOT, UserType: 'AutomatedProcess', Name: 'Automated Process' });
         await play();
         if (takenUp) {
@@ -2081,7 +2144,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         /** What someone typed and is still there, and what they opened. */
         const theirs = () => [
           ...org.all('Order').filter((order) => order.Description !== undefined),
-          ...org.all('Task').filter((task) => task.LastModifiedById === COLLEAGUE),
+          ...org
+            .all('Task')
+            .filter((task) => task.LastModifiedById === COLLEAGUE || task.Subject !== undefined),
         ];
 
         const there = () => ['Account', 'Order', 'Task'].flatMap((object) => org.all(object));
@@ -2090,10 +2155,13 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           row.LastModifiedById === COLLEAGUE ? [row.Id] : [],
         );
 
+        const typedIn = theirs().map((row) => row.Id);
+
         const removed = await remove('10:20:00');
 
         expect(removed.objects.map((o) => o.planned)).not.toContain(0);
         const stayed = theirs().map((row) => row.Id);
+        if (told) expect(stayed).toEqual(typedIn);
         expect(there().map((row) => row.Id)).toEqual(expect.arrayContaining(changedByThem));
         // Asked again, it takes none of what it had kept of a person's, whether
         // the org can still date the run by what the first one deleted or not.
@@ -2204,18 +2272,22 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         const second = await remove('10:25:00');
 
         expect(first).toMatchObject({ exit: 3, status: 'partial' });
+        // One changed by its colleague, the other dated anew as its item landed.
         expect(counts(first.objects)).toEqual([
           ['OrderItem', 2, 2, 0, 0],
-          ['Order', 2, 1, 1, 0],
+          ['Order', 2, 0, 2, 0],
           ['Account', 1, 0, 0, 1, 'Order'],
         ]);
         // It takes nothing: all that is left is kept.
         expect(second).toMatchObject({ exit: 3, status: 'failure' });
         expect(counts(second.objects)).toEqual([
-          ['Order', 1, 0, 1, 0],
+          ['Order', 2, 0, 2, 0],
           ['Account', 1, 0, 0, 1, 'Order'],
         ]);
-        expect(left()).toEqual({ Account: 1, Order: 1 });
+        // Its items gone for good, nothing says any more when that call landed.
+        expect(first.objects[1]?.keptRedated).toBe(1);
+        expect(second.objects[0]?.keptRedated).toBeUndefined();
+        expect(left()).toEqual({ Account: 1, Order: 2 });
       },
     );
 

@@ -1673,9 +1673,9 @@ export interface ForgeUndoObjectResult {
    */
   keptChanged: number;
   /**
-   * Of `keptChanged`, on a run that was cut or killed and taken up, those the
-   * run's own user was the last to modify. The org dates a record so for a
-   * call it ended once the run had stopped, or for an automation that went on
+   * Of `keptChanged`, on a run that was cut or killed, those the run's own
+   * user was the last to modify. The org dates a record so for a call it ended
+   * once the run had stopped, or for an automation that went on
    * after the answer, and that date hides who changed the record before:
    * kept, and never said changed by someone. Absent when there were none.
    */
@@ -2940,6 +2940,12 @@ export interface ForgeWrittenBetween {
    * it: what someone else than the run's user modified in between is theirs.
    */
   stoppedAt?: string;
+  /**
+   * The objects of the records a call or a Bulk API job wrote long after that,
+   * when one did: the records it dated anew under them no longer tell whether
+   * someone had changed them.
+   */
+  landedLate?: string[];
   /**
    * Who was the last to modify the records the run created, counted as it
    * read their dates back: what tells its removal the user an automation of

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
-import { laterPartOf, laterPartsOf, runPartsSaid } from './runParts.js';
+import { jobEndedLine } from './ForgeRunStore.js';
+import { laterPartOf, laterPartsOf, machineSpanOf, runPartsSaid } from './runParts.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const at = (time: string): string => `2026-10-01T${time}.000Z`;
@@ -74,6 +75,28 @@ describe('runPartsSaid', () => {
     );
 
     expect(cut).toMatchObject({ endedAt: at('10:09:00'), wrote: [id('ka0', 901)] });
+  });
+
+  it('says what the Bulk API job a part was killed during wrote, for a removal of the part to read', async () => {
+    const [part] = await runPartsSaid(
+      linesOf([
+        { part: { n: 0, startedAt: at('10:00:00') } },
+        ['x', '0.1', 'Case', at('10:00:02'), ['Subject'], [[id('500', 1), 'f']], []],
+        ['c', id('500', 1), id('500', 901), 'Case', 'found'],
+        jobEndedLine('0.1', id('750', 1), at('10:08:00'), at('10:08:01')),
+      ]),
+    );
+
+    expect(part).toMatchObject({
+      stoppedAt: at('10:00:02'),
+      jobEndedAt: at('10:08:00'),
+      landedLate: ['Case'],
+    });
+    expect(part && machineSpanOf(part)).toMatchObject({
+      runStoppedAt: new Date(at('10:00:02')),
+      writtenUntil: new Date(at('10:08:00')),
+      landedLate: ['Case'],
+    });
   });
 
   it('reads no part of a journal that begins none', async () => {

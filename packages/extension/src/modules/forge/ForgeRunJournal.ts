@@ -18,6 +18,8 @@ import {
 } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
 import {
+  FOUND_AFTER_STOP,
+  FOUND_OWING_KEPT,
   ForgeRunStore,
   jobEndedTimesOf,
   journalLines,
@@ -593,6 +595,7 @@ export class ForgeRunJournal {
     try {
       let first: JournalCreated | undefined;
       let lastCreated: JournalCreated | undefined;
+      const foundOf = new Set<string>();
       /** The part the lines read belong to: the first, before a line begins one. */
       let current = 0;
       let begun = false;
@@ -679,12 +682,19 @@ export class ForgeRunJournal {
           continue;
         }
         if (!Array.isArray(value)) continue;
-        const [tag, a, b, c] = value as unknown[];
+        const [tag, a, b, c, how] = value as unknown[];
         if (tag === 'c') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(c).success) continue;
           objectOfPrefix.set(String(b).slice(0, 3), String(c));
           if (!asked) continue;
-          const created = { objectApiName: String(c), id: String(b), ...(since ? { since } : {}) };
+          const found = how === FOUND_AFTER_STOP || how === FOUND_OWING_KEPT;
+          if (found) foundOf.add(String(c));
+          const created: JournalCreated = {
+            objectApiName: String(c),
+            id: String(b),
+            ...(since ? { since } : {}),
+            ...(found ? { found } : {}),
+          };
           first ??= created;
           lastCreated = created;
         } else if (tag === 'g') {
@@ -702,6 +712,7 @@ export class ForgeRunJournal {
       return {
         ...(first ? { first } : {}),
         ...(lastCreated ? { lastCreated } : {}),
+        ...(foundOf.size > 0 ? { foundOf: [...foundOf] } : {}),
         ...(lastUpdated.length > 0 ? { lastUpdated } : {}),
         ...(publishing.size > 0
           ? { publishing: [...publishing.values()].slice(-PUBLICATIONS_READ) }

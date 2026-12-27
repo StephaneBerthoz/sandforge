@@ -86,6 +86,20 @@ describe('ForgeRemovalPlanStore', () => {
     expect(damaged.writtenBetween).toEqual(dates);
   });
 
+  it('keeps with the plan of a run killed during a call when it had stopped, and what that call wrote', async () => {
+    const disk = memoryDisk();
+    const writtenBetween = {
+      first: '2026-09-20T10:00:00.000Z',
+      last: '2026-09-20T10:05:00.000Z',
+      stoppedAt: '2026-09-20T10:04:00.000Z',
+      landedLate: ['Case'],
+    };
+    await new ForgeRemovalPlanStore(disk.deps).put(plan('forge-1', 2, { writtenBetween }));
+
+    const [kept] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(kept.writtenBetween).toEqual(writtenBetween);
+  });
+
   it('keeps with a plan what its removals and sweeps counted, and their dates without a count that does not read', async () => {
     const disk = memoryDisk();
     const by = [{ userId: '005000000000002AAA', records: 2, soon: 0, late: 1 }];

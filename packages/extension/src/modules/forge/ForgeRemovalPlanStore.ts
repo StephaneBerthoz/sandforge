@@ -70,7 +70,9 @@ const planSchema = z.object({
     .object({
       first: dateSchema,
       last: dateSchema,
-      // One that does not read tells nothing, and drops no plan.
+      // One of these that does not read tells nothing, and drops no plan.
+      stoppedAt: dateSchema.optional().catch(undefined),
+      landedLate: z.array(z.string()).optional().catch(undefined),
       lastModified: lastModifiedSchema.optional().catch(undefined),
     })
     .optional(),

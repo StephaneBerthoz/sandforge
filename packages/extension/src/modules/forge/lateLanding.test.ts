@@ -118,7 +118,7 @@ describe('of the records modified once a run had stopped, before its last call l
   });
   const DATES = ['CreatedDate', 'LastModifiedDate'];
   const theirs = async (columns: readonly string[], user: string | undefined) =>
-    [...(await changedOnceStopped(saying(columns), 'Case', Object.keys(rows), user))].sort();
+    [...(await changedOnceStopped(saying(columns), 'Case', Object.keys(rows), user)).theirs].sort();
   const keys = (...ids: string[]) => ids.map((one) => one.slice(0, 15));
 
   it('says the ones someone else than its user modified last are theirs', async () => {
@@ -132,5 +132,42 @@ describe('of the records modified once a run had stopped, before its last call l
 
   it('takes them all for theirs when the org does not answer', async () => {
     expect(await theirs([], RUN_USER)).toEqual(keys(LANDED, CHANGED, REDATED));
+  });
+
+  describe('that call having landed long after', () => {
+    const late = { after: ms('10:00:13'), start: ms('10:00:00'), objects: ['Case'] };
+    const redated = async (created: string, objects: readonly string[] = late.objects) => {
+      const target = saying([...DATES, 'LastModifiedById']);
+      const before = rows[REDATED].CreatedDate;
+      rows[REDATED].CreatedDate = created;
+      try {
+        const once = await changedOnceStopped(target, 'Case', Object.keys(rows), RUN_USER, {
+          ...late,
+          objects,
+        });
+        expect([...once.theirs]).toEqual(keys(CHANGED));
+        return [...once.redated];
+      } finally {
+        rows[REDATED].CreatedDate = before;
+      }
+    };
+
+    it('says apart the ones there before it that it dated anew as the run’s user', async () => {
+      expect(await redated(at('10:00:02'))).toEqual(keys(REDATED));
+    });
+
+    it('does not say so of one that keeps its source’s date, of an object that call wrote', async () => {
+      expect(await redated('2019-03-04T08:00:00.000+0000')).toEqual([]);
+      expect(await redated('2019-03-04T08:00:00.000+0000', ['Task'])).toEqual(keys(REDATED));
+    });
+
+    it('nor of one modified as the run was stopping', async () => {
+      const target = saying([...DATES, 'LastModifiedById']);
+      const once = await changedOnceStopped(target, 'Case', Object.keys(rows), RUN_USER, {
+        ...late,
+        after: ms('10:00:50'),
+      });
+      expect([...once.redated]).toEqual([]);
+    });
   });
 });

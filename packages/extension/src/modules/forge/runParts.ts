@@ -57,6 +57,8 @@ export interface RunPartSaid {
    * someone changed while that job went on is theirs.
    */
   stoppedAt?: string;
+  /** The objects of the records of such a job found in the target since: see `RunRemovalOptions.landedLate`. */
+  landedLate?: string[];
   /**
    * The records of the calls it was killed during, found in the target since
    * (`FOUND_AFTER_STOP`): the org created them after its last line.
@@ -202,6 +204,9 @@ export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPar
     ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
     // Those of a Bulk API job are dated by when it ended.
+    ...(said.foundSince.size > 0 && said.jobEndedAt
+      ? { landedLate: [...said.foundSince.keys()] }
+      : {}),
     ...(said.foundSince.size > 0 && !said.jobEndedAt
       ? {
           foundSince: [...said.foundSince].map(([objectApiName, ids]) => ({
@@ -243,6 +248,7 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
     endedByItsWrites: true,
     ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
     ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
+    ...(part.landedLate ? { landedLate: part.landedLate } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
   };

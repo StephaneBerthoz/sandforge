@@ -136,6 +136,7 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
       endedByItsWrites: true,
       writtenUntil: new Date('2026-11-13T16:07:33.000Z'),
       runStoppedAt: new Date(at('16:07:00')),
+      landedLate: ['Case'],
     });
   });
 
