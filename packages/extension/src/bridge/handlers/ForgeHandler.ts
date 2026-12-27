@@ -4015,6 +4015,10 @@ export class ForgeHandler implements DomainHandler {
         resume && !dryRun && store && journalId
           ? await this.wroteToEarlierPartsOf(counted, journalId, store.partCount - 1)
           : {};
+      // So are the dates of a part a closed window stopped, which its entry does not hold.
+      if (resume && !dryRun && journalId && !keepsItsJournal) {
+        await this.dateInterruptedParts(journalId, config.targetOrgId);
+      }
       const result =
         retryOf !== undefined
           ? {
@@ -6750,6 +6754,38 @@ export class ForgeHandler implements DomainHandler {
       logger.warn(`Forge run not dated from its journal: ${extractErrorMessage(err)}`);
       return undefined;
     }
+  }
+
+  /**
+   * Keep on the entries of the parts a closed window stopped when the target
+   * dated their writes, read from the journal `journalId` right before it
+   * goes, the run that took them up having ended. Their entry says when each
+   * began, for no length of time: dated by that alone once the journal was
+   * gone, a removal kept as changed since the run all they wrote after.
+   */
+  private async dateInterruptedParts(journalId: string, targetOrgId: string): Promise<void> {
+    const undated = this.loadHistory().filter(
+      (entry) => entry.journalId === journalId && entry.interrupted && !entry.writtenBetween,
+    );
+    if (undated.length === 0) return;
+    const spans = new Map<string, ForgeWrittenBetween>();
+    try {
+      const { orgRegistry, orgManager } = this.deps;
+      const conn = await getJsforceConnection(targetOrgId, orgRegistry, orgManager);
+      for (const { forgeId, journalPart: part } of undated) {
+        const span = await this.datedByItsJournal({ journalId, part }, conn);
+        if (span) spans.set(forgeId, span);
+      }
+    } catch (err: unknown) {
+      logger.warn(`Forge run parts not dated: ${extractErrorMessage(err)}`);
+    }
+    if (spans.size === 0) return;
+    const history = this.loadHistory().map((entry) => {
+      const writtenBetween = spans.get(entry.forgeId);
+      return writtenBetween ? { ...entry, writtenBetween } : entry;
+    });
+    this.saveHistory(history);
+    for (const entry of history) if (spans.has(entry.forgeId)) this.keepRemovalPlans(entry, []);
   }
 
   /**

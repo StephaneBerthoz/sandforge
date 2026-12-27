@@ -803,6 +803,42 @@ describe('a run taken up where it stopped', () => {
     expect(answer?.payload.result).toMatchObject({ retryOf: stopped.forgeId, resumed: true });
   });
 
+  it('dates the part a closed window stopped as the run that took it up ends, before the journal that says when it wrote goes', async () => {
+    const written = new Date(Date.now() + 60_000).toISOString();
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      query: vi.fn(async (soql: string) =>
+        soql === `SELECT CreatedDate FROM Contact WHERE Id = '${NEW_CONTACT}'`
+          ? { records: [{ CreatedDate: written }], done: true, totalSize: 1 }
+          : { records: [], done: true, totalSize: 0 },
+      ),
+      queryMore: vi.fn(),
+      request: vi.fn(async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } })),
+    } as never);
+    const first = windowRunning(async (_graph, _config, options) => {
+      const store = options?.stream?.store;
+      store?.beginPart(new Date());
+      store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
+      store?.flush();
+      return new Promise<ForgeExecutionResult>(() => {});
+    });
+    void send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+    await vi.waitFor(() => expect(first.execute).toHaveBeenCalled());
+    const { handler } = windowRunning(async (_graph, _config, options) => {
+      options?.stream?.store?.beginPart(new Date());
+      return DONE;
+    });
+    const [stopped] = await history(handler);
+
+    await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+    // Recorded as of when it began, for no length of time: dated by that
+    // alone, its removal kept as changed since every record it wrote past
+    // its tenth second.
+    expect(files.size).toBe(0);
+    const kept = (await history(handler)).find((entry) => entry.forgeId === stopped.forgeId);
+    expect(kept).toMatchObject({ duration: 0, writtenBetween: { first: written, last: written } });
+  });
+
   describe('what the part taking the run up wrote to the part it took up', () => {
     const NEW_ACCOUNT = '001000000000901AAA';
     const ACCOUNT = '001000000000001AAA';
