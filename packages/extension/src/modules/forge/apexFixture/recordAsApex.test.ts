@@ -5,6 +5,7 @@ import type {
   ForgeGraph,
   ForgeGraphNode,
 } from '@sandforge/shared';
+import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import {
@@ -230,6 +231,81 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).toContain('Birth_Date__c = Date.newInstance(1970, 1, 1)');
     expect(result.cls).not.toMatch(/garnier|1984/i);
   });
+
+  /** The parts of a custom address of a person, under the suffix the object holds them by. */
+  const homeUnder = (suffix: '__s' | '__ps'): Array<[FieldInfo, unknown]> => [
+    [field(`Home__Street${suffix}`, { type: 'textarea' }), '4 quai Perrache'],
+    [field(`Home__City${suffix}`), 'Villeurbanne'],
+    [field(`Home__PostalCode${suffix}`), '69100'],
+    [field(`Home__State${suffix}`), 'Rhône'],
+    [field(`Home__Country${suffix}`), 'Belgique'],
+    [field(`Home__Latitude${suffix}`, { type: 'double' }), 45.7719],
+    [field(`Home__Longitude${suffix}`, { type: 'double' }), 4.8902],
+  ];
+  const flag = field('IsPersonAccount', { type: 'boolean', createable: false });
+
+  it.each<[whose: string, object: string, Record<string, Array<[FieldInfo, unknown]>>]>([
+    ['a contact', 'Contact', { Contact: homeUnder('__s') }],
+    [
+      'a person account',
+      'Account',
+      {
+        Account: [
+          [flag, true],
+          [lookup('PersonContactId', 'Contact', { createable: false }), CONTACT],
+          [field('LastName'), 'Garnier'],
+          ...homeUnder('__ps'),
+        ],
+        Contact: [[flag, true]],
+      },
+    ],
+  ])(
+    'holds nothing of a custom address of %s, and a town made up, not a token',
+    async (_whose, object, held) => {
+      const reads = caseOrg();
+      const { describeFields, queryRecords } = reads;
+      const added = (of: string) => held[of] ?? [];
+      reads.describeFields = async (org, of) => [
+        ...(await describeFields(org, of)),
+        ...added(of).map(([f]) => f),
+      ];
+      reads.queryRecords = async (org, soql) => {
+        const of = /\bFROM (\w+)/.exec(soql)?.[1] ?? '';
+        const more = Object.fromEntries(added(of).map(([f, value]) => [f.name, value]));
+        return (await queryRecords(org, soql)).map((row) => ({ ...row, ...more }));
+      };
+      // The fields discovery tells personal of these, not a list of this test's.
+      const personal = (of: string) =>
+        personalFieldsOfMode(
+          detect,
+          of,
+          added(of).map(([f]) => ({ ...f, type: f.type ?? 'string' })),
+          'everything',
+        );
+      const graph: ForgeGraph = {
+        ...CASE_GRAPH,
+        nodes: CASE_GRAPH.nodes.map((node) => ({
+          ...node,
+          anonymizeFields: [...(node.anonymizeFields ?? []), ...personal(node.objectApiName)],
+        })),
+      };
+
+      const result = written(await classOf(reads, { graph }));
+
+      expect(result.cls).not.toMatch(/Perrache|Villeurbanne|69100|Rhône|Belgique|45\.77|4\.89/);
+      expect(result.cls).not.toMatch(/fake_/i);
+      // Its state, its country and its coordinates are left out, and said to be.
+      const leftOut = result.leftOut.filter((f) => f.field.startsWith('Home__'));
+      expect(leftOut.map((f) => [f.objectApiName, f.field.split('__')[1], f.why])).toEqual([
+        [object, 'Country', 'personal'],
+        [object, 'Latitude', 'personal'],
+        [object, 'Longitude', 'personal'],
+        [object, 'State', 'personal'],
+      ]);
+      expect(result.cls).toMatch(/Home__City__p?s = '[A-Z][a-z ]+'/);
+      expect(result.cls).toMatch(/Home__PostalCode__p?s = '\d{5}'/);
+    },
+  );
 
   it('names every list value, number, date and checkbox it writes as the org holds it', async () => {
     const result = written(

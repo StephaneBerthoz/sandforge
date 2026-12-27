@@ -32,6 +32,9 @@ const ADDRESS: ReadonlyArray<readonly [contact: string, account: string, type: s
   ['ns__Site__Latitude__s', 'ns__Site__Latitude__ps', 'double'],
   ['Home_City__c', 'Home_City__pc', 'string'],
   ['Ville__c', 'Ville__pc', 'string'],
+  // A list or a number, told by the last word of its name.
+  ['Home_Country__c', 'Home_Country__pc', 'picklist'],
+  ['Geo_Latitude__c', 'Geo_Latitude__pc', 'double'],
 ];
 
 /** Fields of a person account whose names only end or read like a part of an address. */
@@ -40,6 +43,8 @@ const LOOK_ALIKES: ReadonlyArray<readonly [name: string, type: string]> = [
   ['Home__pc', 'address'],
   ['Real_Estate__pc', 'string'],
   ['Capacity__pc', 'string'],
+  ['Address_Type__pc', 'picklist'],
+  ['Delivery_State__pc', 'picklist'],
   ['Electricity__pc', 'string'],
   ['Statement__pc', 'string'],
   ['Latitude_Tested__pc', 'string'],
@@ -94,6 +99,7 @@ describe("a person account's custom address, in the mode everything", () => {
       ).rules.get(`${objectApiName}.${name}`);
     expect(drafted('Account', account), 'Frozen').toEqual(drafted('Contact', contact));
     expect(drafted('Account', account)).toMatchObject({ basis: 'address' });
+    expect(drafted('Account', account), 'a keep proposed').not.toHaveProperty('proposed');
 
     const planned = (objectApiName: string, name: string) =>
       detectPersonalFields(
