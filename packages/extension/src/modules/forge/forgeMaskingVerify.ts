@@ -78,6 +78,7 @@ import {
   isTypedByASender,
   namesSomeoneWhole,
 } from '../dataops/everyPersonalField.js';
+import { nameFieldsOf } from './namesOfTheRun.js';
 import {
   VERIFY_IDS_SHOWN,
   VERIFY_MAX_REQUESTS,
@@ -313,13 +314,26 @@ const DIALLED_DIGITS = 7;
  */
 type WrittenAs = 'redacted' | 'number' | 'addresses' | 'unticked';
 
+/** A field of the source, and the name the copy holds it under. */
+interface ReadColumn {
+  source: string;
+  target: string;
+}
+
 /** One object of the clone as it is planned and read. */
 interface ObjectPlan {
   objectApiName: string;
   /** Each copy and its source record. */
   pairs: Array<{ target: string; source?: string }>;
   /** Source field names to read, and the target names they are compared under. */
-  columns: Array<{ source: string; target: string }>;
+  columns: ReadColumn[];
+  /**
+   * The first and the last name a person of the object is found by, as the run
+   * finds one (`nameFieldsOf`): one at least of `columns`, the other read for
+   * the full name alone and compared with nothing, when the run copied it as
+   * it was.
+   */
+  person?: { first: ReadColumn; last: ReadColumn };
   /** The source field that holds the name of the company a record is, in the mode `everything`. */
   company?: string;
   /** The source's lookups, and what each points at; those read besides `columns` by their name alone. */
@@ -382,16 +396,12 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The source fields a plan's records are read by, each once. */
-function fieldsReadOf({
-  columns,
-  lookups,
-  addresses,
-  modifiedField,
-  picklists,
-}: ObjectPlan): string[] {
+function fieldsReadOf(plan: ObjectPlan): string[] {
+  const { columns, person, lookups, addresses, modifiedField, picklists } = plan;
   return [
     ...new Set([
       ...columns.map((c) => c.source),
+      ...(person ? [person.first.source, person.last.source] : []),
       ...[...picklists.values()].flatMap(({ among }) => among),
       ...lookups.map(({ name }) => name),
       ...addresses,
@@ -624,6 +634,17 @@ export async function verifyCloneMasking(
         ({ source }) => byName.get((addressOfASender(source) ?? '').toLowerCase())?.name ?? [],
       );
     }
+    const selected = plan.columns.map((c) => c.source);
+    const { person } = nameFieldsOf({
+      objectApiName,
+      selected,
+      fields: [],
+      unselected: (described ?? []).flatMap((f) => (selected.includes(f.name) ? [] : [f.name])),
+    });
+    if (person) {
+      const column = (source: string): ReadColumn => ({ source, target: targetName(source) });
+      plan.person = { first: column(person.first), last: column(person.last) };
+    }
     plan.modifiedField = ['LastModifiedDate', 'SystemModstamp'].find((f) =>
       byName.has(f.toLowerCase()),
     );
@@ -689,27 +710,26 @@ export async function verifyCloneMasking(
   const notReadRow = (): Record<string, unknown> => ({ Id: '' });
 
   // The full names of the people the run anonymized, each copy's own by its
-  // first fifteen characters: the masking verification looks for that one.
+  // first fifteen characters where the masking verification looks for it, as
+  // it does of a first and a last name both compared.
   const names = new PeopleOfTheRun(clone.mode === 'everything');
   const ownName = new Map<string, string>();
   /**
    * The columns a plan's names are read from: a first and a last name, the
    * other first names their person goes by, and whole names.
    */
-  const nameColumnsOf = (
-    plan: ObjectPlan,
-  ): { pair: string[]; others: string[]; whole: string[] } => {
-    const first = plan.columns.find((c) => c.source.toLowerCase() === 'firstname');
-    const last = plan.columns.find((c) => c.source.toLowerCase() === 'lastname');
+  const nameColumnsOf = ({
+    objectApiName,
+    columns,
+    person,
+  }: ObjectPlan): { pair: string[]; others: string[]; whole: string[] } => {
+    const sources = columns.map((c) => c.source);
     return {
-      pair: first && last ? [first.source, last.source] : [],
-      others:
-        first && last && clone.mode === 'everything'
-          ? plan.columns.map((c) => c.source).filter(isOtherFirstNameField)
-          : [],
-      whole: plan.columns
-        .map((c) => c.source)
-        .filter((name) => namesSomeoneWhole(plan.objectApiName, name) && !isFirstNameField(name)),
+      pair: person ? [person.first.source, person.last.source] : [],
+      others: person && clone.mode === 'everything' ? sources.filter(isOtherFirstNameField) : [],
+      whole: sources.filter(
+        (name) => namesSomeoneWhole(objectApiName, name) && !isFirstNameField(name),
+      ),
     };
   };
   /** Per plan, the copy of each source record, by their first fifteen characters. */
@@ -717,6 +737,9 @@ export async function verifyCloneMasking(
   /** Take the names of source rows of a plan, read by the comparison or before it. */
   const takeNames = (plan: ObjectPlan, rows: Iterable<Record<string, unknown>>): void => {
     const { pair, others, whole } = nameColumnsOf(plan);
+    const compared = ['firstname', 'lastname'].every((name) =>
+      plan.columns.some((c) => c.source.toLowerCase() === name),
+    );
     let copyOf = copies.get(plan);
     if (!copyOf) {
       copyOf = new Map(
@@ -730,7 +753,7 @@ export async function verifyCloneMasking(
       const own = pair.length > 0 ? names.addPerson(row.Id, row[pair[0]], row[pair[1]]) : undefined;
       for (const field of others) names.addPerson(row.Id, row[field], row[pair[1]]);
       for (const field of whole) names.addWholeOf(row, field);
-      if (own !== undefined && target !== undefined) ownName.set(keyOf(target), own);
+      if (compared && own !== undefined && target !== undefined) ownName.set(keyOf(target), own);
     }
   };
   const named = [...plans.values()].filter((plan) => {
@@ -855,9 +878,14 @@ export async function verifyCloneMasking(
   const heldBy = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const valueIn = (lower: string): unknown =>
       row[Object.keys(row).find((key) => key.toLowerCase() === lower) ?? ''];
-    const first = valueIn('firstname');
-    const pair = carried.addPerson(id, first, valueIn('lastname'));
-    const pseudonym = [pair, aloneKeyOf(first)].filter((key) => key !== undefined);
+    const { first, last } = plan.person ?? {};
+    const firstName = valueIn(first?.target.toLowerCase() ?? 'firstname');
+    const pair = carried.addPerson(
+      id,
+      firstName,
+      valueIn(last?.target.toLowerCase() ?? 'lastname'),
+    );
+    const pseudonym = [pair, aloneKeyOf(firstName)].filter((key) => key !== undefined);
     if (pseudonym.length > 0) pseudonymOf.set(keyOf(id), pseudonym);
     for (const column of plan.columns) {
       if (!namesSomeoneWhole(plan.objectApiName, column.source)) continue;
