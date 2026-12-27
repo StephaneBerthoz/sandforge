@@ -52,6 +52,11 @@ function memoryFiles() {
   const modified = new Map<string, number>();
   /** Every page added to a file, in order, with the record count each held. */
   const appended: Array<{ file: string; records: number }> = [];
+  /** Whether a file is refused its removal, as one another process holds open. */
+  let removalRefused = false;
+  const refuseRemoval = (refused: boolean): void => {
+    removalRefused = refused;
+  };
   const store = new BackupRecordStore({
     storagePath: '/storage',
     readFile: async (p) => {
@@ -74,6 +79,7 @@ function memoryFiles() {
     },
     mkdir: async () => undefined,
     rm: async (p) => {
+      if (removalRefused) throw new Error('EBUSY: resource busy or locked');
       files.delete(p);
       modified.delete(p);
     },
@@ -94,7 +100,7 @@ function memoryFiles() {
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { files, appended, store, recordsIn, age, names };
+  return { files, appended, store, recordsIn, age, names, refuseRemoval };
 }
 
 interface Harness {
@@ -886,6 +892,62 @@ describe('DataOpsHandler backup record storage', () => {
       expect(config.get('backup:bk-live')).toMatchObject({ totalRecords: 1_234 });
     });
 
+    /** Delete a backup as the Backups tab does. */
+    const deleteMsg = (operationId: string): InboundRequest =>
+      inboundRequest({
+        id: 'wv-delete',
+        type: 'backup:delete',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', operationIds: [operationId] },
+      } as BaseMessage);
+
+    it('notes a deleted backup whose file could not be removed, and sweeps it later', async () => {
+      const { handler, config, files } = createHarness();
+      pagedOrg(contactsOf(3));
+      await handler.handle(backupMsg('bk-held-open'));
+      files.refuseRemoval(true);
+
+      await handler.handle(deleteMsg('bk-held-open'));
+
+      expect(config.has('backup:bk-held-open')).toBe(false);
+      expect(files.names()).toEqual(['bk-held-open__Contact.ndjson']);
+      files.refuseRemoval(false);
+      await handler.sweepBackupFiles(Date.now() + 2 * DAY);
+      expect(files.names()).toEqual([]);
+      expect(config.getKeysByPrefix('backupUnlisted:')).toEqual([]);
+    });
+
+    it('notes nothing of a deleted backup whose files all went, nor of one kept in the list itself', async () => {
+      const { handler, config, files } = createHarness();
+      pagedOrg(contactsOf(3));
+      await handler.handle(backupMsg('bk-gone'));
+      listed(config, 'bk-oldest');
+      config.set('backup:bk-oldest:Contact', contactsOf(1), 'backups');
+      const set = vi.spyOn(config, 'set');
+
+      await handler.handle(deleteMsg('bk-gone'));
+      await handler.handle(deleteMsg('bk-oldest'));
+
+      expect(files.names()).toEqual([]);
+      expect(config.getKeysByPrefix('backup:')).toEqual([]);
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it('answers a backup taken and listed when the store refuses to forget it was under way', async () => {
+      const { handler, deps, config } = createHarness();
+      pagedOrg(contactsOf(3));
+      const remove = config.delete.bind(config);
+      vi.spyOn(config, 'delete').mockImplementation((key) => {
+        if (key.startsWith('backupUnlisted:')) throw new Error('ENOSPC: no space left on device');
+        return remove(key);
+      });
+
+      await handler.handle(backupMsg('bk-full-disk'));
+
+      expect(postedOf(deps, 'dataops:backup:response')).toHaveLength(1);
+      expect(config.has('backup:bk-full-disk')).toBe(true);
+    });
+
     it('sweeps after a backup’s retention', async () => {
       const { handler, config, files } = createHarness();
       await handler.swept();
@@ -1238,6 +1300,24 @@ describe('DataOpsHandler backup record storage', () => {
       expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual(contactsOf(3));
       expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
         status: 'success',
+        totalRestored: 3,
+      });
+    });
+
+    it('puts back the objects a backup still has the records of, those of another gone', async () => {
+      const { handler, deps, config, files } = createHarness();
+      await files.store.begin('bk-rest', 'Contact');
+      await files.store.append('bk-rest', 'Contact', contactsOf(3));
+      keepMeta(config, 'bk-rest', [
+        { objectApiName: 'Account', recordCount: 5 },
+        { objectApiName: 'Contact', recordCount: 3 },
+      ]);
+      const { upsert } = restoringOrg();
+
+      await handler.handle(rollbackMsg('bk-rest'));
+
+      expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual(contactsOf(3));
+      expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
         totalRestored: 3,
       });
     });

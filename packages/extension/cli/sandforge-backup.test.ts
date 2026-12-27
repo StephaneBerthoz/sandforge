@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -826,13 +826,88 @@ describe('against an org', () => {
       expect(lineOf('set-1')).toMatch(
         /no longer on this machine: slice\(s\) 2, nothing to put back$/,
       );
-      expect(words.join('\n')).toContain('--delete <id> takes off the list');
+      expect(words).toContain('--delete <id> takes off the list one with nothing to put back.');
       const json = JSON.parse(await listed('--json')) as {
         snapshots: Array<{ operationId: string; recordsGone?: string[] }>;
       };
       expect(json.snapshots.find((s) => s.operationId === lost)?.recordsGone).toEqual(['Contact']);
       expect(json.snapshots.find((s) => s.operationId === whole)).not.toHaveProperty('recordsGone');
-      expect(json).toMatchObject({ sets: [{ setId: 'set-1', slicesGone: [2] }] });
+      expect(json).toMatchObject({
+        sets: [{ setId: 'set-1', slicesGone: [2], nothingLeft: true }],
+      });
+    });
+  });
+
+  it('never advises deleting a snapshot, or a set, that still holds the records of one object', async () => {
+    await inStore(async (store) => {
+      const list = fileConfigStore(join(store, 'snapshots.json'));
+      const snapshot = (operationId: string, origin?: string): void =>
+        list.set(
+          `backup:${operationId}`,
+          {
+            operationId,
+            orgId: 'ORG',
+            timestamp: '2026-10-22T08:00:00.000Z',
+            totalRecords: 3,
+            ...(origin !== undefined ? { origin } : {}),
+            objects: [
+              { objectApiName: 'Account', recordCount: 1 },
+              { objectApiName: 'Contact', recordCount: 2 },
+            ],
+          },
+          'backups',
+        );
+      snapshot('partly');
+      snapshot('set-1-s0001', 'slice');
+      snapshot('set-1-s0002', 'slice');
+      new BackupSetStore(list).save({
+        setId: 'set-1',
+        kind: 'backup',
+        orgId: 'ORG',
+        size: 100,
+        state: 'done',
+        startedAt: '2026-10-22T08:00:00.000Z',
+        lastActivityAt: '2026-10-23T08:00:00.000Z',
+        requestsSpent: 3,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: true,
+            slices: [1, 2].map((index) => ({
+              index,
+              rows: 2,
+              snapshotId: `set-1-s000${index}`,
+              state: 'snapshotted' as const,
+              masked: 0,
+              refused: 0,
+              deletedSince: 0,
+              nothingToMask: 0,
+              sizeUsed: 100,
+            })),
+          },
+        ],
+      });
+      mkdirSync(join(store, 'backups'), { recursive: true });
+      for (const name of ['partly__Contact', 'set-1-s0002__Account', 'set-1-s0002__Contact']) {
+        writeFileSync(join(store, 'backups', `${name}.ndjson`), '{"Id":"003000000000001"}\n');
+      }
+      let said = '';
+      const keep = (chunk: string | Uint8Array): boolean => {
+        said += String(chunk);
+        return true;
+      };
+      vi.spyOn(process.stdout, 'write').mockImplementation(keep);
+      vi.spyOn(process.stderr, 'write').mockImplementation(keep);
+
+      await main(argv('--org', 'ORG', '--list', '--store', store));
+
+      expect(said).toMatch(
+        /partly .*no longer on this machine: Account; a restore puts back the rest\n/,
+      );
+      expect(said).toMatch(
+        /set-1 .*no longer on this machine: slice\(s\) 1; a restore puts back the rest\n/,
+      );
+      expect(said).not.toContain('--delete');
     });
   });
 
