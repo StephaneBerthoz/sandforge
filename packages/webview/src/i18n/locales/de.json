@@ -5932,7 +5932,8 @@
         "field": "von der Org klassifiziert: {{classes}}",
         "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
-        "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
+        "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
+        "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt ein Kontrollkästchen oder eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
       "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, Websites, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und Texte anonymisiert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen des Klons und die Firma, mit der der Datensatz verknüpft ist. Ein Vor- oder Nachname allein, der Name einer Person, die der Klon nicht kopiert, eine Postanschrift und jedes Feld, das SandForge nicht erkennt, bleiben unverändert: Lesen Sie die Texte, bevor Sie die Kopie weitergeben. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
     },

@@ -35,8 +35,9 @@ export const CLASSIFICATION_OBJECTS_PER_READ = 30;
  * How the source org classifies the fields of the objects of a run, as Review
  * and a run that anonymizes take them: per object, the fields its
  * classification designates as personal that the run writes — a field that
- * holds a value, and that an insert can set. A formula, a lookup or a
- * checkbox holds no one's data a copy could anonymize.
+ * holds a value, and that an insert can set. A formula or a lookup holds no
+ * one's data a copy could anonymize; a checkbox or a time may, which no
+ * method replaces: the run copies it, and it is named apart (`copied`).
  *
  * A read the org refuses, or an object whose describe fails, is said per
  * object, and the others are read all the same.
@@ -69,6 +70,7 @@ export async function readForgeClassification(
       result.refused.push(...read.refused);
       result.requests += read.requests;
       if (read.hidden) (result.hidden ??= []).push(...read.hidden);
+      if (read.copied) (result.copied ??= []).push(...read.copied);
     }
   }
   return result;
@@ -103,8 +105,16 @@ async function readGroup(
     const fields: Record<string, OrgFieldClassification> = {};
     for (const field of describe.fields) {
       const classified = classification.fields.get(field.name.toLowerCase());
-      if (classified === undefined || !holdsValue(field) || field.createable === false) continue;
-      fields[field.name] = classified.classification;
+      if (classified === undefined || field.createable === false) continue;
+      if (holdsValue(field)) {
+        fields[field.name] = classified.classification;
+      } else if (field.type === 'boolean' || field.type === 'time') {
+        (result.copied ??= []).push({
+          objectApiName,
+          fieldApiName: field.name,
+          classification: classified.classification,
+        });
+      }
     }
     if (Object.keys(fields).length > 0) result.objects.push({ objectApiName, fields });
     // What the user the source is read as cannot see is never read, so never
@@ -125,8 +135,13 @@ async function readGroup(
  * command line prints it: the fields the org classifies, by object, with
  * their groups and level, the requests the read sent, and each refusal.
  * Names and the org's own classification only: no value is read.
+ *
+ * @param leftOut - Per object, the fields the run leaves out of its rows.
  */
-export function forgeClassificationLines(read: ForgeClassificationResult): string[] {
+export function forgeClassificationLines(
+  read: ForgeClassificationResult,
+  leftOut: Readonly<Record<string, readonly string[]>> = {},
+): string[] {
   const fields = read.objects.reduce((sum, o) => sum + Object.keys(o.fields).length, 0);
   const lines = [
     `classification: ${fields} field(s) the source org classifies as personal, anonymized ` +
@@ -145,6 +160,15 @@ export function forgeClassificationLines(read: ForgeClassificationResult): strin
   }
   for (const hidden of read.hidden ?? []) {
     lines.push(hiddenClassifiedLine(hidden));
+  }
+  for (const { objectApiName, fieldApiName, classification } of read.copied ?? []) {
+    const name = fieldApiName.toLowerCase();
+    if (leftOut[objectApiName]?.some((field) => field.toLowerCase() === name)) continue;
+    lines.push(
+      `  ${objectApiName}.${fieldApiName}: ${orgClassificationLabel(classification)} — ` +
+        'classified by the org, copied as the source holds it: no method replaces a checkbox ' +
+        'or a time.',
+    );
   }
   return lines;
 }

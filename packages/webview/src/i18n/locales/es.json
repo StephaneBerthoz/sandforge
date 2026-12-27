@@ -5932,7 +5932,8 @@
         "field": "clasificado por la org: {{classes}}",
         "refused": "No leído para {{objects}}: {{message}}. Sus campos quedan como los encontró el descubrimiento.",
         "executeWaits": "La ejecución espera la clasificación de los campos de la org de origen, que también anonimiza.",
-        "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados."
+        "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados.",
+        "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una casilla de verificación ni una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto."
       },
       "everything": "Anonimizar todo: además de los campos que se nombran personales, se anonimizan los nombres de cuentas y empresas, el nombre de un asistente, los sitios web, el resto de la mayoría de las direcciones, una fecha de nacimiento con un nombre como DOB__c y los textos. En un texto se reemplazan los correos, los números de teléfono y los nombres: los del propio registro, los nombres completos de las demás personas del clon y la empresa a la que está vinculado el registro. Un nombre o un apellido solo, el nombre de alguien que el clon no copia, una dirección postal y cualquier campo que SandForge no reconozca se quedan: lea los textos antes de compartir la copia. Desmarque un campo en el detalle de su objeto para copiarlo tal cual."
     },

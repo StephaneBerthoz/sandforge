@@ -98,6 +98,23 @@ describe('readForgeClassification', () => {
     ]);
   });
 
+  it('names apart a checkbox and a time the org classifies, which a run copies as they are', async () => {
+    const d = deps();
+    d.describeObject = vi.fn(async () => ({
+      fields: [
+        field('Reference__c', 'boolean'),
+        field('AccountId', 'time'),
+        field('Age__c', 'boolean', false),
+      ],
+    }));
+    const result = await readForgeClassification(d, 'src', ['Contact']);
+    expect(result.objects).toEqual([]);
+    expect(result.copied).toEqual([
+      { objectApiName: 'Contact', fieldApiName: 'Reference__c', classification: gdpr },
+      { objectApiName: 'Contact', fieldApiName: 'AccountId', classification: gdpr },
+    ]);
+  });
+
   it('reads many objects in groups and adds up their requests', async () => {
     const d = deps();
     const objects = Array.from(
@@ -165,5 +182,21 @@ describe('forgeClassificationLines', () => {
       '  Contact.Secret__c: GDPR — classified by the org, hidden from you: not read, not copied. ' +
         'Grant Read on the field (field-level security) to copy it anonymized.',
     );
+  });
+
+  it('says of each checkbox the org classifies that it is copied, but for one the run leaves out', () => {
+    const copied = ['Has_Disability__c', 'Is_Insured__c'].map((fieldApiName) => ({
+      objectApiName: 'Contact',
+      fieldApiName,
+      classification: gdpr,
+    }));
+    const lines = forgeClassificationLines(
+      { objects: [], requests: 1, refused: [], copied },
+      { Contact: ['is_insured__c'] },
+    );
+    expect(lines.slice(1)).toEqual([
+      '  Contact.Has_Disability__c: GDPR — classified by the org, copied as the source holds it: ' +
+        'no method replaces a checkbox or a time.',
+    ]);
   });
 });

@@ -5932,7 +5932,8 @@
         "field": "classified by the org: {{classes}}",
         "refused": "Not read for {{objects}}: {{message}}. Their fields stand as discovery found them.",
         "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
-        "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized."
+        "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized.",
+        "copied": "Classified by the org, copied as the source holds them: {{fields}}. No method replaces a checkbox or a time: to keep one out of the copy, leave the field out of its object's rows."
       },
       "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, websites, the rest of most addresses, a birthdate under a name such as DOB__c and texts are anonymized. In a text, emails, phone numbers and names are replaced: the record’s own, the full names of the clone’s other people and the company the record is tied to. A first or last name alone, the name of someone the clone does not copy, a postal address and any field SandForge does not recognize stay: read the texts before you share the copy. Untick a field in its object’s details to copy it as it is."
     },

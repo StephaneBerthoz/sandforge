@@ -42,6 +42,10 @@ export function withForgeClassification(
       ...(read.hidden && read.hidden.length > 0
         ? { hidden: read.hidden.map((h) => ({ ...h })) }
         : {}),
+      // What no method replaces, and the run copies: said by Review.
+      ...(read.copied && read.copied.length > 0
+        ? { copied: read.copied.map((c) => ({ ...c })) }
+        : {}),
     },
     nodes: graph.nodes.map((node) => {
       const fields = byObject.get(node.objectApiName);

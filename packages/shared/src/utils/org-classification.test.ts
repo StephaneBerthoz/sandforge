@@ -96,6 +96,19 @@ describe('withForgeClassification', () => {
     expect(merged.nodes[0].piiFields).toEqual(['Email']);
   });
 
+  it('keeps on the graph the classified checkboxes the run copies as they are, for Review to say', () => {
+    const copied = [
+      { objectApiName: 'Contact', fieldApiName: 'Has_Disability__c', classification: gdpr },
+    ];
+    const merged = withForgeClassification(
+      graph(node('Contact', ['Email'], ['Email'])),
+      { objects: [], requests: 1, refused: [], copied },
+      true,
+    );
+    expect(merged.classification?.copied).toEqual(copied);
+    expect(merged.nodes[0].piiFields).toEqual(['Email']);
+  });
+
   it('adds nothing twice when the same read is merged again', () => {
     const read = {
       objects: [{ objectApiName: 'Contact', fields: { Reference__c: gdpr } }],

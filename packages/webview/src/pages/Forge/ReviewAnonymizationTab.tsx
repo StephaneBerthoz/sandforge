@@ -85,6 +85,7 @@ const ReviewOrgClassification: React.FC<{
   state?: ForgeClassificationState;
 }> = ({ graph, state }) => {
   const { t } = useTranslation();
+  const leftOut = useForgeStore((s) => s.config?.fieldExclusions);
   if (state?.pending) {
     return (
       <p
@@ -106,6 +107,9 @@ const ReviewOrgClassification: React.FC<{
   const read = graph?.classification;
   if (!graph || !read) return null;
   const classified = orgClassifiedFieldsOf(graph);
+  const copied = (read.copied ?? []).filter(
+    (c) => !leftOut?.[c.objectApiName]?.includes(c.fieldApiName),
+  );
   return (
     <div className="flex flex-col gap-1 text-xs" data-testid="anonymization-classification">
       <p className="text-text-secondary">
@@ -147,6 +151,18 @@ const ReviewOrgClassification: React.FC<{
               .map(
                 (h) =>
                   `${h.objectApiName}.${h.fieldApiName} (${orgClassificationLabel(h.classification)})`,
+              )
+              .join(', '),
+          })}
+        </p>
+      )}
+      {copied.length > 0 && (
+        <p className="text-status-warning" data-testid="anonymization-classification-copied">
+          {t('forgeRun.review.classification.copied', {
+            fields: copied
+              .map(
+                (c) =>
+                  `${c.objectApiName}.${c.fieldApiName} (${orgClassificationLabel(c.classification)})`,
               )
               .join(', '),
           })}

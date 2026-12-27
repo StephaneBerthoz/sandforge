@@ -850,6 +850,15 @@ export interface ForgeClassificationRead {
     fieldApiName: string;
     classification: OrgFieldClassification;
   }>;
+  /**
+   * The checkboxes and the times the org classifies as personal: no method
+   * replaces one, so a run copies them as the source holds them. Absent when none.
+   */
+  copied?: Array<{
+    objectApiName: string;
+    fieldApiName: string;
+    classification: OrgFieldClassification;
+  }>;
 }
 
 /** How the source org classifies the fields of the objects of a graph, as `forge:classification` answers. */

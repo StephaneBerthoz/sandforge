@@ -5932,7 +5932,8 @@
         "field": "classé par l'org : {{classes}}",
         "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés.",
         "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
-        "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés."
+        "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
+        "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une case à cocher ni une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet."
       },
       "everything": "Tout anonymiser : outre les champs dits personnels, les noms de comptes et de sociétés, le nom d’un assistant, les sites web, le reste de la plupart des adresses, une date de naissance sous un nom comme DOB__c et les textes sont anonymisés. Dans un texte, les e-mails, les numéros de téléphone et les noms sont remplacés : ceux de l’enregistrement, les noms complets des autres personnes du clonage et la société à laquelle l’enregistrement est lié. Un prénom ou un nom seul, le nom de quelqu’un que le clonage ne copie pas, une adresse postale et tout champ que SandForge ne reconnaît pas restent : relisez les textes avant de partager la copie. Décochez un champ dans le détail de son objet pour le copier tel quel."
     },

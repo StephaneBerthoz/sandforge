@@ -6136,7 +6136,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       )
     : undefined;
   const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
-  if (classification) for (const line of forgeClassificationLines(classification)) say(line);
+  if (classification) {
+    for (const line of forgeClassificationLines(classification, args.fieldExclusions)) say(line);
+  }
   if (args.anonymize) say(anonymizedFieldsLine(anonymizedFieldsOf(graph)));
   // What it copies as it is though it may be personal: its lines, its JSON and its question say it.
   const sourceFieldsOf = async (object: string) =>

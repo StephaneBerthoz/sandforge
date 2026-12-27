@@ -14,6 +14,10 @@ const mockApplyPreset = vi.fn();
 const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
 const mockAnonymize = vi.hoisted(() => ({ on: true, everything: false }));
+/** The fields the run leaves out of its rows, by object, as its config says. */
+const mockLeftOut = vi.hoisted(() => ({
+  fields: undefined as Record<string, string[]> | undefined,
+}));
 const mockSetAnonymizePII = vi.fn();
 /** A graph a test puts in place of the default one: one read for the org's classification. */
 const mockGraphOverride = vi.hoisted(() => ({ graph: undefined as unknown }));
@@ -86,6 +90,7 @@ vi.mock('../../stores/useForgeStore', () => {
         config: {
           anonymizePII: mockAnonymize.on,
           ...(mockAnonymize.everything ? { anonymizationMode: 'everything' } : {}),
+          ...(mockLeftOut.fields ? { fieldExclusions: mockLeftOut.fields } : {}),
         },
         setAnonymizePII: mockSetAnonymizePII,
       }),
@@ -164,6 +169,35 @@ describe('ReviewAnonymizationTab', () => {
         expect(hidden.textContent).toContain('Read access');
       } finally {
         mockGraphOverride.graph = undefined;
+      }
+    });
+
+    it('names apart the classified checkboxes the run copies as they are, but for one it leaves out', () => {
+      const copied = ['Has_Disability__c', 'Is_Insured__c'].map((fieldApiName) => ({
+        objectApiName: 'Contact',
+        fieldApiName,
+        classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+      }));
+      mockGraphOverride.graph = {
+        ...classifiedGraph,
+        classification: { requests: 1, refused: [], copied },
+      };
+      mockLeftOut.fields = { Contact: ['Is_Insured__c'] };
+      try {
+        const { rerender } = render(
+          <ReviewAnonymizationTab classification={{ pending: false, error: null }} />,
+        );
+        expect(screen.getByTestId('anonymization-classification-copied').textContent).toBe(
+          'Classified by the org, copied as the source holds them: Contact.Has_Disability__c (GDPR). ' +
+            "No method replaces a checkbox or a time: to keep one out of the copy, leave the field out of its object's rows.",
+        );
+
+        mockLeftOut.fields = { Contact: ['Has_Disability__c', 'Is_Insured__c'] };
+        rerender(<ReviewAnonymizationTab classification={{ pending: false, error: null }} />);
+        expect(screen.queryByTestId('anonymization-classification-copied')).toBeNull();
+      } finally {
+        mockGraphOverride.graph = undefined;
+        mockLeftOut.fields = undefined;
       }
     });
 
