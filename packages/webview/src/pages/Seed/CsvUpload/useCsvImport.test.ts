@@ -279,6 +279,28 @@ describe('useCsvImport', () => {
     expect(result.current.checkpointFirst).toBe(false);
   });
 
+  it('asks for new records alone, with no field to match them on, as its step and its documentation say', () => {
+    // Named one, an External ID holding an address would go in as the file
+    // holds it, and the step says every address goes in under .invalid.
+    const { result } = renderHook(() => useCsvImport(tMock));
+    act(() => {
+      result.current.setCheckpointFirst(true);
+      result.current.setKeepContactPoints(true);
+    });
+    act(() => {
+      result.current.handleExecute();
+    });
+
+    expect(Object.keys(mockMutate.mock.calls[0][0]).sort()).toEqual([
+      'checkpointFirst',
+      'columnMappings',
+      'keepContactPoints',
+      'objectApiName',
+      'orgId',
+      'records',
+    ]);
+  });
+
   it('writes the emails and phone numbers as the file holds them only once its box is ticked, and only on the run itself', () => {
     const { result } = renderHook(() => useCsvImport(tMock));
     expect(result.current.keepContactPoints).toBe(false);
