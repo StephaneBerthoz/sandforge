@@ -3167,6 +3167,9 @@
         "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
         "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",
         "reachable_other": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} records",
+        "toReadAgain_one": "To read again: {{object}}.{{field}} holds a name given on a web form or by an email's sender, on {{formatted}} record",
+        "toReadAgain_other": "To read again: {{object}}.{{field}} holds a name given on a web form or by an email's sender, on {{formatted}} records",
+        "toReadAgainNote": "No address given with such a name says it is theirs, so the run looks for it in the texts about its own message alone: elsewhere it may be a tool, “Install Microsoft Teams”. The verdict does not count it. Open these records, and change by hand a name that is a person's.",
         "as": {
           "email": "an email address",
           "phone": "a phone number"

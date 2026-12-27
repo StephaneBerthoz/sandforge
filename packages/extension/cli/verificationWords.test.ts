@@ -169,4 +169,44 @@ describe('a verification read back', () => {
     ]);
     expect(verificationLines(clone).join('\n')).toContain(REACHED_ID);
   });
+
+  it('says the texts of a clone to read again, why and what to do, the verdict its own, and names no copy once the Ids are left out', () => {
+    const COPY_ID = '500000000000003AAA';
+    const clone: MaskingVerification = {
+      ...VERIFICATION,
+      from: 'clone',
+      source: { name: 'Production copy' },
+      objects: [
+        {
+          ...VERIFICATION.objects[0]!,
+          objectApiName: 'Case',
+          fields: [],
+          elsewhere: [],
+          toReadAgain: [{ fieldApiName: 'Subject', as: 'sender', records: 2, ids: [COPY_ID] }],
+        },
+      ],
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, toReadAgain: 2 },
+      verdict: 'clean',
+    };
+
+    const lines = verificationLines(clone);
+    expect(lines).toContain(
+      "    to read again: Subject holds a name given on a web form or by an email's sender, on " +
+        `2 record(s) — ${COPY_ID}, …`,
+    );
+    expect(lines).toContain(
+      '  to read again: no address given with such a name says it is theirs, so the run looks for ' +
+        'it in the texts about its own message alone; ' +
+        'elsewhere it may be a tool\'s, "Install Microsoft Teams". The verdict does not count it. ' +
+        "Open these records, and change by hand a name that is a person's",
+    );
+    expect(lines.at(-1)).toMatch(/^No value left/);
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('to read again');
+
+    const stripped = withoutRecordIds(clone);
+    expect(JSON.stringify(stripped)).not.toContain(COPY_ID);
+    expect(stripped.objects[0]?.toReadAgain).toEqual([
+      { fieldApiName: 'Subject', as: 'sender', records: 2 },
+    ]);
+  });
 });

@@ -257,6 +257,49 @@ describe('ForgeResultsMasking', () => {
     expect(screen.queryByText(/Contact: not compared/)).toBeNull();
   });
 
+  it('lists the texts to read again under a clean verdict, why, and opens the copies', () => {
+    const again = '500000000000009AAA';
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            verdict: 'clean',
+            objects: [
+              {
+                ...FOUND.objects[0]!,
+                objectApiName: 'Case',
+                elsewhere: [],
+                reachable: [],
+                toReadAgain: [{ fieldApiName: 'Subject', as: 'sender', records: 2, ids: [again] }],
+              },
+            ],
+            totals: { ...FOUND.totals, foundElsewhere: 0, reachable: 0, toReadAgain: 2 },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('masking-verify-verdict').getAttribute('data-verdict')).toBe('clean');
+    expect(screen.getByTestId('masking-verify-to-read-again-Case-Subject').textContent).toContain(
+      "To read again: Case.Subject holds a name given on a web form or by an email's sender, on 2 records",
+    );
+    expect(screen.getByTestId('masking-verify-to-read-again-note').textContent).toContain(
+      'The verdict does not count it. Open these records',
+    );
+    fireEvent.click(screen.getByTestId('masking-verify-open'));
+    expect(sentAll('dataops:anonymize:verify:open').map((m) => m.payload)).toEqual([
+      { verificationId: 'forge-verify-values-1', recordId: again },
+    ]);
+  });
+
+  it('says nothing to read again when there is none', () => {
+    render(<ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />);
+
+    expect(screen.queryByTestId('masking-verify-to-read-again-note')).toBeNull();
+  });
+
   it('says why it was refused, with the code', () => {
     render(<ForgeResultsMasking run={RUN} />);
 

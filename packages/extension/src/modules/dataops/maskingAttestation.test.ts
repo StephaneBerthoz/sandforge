@@ -344,6 +344,33 @@ describe('the attestation of a clone', () => {
     });
   });
 
+  it('gives the texts to read again, per field and with no Id, and says the verdict does not count them', async () => {
+    const clone = await ofAClone();
+    const said: MaskingVerification = {
+      ...clone,
+      objects: clone.objects.map((o) => ({
+        ...o,
+        toReadAgain: [{ fieldApiName: 'Subject', as: 'sender' as const, records: 2, ids: [ID_2] }],
+      })),
+      totals: { ...clone.totals, toReadAgain: 2 },
+    };
+
+    const attested = attestationOf(said);
+    expect(attested.verdict).toBe(clone.verdict);
+    expect(attested.totals.toReadAgain).toBe(2);
+    expect(attested.objects[0]?.toReadAgain).toEqual([
+      { fieldApiName: 'Subject', as: 'sender', records: 2 },
+    ]);
+    const markdown = attestationMarkdown(said);
+    expect(markdown).toContain(
+      "To read again, not counted in the verdict: a name given on a web form or by an email's " +
+        'sender, in a text about another message. It may be a person or a tool.',
+    );
+    expect(markdown).toContain('| Subject | 2 |');
+    expect(markdown).not.toContain(ID_2);
+    expect(attestationMarkdown(clone)).not.toContain('To read again');
+  });
+
   it('names the fields the target does not show, which the run wrote to no copy, in JSON and in Markdown', async () => {
     const clone = await ofAClone();
     const said = {

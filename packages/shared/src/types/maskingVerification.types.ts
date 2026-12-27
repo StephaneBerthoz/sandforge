@@ -87,6 +87,28 @@ export interface MaskingFoundElsewhere {
   ids?: string[];
 }
 
+/**
+ * What a text of a clone to read again holds: `sender`, the name whoever wrote
+ * in gave, on a web form or as an email's sender.
+ */
+export type MaskingToReadAs = 'sender';
+
+/**
+ * A text field of a clone's copies that holds the name whoever wrote in gave,
+ * on records that are not about their message, when no address given with it
+ * says it is theirs. The run leaves it there on purpose — "Microsoft Teams" is
+ * a tool in the other texts —, and it may be a person's: for someone to read
+ * again, no value left, and nothing the verdict counts.
+ */
+export interface MaskingToReadAgain {
+  fieldApiName: string;
+  as: MaskingToReadAs;
+  /** Records it was found on. */
+  records: number;
+  /** Ids of those records, the first ones: for the page, never an attestation. */
+  ids?: string[];
+}
+
 /** What a contact point that still reaches someone was found as. */
 export type MaskingReachableAs = 'email' | 'phone';
 
@@ -151,6 +173,11 @@ export interface MaskingVerifiedObject {
   sourceGone?: number;
   /** Of a clone, the contact points of its copies that still reach someone. */
   reachable?: MaskingReachable[];
+  /**
+   * Of a clone that anonymized everything, the text fields of its copies for
+   * someone to read again; absent for none.
+   */
+  toReadAgain?: MaskingToReadAgain[];
 }
 
 /** The counts of a verification, every object together. */
@@ -177,6 +204,8 @@ export interface MaskingVerifiedTotals {
   sourceGone?: number;
   /** Of a clone: contact points that still reach someone, a record and a field counted once each. */
   reachable?: number;
+  /** Of a clone: texts to read again, a record and a field counted once each; absent for none. */
+  toReadAgain?: number;
 }
 
 /**

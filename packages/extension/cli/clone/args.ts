@@ -1140,7 +1140,13 @@ Verify what a run created:
                          was not read or a field not compared, as sandforge
                          dataops verify does; refused, exit 2, for a run that
                          did not anonymize or a summary that does not name
-                         what it anonymized (anonymizedFields).
+                         what it anonymized (anonymizedFields). Of a clone that
+                         anonymized everything, it lists too, to read again,
+                         the texts that hold a name given on a web form or by
+                         an email's sender, that no address given with it says
+                         is theirs, on records that are not about that message:
+                         a person's or a tool's. The exit code does not count
+                         them
   --out <file.md|.json>  with --values, write its attestation there: counts,
                          objects and fields, no value and no record id; the
                          Markdown quotes the SHA-256 of the JSON

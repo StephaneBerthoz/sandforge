@@ -80,7 +80,8 @@ const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }
  * value: the host gives none. A Forge clone's — its copies set against the
  * source they were made from, Forge's results ask for it — says so in its
  * verdict and its counts, with the copies whose source is gone or changed
- * since the run, and the contact points that still reach someone.
+ * since the run, the contact points that still reach someone, and the texts
+ * to read again, which the verdict does not count.
  */
 export const VerificationResult: React.FC<{
   found: MaskingVerification;
@@ -285,6 +286,28 @@ export const VerificationResult: React.FC<{
               />
             </div>
           ))}
+          {(object.toReadAgain ?? []).map((again) => (
+            <div
+              key={`${again.fieldApiName}-${again.as}`}
+              data-testid={`masking-verify-to-read-again-${object.objectApiName}-${again.fieldApiName}`}
+            >
+              <p className="text-text-secondary">
+                {t('dataops.verify.clone.toReadAgain', {
+                  count: again.records,
+                  formatted: formatNumber(again.records),
+                  object: object.objectApiName,
+                  field: again.fieldApiName,
+                })}
+              </p>
+              <RecordIds
+                ids={again.ids}
+                count={again.records}
+                object={object.objectApiName}
+                org={orgName}
+                onOpen={onOpen}
+              />
+            </div>
+          ))}
           {object.notKept !== undefined && object.notKept > 0 && (
             <p
               className="text-status-warning"
@@ -335,6 +358,11 @@ export const VerificationResult: React.FC<{
           )}
         </div>
       ))}
+      {(totals.toReadAgain ?? 0) > 0 && (
+        <p className="text-text-secondary" data-testid="masking-verify-to-read-again-note">
+          {t('dataops.verify.clone.toReadAgainNote')}
+        </p>
+      )}
     </div>
   );
 };

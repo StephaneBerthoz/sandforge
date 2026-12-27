@@ -13,6 +13,10 @@
  * by its words in their order (`RunFullNames`), as is any name of a run in the
  * mode `standard`, which reads no text for the names of its other records.
  *
+ * The names whoever wrote in gave are held apart too, for the texts the run
+ * leaves them in: a person's now and then, and someone's to read again
+ * ({@link PeopleOfTheRun.sendersApartIn}).
+ *
  * Held for the time of a verification, never written, said nor logged.
  */
 
@@ -47,6 +51,9 @@ export class PeopleOfTheRun {
 
   /** Of these, those whoever wrote in gave, by the message that holds each. */
   private readonly inTheirMessage = new Map<string, RunFullNames>();
+
+  /** The names whoever wrote in gave, as the index takes one: for the texts about no message of theirs. */
+  private readonly senders = new RunNames(Infinity);
 
   private readonly indexed = new Set<string>();
   private readonly keys = new Set<string>();
@@ -116,6 +123,7 @@ export class PeopleOfTheRun {
     this.keep(key, (written) =>
       this.index.addSender(recordsOfTheMessage(record), name, written, address),
     );
+    this.senders.addWhole(id, name, () => `${MARK}${key}`);
     if (this.indexed.has(key)) return;
     // One the index does not take is replaced in its own record's texts, as its other values are.
     const own = this.inTheirMessage.get(idKey(id)) ?? new RunFullNames();
@@ -139,5 +147,25 @@ export class PeopleOfTheRun {
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
     for (const key of own?.foundIn(text) ?? []) found.add(key);
     return found;
+  }
+
+  /**
+   * The names whoever wrote in gave that a text holds where the run does not
+   * look for them, by their keys: it is about no message of theirs, no address
+   * they gave says the name is their own, and no record of the run has it. A name the run looks for nowhere,
+   * "Customer Service", is no one's and is not among them.
+   *
+   * @param record - As {@link foundIn} takes it.
+   */
+  sendersApartIn(text: string, record: Row = {}): Set<string> {
+    const apart = new Set<string>();
+    const held = this.senders.foundIn(text);
+    if (held.length === 0) return apart;
+    const looked = this.index.around(record).foundIn(text, []);
+    for (const { start, end, replacement } of held) {
+      if (looked.some((name) => name.start < end && start < name.end)) continue;
+      apart.add(replacement.slice(MARK.length));
+    }
+    return apart;
   }
 }

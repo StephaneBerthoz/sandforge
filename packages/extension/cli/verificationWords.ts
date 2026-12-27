@@ -89,6 +89,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
           `${reaches.records} record(s)${idsWords(reaches.ids, reaches.records)}`,
       );
     }
+    for (const again of object.toReadAgain ?? []) {
+      lines.push(
+        `    to read again: ${again.fieldApiName} holds a name given on a web form or by an ` +
+          `email's sender, on ${again.records} record(s)${idsWords(again.ids, again.records)}`,
+      );
+    }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
         `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
@@ -109,6 +115,14 @@ export function verificationLines(verification: MaskingVerification): string[] {
   }
   if (verification.sendersApart) {
     lines.push(`  ${sendersApartWords(verification.sendersApart)}`);
+  }
+  if ((verification.totals.toReadAgain ?? 0) > 0) {
+    lines.push(
+      '  to read again: no address given with such a name says it is theirs, so the run looks for ' +
+        'it in the texts about its own message alone; ' +
+        'elsewhere it may be a tool\'s, "Install Microsoft Teams". The verdict does not count it. ' +
+        "Open these records, and change by hand a name that is a person's",
+    );
   }
   for (const history of verification.history ?? []) {
     lines.push(
@@ -212,7 +226,7 @@ export function isMaskingVerification(value: unknown): value is MaskingVerificat
 /**
  * A verification with the Ids of its records left out: those a value is left
  * on, those a value was found elsewhere on, and, of a clone, those a contact
- * point still reaches someone on. The page and the terminal list them, to
+ * point still reaches someone on and those to read again. The page and the terminal list them, to
  * open or mask them again; nothing read beyond this machine names a record.
  */
 export function withoutRecordIds(verification: MaskingVerification): MaskingVerification {
@@ -224,6 +238,9 @@ export function withoutRecordIds(verification: MaskingVerification): MaskingVeri
       elsewhere: object.elsewhere.map(({ ids: _ids, ...found }) => found),
       ...(object.reachable
         ? { reachable: object.reachable.map(({ ids: _ids, ...reaches }) => reaches) }
+        : {}),
+      ...(object.toReadAgain
+        ? { toReadAgain: object.toReadAgain.map(({ ids: _ids, ...again }) => again) }
         : {}),
     })),
   };

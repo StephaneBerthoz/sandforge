@@ -32,6 +32,11 @@
  *   kept from resolving, a number out of the range kept for fiction, in an
  *   email or a phone field the run anonymized — in every one when it
  *   neutralized the contact points, as it does unless told to keep them.
+ * Listed besides, no value left and nothing the verdict counts: in the mode
+ * `everything`, a text to read again, holding the name whoever wrote in gave,
+ * on a web form or as an email's sender, where it is about no message of
+ * theirs. The run leaves it there, as "Microsoft Teams" is a tool in any other
+ * text, and it may be a person's.
  * A source record modified after the run began is compared all the same and
  * counted apart: what it held when it was copied may be gone. One the source
  * no longer gives back is counted apart, never compared. So are the copies
@@ -58,6 +63,7 @@ import {
   type MaskingFoundElsewhere,
   type MaskingReachable,
   type MaskingReachableAs,
+  type MaskingToReadAgain,
   type MaskingVerification,
   type MaskingVerifiedObject,
   type RunAnonymizationMode,
@@ -360,6 +366,8 @@ interface ObjectPlan {
   searched: Map<string, string>;
   /** Per text field and what was found, the copies holding a name of another record of the run. */
   namesFound: Map<string, { found: MaskingFoundElsewhere; ids: Set<string> }>;
+  /** Per text field, the copies holding a name whoever wrote in gave, about another message. */
+  toReadAgain: Map<string, { found: MaskingToReadAgain; ids: Set<string> }>;
 }
 
 /** The text types a full name of the run is looked for in, as a masking's verification reads them. */
@@ -536,6 +544,7 @@ export async function verifyCloneMasking(
       reached: new Map(),
       searched: new Map(),
       namesFound: new Map(),
+      toReadAgain: new Map(),
     };
     let described: VerifiedField[] | undefined;
     if (sourceRequests + 1 > sourceBound) {
@@ -778,10 +787,21 @@ export async function verifyCloneMasking(
    * there is one the run wrote. None for a record changed since the run.
    */
   let textsRead = new Map<string, Map<string, string>>();
-  /** Count a copy's text that holds a name of the run, once for each kind of name. */
-  const countName = (plan: ObjectPlan, id: string, field: string, as: 'name' | 'company'): void => {
+  /** Count a copy's text under the field and what it holds, once. */
+  const countText = <As extends string>(
+    counts: Map<
+      string,
+      {
+        found: { fieldApiName: string; as: As; records: number; ids?: string[] };
+        ids: Set<string>;
+      }
+    >,
+    id: string,
+    field: string,
+    as: As,
+  ): void => {
     const key = `${as}\u0000${field}`;
-    const counted = plan.namesFound.get(key) ?? {
+    const counted = counts.get(key) ?? {
       found: { fieldApiName: field, as, records: 0 },
       ids: new Set<string>(),
     };
@@ -789,8 +809,11 @@ export async function verifyCloneMasking(
     counted.ids.add(keyOf(id));
     counted.found.records += 1;
     if ((counted.found.ids ??= []).length < idsShown) counted.found.ids.push(id);
-    plan.namesFound.set(key, counted);
+    counts.set(key, counted);
   };
+  /** Count a copy's text that holds a name of the run, once for each kind of name. */
+  const countName = (plan: ObjectPlan, id: string, field: string, as: 'name' | 'company'): void =>
+    countText(plan.namesFound, id, field, as);
   /** Per copy, by its first fifteen characters, the name it holds in the target: the full one, and the first alone. */
   const pseudonymOf = new Map<string, readonly string[]>();
   /** The full names the copies hold there, of two fields or whole. */
@@ -845,6 +868,38 @@ export async function verifyCloneMasking(
     }
   };
   /**
+   * Count a copy's text that holds the name whoever wrote in gave, which no
+   * address they gave says is theirs, on a record that is not about their
+   * message: the run leaves it there, "Install Microsoft Teams", and it may be
+   * a person's. The name the copy holds now is
+   * not one, nor is a name the source's text did not hold and a copy holds,
+   * which the run wrote there; nor, in a run that took up another
+   * ({@link CloneToVerify.takenUp}), any the source's text did not hold.
+   *
+   * @param read - The source's text, when it is known.
+   */
+  const sendersIn = (
+    plan: ObjectPlan,
+    id: string,
+    field: string,
+    value: string,
+    read: string | undefined,
+  ): void => {
+    const record = recordsRead.get(keyOf(id));
+    const apart = names.sendersApartIn(value, record);
+    for (const name of pseudonymOf.get(keyOf(id)) ?? []) apart.delete(name);
+    if (apart.size === 0) return;
+    const held = read === undefined ? apart : names.sendersApartIn(read, record);
+    if ([...apart].some((name) => held.has(name))) countText(plan.toReadAgain, id, field, 'sender');
+    else if (!clone.takenUp) {
+      doubts.push(() => {
+        if (![...apart].every((name) => carried.has(name))) {
+          countText(plan.toReadAgain, id, field, 'sender');
+        }
+      });
+    }
+  };
+  /**
    * Count a copy's texts that hold a name of the run. A text holding the
    * copy's own name as its two fields write it is left to the masking
    * verification, which looks for it there and counts it: counted here too,
@@ -871,6 +926,7 @@ export async function verifyCloneMasking(
           });
         } else if (left) countName(plan, id, field, 'company');
       }
+      sendersIn(plan, id, field, value, read);
       const found = names.foundIn(value, record);
       for (const name of pseudonym) found.delete(name);
       if (found.size === 0 || (own !== undefined && found.has(own) && holdsFullName(value, own))) {
@@ -1097,10 +1153,13 @@ export async function verifyCloneMasking(
   let unseenAdded = false;
   let namesElsewhere = 0;
   let picklistsLeft = 0;
+  let toReadAgain = 0;
   const objects: MaskingVerifiedObject[] = verification.objects.map((object) => {
     const plan = plans.get(object.objectApiName);
     if (!plan) return object;
     const reached = [...plan.reached.values()];
+    const again = [...plan.toReadAgain.values()].map(({ found }) => found);
+    toReadAgain += again.reduce((sum, { records }) => sum + records, 0);
     // A name of another record of the run, beside what the masking
     // verification found in the copy's own: under the same field, as the same.
     const elsewhere = object.elsewhere.map((found) => ({ ...found }));
@@ -1149,6 +1208,7 @@ export async function verifyCloneMasking(
       ...(plan.changed > 0 ? { changedInSource: plan.changed } : {}),
       ...(plan.sourceGone > 0 ? { sourceGone: plan.sourceGone } : {}),
       ...(reached.length > 0 ? { reachable: reached } : {}),
+      ...(again.length > 0 ? { toReadAgain: again } : {}),
       elsewhere,
     };
   });
@@ -1162,6 +1222,7 @@ export async function verifyCloneMasking(
     changedInSource,
     sourceGone,
     reachable,
+    ...(toReadAgain > 0 ? { toReadAgain } : {}),
   };
   const stoppedAtBound = verification.reads.stoppedAtBound || stopped;
   const verdict =
@@ -1204,6 +1265,7 @@ export function cloneMaskingAuditDetails(
     valuesLeft: totals.valuesLeft,
     foundElsewhere: totals.foundElsewhere,
     reachable: totals.reachable ?? 0,
+    toReadAgain: totals.toReadAgain ?? 0,
     recordsGone: totals.gone + (totals.sourceGone ?? 0),
     recordsNotRead: totals.notRead,
     changedInSource: totals.changedInSource ?? 0,

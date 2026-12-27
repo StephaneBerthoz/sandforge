@@ -3167,6 +3167,9 @@
         "sourceApart": "Sumidos da origem: {{gone}} · Alterados na origem desde a execução: {{changed}}. Uma cópia cuja origem mudou é comparada com o que a origem contém agora.",
         "reachable_one": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registro",
         "reachable_other": "{{object}}.{{field}} contém {{as}} que ainda alcança alguém, em {{formatted}} registros",
+        "toReadAgain_one": "Para reler: {{object}}.{{field}} contém um nome digitado em um formulário web ou dado pelo remetente de um e-mail, em {{formatted}} registro",
+        "toReadAgain_other": "Para reler: {{object}}.{{field}} contém um nome digitado em um formulário web ou dado pelo remetente de um e-mail, em {{formatted}} registros",
+        "toReadAgainNote": "Nenhum endereço informado com esse nome confirma que é o dele, por isso a execução o procura só nos textos sobre a própria mensagem: em outro lugar, ele pode ser uma ferramenta, “Instalar o Microsoft Teams”. O veredito não o conta. Abra esses registros e troque à mão um nome que seja de uma pessoa.",
         "as": {
           "email": "um endereço de e-mail",
           "phone": "um número de telefone"

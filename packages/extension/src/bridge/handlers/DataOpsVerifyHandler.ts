@@ -431,8 +431,8 @@ export class DataOpsVerifyHandler implements DomainHandler {
 /**
  * A record a verification listed, with its object: among the Ids of the
  * values left in a masked field, those of the values found elsewhere, and,
- * of a clone, those of the contact points that still reach someone,
- * whichever length its Id is written in.
+ * of a clone, those of the contact points that still reach someone and of the
+ * texts to read again, whichever length its Id is written in.
  */
 function listedRecord(
   verification: MaskingVerification,
@@ -444,6 +444,7 @@ function listedRecord(
       ...object.fields.flatMap((field) => field.leftIds ?? []),
       ...object.elsewhere.flatMap((found) => found.ids ?? []),
       ...(object.reachable ?? []).flatMap((reaches) => reaches.ids ?? []),
+      ...(object.toReadAgain ?? []).flatMap((again) => again.ids ?? []),
     ];
     const id = ids.find((candidate) => candidate.slice(0, 15) === wanted);
     if (id) return { objectApiName: object.objectApiName, id };

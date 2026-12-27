@@ -740,7 +740,8 @@ export function verificationReportLines(
       `${String(totals.verified)}, values left ${String(totals.valuesLeft)}, found elsewhere ` +
       `${String(totals.foundElsewhere)}, reaching someone ${String(totals.reachable ?? 0)}, gone ` +
       `from the source ${String(totals.sourceGone ?? 0)}, changed in the source ` +
-      `${String(totals.changedInSource ?? 0)}, not read ${String(totals.notRead)}`,
+      `${String(totals.changedInSource ?? 0)}, not read ${String(totals.notRead)}` +
+      (totals.toReadAgain ? `, to read again ${String(totals.toReadAgain)}` : ''),
   );
   for (const object of values.objects) {
     const named = (field: string): string => `${object.objectApiName}.${field}`;
@@ -761,6 +762,12 @@ export function verificationReportLines(
       lines.push(
         `  - ${named(reaches.fieldApiName)} holds ${as} that still reaches someone on ` +
           `${String(reaches.records)} record(s)`,
+      );
+    }
+    for (const again of object.toReadAgain ?? []) {
+      lines.push(
+        `  - ${named(again.fieldApiName)}, to read again: holds a name given on a web form or by ` +
+          `an email's sender on ${String(again.records)} record(s), not counted in the verdict`,
       );
     }
   }

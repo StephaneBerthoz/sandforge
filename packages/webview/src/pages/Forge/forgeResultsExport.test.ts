@@ -820,6 +820,39 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines.join('\n')).not.toContain('003000000000101AAA');
   });
 
+  it('names the texts to read again apart from what the verdict counts, and no record of them', () => {
+    const COPY = '500000000000101AAA';
+    const lines = verificationReportLines({
+      graph,
+      config: {
+        anonymizePII: true,
+        anonymizationMode: 'everything',
+      } as ForgeExecutionResult['config'],
+      maskingVerification: {
+        ...values,
+        verdict: 'clean',
+        totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 2 },
+        objects: [
+          {
+            objectApiName: 'Case',
+            fields: [],
+            elsewhere: [],
+            toReadAgain: [{ fieldApiName: 'Subject', as: 'sender', records: 2, ids: [COPY] }],
+          },
+        ],
+      } as unknown as MaskingVerification,
+    });
+
+    expect(lines.find((line) => line.startsWith('- Values: '))).toMatch(
+      /^- Values: CLEAN — .*, not read 0, to read again 2$/,
+    );
+    expect(lines).toContain(
+      "  - Case.Subject, to read again: holds a name given on a web form or by an email's sender " +
+        'on 2 record(s), not counted in the verdict',
+    );
+    expect(lines.join('\n')).not.toContain(COPY);
+  });
+
   it('says a run that did not anonymize, and verifications not run yet', () => {
     expect(
       verificationReportLines({

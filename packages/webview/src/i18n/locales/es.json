@@ -3167,6 +3167,9 @@
         "sourceApart": "Desaparecidos del origen: {{gone}} · Modificados en el origen desde la ejecución: {{changed}}. Una copia cuyo origen cambió se compara con lo que el origen contiene ahora.",
         "reachable_one": "{{object}}.{{field}} contiene {{as}} que todavía llega a alguien, en {{formatted}} registro",
         "reachable_other": "{{object}}.{{field}} contiene {{as}} que todavía llega a alguien, en {{formatted}} registros",
+        "toReadAgain_one": "Para releer: {{object}}.{{field}} contiene un nombre escrito en un formulario web o dado por el remitente de un correo, en {{formatted}} registro",
+        "toReadAgain_other": "Para releer: {{object}}.{{field}} contiene un nombre escrito en un formulario web o dado por el remitente de un correo, en {{formatted}} registros",
+        "toReadAgainNote": "Ninguna dirección dada con ese nombre confirma que sea el suyo, por lo que la ejecución lo busca solo en los textos sobre su propio mensaje: en otro lugar puede ser una herramienta, «Instalar Microsoft Teams». El veredicto no lo cuenta. Abra estos registros y cambie a mano un nombre que sea de una persona.",
         "as": {
           "email": "una dirección de correo electrónico",
           "phone": "un número de teléfono"

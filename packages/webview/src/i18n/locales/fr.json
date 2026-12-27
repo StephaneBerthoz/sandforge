@@ -3167,6 +3167,9 @@
         "sourceApart": "Disparus de la source : {{gone}} · Modifiés dans la source depuis l'exécution : {{changed}}. Une copie dont la source a changé est comparée à ce que la source contient maintenant.",
         "reachable_one": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrement",
         "reachable_other": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrements",
+        "toReadAgain_one": "À relire : {{object}}.{{field}} contient un nom saisi dans un formulaire web ou donné par l'expéditeur d'un e-mail, sur {{formatted}} enregistrement",
+        "toReadAgain_other": "À relire : {{object}}.{{field}} contient un nom saisi dans un formulaire web ou donné par l'expéditeur d'un e-mail, sur {{formatted}} enregistrements",
+        "toReadAgainNote": "Aucune adresse donnée avec ce nom ne confirme que c'est le sien : le run ne le cherche que dans les textes qui concernent son propre message. Ailleurs, il peut désigner un outil, « Installer Microsoft Teams ». Le verdict n'en tient pas compte. Ouvrez ces enregistrements et changez à la main un nom qui est celui d'une personne.",
         "as": {
           "email": "une adresse e-mail",
           "phone": "un numéro de téléphone"

@@ -5,7 +5,8 @@
  * JSON, and in Markdown carrying the SHA-256 of that JSON. A Forge clone's
  * names the org it was copied from in place of a backup, and counts what a
  * clone's verification counts besides: copies whose source is gone or changed
- * since the run, and contact points that still reach someone.
+ * since the run, contact points that still reach someone, and texts to read
+ * again, which the verdict does not count.
  *
  * It holds no value read from the org and no record Id: the Ids of the
  * records with a value left are the page's, to open or mask them again, and
@@ -18,6 +19,7 @@ import type {
   MaskingFoundAs,
   MaskingHistoryLeft,
   MaskingReachableAs,
+  MaskingToReadAs,
   MaskingVerdict,
   MaskingVerification,
   MaskingVerifiedFrom,
@@ -62,6 +64,8 @@ export interface AttestedObject {
   sourceGone?: number;
   /** Of a clone: contact points that still reach someone, per field. */
   reachable?: Array<{ fieldApiName: string; as: MaskingReachableAs; records: number }>;
+  /** Of a clone: texts to read again, per field, which the verdict does not count. */
+  toReadAgain?: Array<{ fieldApiName: string; as: MaskingToReadAs; records: number }>;
 }
 
 /** An attestation, as its JSON holds it. */
@@ -154,6 +158,15 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
               fieldApiName: r.fieldApiName,
               as: r.as,
               records: r.records,
+            })),
+          }
+        : {}),
+      ...(o.toReadAgain
+        ? {
+            toReadAgain: o.toReadAgain.map((a) => ({
+              fieldApiName: a.fieldApiName,
+              as: a.as,
+              records: a.records,
             })),
           }
         : {}),
@@ -451,6 +464,18 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         ...table(
           ['Field', 'Found as', 'Records'],
           object.reachable.map((r) => [r.fieldApiName, REACHABLE_AS_WORDS[r.as], r.records]),
+        ),
+        '',
+      );
+    }
+    if (object.toReadAgain && object.toReadAgain.length > 0) {
+      lines.push(
+        "To read again, not counted in the verdict: a name given on a web form or by an email's " +
+          'sender, in a text about another message. It may be a person or a tool.',
+        '',
+        ...table(
+          ['Field', 'Records'],
+          object.toReadAgain.map((a) => [a.fieldApiName, a.records]),
         ),
         '',
       );

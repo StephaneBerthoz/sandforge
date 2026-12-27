@@ -3167,6 +3167,9 @@
         "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",
         "reachable_one": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensatz",
         "reachable_other": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensätzen",
+        "toReadAgain_one": "Noch einmal lesen: {{object}}.{{field}} enthält einen Namen aus einem Webformular oder vom Absender einer E-Mail, in {{formatted}} Datensatz",
+        "toReadAgain_other": "Noch einmal lesen: {{object}}.{{field}} enthält einen Namen aus einem Webformular oder vom Absender einer E-Mail, in {{formatted}} Datensätzen",
+        "toReadAgainNote": "Keine dazu angegebene Adresse bestätigt einen solchen Namen, daher sucht der Lauf ihn nur in den Texten zur eigenen Nachricht: Anderswo kann er ein Werkzeug meinen, „Microsoft Teams installieren“. Das Ergebnis zählt ihn nicht. Öffnen Sie diese Datensätze und ändern Sie von Hand einen Namen, der einer Person gehört.",
         "as": {
           "email": "eine E-Mail-Adresse",
           "phone": "eine Telefonnummer"

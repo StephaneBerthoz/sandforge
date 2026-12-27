@@ -446,8 +446,18 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(copies.get(id('00a', 1))!['CommentBody']).toBe(`Zoe Bell on ${tool}`);
       expect(copies.get(id('00a', 2))!['CommentBody']).toBe(`${zoe} on Microsoft Teams`);
 
-      // The verification of the values counts neither, and still the one left in its own case.
-      expect((await verified(ran, source)).verdict).toBe('clean');
+      // The verification of the values lists each to read again, no value left,
+      // and still counts the one left in its own case.
+      const clean = await verified(ran, source);
+      expect(clean.verdict).toBe('clean');
+      expect(
+        clean.objects.flatMap(({ toReadAgain }) =>
+          (toReadAgain ?? []).map(({ fieldApiName, as, records }) => [fieldApiName, as, records]),
+        ),
+      ).toEqual([
+        ['Subject', 'sender', 1],
+        ['CommentBody', 'sender', 2],
+      ]);
       const left = await verified(ran, source, {
         [id('00a', 1)]: { CommentBody: 'Zoe Bell on Microsoft Teams' },
         [id('500', 2)]: { Subject: 'Zoé Bell, Microsoft Teams' },

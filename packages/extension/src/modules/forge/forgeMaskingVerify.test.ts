@@ -1104,6 +1104,7 @@ describe('verifyCloneMasking', () => {
         elsewhere: verified.objects.find((o) => o.objectApiName === 'Contact')!.elsewhere,
         sendersApart: verified.sendersApart,
         found: verified.totals.foundElsewhere,
+        toReadAgain: verified.totals.toReadAgain,
       };
     };
 
@@ -1111,11 +1112,14 @@ describe('verifyCloneMasking', () => {
       elsewhere: [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] }],
       sendersApart: undefined,
       found: 1,
+      toReadAgain: undefined,
     });
     expect(await verify('contact@corp-sample.example')).toEqual({
       elsewhere: [],
       sendersApart: 1,
       found: 0,
+      // No address says it is theirs: it is left there, and listed to read again.
+      toReadAgain: 1,
     });
   });
 
@@ -1281,6 +1285,219 @@ describe('verifyCloneMasking', () => {
       const { elsewhere, source } = await verify('Lumiere Fictive - renewal', { mode: 'standard' });
       expect(elsewhere.Case).toEqual([]);
       expect(source.join(' ')).not.toContain('AccountId');
+    });
+  });
+
+  describe('the name whoever wrote in gave, in the texts about another message', () => {
+    const LEAD = { source: '00QS00000000001AAA', target: '00QT00000000001AAA' };
+    const CASES = [1, 2, 3].map((n) => ({
+      source: `500S0000000000${n}AAA`,
+      target: `500T0000000000${n}AAA`,
+    }));
+    const fields: Record<string, Array<Record<string, unknown>>> = {
+      Lead: [
+        { name: 'Id', type: 'id' },
+        { name: 'FirstName', type: 'string' },
+        { name: 'LastName', type: 'string' },
+        { name: 'Description', type: 'textarea' },
+      ],
+      Case: [
+        { name: 'Id', type: 'id' },
+        { name: 'SuppliedName', type: 'string' },
+        { name: 'Subject', type: 'string' },
+        { name: 'Description', type: 'textarea' },
+      ],
+    };
+    /** What one test says of the lead and of the cases, in the source, and in the copies where they differ. */
+    interface Said {
+      lead?: string;
+      supplied?: Array<string | null>;
+      subjects?: string[];
+      bodies?: string[];
+      inTarget?: { lead?: string; subjects?: string[]; bodies?: string[] };
+      person?: { FirstName: string; LastName: string };
+    }
+    /** Verify a clone of a lead and of three cases of a web form, the first opened by Zoe Bell. */
+    async function verify(
+      said: Said,
+      change: Partial<CloneToVerify> = {},
+      options: Partial<Parameters<typeof verifyCloneMasking>[2]> = {},
+    ) {
+      const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
+        ...orgOf(rows),
+        describe: async (object: string) => ({ name: object, fields: fields[object] }),
+      });
+      const supplied = said.supplied ?? ['Zoe Bell', null, null];
+      const casesOf = (
+        side: 'source' | 'target',
+        { subjects, bodies }: Pick<Said, 'subjects' | 'bodies'>,
+      ): Array<[string, Record<string, unknown>]> =>
+        CASES.map((of, at) => [
+          of[side],
+          {
+            Id: of[side],
+            // The run empties the name a web form gave.
+            SuppliedName: side === 'source' ? (supplied[at] ?? null) : null,
+            Subject: subjects?.[at] ?? 'Refund',
+            Description: bodies?.[at] ?? 'Sent from the site.',
+            LastModifiedDate: BEFORE_RUN,
+          },
+        ]);
+      const person = said.person ?? { FirstName: 'Paul', LastName: 'Okafor' };
+      const lead = said.lead ?? 'Met at the fair.';
+      return verifyCloneMasking(
+        {
+          source: org({
+            [LEAD.source]: { Id: LEAD.source, ...person, Description: lead },
+            ...Object.fromEntries(casesOf('source', said)),
+          }),
+          target: org({
+            [LEAD.target]: {
+              Id: LEAD.target,
+              FirstName: 'Robin',
+              LastName: 'Vale',
+              Description: said.inTarget?.lead ?? lead,
+            },
+            ...Object.fromEntries(casesOf('target', { ...said, ...said.inTarget })),
+          }),
+        },
+        cloneOf({
+          mode: 'everything',
+          records: [
+            { objectApiName: 'Lead', ids: [LEAD.target] },
+            { objectApiName: 'Case', ids: CASES.map(({ target }) => target) },
+          ],
+          remapTable: Object.fromEntries([LEAD, ...CASES].map((of) => [of.source, of.target])),
+          anonymized: {
+            Lead: ['FirstName', 'LastName', 'Description'],
+            Case: ['SuppliedName', 'Description'],
+          },
+          shortTexts: { Case: ['Subject'] },
+          ...change,
+        }),
+        { ...OPTIONS, ...options },
+      );
+    }
+    /** The texts to read again, per object. */
+    const toRead = (verified: Awaited<ReturnType<typeof verify>>): unknown =>
+      Object.fromEntries(
+        verified.objects.flatMap(({ objectApiName, toReadAgain }) =>
+          toReadAgain ? [[objectApiName, toReadAgain]] : [],
+        ),
+      );
+
+    it.each<[string, Said, unknown]>([
+      [
+        'a lead’s description',
+        { lead: 'Zoe Bell asked for a quote.' },
+        {
+          Lead: [{ fieldApiName: 'Description', as: 'sender', records: 1, ids: [LEAD.target] }],
+        },
+      ],
+      [
+        'the web body of another case',
+        { bodies: ['Hello', 'My colleague BELL Zoé wrote to you.'] },
+        {
+          Case: [
+            { fieldApiName: 'Description', as: 'sender', records: 1, ids: [CASES[1]!.target] },
+          ],
+        },
+      ],
+      [
+        'the subject of another case',
+        { subjects: ['Refund', 'Refund', 'Zoe Bell agrees'] },
+        {
+          Case: [{ fieldApiName: 'Subject', as: 'sender', records: 1, ids: [CASES[2]!.target] }],
+        },
+      ],
+    ])(
+      'lists %s that holds it to read again, no record of the run being its holder',
+      async (_where, said, expected) => {
+        const verified = await verify(said);
+
+        expect(toRead(verified)).toEqual(expected);
+        expect(verified.totals.toReadAgain).toBe(1);
+        // No value left: the run looks for that name in the texts about its message alone.
+        expect(verified.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+        expect(verified.totals.foundElsewhere).toBe(0);
+        expect(verified.verdict).toBe('clean');
+        expect(JSON.stringify(verified)).not.toMatch(/zoe|bell/i);
+      },
+    );
+
+    it('keeps the verdict clean on the name of a tool one case was opened under, "Install Microsoft Teams" listed to read again', async () => {
+      const verified = await verify({
+        supplied: ['Microsoft Teams', 'Customer Service', null],
+        subjects: ['Refund', 'Install Microsoft Teams', 'The teams of Microsoft'],
+        lead: 'Sent by our customer service.',
+      });
+
+      expect(verified.verdict).toBe('clean');
+      // A service's name is no one's: the run looks for it nowhere, and no text is listed for it.
+      expect(toRead(verified)).toEqual({
+        Case: [{ fieldApiName: 'Subject', as: 'sender', records: 1, ids: [CASES[1]!.target] }],
+      });
+    });
+
+    it('counts as a value left, and lists nowhere else, the name in a text about its own message, or one a record of the run holds', async () => {
+      const own = await verify({ bodies: ['Zoe Bell wrote this.'] });
+      expect(own.verdict).toBe('left');
+      expect(own.totals.foundElsewhere).toBe(1);
+      expect(toRead(own)).toEqual({});
+      expect(own.totals.toReadAgain).toBeUndefined();
+
+      const lead = await verify({
+        person: { FirstName: 'Zoé', LastName: 'Bell' },
+        subjects: ['Refund', 'Zoe Bell agrees'],
+      });
+      expect(lead.verdict).toBe('left');
+      expect(lead.totals.foundElsewhere).toBe(1);
+      expect(toRead(lead)).toEqual({});
+    });
+
+    it('does not list a name the source’s text did not hold and a copy holds, the made-up one the run wrote there', async () => {
+      // The lead's copy drew the very name of whoever opened the first case.
+      const said: Said = { supplied: ['Robin Vale'], subjects: ['Refund', 'Paul Okafor agrees'] };
+      const written = await verify({
+        ...said,
+        inTarget: { subjects: ['Refund', 'Robin Vale agrees'] },
+      });
+      expect(written.verdict).toBe('clean');
+      expect(toRead(written)).toEqual({});
+
+      // One no copy holds came since.
+      const added: Said = {
+        bodies: ['Hello', 'Sent from the site.'],
+        inTarget: { bodies: ['Hello', 'Zoe Bell called.'] },
+      };
+      const since = await verify(added);
+      expect(since.verdict).toBe('clean');
+      expect(since.totals.toReadAgain).toBe(1);
+      // A run that took up another wrote names no copy holds.
+      expect(toRead(await verify(added, { takenUp: true }))).toEqual({});
+    });
+
+    it('counts every text it lists, and names the first records alone', async () => {
+      const verified = await verify(
+        { supplied: [null, null, 'Zoe Bell'], bodies: ['Zoe Bell agrees', 'Zoe Bell, again'] },
+        {},
+        { idsShown: 1 },
+      );
+
+      expect(toRead(verified)).toEqual({
+        Case: [{ fieldApiName: 'Description', as: 'sender', records: 2, ids: [CASES[0]!.target] }],
+      });
+      expect(verified.totals.toReadAgain).toBe(2);
+    });
+
+    it('lists none in the mode standard, which counts the name wherever it is', async () => {
+      const verified = await verify(
+        { subjects: ['Refund', 'Zoe Bell agrees'] },
+        { mode: 'standard', shortTexts: {}, anonymized: { Case: ['SuppliedName'] } },
+      );
+
+      expect(verified.verdict).toBe('left');
+      expect(toRead(verified)).toEqual({});
     });
   });
 
@@ -1688,6 +1905,7 @@ describe('cloneMaskingAuditDetails', () => {
       valuesLeft: 1,
       foundElsewhere: 0,
       reachable: 0,
+      toReadAgain: 0,
       recordsGone: 0,
       recordsNotRead: 0,
       changedInSource: 0,

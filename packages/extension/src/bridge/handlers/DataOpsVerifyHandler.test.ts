@@ -340,6 +340,7 @@ describe('DataOpsVerifyHandler', () => {
             elsewhere: [],
             textFields: 3,
             reachable: [{ fieldApiName: 'Phone', as: 'phone', records: 1, ids: [ID_2] }],
+            toReadAgain: [{ fieldApiName: 'Title', as: 'sender', records: 1, ids: [ID_1] }],
           },
         ],
         totals: {
@@ -364,6 +365,10 @@ describe('DataOpsVerifyHandler', () => {
         verificationId: verification.verificationId,
         recordId: ID_2,
       });
+      await send('dataops:anonymize:verify:open', {
+        verificationId: verification.verificationId,
+        recordId: ID_1,
+      });
       await send('dataops:anonymize:verify:export', {
         verificationId: verification.verificationId,
         format: 'markdown',
@@ -371,6 +376,7 @@ describe('DataOpsVerifyHandler', () => {
 
       expect(open.mock.calls.map(([url]) => url)).toEqual([
         `https://example.my.salesforce.com/lightning/r/Contact/${ID_2}/view`,
+        `https://example.my.salesforce.com/lightning/r/Contact/${ID_1}/view`,
       ]);
       const [, text] = save.mock.calls[0]!;
       expect(String(text)).toContain('- Copied from: Production copy');
