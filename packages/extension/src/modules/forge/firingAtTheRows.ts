@@ -12,7 +12,8 @@
  * object the run is sure to write, or a part of the target's automation that
  * could not be read, which hides what runs — and for the rest at the write
  * gate, which holds the rows, nothing written yet: what fires there on the
- * objects they are of is asked, and what fires on the others is not.
+ * objects they are of is asked, with what fires on the parents their write may
+ * still copy (`withParentsFetched`), and what fires on the others is not.
  */
 
 import {

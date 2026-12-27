@@ -1190,6 +1190,114 @@ describe('forge:execute, the gate before the first write', () => {
     });
   });
 
+  describe('what the target runs on a parent Auto-fetch parents copies past the gate', () => {
+    const field = (name: string, over: Partial<FieldInfo> = {}): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: name !== 'Id',
+      isReference: false,
+      ...over,
+    });
+    const parent = (name: string, object: string): FieldInfo =>
+      field(name, { isReference: true, referenceTo: [object], nillable: false });
+    const FIELDS: Record<string, FieldInfo[]> = {
+      Account: [field('Id'), field('Name')],
+      Contact: [field('Id'), field('LastName'), parent('AccountId', 'Account')],
+      Visit__c: [field('Id'), parent('Account__c', 'Account'), parent('About__c', 'Contact')],
+    };
+    const [CONTACT] = contacts(1);
+    const ROWS: Record<string, Array<Record<string, unknown>>> = {
+      Account: [{ Id: ACCOUNT_ID, Name: 'Acme' }],
+      Contact: [CONTACT],
+      Visit__c: [{ Id: 'a00000000000001', Account__c: ACCOUNT_ID, About__c: CONTACT['Id'] }],
+    };
+    /** An account, its contacts, and its visits, each about a contact. */
+    const VISITED: ForgeGraph = {
+      ...graphOf(),
+      nodes: [...graphOf().nodes, node('Visit__c', 2)],
+      edges: [
+        ...graphOf().edges,
+        ...['Account', 'Contact'].map((sourceObject) => ({
+          sourceObject,
+          targetObject: 'Visit__c',
+          relationshipName: 'Visits__r',
+          type: 'lookup' as const,
+        })),
+      ],
+    };
+
+    /** What a run over those rows inserts, by object: no contact passes the filter on them. */
+    let inserted: string[];
+
+    beforeEach(() => {
+      inserted = [];
+      const rowsOf = (soql: string): Array<Record<string, unknown>> => {
+        const object = / FROM (\w+)/.exec(soql)?.[1] ?? '';
+        return soql.includes("LastName = 'Nobody'") ? [] : (ROWS[object] ?? []);
+      };
+      const executorDeps = {
+        describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? []),
+        queryRecords: vi.fn(async (org: string, soql: string) =>
+          org === 'src-org' ? rowsOf(soql) : [],
+        ),
+        countRecords: vi.fn(async (_org: string, soql: string) => rowsOf(soql).length),
+        insertRecords: vi.fn(async (_org: string, object: string, rows: unknown[]) =>
+          rows.map(() => {
+            inserted.push(object);
+            const id = `${object.slice(0, 3)}${String(900 + inserted.length).padStart(12, '0')}`;
+            return { id, success: true, errors: [] };
+          }),
+        ),
+      } satisfies ForgeExecutorDeps;
+      handler.setForgeOrchestrator(
+        new ForgeOrchestrator({
+          discoveryService: {} as ForgeOrchestratorDeps['discoveryService'],
+          executor: new ForgeExecutor(executorDeps),
+        }),
+        { targetAutomation: readerOf(FIRES) },
+      );
+      config = { ...CONFIG, objectSoqlFilters: { Contact: "LastName = 'Nobody'" } };
+    });
+
+    it('is asked about before the first write, and the parent goes in once agreed to', async () => {
+      config = { ...config, expandOrphanParents: true };
+      answers = [false];
+
+      await execute(VISITED);
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          stage: 'automation',
+          rows: 'read',
+          fired: [
+            { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+            { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
+          ],
+        }),
+      ]);
+      expect(inserted).toEqual([]);
+      expectStoppedAtTheGate('AUTOMATION_DECLINED');
+
+      await execute(VISITED, 'wv-again');
+      expect(questions).toHaveLength(2);
+      expect(inserted).toEqual(['Account', 'Contact', 'Visit__c']);
+    });
+
+    it('is asked nothing about when the run copies no parent: the option off, or a clone of whole tables', async () => {
+      await execute(VISITED);
+      expect(inserted).not.toContain('Contact');
+
+      config = {
+        ...TABLES,
+        objectSoqlFilters: config.objectSoqlFilters,
+        expandOrphanParents: true,
+      };
+      await execute(VISITED, 'wv-tables');
+      expect(inserted).not.toContain('Contact');
+      expect(questions).toEqual([]);
+    });
+  });
+
   describe('what may refuse a removal, for a run Review was skipped for', () => {
     /** Nothing fires as the run writes; a flow before an account's delete may refuse it. */
     const GUARDED: ForgeTargetAutomation = {

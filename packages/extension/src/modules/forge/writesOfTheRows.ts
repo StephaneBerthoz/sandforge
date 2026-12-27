@@ -34,13 +34,14 @@ function keyOf(name: string): string {
  *   whose rows the platform writes with the run's records (`byThePlatform`:
  *   their automation fires all the same), or that the run sends to be
  *   refused naming the target's own record (`linkedByValue`: what runs
- *   before the save runs);
+ *   before the save runs), or that the write of its rows may copy a missing
+ *   parent of, past the gate (`mayFetch`);
  * - an update — the statuses, the lookups of the second pass — of such an
  *   object, or of one whose records a run it retries or takes up wrote
  *   (`writtenBefore`), whose lookups the second pass fills in.
  *
  * An object the gate is not handed, or handed with nothing of these, writes
- * nothing: the executor writes no object it was not handed.
+ * nothing: the executor writes no other object.
  *
  * @param objects - What the gate is handed (`ForgeWriteBoundary.objects`).
  * @param plan - The rows counted of them (`writePlanOf`, `wholeOrgWritePlanOf`).
@@ -55,7 +56,8 @@ export function writesOfTheRows(
     plan.objects.filter(({ rows }) => rows > 0).map(({ objectApiName }) => keyOf(objectApiName)),
   );
   const updated = new Set<string>();
-  for (const { objectApiName, leftOut } of objects) {
+  for (const { objectApiName, leftOut, mayFetch } of objects) {
+    mayFetch?.forEach((parent) => inserted.add(keyOf(parent)));
     if ((leftOut?.byThePlatform ?? 0) > 0 || (leftOut?.linkedByValue?.rows ?? 0) > 0) {
       inserted.add(keyOf(objectApiName));
     }

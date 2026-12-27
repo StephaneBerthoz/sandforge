@@ -84,6 +84,18 @@ describe('the writes a Forge run makes once its rows are read', () => {
     expect(writes('Case', 'update')).toBe(false);
   });
 
+  it('counts in the parents the write of its rows may copy past the gate', () => {
+    const objects: ForgeWriteBoundary['objects'] = [
+      { objectApiName: 'Account', rows: [] },
+      { objectApiName: 'Contact', rows: rows(2), mayFetch: ['Account'] },
+    ];
+
+    const writes = writesOfTheRows(objects, writePlanOf(objects), ofTheGraph());
+
+    expect([writes('Account', 'insert'), writes('Account', 'update')]).toEqual([true, false]);
+    expect(writes('Case', 'insert')).toBe(false);
+  });
+
   it('takes the counts of a run read page by page, and names objects whatever their case', () => {
     const objects: ForgeWriteBoundary['objects'] = [
       { objectApiName: 'Invoice__c', rows: [], counted: { rows: 25_000 } },

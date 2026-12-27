@@ -735,6 +735,56 @@ describe('sandforge-clone target automation', () => {
       }
     });
 
+    it('refuses it when --expand-orphans would copy one as a missing parent, before it writes any row', async () => {
+      // A filter keeps every contact out, and a visit of the account cannot be
+      // written without the contact it is about: the clone copies that contact
+      // as it writes the visit, past the gate that asks what contacts start.
+      const describes = {
+        ...DESCRIBES,
+        Account: object(
+          'Account',
+          '001',
+          [{ name: 'Name' }],
+          [
+            { childSObject: 'Contact', field: 'AccountId', relationshipName: 'Contacts' },
+            { childSObject: 'Visit__c', field: 'Account__c', relationshipName: 'Visits__r' },
+          ],
+        ),
+        Visit__c: object('Visit__c', 'a00', [
+          { name: 'Account__c', type: 'reference', referenceTo: ['Account'], nillable: false },
+          { name: 'About__c', type: 'reference', referenceTo: ['Contact'], nillable: false },
+        ]),
+      };
+      ROWS.Visit__c = [{ Id: 'a00000000000001AAA', Account__c: ACCOUNT, About__c: CONTACT }];
+      const visiting = (...extra: string[]): string[] => {
+        withOrgs(fakeOrg({ describes }), fakeOrg({ describes }));
+        stdout = '';
+        const filter = "Contact=LastName = 'Nobody'";
+        return argv('--skip-preflight', '--filter', filter, '--expand-orphans', ...extra);
+      };
+      try {
+        expect(await run(visiting())).toBe(1);
+        expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+        expect(stderr).toContain('Contact welcome');
+        expect(orgs.TGT.written).toEqual([]);
+        expect(printed).toContain(
+          '  what runs above is on objects this clone may write no record of (Contact): it reads ' +
+            'its rows first, and is refused without --accept-automation, nothing written, only ' +
+            'when it holds a record of one, or may copy one as a missing parent',
+        );
+
+        // A dry run says it, and the option the refusal names lets it through.
+        expect(await run(visiting('--dry-run', '--json'))).toBeUndefined();
+        expect(JSON.parse(stdout)).toMatchObject({
+          wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED'],
+        });
+        expect(await run(visiting('--accept-automation'))).toBeUndefined();
+        expect(orgs.TGT.written).toEqual(['Account', 'Contact', 'Visit__c']);
+      } finally {
+        delete ROWS.Visit__c;
+      }
+    });
+
     it('says on a dry run what the rows decide, and no refusal when they hold none', async () => {
       withOrgs(sending());
       expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBeUndefined();

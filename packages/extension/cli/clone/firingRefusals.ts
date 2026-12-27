@@ -50,6 +50,8 @@ export interface FiringOfTheClone {
   writes: RunWrites;
   /** The objects it is sure to write a record of (`surelyWrittenOf`). */
   surely: SurelyWritten;
+  /** Whether it copies the missing parents of its rows (`--expand-orphans`), past its gate. */
+  copiesParents?: boolean;
   /** Its emails as judged on the graph; absent for a rehearsal. */
   emails?: RunEmails;
   /** Whether `--accept-automation` was given; `--accept-emails` is in `emails`. */
@@ -171,6 +173,6 @@ function waitsLine(
   return (
     `what runs above is on objects this clone may write no record of (${objectsNamed(on)}): ` +
     `it reads its rows first, and is refused without ${flags.join(' and ')}, nothing written, ` +
-    'only when it holds a record of one'
+    `only when it holds a record of one${run.copiesParents ? ', or may copy one as a missing parent' : ''}`
   );
 }

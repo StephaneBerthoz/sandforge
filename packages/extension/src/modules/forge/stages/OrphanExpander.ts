@@ -45,7 +45,6 @@ import {
 } from '../../../core/common/existingRecordMatch.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
-import { isExcludedFromCopy } from '../excludedObjects.js';
 import {
   ACCOUNT,
   CONTACT,
@@ -64,6 +63,7 @@ import {
 } from '../../sync/RecordTypeMapper.js';
 import { intersect, targetFieldSetsOf, type TargetFieldSets } from './RecordCleaner.js';
 import { ownValueReplaced } from './mappedNames.js';
+import { lookupsFetchedThrough, objectFetchedFor } from './parentsFetched.js';
 import { fieldsToSelect } from './ScopeResolver.js';
 import {
   checkRowPicklists,
@@ -397,16 +397,19 @@ export class OrphanExpander {
     const { fieldInfos, records, remapper, scopeCache } = input;
 
     const requiredOrphans = new Map<string, { object: string; sourceId: string }>();
-    const requiredRefFields = fieldInfos.filter(
-      (f) => f.isReference && f.nillable === false && f.name !== 'RecordTypeId',
-    );
+    const requiredRefFields = lookupsFetchedThrough(fieldInfos);
     for (const r of records) {
       for (const field of requiredRefFields) {
         const value = r[field.name];
         if (typeof value !== 'string' || !value) continue;
         if (remapper.get(value)) continue;
         if (input.leftToThePlatform?.has(value)) continue;
-        const target = await this.parentObjectOf(input, field, value);
+        const target = await objectFetchedFor(
+          input.node.objectApiName,
+          field,
+          value,
+          input.objectOf,
+        );
         if (!target) continue;
         const key = `${target}::${value}`;
         if (!requiredOrphans.has(key)) {
@@ -521,34 +524,6 @@ export class OrphanExpander {
       // took its row down when the row may not leave it empty.
       if (personAccounts.length > 0) await input.linkPersonContacts?.(personAccounts);
     }
-  }
-
-  /**
-   * The object of the record `id` names through `field`, when it is one the
-   * expander copies: not the node's own, and not one no copy writes — User,
-   * RecordType, Group, the job and log tables, the history, feed, share and
-   * change-event variants, which would only burn calls and fill the error
-   * report. The list is discovery's, so the two cannot drift.
-   *
-   * A lookup that can point at several objects names none of them: the
-   * parent's object is the one its id's key prefix stands for, as the run
-   * tells it (`objectOf`). Fetched from the first object the lookup named, the
-   * parent of a feed item was looked for among the accounts whatever it was —
-   * a real org describes `ParentId` with 216 objects, the account first — and
-   * one of any other object could not be found there. Nothing when the run
-   * cannot tell.
-   */
-  private async parentObjectOf(
-    input: OrphanExpansionInput,
-    field: FieldInfo,
-    id: string,
-  ): Promise<string | undefined> {
-    const named = field.referenceTo ?? [];
-    const copied = named.filter((target) => !isExcludedFromCopy(target));
-    let object: string | undefined;
-    if (named.length === 1) object = copied[0];
-    else if (copied.length > 0) object = await input.objectOf?.(id, copied);
-    return object === input.node.objectApiName ? undefined : object;
   }
 
   /**

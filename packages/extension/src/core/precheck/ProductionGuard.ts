@@ -152,7 +152,8 @@ export interface BypassToAssign {
  * What a run asks before it reads anything: what the target org runs as the
  * run inserts its records, and as it updates those it writes a second time.
  * When all of it runs on objects the run may write no record of, a clone asks
- * once its rows are known instead, of the objects they are of (`rows`).
+ * once its rows are known instead, of the objects they are of (`rows`) and of
+ * the missing parents their write may still copy.
  */
 export interface AutomationConfirmation {
   stage: 'automation';

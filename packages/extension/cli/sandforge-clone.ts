@@ -6787,6 +6787,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     updated,
     writes: runWrites,
     surely: surelyWrittenOf(graph, runConfig, { goesOn: args.resume !== undefined }),
+    copiesParents: args.expandOrphans,
     ...(emails ? { emails } : {}),
     acceptAutomation: args.acceptAutomation,
     // Relayed by a command that does not mute — an environment's apply —,

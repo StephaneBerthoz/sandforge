@@ -197,6 +197,7 @@ import {
 } from './stages/recordTypeTally.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { withCurrenciesRead } from './currencyRequests.js';
+import { withParentsFetched } from './stages/parentsFetched.js';
 import {
   CurrencyReplacementTally,
   currencyFieldsOf,
@@ -1152,6 +1153,8 @@ export interface ForgeWriteBoundary {
     datesRead?: number;
     /** Set on the first whose write makes the run read both orgs' currencies: see `withCurrenciesRead`. */
     currencies?: true;
+    /** The objects its write may still copy a missing parent of, past the gate: see `withParentsFetched`. */
+    mayFetch?: readonly string[];
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in
@@ -6965,9 +6968,7 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const answer = await config.beforeWrite({
-        objects: await this.stamps.withDatesRead(
-          await withCurrenciesRead(objects, state, this.deps.describeFields),
-        ),
+        objects: await this.toldAtTheGate(state, objects),
         ...(capped ? { capped } : {}),
         ...(readBack > 0 ? { readBack } : {}),
         ...(state.fileRequests > 0 ? { fileRequests: state.fileRequests } : {}),
@@ -8722,9 +8723,7 @@ export class ForgeExecutor {
     // prices as the run's: it said fewer requests than the run then took.
     const readBack = config.dryRun && !everything ? 0 : await this.readBackRequests(state, objects);
     const answer = await beforeWrite({
-      objects: await this.stamps.withDatesRead(
-        await withCurrenciesRead(objects, state, this.deps.describeFields),
-      ),
+      objects: await this.toldAtTheGate(state, objects),
       ...(perObject !== undefined && pastTheCap.length > 0
         ? { capped: { perObject, objects: pastTheCap } }
         : {}),
@@ -8733,6 +8732,22 @@ export class ForgeExecutor {
       dryRun: config.dryRun,
     });
     await this.afterTheGate(state, answer, objects);
+  }
+
+  /** What the gate is told of `objects` besides their rows: the parents, currencies and dates their write reads. */
+  private async toldAtTheGate(
+    state: ExecutionState,
+    objects: ForgeWriteBoundary['objects'],
+  ): Promise<ForgeWriteBoundary['objects']> {
+    const { describeFields } = this.deps;
+    return this.stamps.withDatesRead(
+      await withParentsFetched(
+        await withCurrenciesRead(objects, state, describeFields),
+        state,
+        describeFields,
+        (id, candidates) => this.objectOfSourceId(state, id, candidates),
+      ),
+    );
   }
 
   /**

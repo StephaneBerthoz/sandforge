@@ -1,0 +1,145 @@
+/**
+ * The parents a run may still copy once its rows are read, with "Auto-fetch
+ * parents" (`--expand-orphans`): those a row cannot be written without and
+ * the run does not hold (`OrphanExpander`).
+ *
+ * They go in as the object of the row is written, past the gate that asks
+ * about what the target runs. Told only of the rows in hand, that gate let a
+ * retry of the contacts through, and the accounts it then copied started the
+ * target's flows with nobody asked.
+ */
+
+import { ACCOUNT, CONTACT, PERSON_ACCOUNT_FLAG } from '../../../core/common/platformRecords.js';
+import { isExcludedFromCopy } from '../excludedObjects.js';
+import { PLATFORM_PAIRS } from '../sample/sampleFit.js';
+
+/** What a lookup says of itself in a describe. */
+export interface LookupField {
+  name: string;
+  isReference: boolean;
+  nillable?: boolean;
+  referenceTo?: readonly string[];
+}
+
+/** The object among those given that the record of `id` is of, as the run tells it by the id's prefix. */
+export type ObjectOfId = (id: string, candidates: readonly string[]) => Promise<string | undefined>;
+
+/** The lookups of an object through which a missing parent is copied: those a row may not leave empty. */
+export function lookupsFetchedThrough<F extends LookupField>(fields: readonly F[]): F[] {
+  return fields.filter((f) => f.isReference && f.nillable === false && f.name !== 'RecordTypeId');
+}
+
+/** The objects of `field` a copy writes: see {@link isExcludedFromCopy}. */
+function objectsCopied(field: LookupField): string[] {
+  return (field.referenceTo ?? []).filter((target) => !isExcludedFromCopy(target));
+}
+
+/**
+ * The object of the record `id` names through `field` of `objectApiName`,
+ * when it is one a missing parent is copied of: not the object itself, and
+ * not one no copy writes — User, RecordType, Group, the job and log tables,
+ * the history, feed, share and change-event variants, which would only burn
+ * calls and fill the error report. The list is discovery's, so the two
+ * cannot drift.
+ *
+ * A lookup that can point at several objects names none of them: the parent's
+ * object is the one its id's key prefix stands for, as the run tells it
+ * (`objectOf`). Fetched from the first object the lookup named, the parent of
+ * a feed item was looked for among the accounts whatever it was — a real org
+ * describes `ParentId` with 216 objects, the account first — and one of any
+ * other object could not be found there. Nothing when the run cannot tell.
+ */
+export async function objectFetchedFor(
+  objectApiName: string,
+  field: LookupField,
+  id: string,
+  objectOf: ObjectOfId | undefined,
+): Promise<string | undefined> {
+  const copied = objectsCopied(field);
+  let object: string | undefined;
+  if ((field.referenceTo ?? []).length === 1) object = copied[0];
+  else if (copied.length > 0) object = await objectOf?.(id, copied);
+  return object === objectApiName ? undefined : object;
+}
+
+/** What an object at the gate says of its rows: those in hand, or their count. */
+interface ObjectAtTheGate {
+  objectApiName: string;
+  rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  counted?: { rows: number };
+}
+
+/** What the run knows as its gate is asked. */
+export interface ParentsOfARun {
+  sourceOrgId: string;
+  config: { expandOrphanParents: boolean };
+  /** The records the target holds of the source's, by their source ids. */
+  remapper: { get(sourceId: string): string | undefined };
+  /** The rows left to the platform, which nothing is copied for. */
+  leftToThePlatform: { has(sourceId: string): boolean };
+}
+
+/**
+ * `objects`, each whose rows may make the run copy a parent it does not hold
+ * told of the objects of those parents (`mayFetch`), for its gate to ask of
+ * them what it asks of the rows. Nothing is told of a run that copies none.
+ *
+ * Of rows in hand, a parent among them, or that the target holds already, is
+ * not fetched; one its own object's write then loses is, and that object is
+ * the gate's already. Of an object counted rather than read, any row may name
+ * one the run does not hold: every object its lookups name is told. So is
+ * what the platform may write with such a parent: the contact of a person
+ * account, and {@link PLATFORM_PAIRS}. An object whose describe cannot be read
+ * is told of none: its write says so itself.
+ */
+export async function withParentsFetched<O extends ObjectAtTheGate>(
+  objects: readonly O[],
+  run: ParentsOfARun,
+  describe: (orgId: string, objectApiName: string) => Promise<readonly LookupField[]>,
+  objectOf: ObjectOfId,
+): Promise<ReadonlyArray<O & { mayFetch?: readonly string[] }>> {
+  if (!run.config.expandOrphanParents) return objects;
+  const atTheGate = new Set(objects.map((object) => object.objectApiName));
+  // Through a lookup that names several objects, a row whose parent is of one
+  // of the run's own is held back, not its parent copied.
+  const heldBack = (field: LookupField, parent: string): boolean =>
+    (field.referenceTo ?? []).length > 1 && atTheGate.has(parent);
+  const inHand = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
+  const held = (id: string): boolean =>
+    inHand.has(id) || run.remapper.get(id) !== undefined || run.leftToThePlatform.has(id);
+  const describeInSource = (objectApiName: string): Promise<readonly LookupField[]> =>
+    describe(run.sourceOrgId, objectApiName).catch(() => []);
+  const told: Array<O & { mayFetch?: readonly string[] }> = [];
+  for (const object of objects) {
+    const { objectApiName, rows, counted } = object;
+    const fetched = new Set<string>();
+    if (counted ? counted.rows > 0 : rows.length > 0) {
+      for (const field of lookupsFetchedThrough(await describeInSource(objectApiName))) {
+        if (counted) {
+          objectsCopied(field)
+            .filter((name) => !heldBack(field, name))
+            .forEach((name) => fetched.add(name));
+          continue;
+        }
+        const named = new Set(rows.map((row) => row[field.name]));
+        for (const id of named) {
+          if (typeof id !== 'string' || id === '' || held(id)) continue;
+          const name = await objectFetchedFor(objectApiName, field, id, objectOf);
+          if (name !== undefined && !heldBack(field, name)) fetched.add(name);
+        }
+      }
+    }
+    fetched.delete(objectApiName);
+    if (
+      fetched.has(ACCOUNT) &&
+      (await describeInSource(ACCOUNT)).some((f) => f.name === PERSON_ACCOUNT_FLAG)
+    ) {
+      fetched.add(CONTACT);
+    }
+    for (const pair of PLATFORM_PAIRS) {
+      if (fetched.has(pair.objectApiName)) fetched.add(pair.writes);
+    }
+    told.push(fetched.size > 0 ? { ...object, mayFetch: [...fetched] } : object);
+  }
+  return told;
+}
