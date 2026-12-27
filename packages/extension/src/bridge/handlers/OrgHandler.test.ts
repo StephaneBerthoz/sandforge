@@ -1011,6 +1011,11 @@ describe('OrgHandler', () => {
         'the CLI, or use Log in with your browser; a scratch org past its date is gone, create ' +
         'a new one.',
     );
+    // What the panel words them by, in the language of the interface.
+    expect(error?.payload['leftOut']).toEqual([
+      { org: 'dev', reason: { text: 'the CLI reports fetch failed' }, next: 'checkNetwork' },
+      { org: 'old', reason: { text: 'the CLI reports RefreshTokenAuthError' }, next: 'logIn' },
+    ]);
   });
 
   describe('the Reconnect of one org whose login the CLI can no longer renew', () => {
