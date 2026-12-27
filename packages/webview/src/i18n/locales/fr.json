@@ -553,6 +553,8 @@
       "overBudget": "Au-delà de ce qu'une exécution lit ({{components}} par org, {{seconds}} s) : {{count}}",
       "unreadable": "Contenu illisible, comme l'Apex d'un package géré : {{count}}",
       "readFailed": "Lecture en échec : {{count}}",
+      "readFailuresMore_one": "et {{count}} autre",
+      "readFailuresMore_other": "et {{count}} autres",
       "leftOut": "Un composant non comparé n'est ni une modification ni une correspondance : le score de risque l'ignore."
     },
     "driftScore": "Paramètres qui diffèrent",

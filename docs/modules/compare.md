@@ -54,8 +54,9 @@ A run reads at most 500 components from each org and starts no read after 90
 seconds, those whose listings differ first, shared evenly across the chosen
 types. A component both orgs hold that was not read is **not compared** (?),
 with the reason: beyond what one run reads, content that cannot be read (the
-Apex of a managed package is hidden), or a read that failed. It is neither a
-change nor a match. The page keeps that bound, since it waits five minutes for
+Apex of a managed package is hidden), or a read that failed, under which the
+page lists what failed it, in the org's words, five at most, then how many
+more there were. It is neither a change nor a match. The page keeps that bound, since it waits five minutes for
 a whole comparison; from the command line, `--read-budget` reads more (see
 [Command line](#command-line)).
 

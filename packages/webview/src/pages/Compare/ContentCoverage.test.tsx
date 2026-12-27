@@ -47,6 +47,35 @@ describe('ContentCoverage', () => {
     );
   });
 
+  it('lists under the count what failed the reads, in the org’s words, and how many more reasons there were', () => {
+    const readFailures = [
+      'CustomField in the source: INVALID_SESSION_ID: Session expired or invalid',
+      'Layout in the target: listed, but not returned',
+    ];
+    const { rerender } = render(
+      <ContentCoverage
+        coverage={{ ...coverage({ read_failed: 40 }), readFailures, readFailuresLeftOut: 1 }}
+      />,
+    );
+
+    const said = () =>
+      Array.from(screen.getByTestId('compare-coverage-read-failures').children).map(
+        (line) => line.textContent,
+      );
+    expect(screen.getByTestId('compare-coverage-read-failed').textContent).toMatch(
+      /^Read failed: 40/,
+    );
+    expect(said()).toEqual([...readFailures, 'and 1 more']);
+
+    // It gave them all: nothing more is announced.
+    rerender(<ContentCoverage coverage={{ ...coverage({ read_failed: 40 }), readFailures }} />);
+    expect(said()).toEqual(readFailures);
+
+    // A result kept from before it said why has the count alone.
+    rerender(<ContentCoverage coverage={coverage({ read_failed: 40 })} />);
+    expect(screen.queryByTestId('compare-coverage-read-failures')).toBeNull();
+  });
+
   it('names only the reasons that apply', () => {
     render(<ContentCoverage coverage={coverage({ read_failed: 1 })} />);
 

@@ -25,6 +25,8 @@ export const ContentCoverage: React.FC<ContentCoverageProps> = ({ coverage }) =>
   const { over_budget: overBudget, unreadable, read_failed: readFailed } = coverage.notCompared;
   const notCompared = overBudget + unreadable + readFailed;
   const managedLeftOut = coverage.managedLeftOut ?? 0;
+  const readFailures = coverage.readFailures ?? [];
+  const readFailuresLeftOut = coverage.readFailuresLeftOut ?? 0;
 
   return (
     <div
@@ -67,6 +69,22 @@ export const ContentCoverage: React.FC<ContentCoverageProps> = ({ coverage }) =>
             {readFailed > 0 && (
               <li data-testid="compare-coverage-read-failed">
                 {t('compare.coverage.readFailed', { count: readFailed })}
+                {/* A count alone sent its reader to the log for a session that had expired. */}
+                {readFailures.length > 0 && (
+                  <ul
+                    className="m-0 pl-(--sf-space-4) list-disc break-words"
+                    data-testid="compare-coverage-read-failures"
+                  >
+                    {readFailures.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                    {readFailuresLeftOut > 0 && (
+                      <li>
+                        {t('compare.coverage.readFailuresMore', { count: readFailuresLeftOut })}
+                      </li>
+                    )}
+                  </ul>
+                )}
               </li>
             )}
           </ul>

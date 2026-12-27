@@ -553,6 +553,8 @@
       "overBudget": "Más allá de lo que lee una ejecución ({{components}} por org, {{seconds}} s): {{count}}",
       "unreadable": "Contenido que no se puede leer, como el Apex de un paquete gestionado: {{count}}",
       "readFailed": "Lectura fallida: {{count}}",
+      "readFailuresMore_one": "y {{count}} más",
+      "readFailuresMore_other": "y {{count}} más",
       "leftOut": "Un componente sin comparar no es ni un cambio ni una coincidencia: el puntaje de riesgo lo deja fuera."
     },
     "driftScore": "Ajustes que difieren",

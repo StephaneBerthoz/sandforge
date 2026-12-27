@@ -553,6 +553,8 @@
       "overBudget": "Beyond what one run reads ({{components}} per org, {{seconds}} s): {{count}}",
       "unreadable": "Content that cannot be read, such as Apex from a managed package: {{count}}",
       "readFailed": "Read failed: {{count}}",
+      "readFailuresMore_one": "and {{count}} more",
+      "readFailuresMore_other": "and {{count}} more",
       "leftOut": "A component not compared is neither a change nor a match: the risk score leaves it out."
     },
     "driftScore": "Settings that differ",

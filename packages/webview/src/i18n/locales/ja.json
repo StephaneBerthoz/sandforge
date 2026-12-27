@@ -519,6 +519,7 @@
       "overBudget": "1回の実行で読み取る範囲外（組織ごとに{{components}}件、{{seconds}}秒）: {{count}}",
       "unreadable": "読み取れない内容（管理パッケージの Apex など）: {{count}}",
       "readFailed": "読み取り失敗: {{count}}",
+      "readFailuresMore_other": "ほか {{count}} 件",
       "leftOut": "比較していないコンポーネントは変更でも一致でもないため、リスクスコアには含まれません。"
     },
     "driftScore": "異なる設定",

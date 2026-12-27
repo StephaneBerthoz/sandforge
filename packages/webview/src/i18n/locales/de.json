@@ -553,6 +553,8 @@
       "overBudget": "Mehr, als ein Lauf liest ({{components}} pro Org, {{seconds}} s): {{count}}",
       "unreadable": "Nicht lesbarer Inhalt, etwa Apex aus einem verwalteten Paket: {{count}}",
       "readFailed": "Lesen fehlgeschlagen: {{count}}",
+      "readFailuresMore_one": "und {{count}} weiterer",
+      "readFailuresMore_other": "und {{count}} weitere",
       "leftOut": "Eine nicht verglichene Komponente ist weder eine Änderung noch eine Übereinstimmung: Der Risikowert lässt sie außen vor."
     },
     "driftScore": "Abweichende Einstellungen",
