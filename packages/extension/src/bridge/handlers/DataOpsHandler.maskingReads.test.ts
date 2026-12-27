@@ -382,6 +382,38 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(kept.flat()).toEqual(org.rows.map((row) => row.Id));
     });
 
+    it.each([['Draft'], ['Online'], ['Archived']])(
+      'counts and names the %s version created once the run had read past where it stands',
+      async (status) => {
+        const late = 'ka0000000000000AAA';
+        let created = false;
+        const org = orgOf(versions(9), {
+          objectApiName: 'Knowledge__kav',
+          afterUpdate: () => {
+            if (created) return;
+            created = true;
+            const came = { Id: late, Summary: 'Ask Jane Doe', PublishStatus: status };
+            org.insert({ ...came, SystemModstamp: '2020-01-01T00:00:00.000Z' } as SlicedRow);
+          },
+        });
+        const templateId = await template(SUMMARY);
+
+        await send(
+          'dataops:anonymize',
+          { templateId, objects: ['Knowledge__kav'], snapshot: true },
+          'm1',
+        );
+
+        expect(org.row(late)?.Summary).toBe('Ask Jane Doe');
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 9,
+          recordsNotInSnapshot: 1,
+          objects: [{ notInSnapshotIds: [late] }],
+        });
+      },
+    );
+
     it('keeps to the versions of the filter it is given, whose status the org is then asked for as it is', async () => {
       const org = articlesOrg(9);
 
