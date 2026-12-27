@@ -317,7 +317,9 @@ describe('the removal of a run whose overwritten records someone changed while i
   });
 
   it('tells an earlier run of the target when it ran, not what it counted: those are its own run’s records', async () => {
+    // One of each: what it counts goes with its span once a record it created shows someone.
     changed(org, 'Account', ACCOUNTS[0], 50, COLLEAGUE);
+    changed(org, 'Case', CASES[0], 50, COLLEAGUE);
     const earlier = {
       ...run(undefined, { runId: 'run-0', created: [], startedAt: sec(-600) }),
       lastWriteAt: sec(-540),
