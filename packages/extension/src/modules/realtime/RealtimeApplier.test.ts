@@ -330,6 +330,26 @@ describe('RealtimeApplier — writing a change', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('says of a change it finds no record for that the saved configuration matches on fields, and what writes it', async () => {
+    const { write } = recordingWrite();
+
+    const { results } = await applier(new MemoryOrg([]), new MemoryOrg([]), write, {
+      plan: { keyField: 'Id', keySource: 'Id', matchedOnFields: ['LastName', 'Company'] },
+    }).apply([event()]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'failed',
+        error:
+          'No record in the target has this Id. The saved Sync configuration matches Lead on ' +
+          'LastName, Company, which a Real-Time session does not: it finds a record by its Id ' +
+          'or by an external id. Run the configuration from the Sync page to write this record, ' +
+          'or match Lead by an external id.',
+      },
+    ]);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('writes through the mapping of a saved configuration, key included', async () => {
     const source = new MemoryOrg([{ ...sourceLead, Website: 'W-9' }]);
     const target = new MemoryOrg([
@@ -880,6 +900,34 @@ describe('RealtimeApplier — deletions', () => {
       event({ replayId: 13, changeType: 'DELETE', values: {} }),
     ]);
     expect(deleted.written).toEqual([{ recordId: '00QSOURCE0000001AA', replayId: 13 }]);
+  });
+
+  it('never says applied a deletion whose copy the saved configuration matched on fields, under another Id', async () => {
+    const { write } = recordingWrite();
+    const plan = { applyDeletes: true, keyField: 'Id', keySource: 'Id' };
+    const deletion = event({ changeType: 'DELETE', values: {} });
+
+    const matched = await applier(new MemoryOrg([]), new MemoryOrg([targetTwin]), write, {
+      plan: { ...plan, matchedOnFields: ['LastName'] },
+    }).apply([deletion]);
+    expect(matched.results).toEqual([
+      {
+        outcome: 'failed',
+        error:
+          'No record in the target has this Id. The saved Sync configuration matches Lead on ' +
+          'LastName, which a Real-Time session does not: it finds a record by its Id or by an ' +
+          'external id. If a run copied this record, delete its copy in the target yourself, or ' +
+          'match Lead by an external id.',
+      },
+    ]);
+    expect(matched.written).toEqual([]);
+
+    // Matched by Id, a record the target has none of has no copy left there.
+    const byId = await applier(new MemoryOrg([]), new MemoryOrg([targetTwin]), write, {
+      plan,
+    }).apply([deletion]);
+    expect(byId.results).toEqual([{ outcome: 'applied' }]);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('leaves the target alone when deletes are not applied', async () => {

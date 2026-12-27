@@ -144,6 +144,25 @@ describe('applyPlanFor', () => {
     expect(plan.excludedFields).toEqual(['Phone']);
   });
 
+  it('keeps the fields a saved configuration matches the object on, which a session does not read', () => {
+    const planOf = (entry: Partial<SyncObjectConfig>) =>
+      applyPlanFor(
+        {
+          objectApiName: 'Lead',
+          match: { kind: 'syncConfig', configId: 'cfg-1' },
+          applyDeletes: false,
+        },
+        () => saved({ objects: [leadEntry(entry)] }),
+        orgs,
+      );
+
+    expect(
+      planOf({ operation: 'upsert', externalIdField: '', matchKey: ['LastName', 'Company'] }),
+    ).toMatchObject({ keyField: 'Id', matchedOnFields: ['LastName', 'Company'] });
+    // An External ID is read as the configuration names it.
+    expect(planOf({ operation: 'upsert' })).not.toHaveProperty('matchedOnFields');
+  });
+
   it('matches on Id when the saved configuration names no external id', () => {
     const plan = applyPlanFor(
       {

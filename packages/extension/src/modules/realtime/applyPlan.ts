@@ -2,6 +2,7 @@ import type { RealTimeApplyObject, SyncConfig } from '@sandforge/shared';
 import {
   fieldlessTransformRefusal,
   fieldlessTransformRules,
+  syncMatchKeyOf,
   unreadablePatternRefusal,
   unreadablePatternRules,
 } from '@sandforge/shared';
@@ -105,6 +106,7 @@ export function applyPlanFor(
         );
       }
       const keyField = entry.externalIdField?.trim() || 'Id';
+      const matchedOnFields = keyField === 'Id' ? syncMatchKeyOf(entry) : undefined;
       const keyMapping = entry.fieldMappings.find(
         (m) => m.targetField === keyField && VERBATIM_TYPES.has(m.type),
       );
@@ -118,6 +120,7 @@ export function applyPlanFor(
         ...(entry.excludedFields?.length ? { excludedFields: entry.excludedFields } : {}),
         addOnFields: entry.addOnFields,
         transformRules: entry.transformRules,
+        ...(matchedOnFields ? { matchedOnFields } : {}),
         // The configuration's choice of the emails and phone numbers, which
         // its own runs neutralize unless it keeps them.
         ...(config.keepContactPoints === true ? { keepContactPoints: true } : {}),

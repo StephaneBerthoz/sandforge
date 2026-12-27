@@ -38,6 +38,12 @@ export interface ApplyPlan {
   addOnFields: AddOnField[];
   /** Object-level transform rules of that configuration. */
   transformRules: TransformRule[];
+  /**
+   * The fields the saved configuration matches the object on
+   * (`SyncObjectConfig.matchKey`), which a session does not read: it finds
+   * the record by its Id, and a record it finds none for is said so.
+   */
+  matchedOnFields?: string[];
   /** Whether a record deleted in the source is deleted in the target. */
   applyDeletes: boolean;
   /**
@@ -593,8 +599,9 @@ export class RealtimeApplier {
           report(change, {
             outcome: 'failed',
             error:
+              this.matchedOnFieldsOnly('write') ??
               'No record in the target has this Id: it was made after the two orgs were copied. ' +
-              'Match on an external id to copy records made since.',
+                'Match on an external id to copy records made since.',
           });
         } else if (!change.full) {
           // An update of a record the target does not have yet: written as
@@ -709,6 +716,13 @@ export class RealtimeApplier {
       }
       const row = rows[0];
       if (!row) {
+        // The copy a run of the configuration made of it by those fields is
+        // under another Id, and still there.
+        const elsewhere = this.matchedOnFieldsOnly('delete');
+        if (elsewhere !== undefined) {
+          report(change, { outcome: 'failed', error: elsewhere });
+          continue;
+        }
         // Nothing left to delete: the target is where the source is.
         report(change, { outcome: 'applied' });
         written.push({ recordId: change.recordId, replayId: change.replayId });
@@ -750,6 +764,26 @@ export class RealtimeApplier {
             },
       );
     });
+  }
+
+  /**
+   * Why a change found no record by its Id when the saved configuration
+   * matches the object on fields, and what copies it, or `undefined` for an
+   * object it matches otherwise.
+   */
+  private matchedOnFieldsOnly(change: 'write' | 'delete'): string | undefined {
+    const { objectApiName, matchedOnFields } = this.plan;
+    if (!matchedOnFields) return undefined;
+    return (
+      `No record in the target has this Id. The saved Sync configuration matches ` +
+      `${objectApiName} on ${matchedOnFields.join(', ')}, which a Real-Time session does not: ` +
+      `it finds a record by its Id or by an external id. ` +
+      (change === 'write'
+        ? `Run the configuration from the Sync page to write this record, or match ` +
+          `${objectApiName} by an external id.`
+        : `If a run copied this record, delete its copy in the target yourself, or match ` +
+          `${objectApiName} by an external id.`)
+    );
   }
 
   /** A held change, as the Conflicts tab shows it. */
