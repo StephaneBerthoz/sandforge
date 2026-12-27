@@ -835,7 +835,7 @@ describe('SeedRunRemoval', () => {
         sweep: {
           status: 'success',
           looked: ['Contact', 'Task'],
-          objects: [object('Task', 2)],
+          objects: [{ ...object('Task', 2), found: 2 }],
           unread: [],
           handWork: [],
         },
@@ -844,6 +844,75 @@ describe('SeedRunRemoval', () => {
     answer('seed:removal:info', 'seed:removal:info:response', { info: settled });
     expect(screen.queryByTestId('seed-removal-sweep-left')).toBeNull();
     expect(screen.queryByTestId('seed-removal-remove')).toBeNull();
+  });
+
+  it.each([
+    {
+      ended: 'a success without the late ones, their tick left off',
+      classes: { made: 0, madeOver: 0, late: 3, untied: 0 },
+      sweep: {
+        status: 'success',
+        objects: [],
+        left: [
+          {
+            class: 'late',
+            objects: [{ objectApiName: 'Task', count: 3 }],
+            option: '--sweep-late',
+          },
+        ],
+      },
+      shows: 'shows 3 records in DEV-SANDBOX',
+    },
+    {
+      ended: 'partial, one refused by the org',
+      classes: { made: 3, madeOver: 0, late: 0, untied: 0 },
+      sweep: {
+        status: 'partial',
+        objects: [{ ...object('Task', 2), found: 3, refused: 1, reasons: ['locked'] }],
+      },
+      shows: 'shows 1 record in DEV-SANDBOX',
+    },
+  ])('offers and counts what the sweep of a removal left: $ended', ({ classes, sweep, shows }) => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    const listing = {
+      looked: ['Contact', 'Task'],
+      found: [{ objectApiName: 'Task', count: 3, names: [], classes }],
+      ...(classes.late > 0 ? { late: [{ objectApiName: 'Task', count: classes.late }] } : {}),
+      unread: [],
+      handWork: [],
+      window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+    };
+    answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+      runId: 'op-1',
+      listing,
+      call: { objectApiName: 'Contact', rows: 20, settled: true },
+    });
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', sweep: true });
+    answer('seed:remove', 'seed:remove:response', {
+      operationId: 'op-remove',
+      result: {
+        runId: 'op-1',
+        status: sweep.status,
+        includeChanged: false,
+        finishedAt: '2026-10-17T09:00:00.000Z',
+        objects: [],
+        sweep: { unread: [], handWork: [], ...sweep },
+      },
+    });
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: { ...CUT, inFlight: undefined },
+    });
+
+    expect(screen.getByTestId('seed-removal-sweep-left').textContent).toContain(shows);
+    // The button opens the list again, its sweep ticked.
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
   });
 
   it('says a call no sweep looked through, and one the sweep settled', () => {

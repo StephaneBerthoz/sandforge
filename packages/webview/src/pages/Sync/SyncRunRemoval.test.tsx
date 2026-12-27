@@ -444,6 +444,62 @@ describe('SyncRunRemoval', () => {
     );
   });
 
+  it('goes on offering what came late and a removal’s sweep left, no tick asking for it', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+    const late = [{ objectApiName: 'Task', count: 3 }];
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: {
+        looked: ['Task'],
+        found: [
+          {
+            objectApiName: 'Task',
+            count: 5,
+            names: [],
+            classes: { made: 2, madeOver: 0, late: 3, untied: 0 },
+          },
+        ],
+        late,
+        unread: [],
+        handWork: [],
+      },
+    });
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1', sweep: true });
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        sweep: {
+          status: 'success',
+          objects: [
+            {
+              objectApiName: 'Task',
+              found: 2,
+              deleted: 2,
+              alreadyGone: 0,
+              keptChanged: 0,
+              refused: 0,
+              reasons: [],
+            },
+          ],
+          unread: [],
+          handWork: [],
+          left: [{ class: 'late', objects: late, option: '--sweep-late' }],
+        },
+      },
+    });
+    answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, left: [] } });
+
+    expect(screen.getByTestId('sync-removal-sweep-left').textContent).toContain(
+      'shows 3 records in DEV-SANDBOX that no removal has taken',
+    );
+    expect(screen.getByTestId('sync-removal-remove')).toBeTruthy();
+  });
+
   it('says no record created is left when only a value it could not give back is', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });

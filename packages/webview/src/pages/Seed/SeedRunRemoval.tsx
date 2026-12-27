@@ -246,7 +246,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     timeoutMs: REMOVAL_TIMEOUT_MS,
   });
   /** What its sweep's last list showed that no removal has taken, offered while nothing else is. */
-  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result.sweep);
+  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result);
   const takeListing = useCallback(
     (listing: ForgeSweepListing | null, settled: boolean): void => {
       setSweepListing(listing);

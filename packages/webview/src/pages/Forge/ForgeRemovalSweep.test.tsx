@@ -207,16 +207,34 @@ describe('useRemovalSweep', () => {
 });
 
 describe('useSweepLeft', () => {
-  const found = [
+  const found: ForgeSweepListing['found'] = [
     { objectApiName: 'Task', count: 2, names: [] },
     { objectApiName: 'Event', count: 1, names: [] },
-  ] as unknown as ForgeSweepListing['found'];
+  ];
+  /** What a removal of the run answered of its sweep. */
+  const answered = (sweep: Partial<ForgeSweepResult>, runId = 'run-1') => ({
+    runId,
+    sweep: { status: 'success' as const, objects: [], unread: [], handWork: [], ...sweep },
+  });
+  /** What a sweep did to an object's records, those it left refused by the org. */
+  const took = (objectApiName: string, count: number, deleted: number, alreadyGone = 0) => ({
+    objectApiName,
+    found: count,
+    deleted,
+    alreadyGone,
+    keptChanged: 0,
+    refused: count - deleted - alreadyGone,
+    reasons: [],
+  });
+  const card = () => {
+    const initialProps: { runId: string; removed?: ReturnType<typeof answered> } = {
+      runId: 'run-1',
+    };
+    return renderHook(({ runId, removed }) => useSweepLeft(runId, removed), { initialProps });
+  };
 
   it('counts what the last list showed, until a list shows nothing or a sweep took it', () => {
-    const { result, rerender } = renderHook(
-      ({ swept }: { swept?: { status: string } }) => useSweepLeft('run-1', swept),
-      { initialProps: {} },
-    );
+    const { result, rerender } = card();
     expect(result.current.left).toBe(0);
     act(() => result.current.note({ found }));
     expect(result.current.left).toBe(3);
@@ -224,19 +242,109 @@ describe('useSweepLeft', () => {
     expect(result.current.left).toBe(0);
 
     act(() => result.current.note({ found }));
-    // A sweep that left some leaves them offered.
-    rerender({ swept: { status: 'partial' } });
+    rerender({
+      runId: 'run-1',
+      removed: answered({ objects: [took('Task', 2, 1, 1), took('Event', 1, 1)] }),
+    });
+    expect(result.current.left).toBe(0);
+  });
+
+  it('counts, after a sweep that took a part, what it left alone', () => {
+    const { result, rerender } = card();
+    act(() => result.current.note({ found }));
+    rerender({
+      runId: 'run-1',
+      removed: answered({
+        status: 'partial',
+        objects: [took('Task', 2, 1), took('Event', 1, 0, 1)],
+      }),
+    });
+    expect(result.current.left).toBe(1);
+  });
+
+  it('goes on counting what a sweep that ended a success left for a tick', () => {
+    const { result, rerender } = card();
+    act(() => result.current.note({ found }));
+    rerender({
+      runId: 'run-1',
+      removed: answered({
+        objects: [took('Event', 1, 1)],
+        left: [
+          {
+            class: 'late',
+            objects: [{ objectApiName: 'Task', count: 2 }],
+            option: '--sweep-late',
+          },
+        ],
+      }),
+    });
+    expect(result.current.left).toBe(2);
+  });
+
+  it('keeps the count of an object the sweep could not read, and all of it when it took nothing in', () => {
+    const { result, rerender } = card();
+    act(() => result.current.note({ found }));
+    rerender({
+      runId: 'run-1',
+      removed: answered({ status: 'refused', refusal: 'declined' }),
+    });
     expect(result.current.left).toBe(3);
-    rerender({ swept: { status: 'success' } });
+    rerender({ runId: 'run-1', removed: answered({ status: 'cancelled' }) });
+    expect(result.current.left).toBe(3);
+    rerender({
+      runId: 'run-1',
+      removed: answered({
+        objects: [took('Event', 1, 1)],
+        unread: [{ objectApiName: 'Task', reason: 'the org did not answer' }],
+      }),
+    });
+    expect(result.current.left).toBe(2);
+  });
+
+  it('counts nothing no sweep takes: an object past the bound, a class its list says cannot be asked for', () => {
+    const { result, rerender } = card();
+    act(() =>
+      result.current.note({
+        found: [
+          { objectApiName: 'FeedItem', count: 10001, names: [], overBound: true },
+          {
+            objectApiName: 'Task',
+            count: 6,
+            names: [],
+            classes: { made: 1, madeOver: 0, late: 2, untied: 3 },
+          },
+        ],
+        untied: { objects: [{ objectApiName: 'Task', count: 3 }], refusal: 'hand work, likely' },
+        lateRefusal: 'a Frozen load wrote by then',
+      }),
+    );
+    expect(result.current.left).toBe(1);
+    rerender({
+      runId: 'run-1',
+      removed: answered({
+        objects: [took('Task', 1, 1)],
+        left: [
+          {
+            class: 'untied',
+            objects: [{ objectApiName: 'Task', count: 3 }],
+            option: '--sweep-untied',
+            refusal: 'hand work, likely',
+          },
+        ],
+      }),
+    });
     expect(result.current.left).toBe(0);
   });
 
   it('says nothing of another run', () => {
-    const { result, rerender } = renderHook(({ runId }) => useSweepLeft(runId, undefined), {
-      initialProps: { runId: 'run-1' },
-    });
+    const { result, rerender } = card();
     act(() => result.current.note({ found }));
     rerender({ runId: 'run-2' });
+    expect(result.current.left).toBe(0);
+    rerender({
+      runId: 'run-2',
+      removed: answered({ status: 'partial', objects: [took('Task', 2, 1)] }),
+    });
     expect(result.current.left).toBe(0);
   });
 });

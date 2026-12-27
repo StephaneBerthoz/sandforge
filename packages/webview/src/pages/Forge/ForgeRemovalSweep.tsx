@@ -235,12 +235,60 @@ export function useRemovalSweep(): RemovalSweepAsked {
   };
 }
 
+/** The parts of a sweep's list that say what a sweep can take. */
+type SweepListed = Pick<ForgeSweepListing, 'found' | 'lateRefusal' | 'untied'>;
+
+/** Per object, the records left in the org that a sweep can take. */
+type LeftByObject = Readonly<Record<string, number>>;
+
+/**
+ * What a list shows that a sweep can take. An object past the bound is swept
+ * of nothing, and a class the list says cannot be asked for has no tick:
+ * offered on the card, they would be offered for good.
+ */
+function leftToTake({ found, lateRefusal, untied }: SweepListed): LeftByObject {
+  return Object.fromEntries(
+    found
+      .filter(({ overBound }) => !overBound)
+      .map(({ objectApiName, count, classes }) => [
+        objectApiName,
+        count -
+          (lateRefusal !== undefined ? (classes?.late ?? 0) : 0) -
+          (untied?.refusal !== undefined ? (classes?.untied ?? 0) : 0),
+      ]),
+  );
+}
+
+/**
+ * What a removal's sweep leaves to take: of what it set out to delete, what it
+ * neither deleted nor found gone, and what it listed and kept for a tick. A
+ * sweep refused, or stopped before its first delete, changes nothing of what
+ * was known before it, nor does one of an object it could not read.
+ */
+function leftBySweep(before: LeftByObject, swept: ForgeSweepResult): LeftByObject {
+  const { status, objects, left = [], unread } = swept;
+  if (status === 'refused' || (status === 'cancelled' && objects.length === 0)) return before;
+  const after: Record<string, number> = {};
+  const add = (objectApiName: string, count: number): void => {
+    after[objectApiName] = (after[objectApiName] ?? 0) + count;
+  };
+  for (const { objectApiName, found, deleted, alreadyGone } of objects) {
+    add(objectApiName, found - deleted - alreadyGone);
+  }
+  for (const kept of left) {
+    if (kept.refusal !== undefined) continue;
+    for (const { objectApiName, count } of kept.objects) add(objectApiName, count);
+  }
+  for (const { objectApiName } of unread) add(objectApiName, before[objectApiName] ?? 0);
+  return after;
+}
+
 /** What a run's card remembers of its sweep's lists: see {@link useSweepLeft}. */
 export interface SweepLeft {
-  /** The records the last list read of the run showed, until a removal's sweep took them. */
+  /** The records a sweep can still take, by the last list read of the run or the last sweep of it. */
   left: number;
   /** Told each list, as it is read. */
-  note: (listing: Pick<ForgeSweepListing, 'found'>) => void;
+  note: (listing: SweepListed) => void;
 }
 
 /**
@@ -249,20 +297,35 @@ export interface SweepLeft {
  * there without a confirmation, the card offered nothing more, and what the
  * list had just named stayed in the org.
  *
+ * A removal's sweep reads that list again, and its result says what is left.
+ * One that took all it was asked to ends a success with what came late still
+ * in the org, its tick left off: only what it took is forgotten.
+ *
  * @param runId - The run of the card: another run's list says nothing of it.
- * @param swept - The sweep of the removal just answered: once it took all it was to, none are left.
+ * @param removed - The removal just answered, with its sweep when it had one.
  */
-export function useSweepLeft(runId: string, swept: { status: string } | undefined): SweepLeft {
-  const [last, setLast] = useState<{ runId: string; left: number } | null>(null);
+export function useSweepLeft(
+  runId: string,
+  removed: { runId: string; sweep?: ForgeSweepResult } | undefined,
+): SweepLeft {
+  const [last, setLast] = useState<{ runId: string; left: LeftByObject } | null>(null);
   const note = useCallback(
-    ({ found }: Pick<ForgeSweepListing, 'found'>) =>
-      setLast({ runId, left: found.reduce((sum, { count }) => sum + count, 0) }),
+    (listing: SweepListed) => setLast({ runId, left: leftToTake(listing) }),
     [runId],
   );
   useEffect(() => {
-    if (swept?.status === 'success') setLast(null);
-  }, [swept]);
-  return { left: last?.runId === runId ? last.left : 0, note };
+    const swept = removed?.runId === runId ? removed.sweep : undefined;
+    if (!swept) return;
+    setLast((before) => ({
+      runId,
+      left: leftBySweep(before?.runId === runId ? before.left : {}, swept),
+    }));
+  }, [removed, runId]);
+  return {
+    left:
+      last?.runId === runId ? Object.values(last.left).reduce((sum, count) => sum + count, 0) : 0,
+    note,
+  };
 }
 
 /**
