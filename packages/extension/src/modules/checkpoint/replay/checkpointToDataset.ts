@@ -1392,6 +1392,8 @@ export async function checkpointToDataset(
           isReference: field.type === 'reference',
           type: field.type,
           ...(length !== undefined ? { length } : {}),
+          // Held unique, a number typed two ways gets two fictional ones.
+          ...(field.unique === true ? { unique: true } : {}),
         };
       });
     // What the record's texts may name: its phone as it was, not the fictional one.

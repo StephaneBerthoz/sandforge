@@ -97,6 +97,8 @@ import { AutopilotGrappeAdapter } from '../src/modules/autopilot/AutopilotGrappe
 import { autopilotRunStatus } from '../src/modules/autopilot/autopilotRunStatus.js';
 import { autopilotWrites } from '../src/modules/autopilot/autopilotWrites.js';
 import type { FieldInfo } from '../src/modules/forge/ForgeExecutor.js';
+import { contactPointFieldInfos } from '../src/modules/forge/stages/ContactPointNeutralizer.js';
+import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import {
   parseRecordTypeCountsWithMaster,
   parseRecordTypeInfos,
@@ -754,17 +756,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       lookups: describedLookups(described.fields),
       currencyFields: currencyFieldsOf(described.fields),
       // What the emails and phone numbers are found by, as the panel finds them.
-      fields: described.fields.map((f): FieldInfo => ({
-        name: f.name,
-        queryable: true,
-        createable: f.createable,
-        isReference: f.type === 'reference',
-        type: f.type,
-        ...(f.length > 0 ? { length: f.length } : {}),
-        ...(f.externalId ? { externalId: true } : {}),
-        // A text of one line the target holds unique is left as read.
-        ...(f.unique ? { unique: true as const } : {}),
-      })),
+      fields: contactPointFieldInfos(described.fields),
     };
     targetByObject.set(objectApiName, answer);
     return answer;

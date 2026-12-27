@@ -14,6 +14,10 @@ import {
 import { describedLookups, type DescribedLookup } from '../core/metadata/describedLookups';
 import { currencyFieldsOf } from '../core/common/recordCurrencies';
 import type { FieldInfo } from '../modules/forge/ForgeExecutor';
+import {
+  contactPointFieldInfos,
+  type DescribedContactPoint,
+} from '../modules/forge/stages/ContactPointNeutralizer';
 
 /** Inputs required to wire the Autopilot orchestrator. */
 export interface AutopilotCompositionDeps {
@@ -127,16 +131,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
             currencyFields: currencyFieldsOf(
               described.fields as Array<{ name: string; type?: string; scale?: number }>,
             ),
-            fields: contactPointFieldInfos(
-              described.fields as Array<{
-                name: string;
-                type?: string;
-                length?: number;
-                createable?: boolean;
-                externalId?: boolean;
-                unique?: boolean;
-              }>,
-            ),
+            fields: contactPointFieldInfos(described.fields as DescribedContactPoint[]),
           };
           byObject.set(objectApiName, answer);
           return answer;
@@ -276,33 +271,6 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
       },
     )
     .catch((err) => log(`Failed to init Autopilot module: ${String(err)}`));
-}
-
-/**
- * The fields of a describe as the contact-point neutralizer reads them: name,
- * type, length and whether an upsert may match on it; and whether the target
- * holds it unique, which leaves a text of one line as read.
- */
-function contactPointFieldInfos(
-  fields: ReadonlyArray<{
-    name: string;
-    type?: string;
-    length?: number;
-    createable?: boolean;
-    externalId?: boolean;
-    unique?: boolean;
-  }>,
-): FieldInfo[] {
-  return fields.map((field) => ({
-    name: field.name,
-    queryable: true,
-    createable: field.createable === true,
-    isReference: field.type === 'reference',
-    ...(field.type !== undefined ? { type: field.type } : {}),
-    ...(typeof field.length === 'number' && field.length > 0 ? { length: field.length } : {}),
-    ...(field.externalId === true ? { externalId: true } : {}),
-    ...(field.unique === true ? { unique: true as const } : {}),
-  }));
 }
 
 /** Ids as a SOQL list, each quoted and escaped. */

@@ -190,6 +190,35 @@ export interface ContactPointField {
    * short address is drawn the same from one run to the next.
    */
   readonly key?: boolean;
+  /** The org refuses a second record holding the same value of it. */
+  readonly unique?: boolean;
+}
+
+/** What {@link contactPointFieldInfos} reads of a field as an org describes it. */
+export interface DescribedContactPoint {
+  readonly name: string;
+  readonly type?: string;
+  readonly length?: number;
+  readonly createable?: boolean;
+  readonly externalId?: boolean;
+  readonly unique?: boolean;
+}
+
+/**
+ * The fields of a describe as the neutralizer reads them: name, type, length,
+ * whether an upsert may match on it, and whether the org holds it unique.
+ */
+export function contactPointFieldInfos(fields: readonly DescribedContactPoint[]): FieldInfo[] {
+  return fields.map((field) => ({
+    name: field.name,
+    queryable: true,
+    createable: field.createable === true,
+    isReference: field.type === 'reference',
+    ...(field.type !== undefined ? { type: field.type } : {}),
+    ...(typeof field.length === 'number' && field.length > 0 ? { length: field.length } : {}),
+    ...(field.externalId === true ? { externalId: true } : {}),
+    ...(field.unique === true ? { unique: true as const } : {}),
+  }));
 }
 
 /**
@@ -218,6 +247,7 @@ export function contactPointFieldsOf(
       typed,
       ...(length > 0 ? { maxLength: length } : {}),
       ...(field.externalId === true ? { key: true } : {}),
+      ...(field.unique === true ? { unique: true } : {}),
     });
   }
   return found;
@@ -276,11 +306,14 @@ export class ContactPointNeutralizer {
   /** See {@link ContactPointOptions.upsertKeys}. */
   private readonly upsertKeys: boolean;
 
-  /** Per source number, as its digits, the fictional one the run gave it. */
+  /** Per source number, as its digits — as written, one given apart —, the fictional one the run gave it. */
   private readonly drawnFor = new Map<string, string>();
 
   /** The fictional numbers taken in this run, drawn or met in the source, by {@link fictionalKey}. */
   private readonly taken = new Set<string>();
+
+  /** Per field of an object held unique, the value each text the run gave it stands for: see {@link apart}. */
+  private readonly givenIn = new Map<string, Map<string, string>>();
 
   /** The numbers left out for want of a fictional number the run had not given yet. */
   private exhausted = 0;
@@ -329,7 +362,7 @@ export class ContactPointNeutralizer {
       for (const point of points) {
         const value = row[point.name];
         if (typeof value !== 'string') continue;
-        const neutralized = this.neutralize(point, value);
+        const neutralized = this.apart(objectApiName, point, value);
         if (neutralized === value) continue;
         // Left out, the field goes in empty: what it held could not be written
         // unreachable within the field's length.
@@ -372,7 +405,16 @@ export class ContactPointNeutralizer {
    * @returns The number to write, or null when none fits the field.
    */
   phone(value: string, maxLength?: number): string | null {
-    if (!keepsItsNumber(value)) return this.fictional(value, maxLength);
+    return this.numberOf(value, maxLength, false);
+  }
+
+  /** {@link phone}, drawn from the number as written with `asWritten`: see {@link apart}. */
+  private numberOf(
+    value: string,
+    maxLength: number | undefined,
+    asWritten: boolean,
+  ): string | null {
+    if (!keepsItsNumber(value)) return this.fictional(value, maxLength, asWritten);
     // Kept as it is; a number of the range is given to no other number of the run.
     if (isFictionalNumber(value)) this.taken.add(fictionalKey(value));
     return value;
@@ -420,17 +462,46 @@ export class ContactPointNeutralizer {
     };
   }
 
-  /** One value of a contact point field, neutralized; the same value when there was nothing to. */
-  private neutralize(point: ContactPointField, value: string): string | null {
+  /**
+   * One value of a contact point field, neutralized, and unlike any other the
+   * run gave a field held unique. One person has one fictional number however
+   * it is typed, which two records of such a field do not take: "0171/3920012"
+   * and "01713920012" both became the same number, and the target refused the
+   * second record as a duplicate. The second gets a number of its own there,
+   * and every other field the person's.
+   */
+  private apart(objectApiName: string, point: ContactPointField, value: string): string | null {
+    const neutralized = this.neutralize(point, value);
+    if (point.unique !== true || point.kind !== 'phone' || neutralized === value) {
+      return neutralized;
+    }
+    const field = `${objectApiName}\u0000${point.name}`;
+    const given = this.givenIn.get(field) ?? new Map<string, string>();
+    this.givenIn.set(field, given);
+    const standsFor = neutralized === null ? undefined : given.get(neutralized);
+    const own =
+      standsFor === undefined || standsFor === value
+        ? neutralized
+        : this.neutralize(point, value, true);
+    if (own !== null) given.set(own, value);
+    return own;
+  }
+
+  /**
+   * One value of a contact point field, neutralized; the same value when there was nothing to.
+   *
+   * @param asWritten - Its numbers are drawn as written: see {@link apart}.
+   */
+  private neutralize(point: ContactPointField, value: string, asWritten = false): string | null {
     const key = this.upsertKeys && point.key === true;
     if (point.typed) {
       return point.kind === 'email'
         ? this.email(value, point.maxLength, key)
-        : this.phone(value, point.maxLength);
+        : this.numberOf(value, point.maxLength, asWritten);
     }
     return point.kind === 'email'
       ? this.addressesIn(value, point.maxLength, key)
-      : this.numbersIn(value, point.maxLength);
+      : this.numbersIn(value, point.maxLength, asWritten);
   }
 
   /**
@@ -462,7 +533,11 @@ export class ContactPointNeutralizer {
    * national form when the field cannot hold them with their country code.
    * Left out whole when one of its numbers finds no fictional one left.
    */
-  private numbersIn(text: string, maxLength: number | undefined): string | null {
+  private numbersIn(
+    text: string,
+    maxLength: number | undefined,
+    asWritten: boolean,
+  ): string | null {
     const fits = (candidate: string): boolean =>
       maxLength === undefined || candidate.length <= maxLength;
     let exhausted = false;
@@ -472,7 +547,7 @@ export class ContactPointNeutralizer {
           this.taken.add(fictionalKey(run));
           return run;
         }
-        const drawn = this.drawnNumber(run);
+        const drawn = this.drawnNumber(run, asWritten);
         if (drawn === null) {
           exhausted = true;
           return run;
@@ -487,8 +562,12 @@ export class ContactPointNeutralizer {
   }
 
   /** The fictional number drawn from `value`, in the first form the field holds. */
-  private fictional(value: string, maxLength: number | undefined): string | null {
-    const drawn = this.drawnNumber(value);
+  private fictional(
+    value: string,
+    maxLength: number | undefined,
+    asWritten: boolean,
+  ): string | null {
+    const drawn = this.drawnNumber(value, asWritten);
     if (drawn === null) return null;
     // As long as the number it replaces.
     const laidOut = inLayoutOf(value, drawn);
@@ -506,9 +585,11 @@ export class ContactPointNeutralizer {
    * drawn again, from the digits and a counter, and after {@link REDRAWS}
    * draws the next free number in order is taken. Null once every number of
    * the range is taken, counted in the report.
+   *
+   * @param asWritten - The same for the same writing alone: see {@link apart}.
    */
-  private drawnNumber(value: string): string | null {
-    const digits = value.replace(/[^\d+]/g, '');
+  private drawnNumber(value: string, asWritten: boolean): string | null {
+    const digits = asWritten ? `${value} as written` : value.replace(/[^\d+]/g, '');
     const known = this.drawnFor.get(digits);
     if (known !== undefined) return known;
     if (this.taken.size >= FICTIONAL_NUMBERS) {

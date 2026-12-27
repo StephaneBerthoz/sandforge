@@ -203,7 +203,9 @@ for.
 - A phone field's number becomes a fictional one of the mobile range kept for
   fiction, drawn as the Frozen dataset draws its numbers: the same number gives
   the same one throughout the run, another in the next, and two numbers never
-  the same one. It is written in the layout of the number it replaces — its
+  the same one. In a field the source holds unique, a number typed two ways —
+  `0171/3920012` and `01713920012` — gets a second one where both would have
+  read the same: the target refused the second record. It is written in the layout of the number it replaces — its
   spaces, dots, dashes and parentheses, as many digits — so that a target's
   format rule the source number met is met: `+33 1 23 45 67 89` becomes
   `+33 6 39 98 XX XX`, `01.23.45.67.89` becomes `06.39.98.XX.XX`. A number no

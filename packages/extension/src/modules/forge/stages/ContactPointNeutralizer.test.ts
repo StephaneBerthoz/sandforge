@@ -3,6 +3,7 @@ import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   ContactPointNeutralizer,
   EMAIL_FIELD_LENGTH,
+  contactPointFieldInfos,
   contactPointFieldsOf,
   contactPointsInText,
   keepsItsNumber,
@@ -79,6 +80,36 @@ describe('contactPointFieldsOf', () => {
       { name: 'MobilePhone', kind: 'phone', typed: true, maxLength: 40 },
       { name: 'Notification_Email__c', kind: 'email', typed: false, maxLength: 120 },
       { name: 'SMS_Number__c', kind: 'phone', typed: false, maxLength: 20 },
+    ]);
+  });
+
+  it('keeps what tells a key, and a field held unique, as an org describes them', () => {
+    const [key, plain] = contactPointFieldInfos([
+      {
+        name: 'Mobile_Key__c',
+        type: 'string',
+        length: 20,
+        createable: true,
+        externalId: true,
+        unique: true,
+      },
+      { name: 'Phone', type: 'phone', length: 0, externalId: false, unique: false },
+    ]);
+    expect(key).toEqual({
+      ...field('Mobile_Key__c', 'string', 20),
+      externalId: true,
+      unique: true,
+    });
+    expect(contactPointFieldsOf([key, plain])).toEqual([
+      {
+        name: 'Mobile_Key__c',
+        kind: 'phone',
+        typed: false,
+        maxLength: 20,
+        key: true,
+        unique: true,
+      },
+      { name: 'Phone', kind: 'phone', typed: true, maxLength: 40 },
     ]);
   });
 
@@ -205,6 +236,43 @@ describe('ContactPointNeutralizer', () => {
     expect(digitsOf(rows[0]['MobilePhone'])).toBe(digitsOf(rows[0]['Phone']));
     expect(rows[1]['MobilePhone']).toBe(rows[0]['Phone']);
     expect(digitsOf(rows[1]['Phone']).slice(-4)).not.toBe(digitsOf(rows[0]['Phone']).slice(-4));
+  });
+
+  it('gives two writings of a number two numbers in a field held unique, and one in any other', () => {
+    // Eleven digits, no layout of the fiction: the target refused the second as a duplicate.
+    const written = ['0171/3920012', '01713920012', '0171 392 0012', '0171/3920012'];
+    for (const type of ['string', 'phone']) {
+      const mobile = field('Mobile_Key__c', type, 40);
+      const fields = [{ ...mobile, unique: true as const }, field('Phone', 'phone', 40)];
+      const rows = neutralized(
+        new ContactPointNeutralizer('salt'),
+        fields,
+        written.map((number) => ({ Mobile_Key__c: number, Phone: number })),
+      );
+      const [first, second, third, again] = rows.map((row) => String(row['Mobile_Key__c']));
+      for (const number of [first, second, third]) expect(number).toMatch(FICTIONAL);
+      expect(new Set([first, second, third]).size).toBe(3);
+      // The same writing, met again as a row sent again is, keeps its own.
+      expect(again).toBe(first);
+      // Elsewhere, the person keeps one number, the first the field held too.
+      expect(new Set(rows.map((row) => row['Phone']))).toEqual(new Set([first]));
+    }
+    const elsewhere = neutralized(
+      new ContactPointNeutralizer('salt'),
+      [field('Mobile_Key__c', 'string', 40)],
+      written.map((number) => ({ Mobile_Key__c: number })),
+    );
+    expect(new Set(elsewhere.map((row) => row['Mobile_Key__c'])).size).toBe(1);
+  });
+
+  it('gives two writings laid out apart one number still in a field held unique', () => {
+    const [spaced, dotted] = neutralized(
+      new ContactPointNeutralizer('salt'),
+      [{ ...field('Mobile_Key__c', 'string', 40), unique: true as const }],
+      [{ Mobile_Key__c: '06 12 34 56 78' }, { Mobile_Key__c: '06.12.34.56.78' }],
+    ).map((row) => String(row['Mobile_Key__c']));
+    expect(spaced).not.toBe(dotted);
+    expect(digitsOf(spaced)).toBe(digitsOf(dotted));
   });
 
   it('draws the numbers of each run with a key of its own', () => {
