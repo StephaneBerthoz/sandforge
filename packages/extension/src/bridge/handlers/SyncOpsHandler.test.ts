@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
+import { withTheWayOut } from './stoppedRunEnd.js';
 import { ExecutionHandler } from './ExecutionHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { BaseMessage } from '@sandforge/shared';
@@ -3738,7 +3739,7 @@ describe('SyncOpsHandler', () => {
         });
         expect(tracker.get('sync-file-refused')).toMatchObject({
           status: listed,
-          error: fileRefused,
+          error: withTheWayOut(fileRefused),
         });
         expect(tracker.get('sync-file-refused')?.percentage).toBeLessThan(100);
         const steps = vi
@@ -3752,9 +3753,14 @@ describe('SyncOpsHandler', () => {
             status === 'failure' ? 'failed' : 'completed',
           ),
         );
-        expect(answered()).toMatchObject({ status, stoppedByFile: true, error: fileRefused });
+        expect(registry.get('sync-file-refused')?.stoppedFor).toBe(withTheWayOut(fileRefused));
+        expect(answered()).toMatchObject({
+          status,
+          stoppedByFile: true,
+          error: withTheWayOut(fileRefused),
+        });
         expect(history.list().map(({ result }) => [result.status, result.error])).toEqual([
-          [status, fileRefused],
+          [status, withTheWayOut(fileRefused)],
         ]);
         expect(
           new AuditTrailStore(deps.configStore)
@@ -3764,6 +3770,42 @@ describe('SyncOpsHandler', () => {
         tracker.dispose();
       },
     );
+
+    it('runs again once the folder of its runs takes a file, which is what its stop says to do', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-refused-'));
+      handler.setRunCreations(nodeSyncRunCreations(dir));
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      deps.services = {
+        getSandforgeSetting: vi.fn(() => 200),
+        syncOrchestrator: vi.fn((d: { creations?: SyncCreationRecorder }) => ({
+          execute: vi.fn(async () => {
+            // The line of the run's first call, which goes once the file has it.
+            void d.creations?.sending?.('Account', 2);
+            return (await d.creations?.flush()) === undefined
+              ? {
+                  ...stoppedAfterAccount,
+                  status: 'success',
+                  cancelled: undefined,
+                  error: undefined,
+                }
+              : stoppedByItsFile();
+          }),
+        })),
+      } as unknown as HandlerDeps['services'];
+      mockWorkingConnection();
+      // A file where the folder of the runs goes: none can be begun in it.
+      writeFileSync(join(dir, 'sync-runs'), 'not a folder');
+
+      await startSync('sync-no-room');
+      await vi.waitFor(() => expect(tracker.get('sync-no-room')?.status).toBe('failed'));
+      rmSync(join(dir, 'sync-runs'));
+      await startSync('sync-room-again');
+
+      await vi.waitFor(() => expect(tracker.get('sync-room-again')?.status).toBe('completed'));
+      tracker.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    });
 
     it('lists as partial a sync its own file stopped after a call whose answer never came back, whose records the target may hold', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-broken-'));

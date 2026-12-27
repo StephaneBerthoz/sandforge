@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
 import { SeedCsvHandler } from './SeedCsvHandler.js';
+import { withTheWayOut } from './stoppedRunEnd.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -173,7 +174,10 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
       await handler.handle(buildMsg('seed:csv:execute', twoRows));
 
       expect(endOf(deps)).toEqual({ status, insertedCount, failedCount: 0 });
-      expect(tracker.get(OPERATION_ID)).toMatchObject({ status: listed, error: WHY });
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: listed,
+        error: withTheWayOut(WHY),
+      });
       await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
       tracker.dispose();
     },

@@ -27,6 +27,17 @@ export interface StoppedRun {
 }
 
 /**
+ * Why a run its own file stopped did, then what gives the file its place back,
+ * which the disk's words do not say.
+ */
+export function withTheWayOut(why: string): string {
+  return (
+    `${why} Free some disk space, or restore the right to write in SandForge's storage ` +
+    'folder, before you run it again.'
+  );
+}
+
+/**
  * How a run its own file stopped ended: partial once it wrote, or sent a call
  * whose answer never came back, whose records the org may hold; failed
  * otherwise, as the command lines say theirs (`runFileStopOf`). Read once, as
@@ -43,8 +54,8 @@ export function endedByItsFile(wrote: boolean, callBroke = false): 'partial' | '
 
 /**
  * End a run that stopped short wherever it is listed: cancelled when the
- * person asked for it, and when nobody did, partial with why, or failed when
- * it had written nothing.
+ * person asked for it, and when nobody did, partial with why and what to do
+ * ({@link withTheWayOut}), or failed when it had written nothing.
  *
  * @returns How it was ended. A run ended `failure` settles its own promise as
  *   a failed run's.
@@ -63,9 +74,10 @@ export function endStoppedRun(
     return 'cancelled';
   }
   const status = wrote ? 'partial' : 'failure';
-  registry?.stoppedItself(operationId, why);
+  const said = withTheWayOut(why);
+  registry?.stoppedItself(operationId, said);
   sendOperationCompleted(deps, operationId, { status, ...counts });
-  if (wrote) liveTracker?.partial(operationId, why);
-  else liveTracker?.fail(operationId, why);
+  if (wrote) liveTracker?.partial(operationId, said);
+  else liveTracker?.fail(operationId, said);
   return status;
 }

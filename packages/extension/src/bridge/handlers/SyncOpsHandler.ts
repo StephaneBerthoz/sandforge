@@ -65,7 +65,7 @@ import {
   guardBlockedError,
   guardRefusalCode,
 } from './HandlerTypes.js';
-import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
@@ -3118,9 +3118,15 @@ export class SyncOpsHandler implements DomainHandler {
       // stays one; the cut is named beside it.
       const cut = [...readers.cutAtReadCap];
       const status = ran.stoppedByFile ? endedByItsFile(syncRunWrote(ran), callBroke) : ran.status;
+      /** Why its own file stopped it, and before what: nobody cancelled it. */
+      const stoppedFor = ran.stoppedByFile
+        ? (ran.error ?? runFileStoppedWords('no reason given'))
+        : undefined;
       const result: SyncExecutionResult = {
         ...ran,
         status,
+        // On its results and in its History, as in Live Operations.
+        ...(stoppedFor !== undefined ? { error: withTheWayOut(stoppedFor) } : {}),
         ...(cut.length > 0
           ? {
               status: status === 'success' ? 'partial' : status,
@@ -3135,14 +3141,13 @@ export class SyncOpsHandler implements DomainHandler {
       closeBackup();
       if (result.cancelled) {
         this.endCancelled(operationId);
-      } else if (result.stoppedByFile) {
-        // Nobody cancelled it: its error says why it stopped, and before what.
+      } else if (stoppedFor !== undefined) {
         endStoppedRun(
           this.deps,
           { registry: this.registry, liveTracker: this.liveTracker },
           operationId,
           {
-            why: result.error ?? runFileStoppedWords('no reason given'),
+            why: stoppedFor,
             wrote: result.status !== 'failure',
           },
         );

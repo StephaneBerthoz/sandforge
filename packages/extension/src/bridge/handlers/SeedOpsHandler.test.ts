@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SeedOpsHandler } from './SeedOpsHandler.js';
+import { withTheWayOut } from './stoppedRunEnd.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type {
   BaseMessage,
@@ -2690,9 +2691,10 @@ describe('SeedOpsHandler', () => {
       expect(runEnds()[0].payload.result).not.toHaveProperty('aborted');
       expect(tracker.get('seed-file-refused')).toMatchObject({
         status: 'partial',
-        error:
+        error: withTheWayOut(
           "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
-          'the call was not sent, nor any after it, and the run stopped there.',
+            'the call was not sent, nor any after it, and the run stopped there.',
+        ),
       });
       await vi.waitFor(() => expect(registry.get('seed-file-refused')?.status).toBe('completed'));
       expect(registryEvents).not.toContain('aborted');

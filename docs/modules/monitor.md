@@ -81,10 +81,10 @@ are listed too):
   at its cap, a pipeline that carried on past a failed step. Home and the side
   panel list it the same way. A Seed, a CSV import, a clone or a Sync that
   stops by itself, because the disk refused a line of the run's file, is
-  partial with that reason, or failed when it had changed nothing in the org:
-  only a run someone stopped is cancelled. A call sent whose answer never came
-  back counts as a change, as the org may hold its records. The run's results
-  and its History say the same
+  partial, or failed when it had changed nothing in the org, with that reason
+  and what to do before the next run: only a run someone stopped is cancelled.
+  A call sent whose answer never came back counts as a change, as the org may
+  hold its records. The run's results and its History say the same
 
 A Sync run, started from its page or by a schedule, also offers Pause and
 Resume here, the ones of its Sync page: Pause holds it before its next object

@@ -3,7 +3,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { HandlerDeps } from './HandlerTypes.js';
-import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
+import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 
 /** A run under way, listed wherever a run is: the registry, Live Operations and Home. */
 function underWay(): {
@@ -43,6 +43,17 @@ function underWay(): {
   };
 }
 
+/** Why the runs below stopped, and what to do before the next one. */
+const SAID =
+  'The disk is full. Free some disk space, or restore the right to write in ' +
+  "SandForge's storage folder, before you run it again.";
+
+describe('withTheWayOut', () => {
+  it('says after why a run stopped what to do before the next one', () => {
+    expect(withTheWayOut('The disk is full.')).toBe(SAID);
+  });
+});
+
 describe('endedByItsFile', () => {
   it('is partial once the run wrote, or sent a call whose answer never came back, and failed otherwise', () => {
     expect(endedByItsFile(true)).toBe('partial');
@@ -81,9 +92,9 @@ describe('endStoppedRun', () => {
     expect(run.registry.get('run-1')?.status).toBe('running');
     expect(run.signal.aborted).toBe(false);
     // What the notification of its end says in place of "completed".
-    expect(run.registry.get('run-1')?.stoppedFor).toBe('The disk is full.');
+    expect(run.registry.get('run-1')?.stoppedFor).toBe(SAID);
     expect(live.status).toBe('partial');
-    expect(live.error).toBe('The disk is full.');
+    expect(live.error).toBe(SAID);
   });
 
   it('lists as failed, with why, a run that stopped by itself before it wrote', () => {
@@ -94,8 +105,8 @@ describe('endStoppedRun', () => {
 
     expect(run.completed()).toEqual([{ status: 'failure' }]);
     expect(run.registry.get('run-1')?.status).toBe('running');
-    expect(run.registry.get('run-1')?.stoppedFor).toBe('The disk is full.');
+    expect(run.registry.get('run-1')?.stoppedFor).toBe(SAID);
     expect(live.status).toBe('failed');
-    expect(live.error).toBe('The disk is full.');
+    expect(live.error).toBe(SAID);
   });
 });

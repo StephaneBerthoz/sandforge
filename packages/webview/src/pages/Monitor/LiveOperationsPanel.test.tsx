@@ -57,21 +57,28 @@ describe('LiveOperationsPanel', () => {
     expect(row.className).not.toContain('border-status-error');
   });
 
-  it('says in full why a run stopped before its end by itself, beside its partial result', () => {
+  it.each([
+    { as: 'stopped before its end by itself, beside its partial result', status: 'partial' },
+    { as: 'failed', status: 'failed' },
+  ] as const)('says in full why a run $as', ({ status }) => {
     const why =
       "The run's file could not take the line of a call (ENOSPC: no space left on device): the " +
-      'call was not sent, nor any after it, and the run stopped there.';
+      'call was not sent, nor any after it, and the run stopped there. Free some disk space, or ' +
+      "restore the right to write in SandForge's storage folder, before you run it again.";
     render(
       <LiveOperationsPanel
-        operations={[makeOperation({ status: 'partial', percentage: 80, error: why })]}
+        operations={[makeOperation({ status, percentage: 80, error: why })]}
         onCancel={vi.fn()}
       />,
     );
 
     const said = screen.getByText(why);
-    // Cut to one line, it said that the file refused a line, and not that the run stopped there.
+    // Cut to one line, it said that the file refused a line, and neither that
+    // the run stopped there nor what to do before the next one.
     expect(said.className).not.toContain('truncate');
-    expect(said.className).not.toContain('text-status-error');
+    expect(said.className).toContain('break-words');
+    // Drawn as an error only when the run failed.
+    expect(said.className.includes('text-status-error')).toBe(status === 'failed');
   });
 
   it('counts a partial run as ended, and offers it no Cancel', () => {

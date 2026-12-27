@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
+import { withTheWayOut } from './stoppedRunEnd.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -189,7 +190,10 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
         totalInserted: objects.length - 1,
         totalFailed: 0,
       });
-      expect(tracker.get(OPERATION_ID)).toMatchObject({ status: listed, error: WHY });
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: listed,
+        error: withTheWayOut(WHY),
+      });
       await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
       // The page is answered the same: it was told partial of a clone listed failed.
       expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({ status });
