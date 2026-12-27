@@ -19,12 +19,17 @@
  * run nobody touched asks the org nothing more. The count goes with the
  * removal's span (`ForgeRemovalSpan.counted`), under the run's own name, for
  * the next removal, which finds no more than what this one left.
+ *
+ * Of a run a later one wrote over, the org no longer says any of it: the
+ * later run found it, record by record, before its first write
+ * ({@link changedAsEarlierRunWrote}).
  */
 import type { ForgeLastModified, ForgeRemovalSpan } from '@sandforge/shared';
 import {
   ChangesWhileWriting,
   countsTelling,
   createdAlone,
+  LAST_CHANGE_COLUMNS,
   lastChangeOf,
   LastModifiedCount,
   type LastChange,
@@ -33,6 +38,7 @@ import {
 } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgAheadOf, runEndOnOrgClock, writerOnce } from './SyncRunRestore.js';
 
 /** What the last change of a record is read from. */
@@ -44,8 +50,21 @@ export interface WrittenOverRun {
   part: string;
   /** How many records it created per object, whatever its removals took since. */
   created: NonNullable<RunPartNamed['created']>;
-  /** Every record it wrote over, whatever its removals gave back since, some at a time. */
-  over: () => AsyncIterable<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
+  /**
+   * Every record it wrote over, whatever its removals gave back since, some
+   * at a time; with those it created, said so, where `found` tells of both.
+   */
+  over: () => AsyncIterable<{
+    readonly objectApiName: string;
+    readonly ids: readonly string[];
+    readonly created?: true;
+  }>;
+  /**
+   * Who had last modified each of its records, and when, by key, as a later
+   * run found them before it wrote over them: what the org says of them now is
+   * that run's doing, and its removal's.
+   */
+  found?: HeldStamps;
   /** When it wrote, on the org's clock: read once, the first time it is needed. */
   wrote: () => Promise<Wrote>;
   /** The users it wrote as, by id: none for a run that did not keep its own. */
@@ -55,6 +74,9 @@ export interface WrittenOverRun {
   /** What its earlier removals kept of themselves. */
   spans: readonly ForgeRemovalSpan[];
 }
+
+/** What a run found of the records it wrote over: see `SyncRunKept.heldBefore`. */
+type HeldStamps = NonNullable<SyncRunKept['heldBefore']>;
 
 /** Whose a change is, when it is not the run's own: the target's automation's by its user. */
 export type ChangeOfRecord = { by: 'someone' } | { by: 'automation'; userId: string };
@@ -107,15 +129,19 @@ export class WrittenOverChanges {
    * Read whose the last changes of `rows` are, each holding its `Id` and
    * {@link WHO_CHANGED_COLUMNS}. A record told someone's stays theirs, though
    * the removal's own undeletes date it anew since.
+   *
+   * @param created - Whether the run created them: read then with
+   *   {@link LAST_CHANGE_COLUMNS}.
    */
   async judge(
     objectApiName: string,
     rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    created = false,
   ): Promise<void> {
     const users = new Set(this.run.users.map(keyOf));
     const asked = rows.flatMap((row) => {
       if (typeof row.Id !== 'string' || this.verdicts.has(keyOf(row.Id))) return [];
-      const change = changeOf(row);
+      const change = this.changeOf(row, created);
       const own = change.modifier === undefined || users.has(keyOf(change.modifier));
       return own ? [] : [{ key: keyOf(row.Id), change }];
     });
@@ -178,16 +204,12 @@ export class WrittenOverChanges {
   private async readAll(): Promise<readonly ForgeLastModified[]> {
     const wrote = await this.run.wrote();
     const count = new LastModifiedCount();
-    for await (const { objectApiName, ids } of this.run.over()) {
+    for await (const { objectApiName, ids, created: byIt = false } of this.run.over()) {
       count.records(objectApiName, ids.length);
+      const columns = byIt ? LAST_CHANGE_COLUMNS : WHO_CHANGED_COLUMNS;
       try {
-        for (const row of await readRecordsById(
-          this.org,
-          objectApiName,
-          [...WHO_CHANGED_COLUMNS],
-          ids,
-        )) {
-          count.since(objectApiName, changeOf(row), wrote);
+        for (const row of await readRecordsById(this.org, objectApiName, columns, ids)) {
+          count.since(objectApiName, this.changeOf(row, byIt), wrote);
         }
       } catch {
         // Not told who changed them: they count as changed by no one, which
@@ -205,6 +227,20 @@ export class WrittenOverChanges {
       }));
     this.made = [...created, ...count.counted];
     return this.made;
+  }
+
+  /**
+   * The last change of a record. Nothing in the row of one older than the run
+   * says how soon after its creation it came.
+   */
+  private changeOf(row: Readonly<Record<string, unknown>>, created: boolean): LastChange {
+    const found = typeof row.Id === 'string' ? this.run.found?.[keyOf(row.Id)] : undefined;
+    const change = lastChangeOf(
+      found ? { ...row, LastModifiedDate: found.at, LastModifiedById: found.by } : row,
+    );
+    if (created) return change;
+    const { modifier, modified } = change;
+    return { ...(modifier !== undefined ? { modifier } : {}), created: Number.NaN, modified };
   }
 }
 
@@ -255,8 +291,73 @@ export function changesOfOverwritten(
   });
 }
 
-/** The last change of a record older than the run: nothing in it says how soon after its creation it came. */
-function changeOf(row: Readonly<Record<string, unknown>>): LastChange {
-  const { modifier, modified } = lastChangeOf(row);
-  return { ...(modifier !== undefined ? { modifier } : {}), created: Number.NaN, modified };
+/** An earlier run of the target, whose records a later one found: see {@link changedAsEarlierRunWrote}. */
+export type RunWrittenOver = Pick<
+  SyncRunKept,
+  'runId' | 'runUserId' | 'created' | 'overwritten' | 'removal'
+>;
+
+/**
+ * Whose the last change of each record of an earlier run was, as that run
+ * still wrote, by what a later run found of them before it wrote over them:
+ * a colleague's change made then went unsaid once the later run was taken
+ * back, which gave it back dated as the removal's own, and the removal of the
+ * earlier run deleted it, or wrote over it.
+ *
+ * Nothing is asked of the org unless someone else than the run's user shows.
+ * What is then counted of all the run wrote is for that run's own removals,
+ * which find in the org the dates of the later one's (`keptIn`).
+ *
+ * @param wrote - When the earlier run wrote, on the org's clock.
+ * @param writer - Who it is taken to have written as when it kept no user.
+ * @returns Nothing when nobody else changed a record as it wrote.
+ */
+export async function changedAsEarlierRunWrote(
+  org: Pick<RemovalOrg, 'query'>,
+  run: RunWrittenOver,
+  found: HeldStamps,
+  wrote: Wrote,
+  writer: () => Promise<string | undefined>,
+): Promise<WrittenOverChanges | undefined> {
+  const records: Array<{ objectApiName: string; ids: readonly string[]; created?: true }> = [
+    ...run.created.map((object) => ({ ...object, created: true as const })),
+    ...(run.overwritten ?? []),
+  ];
+  const user = run.runUserId ? keyOf(run.runUserId) : await writer();
+  const byAnother = (id: string): boolean => {
+    const { at, by } = found[keyOf(id)] ?? {};
+    const modified = Date.parse(at ?? '');
+    return (
+      by !== undefined && keyOf(by) !== user && modified >= wrote.start && modified <= wrote.end
+    );
+  };
+  let changes: WrittenOverChanges | undefined;
+  for (const { objectApiName, ids, created } of records) {
+    const theirs = ids.filter(byAnother);
+    if (theirs.length === 0) continue;
+    changes ??= new WrittenOverChanges(org, {
+      part: run.runId,
+      created: [],
+      over: async function* () {
+        yield* records;
+      },
+      wrote: async () => wrote,
+      users: run.runUserId ? [run.runUserId] : [],
+      writer,
+      spans: run.removal?.removalSpans ?? [],
+      found,
+    });
+    // When a record was created, the org alone says: unread, its change is
+    // taken for one that did not come right after.
+    const rows = created
+      ? await readRecordsById(org, objectApiName, LAST_CHANGE_COLUMNS, theirs).catch(() => [])
+      : [];
+    const read = new Map(rows.map((row) => [keyOf(String(row.Id)), row]));
+    await changes.judge(
+      objectApiName,
+      theirs.map((id) => read.get(keyOf(id)) ?? { Id: id }),
+      created,
+    );
+  }
+  return changes;
 }

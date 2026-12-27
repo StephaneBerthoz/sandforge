@@ -34,7 +34,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
-import { automationNames } from '../forge/changedWhileWriting.js';
+import { automationNames, userNamesOf } from '../forge/changedWhileWriting.js';
 import { removalMark, removalStatus } from '../forge/removalOutcome.js';
 import type { SyncCopiedFile } from './SyncFiles.js';
 import type { SyncLinkForgetter } from './SyncIdMap.js';
@@ -67,8 +67,10 @@ import {
   type UndeleteCall,
 } from './SyncRunUndelete.js';
 import {
+  changedAsEarlierRunWrote,
   changesOfOverwritten,
   WHO_CHANGED_COLUMNS,
+  type RunWrittenOver,
   type WrittenOverChanges,
 } from './writtenOverChanges.js';
 
@@ -552,36 +554,41 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // run's copy in the org, held by the feed items the newer run's removal
   // had made it post.
   //
-  // But for a record someone else changed between that run and this one:
-  // this removal gave it back that change, which the earlier run's removal
-  // would otherwise read as no change since it, and write over. Told apart
-  // by when the org dated it modified before this run first wrote it, and
-  // by whom (`SyncRunKept.heldBefore`): a colleague's edit between two runs
-  // of one configuration was stamped as the later run's, and lost.
+  // But for a record someone else changed between that run and this one, or
+  // while that run was still writing: this removal gave it back that change,
+  // which the earlier run's removal would otherwise read as no change since
+  // it, and write over. Told apart by when the org dated it modified before
+  // this run first wrote it, and by whom (`SyncRunKept.heldBefore`): a
+  // colleague's edit between two runs of one configuration was stamped as
+  // the later run's, and lost.
   const changedBetween =
     Object.keys(restored?.stamps ?? {}).length > 0
       ? await changedBetweenRuns(input.org, run, input.earlierRuns ?? [])
-      : new Map<string, Set<string>>();
+      : new Map<string, ChangedBetween>();
   const earlierStamped: Array<{ runId: string; records: number }> = [];
   // When it ran, without what it counted: that is of this run's records.
   const ranAs =
     outcome.span && (({ first, last, userId }) => ({ first, last, userId }))(outcome.span);
   for (const { runId, keys } of earlier) {
-    const between = changedBetween.get(runId);
+    const { theirs, asItWrote } = changedBetween.get(runId) ?? {};
     const picked = Object.fromEntries(
       Object.entries({ ...undeleted?.stamps, ...restored?.stamps }).filter(
-        ([id]) => keys.has(id.slice(0, 15)) && !between?.has(id.slice(0, 15)),
+        ([id]) => keys.has(id.slice(0, 15)) && !theirs?.has(id.slice(0, 15)),
       ),
     );
     const records = Object.keys(picked).length;
     if (records === 0) continue;
+    // With who had changed all that run wrote, once that was counted: its own
+    // removal finds this one's dates in the org.
+    const span = asItWrote ? asItWrote.keptIn(ranAs) : ranAs;
     try {
       await input.store.updateRemoval(runId, (state) => ({
         ...state,
         removalStamps: { ...state.removalStamps, ...picked },
-        ...(ranAs ? { removalSpans: [...(state.removalSpans ?? []), ranAs] } : {}),
+        ...(span ? { removalSpans: [...(state.removalSpans ?? []), span] } : {}),
       }));
       earlierStamped.push({ runId, records });
+      notes.push(...(await automationsOfEarlier(input.org, runId, Object.keys(picked), asItWrote)));
     } catch (err: unknown) {
       notes.push(
         `What this removal gave back of ${records} record(s) the run ${runId} wrote too could ` +
@@ -770,24 +777,39 @@ function givenBackFirst(
   };
 }
 
+/** What someone else changed of an earlier run's records before a later one wrote over them. */
+export interface ChangedBetween {
+  /** The records whose change is theirs, each by its first fifteen characters. */
+  theirs: Set<string>;
+  /** Whose the changes were that came while the earlier run was still writing, when some were another's. */
+  asItWrote?: WrittenOverChanges;
+}
+
 /**
  * Of the records a run wrote over, per earlier run of the same target, those
- * someone changed between that run and this one: the org dated each modified
- * after the earlier run's last write — on the org's clock, with the leeway a
- * removal reads it with — and before this run first wrote it
- * (`SyncRunKept.heldBefore`), as someone other than the user the removal
- * writes as. Where people sign in as that same user, their changes cannot be
- * told from the runs'. By run id, each record by its first fifteen characters.
+ * someone changed since that run or as it still wrote, before this one: the
+ * org dated each modified after the earlier run's last write — on the org's
+ * clock, with the leeway a removal reads it with — and before this run first
+ * wrote it (`SyncRunKept.heldBefore`), as someone other than the user the
+ * removal writes as; or before that last write, by someone the earlier run's
+ * own removal would keep it for (`changedAsEarlierRunWrote`). Where people
+ * sign in as that same user, their changes cannot be told from the runs'. By
+ * run id.
  */
 export async function changedBetweenRuns(
-  org: Pick<RemovalOrg, 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
+  org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
   run: Pick<SyncRunKept, 'heldBefore'>,
-  earlierRuns: ReadonlyArray<Pick<SyncRunKept, 'runId' | 'lastWriteAt' | 'lastWrittenAt' | 'end'>>,
-): Promise<Map<string, Set<string>>> {
-  const between = new Map<string, Set<string>>();
-  const held = Object.entries(run.heldBefore ?? {});
+  earlierRuns: ReadonlyArray<
+    RunWrittenOver &
+      Pick<SyncRunKept, 'startedAt' | 'firstWrittenAt' | 'lastWriteAt' | 'lastWrittenAt' | 'end'>
+  >,
+): Promise<Map<string, ChangedBetween>> {
+  const between = new Map<string, ChangedBetween>();
+  const found = run.heldBefore ?? {};
+  const held = Object.entries(found);
   if (held.length === 0 || earlierRuns.length === 0) return between;
-  const writer = await writerOnce(org)();
+  const writerOf = writerOnce(org);
+  const writer = await writerOf();
   const ahead = await orgAheadOf(org);
   for (const other of earlierRuns) {
     const lastWrite = Date.parse(writtenUntil(other) ?? '');
@@ -796,15 +818,49 @@ export async function changedBetweenRuns(
     const end = Number.isFinite(lastWrite)
       ? lastWrite + ahead + CLOCK_LEEWAY_MS
       : Number.NEGATIVE_INFINITY;
-    const keys = new Set<string>();
+    const theirs = new Set<string>();
     for (const [key, { at, by }] of held) {
       if (!(Date.parse(at) > end)) continue;
       if (writer !== undefined && by !== undefined && by.slice(0, 15) === writer) continue;
-      keys.add(key);
+      theirs.add(key);
     }
-    if (keys.size > 0) between.set(other.runId, keys);
+    const start = Date.parse(other.firstWrittenAt ?? other.startedAt) + ahead - CLOCK_LEEWAY_MS;
+    const wrote = { start, end };
+    const asItWrote = await changedAsEarlierRunWrote(org, other, found, wrote, writerOf);
+    for (const [key] of asItWrote ? held : []) {
+      if (asItWrote?.whose(key)?.by === 'someone') theirs.add(key);
+    }
+    if (theirs.size > 0 || asItWrote) {
+      between.set(other.runId, { theirs, ...(asItWrote ? { asItWrote } : {}) });
+    }
   }
   return between;
+}
+
+/**
+ * Of the records given back to an earlier run, those someone else than its
+ * user was the last to modify as it wrote, read as the target's automation's:
+ * said now, with who, as that run's own removal reads this one's dates on them.
+ */
+async function automationsOfEarlier(
+  org: Pick<RemovalOrg, 'query'>,
+  runId: string,
+  ids: readonly string[],
+  asItWrote: WrittenOverChanges | undefined,
+): Promise<string[]> {
+  const users = ids.flatMap((id) => {
+    const change = asItWrote?.whose(id);
+    return change?.by === 'automation' ? [change.userId] : [];
+  });
+  if (users.length === 0) return [];
+  const names = await userNamesOf(org, users);
+  const who = [...new Set(users)].map((user) => names[user] ?? user).join(', ');
+  return [
+    `${users.length} record(s) the run ${runId} wrote were last changed as it wrote by ${who}, ` +
+      'who changed nearly all it wrote, or nearly all of one object as it wrote it: read as the ' +
+      "target's automation, so the removal of that run will not keep them for it. To keep one, " +
+      'change any field of it before that removal.',
+  ];
 }
 
 /**
