@@ -365,9 +365,52 @@ describe('a rewind of the environment', () => {
     expect(outcome.exitCode).toBe(4);
     expect(lines.map((line) => line[0])).toEqual(['rewind']);
     expect(await store.read(ORG_ID, 'pool')).toEqual(state);
-    expect(rewindResultLines(outcome.result)).toContain(
-      `  rewind to ${BEFORE}: exit 4, unstable  1 deleted, 2 given back, 1 brought back, 2 changed as it wrote them, maybe written over`,
+    expect(rewindResultLines(outcome.result)).toEqual(
+      expect.arrayContaining([
+        `  rewind to ${BEFORE}: exit 4, unstable  1 deleted, 2 given back, 1 brought back, 2 changed as it wrote them, maybe written over`,
+        // What to do next: the state still names the environment.
+        '  look at the 2 record(s) said above to be maybe written over in their field history, ' +
+          'then run destroy --rewind again: with nothing changed since, it finds nothing left to ' +
+          'rewind, ends 0, and the state keeps the environment as destroyed',
+      ]),
     );
+
+    // Run again, as the line says: nothing left to rewind, and the state lets the environment go.
+    const nothing = { planned: 0, done: 0, left: 0 };
+    const again = scripted({
+      rewind: answered(0, {
+        ...rewound('success', false),
+        deleted: nothing,
+        givenBack: nothing,
+        broughtBack: nothing,
+      }),
+      delete: answered(0, { deleted: [AFTER, BEFORE], kept: [] }),
+    });
+    const second = await rewindEnvironment(depsOf(again.runner), input('destroy', state));
+
+    expect(second.exitCode).toBe(0);
+    expect((await store.read(ORG_ID, 'pool'))?.resources['accounts']?.status).toBe('destroyed');
+    expect(rewindResultLines(second.result).join('\n')).not.toContain('written over');
+  });
+
+  it('has a reset run again too once those records are checked, and nothing of it while others still differ', async () => {
+    const state = await written();
+    const over = [{ object: 'Case', by: '005000000000003AAA', count: 1, ids: [] }];
+    const said = async (answer: Record<string, unknown>) => {
+      const { runner } = scripted({ rewind: answered(4, { ...rewound('unstable'), ...answer }) });
+      const outcome = await rewindEnvironment(depsOf(runner), input('reset', state));
+      return rewindResultLines(outcome.result).join('\n');
+    };
+
+    expect(await said({ writtenOver: over })).toContain(
+      'then run reset again: with nothing changed since, it finds nothing left to rewind, and ends 0\n',
+    );
+    expect(
+      await said({
+        writtenOver: over,
+        residual: [{ object: 'Case', reason: 'changedDuringRewind', count: 1 }],
+      }),
+    ).not.toContain('nothing left to rewind');
   });
 
   it('says a rewind that would make records again with new Ids is never asked, and how to make it', async () => {

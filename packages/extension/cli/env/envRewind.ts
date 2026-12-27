@@ -754,6 +754,15 @@ export function rewindResultLines(result: EnvRewindResult): string[] {
         (differing > 0 ? `, ${count(differing)} still differ` : '') +
         (over > 0 ? `, ${count(over)} changed as it wrote them, maybe written over` : ''),
     );
+    // Named by the rewind's own lines. Nothing differs, and yet the state is
+    // kept: what to look at, then what ends it.
+    if (result.status === 'unstable' && over > 0 && differing === 0) {
+      lines.push(
+        `  look at the ${count(over)} record(s) said above to be maybe written over in their field ` +
+          `history, then run ${verb} again: with nothing changed since, it finds nothing left to ` +
+          `rewind, ${result.verb === 'reset' ? 'and ends 0' : 'ends 0, and the state keeps the environment as destroyed'}`,
+      );
+    }
   }
   for (const step of result.steps ?? []) lines.push(...usersStepLines(step));
   for (const step of result.deleted ?? []) {
