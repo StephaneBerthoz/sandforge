@@ -3884,7 +3884,6 @@ function leftAsideReports(state: ExecutionState): ExecutionObjectError[] {
     attemptedCount: 0,
     samples: [...groups.values()]
       .sort((a, b) => b.count - a.count)
-      .slice(0, 3)
       .map(({ field, parentObject, reason, count }) => ({
         recordSummary: `${field} → ${parentObject} (${count} record${count === 1 ? '' : 's'})`,
         messages: [`Left aside, not written: ${reason ?? ''}`],
@@ -18446,7 +18445,6 @@ export class ForgeExecutor {
         attemptedCount: 0,
         samples: [...groups.values()]
           .sort((a, b) => b.count - a.count)
-          .slice(0, 3)
           .map(({ field, parent, count }) => ({
             recordSummary:
               `${parent === undefined ? field : `${field} → ${parent}`} ` +

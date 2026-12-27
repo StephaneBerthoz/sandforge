@@ -367,6 +367,37 @@ describe('ForgeExecutor, a record whose required parent was not read', () => {
     expect(deps.updateRecords).not.toHaveBeenCalled();
   });
 
+  it('names every lookup a row went without, however many the object has', async () => {
+    const outside = { Agent__c: AGENT, Assessor__c: AGENT, Adjuster__c: AGENT };
+    const tables = sourceRows();
+    Object.assign(tables['Policy__c'][0], outside, { Prior_Policy__c: PRIOR_POLICY });
+    const { deps } = orgs(tables, {
+      ...FIELDS,
+      Policy__c: [
+        ...FIELDS['Policy__c'],
+        lookup('Assessor__c', 'Account'),
+        lookup('Adjuster__c', 'Account'),
+      ],
+    });
+
+    const summary = await new ForgeExecutor(deps).execute(
+      caseGraph(),
+      'src',
+      'tgt',
+      () => undefined,
+      ROOTED_AT_THE_CASE,
+    );
+
+    expect(
+      summary.errors.flatMap(({ samples }) => samples.map((each) => each.recordSummary)).sort(),
+    ).toEqual([
+      'Adjuster__c → Account (1 record)',
+      'Agent__c → Account (1 record)',
+      'Assessor__c → Account (1 record)',
+      'Prior_Policy__c → Policy__c (1 record)',
+    ]);
+  });
+
   it('reads under the record read late what is read under any account, as under any row read late', async () => {
     // The named insured's other policy comes with it, as it would have had the
     // account been read at its turn, and that policy's coverage at theirs.

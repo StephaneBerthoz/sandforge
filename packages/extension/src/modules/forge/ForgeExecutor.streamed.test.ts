@@ -3498,6 +3498,33 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       );
     });
 
+    it('names every lookup it leaves rows aside for, however many the object has', async () => {
+      const { schema, graph } = orphans();
+      const lookups = ['Region__c', 'Billed__c', 'Insured__c', 'Sold__c'];
+      const whole = Object.fromEntries(lookups.map((field) => [field, region(1)]));
+      schema['Policy__c'] = {
+        fields: [text('Name'), ...lookups.map((field) => lookup(field, 'Region__c', false))],
+        rows: [
+          { Id: policy(1), Name: 'P1', ...whole },
+          ...lookups.map((field, at) => ({
+            Id: policy(at + 2),
+            Name: `P${at + 2}`,
+            ...whole,
+            [field]: region(9),
+          })),
+        ],
+      };
+      schema['Invoice__c'].rows = [];
+
+      const run = await cloneTold(schema, graph);
+
+      expect(run.written('Policy__c')).toEqual(['P1']);
+      const aside = run.summary.errors.filter((e) => e.objectApiName === 'Policy__c');
+      expect(
+        aside.flatMap(({ samples }) => samples.map((each) => each.recordSummary)).sort(),
+      ).toEqual(lookups.map((field) => `${field} → Region__c (1 record)`).sort());
+    });
+
     it('prices the reads its gate sent for them, and a read by id per lookup and page as the run writes', async () => {
       // The gate priced neither: the reads that told those rows apart, sent
       // before it, nor the read by id the run makes as it writes an object
