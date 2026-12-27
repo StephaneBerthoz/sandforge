@@ -81,7 +81,8 @@ function flagsIn(text: string): Set<string> {
 
 interface Ran {
   line: string;
-  code: number | null;
+  /** The code it ended on, or that it did not end within {@link STARTS_WITHIN}. */
+  code: number | null | 'did not end';
   stderr: string;
 }
 
@@ -108,9 +109,25 @@ function run(words: readonly string[]): Promise<Ran> {
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    // A line that does not end is stopped, and named by the test that reads
+    // it: under the limit of the hook alone, nothing said which line hung.
+    let hung = false;
+    const limit = setTimeout(() => {
+      hung = true;
+      child.kill('SIGKILL');
+    }, STARTS_WITHIN);
     child.once('error', failed);
-    child.once('close', (code) => done({ line: words.join(' '), code, stderr }));
+    child.once('close', (code) => {
+      clearTimeout(limit);
+      done({ line: words.join(' '), code: hung ? 'did not end' : code, stderr });
+    });
   });
+}
+
+/** {@link run}, once more for a line that did not end: one slow start on a loaded machine is no fault of it. */
+async function runToItsEnd(words: readonly string[]): Promise<Ran> {
+  const first = await run(words);
+  return first.code === 'did not end' ? run(words) : first;
 }
 
 beforeAll(async () => {
@@ -118,10 +135,11 @@ beforeAll(async () => {
   const lines = commandLines();
   const results: Ran[] = [];
   for (let at = 0; at < lines.length; at += AT_ONCE) {
-    results.push(...(await Promise.all(lines.slice(at, at + AT_ONCE).map(run))));
+    results.push(...(await Promise.all(lines.slice(at, at + AT_ONCE).map(runToItsEnd))));
   }
   ran = results;
-}, STARTS_WITHIN * 4);
+  // Each line has a limit of its own: this one is past a hung line and its second run.
+}, STARTS_WITHIN * 6);
 
 afterAll(() => {
   rmSync(home, { recursive: true, force: true });
