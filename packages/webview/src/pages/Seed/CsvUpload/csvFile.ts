@@ -144,6 +144,13 @@ function blankRowsIn(split: SplitText, records: number): NamedRows | undefined {
   return found.count > 0 ? found : undefined;
 }
 
+/**
+ * The first line of a file that tells Excel its separator, and is no row of
+ * it: `sep=;`, in any case, between quotation marks or not. A letter or a
+ * digit separates nothing: a column alone may be named so.
+ */
+const SEPARATOR_LINE = /^\uFEFF?("?)sep=([^\p{L}\p{N}"\r\n])\1(?:\r\n|\r|\n|$)/iu;
+
 /** What stands between the cells of a row, in the files taken for a CSV. */
 const SEPARATORS = [',', ';', '\t', '|'];
 
@@ -186,18 +193,24 @@ function rowsUnderHeader(
 }
 
 /**
- * Read the text of a CSV file whose first row names its columns. A file of
- * more rows than one import takes is read one line past them, and whole when
- * blank lines alone take it there.
+ * Read the text of a CSV file whose first row names its columns, after the
+ * line that names its separator when it has one. A file of more rows than one
+ * import takes is read one line past them, and whole when blank lines alone
+ * take it there.
  */
 export function parseCsv(file: string): CsvFileRows | CsvFileRefusal {
-  const header = ABOVE_HEADER.exec(file)?.[0].length ?? 0;
+  const separatorLine = SEPARATOR_LINE.exec(file);
+  const start = separatorLine?.[0].length ?? 0;
+  const header = start + (ABOVE_HEADER.exec(file.slice(start))?.[0].length ?? 0);
   const text = file.slice(header);
   const firstLine = 1 + lineBreaksIn(file.slice(0, header));
-  let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1);
+  let delimiter = separatorLine?.[2];
+  let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1, delimiter);
   const [only, ...others] = parsed.meta.fields ?? [];
-  const delimiter = only !== undefined && others.length === 0 ? separatorIn(only, text) : undefined;
-  if (delimiter !== undefined) parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1, delimiter);
+  if (delimiter === undefined && only !== undefined && others.length === 0) {
+    delimiter = separatorIn(only, text);
+    if (delimiter !== undefined) parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1, delimiter);
+  }
   // Blank lines count towards what is read, and are no rows: a file they alone
   // cut short is read whole.
   if (parsed.meta.truncated && parsed.data.length <= CSV_IMPORT_MAX_ROWS) {

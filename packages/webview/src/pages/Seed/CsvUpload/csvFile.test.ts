@@ -82,6 +82,48 @@ describe('parseCsv', () => {
     });
   });
 
+  it.each([
+    [';', 'sep=;\r\nName;Notes, if any\r\nAcme;a, b\r\n'],
+    [',', 'SEP=,\nName,"Notes, if any"\nAcme,"a, b"\n'],
+    ['\t', '"sep=\t"\rName\tNotes, if any\rAcme\ta, b\r'],
+    ['^', '\uFEFFsep=^\nName^Notes, if any\nAcme^a, b'],
+  ])(
+    'takes %j from the first line that names the separator for Excel, and no header',
+    (_, text) => {
+      // The file was read as one column named "sep=;", or refused.
+      expect(parseCsv(text)).toEqual({
+        headers: ['Name', 'Notes, if any'],
+        rows: [{ Name: 'Acme', 'Notes, if any': 'a, b' }],
+      });
+    },
+  );
+
+  it('counts the line that names the separator in the lines it names', () => {
+    expect(parseCsv('sep=;\nName;City\n;\nAcme\n')).toMatchObject({
+      shortRows: { count: 1, lines: [4] },
+      blankRows: { count: 1, lines: [3] },
+    });
+    expect(parseCsv('sep=;\nName;City\nAcme;Lyon;1\n')).toMatchObject({
+      rows: { count: 1, lines: [3] },
+    });
+    expect(parseCsv('sep=;\nName;City\nAcme;"Lyon\n')).toEqual({ refused: 'quotes', line: 3 });
+  });
+
+  it.each([
+    ['sep=x', 'City'],
+    ['sep=', 'City'],
+    ['sep=;x', 'City'],
+  ])('keeps a column named %s beside another', (name, other) => {
+    expect(parseCsv(`"${name}",${other}\nAcme,Lyon\n`)).toEqual({
+      headers: [name, other],
+      rows: [{ [name]: 'Acme', [other]: 'Lyon' }],
+    });
+  });
+
+  it('keeps one column named as a separator is, when a letter follows', () => {
+    expect(parseCsv('sep=x\nAcme\n')).toEqual({ headers: ['sep=x'], rows: [{ 'sep=x': 'Acme' }] });
+  });
+
   it('reads a file of one column, whose separator cannot be told', () => {
     expect(parseCsv('Name\nAcme\nBeta\n')).toEqual({
       headers: ['Name'],
@@ -125,6 +167,7 @@ describe('parseCsv', () => {
     ['empty', 'nothing', ''],
     ['empty', 'blank lines alone', '\r\n  \r\n'],
     ['empty', 'rows of separators alone', ';;\r\n;;\r\n'],
+    ['empty', 'the line that names its separator alone', 'sep=;'],
     ['noRows', 'its header alone', 'Name;City\r\n\r\n'],
     ['noRows', 'its header over rows of separators alone', 'Name;City\r\n;\r\n;\r\n'],
   ])('refuses as %s a file that holds %s', (refused, _, text) => {

@@ -432,11 +432,11 @@ describe('CsvUploadWizard, from the file to the import', () => {
     render(<CsvUploadWizard onBack={vi.fn()} />);
     await pickOrg();
     await pickObject('Account', [field('Name'), field('City')]);
-    await pickFile('Name;City\r\nAcme;Lyon\r\n;\r\nBeta;Nice\r\n;\r\n;\r\n', 'Beta');
+    await pickFile('sep=;\r\nName;City\r\nAcme;Lyon\r\n;\r\nBeta;Nice\r\n;\r\n;\r\n', 'Beta');
 
     // The ones under the last record move no number, and are not named.
     expect(screen.getByTestId('csv-file-notes').textContent).toBe(
-      '1 blank row is left out (line 3): the rows after it are numbered without it.',
+      '1 blank row is left out (line 4): the rows after it are numbered without it.',
     );
     fireEvent.click(next());
     fireEvent.click(next());
