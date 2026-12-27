@@ -37,7 +37,7 @@ import {
   everythingKindOf,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
-import { idLists } from '../dataops/RecordRemoval.js';
+import { idLists, inPool } from '../dataops/RecordRemoval.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
 import { ForgeAnonymizer, type ForgeAnonymizeRequest } from '../forge/ForgeAnonymizer.js';
@@ -51,11 +51,18 @@ import {
   type AnonymizedAs,
   type NamesRead,
 } from '../forge/namesOfTheRun.js';
-import { IDS_PER_READ, type FieldDescribeResult } from './SchemaScanner.js';
+import {
+  IDS_PER_READ,
+  type AutopilotConnection,
+  type FieldDescribeResult,
+} from './SchemaScanner.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 
 /** Rows a request for the names of a table answers: it names its columns, and holds no more. */
 const NAMES_PAGE = 2000;
+
+/** Objects of a plan whose target is asked for its fields at a time. */
+const DESCRIBED_AT_ONCE = 10;
 
 /** The code an org refuses a column with that the user may not see. */
 const COLUMN_NOT_SHOWN = 'INVALID_FIELD';
@@ -121,6 +128,14 @@ function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[] {
   }));
 }
 
+/** The fields of an object as an org describes them: what {@link OneLineTextsScope.targetFields} answers. */
+export async function describedFieldsOf(
+  org: Pick<AutopilotConnection, 'describe'>,
+  objectApiName: string,
+): Promise<readonly FieldInfo[]> {
+  return fieldInfosOf((await org.describe(objectApiName)).fields);
+}
+
 /** The fields of an object the run anonymizes. */
 function ruledOf({ rules }: OneLineTextsScope, objectApiName: string): string[] {
   return rules
@@ -135,19 +150,25 @@ function sourceFieldsOf({ describes }: OneLineTextsScope, objectApiName: string)
   return fieldInfosOf(described.fields);
 }
 
-/** The texts of one line of an object the run reads, those its target takes. */
+/**
+ * The texts of one line of an object the run reads, those its target takes and
+ * holds as no key. The target is asked of an object the source has some of.
+ */
 async function textsOf(scope: OneLineTextsScope, objectApiName: string): Promise<ShortText[]> {
-  const target = await scope.targetFields?.(objectApiName).catch(() => undefined);
-  const taken =
-    target && new Set(target.filter((field) => field.createable).map((field) => field.name));
-  const keys = (target ?? []).filter((field) => field.unique === true || field.externalId === true);
-  return shortTextsOf(
+  const texts = shortTextsOf(
     objectApiName,
     sourceFieldsOf(scope, objectApiName).map((field) => ({ ...field, type: field.type ?? '' })),
     ruledOf(scope, objectApiName),
-    keys.map((field) => field.name),
-  )
-    .filter((field) => !taken || taken.has(field.name))
+  );
+  if (texts.length === 0) return [];
+  const target = await scope.targetFields?.(objectApiName).catch(() => undefined);
+  const inTarget = target && new Map(target.map((field) => [field.name.toLowerCase(), field]));
+  return texts
+    .filter(({ name }) => {
+      if (!inTarget) return true;
+      const field = inTarget.get(name.toLowerCase());
+      return field?.createable === true && field.unique !== true && field.externalId !== true;
+    })
     .map(({ name, length }) => ({ name, ...(length !== undefined ? { length } : {}) }));
 }
 
@@ -381,7 +402,7 @@ export class OneLineTexts {
  * What a run is to read its texts of one line for, as its plan says it before
  * it starts: the fields, the objects whose names it reads first, the requests
  * to the source that takes, whether it copies more people or companies than it
- * keeps the names of, and the names it may not read. Nothing is read.
+ * keeps the names of, and the names it may not read. No record is read.
  */
 export async function plannedOneLineTexts(
   scope: OneLineTextsScope,
@@ -390,15 +411,17 @@ export async function plannedOneLineTexts(
   const unread: NonNullable<NamesInTexts['unread']> = [];
   /** The records of each object, in the order the run writes them. */
   const records = new Map<string, number>();
-  for (const objectApiName of copiedOf(scope)) {
-    const described = scope.describes.get(objectApiName);
-    if (!described) continue;
+  const copied = copiedOf(scope).filter((objectApiName) => scope.describes.has(objectApiName));
+  const texts = await inPool(
+    copied.map((objectApiName) => () => textsOf(scope, objectApiName)),
+    DESCRIBED_AT_ONCE,
+  );
+  for (const [at, objectApiName] of copied.entries()) {
     records.set(objectApiName, scope.recordCounts.get(objectApiName) ?? 0);
-    const texts = await textsOf(scope, objectApiName);
-    if (texts.length > 0) {
-      shortTexts.push({ objectApiName, fields: texts.map(({ name }) => name).sort() });
+    if (texts[at].length > 0) {
+      shortTexts.push({ objectApiName, fields: texts[at].map(({ name }) => name).sort() });
     }
-    if (hidesAName(objectApiName, fieldInfosOf(described.fields))) {
+    if (hidesAName(objectApiName, sourceFieldsOf(scope, objectApiName))) {
       unread.push({ objectApiName, code: COLUMN_NOT_SHOWN });
     }
   }

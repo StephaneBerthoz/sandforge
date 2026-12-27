@@ -67,6 +67,7 @@ import {
 } from '../../modules/forge/ForgeRunGate.js';
 import { fitBudgetOf } from '../../modules/forge/fitBudget.js';
 import { FORGE_QUERY_MAX_RECORDS } from '../../modules/forge/queryAllPages.js';
+import type { FieldInfo } from '../../modules/forge/ForgeExecutor.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { autopilotAuditFitOf, planWriteGateOf } from '../../modules/autopilot/autopilotPlanGate.js';
 import { autopilotRunStatus } from '../../modules/autopilot/autopilotRunStatus.js';
@@ -147,7 +148,7 @@ const AUTOPILOT_TYPES = new Set([
 /** Max tracked operations; oldest non-executing entries are evicted beyond this. */
 const MAX_TRACKED_OPERATIONS = 10;
 
-/** How long the target's `/limits` may take to say what data storage it has left. */
+/** How long the target may take to say what data storage it has left, or which fields its objects have. */
 const LIMITS_TIMEOUT_MS = 30_000;
 
 /** How long the read of the target's automation may take, as Forge's may. */
@@ -256,6 +257,13 @@ interface AutopilotOperation {
    * or fitted, writes the same objects or some of them.
    */
   validationRules?: Promise<AutopilotPlanValidationRules>;
+  /**
+   * The target's fields, by object, as its plans tell by them which texts of
+   * one line their run reads: described once, and again where it was refused.
+   * The run describes the target itself, for what it may send: access given
+   * since the plan is seen.
+   */
+  targetFields?: Map<string, Promise<readonly FieldInfo[] | undefined>>;
   /**
    * Per object, what the last run of the operation wrote, as its nodes
    * settled: what the compliance report counts, the plan's counts aside.
@@ -795,18 +803,39 @@ export class AutopilotHandler implements DomainHandler {
   /**
    * What a run of the plan under review reads its texts of one line for, when
    * its framework anonymizes every personal field: the fields, whose names it
-   * reads first and the requests that takes of the source. No org is asked. A
-   * field the target alone holds unique is among them, which the run, reading
-   * the target's describe, leaves as read.
+   * reads first and the requests that takes of the source, which is not asked.
+   * The target is, for the fields it takes: one it lacks, or holds unique, is
+   * no text the run reads, and Review said it was.
    */
   private async oneLineTextsOf(
-    operation: Pick<AutopilotOperation, 'plan' | 'rules' | 'scanResult' | 'fit'>,
+    operation: AutopilotOperation,
   ): Promise<AutopilotOneLineTexts | undefined> {
     const plan = operation.fit?.plan ?? operation.plan;
     const scan = operation.fit?.scan ?? operation.scanResult;
     const { rules } = operation;
     if (plan?.complianceFramework !== 'every_personal_field' || !scan || !rules) return undefined;
-    const { plannedOneLineTexts } = await import('../../modules/autopilot/oneLineTexts.js');
+    const { describedFieldsOf, plannedOneLineTexts } =
+      await import('../../modules/autopilot/oneLineTexts.js');
+    const target = operation.connections?.target;
+    const described = (operation.targetFields ??= new Map());
+    // For all of them together: the plan waits on no target that does not answer.
+    const until = Date.now() + LIMITS_TIMEOUT_MS;
+    const targetFields = (objectApiName: string): Promise<readonly FieldInfo[] | undefined> => {
+      const held = described.get(objectApiName);
+      if (held || !target) return held ?? Promise.resolve(undefined);
+      const reading = new TimeoutManager(Math.max(1, until - Date.now()))
+        .withTimeout('autopilot:target-fields', () => describedFieldsOf(target, objectApiName))
+        .catch((err: unknown) => {
+          described.delete(objectApiName);
+          this.deps.log(
+            `[WARN] the target would not describe ${objectApiName}, whose one-line texts are ` +
+              `listed as the source holds them (${extractErrorMessage(err)})`,
+          );
+          return undefined;
+        });
+      described.set(objectApiName, reading);
+      return reading;
+    };
     return plannedOneLineTexts({
       objects: objectsThePlanWrites(plan),
       describes: scan.objectDescribes,
@@ -814,6 +843,7 @@ export class AutopilotHandler implements DomainHandler {
       recordCounts: scan.recordCounts,
       parentIds: scan.parentIds,
       personAccounts: scan.personAccounts,
+      targetFields,
     });
   }
 
@@ -878,10 +908,7 @@ export class AutopilotHandler implements DomainHandler {
    * refuses a plan: what an org would not say is said.
    */
   private async planWriteGate(
-    operation: Pick<
-      AutopilotOperation,
-      'targetOrgId' | 'sourceOrgId' | 'scanResult' | 'fit' | 'plan' | 'rules'
-    >,
+    operation: AutopilotOperation,
     writePlan: WritePlan,
     storage: DataStorage | { unread: string },
     checkpoint?: AutopilotCheckpointFirst['estimate'],

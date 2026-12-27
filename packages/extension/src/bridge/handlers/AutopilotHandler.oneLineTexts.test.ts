@@ -7,6 +7,8 @@ import type {
 } from '@sandforge/shared';
 import { AutopilotHandler } from './AutopilotHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import type { ExtensionHandlers } from '../ExtensionHandlers.js';
+import { initAutopilotComposition } from '../../composition/autopilotComposition.js';
 import type {
   AutopilotRunOptions,
   ExecutionResult,
@@ -207,6 +209,95 @@ describe('the one-line texts of a plan that anonymizes everything', () => {
       'Contact',
     ]);
     expect(posted('autopilot:completed')[0]).toMatchObject({ shortTexts, namesInTexts });
+  });
+
+  describe('into a target that lacks a field of the source, and holds another unique', () => {
+    /** The objects the target was asked to describe, in order. */
+    let described: string[];
+    /** Whether the target refuses to describe the cases. */
+    let refuses: boolean;
+
+    beforeEach(async () => {
+      described = [];
+      refuses = false;
+      const text = (org: ReturnType<typeof largeOrg>, name: string) => {
+        const fields = org.objects.get('Case')!.fields;
+        const subject = fields.find((each) => each.name === 'Subject')!;
+        fields.push({ ...subject, name, label: name });
+      };
+      const source = largeOrg({ customObjects: 0 });
+      text(source, 'Order_Number__c');
+      text(source, 'Short_Note__c');
+      const target = largeOrg({ customObjects: 0 });
+      text(target, 'Order_Number__c');
+      target.objects.get('Case')!.fields.find((each) => each.name === 'Subject')!.unique = true;
+      let created = 0;
+      mockGetConn.mockImplementation(async (orgId: string) => {
+        const { conn } = countingConnection(orgId === 'src' ? source : target);
+        return {
+          ...conn,
+          describe: async (name: string) => {
+            if (orgId === 'tgt') described.push(name);
+            if (orgId === 'tgt' && name === 'Case' && refuses) throw new Error('no describe');
+            return conn.describe(name);
+          },
+          request: async () => ({
+            DataStorageMB: { Max: 200, Remaining: 150 },
+            DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+          }),
+          sobject: (name: string) => ({
+            ...conn.sobject(name),
+            create: async (records: unknown[]) =>
+              records.map(() => ({ id: `${name}-${++created}`, success: true, errors: [] })),
+            update: async (records: Array<{ Id: string }>) =>
+              records.map(({ Id }) => ({ id: Id, success: true, errors: [] })),
+          }),
+        } as never;
+      });
+      // The run itself, as the extension wires it.
+      await initAutopilotComposition({
+        handlers: {
+          setAutopilotOrchestrator: (wired: AutopilotOrchestrator) =>
+            handler.setOrchestrator(wired),
+        } as unknown as ExtensionHandlers,
+        log: vi.fn(),
+      });
+    });
+
+    it('lists the texts its run reads, and no other, the target described once for the plans of a scan', async () => {
+      const { oneLineTexts } = await planned('every_personal_field');
+
+      expect(oneLineTexts?.shortTexts).toEqual([
+        { objectApiName: 'Case', fields: ['Order_Number__c'] },
+      ]);
+      // The other objects hold no text the run could read: their describe is not asked for.
+      expect(described).toEqual(['Case']);
+      await send('plan-2', 'autopilot:generate-plan', {
+        complianceFramework: 'every_personal_field',
+      });
+      expect(described).toEqual(['Case']);
+
+      await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
+      const [completed] = posted<{ shortTexts?: unknown }>('autopilot:completed');
+      expect(completed?.shortTexts).toEqual(oneLineTexts?.shortTexts);
+    });
+
+    it("lists the source's where the target refuses its describe, and asks again for the next plan", async () => {
+      refuses = true;
+      const refused = await planned('every_personal_field');
+      refuses = false;
+      await send('plan-2', 'autopilot:generate-plan', {
+        complianceFramework: 'every_personal_field',
+      });
+
+      expect(refused.oneLineTexts?.shortTexts).toEqual([
+        { objectApiName: 'Case', fields: ['Order_Number__c', 'Short_Note__c', 'Subject'] },
+      ]);
+      expect(
+        posted<{ oneLineTexts?: AutopilotOneLineTexts }>('autopilot:plan-ready').at(-1)
+          ?.oneLineTexts?.shortTexts,
+      ).toEqual([{ objectApiName: 'Case', fields: ['Order_Number__c'] }]);
+    });
   });
 
   it('counts the reads of the names in what its gate says of a source near its limit', async () => {
