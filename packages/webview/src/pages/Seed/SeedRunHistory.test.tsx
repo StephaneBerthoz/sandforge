@@ -314,10 +314,24 @@ describe('SeedRunHistory', () => {
           unfinished: true,
           inFlight: { objectApiName: 'Case', rows: 200 },
         },
+        {
+          ...RUNS[1],
+          runId: 'op-own',
+          unfinished: true,
+          inFlight: { objectApiName: 'Invoice__c', rows: 200 },
+        },
         { ...RUNS[0], runId: 'op-none', unfinished: true },
       ],
     });
 
+    // The sweep leaves the contacts and cases nothing ties to the seed.
+    expect(screen.getByTestId('seed-run-history-hand-work-op-cut').textContent).toContain(
+      'Of Contact, the sweep counts but never deletes the records nothing ties to this seed',
+    );
+    expect(screen.getByTestId('seed-run-history-hand-work-op-more').textContent).toContain(
+      'delete there the ones this seed wrote',
+    );
+    expect(screen.queryByTestId('seed-run-history-hand-work-op-own')).toBeNull();
     expect(screen.getByTestId('seed-run-history-in-flight-op-cut').textContent).toBe(
       'It stopped while it was writing 1 Contact record: if the org took it, it is not in this count. ' +
         "Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, " +
@@ -348,6 +362,7 @@ describe('SeedRunHistory', () => {
       'It stopped while it was writing 200 Case records: those the org took are not in this count. ' +
         'No removal goes in this org: Show gives the command line that settles the call.',
     );
+    expect(screen.queryByTestId('seed-run-history-hand-work-op-prod')).toBeNull();
   });
 
   it('says a Bulk API job a seed had under way is taken once it has answered, read back by its id', () => {

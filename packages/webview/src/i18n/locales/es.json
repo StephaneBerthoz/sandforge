@@ -1439,7 +1439,8 @@
       "callProduction": "{{call}} sigue nombrada: ningún barrido elimina en {{org}}, una org de producción. La línea de comandos lista lo que el usuario del seed creó en la ventana de la llamada, sin eliminar nada, y resuelve la llamada en cuanto no encuentra nada de ella, o, si ya nada del seed fecha esa ventana, nombra la palabra que la resuelve bajo la suya. Lo que lista, incluido el trabajo a mano de ese usuario, le toca a usted revisarlo y eliminarlo en la propia {{org}} si lo escribió la llamada:",
       "callProductionWord": "{{call}} sigue nombrada: ningún barrido elimina en {{org}}, una org de producción, y ninguna lista puede buscar lo que creó el usuario del seed, ya que el seed no guardó ese usuario ni escribió un registro que lo diga. Cuando esté seguro de que nada de la llamada queda en {{org}}, la línea de comandos la resuelve bajo su palabra, sin eliminar nada ni retomar nada más:",
       "nothingLeftToConfirm": "La lista de arriba resolvió la llamada, y no queda nada más de este seed que quitar. Cierre esta ventana: no se eliminó nada.",
-      "resultLeftOpen": "Cada registro que nombra el archivo de este seed se eliminó de {{org}}; lo que se dice arriba puede seguir allí."
+      "resultLeftOpen": "Cada registro que nombra el archivo de este seed se eliminó de {{org}}; lo que se dice arriba puede seguir allí.",
+      "callHandWork": "De {{object}}, el barrido cuenta pero nunca elimina los registros que nada vincula a este seed: pueden ser trabajo de alguien. Revise en la org los creados a partir del {{since}}, elimine allí los que escribió este seed y vuelva a quitarlo con «Barrer primero» marcado."
     },
     "start": {
       "otherWays": "Otras formas de poblar una org",

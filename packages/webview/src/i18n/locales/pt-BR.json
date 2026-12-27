@@ -1439,7 +1439,8 @@
       "callProduction": "{{call}} continua nomeada: nenhuma varredura exclui em {{org}}, uma org de produção. A linha de comando lista o que o usuário do seed criou na janela da chamada, sem excluir nada, e resolve a chamada assim que não encontra mais nada dela, ou, se nada do seed data mais essa janela, nomeia a palavra que a resolve sob a sua. O que ela lista, incluindo o trabalho manual desse usuário, cabe a você verificar e excluir na própria {{org}} se a chamada o gravou:",
       "callProductionWord": "{{call}} continua nomeada: nenhuma varredura exclui em {{org}}, uma org de produção, e nenhuma lista pode procurar o que o usuário do seed criou, já que o seed não guardou esse usuário nem gravou um registro que o indique. Quando tiver certeza de que nada da chamada resta em {{org}}, a linha de comando a resolve sob sua palavra, sem excluir nada nem retomar mais nada:",
       "nothingLeftToConfirm": "A lista acima resolveu a chamada, e não resta mais nada deste seed para remover. Feche esta janela: nada foi excluído.",
-      "resultLeftOpen": "Cada registro que o arquivo deste seed cita foi removido de {{org}}; o que está dito acima pode ainda estar lá."
+      "resultLeftOpen": "Cada registro que o arquivo deste seed cita foi removido de {{org}}; o que está dito acima pode ainda estar lá.",
+      "callHandWork": "De {{object}}, a varredura conta mas nunca exclui os registros que nada liga a este seed: podem ser trabalho de alguém. Veja na org os criados a partir de {{since}}, exclua lá os que este seed gravou e depois remova-o de novo com “Varrer primeiro” marcado."
     },
     "start": {
       "otherWays": "Outras formas de popular uma org",

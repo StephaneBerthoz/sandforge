@@ -51,6 +51,7 @@ import {
   type RemovalCallKeys,
   type RunRemovalAutomationAnswer,
 } from '../Sync/SyncRunRemoval';
+import { callHandWorkSaid } from './seedCallHandWork';
 
 /**
  * How long a removal may keep the card waiting: Production Guard may wait on a
@@ -350,6 +351,8 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   // window, whatever is left of the seed's records. Offered only for those,
   // a seed removed once without the sweep had no way out, and stayed partial.
   const callNamed = kept.inFlight !== undefined && kept.inFlight.job !== true;
+  /** What that sweep leaves of the call to delete by hand, for an object people fill by hand. */
+  const handWork = kept.inFlight && callHandWorkSaid(t, kept.inFlight, kept.startedAt);
   /** Nothing of the seed left but what the sweep's last list showed. */
   const sweepAlone = sweepLeft > 0 && !again && kept.left.length === 0 && !callNamed;
   const offered = again || kept.left.length > 0 || callNamed || sweepAlone;
@@ -484,6 +487,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       {callNamed && kept.inFlight && !kept.refusal && plan.length === 0 && !result && (
         <p className="text-[11px] text-status-warning" data-testid="seed-removal-call-alone">
           {t('seed.removal.callAlone', { call: callNamedOf(t, kept.inFlight), org })}
+          {handWork !== undefined && ` ${handWork}`}
         </p>
       )}
       {sweepAlone && !kept.refusal && (

@@ -14,6 +14,7 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SeedVerifyPart } from './SeedVerifyPart';
+import { callHandWorkSaid } from './seedCallHandWork';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 
@@ -43,6 +44,18 @@ const ORIGIN_LABELS: Record<NonNullable<SeedRunRemovalInfo['origin']>, string> =
   csv: 'seed.modeSelect.csv',
   clone: 'seed.modeSelect.clone',
 };
+
+/**
+ * What a stopped seed's line says besides that its removal's sweep settles
+ * its call, of an object people fill by hand: the sweep leaves what nothing
+ * ties to the seed, which is to delete in the org. Nothing where the line
+ * sends to no sweep.
+ */
+function handWorkSaid(t: TFunction, run: SeedRunRemovalInfo): string | undefined {
+  const call = run.inFlight;
+  if (!call || call.broke || call.job || run.refusal?.code === 'GUARD_BLOCKED') return undefined;
+  return callHandWorkSaid(t, call, run.startedAt);
+}
 
 /** What a run's line says of its removal: whether it can still be taken back. */
 function removalState(t: TFunction, run: SeedRunRemovalInfo): string {
@@ -119,6 +132,7 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
               const date =
                 formatStoredDate(run.endedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown');
               const shown = open === run.runId;
+              const handWork = handWorkSaid(t, run);
               // A rewind that deleted what the run created left the line
               // offering a removal that found it all gone, unexplained.
               const mark = markOf({
@@ -193,6 +207,14 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                             object: run.inFlight.objectApiName,
                           },
                         )}
+                      </span>
+                    )}
+                    {handWork !== undefined && (
+                      <span
+                        className="text-status-warning"
+                        data-testid={`seed-run-history-hand-work-${run.runId}`}
+                      >
+                        {handWork}
                       </span>
                     )}
                     {/* Still writing in this window: it has no end because it

@@ -1439,7 +1439,8 @@
       "callProduction": "{{call}} stays named: no sweep deletes in {{org}}, a production org. The command line lists what the seed's user created in the call's window, deleting nothing, and settles the call once it finds nothing of it there, or, nothing of the seed left there to date that window, names the word that settles it at yours. What it lists, that user's own work by hand among it, is yours to check, then to delete in {{org}} itself if the call wrote it:",
       "callProductionWord": "{{call}} stays named: no sweep deletes in {{org}}, a production org, and no list can look for what the seed's user created, the seed having neither kept that user nor written a record that tells it. Once you are sure nothing of the call is left in {{org}}, the command line settles it at your word, deleting nothing and taking nothing else back:",
       "nothingLeftToConfirm": "The list above settled the call, and nothing else is left of this seed for a removal to take. Close this window: nothing was deleted.",
-      "resultLeftOpen": "Every record this seed's file names was removed from {{org}}; what is said above may still be there."
+      "resultLeftOpen": "Every record this seed's file names was removed from {{org}}; what is said above may still be there.",
+      "callHandWork": "Of {{object}}, the sweep counts but never deletes the records nothing ties to this seed: they may be someone's work. Look in the org at those created from {{since}} on, delete there the ones this seed wrote, then remove it again with “Sweep first” ticked."
     },
     "start": {
       "otherWays": "Other ways to seed",

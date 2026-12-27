@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sweepTakenObjects } from '@sandforge/shared';
+import { HAND_WORK_OBJECTS, sweepTakenObjects } from '@sandforge/shared';
 import type {
   ForgeLastModified,
   ForgeTargetAutomation,
@@ -14,7 +14,6 @@ import { compositeReader, type CompositeQueryConnection } from '../checkpoint/co
 import { writePathOrderDefects, type WritePathStep } from '../checkpoint/beforeRunCheckpoint.js';
 import { removeRunRecords } from './ForgeRunRemoval.js';
 import {
-  HAND_WORK_OBJECTS,
   NEVER_SWEPT,
   SWEEP_LOOK_BOUND,
   SWEEP_OBJECT_BOUND,

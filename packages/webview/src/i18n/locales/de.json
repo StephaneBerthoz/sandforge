@@ -1439,7 +1439,8 @@
       "callProduction": "{{call}} bleibt genannt: Kein Aufräumen löscht in {{org}}, einer Produktions-Org. Die Befehlszeile listet, was der Benutzer des Seeds im Zeitfenster des Aufrufs erstellt hat, ohne etwas zu löschen, und klärt den Aufruf, sobald sie nichts mehr davon findet, oder nennt, wenn nichts mehr vom Seed dieses Zeitfenster datiert, das Wort, das ihn auf Ihr Wort klärt. Was sie listet, darunter die Handarbeit dieses Benutzers, prüfen Sie selbst und löschen es in {{org}}, wenn der Aufruf es geschrieben hat:",
       "callProductionWord": "{{call}} bleibt genannt: Kein Aufräumen löscht in {{org}}, einer Produktions-Org, und keine Liste kann suchen, was der Benutzer des Seeds erstellt hat, da der Seed diesen Benutzer weder behalten noch einen Datensatz geschrieben hat, der ihn verrät. Sobald Sie sicher sind, dass nichts vom Aufruf in {{org}} bleibt, klärt die Befehlszeile ihn auf Ihr Wort, ohne etwas zu löschen oder sonst etwas zurückzunehmen:",
       "nothingLeftToConfirm": "Die Liste oben hat den Aufruf geklärt, und von diesem Seed ist nichts mehr zu entfernen. Schließen Sie dieses Fenster: Nichts wurde gelöscht.",
-      "resultLeftOpen": "Jeder Datensatz, den die Datei dieses Seeds nennt, wurde aus {{org}} entfernt; was oben steht, kann noch dort sein."
+      "resultLeftOpen": "Jeder Datensatz, den die Datei dieses Seeds nennt, wurde aus {{org}} entfernt; was oben steht, kann noch dort sein.",
+      "callHandWork": "Bei {{object}} zählt das Aufräumen die Datensätze, die nichts mit diesem Seed verbindet, löscht sie aber nie: Jemand kann sie von Hand angelegt haben. Sehen Sie sich in der Org die ab {{since}} erstellten an, löschen Sie dort die, die dieser Seed geschrieben hat, und entfernen Sie ihn dann erneut mit aktiviertem „Zuerst aufräumen“."
     },
     "start": {
       "otherWays": "Weitere Wege, eine Org zu befüllen",

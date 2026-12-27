@@ -75,6 +75,7 @@ import type {
   ForgeUndoStatus,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
+import { HAND_WORK_OBJECTS } from '@sandforge/shared';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -144,25 +145,6 @@ export const SWEEP_SIDE_OBJECTS: readonly string[] = [
   'ContentDocumentLink',
   'Note',
   'CaseComment',
-];
-
-/**
- * Objects a person creates by hand. A record the run's user created in the
- * window, tied to nothing of the run, is taken for hand work on any of them,
- * the run's own objects among them: never swept, and it refuses what is tied
- * to nothing.
- */
-export const HAND_WORK_OBJECTS: readonly string[] = [
-  'Account',
-  'Contact',
-  'Lead',
-  'Opportunity',
-  'Case',
-  'Campaign',
-  'Contract',
-  'Order',
-  'Asset',
-  'Product2',
 ];
 
 /**
