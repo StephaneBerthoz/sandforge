@@ -206,6 +206,25 @@ describe('DataOpsPage once another org is picked', () => {
     expect(screen.queryByTestId('anonymize-left-without-copy')).not.toBeInTheDocument();
   });
 
+  it('says the records created behind a masking, and what it could not tell of them, on the org masked alone', async () => {
+    await maskUat();
+    host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
+      status: 'partial',
+      objects: [
+        { objectApiName: 'Contact', notMasked: 2, createdDuring: 2, createdDuringIds: [] },
+        { objectApiName: 'Lead', notMasked: 0 },
+      ],
+      lateNotCounted: ['Lead'],
+    });
+    await answerAll();
+    expect(screen.getByTestId('anonymize-created-during')).toHaveTextContent('Contact 2');
+    expect(screen.getByTestId('anonymize-created-untold')).toHaveTextContent('(Lead)');
+
+    await pick('org-2');
+    expect(screen.queryByTestId('anonymize-created-during')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('anonymize-created-untold')).not.toBeInTheDocument();
+  });
+
   it('names the org a masking under way writes to, its stop kept, while another is shown', async () => {
     await maskUat();
     expect(screen.queryByTestId('anonymize-elsewhere')).not.toBeInTheDocument();
