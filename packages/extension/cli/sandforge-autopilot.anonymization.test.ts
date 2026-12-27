@@ -197,7 +197,7 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
   describe('a line that names a framework where the environment asks for everything', () => {
     const FIRST = 'SANDFORGE_ANONYMIZATION=everything is set, and --compliance';
 
-    it('goes first, and says that none anonymizes nothing', async () => {
+    it('goes first, and says that none anonymizes nothing beyond the emails and phones it neutralizes', async () => {
       const { written } = orgs();
       vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
 
@@ -205,12 +205,29 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
 
       expect(JSON.parse(out.join(''))).toMatchObject({ anonymizationMode: 'standard' });
       expect(err.join('')).toContain(
-        `${FIRST} none on the line goes first: nothing is anonymized, and the names, the addresses ` +
-          'and the other personal fields go as the source holds them. Leave --compliance out, or give ' +
-          '--anonymize-everything, to anonymize the personal fields SandForge recognizes.\n',
+        `${FIRST} none on the line goes first: nothing is anonymized beyond the emails and phone ` +
+          'numbers the run neutralizes: names, addresses and the other personal fields go as the ' +
+          'source holds them. Leave --compliance out, or give --anonymize-everything, to anonymize ' +
+          'the personal fields SandForge recognizes.\n',
       );
+      // As the run does: no address of the source is written.
+      const emails = (written['Contact'] ?? []).map((row) => String(row['Email']));
+      expect(emails).toHaveLength(40);
+      expect(emails.filter((email) => !email.endsWith('.invalid'))).toEqual([]);
       expect(new Set(written['Contact']?.map((row) => row['Disability__c']))).toEqual(
         new Set([true]),
+      );
+    });
+
+    it('says that nothing at all is anonymized when none keeps the emails and phones too', async () => {
+      orgs();
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+
+      await main(argv('--compliance', 'none', '--keep-contact-points', '--dry-run', '--json'));
+
+      expect(err.join('')).toContain(
+        `${FIRST} none on the line goes first: nothing is anonymized: names, addresses, emails, ` +
+          'phone numbers and the other personal fields go as the source holds them. Leave',
       );
     });
 

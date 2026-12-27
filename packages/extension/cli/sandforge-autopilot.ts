@@ -475,13 +475,22 @@ function modeOfCompliance(compliance: ComplianceFrameworkType): 'standard' | 'ev
   return compliance === 'every_personal_field' ? 'everything' : 'standard';
 }
 
-/** What a run says when its line names a framework and the environment asks for everything. */
-function frameworkBeforeTheVariable(compliance: ComplianceFrameworkType): string {
+/**
+ * What a run says when its line names a framework and the environment asks for
+ * everything. With `none`, the emails and phone numbers are neutralized all
+ * the same, unless the line keeps them.
+ */
+function frameworkBeforeTheVariable(
+  compliance: ComplianceFrameworkType,
+  keepContactPoints: boolean,
+): string {
   return (
     `${ANONYMIZATION_ENV}=everything is set, and --compliance ${compliance} on the line goes first: ` +
-    (compliance === 'none'
-      ? 'nothing is anonymized, and the names, the addresses and the other personal fields go as the source holds them.'
-      : 'only the personal fields its rules cover are anonymized.') +
+    (compliance !== 'none'
+      ? 'only the personal fields its rules cover are anonymized.'
+      : keepContactPoints
+        ? 'nothing is anonymized: names, addresses, emails, phone numbers and the other personal fields go as the source holds them.'
+        : 'nothing is anonymized beyond the emails and phone numbers the run neutralizes: names, addresses and the other personal fields go as the source holds them.') +
     ` Leave --compliance out, or give ${ANONYMIZE_EVERYTHING_FLAG}, to anonymize the personal fields SandForge recognizes.`
   );
 }
@@ -562,8 +571,9 @@ export function parseArgs(
   }
   // Set for a whole job to anonymize everything, the variable gives way to a
   // line that names a framework: said, or the job is thought to anonymize.
+  const keepContactPoints = args.includes('--keep-contact-points');
   if (mode === 'everything' && compliance !== 'every_personal_field') {
-    process.stderr.write(`${frameworkBeforeTheVariable(compliance)}\n`);
+    process.stderr.write(`${frameworkBeforeTheVariable(compliance, keepContactPoints)}\n`);
   }
 
   // A page of the source reads FIELDS(ALL), which takes LIMIT 200 at most,
@@ -622,7 +632,7 @@ export function parseArgs(
     maxTotal,
     maxRecordsPerObject,
     planOnly: args.includes('--plan-only') || args.includes('--dry-run'),
-    keepContactPoints: args.includes('--keep-contact-points'),
+    keepContactPoints,
     json: args.includes('--json'),
     failOnPartial: args.includes('--fail-on-partial'),
     muteAutomation: args.includes('--mute-automation'),
