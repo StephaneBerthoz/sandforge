@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -24,6 +25,8 @@ import {
 } from './pipelineHost.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import { UnlistedBackups } from '../src/modules/dataops/unlistedBackups.js';
 import { InMemoryConfigStoreBackend } from '../src/test/InMemoryConfigStoreBackend.js';
 
 /*
@@ -439,6 +442,30 @@ describe('the backups folder a pipeline shares', () => {
     expect(listed()).toEqual([]);
     expect(hostStore.delete('pipeline:saved:p')).toBe(true);
   });
+
+  it('lets any command sweep what a pipeline cut short left, not its own next run alone', async () => {
+    const hostStore = store();
+    listSnapshotsAsTaken(hostStore, backupDir);
+    // The run is killed as it takes a snapshot, and its pipeline never runs again.
+    new UnlistedBackups(() => hostStore).begin('cut-short');
+    const files = new BackupRecordStore(nodeBackupFiles(backupDir));
+    await files.begin('cut-short', 'Contact');
+    const later = Date.now() + 2 * 24 * 60 * 60_000;
+
+    const shared = fileConfigStore(join(backupDir, 'snapshots.json'));
+    const removed = await new UnlistedBackups(() => shared).sweep(files, 86_400_000, later);
+
+    expect(removed).toEqual(['cut-short__Contact.ndjson']);
+    expect(shared.getKeysByPrefix('backupUnlisted:')).toEqual([]);
+    // One that ends well is noted nowhere.
+    const ended = new UnlistedBackups(() => hostStore);
+    ended.begin('taken');
+    hostStore.set('backup:taken', { operationId: 'taken' }, 'backups');
+    ended.end('taken');
+    const again = fileConfigStore(join(backupDir, 'snapshots.json'));
+    expect(again.getKeysByPrefix('backupUnlisted:')).toEqual([]);
+    expect(again.has('backup:taken')).toBe(true);
+  });
 });
 
 describe('createPipelineHost', () => {
@@ -491,6 +518,44 @@ describe('createPipelineHost', () => {
     } finally {
       pipelineHost.dispose();
     }
+  });
+
+  it('removes no file as a plan or a dry run opens it, not even what its own store left unlisted', async () => {
+    const backupDir = join(dir, 'backups');
+    const storeDir = join(dir, 'store');
+    mkdirSync(storeDir, { recursive: true });
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+    const files = new BackupRecordStore(nodeBackupFiles(backupDir));
+    await files.begin('cut-short', 'Contact');
+    const file = join(files.directory, 'cut-short__Contact.ndjson');
+    utimesSync(file, old, old);
+    fileConfigStore(join(storeDir, 'configStore.json')).set(
+      'backupUnlisted:cut-short',
+      old.toISOString(),
+      'backupUnlisted',
+    );
+    const opened = async (keepsBackups: boolean): Promise<void> => {
+      const pipelineHost = createPipelineHost({
+        storeDir,
+        backupDir,
+        log: () => undefined,
+        setting: <T>(_key: string, fallback: T): T => fallback,
+        notify: () => undefined,
+        sandforgeVersion: '1.95.1',
+        keepsBackups,
+      });
+      // Time for the sweep the folder's arrival starts.
+      await vi
+        .waitFor(() => expect(existsSync(file)).toBe(false), { timeout: 500 })
+        .catch(() => undefined);
+      pipelineHost.dispose();
+    };
+
+    await opened(true);
+    expect(existsSync(file)).toBe(true);
+    // A run does: the same store, the same file.
+    await opened(false);
+    expect(existsSync(file)).toBe(false);
   });
 
   it('refuses a backups folder it cannot keep snapshots in, before anything is built', () => {

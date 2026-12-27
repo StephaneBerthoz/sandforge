@@ -23,9 +23,7 @@ function filesOf(): RefusedRowsFiles & { kept: Map<string, BackupRecord[]>; full
         },
       };
     },
-    delete: async (id: string, object: string) => {
-      kept.delete(`${id}/${object}`);
-    },
+    delete: async (id: string, object: string) => kept.delete(`${id}/${object}`),
   };
   return files;
 }

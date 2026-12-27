@@ -3586,9 +3586,10 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Remove one backup: its metadata and its records in the config store, as
-   * backups were kept before the files, at once; then its record files. A
-   * file left behind has no metadata, and the sweep takes it a day later.
+   * Remove one backup: its record files, or its records in the config store,
+   * as backups were kept before the files; then its metadata. A file that was
+   * not removed here, or was not found here, is noted first: the sweep looks
+   * for it from then on.
    *
    * @param metaKey - Its metadata key, `backup:<operationId>`.
    */
@@ -3596,10 +3597,14 @@ export class DataOpsHandler implements DomainHandler {
     const meta = this.deps.configStore.get<{ objects?: Array<{ objectApiName: string }> }>(metaKey);
     const objects = meta?.objects ?? [];
     const operationId = metaKey.slice('backup:'.length);
-    this.unlisted.note(operationId);
-    for (const obj of objects) this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
+    let whole = true;
+    for (const obj of objects) {
+      const inList = this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
+      const removed = await this.backupRecords?.delete(operationId, obj.objectApiName);
+      if (!inList && removed !== true) whole = false;
+    }
+    if (!whole) this.unlisted.note(operationId);
     this.deps.configStore.delete(metaKey);
-    for (const obj of objects) await this.backupRecords?.delete(operationId, obj.objectApiName);
   }
 
   /**

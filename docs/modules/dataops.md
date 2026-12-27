@@ -128,9 +128,13 @@ and **Delete**:
   that began it: each VS Code profile keeps its own list, and so does the
   command line, which `sandforge pipeline` shares with `sandforge backup`,
   `dataops` and `sync`. Up to 1.95.0, a second profile or a pipeline removed
-  backups its own list did not name. `sandforge backup --list` says of a
-  backup, or a slice, "no longer on this machine" when its records are gone
-  (`recordsGone` and `slicesGone` with `--json`)
+  backups its own list did not name. Before you delete a VS Code profile,
+  delete its backups on the Backups tab: its list goes with it, and their
+  files would stay
+- `sandforge backup --list` says of a backup, or of a set of slices, what is
+  "no longer on this machine", and whether a restore still puts back the rest
+  or there is nothing left to put back (`recordsGone`, `slicesGone` and
+  `nothingLeft` with `--json`)
 - A backup that reached the cap on an object says so on the Backups tab and
   in Apply's restore check, per object: the records it read,
   the records the object held, and that it stopped at the cap. A restore of

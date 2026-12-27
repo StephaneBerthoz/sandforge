@@ -63,7 +63,7 @@ import {
 import { refusedLine } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import { goneWords, recordsGoneOf, slicesGoneOf } from './recordsGone.js';
+import { goneWords, recordsGoneOf, slicesGoneOf, type RecordsGone } from './recordsGone.js';
 import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { listedNotes, notesWords } from '../src/modules/dataops/backupNotes.js';
@@ -502,11 +502,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(
         `  ${[setLine(set, days), readAsListed(set.readAs), setGone(set, gone)].filter(Boolean).join('  ')}`,
       );
+    // Of one that still holds records, the last copy of them would go with it.
     if (
-      snapshots.some((meta) => gone.has(meta.operationId)) ||
-      sets.some((set) => slicesGoneOf(set, gone).length > 0)
+      snapshots.some((meta) => gone.get(meta.operationId)?.all === true) ||
+      sets.some((set) => slicesGoneOf(set, gone)?.all === true)
     ) {
-      log('--delete <id> takes off the list one whose records are no longer on this machine.');
+      log('--delete <id> takes off the list one with nothing to put back.');
     }
     return;
   }
@@ -853,7 +854,7 @@ function snapshotsOf<T extends { orgId?: string; organizationId?: string }>(
 }
 
 /** One snapshot of the listing, as a line; `Contact:500/1234(cap)` for an object it holds part of. */
-function snapshotLine(meta: ListedSnapshot, gone: ReadonlyMap<string, string[]>): string {
+function snapshotLine(meta: ListedSnapshot, gone: ReadonlyMap<string, RecordsGone>): string {
   const held = meta.objects.map(
     (o) =>
       `${o.objectApiName}:${o.recordCount}` +
@@ -867,14 +868,23 @@ function snapshotLine(meta: ListedSnapshot, gone: ReadonlyMap<string, string[]>)
     `${meta.operationId}  ${meta.timestamp}  ${meta.orgId ?? '?'}  ${meta.totalRecords} record(s)` +
     `${meta.status === 'failed' ? ' failed part-way' : ''}  ${held.join(' ')}` +
     (bound !== undefined ? `  ${bound}` : '') +
-    (missing !== undefined ? `  ${goneWords(missing.join(', '))}` : '')
+    (missing !== undefined ? `  ${goneWords(missing.objects.join(', '), missing.all)}` : '')
   );
 }
 
+/** What the JSON listing adds of a snapshot when records of it are gone. */
+function recordsGoneListed(lost: RecordsGone | undefined): {
+  recordsGone?: string[];
+  nothingLeft?: true;
+} {
+  if (lost === undefined) return {};
+  return { recordsGone: lost.objects, ...(lost.all ? { nothingLeft: true } : {}) };
+}
+
 /** What a set's line adds when the records of some of its slices are gone. */
-function setGone(set: BackupSet, gone: ReadonlyMap<string, string[]>): string | undefined {
-  const slices = slicesGoneOf(set, gone);
-  return slices.length > 0 ? goneWords(`slice(s) ${slices.join(', ')}`) : undefined;
+function setGone(set: BackupSet, gone: ReadonlyMap<string, RecordsGone>): string | undefined {
+  const lost = slicesGoneOf(set, gone);
+  return lost && goneWords(`slice(s) ${lost.slices.join(', ')}`, lost.all);
 }
 
 /**
@@ -899,17 +909,19 @@ export function replacedOrgYesWords(question: ReplacedOrgRestoreQuestion): strin
  * store keeps any. Exported so it can be tested.
  *
  * @param days - The retention, in days; 0 keeps every backup.
- * @param gone - Per snapshot, the objects whose records are no longer on this machine.
+ * @param gone - Per snapshot, what of it is no longer on this machine.
  */
 export function snapshotListing(
   snapshots: readonly ListedSnapshot[],
   sets: readonly BackupSet[] = [],
   days = 0,
-  gone: ReadonlyMap<string, string[]> = new Map(),
+  gone: ReadonlyMap<string, RecordsGone> = new Map(),
 ): {
   tool: 'sandforge-backup';
-  snapshots: Array<ListedSnapshot & { recordsGone?: string[] }>;
-  sets?: Array<BackupSetSummary & { expiresOn?: string; slicesGone?: number[] }>;
+  snapshots: Array<ListedSnapshot & { recordsGone?: string[]; nothingLeft?: true }>;
+  sets?: Array<
+    BackupSetSummary & { expiresOn?: string; slicesGone?: number[]; nothingLeft?: true }
+  >;
 } {
   return {
     tool: 'sandforge-backup',
@@ -917,12 +929,13 @@ export function snapshotListing(
       ? {
           sets: sets.map((set) => {
             const expiresOn = setExpiresAt(set, days);
-            const slicesGone = slicesGoneOf(set, gone);
+            const lost = slicesGoneOf(set, gone);
             return {
               ...backupSetSummaryOf(set),
               ...(set.organizationId !== undefined ? { organizationId: set.organizationId } : {}),
               ...(expiresOn !== undefined ? { expiresOn } : {}),
-              ...(slicesGone.length > 0 ? { slicesGone } : {}),
+              ...(lost ? { slicesGone: lost.slices } : {}),
+              ...(lost?.all === true ? { nothingLeft: true as const } : {}),
             };
           }),
         }
@@ -937,7 +950,7 @@ export function snapshotListing(
       ...(meta.status !== undefined ? { status: meta.status } : {}),
       ...(meta.readAs !== undefined ? { readAs: meta.readAs } : {}),
       objects: meta.objects,
-      ...(gone.has(meta.operationId) ? { recordsGone: gone.get(meta.operationId) } : {}),
+      ...recordsGoneListed(gone.get(meta.operationId)),
     })),
   };
 }

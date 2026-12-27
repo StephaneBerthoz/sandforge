@@ -47,6 +47,7 @@ import { ProductionGuard, type SafetyTier } from '../src/core/precheck/Productio
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { OrgRegistry } from '../src/core/connection/OrgRegistry.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import { UNLISTED_KEY } from '../src/modules/dataops/unlistedBackups.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { SeedTemplateStore } from '../src/modules/seed/SeedTemplateStore.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
@@ -108,12 +109,10 @@ function declined(orgName: string | undefined, tier: SafetyTier): string | undef
  * dry run only have a copy of.
  */
 class KeptBackupFolder extends BackupRecordStore {
-  override sweep(backupIds: readonly string[]): Promise<{ removed: string[]; kept: string[] }> {
-    return Promise.resolve({ removed: [], kept: [...backupIds] });
-  }
-
-  override delete(): Promise<void> {
-    return Promise.resolve();
+  override sweep(
+    backupIds: readonly string[],
+  ): Promise<{ removed: string[]; emptied: string[]; kept: string[] }> {
+    return Promise.resolve({ removed: [], emptied: [], kept: [...backupIds] });
   }
 }
 
@@ -432,6 +431,10 @@ export function saveCarried(
 /** The metadata of a snapshot, as `sandforge dataops` and `sandforge sync --remove` list one. */
 const SNAPSHOT_KEY = 'backup:';
 
+/** What the shared list holds of a run as it goes: its snapshots, and those it began (`UnlistedBackups`). */
+const isShared = (key: string): boolean =>
+  key.startsWith(SNAPSHOT_KEY) || key.startsWith(UNLISTED_KEY);
+
 /**
  * Copy into the backups folder's own list the snapshots a run took, which the
  * host listed in its store: the DataOps command line restores a snapshot, and
@@ -498,7 +501,8 @@ function sharedList(backupDir: string): ConfigStore {
     throw new Error(
       `The list of the snapshots of this machine, ${path}, could not be read ` +
         `(${err instanceof Error ? err.message : String(err)}). Put back a copy of it, or move it ` +
-        `aside to start a new one: the records stay in ${join(backupDir, 'backups')}.`,
+        `aside to start a new one: SandForge then no longer lists, restores or removes the snapshots ` +
+        `of the old one, whose records stay in ${join(backupDir, 'backups')}.`,
     );
   }
 }
@@ -508,6 +512,8 @@ function sharedList(backupDir: string): ConfigStore {
  * no longer once the store does not: before a masking writes its first record,
  * where {@link shareSnapshots} comes after the run. A run killed in between
  * left a snapshot no command listed, whose files the next one swept a day later.
+ * Those the run began are noted there too: what it leaves half taken is swept
+ * by any command, and not by its own pipeline alone, which may never run again.
  *
  * A list that cannot be written fails the snapshot, as the host's own store
  * would: nothing is masked that no command could put back.
@@ -521,13 +527,13 @@ export function listSnapshotsAsTaken(
   const remove = hostStore.delete.bind(hostStore);
   hostStore.set = <T>(key: string, value: T, category?: string): void => {
     // The shared list first: a snapshot it refuses is not one of the run's.
-    if (key.startsWith(SNAPSHOT_KEY)) {
-      sharedList(backupDir).set(key, listedUnderAlias(value, aliasOf), 'backups');
+    if (isShared(key)) {
+      sharedList(backupDir).set(key, listedUnderAlias(value, aliasOf), category ?? 'backups');
     }
     set(key, value, category);
   };
   hostStore.delete = (key: string): boolean => {
-    if (key.startsWith(SNAPSHOT_KEY)) sharedList(backupDir).delete(key);
+    if (isShared(key)) sharedList(backupDir).delete(key);
     return remove(key);
   };
 }

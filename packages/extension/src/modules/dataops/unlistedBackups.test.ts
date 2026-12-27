@@ -12,13 +12,18 @@ function newStore(): ConfigStore {
   return store;
 }
 
-/** The files of a folder, by backup: what the sweep was asked to take, and what stays. */
-function folder(kept: string[] = []): { files: BackupRecordStore; asked: string[][] } {
+/** The files of a folder, by backup: what the sweep was asked to take, what stays, and what has no file here. */
+function folder(
+  kept: string[] = [],
+  absent: string[] = [],
+): { files: BackupRecordStore; asked: string[][] } {
   const asked: string[][] = [];
-  const sweep = async (ids: readonly string[]): Promise<{ removed: string[]; kept: string[] }> => {
+  const sweep: BackupRecordStore['sweep'] = async (ids) => {
     asked.push([...ids]);
+    const emptied = ids.filter((id) => !kept.includes(id) && !absent.includes(id));
     return {
-      removed: ids.filter((id) => !kept.includes(id)).map((id) => `${id}__Contact.ndjson`),
+      removed: emptied.map((id) => `${id}__Contact.ndjson`),
+      emptied,
       kept: ids.filter((id) => kept.includes(id)),
     };
   };
@@ -62,17 +67,44 @@ describe('UnlistedBackups', () => {
     expect(asked).toEqual([]);
   });
 
-  it('looks again for one whose files could not all be removed, and for one that has none yet', async () => {
+  it('looks again for one whose files could not all be removed', async () => {
     const store = newStore();
     const backups = new UnlistedBackups(() => store);
     backups.note('held-open');
-    backups.note('about-to-write');
 
-    await backups.sweep(folder(['held-open']).files, DAY, Date.now());
-    expect(notes(store)).toEqual(['backupUnlisted:held-open', 'backupUnlisted:about-to-write']);
-
-    await backups.sweep(folder(['held-open']).files, DAY, Date.now() + 2 * DAY);
+    await backups.sweep(folder(['held-open']).files, DAY, Date.now() + 400 * DAY);
     expect(notes(store)).toEqual(['backupUnlisted:held-open']);
+  });
+
+  it('looks for ninety days for one that has no file here: they may be on another host', async () => {
+    // One list, and a folder on this machine and one in WSL.
+    const store = newStore();
+    const backups = new UnlistedBackups(() => store);
+    backups.note('taken-in-wsl');
+    const here = folder([], ['taken-in-wsl']);
+
+    await backups.sweep(here.files, DAY, Date.now() + 2 * DAY);
+    expect(notes(store)).toEqual(['backupUnlisted:taken-in-wsl']);
+
+    const there = await backups.sweep(folder().files, DAY, Date.now() + 40 * DAY);
+    expect(there).toEqual(['taken-in-wsl__Contact.ndjson']);
+    expect(notes(store)).toEqual([]);
+
+    backups.note('nowhere');
+    await backups.sweep(folder([], ['nowhere']).files, DAY, Date.now() + 91 * DAY);
+    expect(notes(store)).toEqual([]);
+  });
+
+  it('takes one whose entry in the list no longer reads for one listed', async () => {
+    const store = newStore();
+    const backups = new UnlistedBackups(() => store);
+    backups.note('torn');
+    store.set('backup:torn', { operationId: 'torn' }, 'backups');
+    vi.spyOn(store, 'get').mockReturnValue(undefined);
+    const { files, asked } = folder();
+
+    await backups.sweep(files, DAY, Date.now() + 9 * DAY);
+    expect(asked).toEqual([]);
   });
 
   it('forgets a backup listed as it ends, and keeps the note of one that failed', () => {
@@ -92,5 +124,21 @@ describe('UnlistedBackups', () => {
       throw new Error('disk full');
     });
     expect(() => new UnlistedBackups(() => store).begin('b')).not.toThrow();
+  });
+
+  it('does not fail a backup taken and listed when the store refuses to forget the note', async () => {
+    const store = newStore();
+    const backups = new UnlistedBackups(() => store);
+    backups.begin('b');
+    store.set('backup:b', { operationId: 'b' }, 'backups');
+    const refused = vi.spyOn(store, 'delete').mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    expect(() => backups.end('b')).not.toThrow();
+
+    refused.mockRestore();
+    await backups.sweep(folder().files, DAY, Date.now());
+    expect(notes(store)).toEqual([]);
+    expect(store.has('backup:b')).toBe(true);
   });
 });

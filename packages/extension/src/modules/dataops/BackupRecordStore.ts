@@ -95,6 +95,20 @@ async function appendWhole(filePath: string, content: string): Promise<void> {
   }
 }
 
+/**
+ * The names in a directory, whatever each is and whether it can be reached: a
+ * link to a file on another disk is read by a restore like any other. None
+ * when the directory is not there.
+ */
+export async function namesIn(dirPath: string): Promise<ReadonlySet<string>> {
+  try {
+    return new Set(await readdir(dirPath));
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return new Set();
+    throw err;
+  }
+}
+
 /** The files directly in a directory, with when each was last written; none when it is not there. */
 async function filesIn(dirPath: string): Promise<StoredFile[]> {
   let entries: Dirent[];
@@ -161,11 +175,6 @@ export class BackupRecordStore {
   /** The folder the backups' files go in: what a run in slices asks the disk's room of. */
   get directory(): string {
     return this.dir;
-  }
-
-  /** The names of the files in the folder, none when nothing was backed up yet. */
-  async fileNames(): Promise<ReadonlySet<string>> {
-    return new Set((await this.deps.listFiles(this.dir)).map((file) => file.name));
   }
 
   /** The names one object's records can be kept under, in one form or the other. */
@@ -273,10 +282,23 @@ export class BackupRecordStore {
     for (let i = 0; i < parsed.length; i += size) yield parsed.slice(i, i + size);
   }
 
-  /** Remove one object's records, in whichever form they were written. Missing files are not an error. */
-  async delete(operationId: string, objectApiName: string): Promise<void> {
-    await this.deps.rm(this.filePath(operationId, objectApiName)).catch(() => undefined);
-    await this.deps.rm(this.filePath(operationId, objectApiName, 'array')).catch(() => undefined);
+  /**
+   * Remove one object's records, in whichever form they were written. Missing
+   * files are not an error.
+   *
+   * @returns Whether a file of them was here, and none is left.
+   */
+  async delete(operationId: string, objectApiName: string): Promise<boolean> {
+    let here = false;
+    let left = false;
+    for (const form of ['lines', 'array'] as const) {
+      const file = this.filePath(operationId, objectApiName, form);
+      here = (await this.deps.exists(file)) || here;
+      await this.deps.rm(file).catch(() => {
+        left = true;
+      });
+    }
+    return here && !left;
   }
 
   /**
@@ -297,15 +319,17 @@ export class BackupRecordStore {
    * @param olderThanMs - How long ago the newest file of a backup must have
    *   been written for its files to be removed.
    * @param now - The time now, in milliseconds since the epoch.
-   * @returns The names of the files removed, and the backups named that still
-   *   have one.
+   * @returns The names of the files removed; of the backups named, those whose
+   *   files all went, and those that still have one. In neither, one that has
+   *   no file here.
    */
   async sweep(
     backupIds: readonly string[],
     olderThanMs: number,
     now: number,
-  ): Promise<{ removed: string[]; kept: string[] }> {
+  ): Promise<{ removed: string[]; emptied: string[]; kept: string[] }> {
     const removed: string[] = [];
+    const emptied: string[] = [];
     const kept: string[] = [];
     const inFolder = await this.deps.listFiles(this.dir);
     for (const backupId of backupIds) {
@@ -330,8 +354,8 @@ export class BackupRecordStore {
           );
         }
       }
-      if (left > 0) kept.push(backupId);
+      (left > 0 ? kept : emptied).push(backupId);
     }
-    return { removed, kept };
+    return { removed, emptied, kept };
   }
 }

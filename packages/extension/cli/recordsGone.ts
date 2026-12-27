@@ -6,7 +6,7 @@
  */
 
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
-import type { BackupRecordStore } from '../src/modules/dataops/BackupRecordStore.js';
+import { namesIn, type BackupRecordStore } from '../src/modules/dataops/BackupRecordStore.js';
 import type { BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 
 /** A snapshot, as far as its files go. */
@@ -14,43 +14,70 @@ interface Held {
   objects?: ReadonlyArray<{ objectApiName: string; recordCount?: number }>;
 }
 
+/** What is gone of a snapshot. */
+export interface RecordsGone {
+  /** The objects whose records are gone. */
+  objects: string[];
+  /** None of its records is left: a restore puts back nothing. */
+  all: boolean;
+}
+
+/** What is gone of a set: its slices by their number, those that lost an object of several too. */
+export interface SlicesGone {
+  slices: number[];
+  /** No slice of it has records left. */
+  all: boolean;
+}
+
 /**
- * Per snapshot, the objects whose records are gone; a snapshot whole is not
- * in it. Empty when the folder cannot be read: not known is not gone.
+ * Per snapshot, what is gone of it; a snapshot whole is not in it. Empty when
+ * the folder cannot be read: not known is not gone.
  */
 export async function recordsGoneOf(
   list: ConfigStore,
-  files: Pick<BackupRecordStore, 'fileNames' | 'namesOf'>,
-): Promise<Map<string, string[]>> {
-  const gone = new Map<string, string[]>();
-  const names = await files.fileNames().catch(() => undefined);
+  files: Pick<BackupRecordStore, 'directory' | 'namesOf'>,
+): Promise<Map<string, RecordsGone>> {
+  const gone = new Map<string, RecordsGone>();
+  const names = await namesIn(files.directory).catch(() => undefined);
   if (names === undefined) return gone;
   for (const key of list.getKeysByPrefix('backup:')) {
     const id = key.slice('backup:'.length);
     if (id.includes(':')) continue;
-    const missing = (list.get<Held>(key)?.objects ?? [])
+    const held = (list.get<Held>(key)?.objects ?? [])
       .filter((o) => (o.recordCount ?? 0) > 0)
-      .map((o) => o.objectApiName)
-      .filter(
-        (object) =>
-          !files.namesOf(id, object).some((name) => names.has(name)) &&
-          // Kept in the list itself, as they were before the files.
-          !list.has(`${key}:${object}`),
-      );
-    if (missing.length > 0) gone.set(id, missing);
+      .map((o) => o.objectApiName);
+    const objects = held.filter(
+      (object) =>
+        !files.namesOf(id, object).some((name) => names.has(name)) &&
+        // Kept in the list itself, as they were before the files.
+        !list.has(`${key}:${object}`),
+    );
+    if (objects.length > 0) gone.set(id, { objects, all: objects.length === held.length });
   }
   return gone;
 }
 
-/** The slices of a set whose records are gone, by their number. */
-export function slicesGoneOf(set: BackupSet, gone: ReadonlyMap<string, string[]>): number[] {
-  return set.objects
-    .flatMap((o) => o.slices)
-    .filter((slice) => gone.has(slice.snapshotId))
-    .map((slice) => slice.index);
+/** What is gone of a set, or nothing when each of its slices is whole. */
+export function slicesGoneOf(
+  set: BackupSet,
+  gone: ReadonlyMap<string, RecordsGone>,
+): SlicesGone | undefined {
+  const held = set.objects.flatMap((o) => o.slices).filter((slice) => slice.rows > 0);
+  const lost = held.filter((slice) => gone.has(slice.snapshotId));
+  if (lost.length === 0) return undefined;
+  return {
+    slices: lost.map((slice) => slice.index),
+    all: held.every((slice) => gone.get(slice.snapshotId)?.all === true),
+  };
 }
 
-/** What the line of a snapshot or a set adds when records of it are gone. */
-export function goneWords(what: string): string {
-  return `no longer on this machine: ${what}, nothing to put back`;
+/**
+ * What the line of a snapshot or a set adds when records of it are gone. One
+ * that still holds some is still a way back, for those: only of one that
+ * holds none is there nothing to put back.
+ */
+export function goneWords(what: string, all: boolean): string {
+  return all
+    ? `no longer on this machine: ${what}, nothing to put back`
+    : `no longer on this machine: ${what}; a restore puts back the rest`;
 }
