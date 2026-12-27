@@ -260,6 +260,12 @@ const CODE_OF_TAG: Readonly<Record<string, number>> = {
 export const SENT_TAG = 'x';
 /** The tag of a line that says an insert call's answer is counted: see `ForgeRunStore.answered`. */
 export const ANSWERED_TAG = 'a';
+/**
+ * The tag of a line that says of a call of feed items which posts the platform
+ * writes too its rows hold: see `ForgeRunStore.sent`. A version that does not
+ * know it skips the line.
+ */
+export const FEED_CALL_TAG = 'f';
 /** The tag of a line that names the Bulk API job a call went as: see `ForgeRunStore.jobOpened`. */
 export const JOB_TAG = 'j';
 /** The tag of a line that says when such a job ended: see {@link jobEndedLine}. */
@@ -1361,6 +1367,13 @@ export class ForgeRunStore {
    * every row: one fingerprint for all of them, and a run killed once its job
    * was closed could not be taken up, its 2 520 cases written by the job
    * matched to no row.
+   *
+   * A call of feed items says beside it, in a line of its own
+   * ({@link FEED_CALL_TAG}), which of the posts the platform writes with a
+   * record its rows hold (`platformPosts`): of three cases created, the target
+   * holds three posts of their creation, dated in the window the call's rows
+   * are looked for in, and a call that never went in left every row said
+   * possibly there.
    */
   sent(
     objectApiName: string,
@@ -1376,9 +1389,11 @@ export class ForgeRunStore {
     }>,
     at: Date = new Date(),
     upsertField?: string,
+    platformPosts?: readonly string[],
   ): string {
     this.callsSent++;
     const callId = `${Math.max(0, this.parts - 1)}.${this.callsSent}`;
+    if (platformPosts) this.write(JSON.stringify([FEED_CALL_TAG, callId, platformPosts]));
     this.write(
       JSON.stringify([
         SENT_TAG,

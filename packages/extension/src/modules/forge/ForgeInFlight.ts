@@ -27,7 +27,10 @@
  * unexplained in the window. A row the target may hold — more records than
  * rows under its fingerprint, or records left unmatched beside it, which the
  * target's own automation may have changed as it saved them — is not written
- * unless the user says so: a duplicate is a decision.
+ * unless the user says so: a duplicate is a decision. A record the platform
+ * writes with another is none of them: the contact of a person account, and,
+ * beside calls of feed items whose lines say they sent none, the posts of a
+ * record's creation and of its changes ({@link writtenAside}).
  *
  * An upsert call is kept and read back the same way, by the value of the
  * external id it matches on, which the target holds one record of at most
@@ -72,6 +75,7 @@ import {
   CONTACT,
   isPersonAccountRow,
   PERSON_ACCOUNT_FLAG,
+  RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
 import { buildBulkCsv, cellsKey } from '../../core/engine/bulkCsv.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';
@@ -79,6 +83,7 @@ import { readJobResults, type JobResultsRead } from '../../core/engine/ingestJob
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   ANSWERED_TAG,
+  FEED_CALL_TAG,
   FOUND_AFTER_STOP,
   FOUND_OWING_KEPT,
   hashA,
@@ -95,6 +100,7 @@ import {
 } from './ForgeRunStore.js';
 import { HashedKeys, unattributedOf } from './journalRecords.js';
 import { cursorPages } from './queryAllPages.js';
+import { platformPostAmong } from './sweepPlatformRows.js';
 
 /** A Salesforce id, as every id a journal holds is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -357,6 +363,50 @@ function jobOf(text: string): { callId: string; jobId: string } | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The call a line of its feed items names, with the posts the platform writes too it says they hold; nothing for any other line. */
+function feedCallOf(text: string): { callId: string; posts: string[] } | undefined {
+  if (!text.startsWith(`["${FEED_CALL_TAG}"`)) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!Array.isArray(value)) return undefined;
+    const [, callId, posts] = value as unknown[];
+    if (typeof callId !== 'string' || !Array.isArray(posts)) return undefined;
+    return { callId, posts: posts.map(String) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Records the platform writes with others, which no call looked for sent: the column that tells one, and whether a row is one. */
+interface WrittenAside {
+  column: string;
+  is: (row: Record<string, unknown>) => boolean;
+}
+
+/**
+ * What the platform writes of `objectApiName` with other records, in the
+ * window the rows of `calls` are looked for in:
+ *
+ * - the contact of a person account, written with the account: no call
+ *   inserts one. The journal names those the run looked up, and says nothing
+ *   of them where that read failed.
+ * - the posts of a record's creation and of its changes, where every call says
+ *   which its rows hold (`feedPosts`, by call id): one of a kind none of them
+ *   sent. The API takes an insert of two of the three kinds, so a call that
+ *   says nothing, of a journal kept before, may have sent one.
+ */
+function writtenAside(
+  objectApiName: string,
+  calls: readonly SentCall[],
+  feedPosts: ReadonlyMap<string, readonly string[]>,
+): WrittenAside | undefined {
+  if (objectApiName === CONTACT) return { column: PERSON_ACCOUNT_FLAG, is: isPersonAccountRow };
+  if (objectApiName !== RECORD_CREATED_POST.objectApiName) return undefined;
+  if (!calls.every((call) => feedPosts.has(call.callId))) return undefined;
+  const sent = new Set(calls.flatMap((call) => feedPosts.get(call.callId) ?? []));
+  return { column: RECORD_CREATED_POST.field, is: (row) => platformPostAmong(row, sent) };
 }
 
 /** A mapping line: a record a run created, linked to or wrote over. */
@@ -1044,6 +1094,8 @@ export async function reconcileInFlight(
   // The calls left open, the jobs they went as, and the journal's last time.
   const open = new Map<string, { offset: number; length: number }>();
   const jobs = new Map<string, string>();
+  /** Of the calls of feed items left open, what each says of its rows: see {@link writtenAside}. */
+  const feedPosts = new Map<string, string[]>();
   /** The calls whose job the journal says when it ended. */
   const ended = new Set<string>();
   let last = Number.NEGATIVE_INFINITY;
@@ -1051,11 +1103,17 @@ export async function reconcileInFlight(
     const answered = answeredCallOf(line.text);
     if (answered !== undefined) {
       open.delete(answered);
+      feedPosts.delete(answered);
       continue;
     }
     const job = jobOf(line.text);
     if (job) {
       jobs.set(job.callId, job.jobId);
+      continue;
+    }
+    const feedCall = feedCallOf(line.text);
+    if (feedCall) {
+      feedPosts.set(feedCall.callId, feedCall.posts);
       continue;
     }
     const endedCall = jobEndedOf(line.text);
@@ -1195,9 +1253,9 @@ export async function reconcileInFlight(
       // own, and the user is told by the fingerprint then.
       const dated = fields.includes('CreatedDate') ? 'SystemModstamp' : 'CreatedDate';
       const by = fields.includes('CreatedById') ? '' : `CreatedById = '${user}' AND `;
-      /** The window's records, `flag` read beside the fields when it is given. */
-      const read = async (flag?: string): Promise<Candidate[]> => {
-        const columns = new Set(['Id', ...fields, ...(flag === undefined ? [] : [flag])]);
+      /** The window's records, but those the platform wrote aside where it is told by which. */
+      const read = async (aside?: WrittenAside): Promise<Candidate[]> => {
+        const columns = new Set(['Id', ...fields, ...(aside ? [aside.column] : [])]);
         const soql =
           `SELECT ${[...columns].join(', ')} ` +
           `FROM ${assertSoqlIdentifier(objectApiName)} ` +
@@ -1208,7 +1266,7 @@ export async function reconcileInFlight(
             const id = record['Id'];
             if (typeof id !== 'string' || !RECORD_ID.test(id)) continue;
             if (named.has(id.slice(0, 15))) continue;
-            if (flag !== undefined && isPersonAccountRow(record)) continue;
+            if (aside?.is(record)) continue;
             const fingerprints = new Map<string, string>();
             for (const [key, set] of fieldSets) fingerprints.set(key, rowFingerprint(record, set));
             const externalKeys = new Map<string, string>();
@@ -1218,17 +1276,13 @@ export async function reconcileInFlight(
         }
         return records;
       };
-      // The contact of a person account is the platform's, written with the
-      // account: no call inserts one. The journal names those the run looked
-      // up, and says nothing of them where that read failed. An org without
-      // person accounts refuses the column, by its name.
-      candidates =
-        objectApiName === CONTACT
-          ? await read(PERSON_ACCOUNT_FLAG).catch((err: unknown) => {
-              if (!extractErrorMessage(err).includes(PERSON_ACCOUNT_FLAG)) throw err;
-              return read();
-            })
-          : await read();
+      // An org without person accounts refuses the column that tells their
+      // contacts, by its name.
+      const aside = writtenAside(objectApiName, ofObject, feedPosts);
+      candidates = await read(aside).catch((err: unknown) => {
+        if (!aside || !extractErrorMessage(err).includes(aside.column)) throw err;
+        return read();
+      });
     } catch (err: unknown) {
       outcome.unread.push({ objectApiName, reason: extractErrorMessage(err) });
       tally(outcome.uncertain, objectApiName, left);

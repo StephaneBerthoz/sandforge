@@ -1420,4 +1420,147 @@ describe('what the platform writes with a record, beside a call under way', () =
       ['c', idOf('0D5S', 1), idOf('0D5T', 2), 'FeedItem', 'found-owed'],
     ]);
   });
+
+  /** A target holding, of three cases of the run, the post the platform wrote of each creation. */
+  const withCreationPosts = (...posts: Array<Record<string, unknown>>): InFlightTarget =>
+    orgOf({
+      FeedItem: [
+        ...[1, 2, 3].map((n) => ({
+          Id: idOf('0D5T', n),
+          ...born,
+          ParentId: idOf('500T', n),
+          Type: 'CreateRecordEvent',
+          Body: null,
+        })),
+        ...posts,
+      ],
+    });
+  /** The journal of a run that wrote three cases, then sent the feed items of `calls`, none answered. */
+  const feedCalls = (...calls: Array<Array<Record<string, unknown>>>): string => {
+    vi.useFakeTimers({ now: new Date(SENT_AT), toFake: ['Date'] });
+    try {
+      return journal((store) => {
+        for (const n of [1, 2, 3])
+          store.setMapping('created', idOf('500S', n), idOf('500T', n), 'Case');
+        let row = 0;
+        for (const call of calls) {
+          insertCallsIn(store).sending(
+            'FeedItem',
+            call.map((payload) => ({ sourceId: idOf('0D5S', ++row), payload })),
+          );
+        }
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const textPost = (n: number): Record<string, unknown> => ({
+    ParentId: idOf('500T', n),
+    Type: 'TextPost',
+    Body: `Called the customer back, ${n}`,
+  });
+
+  it('says a call of feed items that never went in is not there, beside the posts the platform wrote of the creation of the cases', async () => {
+    // Every post of a creation in the window read as a row the target may have
+    // changed as it saved it: none of the call was in the org, and the resume
+    // asked for a decision on every row.
+    const text = feedCalls([textPost(1), textPost(2)]);
+    const file = memoryRunFile(text);
+
+    const outcome = await reconcileInFlight(file, withCreationPosts());
+
+    expect(outcome).toMatchObject({
+      calls: 1,
+      found: [],
+      notFound: [{ objectApiName: 'FeedItem', rows: 2 }],
+      uncertain: [],
+      unread: [],
+    });
+    expect(added(text, file.text()).map(([tag]) => tag)).toEqual(['a']);
+  });
+
+  it('says so beside the posts the platform wrote of a change of a case too', async () => {
+    const file = memoryRunFile(feedCalls([textPost(1)]));
+
+    const outcome = await reconcileInFlight(
+      file,
+      withCreationPosts(
+        { Id: idOf('0D5T', 4), ...born, ParentId: idOf('500T', 1), Type: 'TrackedChange' },
+        { Id: idOf('0D5T', 5), ...born, ParentId: idOf('500T', 1), Type: 'ChangeStatusPost' },
+      ),
+    );
+
+    expect(outcome).toMatchObject({
+      notFound: [{ objectApiName: 'FeedItem', rows: 1 }],
+      uncertain: [],
+    });
+  });
+
+  it('matches the post of a creation to no row that fills its case alone', async () => {
+    // The two rows share one field, the case each hangs from, and the platform's
+    // post of the case fills it with the same value.
+    const file = memoryRunFile(
+      feedCalls([
+        { ParentId: idOf('500T', 1), Body: 'Called back' },
+        { ParentId: idOf('500T', 2), Title: 'The offer' },
+      ]),
+    );
+
+    expect(await reconcileInFlight(file, withCreationPosts())).toMatchObject({
+      found: [],
+      notFound: [{ objectApiName: 'FeedItem', rows: 2 }],
+      uncertain: [],
+    });
+  });
+
+  it.each([
+    [
+      'its call sent the post of a creation itself',
+      () =>
+        feedCalls([
+          textPost(1),
+          { ParentId: idOf('500T', 9), Type: 'CreateRecordEvent', Body: 'x' },
+        ]),
+      2,
+    ],
+    [
+      'another call under way sent one',
+      () =>
+        feedCalls(
+          [textPost(1)],
+          [{ ParentId: idOf('500T', 9), Type: 'CreateRecordEvent', Body: 'x' }],
+        ),
+      2,
+    ],
+    [
+      'its journal does not say what its rows are',
+      () =>
+        feedCalls([textPost(1)])
+          .split('\n')
+          .filter((line) => !line.startsWith('["f"'))
+          .join('\n'),
+      1,
+    ],
+  ])('keeps a row uncertain beside the posts of a creation when %s', async (_, text, rows) => {
+    const file = memoryRunFile(text());
+
+    const outcome = await reconcileInFlight(file, withCreationPosts());
+
+    expect(outcome).toMatchObject({
+      found: [],
+      notFound: [],
+      uncertain: [{ objectApiName: 'FeedItem', rows }],
+    });
+  });
+
+  it('keeps a row uncertain beside a post someone could have written', async () => {
+    const file = memoryRunFile(feedCalls([textPost(1)]));
+
+    const outcome = await reconcileInFlight(
+      file,
+      withCreationPosts({ Id: idOf('0D5T', 4), ...born, ...textPost(1), Body: 'Changed as saved' }),
+    );
+
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'FeedItem', rows: 1 }]);
+  });
 });

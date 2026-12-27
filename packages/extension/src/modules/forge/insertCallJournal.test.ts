@@ -48,6 +48,32 @@ describe('insertCallsIn', () => {
       [[SOURCE, print, '', jobRowKeys([SENT])[0]]],
     ]);
     expect(lines('a')).toEqual([['a', insert]]);
+    expect(lines('f')).toEqual([]);
+  });
+
+  it('says with a call of feed items which posts the platform writes too it holds, in a line no list of its records reads', () => {
+    const { store, lines } = opened();
+    const calls = insertCallsIn(store);
+    const post = (Type?: string) => ({
+      sourceId: undefined,
+      payload: { ParentId: SOURCE, ...(Type === undefined ? {} : { Type }) },
+    });
+
+    // The API takes no tracked change: a call that sends one wrote none.
+    const none = calls.sending('FeedItem', [post('TextPost'), post(), post('TrackedChange')]);
+    const both = calls.sending('FeedItem', [
+      post('CreateRecordEvent'),
+      post('ChangeStatusPost'),
+      post('CreateRecordEvent'),
+    ]);
+
+    expect(lines('f')).toEqual([
+      ['f', none, []],
+      ['f', both, ['CreateRecordEvent', 'ChangeStatusPost']],
+    ]);
+    const text = lines('f').map((line) => `${JSON.stringify(line)}\n`);
+    const reopened = ForgeRunStore.open(memoryRunFile(text.join('')));
+    expect([...reopened.mappings()]).toEqual([]);
   });
 });
 

@@ -440,7 +440,10 @@ may hold already — more records like it than rows, or a record left unmatched
 beside it that the target's automation may have changed as it saved it — is
 not written without your word: the confirmation before the run writes says how
 many of each object, and **Execute** writes them all the same, each then
-perhaps there twice. Its lines say the records it links to were written
+perhaps there twice. Beside a call of feed items, the posts the platform
+writes itself of a record's creation or change are no such record, unless the
+call sent a post of their kind or its journal is from before 1.96.0. Its lines
+say the records it links to were written
 before the run stopped. A run VS Code closed under is listed
 under **History** as interrupted, with what it created, removable from
 there: its removal looks for the call it had under way first, as a resume

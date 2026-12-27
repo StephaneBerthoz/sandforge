@@ -40,6 +40,38 @@ const CUT_CALL_MS = 60_000;
 /** Of {@link CHANGE_POSTS}, the one the API inserts for nobody: whoever wrote it, no call did. */
 const NEVER_INSERTED = 'TrackedChange';
 
+/** The types of every post the platform writes with a record: of its creation, and of a change. */
+const PLATFORM_POSTS: ReadonlySet<string> = new Set([RECORD_CREATED_POST.value, ...CHANGE_POSTS]);
+
+/**
+ * Of the types of the posts the platform writes with a record, those the
+ * rows of an insert call hold and the API takes, each once; undefined for a
+ * call of an object other than the feed item. A post of any other of them, met
+ * where the call's rows are looked for, is none of the call's
+ * (`ForgeRunStore.sent`): a tracked change never is, which the API refuses.
+ */
+export function platformPostsIn(
+  objectApiName: string,
+  payloads: ReadonlyArray<Record<string, unknown>>,
+): string[] | undefined {
+  if (objectApiName !== RECORD_CREATED_POST.objectApiName) return undefined;
+  const types = payloads.map((payload) => payload[RECORD_CREATED_POST.field]);
+  return [...PLATFORM_POSTS].filter((type) => type !== NEVER_INSERTED && types.includes(type));
+}
+
+/**
+ * Whether `row`, a feed item read where the rows of insert calls are looked
+ * for, is one the platform wrote: of a type it writes with a record, and none
+ * of those the calls' rows hold (`sent`, {@link platformPostsIn}).
+ */
+export function platformPostAmong(
+  row: Record<string, unknown>,
+  sent: ReadonlySet<string>,
+): boolean {
+  const type = row[RECORD_CREATED_POST.field];
+  return typeof type === 'string' && PLATFORM_POSTS.has(type) && !sent.has(type);
+}
+
 /** What tells a row a sweep read as one the platform wrote with a record. */
 export interface PlatformFlags {
   /** A person account's own contact. */
@@ -80,7 +112,7 @@ export function postsReadAsPlatforms(
   calledObjects: readonly string[] = [],
 ): ReadonlySet<string> {
   const called = calledObjects.some((one) => one.toLowerCase() === objectApiName.toLowerCase());
-  return called ? new Set([NEVER_INSERTED]) : new Set([RECORD_CREATED_POST.value, ...CHANGE_POSTS]);
+  return called ? new Set([NEVER_INSERTED]) : PLATFORM_POSTS;
 }
 
 /** Whether the platform wrote `row` with a record: a link of a tie, and nothing more. */

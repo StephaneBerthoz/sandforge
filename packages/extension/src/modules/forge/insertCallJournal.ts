@@ -7,6 +7,7 @@ import type { ForgeExecutionResult } from '@sandforge/shared';
 import { externalIdKey, fingerprintFields, jobRowKeys, rowFingerprint } from './ForgeInFlight.js';
 import type { ForgeRunStore } from './ForgeRunStore.js';
 import type { InsertCallJournal } from './stages/BatchWriter.js';
+import { platformPostsIn } from './sweepPlatformRows.js';
 
 /**
  * Where a node's insert calls are kept in the run's journal: each before it
@@ -17,8 +18,9 @@ import type { InsertCallJournal } from './stages/BatchWriter.js';
  * each row with the fingerprint of that id's value (`externalIdKey`). The
  * parents an expansion copies (`OrphanExpander`) and the files (`copyFiles`)
  * are kept here too. An insert sent as a Bulk API job keeps, per row, what the
- * job's results find it by (`jobRowKeys`). Exported so that the stages' tests
- * keep their calls as a run does.
+ * job's results find it by (`jobRowKeys`), and one of feed items the types of
+ * its rows the platform writes too (`platformPostsIn`). Exported so that the
+ * stages' tests keep their calls as a run does.
  */
 export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
   return {
@@ -47,6 +49,7 @@ export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
         ),
         new Date(),
         upsertField,
+        platformPostsIn(objectApiName, payloads),
       );
     },
     answered: (callId) => store.answered(callId),

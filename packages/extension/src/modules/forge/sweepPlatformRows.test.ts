@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   CHANGE_POSTS,
   platformLinksReached,
+  platformPostAmong,
+  platformPostsIn,
   platformWritten,
   postedWithRunsWrite,
   postsReadAsPlatforms,
@@ -51,6 +53,24 @@ describe('postsReadAsPlatforms', () => {
     expect([...postsReadAsPlatforms('FeedItem', ['Contact', 'feeditem'])]).toEqual([
       'TrackedChange',
     ]);
+  });
+});
+
+describe('platformPostsIn and platformPostAmong', () => {
+  it('say of a call of feed items which posts the platform writes too it sent, and of a post read whether it is the platform’s', () => {
+    expect(platformPostsIn('Task', [{ Type: 'CreateRecordEvent' }])).toBeUndefined();
+    expect(platformPostsIn('FeedItem', [{ Type: 'TextPost' }, {}])).toEqual([]);
+    expect(
+      platformPostsIn('FeedItem', [{ Type: 'ChangeStatusPost' }, { Type: 'TrackedChange' }]),
+    ).toEqual(['ChangeStatusPost']);
+
+    const sent = new Set(['ChangeStatusPost']);
+    const platforms = (type?: string) => platformPostAmong({ Type: type }, sent);
+    expect(platforms('CreateRecordEvent')).toBe(true);
+    expect(platforms('TrackedChange')).toBe(true);
+    expect(platforms('ChangeStatusPost')).toBe(false);
+    expect(platforms('TextPost')).toBe(false);
+    expect(platforms()).toBe(false);
   });
 });
 
