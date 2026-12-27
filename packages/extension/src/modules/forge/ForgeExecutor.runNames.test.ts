@@ -519,7 +519,12 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(copies.get(ACME)!['Description']).toBe(`${zoe} signs.`);
       const desk = String(copies.get(id('500', 2))!['SuppliedName']);
       expect(copies.get(id('500', 2))!['Subject']).toBe(`${zoe} called the ${desk}`);
-      expect(summary.namesInTexts).toEqual({ people: 5, companies: 3, sendersApart: 1 });
+      expect(summary.namesInTexts).toEqual({
+        people: 5,
+        companies: 3,
+        sendersApart: 1,
+        ...(how.beforeWrite ? {} : WHOLE),
+      });
 
       const clean = await verified(ran, source);
       expect([clean.verdict, clean.sendersApart]).toEqual(['clean', 1]);
