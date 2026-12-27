@@ -6689,7 +6689,7 @@
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
       "everyPersonalField": "Erkannte personenbezogene Felder",
-      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte. Ein einzeiliger Text und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Vor- oder Nachname allein in einem Text, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
     },
     "step4": {
       "title": "Plan überprüfen",
@@ -6760,6 +6760,18 @@
       "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },
+    "texts": {
+      "title": "Einzeilige Texte",
+      "planned_one": "Der Lauf liest {{formatted}} einzeiliges Textfeld auf darin enthaltene personenbezogene Daten hin: E-Mails, Telefonnummern, die Namen des Datensatzes selbst, die vollständigen Namen der Personen, die er kopiert, und die Firma, mit der der Datensatz verknüpft ist.",
+      "planned_other": "Der Lauf liest {{formatted}} einzeilige Textfelder auf darin enthaltene personenbezogene Daten hin: E-Mails, Telefonnummern, die Namen des Datensatzes selbst, die vollständigen Namen der Personen, die er kopiert, und die Firma, mit der der Datensatz verknüpft ist.",
+      "names_one": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfrage an die Quell-Org, zusätzlich zu denen der Datensätze.",
+      "names_other": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
+      "stays": "Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "unread": "Der Vor- oder Nachname von {{objects}} ist für Sie verborgen: Ein Text kann noch einen davon nennen, und der Lauf endet nur teilweise erfolgreich. Geben Sie Lesezugriff auf beide Felder (Sicherheit auf Feldebene), damit nach diesen Namen gesucht wird.",
+      "read_one": "{{formatted}} einzeiliges Textfeld wurde auf darin enthaltene personenbezogene Daten hin gelesen.",
+      "read_other": "{{formatted}} einzeilige Textfelder wurden auf darin enthaltene personenbezogene Daten hin gelesen.",
+      "fields": "Felder, nach Objekt"
+    },
     "graph": {
       "title": "Abhängigkeitsgraph",
       "legend": {
@@ -6826,6 +6838,7 @@
       "stoppedEmailsHeld_one": "{{count}} E-Mail zu einem Kundenvorgang wurde nie gesendet: Sie wartete darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",
       "stoppedEmailsHeld_other": "{{count}} E-Mails zu Kundenvorgängen wurden nie gesendet: Sie warteten darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",
       "runPartial": "Teilweise abgeschlossen: Datensätze wurden abgelehnt, behalten eine leere Verknüpfung oder bleiben Entwürfe. Die Details jedes Objekts nennen welche und warum.",
+      "runPartialNames": "Teilweise abgeschlossen: Namen konnten in der Quelle nicht gelesen werden, und ein Text kann noch einen davon nennen. Der Abschnitt „Einzeilige Texte“ unten sagt, welche.",
       "runFailure": "Fehlgeschlagen: Der Lauf hat keinen Datensatz geschrieben. Die Details jedes Objekts nennen den Grund.",
       "statusesNotAppliedTitle": "Geschrieben und als Entwurf geblieben:",
       "statusNotApplied_one": "{{object}}: {{count}} Datensatz bleibt ein Entwurf: Sein Status wurde abgelehnt ({{code}}).",
@@ -8237,6 +8250,7 @@
     "namesInTexts": {
       "title": "Namen in den Texten",
       "read": "Jeder Text wurde auch auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "readOneLine": "Die einzeiligen Texte wurden auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
       "readSimulated": "Ein echter Lauf würde jeden Text auch auf seine Namen hin lesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
       "people_one": "{{count}} Person",
       "people_other": "{{count}} Personen",

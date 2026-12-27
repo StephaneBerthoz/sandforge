@@ -6689,7 +6689,7 @@
       "custom": "Custom",
       "description": "Choose a compliance framework for PII detection and anonymization.",
       "everyPersonalField": "Recognized personal fields",
-      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts. A one-line text and a field SandForge does not recognize are copied as they are."
+      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts, and, in a one-line text, emails, phones, the full names of the people the run copies and the company its record is tied to. A first or a last name alone in a text, the name of someone the run does not copy and a field SandForge does not recognize are copied as they are."
     },
     "step4": {
       "title": "Review plan",
@@ -6760,6 +6760,18 @@
       "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
       "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
     },
+    "texts": {
+      "title": "One-line texts",
+      "planned_one": "The run will read {{formatted}} one-line text field for the personal data in it: emails, phones, the record's own names, the full names of the people it copies and the company the record is tied to.",
+      "planned_other": "The run will read {{formatted}} one-line text fields for the personal data in them: emails, phones, the record's own names, the full names of the people it copies and the company the record is tied to.",
+      "names_one": "It reads these names before its first write, from {{objects}}: {{formatted}} request to the source, besides those of the records.",
+      "names_other": "It reads these names before its first write, from {{objects}}: {{formatted}} requests to the source, besides those of the records.",
+      "stays": "A first or a last name alone stays, and so does the name of someone the run does not copy.",
+      "unread": "The first or the last name of {{objects}} is hidden from you: a text may still name one of them, and the run will end partial. Give Read access to both fields (field-level security) to have these names looked for.",
+      "read_one": "{{formatted}} one-line text field was read for the personal data in it.",
+      "read_other": "{{formatted}} one-line text fields were read for the personal data in them.",
+      "fields": "Fields, by object"
+    },
     "graph": {
       "title": "Dependency Graph",
       "legend": {
@@ -6826,6 +6838,7 @@
       "stoppedEmailsHeld_one": "{{count}} email on a case was never sent: it waited for its task to be written, and the run stopped first.",
       "stoppedEmailsHeld_other": "{{count}} emails on a case were never sent: they waited for their task to be written, and the run stopped first.",
       "runPartial": "Partially complete: records were refused, keep a lookup empty or stay drafts. Each object's details say which and why.",
+      "runPartialNames": "Partially complete: names could not be read in the source, and a text may still say one of them. One-line texts, below, says which.",
       "runFailure": "Failed: the run wrote no record. Each object's details say why.",
       "statusesNotAppliedTitle": "Written, and left a draft:",
       "statusNotApplied_one": "{{object}}: {{count}} record stays a draft: its status was refused ({{code}}).",
@@ -8237,6 +8250,7 @@
     "namesInTexts": {
       "title": "Names in the texts",
       "read": "Every text was also read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A first or a last name alone stays, and so does the name of someone the run does not copy.",
+      "readOneLine": "The one-line texts were read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A first or a last name alone stays, and so does the name of someone the run does not copy.",
       "readSimulated": "A real run would also read every text for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A first or a last name alone stays, and so does the name of someone the run does not copy.",
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",

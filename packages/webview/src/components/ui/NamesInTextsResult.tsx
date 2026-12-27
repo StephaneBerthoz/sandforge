@@ -10,6 +10,8 @@ export interface NamesInTextsProps {
   report: NamesInTexts;
   /** The run was a simulation: it says what a real run would do. */
   simulation?: boolean;
+  /** The run read its texts of one line alone, the long ones replaced whole. */
+  oneLineOnly?: boolean;
 }
 
 /**
@@ -19,7 +21,11 @@ export interface NamesInTextsProps {
  * the org — which a text may still name, and the texts a bidirectional run
  * left as the target has them for that.
  */
-export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulation = false }) => {
+export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
+  report,
+  simulation = false,
+  oneLineOnly = false,
+}) => {
   const { t } = useTranslation();
   const counts = {
     people: t('runResults.namesInTexts.people', { count: report.people }),
@@ -29,10 +35,12 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulat
   return (
     <>
       <p data-testid="names-in-texts-read">
-        {t(
-          simulation ? 'runResults.namesInTexts.readSimulated' : 'runResults.namesInTexts.read',
-          counts,
-        )}
+        {oneLineOnly
+          ? t('runResults.namesInTexts.readOneLine', counts)
+          : t(
+              simulation ? 'runResults.namesInTexts.readSimulated' : 'runResults.namesInTexts.read',
+              counts,
+            )}
       </p>
       {report.requests !== undefined && (
         <p data-testid="names-in-texts-requests">
@@ -66,7 +74,10 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulat
  * {@link NamesInTextsLines} as a block of a clone's results, whose
  * verification of the values finds a name left in a copy.
  */
-export const NamesInTextsResult: React.FC<NamesInTextsProps> = ({ report, simulation = false }) => {
+export const NamesInTextsResult: React.FC<Omit<NamesInTextsProps, 'oneLineOnly'>> = ({
+  report,
+  simulation = false,
+}) => {
   const { t } = useTranslation();
   const headingId = useId();
   const partial = report.past !== undefined || (report.unread ?? []).length > 0;

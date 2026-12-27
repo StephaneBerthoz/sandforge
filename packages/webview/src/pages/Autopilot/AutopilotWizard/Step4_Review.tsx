@@ -17,6 +17,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotFitPanel';
+import { OneLineTextsReview } from '../OneLineTexts';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
 
@@ -122,6 +123,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const setCheckpointFirst = useAutopilotStore((s) => s.setCheckpointFirst);
   const runEnd = useAutopilotStore((s) => s.runEnd);
   const validationRules = useAutopilotStore((s) => s.validationRules);
+  const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
   /** Why a lookup is left empty, in the interface language. */
   const reasonOf = (lookup: AutopilotLookupLeftEmpty): string => {
@@ -368,6 +370,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           )}
         </div>
       )}
+      {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}
       {validationRules && <ValidationRulesReview rules={validationRules} target={targetName} />}

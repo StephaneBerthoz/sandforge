@@ -6689,7 +6689,7 @@
       "custom": "Personnalisé",
       "description": "Choisissez un cadre de conformité pour la détection et l'anonymisation PII.",
       "everyPersonalField": "Champs personnels reconnus",
-      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs. Un texte d’une ligne et un champ que SandForge ne reconnaît pas sont copiés tels quels."
+      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs et, dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie et société à laquelle son enregistrement est lié. Un prénom ou un nom seul dans un texte, le nom d’une personne que l’exécution ne copie pas et un champ que SandForge ne reconnaît pas sont copiés tels quels."
     },
     "step4": {
       "title": "Vérifier le plan",
@@ -6760,6 +6760,18 @@
       "refusedByARule": "Refusé par une règle de validation de la cible : le plan a listé celles qui peuvent refuser ces insertions.",
       "refusedUnlisted": "Refusé par une règle de validation de la cible, que le plan n’a pas pu lister."
     },
+    "texts": {
+      "title": "Textes d'une ligne",
+      "planned_one": "L'exécution lira {{formatted}} champ de texte d'une ligne à la recherche des données personnelles qu'il contient : e-mails, téléphones, noms de l'enregistrement lui-même, noms complets des personnes qu'elle copie et société à laquelle l'enregistrement est lié.",
+      "planned_other": "L'exécution lira {{formatted}} champs de texte d'une ligne à la recherche des données personnelles qu'ils contiennent : e-mails, téléphones, noms de l'enregistrement lui-même, noms complets des personnes qu'elle copie et société à laquelle l'enregistrement est lié.",
+      "names_one": "Elle lit ces noms avant sa première écriture, dans {{objects}} : {{formatted}} requête à l'org source, en plus de celles des enregistrements.",
+      "names_other": "Elle lit ces noms avant sa première écriture, dans {{objects}} : {{formatted}} requêtes à l'org source, en plus de celles des enregistrements.",
+      "stays": "Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
+      "unread": "Le prénom ou le nom de {{objects}} vous est caché : un texte peut encore en nommer un, et l'exécution finira partielle. Donnez l'accès en lecture aux deux champs (sécurité au niveau du champ) pour que ces noms soient recherchés.",
+      "read_one": "{{formatted}} champ de texte d'une ligne a été lu à la recherche des données personnelles qu'il contient.",
+      "read_other": "{{formatted}} champs de texte d'une ligne ont été lus à la recherche des données personnelles qu'ils contiennent.",
+      "fields": "Champs, par objet"
+    },
     "graph": {
       "title": "Graphe de dépendances",
       "legend": {
@@ -6826,6 +6838,7 @@
       "stoppedEmailsHeld_one": "{{count}} e-mail d'une requête n'a jamais été envoyé : il attendait que sa tâche soit écrite, et l'exécution s'est arrêtée avant.",
       "stoppedEmailsHeld_other": "{{count}} e-mails de requêtes n'ont jamais été envoyés : ils attendaient que leur tâche soit écrite, et l'exécution s'est arrêtée avant.",
       "runPartial": "Partiellement terminé : des enregistrements ont été refusés, gardent un lien vide ou restent des brouillons. Le détail de chaque objet dit lesquels et pourquoi.",
+      "runPartialNames": "Partiellement terminé : des noms n'ont pas pu être lus dans la source, et un texte peut encore en dire un. La partie Textes d'une ligne, ci-dessous, dit lesquels.",
       "runFailure": "Échec : l'exécution n'a écrit aucun enregistrement. Le détail de chaque objet dit pourquoi.",
       "statusesNotAppliedTitle": "Écrits, et restés à l'état de brouillon :",
       "statusNotApplied_one": "{{object}} : {{count}} enregistrement reste un brouillon : son statut a été refusé ({{code}}).",
@@ -8237,6 +8250,7 @@
     "namesInTexts": {
       "title": "Noms dans les textes",
       "read": "Chaque texte a aussi été lu à la recherche des noms de l'exécution : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
+      "readOneLine": "Les textes d'une ligne ont été lus à la recherche des noms de l'exécution : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
       "readSimulated": "Une vraie exécution lirait aussi chaque texte à la recherche de ses noms : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
       "people_one": "{{count}} personne",
       "people_other": "{{count}} personnes",

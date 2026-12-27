@@ -388,6 +388,27 @@ describe('ControlPanel', () => {
       expect(screen.getByTestId('control-run-status').getAttribute('role')).toBe('status');
     });
 
+    it('says records were refused of a run partial for them and for names it could not read', () => {
+      mockStoreState.executionStatus = 'completed';
+      const namesInTexts = {
+        people: 0,
+        companies: 0,
+        unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+      };
+      const { rerender } = render(
+        <ControlPanel runStatus="partial" namesInTexts={namesInTexts} failureCount={2} />,
+      );
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartial,
+      );
+
+      rerender(<ControlPanel runStatus="partial" namesInTexts={namesInTexts} failureCount={0} />);
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartialNames,
+      );
+      expect(screen.getByTestId('control-one-line-texts')).toBeDefined();
+    });
+
     it('says a run that wrote nothing', () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="failure" />);

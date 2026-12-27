@@ -702,6 +702,47 @@ describe('Autopilot bridge flow', () => {
     expect(screen.getByTestId('node-lookups-filled').textContent).toContain('68');
   });
 
+  it('says on Review the one-line texts the plan-ready carries, and at the end the names that left the run partial', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    expect(screen.queryByTestId('step4-one-line-texts')).toBeNull();
+    const shortTexts = [{ objectApiName: 'Account', fields: ['Site'] }];
+    const unread = [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }];
+    dispatchBridgeMessage('autopilot:plan-ready', {
+      plan: { ...PLAN, complianceFramework: 'every_personal_field' },
+      graph: GRAPH,
+      oneLineTexts: {
+        shortTexts,
+        namesFrom: [{ objectApiName: 'Account', records: 20 }],
+        requests: 1,
+        unread,
+      },
+    });
+    expect(screen.getByTestId('step4-one-line-texts-names').textContent).toContain('Account (20)');
+    expect(screen.getByTestId('step4-one-line-texts-unread')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const end = {
+      status: 'partial',
+      totalRecords: 80,
+      totalSuccessCount: 80,
+      totalFailureCount: 0,
+      totalElapsedMs: 900,
+      totalApiCalls: 0,
+      shortTexts,
+      namesInTexts: { people: 0, companies: 20, requests: 1, unread },
+    };
+    dispatchBridgeMessage('autopilot:completed', end, lastRequestOfType('autopilot:execute').id);
+
+    // No record was refused: the sentence of a partial run said some were.
+    expect(screen.getByTestId('control-run-status').textContent).toBe(
+      en.autopilot.control.runPartialNames,
+    );
+    expect(screen.getByTestId('names-in-texts-unread').textContent).toContain(
+      'Contact (INVALID_FIELD)',
+    );
+  });
+
   it('stops the run by the id of its execute request, and says what the stop left unwritten', () => {
     render(<AutopilotPage />);
     driveToReview();

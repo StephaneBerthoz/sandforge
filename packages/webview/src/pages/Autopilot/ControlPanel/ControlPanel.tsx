@@ -5,7 +5,9 @@ import type {
   AutopilotRunStatus,
   AutopilotStatusesNotApplied,
   AutopilotStopLeftover,
+  ForgeFieldsAnonymized,
   MutedAutomation,
+  NamesInTexts,
 } from '@sandforge/shared';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { useSendMessage } from '../../../hooks/useMessageBus';
@@ -20,6 +22,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
 
@@ -59,6 +62,12 @@ export interface ControlPanelProps {
   cutSinceFit?: number;
   /** How the run ended, once it has. */
   runStatus?: AutopilotRunStatus;
+  /** Once the run ended, how many records the target refused. */
+  failureCount?: number;
+  /** Of a run that anonymized everything, the texts of one line it read, by object. */
+  shortTexts?: readonly ForgeFieldsAnonymized[];
+  /** And the names it read them for, with those it could not read. */
+  namesInTexts?: NamesInTexts;
   /** Once the run ended, per object, the records it wrote that keep a lookup empty, and why. */
   lookupsNotFilled?: readonly AutopilotLookupsNotFilled[];
   /** Once the run ended, per object, the records it wrote that stay drafts, and why. */
@@ -74,6 +83,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   mutedAutomation,
   cutSinceFit,
   runStatus,
+  failureCount = 0,
+  shortTexts,
+  namesInTexts,
   lookupsNotFilled = [],
   statusesNotApplied = [],
 }) => {
@@ -106,6 +118,19 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const rules = useAutopilotStore((s) => s.rules);
   /** Whether the plan anonymizes by a framework, or by rules: said under the progress. */
   const anonymizes = complianceFramework !== 'none' || rules.length > 0;
+  const nodeFailed = useAutopilotStore(
+    (s) => s.graph?.nodes.some((node) => node.status === 'failed') ?? false,
+  );
+  /**
+   * Whether the run is partial for the names it could not read and nothing
+   * else: the sentence of the others says records were refused.
+   */
+  const partialForNames =
+    (namesInTexts?.unread ?? []).length > 0 &&
+    failureCount === 0 &&
+    !nodeFailed &&
+    lookupsNotFilled.length === 0 &&
+    statusesNotApplied.length === 0;
   const updateNodeStatus = useAutopilotStore((s) => s.updateNodeStatus);
   const sendMessage = useSendMessage();
 
@@ -260,11 +285,13 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="status"
           data-testid="control-run-status"
         >
-          {t(
-            runStatus === 'partial'
-              ? 'autopilot.control.runPartial'
-              : 'autopilot.control.runFailure',
-          )}
+          {runStatus === 'failure'
+            ? t('autopilot.control.runFailure')
+            : t(
+                partialForNames
+                  ? 'autopilot.control.runPartialNames'
+                  : 'autopilot.control.runPartial',
+              )}
         </p>
       )}
 
@@ -309,6 +336,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </ul>
         </div>
       )}
+
+      <OneLineTextsResult
+        {...(shortTexts ? { shortTexts } : {})}
+        {...(namesInTexts ? { names: namesInTexts } : {})}
+      />
 
       {/* The plan the run copied was fitted to the target's storage: what it
           kept of the source, and what was held back since. */}

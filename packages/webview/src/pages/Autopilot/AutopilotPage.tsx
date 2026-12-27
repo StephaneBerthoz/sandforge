@@ -5,6 +5,7 @@ import type {
   AutopilotCompleted,
   AutopilotGraph as AutopilotGraphType,
   AutopilotNodeProgress,
+  AutopilotOneLineTexts,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -100,6 +101,7 @@ export const AutopilotPage: React.FC = () => {
         graph: AutopilotGraphType;
         writeGate?: AutopilotPlanWriteGate;
         validationRules?: AutopilotPlanValidationRules;
+        oneLineTexts?: AutopilotOneLineTexts;
       };
     }
   >('autopilot:plan-ready', (msg) => {
@@ -107,6 +109,7 @@ export const AutopilotPage: React.FC = () => {
     useAutopilotStore.getState().setGraph(msg.payload.graph);
     useAutopilotStore.getState().setWriteGate(msg.payload.writeGate ?? null);
     useAutopilotStore.getState().setValidationRules(msg.payload.validationRules ?? null);
+    useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);
     useAutopilotStore.getState().setStep('review');
   });
 
@@ -376,6 +379,9 @@ export const AutopilotPage: React.FC = () => {
               emailsHeldForTheirTask={outcome?.stopped ? outcome.emailsHeldForTheirTask : undefined}
               mutedAutomation={outcome?.mutedAutomation}
               cutSinceFit={outcome?.cutSinceFit}
+              failureCount={outcome?.totalFailureCount}
+              shortTexts={outcome?.shortTexts}
+              namesInTexts={outcome?.namesInTexts}
               runStatus={outcome?.status}
               lookupsNotFilled={outcome?.lookupsNotFilled}
               statusesNotApplied={outcome?.statusesNotApplied}

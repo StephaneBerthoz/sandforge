@@ -4,6 +4,7 @@ import type {
   AutopilotGraph,
   AutopilotNode,
   AutopilotObjectListing,
+  AutopilotOneLineTexts,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -140,6 +141,7 @@ const INITIAL_STATE = {
   plan: null as ExecutionPlan | null,
   writeGate: null as AutopilotPlanWriteGate | null,
   validationRules: null as AutopilotPlanValidationRules | null,
+  oneLineTexts: null as AutopilotOneLineTexts | null,
   rules: [] as AutopilotAnonymizationRule[],
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
@@ -210,6 +212,11 @@ export interface AutopilotState {
    * or when they were not read.
    */
   validationRules: AutopilotPlanValidationRules | null;
+  /**
+   * Of a plan under review that anonymizes everything, the texts of one line
+   * its run reads and whose names it reads first; null for any other.
+   */
+  oneLineTexts: AutopilotOneLineTexts | null;
   /** Anonymization rules to apply */
   rules: AutopilotAnonymizationRule[];
   /** Current execution status */
@@ -259,6 +266,8 @@ export interface AutopilotState {
   setWriteGate: (writeGate: AutopilotPlanWriteGate | null) => void;
   /** Keep the target's validation rules the plan under review named. */
   setValidationRules: (validationRules: AutopilotPlanValidationRules | null) => void;
+  /** Keep the texts of one line the plan under review said its run reads. */
+  setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set anonymization rules */
   setRules: (rules: AutopilotAnonymizationRule[]) => void;
   /** Set the execution status */
@@ -379,6 +388,10 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setValidationRules(validationRules: AutopilotPlanValidationRules | null): void {
     set({ validationRules });
+  },
+
+  setOneLineTexts(oneLineTexts: AutopilotOneLineTexts | null): void {
+    set({ oneLineTexts });
   },
 
   setRules(rules: AutopilotAnonymizationRule[]): void {

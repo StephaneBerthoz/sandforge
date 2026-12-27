@@ -6689,7 +6689,7 @@
       "custom": "Personalizado",
       "description": "Elija un marco de cumplimiento para la detección y anonimización de PII.",
       "everyPersonalField": "Campos personales reconocidos",
-      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, sitios web, los campos que la org clasifica, textos largos. Un texto de una línea y un campo que SandForge no reconoce se copian tal cual."
+      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, sitios web, los campos que la org clasifica, textos largos y, en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia y la empresa a la que está vinculado su registro. Un nombre o un apellido solo en un texto, el nombre de alguien que la ejecución no copia y un campo que SandForge no reconoce se copian tal cual."
     },
     "step4": {
       "title": "Revisar plan",
@@ -6760,6 +6760,18 @@
       "refusedByARule": "Rechazado por una regla de validación del destino: el plan listó las que pueden rechazar estas inserciones.",
       "refusedUnlisted": "Rechazado por una regla de validación del destino, que el plan no pudo listar."
     },
+    "texts": {
+      "title": "Textos de una línea",
+      "planned_one": "La ejecución leerá {{formatted}} campo de texto de una línea en busca de los datos personales que contiene: correos, teléfonos, los nombres del propio registro, los nombres completos de las personas que copia y la empresa a la que está vinculado el registro.",
+      "planned_other": "La ejecución leerá {{formatted}} campos de texto de una línea en busca de los datos personales que contienen: correos, teléfonos, los nombres del propio registro, los nombres completos de las personas que copia y la empresa a la que está vinculado el registro.",
+      "names_one": "Lee estos nombres antes de su primera escritura, en {{objects}}: {{formatted}} solicitud a la org de origen, además de las de los registros.",
+      "names_other": "Lee estos nombres antes de su primera escritura, en {{objects}}: {{formatted}} solicitudes a la org de origen, además de las de los registros.",
+      "stays": "Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
+      "unread": "El nombre o el apellido de {{objects}} está oculto para usted: un texto aún puede nombrar uno, y la ejecución terminará parcial. Dé acceso de lectura a los dos campos (seguridad a nivel de campo) para que se busquen estos nombres.",
+      "read_one": "Se leyó {{formatted}} campo de texto de una línea en busca de los datos personales que contiene.",
+      "read_other": "Se leyeron {{formatted}} campos de texto de una línea en busca de los datos personales que contienen.",
+      "fields": "Campos, por objeto"
+    },
     "graph": {
       "title": "Grafo de dependencias",
       "legend": {
@@ -6826,6 +6838,7 @@
       "stoppedEmailsHeld_one": "{{count}} correo electrónico de un caso nunca se envió: esperaba a que se escribiera su tarea, y la ejecución se detuvo antes.",
       "stoppedEmailsHeld_other": "{{count}} correos electrónicos de casos nunca se enviaron: esperaban a que se escribiera su tarea, y la ejecución se detuvo antes.",
       "runPartial": "Parcialmente completada: se rechazaron registros, mantienen un vínculo vacío o siguen siendo borradores. Los detalles de cada objeto indican cuáles y por qué.",
+      "runPartialNames": "Parcialmente completada: no se pudieron leer nombres en el origen, y un texto aún puede decir uno. La parte Textos de una línea, más abajo, indica cuáles.",
       "runFailure": "Fallida: la ejecución no escribió ningún registro. Los detalles de cada objeto indican por qué.",
       "statusesNotAppliedTitle": "Escritos, y en estado de borrador:",
       "statusNotApplied_one": "{{object}}: {{count}} registro sigue siendo un borrador: su estado fue rechazado ({{code}}).",
@@ -8237,6 +8250,7 @@
     "namesInTexts": {
       "title": "Nombres en los textos",
       "read": "Cada texto se leyó también en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
+      "readOneLine": "Los textos de una línea se leyeron en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
       "readSimulated": "Una ejecución real leería también cada texto en busca de sus nombres: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
       "people_one": "{{count}} persona",
       "people_other": "{{count}} personas",

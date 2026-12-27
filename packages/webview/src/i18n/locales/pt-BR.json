@@ -6689,7 +6689,7 @@
       "custom": "Personalizado",
       "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
       "everyPersonalField": "Campos pessoais reconhecidos",
-      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos. Um texto de uma linha e um campo que o SandForge não reconhece são copiados como estão."
+      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos e, em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia e a empresa à qual seu registro está ligado. Um nome ou um sobrenome sozinho em um texto, o nome de alguém que a execução não copia e um campo que o SandForge não reconhece são copiados como estão."
     },
     "step4": {
       "title": "Revisar plano",
@@ -6760,6 +6760,18 @@
       "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
       "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
     },
+    "texts": {
+      "title": "Textos de uma linha",
+      "planned_one": "A execução lerá {{formatted}} campo de texto de uma linha em busca dos dados pessoais que ele contém: e-mails, telefones, os nomes do próprio registro, os nomes completos das pessoas que ela copia e a empresa à qual o registro está ligado.",
+      "planned_other": "A execução lerá {{formatted}} campos de texto de uma linha em busca dos dados pessoais que eles contêm: e-mails, telefones, os nomes do próprio registro, os nomes completos das pessoas que ela copia e a empresa à qual o registro está ligado.",
+      "names_one": "Ela lê esses nomes antes da primeira gravação, em {{objects}}: {{formatted}} requisição à org de origem, além das dos registros.",
+      "names_other": "Ela lê esses nomes antes da primeira gravação, em {{objects}}: {{formatted}} requisições à org de origem, além das dos registros.",
+      "stays": "Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
+      "unread": "O nome ou o sobrenome de {{objects}} está oculto para você: um texto ainda pode citar um deles, e a execução terminará parcial. Dê acesso de leitura aos dois campos (segurança em nível de campo) para que esses nomes sejam procurados.",
+      "read_one": "{{formatted}} campo de texto de uma linha foi lido em busca dos dados pessoais que ele contém.",
+      "read_other": "{{formatted}} campos de texto de uma linha foram lidos em busca dos dados pessoais que eles contêm.",
+      "fields": "Campos, por objeto"
+    },
     "graph": {
       "title": "Grafo de dependências",
       "legend": {
@@ -6826,6 +6838,7 @@
       "stoppedEmailsHeld_one": "{{count}} e-mail de um caso nunca foi enviado: aguardava a gravação da sua tarefa, e a execução parou antes.",
       "stoppedEmailsHeld_other": "{{count}} e-mails de casos nunca foram enviados: aguardavam a gravação da sua tarefa, e a execução parou antes.",
       "runPartial": "Parcialmente concluída: registros foram recusados, mantêm um vínculo vazio ou continuam como rascunhos. Os detalhes de cada objeto dizem quais e por quê.",
+      "runPartialNames": "Parcialmente concluída: não foi possível ler nomes na origem, e um texto ainda pode citar um deles. A parte Textos de uma linha, abaixo, diz quais.",
       "runFailure": "Falhou: a execução não gravou nenhum registro. Os detalhes de cada objeto dizem por quê.",
       "statusesNotAppliedTitle": "Gravados, e em estado de rascunho:",
       "statusNotApplied_one": "{{object}}: {{count}} registro continua como rascunho: o status dele foi recusado ({{code}}).",
@@ -8237,6 +8250,7 @@
     "namesInTexts": {
       "title": "Nomes nos textos",
       "read": "Cada texto também foi lido em busca dos nomes da execução: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
+      "readOneLine": "Os textos de uma linha foram lidos em busca dos nomes da execução: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
       "readSimulated": "Uma execução real também leria cada texto em busca de seus nomes: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
       "people_one": "{{count}} pessoa",
       "people_other": "{{count}} pessoas",
