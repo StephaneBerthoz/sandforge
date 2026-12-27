@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedFields, waysOut } from './refusalWaysOut.js';
+import { namedFields, waysOut, waysToWriteApart } from './refusalWaysOut.js';
 
 const optional = (field: string): boolean => field !== 'Name';
 
@@ -16,6 +16,26 @@ describe('waysOut', () => {
         "Account.Old_Fax__c --exclude Account.Site); or turn the target's duplicate rule off " +
         'while the run writes, and it is written as a new record.',
     );
+  });
+
+  it('names the source’s own field too when another is mapped over it, which would go in its place', () => {
+    const facts = {
+      byRule: false,
+      mayBeLeftOut: optional,
+      renamed: { Old_Fax__c: 'Fax' },
+      sourceFields: new Set(['name', 'old_fax__c', 'fax', 'site']),
+    };
+    expect(waysOut('Account', ['Fax'], facts)).toBe(
+      "To have it linked, leave Fax out of Account's fields (--exclude Account.Old_Fax__c " +
+        '--exclude Account.Fax).',
+    );
+    // Mapped away itself, it goes under another name; a field no --map names goes by its own.
+    expect(
+      waysOut('Account', ['Fax', 'Site'], {
+        ...facts,
+        renamed: { Old_Fax__c: 'Fax', Fax: 'Site_Fax__c' },
+      }),
+    ).toContain('(--exclude Account.Old_Fax__c --exclude Account.Site)');
   });
 
   it('offers to turn a rule off for a rule’s refusal alone', () => {
@@ -40,6 +60,20 @@ describe('waysOut', () => {
 
   it('offers no field to leave out when the target could not say which it requires', () => {
     expect(waysOut('Account', ['Site'], { byRule: true })).not.toContain('--exclude');
+  });
+});
+
+describe('waysToWriteApart', () => {
+  it('offers another number in the source, the field left out where it may be, and the rule off for a rule’s refusal', () => {
+    const facts = { mayBeLeftOut: optional, renamed: { Mobile__c: 'Phone' } };
+    expect(waysToWriteApart('Contact', ['Phone'], { byRule: true, ...facts })).toBe(
+      'To have it written as a new record, give it another number in the source, or leave Phone ' +
+        "out of Contact's fields (--exclude Contact.Mobile__c), or turn the target's duplicate " +
+        'rule off while the run writes.',
+    );
+    expect(waysToWriteApart('Contact', ['Name'], { byRule: false, ...facts })).toBe(
+      'To have it written as a new record, give it another number in the source.',
+    );
   });
 });
 

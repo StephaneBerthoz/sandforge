@@ -900,6 +900,10 @@ export class OrphanExpander {
     const drawnAlone =
       notLinked !== undefined && drawn.has(notLinked) && !anonymized?.has(notLinked);
     const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
+    const names = {
+      renamed: rename,
+      sourceFields: new Set(fields.map((field) => field.name.toLowerCase())),
+    };
     return {
       refused: [
         ...written.errors,
@@ -908,7 +912,7 @@ export class OrphanExpander {
           : []),
         ...(byRule !== undefined && byRule.length > 0
           ? [
-              matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOut, rename, {
+              matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOut, names, {
                 payload: sent,
                 read: asRead,
               }),
@@ -920,7 +924,7 @@ export class OrphanExpander {
                 byRule: refusedByADuplicateRule(written.errors),
                 drawn,
                 mayBeLeftOut,
-                renamed: rename,
+                ...names,
               }),
             ]
           : []),
@@ -930,7 +934,7 @@ export class OrphanExpander {
                 waysToWriteApart(objectName, numbers, {
                   byRule: refusedByADuplicateRule(written.errors),
                   mayBeLeftOut,
-                  renamed: rename,
+                  ...names,
                 }),
             ]
           : []),

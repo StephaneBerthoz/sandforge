@@ -8,6 +8,9 @@
  *   target requires is never offered: left out, the row is refused for want
  *   of it. Named by the names `--exclude` reads, the source's: a field
  *   `--map` renames was named by the target's, which the command refused.
+ *   Where the source has a field of the target's name too, both are named:
+ *   without the mapped one, the other goes in its place, and the refusal
+ *   comes back.
  * - The contact points kept as read, when the run drew them all.
  * - The target's duplicate rule turned off while the run writes, when a rule
  *   refused the row: it is then written as a new record.
@@ -23,8 +26,16 @@ export function namedFields(fields: readonly string[]): string {
   return `${fields.slice(0, NAMED_FIELDS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
+/** What names a field as `--exclude` reads it. */
+export interface NamesToExclude {
+  /** The fields `--map` renames on the object, by source name. */
+  renamed?: Readonly<Record<string, string>>;
+  /** The names of the object's fields in the source, in lower case. */
+  sourceFields?: ReadonlySet<string>;
+}
+
 /** What says which ways out work for a refused row. */
-export interface WaysOutFacts {
+export interface WaysOutFacts extends NamesToExclude {
   /** Whether a duplicate rule of the target refused the row, rather than a value it holds unique. */
   byRule: boolean;
   /** The fields the contact point stage drew on the row. */
@@ -34,23 +45,33 @@ export interface WaysOutFacts {
    * describe could not be read, and none is offered to be left out.
    */
   mayBeLeftOut?: (field: string) => boolean;
-  /** The fields `--map` renames on the object, by source name. */
-  renamed?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The names of the source's fields to leave out for the object to go without
+ * `field`, one of the target's: the field mapped to it, and the source's own
+ * of that name, which goes in once the mapped one no longer does.
+ */
+function sourceNamesOf(field: string, { renamed = {}, sourceFields }: NamesToExclude): string[] {
+  const from = Object.keys(renamed).filter((name) => renamed[name] === field);
+  if (from.length === 0) return [field];
+  const itsOwn = sourceFields?.has(field.toLowerCase()) === true && renamed[field] === undefined;
+  return itsOwn ? [...from, field] : from;
 }
 
 /** The fields left out of the object, when the target lets a row go without each; nothing otherwise. */
 function leavingOut(
   objectApiName: string,
   fields: readonly string[],
-  { mayBeLeftOut, renamed = {} }: Pick<WaysOutFacts, 'mayBeLeftOut' | 'renamed'>,
+  { mayBeLeftOut, ...names }: Omit<WaysOutFacts, 'byRule' | 'drawn'>,
 ): string[] {
   if (mayBeLeftOut === undefined || !fields.every(mayBeLeftOut)) return [];
-  const sourceNames = new Map(Object.entries(renamed).map(([from, to]) => [to, from]));
   const excluded =
     fields.length > NAMED_FIELDS
       ? `--exclude ${objectApiName}.<Field> for each`
       : fields
-          .map((field) => `--exclude ${objectApiName}.${sourceNames.get(field) ?? field}`)
+          .flatMap((field) => sourceNamesOf(field, names))
+          .map((name) => `--exclude ${objectApiName}.${name}`)
           .join(' ');
   return [
     `leave ${fields.length === 1 ? fields[0] : 'each of them'} out of ` +

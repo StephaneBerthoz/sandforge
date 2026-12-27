@@ -2770,6 +2770,41 @@ describe('OrphanExpander', () => {
         );
       });
 
+      it('names the parent’s own field of the target’s name too, which goes in place of the mapped one left out', async () => {
+        const run = async (excluded: string[]) => {
+          const deps = {
+            ...ruled(ruleRefusalOn(['Name', 'Phone'])),
+            describeFields: vi
+              .fn<ExpanderDeps['describeFields']>()
+              .mockImplementation(async (org) =>
+                org === 'src'
+                  ? fields.flatMap((f) => (f.name === 'Phone' ? [f, { ...f, name: 'Line__c' }] : f))
+                  : fields,
+              ),
+            queryRecords: vi
+              .fn<ExpanderDeps['queryRecords']>()
+              .mockResolvedValue([
+                { Id: ORPHAN_ID, Name: 'Acme', Line__c: '01 23 45 67 89', Phone: '01 98 76 54 32' },
+              ]),
+          };
+          const { input } = makeInput(deps, {
+            contactPoints: new ContactPointNeutralizer('salt'),
+            fieldMappings: { Account: { Line__c: 'Phone' } },
+            fieldExclusions: { Account: excluded },
+          });
+          const expander = new OrphanExpander(deps);
+          await expander.expandForNode(input);
+          const [, , [sent]] = vi.mocked(deps.insertRecords).mock.calls[0];
+          return { sent, said: expander.buildErrorReport()?.samples[0].messages[1] ?? '' };
+        };
+
+        expect((await run([])).said).toContain(
+          '(--exclude Account.Line__c --exclude Account.Phone)',
+        );
+        expect((await run(['Line__c'])).sent).toHaveProperty('Phone');
+        expect((await run(['Line__c', 'Phone'])).sent).not.toHaveProperty('Phone');
+      });
+
       it('fails it as a refusal that names no field when the rule compared one the account has not', async () => {
         // Empty in the parent sent and read, the field passed for one written as read.
         const deps = ruled(ruleRefusalOn(['Rating__c']));

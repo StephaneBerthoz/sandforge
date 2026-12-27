@@ -2646,6 +2646,7 @@ export class BatchWriter {
     ) {
       tally.alreadyExistsCount++;
     }
+    const names = { renamed: write.renamed, sourceFields: write.described };
     this.sample(tally, {
       // The row as first sent, which the fields left out cannot hide.
       recordSummary: summarizeRecordForError(row.payload),
@@ -2672,20 +2673,13 @@ export class BatchWriter {
                 byRule.fields,
                 drawn,
                 write.mayBeLeftOut,
-                write.renamed,
+                names,
                 { payload, read: built?.cleaned ?? {} },
               ),
             ]
           : []),
         ...(byRule?.checked === false
-          ? [
-              uncheckedRuleMatchNote(
-                objectApiName,
-                byRule.fields,
-                write.mayBeLeftOut,
-                write.renamed,
-              ),
-            ]
+          ? [uncheckedRuleMatchNote(objectApiName, byRule.fields, write.mayBeLeftOut, names)]
           : []),
         ...(onANumber && anothers !== undefined
           ? [
@@ -2693,7 +2687,7 @@ export class BatchWriter {
                 waysToWriteApart(objectApiName, onANumber.fields, {
                   byRule: refusedByADuplicateRule(result.errors),
                   mayBeLeftOut: write.mayBeLeftOut,
-                  renamed: write.renamed,
+                  ...names,
                 }),
             ]
           : []),

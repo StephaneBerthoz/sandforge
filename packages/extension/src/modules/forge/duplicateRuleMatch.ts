@@ -6,7 +6,7 @@
  */
 
 import { holdsNoneOf, type RowWritten } from '../../core/common/ruleMatchedFields.js';
-import { namedFields, waysOut } from './refusalWaysOut.js';
+import { namedFields, waysOut, type NamesToExclude } from './refusalWaysOut.js';
 
 /**
  * What a row a duplicate rule matched on a value of the run's own says of
@@ -14,7 +14,7 @@ import { namedFields, waysOut } from './refusalWaysOut.js';
  *
  * @param drawn - The fields the contact point stage drew on the row.
  * @param mayBeLeftOut - Whether the target lets a row go without a field: see `waysOut`.
- * @param renamed - The fields `--map` renames on the object, by source name.
+ * @param names - The names the fields left out go by in the source.
  * @param row - The row as sent and as read: matched on fields empty in both,
  *   it is told so, and is offered to leave none out.
  */
@@ -23,7 +23,7 @@ export function matchedOnTheRunsOwnNote(
   fields: readonly string[],
   drawn: ReadonlySet<string> = new Set(),
   mayBeLeftOut?: (field: string) => boolean,
-  renamed?: Readonly<Record<string, string>>,
+  names?: NamesToExclude,
   row?: Pick<RowWritten, 'payload' | 'read'>,
 ): string {
   if (row && holdsNoneOf(fields, row)) {
@@ -38,7 +38,7 @@ export function matchedOnTheRunsOwnNote(
     "Not linked to the record the target names: the target's duplicate rule matched the row " +
     `on ${namedFields(fields)}, which the run wrote itself, a value of its own or none, so ` +
     "that record may be another person's; a row is linked only by fields written as read. " +
-    waysOut(objectApiName, fields, { byRule: true, drawn, mayBeLeftOut, renamed })
+    waysOut(objectApiName, fields, { byRule: true, drawn, mayBeLeftOut, ...names })
   );
 }
 
@@ -47,19 +47,19 @@ export function matchedOnTheRunsOwnNote(
  * says of it, when the run anonymized or cut some of the row's fields.
  *
  * @param mayBeLeftOut - Whether the target lets a row go without a field: see `waysOut`.
- * @param renamed - The fields `--map` renames on the object, by source name.
+ * @param names - The names the fields left out go by in the source.
  */
 export function uncheckedRuleMatchNote(
   objectApiName: string,
   fields: readonly string[],
   mayBeLeftOut?: (field: string) => boolean,
-  renamed?: Readonly<Record<string, string>>,
+  names?: NamesToExclude,
 ): string {
   return (
     "Not linked to the record the target names: the target's duplicate rule did not say which " +
     `fields it matched the row on, and the run anonymized or cut ${namedFields(fields)}, ` +
     'which that record may hold by chance; a row is linked only by fields written as read. ' +
-    waysOut(objectApiName, fields, { byRule: true, mayBeLeftOut, renamed })
+    waysOut(objectApiName, fields, { byRule: true, mayBeLeftOut, ...names })
   );
 }
 
