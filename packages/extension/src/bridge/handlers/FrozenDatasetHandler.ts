@@ -3076,9 +3076,8 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async replayTargetOf(targetOrgId: string): Promise<ReplayTargetIdentity> {
     const access = this.buildTargetOrgAccess();
     const name = this.orgNameOf(targetOrgId);
-    const [row] = await organizationRead(name, () =>
-      access.query(targetOrgId, 'SELECT Id FROM Organization'),
-    );
+    const read = async () => access.query(targetOrgId, 'SELECT Id FROM Organization');
+    const [row] = await organizationRead(name, read);
     if (typeof row?.Id !== 'string') {
       throw new Error(`${name} did not say which org it is: nothing was read or written.`);
     }

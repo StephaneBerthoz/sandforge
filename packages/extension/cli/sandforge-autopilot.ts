@@ -577,7 +577,9 @@ export function parseArgs(
   // line that names a framework: said, or the job is thought to anonymize.
   const keepContactPoints = args.includes('--keep-contact-points');
   if (mode === 'everything' && compliance !== 'every_personal_field') {
-    process.stderr.write(`${frameworkBeforeTheVariable(compliance, keepContactPoints)}\n`);
+    process.stderr.write(
+      `${saidLine(frameworkBeforeTheVariable(compliance, keepContactPoints))}\n`,
+    );
   }
 
   // A page of the source reads FIELDS(ALL), which takes LIMIT 200 at most,
