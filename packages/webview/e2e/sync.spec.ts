@@ -72,6 +72,48 @@ test.describe('Sync panel — empty state', () => {
   });
 });
 
+test.describe('Sync panel — Quick Sync', () => {
+  test('draws the flow on the first click of its card, no skeleton in its place first', async ({
+    page,
+  }) => {
+    // Loaded at the click, or suspended once more with its code already in,
+    // the flow left a skeleton in the place of the card and the wizard.
+    const flowFetched = page.waitForResponse((response) =>
+      response.url().includes('/pages/Sync/QuickSync/QuickSyncFlow'),
+    );
+    await openSync(page);
+    await expect(page.getByTestId('quick-sync-start-btn')).toBeVisible();
+    // Fetched, then run: the panel holds the flow once its module is evaluated.
+    const flowUrl = (await flowFetched).url();
+    await page.evaluate(`import(${JSON.stringify(flowUrl)}).then(() => undefined)`);
+
+    await page.evaluate(() => {
+      const drawn: { skeletons: number; flow: boolean } = { skeletons: 0, flow: false };
+      (window as unknown as Record<string, unknown>).__quickSyncDrawn = drawn;
+      const count = (added: Element, selector: string): number =>
+        (added.matches(selector) ? 1 : 0) + added.querySelectorAll(selector).length;
+      new MutationObserver((records, observer) => {
+        for (const { addedNodes } of records) {
+          for (const added of addedNodes) {
+            if (!(added instanceof Element)) continue;
+            drawn.skeletons += count(added, '[data-testid="skeleton"]');
+            if (count(added, '[data-testid="quick-sync-flow"]') > 0) drawn.flow = true;
+          }
+        }
+        if (drawn.flow) observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.getByTestId('quick-sync-start-btn').click();
+    await expect(page.getByTestId('quick-sync-flow')).toBeVisible();
+
+    expect(
+      await page.evaluate(
+        () => (window as unknown as Record<string, unknown>).__quickSyncDrawn as unknown,
+      ),
+    ).toEqual({ skeletons: 0, flow: true });
+  });
+});
+
 /** A draft on the execute step: two orgs, one object, ready to simulate or run. */
 const READY_DRAFT = {
   currentStep: 4,
