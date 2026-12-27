@@ -496,6 +496,19 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it('says what it knows of the rows when it is asked once they are read, or counted', () => {
+    expect(
+      runQuestionDetail({ ...automation, rows: 'read' })
+        .split('\n')
+        .at(-1),
+    ).toBe('The records have been read, and nothing has been written yet.');
+    expect(
+      runQuestionDetail({ ...automation, rows: 'counted' })
+        .split('\n')
+        .at(-1),
+    ).toBe('The records have been counted, and nothing has been read or written yet.');
+  });
+
   it('says, before the run, what may refuse a removal of the records it creates', () => {
     const lines = runQuestionDetail({
       ...automation,

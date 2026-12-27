@@ -28,6 +28,11 @@ export const OTHER_ORG = 'OTHER_ORG';
  */
 export const RUN_WRITING = 'RUN_WRITING';
 
+/** A refusal's words, ending on nothing written unless they say it already, before the way out they give. */
+export function nothingWrittenWords(message: string): string {
+  return message.includes('Nothing was written.') ? message : `${message} Nothing was written.`;
+}
+
 /**
  * The codes whose refusal ends on a list of what to give: the fields a load
  * needs a value for, the faults of a rules file, each on a line of its own.

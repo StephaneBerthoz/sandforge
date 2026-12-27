@@ -355,6 +355,52 @@ describe('forge:execute, the emails of what still runs', () => {
     expect(runs()[0]?.context?.confirmed).toBeUndefined();
   });
 
+  it('asks about the emails of an object the run may write no record of once its rows hold one', async () => {
+    // The contacts of an account's clone: its rows hold one, the account's cases none.
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [node('Account', 0), node('Contact', 1), node('Case', 1)],
+    };
+    const { orchestrator } = setUp(async () => {
+      const target = targetOf();
+      return {
+        ...target,
+        objects: [
+          ...target.objects,
+          {
+            objectApiName: 'Case',
+            flows: [welcome({ apiName: 'Case_Notice', label: 'Case notice' })],
+            triggers: [],
+          },
+        ],
+      };
+    });
+
+    await execute({ graph });
+
+    expect(calls).toEqual(['deliverability read', 'question automation', 'written']);
+    expect(orchestrator.execute).toHaveBeenCalledOnce();
+    expect(questions[0]).toMatchObject({
+      rows: 'read',
+      fired: [{ objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' }],
+      deliverability: {
+        senders: [
+          { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome', why: 'email' },
+        ],
+      },
+    });
+    expect(runs()[0]?.context).toMatchObject({ confirmed: ['automation', 'emails'] });
+
+    // Declined there, nothing is written.
+    calls = [];
+    answers = [false];
+    await execute({ graph }, { ...CONFIG, recordId: '001000000000456' });
+    expect(calls).toEqual(['deliverability read', 'question automation']);
+    expect(posted('forge:execute:error')[0]?.payload).toMatchObject({
+      code: 'AUTOMATION_DECLINED',
+    });
+  });
+
   it('asks as it does for All email when the org answers anything else, its words in the question', async () => {
     setUp();
     apex = { compiled: true, success: false, exceptionMessage: 'System.LimitException: no' };

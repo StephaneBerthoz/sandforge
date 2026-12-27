@@ -117,6 +117,17 @@ const CONFIG: ForgeConfig = {
   batchSize: 'auto',
 };
 
+/**
+ * A clone of whole tables, whose contacts discovery counted: the run is sure
+ * to write one, and is asked about what fires on them before it reads anything.
+ */
+const TABLES: ForgeConfig = {
+  ...CONFIG,
+  inputMode: 'soql',
+  recordId: undefined,
+  soqlQuery: 'SELECT Id FROM Account',
+};
+
 const RESULT: ForgeExecutionResult = {
   forgeId: 'forge-1',
   status: 'success',
@@ -234,6 +245,7 @@ describe('forge:execute, the gate before the first write', () => {
     answers = [];
     calls = [];
     settings = {};
+    config = CONFIG;
     limits = { DataStorageMB: { Max: 200, Remaining: 150 } };
     store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();
@@ -305,13 +317,16 @@ describe('forge:execute, the gate before the first write', () => {
     } as unknown as ForgeOrchestrator & { execute: typeof execute };
   }
 
+  /** What `execute` clones: a record, unless a test sets it. */
+  let config: ForgeConfig;
+
   function execute(graph: ForgeGraph = graphOf(), id = 'wv-execute'): Promise<boolean> {
     return handler.handle(
       inboundRequest({
         id,
         type: 'forge:execute',
         timestamp: Date.now(),
-        payload: { graph, config: CONFIG },
+        payload: { graph, config },
       } as BaseMessage),
     );
   }
@@ -559,6 +574,10 @@ describe('forge:execute, the gate before the first write', () => {
   });
 
   describe('what the target runs as the run inserts', () => {
+    beforeEach(() => {
+      config = TABLES;
+    });
+
     it("asks about what fires on insert before anything is read, from Review's read of the same graph", async () => {
       const reader = readerOf(FIRES);
       const orchestrator = orchestratorHanding();
@@ -1046,6 +1065,131 @@ describe('forge:execute, the gate before the first write', () => {
     });
   });
 
+  describe('what the target runs on an object the run may write no record of', () => {
+    /** `automation`, asked of a clone of a record that hands `boundary` to its gate. */
+    function cloning(automation: ForgeTargetAutomation, boundary: ForgeWriteBoundary) {
+      const orchestrator = orchestratorHanding(boundary);
+      handler.setForgeOrchestrator(orchestrator, { targetAutomation: readerOf(automation) });
+      return orchestrator;
+    }
+
+    /** A flow that fires as an account is created, beside those of the contacts. */
+    const ON_THE_RECORD: ForgeTargetAutomation = {
+      ...FIRES,
+      objects: [
+        {
+          objectApiName: 'Account',
+          flows: [],
+          triggers: [{ name: 'AccountTrigger', events: ['beforeInsert'] }],
+        },
+        ...FIRES.objects,
+      ],
+    };
+
+    it('asks nothing of the flows of the contacts of an account that has none, and writes it', async () => {
+      cloning(FIRES, boundaryOf(0));
+
+      await execute();
+
+      expect(questions).toEqual([]);
+      expect(calls).toContain('written');
+      expect(runs()[0]).toMatchObject({
+        outcome: 'success',
+        guard: 'allowed',
+        context: { firedOnInsert: { flow: 0, trigger: 0 } },
+      });
+    });
+
+    it('asks about them once its rows are read, nothing written yet, when it holds one', async () => {
+      cloning(FIRES, boundaryOf(1));
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          stage: 'automation',
+          rows: 'read',
+          fired: [
+            { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+            { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
+          ],
+          bypass: ['Load_Data'],
+        }),
+      ]);
+      expect(calls.indexOf('asked automation')).toBeLessThan(calls.indexOf('written'));
+      expect(runs()[0]).toMatchObject({
+        guard: 'confirmed',
+        context: { confirmed: ['automation'], firedOnInsert: { flow: 1, trigger: 1 } },
+      });
+    });
+
+    it('writes nothing when the user declines it there, under the same code', async () => {
+      answers = [false];
+      cloning(FIRES, boundaryOf(1));
+
+      await execute();
+
+      expect(calls).not.toContain('written');
+      expectStoppedAtTheGate('AUTOMATION_DECLINED');
+      expect(posted('forge:execute:error')[0].payload.message).toBe(
+        'Forge execution was cancelled at the confirmation of what the target org runs as it ' +
+          'inserts and updates the records. Nothing was written.',
+      );
+      expect(runs()).toEqual([
+        expect.objectContaining({
+          outcome: 'stopped',
+          guard: 'declined',
+          details: { code: 'AUTOMATION_DECLINED' },
+        }),
+      ]);
+    });
+
+    it('says the rows were counted, not read, of a run that reads its tables as it writes them', async () => {
+      config = { ...TABLES, objectSoqlFilters: { Contact: "Email != ''" } };
+      cloning(FIRES, {
+        dryRun: false,
+        objects: [
+          { objectApiName: 'Account', rows: [], counted: { rows: 1 } },
+          { objectApiName: 'Contact', rows: [], counted: { rows: 2 } },
+        ],
+      });
+
+      await execute();
+
+      expect(questions[0]).toMatchObject({ stage: 'automation', rows: 'counted' });
+    });
+
+    it('asks before anything is read when something fires on the record itself, naming all of it', async () => {
+      const orchestrator = cloning(ON_THE_RECORD, boundaryOf(0));
+      answers = [false];
+
+      await execute();
+
+      expect(orchestrator.execute).not.toHaveBeenCalled();
+      expect(questions[0]).toMatchObject({
+        fired: [
+          { objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' },
+          { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+          { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
+        ],
+      });
+      expect(questions[0]).not.toHaveProperty('rows');
+    });
+
+    it('asks before anything is read when a part of it could not be read', async () => {
+      const orchestrator = cloning(
+        { ...QUIET, unread: [{ part: 'triggers', reason: 'INSUFFICIENT_ACCESS' }] },
+        boundaryOf(0),
+      );
+      answers = [false];
+
+      await execute();
+
+      expect(orchestrator.execute).not.toHaveBeenCalled();
+      expect(questions).toHaveLength(1);
+    });
+  });
+
   describe('what may refuse a removal, for a run Review was skipped for', () => {
     /** Nothing fires as the run writes; a flow before an account's delete may refuse it. */
     const GUARDED: ForgeTargetAutomation = {
@@ -1187,6 +1331,7 @@ describe('forge:execute, the gate before the first write', () => {
     });
 
     it('asks after what fires on insert, each question in turn', async () => {
+      config = TABLES;
       const orchestrator = orchestratorHanding();
       handler.setForgeOrchestrator(orchestrator, { targetAutomation: readerOf(FIRES) });
 

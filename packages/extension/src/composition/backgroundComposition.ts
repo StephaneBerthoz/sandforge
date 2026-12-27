@@ -493,8 +493,19 @@ function automationQuestion(question: AutomationConfirmation): string[] {
     );
   }
   lines.push(...removalRiskLines(question.removal ?? []));
-  lines.push(vscode.l10n.t('Nothing has been read or written yet.'));
+  lines.push(
+    question.rows === undefined
+      ? vscode.l10n.t('Nothing has been read or written yet.')
+      : rowsKnownLine(question.rows === 'counted'),
+  );
   return lines;
+}
+
+/** What a question put once the rows are known says of them: read, or counted alone. */
+function rowsKnownLine(counted: boolean): string {
+  return counted
+    ? vscode.l10n.t('The records have been counted, and nothing has been read or written yet.')
+    : vscode.l10n.t('The records have been read, and nothing has been written yet.');
 }
 
 /**
@@ -1881,11 +1892,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
-  lines.push(
-    question.counted
-      ? vscode.l10n.t('The records have been counted, and nothing has been read or written yet.')
-      : vscode.l10n.t('The records have been read, and nothing has been written yet.'),
-  );
+  lines.push(rowsKnownLine(question.counted === true));
   return lines;
 }
 

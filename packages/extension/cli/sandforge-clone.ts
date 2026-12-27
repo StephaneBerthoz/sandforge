@@ -293,17 +293,13 @@ import {
   DEFAULT_MAX_TOTAL,
   ForgeRunGateError,
   type ForgeRunGateErrorCode,
-  automationRefusal,
   deliverabilityPartOf,
-  EMAILS_NOT_ACCEPTED,
-  bypassesToAssign,
   countedEmailChecksOf,
   emailCheckLines,
   emailRefusal,
   emailsUncountedOf,
   insertsOf,
   objectsUpdatedAfterInsert,
-  runBypassesOf,
   limitsOfOrg,
   readDataStorage,
   readEmailLimits,
@@ -389,6 +385,7 @@ import {
   type MutePlannedAgain,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
+import { surelyWrittenOf, writesOfTheRehearsal } from '../src/modules/forge/firingAtTheRows.js';
 import { writesOfTheRows, type RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
 import {
@@ -451,6 +448,7 @@ import type {
 import {
   OTHER_ORG,
   RUN_WRITING,
+  nothingWrittenWords,
   refusalOfSummary,
   refusedLine,
   refusedRemovalSummary,
@@ -519,6 +517,11 @@ import {
 } from './clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
+import {
+  AUTOMATION_NOT_ACCEPTED,
+  firingRefusalsOf,
+  type FiringRefusal,
+} from './clone/firingRefusals.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
@@ -6665,10 +6668,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     keysOfUpsert && !args.keepContactPoints ? neutralizedUpsertKeys(keysOfUpsert) : [];
   for (const line of upsertKeyLines(keysOfUpsert, args.target, args.keepContactPoints)) say(line);
   // What fires as the clone inserts its records is no longer only said: the
-  // panel puts it to the user before it reads anything, and the command,
-  // with no one to ask, writes nothing unless told to go on regardless. A
-  // target that would not say what it runs is taken the same way. A dry run
-  // writes nothing, and says what a real one would need.
+  // panel puts it to the user, and the command, with no one to ask, writes
+  // nothing unless told to go on regardless. A target that would not say what
+  // it runs is taken the same way. A dry run writes nothing, and says what a
+  // real one would need.
   // Asked to mute, the run plans it from what it read, and its gate asks only
   // for what still runs. Refused on a production org or for a user who cannot
   // assign, a real run writes nothing; a dry run says so, and assigns nothing.
@@ -6745,23 +6748,6 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   }
   /** What the run's gate reads: what the mute keeps quiet held quiet. */
   const gated = mute?.automation ?? targetAutomation;
-  const automationStop = automationRefusal(gated, args.target, {
-    updated,
-    // The sets that keep it quiet, which --mute-automation assigns under a
-    // lease: never a command assigning them by hand, with the user's name.
-    assign: bypassesToAssign(
-      gated,
-      runBypassesOf(
-        gated,
-        updated.map((object) => object.objectApiName),
-      ),
-    ),
-    // Relayed by a command that does not mute — an environment's apply —,
-    // the mute is not offered.
-    mayMute: !muteAutomation && relayTakes('--mute-automation'),
-  });
-  runAudit().automationRead({ automation: gated }, updated);
-  if (automationStop && args.acceptAutomation) runAudit().confirm('automation');
   // Whether the target delivers the emails of what still runs, read once the
   // mute's plan says what does, and only when something may send one, as the
   // user the run writes as. A rehearsal is left out: its emails never leave
@@ -6790,8 +6776,24 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
   if (emails?.gate.line !== undefined) say(`  ${emails.gate.line}`);
   runAudit().emailsRead(emails?.gate.audit);
-  if (emails?.gate.verdict === 'asks' && args.acceptEmails) runAudit().confirm('emails');
-  const emailsStop = emails?.gate.stop;
+  /**
+   * What the clone is refused for of what the target runs, and of the emails
+   * it sends: before a row is read for what is sure to run, at its gate, on
+   * the objects its rows are of, for the rest.
+   */
+  const firing = firingRefusalsOf({
+    target: args.target,
+    automation: gated,
+    updated,
+    writes: runWrites,
+    surely: surelyWrittenOf(graph, runConfig, { goesOn: args.resume !== undefined }),
+    ...(emails ? { emails } : {}),
+    acceptAutomation: args.acceptAutomation,
+    // Relayed by a command that does not mute — an environment's apply —,
+    // the mute is not offered.
+    mayMute: !muteAutomation && relayTakes('--mute-automation'),
+    audit: runAudit(),
+  });
   /** Of a dry run, what its verdict names: the org it would write to, and the words of its line. */
   const verdictAt = { target: args.target, words: argv.slice(2) };
   /**
@@ -6805,34 +6807,27 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     ...namesRefused,
     ...(muteRefused !== undefined ? [muteRefused] : []),
   ];
-  const notAccepted = automationStop !== undefined && !args.acceptAutomation;
-  if ((notAccepted || emailsStop) && !args.dryRun) {
+  const [refusedFirst, ...refusedAlso] = firing.before;
+  if (refusedFirst && !args.dryRun) {
     recordClone({
       outcome: 'stopped',
-      code: notAccepted ? 'AUTOMATION_NOT_ACCEPTED' : EMAILS_NOT_ACCEPTED,
+      code: refusedFirst.code,
       context: runAudit().context(),
     });
     // Both at once: a CI job told of one, then of the other, runs twice.
-    if (notAccepted) {
-      endRefused(
-        { code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop },
-        emailsStop ? [emailsStop] : [],
-      );
-    }
-    if (emailsStop) endRefused(emailsStop);
+    endRefused(refusedFirst, refusedAlso);
   }
-  if (notAccepted) {
-    dryRunRefusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
+  dryRunRefusals.push(...firing.before);
+  for (const refusal of firing.before) {
     say(
-      '  a real run would be refused (AUTOMATION_NOT_ACCEPTED): it writes nothing without ' +
-        '--accept-automation: see what fires as it inserts and updates, or could not be read, ' +
-        'above',
+      refusal.code === AUTOMATION_NOT_ACCEPTED
+        ? '  a real run would be refused (AUTOMATION_NOT_ACCEPTED): it writes nothing without ' +
+            '--accept-automation: see what fires as it inserts and updates, or could not be ' +
+            'read, above'
+        : `  ${wouldBeRefusedLine(refusal)}`,
     );
   }
-  if (emailsStop) {
-    dryRunRefusals.push(emailsStop);
-    say(`  ${wouldBeRefusedLine(emailsStop)}`);
-  }
+  if (firing.waits !== undefined) say(`  ${firing.waits}`);
   await stopIfInterrupted();
 
   say('record-type mapping…');
@@ -7130,6 +7125,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         confirm: async (rehearsalPlan) => {
           say('');
           for (const line of rehearsalPlanLines(rehearsalPlan, args.target)) say(line);
+          const writes = writesOfTheRehearsal(rehearsalPlan, runWrites);
+          const [refused] = firing.atTheRows({ writes, automation: gated });
+          if (refused) endRefused(refused);
         },
         onProgress: (progress) => {
           if (progress.phase === 'rehearsing') say(`  call ${progress.call} of ${progress.calls}…`);
@@ -7301,7 +7299,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const atTheRows = (
     boundary: ForgeWriteBoundary,
     plan: WritePlan,
-  ): { running: CommandCheckpointAsk['running']; lines: string[] } => {
+  ): { running: CommandCheckpointAsk['running']; lines: string[]; refused: FiringRefusal[] } => {
     rowWrites = writesOfTheRows(boundary.objects, plan, runWrites);
     const lines: string[] = [];
     if (mute) {
@@ -7311,9 +7309,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       mutePlannedAgain = mutePlannedAgainOf(before, mute, rowWrites) ?? mutePlannedAgain;
       lines.push(...narrowedMuteLines(before, mute, rowWrites).map((line) => `  ${line}`));
     }
+    const runs = mute?.automation ?? gated;
     return {
-      running: { firing: stillRunningOf(mute?.automation ?? gated, undefined, rowWrites).firing },
+      running: { firing: stillRunningOf(runs, undefined, rowWrites).firing },
       lines,
+      refused: firing.atTheRows({
+        writes: rowWrites,
+        automation: runs,
+        ...(mute?.plan ? { plan: mute.plan } : {}),
+      }),
     };
   };
   /**
@@ -7357,7 +7361,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     }
     const plan = wholeOrgWritePlanOf(boundary.objects, measures);
-    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
+    const { running, lines: muteNarrowed, refused: firingRefused } = atTheRows(boundary, plan);
     // What the target's automation that still runs creates under each record
     // the run writes, counted with the records against the data storage, as
     // a sample counts it.
@@ -7550,6 +7554,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // In the order the run meets them, each under the code a real run refused
     // for it alone is refused with.
     const refusals: Array<RunRefusal & { stop?: ForgeGateStop }> = [
+      ...firingRefused,
       ...(plan.totalRows > args.maxTotal
         ? [
             {
@@ -7590,15 +7595,20 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       };
       throw new WholeOrgDryRunStop(dry);
     }
-    const words = (message: string): string => `${message} Nothing was written.`;
     const [first, ...also] = refusals;
     if (first) {
-      alsoRefusedAtGate = also.map(({ code, message }) => ({ code, message: words(message) }));
+      alsoRefusedAtGate = also.map(({ code, message }) => ({
+        code,
+        message: nothingWrittenWords(message),
+      }));
       // The stop's own detail kept: the storage and which, the allowance and
       // the org, the objects read whole.
       throw first.stop
-        ? ForgeRunGateError.of({ ...first.stop, message: words(first.message) })
-        : new ForgeRunGateError(first.code as ForgeRunGateErrorCode, words(first.message));
+        ? ForgeRunGateError.of({ ...first.stop, message: nothingWrittenWords(first.message) })
+        : new ForgeRunGateError(
+            first.code as ForgeRunGateErrorCode,
+            nothingWrittenWords(first.message),
+          );
     }
     allowedAtTheGate = allowanceAnswerOf(priced.api);
     await askTheWholeOrg(question, plan, sampled);
@@ -7668,7 +7678,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // counts it: on a trap org, 41 accounts and their 1 200 contacts were
     // said to take 2.58 MB of the 5 MB it had left, and a flow no mute
     // reaches opens a task under each contact, about 2.3 MB more.
-    const { running, lines: muteNarrowed } = atTheRows(boundary, plan);
+    const { running, lines: muteNarrowed, refused: firingRefused } = atTheRows(boundary, plan);
     const automation = automationRoomOf(running, (objectApiName, act) =>
       rowWrites(objectApiName, act),
     ).perRecord;
@@ -7795,24 +7805,27 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       '',
     );
     // Each under the code a real run refused for it alone is refused with.
-    const refusals = (
-      [
-        [CHECKPOINT_REFUSED, checkpointRefused],
-        ['MAX_TOTAL_EXCEEDED', overTotal],
-        ['STORAGE_EXCEEDED', overStorage],
-        ['EMAILS_EXCEEDED', overEmails],
-        [API_BUDGET_EXCEEDED, overBudget],
-      ] as const
-    ).flatMap(([code, message]): Array<{ code: ForgeRunGateErrorCode; message: string }> =>
-      message !== undefined ? [{ code, message }] : [],
-    );
+    const refusals = [
+      ...firingRefused,
+      ...(
+        [
+          [CHECKPOINT_REFUSED, checkpointRefused],
+          ['MAX_TOTAL_EXCEEDED', overTotal],
+          ['STORAGE_EXCEEDED', overStorage],
+          ['EMAILS_EXCEEDED', overEmails],
+          [API_BUDGET_EXCEEDED, overBudget],
+        ] as const
+      ).flatMap(([code, message]): Array<{ code: ForgeRunGateErrorCode; message: string }> =>
+        message !== undefined ? [{ code, message }] : [],
+      ),
+    ];
     if (boundary.dryRun) {
       for (const refusal of refusals) say(`  ${wouldBeRefusedLine(refusal)}`);
       dryRunRefusals.push(...refusals);
       // What the refusal for the emails named before a row was read, of an
       // object the run writes nothing of: said here, where the rows are known.
       const idleSenders =
-        emailsStop && emails ? sendersOfNothingWritten(emails.ofRun.senders, plan) : [];
+        firing.emailsBefore && emails ? sendersOfNothingWritten(emails.ofRun.senders, plan) : [];
       const idleLine = sendersOfNothingWrittenLine(idleSenders);
       if (idleLine !== undefined) say(idleLine);
       const automationBytes = automationBytesOf(plan, automation);
@@ -7829,11 +7842,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       return;
     }
     if (refusals.length > 0) {
-      const words = (message: string): string => `${message} Nothing was written.`;
       alsoRefusedAtGate = refusals
         .slice(1)
-        .map(({ code, message }) => ({ code, message: words(message) }));
-      throw new ForgeRunGateError(refusals[0].code, words(refusals[0].message));
+        .map(({ code, message }) => ({ code, message: nothingWrittenWords(message) }));
+      throw new ForgeRunGateError(refusals[0].code, nothingWrittenWords(refusals[0].message));
     }
     // Let through: what it is about to write, for a gate of the same target
     // to take off until the run's entry ends it, as the panel notes it. Two

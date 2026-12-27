@@ -84,7 +84,7 @@ describe('ForgeRunGateNotice', () => {
   it.each([
     [
       'AUTOMATION_DECLINED' as const,
-      "You cancelled the run at the confirmation of what the target org runs as the records are inserted. Nothing was read or written. To run it without them, have the target's admin turn those flows and triggers off, or give the user the run writes as a bypass they test.",
+      "You cancelled the run at the confirmation of what the target org runs as the records are inserted. Nothing was written. To run it without them, have the target's admin turn those flows and triggers off, or give the user the run writes as a bypass they test.",
     ],
     [
       'READ_DECLINED' as const,

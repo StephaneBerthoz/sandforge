@@ -13,7 +13,8 @@ import { textLengthWithin } from './text-length.js';
  * - `PRODUCTION_TARGET`: the target is a production org, or one SandForge
  *   cannot tell is a sandbox. Refused before anything is read.
  * - `AUTOMATION_DECLINED`: cancelled at the confirmation of what the target
- *   runs as the run inserts its records. Nothing was read.
+ *   runs as the run inserts its records: before anything was read, or once it
+ *   had read its rows when what runs is on objects that may hold none.
  * - `READ_DECLINED`: cancelled at the confirmation of the source tables the
  *   run reads with no cap past the most rows of one object it holds at once.
  *   Nothing was read.

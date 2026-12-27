@@ -660,11 +660,146 @@ describe('sandforge-clone target automation', () => {
         '--accept-automation to clone all the same, or turn that automation off in TGT first.\n',
     );
     expect(orgs.TGT.written).toEqual([]);
-    // Refused before it read a row of the source: discovery counted them only.
-    expect(
-      orgs.SRC.regular.some((soql) => /^SELECT (?!COUNT\(\)).* FROM Contact\b/.test(soql)),
-    ).toBe(false);
-    expect(printed).not.toContain('record-type mapping…');
+  });
+
+  describe('on an object the clone may write no record of', () => {
+    /** A flow of the target that starts after an account is created. */
+    const ACCOUNT_FLOW = {
+      ...WELCOME_FLOW,
+      ApiName: 'Account_Welcome',
+      Label: 'Account welcome',
+      TriggerObjectOrEvent: { QualifiedApiName: 'Account' },
+    };
+    /** Its welcome flow emails each contact, on an org that delivers its emails. */
+    const sending = () =>
+      fakeOrg({
+        flowActions: [{ name: 'Alert', label: 'Alert', actionType: 'emailAlert' }],
+        limits: {
+          DataStorageMB: { Max: 200, Remaining: 150 },
+          DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+          SingleEmail: { Max: 15, Remaining: 15 },
+          DailyWorkflowEmails: { Max: 500, Remaining: 500 },
+        },
+        deliverability: 'all',
+      });
+    /** Whether a row of the source was read: discovery counts them only. */
+    const readRows = (): boolean =>
+      orgs.SRC.regular.some((soql) => /^SELECT (?!COUNT\(\)).* FROM Contact\b/.test(soql));
+    const contacts = ROWS.Contact;
+    /** The account has no contact: the source holds one of another account. */
+    const withoutContact = (): void => {
+      ROWS.Contact = [
+        { Id: '003000000000009AAA', LastName: 'Other', AccountId: '001000000000009AAA' },
+      ];
+    };
+
+    afterEach(() => {
+      ROWS.Contact = contacts;
+    });
+
+    it('writes a record whose clone holds none of them, whatever fires on them, without being told to', async () => {
+      // Refused for the flows of the contacts, a clone of one lead had
+      // --accept-automation as its only way through.
+      withoutContact();
+      withOrgs(sending());
+
+      expect(await run(argv('--skip-preflight'))).toBeUndefined();
+
+      expect(stderr).toBe('');
+      expect(orgs.TGT.written).toEqual(['Account']);
+      expect(printed).toContain(
+        '  what runs above is on objects this clone may write no record of (Contact): it reads ' +
+          'its rows first, and is refused without --accept-automation and --accept-emails, ' +
+          'nothing written, only when it holds a record of one',
+      );
+    });
+
+    it('refuses it once its rows hold one, both refusals at once, nothing written', async () => {
+      withOrgs(sending());
+
+      expect(await run(argv('--skip-preflight', '--json'))).toBe(1);
+
+      expect(readRows()).toBe(true);
+      expect(orgs.TGT.written).toEqual([]);
+      const answer = JSON.parse(stdout) as {
+        refused: { code: string; message: string };
+        alsoRefused: Array<{ code: string; message: string }>;
+      };
+      expect([answer.refused, ...answer.alsoRefused].map(({ code }) => code)).toEqual([
+        'AUTOMATION_NOT_ACCEPTED',
+        'EMAILS_NOT_ACCEPTED',
+      ]);
+      // Said once, whichever of its gates refuses the run.
+      for (const { message } of [answer.refused, ...answer.alsoRefused]) {
+        expect(message.match(/Nothing was written\./g)).toHaveLength(1);
+      }
+    });
+
+    it('says on a dry run what the rows decide, and no refusal when they hold none', async () => {
+      withOrgs(sending());
+      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBeUndefined();
+      expect(JSON.parse(stdout)).toMatchObject({
+        wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED'],
+      });
+
+      withoutContact();
+      withOrgs(sending());
+      stdout = '';
+      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBeUndefined();
+      expect(JSON.parse(stdout)).not.toHaveProperty('wouldBeRefusedCodes');
+    });
+
+    it('refuses before it reads a row when something fires on the record itself, or could not be read', async () => {
+      withoutContact();
+      for (const target of [
+        fakeOrg({ moreFlows: [ACCOUNT_FLOW] }),
+        fakeOrg({ refuseFlows: new Error('INSUFFICIENT_ACCESS') }),
+      ]) {
+        withOrgs(target);
+        stderr = '';
+
+        expect(await run(argv('--skip-preflight'))).toBe(1);
+
+        expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+        expect(readRows()).toBe(false);
+        expect(printed).not.toContain('record-type mapping…');
+        expect(orgs.TGT.written).toEqual([]);
+      }
+    });
+
+    it('refuses a rehearsal that sends one, before it sends anything, and not one that sends none', async () => {
+      const composites = (target: ReturnType<typeof fakeOrg>): unknown[] => {
+        const sent: unknown[] = [];
+        const { request } = target.conn;
+        Object.assign(target.conn, {
+          request: async (asked: { url?: string }) => {
+            if (asked.url === '/composite') {
+              sent.push(asked);
+              throw new Error('REHEARSED');
+            }
+            return request(asked as never);
+          },
+        });
+        return sent;
+      };
+      const refused = fakeOrg();
+      const sent = composites(refused);
+      withOrgs(refused);
+
+      expect(await run(argv('--skip-preflight', '--rehearse'))).toBe(1);
+      expect(stderr).toContain('refused (AUTOMATION_NOT_ACCEPTED)');
+      expect(sent).toEqual([]);
+
+      withoutContact();
+      const goesOn = fakeOrg();
+      const sends = composites(goesOn);
+      withOrgs(goesOn);
+      stderr = '';
+
+      await run(argv('--skip-preflight', '--rehearse')).catch(() => undefined);
+      expect(stderr).not.toContain('AUTOMATION_NOT_ACCEPTED');
+      expect(sends.length).toBeGreaterThan(0);
+    });
   });
 
   it('writes nothing when what fires as it updates the records it inserted would run, naming it, unless told to go on', async () => {
@@ -771,10 +906,11 @@ describe('sandforge-clone target automation', () => {
 
     expect(await run(argv('--skip-preflight', '--dry-run'))).toBeUndefined();
 
-    expect(printed).toContain(
-      '  a real run would be refused (AUTOMATION_NOT_ACCEPTED): it writes nothing without ' +
-        '--accept-automation: see what fires as it inserts and updates, or could not be read, ' +
-        'above',
+    expect(printed).toContainEqual(
+      expect.stringContaining(
+        '  a real run would be refused (AUTOMATION_NOT_ACCEPTED): TGT runs automation on the ' +
+          'records this clone inserts: Contact: flow "Contact welcome".',
+      ),
     );
     expect(stderr).toBe('');
     expect(orgs.TGT.written).toEqual([]);
@@ -2440,13 +2576,14 @@ describe('sandforge-clone target automation', () => {
           "the same, set the org's deliverability to System email only, or turn off what sends " +
           'them.\n',
       );
-      // Said with the rest of what fires, before a row is read.
+      // Said with the rest of what fires, before a row is read; refused once
+      // they are, the contacts of the account among them.
       const line = printed.indexOf(
         '  deliverability: All email — the emails of what still runs go out (read with one line ' +
           'of anonymous Apex that sends nothing)',
       );
       expect(line).toBeGreaterThan(-1);
-      expect(printed.indexOf('record-type mapping…')).toBe(-1);
+      expect(line).toBeLessThan(printed.indexOf('record-type mapping…'));
     });
 
     it('answers --json with the code of what refused it, each of both at once', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  nothingWrittenWords,
   previewNextLine,
   refusalOfDryRun,
   refusalOfSummary,
@@ -49,6 +50,15 @@ describe('refusedLines', () => {
     expect(refusedLines({ code: 'INVALID_FILE', message: 'env.yaml:\n  name: missing' })).toBe(
       'refused (INVALID_FILE): env.yaml:\n  name: missing',
     );
+  });
+});
+
+describe('nothingWrittenWords', () => {
+  it('says nothing was written once, whether or not the words say it already', () => {
+    expect(nothingWrittenWords('Too many records.')).toBe('Too many records. Nothing was written.');
+    const said =
+      'A flow fires. Nothing was written. Add --accept-automation to clone all the same.';
+    expect(nothingWrittenWords(said)).toBe(said);
   });
 });
 

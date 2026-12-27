@@ -514,13 +514,8 @@ describe('forge:execute, the checkpoint taken first', () => {
 
       await execute({ muteAutomation: true, checkpointFirst: {} });
 
-      expect(calls).toEqual([
-        'question automation',
-        'checkpointScope',
-        'question write',
-        'checkpointTake',
-        'written',
-      ]);
+      // Nor is anyone asked about it: nothing of it runs as the rows go in.
+      expect(calls).toEqual(['checkpointScope', 'question write', 'checkpointTake', 'written']);
       expect(org.writes).toEqual([]);
       expect(port.scope.mock.calls[0]?.[0]).toMatchObject({
         written: ['Account'],

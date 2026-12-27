@@ -105,6 +105,12 @@ import {
   type MuteLeaseOptions,
   type RunMute,
 } from '../../modules/forge/AutomationMuteLease.js';
+import {
+  askedOfTheRows,
+  questionWaitsForTheRows,
+  surelyWrittenOf,
+  type AskedOfTheRun,
+} from '../../modules/forge/firingAtTheRows.js';
 import { writesOfTheRows, type RunWrites } from '../../modules/forge/writesOfTheRows.js';
 import { queryWithFieldsFallback } from '../../core/common/soqlQueryHelper.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
@@ -201,9 +207,7 @@ import {
   rolesMayBeOf,
   unreadEmailOf,
   READ_CEILING_PER_OBJECT,
-  runBypassesOf,
   updateStepsOf,
-  type UpdatedAfterInsert,
   readApiBudget,
   limitsOfOrg,
   readDataStorage,
@@ -3309,6 +3313,8 @@ export class ForgeHandler implements DomainHandler {
     let emails: RunEmails | undefined;
     /** Whether a person answered that question, with the emails in it, by going on. */
     let emailsAccepted = false;
+    /** That question, put once the write gate has the rows, when it waits for them (`questionWaitsForTheRows`). */
+    let askAtTheRows: ((rows: 'read' | 'counted') => Promise<void>) | undefined;
     /** Of a sample, what the run is handed to draw its plan or take one up, and why it drew its own. */
     let sample: SampleOfTheRun | undefined;
     /**
@@ -3468,24 +3474,45 @@ export class ForgeHandler implements DomainHandler {
           throw new Error(ABORTED_BEFORE_START_MESSAGE);
         }
         audit.emailsRead(emails.gate.audit);
-        const automationAnswer = await this.confirmAutomation(
-          guard,
-          { orgId: config.targetOrgId, org: targetName, orgTier, username: targetOrg?.username },
-          automation,
-          updated,
-          reviewSkipped === true,
-          emails.gate.confirmation,
-        );
-        if (automationAnswer === 'confirmed') {
-          audit.confirm('automation');
-          // The question held the emails: going on is the accord to send
-          // them, which nothing else gives.
-          if (emails.gate.verdict === 'asks') {
-            emailsAccepted = true;
-            audit.confirm('emails');
+        // Put before anything is read when something of it is sure to run, or
+        // could not be read; once the gate has the rows, on the objects they
+        // are of, when all of it runs on objects that may hold none. Asked for
+        // the graph, a clone of a lead without a contact stopped at the flows
+        // of the contacts.
+        const judged = emails;
+        const ask = async (rows?: 'read' | 'counted'): Promise<void> => {
+          const muted = runMute?.automation;
+          const runs =
+            'automation' in automation && muted ? { ...automation, automation: muted } : automation;
+          const gate = rows
+            ? judged.atTheRows({
+                writes: rowWrites,
+                ...(runMute?.plan ? { plan: runMute.plan } : {}),
+              })
+            : judged.gate;
+          const answer = await this.confirmAutomation(
+            guard,
+            { orgId: config.targetOrgId, org: targetName, orgTier, username: targetOrg?.username },
+            runs,
+            { updated, writes: rowWrites, ...(rows ? { rows } : {}), audit },
+            reviewSkipped === true,
+            gate.confirmation,
+          );
+          if (answer === 'confirmed') {
+            audit.confirm('automation');
+            // The question held the emails: going on is the accord to send
+            // them, which nothing else gives.
+            if (gate.verdict === 'asks') {
+              emailsAccepted = true;
+              audit.confirm('emails');
+            }
           }
-        }
-        guardDecision = strongerDecision(guardDecision, automationAnswer);
+          guardDecision = strongerDecision(guardDecision, answer);
+        };
+        const goesOn = resume !== undefined || retryOf !== undefined;
+        const surely = surelyWrittenOf(graph, config, { goesOn });
+        if (questionWaitsForTheRows(automation, writes, emails, surely)) askAtTheRows = ask;
+        else await ask();
         // The tables the run reads with no cap past the most rows of one
         // object it reads, put to the user before the first is read: a run of
         // whole tables reads them to that number, and a run from a record
@@ -3790,7 +3817,7 @@ export class ForgeHandler implements DomainHandler {
         // account into a client's sandbox assigned a set for a flow of an
         // object it wrote no record of, and its checkpoint held eleven
         // objects for three records.
-        atTheRows: (boundary, plan) => {
+        atTheRows: async (boundary, plan) => {
           rowWrites = writesOfTheRows(boundary.objects, plan, writes);
           if (runMute) {
             runMute = narrowedRunMute(runMute, rowWrites);
@@ -3802,6 +3829,7 @@ export class ForgeHandler implements DomainHandler {
             }
           }
           if (automationRead) running = stillRunningOf(automationRead, runMute?.plan, rowWrites);
+          await askAtTheRows?.(boundary.objects.some((o) => o.counted) ? 'counted' : 'read');
           return { running, mute: muteLeaseRequests(runMute?.plan) };
         },
         mayBeInTarget,
@@ -4842,6 +4870,9 @@ export class ForgeHandler implements DomainHandler {
    *
    * @param target - The org's id, the org as the user knows it, its tier, and
    *   the user the run writes as, whom a bypass's command assigns it to.
+   * @param made - The writes the run makes and the objects it updates after
+   *   inserting them: the graph's before anything is read, those of the rows
+   *   once they are known (`rows`). What it asks about is noted in `audit`.
    * @param reviewSkipped - Whether the run was started with Clone directly.
    * @param emails - What the question says of the emails when the target
    *   delivers them all or would not say: asked whatever else fires, and
@@ -4855,13 +4886,19 @@ export class ForgeHandler implements DomainHandler {
     guard: ProductionGuard,
     target: { orgId: string; org: string; orgTier: SafetyTier; username?: string },
     read: { automation: ForgeTargetAutomation; reused: boolean } | { unread: string },
-    updated: readonly UpdatedAfterInsert[],
+    made: AskedOfTheRun,
     reviewSkipped: boolean,
     emails: Pick<AutomationConfirmation, 'deliverability'> = {},
   ): Promise<GuardDecision> {
     const known = 'automation' in read ? read.automation : undefined;
+    const { inserted, updated, bypasses } = askedOfTheRows(
+      known ?? { objects: [] },
+      made.updated,
+      made.writes,
+    );
+    made.audit.automationRead(read, updated, inserted);
     const updatedNames = updated.map((object) => object.objectApiName);
-    const fired = known ? firedOnInsertOf(known) : [];
+    const fired = known ? firedOnInsertOf(known, inserted) : [];
     const firedOnUpdate = known ? firedOnUpdateOf(known, updatedNames) : [];
     const unread = known
       ? automationUnreadOf(known)
@@ -4874,14 +4911,15 @@ export class ForgeHandler implements DomainHandler {
       unread: unread.map((u) => u.part),
     });
     const quiet = fired.length === 0 && firedOnUpdate.length === 0 && unread.length === 0;
-    const removal = known ? removalRisksOf(known) : [];
+    const removal = known ? removalRisksOf(known).filter((r) => inserted(r.objectApiName)) : [];
     const sends = emails.deliverability !== undefined;
     if (quiet && !sends && !(reviewSkipped && removal.length > 0)) return 'allowed';
     // Asked for the removal alone, the question holds its lines alone: no
     // bypass to name, and no command to copy for a flow that does not fire.
-    const bypass = known && !quiet ? runBypassesOf(known, updatedNames) : [];
+    const bypass = quiet ? [] : bypasses;
     const answer = await guard.confirmRun({
       stage: 'automation',
+      ...(made.rows ? { rows: made.rows } : {}),
       org: target.org,
       orgTier: target.orgTier,
       fired,
@@ -4907,19 +4945,20 @@ export class ForgeHandler implements DomainHandler {
     });
     if (answer === 'confirmed') return 'confirmed';
     this.readAutomationAgain(target.orgId);
+    const nothing = made.rows ? 'Nothing was written.' : 'Nothing was read or written.';
     throw answer === 'declined'
       ? new ForgeRunGateError(
           'AUTOMATION_DECLINED',
           quiet && !sends
             ? 'Forge execution was cancelled at the confirmation of what may refuse a removal ' +
-                'of the records it creates. Nothing was read or written.'
+                `of the records it creates. ${nothing}`
             : 'Forge execution was cancelled at the confirmation of what the target org runs as ' +
-                'it inserts and updates the records. Nothing was read or written.',
+                `it inserts and updates the records. ${nothing}`,
         )
       : new ForgeRunGateError(
           'CONFIRMATION_UNAVAILABLE',
           'Forge execution needed a confirmation of what the target org runs as it inserts and ' +
-            'updates the records, and there was no one to ask. Nothing was read or written.',
+            `updates the records, and there was no one to ask. ${nothing}`,
         );
   }
 
@@ -5487,12 +5526,14 @@ export class ForgeHandler implements DomainHandler {
      * counts or asks anything: answers what still runs as they go in — what
      * the checkpoint holds the creations of — and what the lease of the mute
      * planned again for them sends, in place of `checkpoint.ask.running` and
-     * `mute`, made from the graph before a row was read.
+     * `mute`, made from the graph before a row was read. Asks, of a run
+     * whose question on what the target runs waited for its rows; declined,
+     * it throws as the gate's own question does.
      */
     atTheRows?: (
       boundary: ForgeWriteBoundary,
       plan: WritePlan,
-    ) => { running: Pick<StillRunning<unknown>, 'firing'>; mute: number };
+    ) => Promise<{ running: Pick<StillRunning<unknown>, 'firing'>; mute: number }>;
     /**
      * What was sent the target to prepare the run, read as the gate prices it
      * — the reads of its limits by the gate among it: priced with its writes
@@ -5563,7 +5604,7 @@ export class ForgeHandler implements DomainHandler {
         const { sentBefore } = run;
         const simulated = wholeOrgWritePlanOf(boundary.objects, measures);
         run.onSimulated?.(simulated);
-        const rows = run.atTheRows?.(boundary, simulated);
+        const rows = await run.atTheRows?.(boundary, simulated);
         const ask = askOf(simulated, rows);
         let checkpoint: RunCheckpointEstimate | undefined;
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
@@ -5631,7 +5672,7 @@ export class ForgeHandler implements DomainHandler {
       if (boundary.dryRun) {
         const simulated = writePlanOf(boundary.objects);
         run.onSimulated?.(simulated);
-        const ask = askOf(simulated, run.atTheRows?.(boundary, simulated));
+        const ask = askOf(simulated, await run.atTheRows?.(boundary, simulated));
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           await this.beforeRunCheckpoints.scope(ask, first.own).then(first.onEstimate, (err) => {
             logger.warn(`Forge simulation: ${beforeRunFailedWords(err)}`);
@@ -5649,7 +5690,7 @@ export class ForgeHandler implements DomainHandler {
       const plan = measures
         ? wholeOrgWritePlanOf(boundary.objects, measures)
         : writePlanOf(boundary.objects);
-      const rows = run.atTheRows?.(boundary, plan);
+      const rows = await run.atTheRows?.(boundary, plan);
       const leaseRequests = rows?.mute ?? run.mute;
       if (plan.totalRows === 0) return {};
       sentTheTarget(run.lookup);

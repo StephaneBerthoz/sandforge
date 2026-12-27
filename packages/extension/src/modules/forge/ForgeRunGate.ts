@@ -3832,11 +3832,15 @@ function named(fired: readonly ForgeFiredOnWrite[]): FiredOnInsert[] {
   return fired.map(({ objectApiName, kind, name }) => ({ objectApiName, kind, name }));
 }
 
-/** What fires in the target as a run inserts its records, per object. */
+/**
+ * What fires in the target as a run inserts its records, per object: of every
+ * object it was read of, or of those `inserted` keeps once the rows are known.
+ */
 export function firedOnInsertOf(
   automation: Pick<ForgeTargetAutomation, 'objects'>,
+  inserted?: (objectApiName: string) => boolean,
 ): FiredOnInsert[] {
-  return named(firedOnWriteOf(automation, 'insert'));
+  return named(firedOnWriteOf(automation, 'insert', inserted));
 }
 
 /**
@@ -4610,19 +4614,22 @@ function muteSentences(
  *
  * @param options - The objects the clone updates after inserting them, the
  *   bypasses to assign ({@link bypassesToAssign}), and whether the clone can
- *   mute them itself (`--mute-automation`, not asked yet).
+ *   mute them itself (`--mute-automation`, not asked yet); once its rows are
+ *   known, the objects it inserts records of (`inserted`), every object of
+ *   the read until then.
  */
 export function automationRefusal(
   automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'cannotAssign'>,
   target: string,
   options: {
+    inserted?: (objectApiName: string) => boolean;
     updated?: readonly UpdatedAfterInsert[];
     assign?: readonly BypassToAssign[];
     mayMute?: boolean;
   } = {},
 ): string | undefined {
   const updated = options.updated ?? [];
-  const fired = firedOnInsertOf(automation);
+  const fired = firedOnInsertOf(automation, options.inserted);
   const firedOnUpdate = firedOnUpdateOf(
     automation,
     updated.map((object) => object.objectApiName),

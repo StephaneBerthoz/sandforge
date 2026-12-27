@@ -348,7 +348,7 @@ describe('forge:execute, what the run’s audit entry says of how it was set up'
 
   it('counts what fired on insert and says the user confirmed it', async () => {
     automation = FIRES;
-    wire();
+    wire(orchestratorAnswering(RESULT, boundaryOf(1)));
 
     await execute();
 
@@ -374,10 +374,20 @@ describe('forge:execute, what the run’s audit entry says of how it was set up'
     expect(runs()[0].context).not.toHaveProperty('confirmed');
   });
 
+  it('counts nothing fired on the contacts of an account that has none', async () => {
+    automation = FIRES;
+    wire(orchestratorAnswering(RESULT, boundaryOf(0)));
+
+    await execute();
+
+    expect(runs()[0].context).toMatchObject({ firedOnInsert: { flow: 0, trigger: 0 } });
+    expect(runs()[0].context).not.toHaveProperty('confirmed');
+  });
+
   it('keeps what fired with a run the user declined at that question', async () => {
     automation = FIRES;
     answers = [false];
-    wire();
+    wire(orchestratorAnswering(RESULT, boundaryOf(1)));
 
     await execute();
 

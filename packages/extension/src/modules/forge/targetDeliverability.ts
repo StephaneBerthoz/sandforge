@@ -345,6 +345,17 @@ export interface RunEmails {
   ofRun: RunDeliverabilityRead;
   gate: DeliverabilityGate;
   /**
+   * The gate again once the rows are known, for the writes they make: a
+   * sender on an object the run writes no record of sends nothing, and is
+   * asked about by no one. On the reading already made: no request.
+   *
+   * @param rows - The writes the rows make, and the mute's plan as made again for them.
+   */
+  atTheRows(rows: {
+    writes: (objectApiName: string, write: ForgeAutomationWrite) => boolean;
+    plan?: Pick<MutePlan, 'assign'>;
+  }): DeliverabilityGate;
+  /**
    * Step 8 of the write path for its emails: what the gate was not told of,
    * once the lease is read back — what a set it does not hold was to keep
    * quiet — refuses the run before its first write, unless the emails were
@@ -395,23 +406,38 @@ export async function runEmailsOf(input: RunEmailsInput): Promise<RunEmails> {
     writes,
     read: input.readDeliverability,
   });
-  const muteQuiets =
-    input.mayMute === true && plan === undefined && known !== undefined && ofRun.senders.length > 0
-      ? sendersTheMuteQuiets(known, { ...named, writes })
-      : [];
   const reading = ofRun.read?.reading;
-  return {
-    ofRun,
-    gate: deliverabilityGate({
-      senders: ofRun.senders,
+  /** The gate on what of `senders` sends, a run that may mute told what a mute keeps quiet. */
+  const gateOn = (
+    senders: readonly EmailSender[],
+    made: RunEmailsInput['writes'],
+  ): DeliverabilityGate =>
+    deliverabilityGate({
+      senders,
       ...(ofRun.sendersUnread !== undefined ? { sendersUnread: ofRun.sendersUnread } : {}),
       ...(reading !== undefined ? { reading } : {}),
       accepted: input.accepted,
       target,
       run,
-      muteQuiets,
+      muteQuiets:
+        input.mayMute === true && plan === undefined && known !== undefined && senders.length > 0
+          ? sendersTheMuteQuiets(known, { ...named, writes: made })
+          : [],
       keepsAddresses: input.keepsAddresses === true,
-    }),
+    });
+  return {
+    ofRun,
+    gate: gateOn(ofRun.senders, writes),
+    atTheRows: (rows) =>
+      gateOn(
+        known === undefined
+          ? []
+          : emailSendersOf(stillRunningOf(known, rows.plan ?? plan, rows.writes), {
+              ...named,
+              writes: rows.writes,
+            }),
+        rows.writes,
+      ),
     afterLease: (held, accepted, leased) => {
       if (plan === undefined || known === undefined) return undefined;
       const lease = leased ?? { plan, writes };

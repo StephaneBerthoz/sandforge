@@ -140,10 +140,12 @@ export class RecentTrials {
 /**
  * What fires as the run inserts, by kind, as the gate put it to the user: from
  * the read of the target's automation the run went with, or none of it when
- * that read failed, which the gate says and asks about.
+ * that read failed, which the gate says and asks about. Asked once the rows
+ * are known, of the objects `inserted` keeps.
  */
 export function firedOnInsertCounts(
   read: { automation: ForgeTargetAutomation } | { unread: string },
+  inserted?: (objectApiName: string) => boolean,
 ): AuditFiredOnInsert {
   const counts: AuditFiredOnInsert = {
     flow: 0,
@@ -153,7 +155,7 @@ export function firedOnInsertCounts(
     unread: [],
   };
   if (!('automation' in read)) return { ...counts, unread: ['automation'] };
-  for (const fired of firedOnInsertOf(read.automation)) counts[fired.kind]++;
+  for (const fired of firedOnInsertOf(read.automation, inserted)) counts[fired.kind]++;
   counts.unread = automationUnreadOf(read.automation).map((u) => u.part);
   return counts;
 }
@@ -271,13 +273,15 @@ export class ForgeRunAudit {
 
   /**
    * What fires as the run inserts, and as it updates the records of
-   * `updated`, as the gate is about to put it to the user.
+   * `updated`, as the gate is about to put it to the user; noted again when
+   * it is put once the rows are known, for the objects `inserted` keeps.
    */
   automationRead(
     read: { automation: ForgeTargetAutomation } | { unread: string },
     updated: readonly UpdatedAfterInsert[] = [],
+    inserted?: (objectApiName: string) => boolean,
   ): void {
-    this.fired = firedOnInsertCounts(read);
+    this.fired = firedOnInsertCounts(read, inserted);
     this.firedOnUpdate = firedOnUpdateCounts(read, updated);
   }
 
