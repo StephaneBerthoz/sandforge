@@ -1723,6 +1723,12 @@
       "jobMayHaveWritten_other": "{{formatted}} d'entre eux étaient dans un appel coupé une fois parti : l'org les contient peut-être.",
       "jobLeft_one": "L'exécution a été arrêtée avant que {{formatted}} d'entre eux soit écrit.",
       "jobLeft_other": "L'exécution a été arrêtée avant que {{formatted}} d'entre eux soient écrits."
+    },
+    "contactPointRules": {
+      "title_one": "{{count}} règle de validation de {{org}} peut refuser un e-mail ou un numéro de téléphone que cette exécution écrit. Elle est lue, pas évaluée : l'org décide à l'arrivée de chaque enregistrement.",
+      "title_other": "{{count}} règles de validation de {{org}} peuvent refuser un e-mail ou un numéro de téléphone que cette exécution écrit. Elles sont lues, pas évaluées : l'org décide à l'arrivée de chaque enregistrement.",
+      "reads": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
+      "unread": "Les règles de validation de {{org}} n'ont pas pu être listées ({{reason}}) : l'une d'elles peut refuser un e-mail ou un numéro de téléphone que cette exécution écrit. L'exécution renvoie alors l'enregistrement sous une autre forme, puis sans le champ."
     }
   },
   "sync": {

@@ -1723,6 +1723,12 @@
       "jobMayHaveWritten_other": "{{formatted}} of them were in a call that broke once sent: the org may hold them.",
       "jobLeft_one": "The run was stopped before {{formatted}} of them was written.",
       "jobLeft_other": "The run was stopped before {{formatted}} of them were written."
+    },
+    "contactPointRules": {
+      "title_one": "{{count}} validation rule of {{org}} may refuse an email or a phone number this run writes. It is read, not evaluated: the org decides as each record goes in.",
+      "title_other": "{{count}} validation rules of {{org}} may refuse an email or a phone number this run writes. They are read, not evaluated: the org decides as each record goes in.",
+      "reads": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
+      "unread": "The validation rules of {{org}} could not be listed ({{reason}}): one of them may refuse an email or a phone number this run writes. The run then sends the record again in another form, and without the field at last."
     }
   },
   "sync": {

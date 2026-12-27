@@ -1723,6 +1723,12 @@
       "jobMayHaveWritten_other": "{{formatted}} de ellos estaban en una llamada que se cortó una vez enviada: es posible que la org los tenga.",
       "jobLeft_one": "La ejecución se detuvo antes de escribir {{formatted}} de ellos.",
       "jobLeft_other": "La ejecución se detuvo antes de escribir {{formatted}} de ellos."
+    },
+    "contactPointRules": {
+      "title_one": "{{count}} regla de validación de {{org}} puede rechazar un correo o un número de teléfono que escribe esta ejecución. Se lee, no se evalúa: la org decide al entrar cada registro.",
+      "title_other": "{{count}} reglas de validación de {{org}} pueden rechazar un correo o un número de teléfono que escribe esta ejecución. Se leen, no se evalúan: la org decide al entrar cada registro.",
+      "reads": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo.",
+      "unread": "No se pudieron listar las reglas de validación de {{org}} ({{reason}}): una de ellas puede rechazar un correo o un número de teléfono que escribe esta ejecución. La ejecución vuelve a enviar entonces el registro con otra forma y, por último, sin el campo."
     }
   },
   "sync": {

@@ -91,6 +91,52 @@ describe('SeedExecuteStep', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
+  it('names the org’s rules that may refuse the address it draws, and none once it keeps the template’s own', () => {
+    const preview = {
+      org: 'dev1',
+      objectsRead: ['Contact'],
+      objects: [],
+      emailsPerRecord: [],
+      alertsAsSingle: false,
+      bypasses: [],
+      bypassesHeld: [],
+      unread: [],
+      blinded: false,
+      conditionsNotRead: 0,
+      contactPointRules: {
+        rules: [{ objectApiName: 'Contact', name: 'Email_Format', message: '', reads: ['Email'] }],
+      },
+    };
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        fieldRules: [
+          {
+            fieldApiName: 'Email',
+            fieldType: 'email',
+            ruleType: 'static' as const,
+            config: { staticValue: 'jane@acme.com' },
+          },
+        ],
+      },
+    ];
+    const automation = { preview, loading: false, error: null, readAgain: vi.fn() };
+    const step = (checked: boolean) =>
+      renderStep({
+        automation,
+        orgName: 'dev1',
+        contactPoints: { objects, checked, onChange: vi.fn() },
+      });
+
+    step(false);
+    expect(screen.getByTestId('seed-contact-rule-Contact-Email_Format').textContent).toContain(
+      'Reads Email, which the run writes unreachable',
+    );
+    cleanup();
+    step(true);
+    expect(screen.queryByTestId('seed-contact-rules')).toBeNull();
+  });
+
   it('offers the checkpoint first of the org it writes to, off, its cost said in the question', () => {
     useOrgStore.setState({ orgs: [developerOrg()] });
     const onChange = vi.fn();

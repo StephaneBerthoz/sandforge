@@ -957,6 +957,37 @@ export interface SeedAutomationPreview {
    * sandbox alone (`productionEndpointsToSay`). Absent otherwise.
    */
   endpoints?: ProductionEndpoints;
+  /**
+   * The org's validation rules that may refuse an email or a phone number in
+   * the form a seed writes it, read for the confirmation alone. Absent from
+   * the read a run makes before it writes.
+   */
+  contactPointRules?: SeedContactPointRules;
+}
+
+/**
+ * An active validation rule of the org whose formula reads an email or a
+ * phone field of an object a seed creates, which a seed writes unreachable:
+ * read off the formula, never evaluated.
+ */
+export interface SeedContactPointRule {
+  objectApiName: string;
+  /** The rule's API name. */
+  name: string;
+  /** What it says of a record it refuses; empty when it says nothing. */
+  message: string;
+  /** The field it shows its message on; absent for one shown at the top of the page. */
+  field?: string;
+  /** The email and phone fields its formula reads, by the org's names. */
+  reads: string[];
+  /** Those of them the org requires of a record, which a seed fills with no rule of its template. */
+  required?: string[];
+}
+
+/** The {@link SeedContactPointRule}s of the objects a seed creates, or why they could not be listed. */
+export interface SeedContactPointRules {
+  rules: SeedContactPointRule[];
+  unread?: string;
 }
 
 /** The emails a seed's records make an org send against one daily limit, and what is left of it. */

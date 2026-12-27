@@ -250,6 +250,72 @@ describe('SeedOpsHandler — the org automation and the emails', () => {
     });
   });
 
+  it('names the validation rules that read an email the seed writes, and says a list the org refused beside what it runs', async () => {
+    const { request, query } = developerEdition();
+    const rule = {
+      Id: '03d000000000001AAA',
+      ValidationName: 'Email_Format',
+      NamespacePrefix: null,
+      ErrorDisplayField: null,
+      ErrorMessage: 'Give a real address.',
+      EntityDefinition: { QualifiedApiName: 'Contact' },
+    };
+    let refused = false;
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      version: '66.0',
+      query,
+      request: async (asked: unknown) =>
+        (asked as { url?: string }).url === '/tooling/composite'
+          ? {
+              compositeResponse: [
+                {
+                  referenceId: 'r0',
+                  httpStatusCode: 200,
+                  body: {
+                    Id: rule.Id,
+                    Metadata: { errorConditionFormula: 'NOT(CONTAINS(Email, ".com"))' },
+                  },
+                },
+              ],
+            }
+          : request(),
+      sobject: () => ({
+        describe: async () => ({
+          fields: [{ name: 'Email', type: 'email', createable: true, nillable: true, length: 80 }],
+        }),
+      }),
+      tooling: {
+        query: async (soql: string) => {
+          if (refused) throw new Error('INSUFFICIENT_ACCESS: no Tooling access');
+          return { done: true, records: soql.includes('FROM ValidationRule') ? [rule] : [] };
+        },
+      },
+    } as never);
+    await ask({ orgId: 'org-1', objects: ['Contact'] });
+    refused = true;
+    await ask({ orgId: 'org-1', objects: ['Contact'] });
+
+    const [named, unread] = posted('seed:automation:response').map(
+      (m) => m.payload.preview as SeedAutomationPreview,
+    );
+    expect(named.contactPointRules).toEqual({
+      rules: [
+        {
+          objectApiName: 'Contact',
+          name: 'Email_Format',
+          message: 'Give a real address.',
+          reads: ['Email'],
+        },
+      ],
+    });
+    expect(unread.contactPointRules).toEqual({
+      rules: [],
+      unread: 'INSUFFICIENT_ACCESS: no Tooling access',
+    });
+    // The rest of the read is answered all the same.
+    expect(unread.objects).toHaveLength(1);
+  });
+
   it('says on its own channel why the automation could not be read', async () => {
     developerEdition();
     read.mockRejectedValue(new Error('INVALID_SESSION_ID'));

@@ -1723,6 +1723,12 @@
       "jobMayHaveWritten_other": "{{formatted}} deles estavam em uma chamada que caiu depois de enviada: a org pode tê-los.",
       "jobLeft_one": "A execução foi interrompida antes de gravar {{formatted}} deles.",
       "jobLeft_other": "A execução foi interrompida antes de gravar {{formatted}} deles."
+    },
+    "contactPointRules": {
+      "title_one": "{{count}} regra de validação de {{org}} pode recusar um e-mail ou um número de telefone que esta execução grava. Ela é lida, não avaliada: a org decide na entrada de cada registro.",
+      "title_other": "{{count}} regras de validação de {{org}} podem recusar um e-mail ou um número de telefone que esta execução grava. Elas são lidas, não avaliadas: a org decide na entrada de cada registro.",
+      "reads": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
+      "unread": "Não foi possível listar as regras de validação de {{org}} ({{reason}}): uma delas pode recusar um e-mail ou um número de telefone que esta execução grava. A execução então reenvia o registro em outra forma e, por fim, sem o campo."
     }
   },
   "sync": {

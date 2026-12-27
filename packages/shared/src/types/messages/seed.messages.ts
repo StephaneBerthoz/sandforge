@@ -754,10 +754,15 @@ export interface SeedScenarioPreparation {
     caseStatus: { open: string; closed: string };
   };
   /**
-   * Each object the run writes, in insert order, with its records; an
-   * optional one is skipped by an org without it.
+   * Each object the run writes, in insert order, with its records and the
+   * fields its rows give; an optional one is skipped by an org without it.
    */
-  objects: Array<{ objectApiName: string; recordCount: number; optional?: boolean }>;
+  objects: Array<{
+    objectApiName: string;
+    recordCount: number;
+    optional?: boolean;
+    fields?: string[];
+  }>;
   /** The tests the pack's utterances make. */
   tests: number;
   /** Whether the statuses are the org's, or the defaults because the org would not say, with why. */

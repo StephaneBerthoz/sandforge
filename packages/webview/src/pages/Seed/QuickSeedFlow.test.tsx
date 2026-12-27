@@ -568,6 +568,76 @@ describe('QuickSeedFlow', () => {
       expect(posted('seed:automation')).toHaveLength(1);
     });
 
+    it('names the org’s rules that may refuse the phone a template draws, before Start', () => {
+      const [account, contact] = mockTemplate.objects;
+      const quickSeed: QuickSeedState = {
+        ...baseQuickSeed,
+        phase: 'confirm',
+        selectedTemplate: {
+          ...mockTemplate,
+          objects: [
+            account,
+            {
+              ...contact,
+              fieldRules: [
+                { fieldApiName: 'Phone', fieldType: 'phone', ruleType: 'faker', config: {} },
+              ],
+            },
+          ],
+        },
+        selectedOrgId: 'org-1',
+      };
+      render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
+      const [asked] = posted('seed:automation') as unknown as Array<{ id: string }>;
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'resp-rules',
+              type: 'seed:automation:response',
+              timestamp: Date.now(),
+              correlationId: asked.id,
+              payload: {
+                orgId: 'org-1',
+                objects: ['Account', 'Contact'],
+                preview: {
+                  org: 'dev1',
+                  objectsRead: ['Account', 'Contact'],
+                  objects: [],
+                  emailsPerRecord: [],
+                  alertsAsSingle: false,
+                  bypasses: [],
+                  bypassesHeld: [],
+                  unread: [],
+                  blinded: false,
+                  conditionsNotRead: 0,
+                  contactPointRules: {
+                    rules: [
+                      {
+                        objectApiName: 'Contact',
+                        name: 'Phone_Format',
+                        message: 'Phone format',
+                        field: 'Phone',
+                        reads: ['Phone'],
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+      });
+
+      expect(screen.getByTestId('seed-contact-rule-Contact-Phone_Format').textContent).toContain(
+        'Phone_Format (Phone) — Phone format',
+      );
+      // Named, not a refusal: Start stays free.
+      expect((screen.getByTestId('btn-quick-seed-start') as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+    });
+
     it('holds Start back by the emails of what still runs once the box that mutes is ticked', () => {
       const quickSeed: QuickSeedState = {
         ...baseQuickSeed,

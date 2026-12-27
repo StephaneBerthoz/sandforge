@@ -17,6 +17,7 @@ import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
+import { SeedContactPointRulesNotice } from '../SeedContactPointRulesNotice';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
@@ -263,6 +264,17 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                   records={records}
                   mute={{ checked: scenario.muteAutomation, onChange: scenario.setMuteAutomation }}
                   countsFrom="scenario"
+                />
+              )}
+              {/* The org's rules that may refuse the emails and numbers it writes. */}
+              {scenario.orgId && preparation && (
+                <SeedContactPointRulesNotice
+                  automation={automation}
+                  orgName={runOrgName}
+                  written={preparation.objects.map(({ objectApiName, fields = [] }) => ({
+                    objectApiName,
+                    fields,
+                  }))}
                 />
               )}
               {/* The run's question says its cost, before anything is taken. */}

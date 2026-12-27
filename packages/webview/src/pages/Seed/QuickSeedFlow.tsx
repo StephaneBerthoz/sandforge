@@ -24,6 +24,8 @@ import { seedEndSpoken } from './seedEndSpoken';
 import { refusalsOf, SeedStoppedByFile } from './SeedRunStop';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
+import { SeedContactPointRulesNotice } from './SeedContactPointRulesNotice';
+import { writtenBy } from './contactPointRules';
 import { SeedLocalePicker } from './SeedLocalePicker';
 import { TemplateContactPointsOption } from './TemplateContactPointsOption';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
@@ -263,6 +265,13 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                   }}
                 />
               )}
+
+              {/* The org's rules that may refuse the emails and numbers it writes. */}
+              <SeedContactPointRulesNotice
+                automation={automation}
+                orgName={runOrgName}
+                written={writtenBy(written, quickSeed.keepContactPoints)}
+              />
 
               {/* The addresses and numbers the template sets itself, and the
                   choice to keep them: the run replaced them unsaid. */}

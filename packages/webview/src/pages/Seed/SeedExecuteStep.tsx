@@ -12,6 +12,8 @@ import type { ObjectFieldConfig } from './Step3_ConfigureFields';
 import type { SeedVolumes } from './seedRelationDrafts';
 import { personaName } from './Persona/personaText';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
+import { SeedContactPointRulesNotice } from './SeedContactPointRulesNotice';
+import { writtenBy } from './contactPointRules';
 import type { SeedAutomationState } from './useSeedAutomation';
 import { SeedLocalePicker } from './SeedLocalePicker';
 import { TemplateContactPointsOption } from './TemplateContactPointsOption';
@@ -230,6 +232,17 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
             orgName={orgName}
             records={records}
             {...(mute ? { mute } : {})}
+          />
+        </div>
+      )}
+
+      {/* The org's rules that may refuse the emails and numbers it writes. */}
+      {automation && contactPoints && !isRunning && (
+        <div className="mb-2">
+          <SeedContactPointRulesNotice
+            automation={automation}
+            orgName={orgName}
+            written={writtenBy(contactPoints.objects, contactPoints.checked)}
           />
         </div>
       )}

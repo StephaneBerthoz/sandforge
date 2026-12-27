@@ -239,13 +239,19 @@ describe('prepareScenario — a pack compiled for an org', () => {
     });
     const compiled = compileScenario(RETAIL_ORDERS_PACK, preparation.options);
     const comments = compiled.template.objects.find((o) => o.objectApiName === 'CaseComment');
-    expect(preparation.objects).toEqual([
+    expect(preparation.objects.map(({ fields: _fields, ...object }) => object)).toEqual([
       { objectApiName: 'Account', recordCount: 10 },
       { objectApiName: 'Contact', recordCount: 10 },
       { objectApiName: 'Case', recordCount: 30 },
       { objectApiName: 'CaseComment', recordCount: comments?.recordCount },
       { objectApiName: 'Knowledge__kav', recordCount: 6, optional: true },
     ]);
+    // The fields its rows give, which the confirmation holds the org's rules against.
+    const fieldsOf = (name: string): string[] | undefined =>
+      preparation.objects.find((o) => o.objectApiName === name)?.fields;
+    expect(fieldsOf('Contact')).toEqual(expect.arrayContaining(['LastName', 'Email', 'Phone']));
+    expect(fieldsOf('Knowledge__kav')).toContain('Answer__c');
+    expect(fieldsOf('Case')).not.toContain('Email');
     expect(preparation.tests).toBe(compiled.tests.length);
     expect(preparation.caseStatusFrom).toEqual({ from: 'org' });
     // Each case is written with the org's own words.

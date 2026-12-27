@@ -4,6 +4,7 @@ import type {
   BaseMessage,
   SalesforceOrg,
   SeedExecutionResult,
+  SeedAutomationPreview,
   SeedScenarioPreparation,
 } from '@sandforge/shared';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
@@ -72,6 +73,20 @@ const PREPARATION: SeedScenarioPreparation = {
   tests: 14,
   caseStatusFrom: { from: 'org' },
   knowledge: { available: false, reason: 'Salesforce Knowledge is not turned on in it' },
+};
+
+/** An org that runs nothing as the records are created. */
+const NOTHING_RUNS: SeedAutomationPreview = {
+  org: 'dev',
+  objectsRead: [],
+  objects: [],
+  emailsPerRecord: [],
+  alertsAsSingle: false,
+  bypasses: [],
+  bypassesHeld: [],
+  unread: [],
+  blinded: false,
+  conditionsNotRead: 0,
 };
 
 function result(
@@ -400,6 +415,45 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
         publishes: true,
       },
     ]);
+  });
+
+  it('names on the confirmation the org’s rules that may refuse the emails its rows give', () => {
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', {
+      preparation: {
+        ...PREPARATION,
+        objects: PREPARATION.objects.map((object) => ({
+          ...object,
+          fields: object.objectApiName === 'Contact' ? ['LastName', 'Email'] : ['Name'],
+        })),
+      },
+    });
+    const rule = { name: 'Email_Format', message: 'Give a real address.', reads: ['Email'] };
+    answer('seed:automation', 'seed:automation:response', {
+      orgId: 'org-dev',
+      objects: PREPARATION.objects.map(({ objectApiName }) => objectApiName),
+      preview: {
+        ...NOTHING_RUNS,
+        contactPointRules: {
+          rules: [
+            { ...rule, objectApiName: 'Contact' },
+            { ...rule, objectApiName: 'Account' },
+          ],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('seed-contact-rule-Contact-Email_Format').textContent).toContain(
+      'Reads Email, which the run writes unreachable',
+    );
+    expect(screen.queryByTestId('seed-contact-rule-Account-Email_Format')).toBeNull();
   });
 
   it('offers both boxes on the confirmation, sends them, and names the checkpoint in the results', () => {

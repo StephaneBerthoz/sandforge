@@ -264,6 +264,12 @@ export function prepareScenario(
           objectApiName: object.objectApiName,
           recordCount: object.recordCount,
           ...(object.optional === true ? { optional: true } : {}),
+          fields: [
+            ...new Set([
+              ...object.fieldRules.map((rule) => rule.fieldApiName),
+              ...(object.rows ?? []).flatMap((row) => Object.keys(row.values)),
+            ]),
+          ],
         })),
       tests: compiled.tests.length,
       caseStatusFrom:

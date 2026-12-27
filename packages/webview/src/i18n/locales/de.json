@@ -1723,6 +1723,12 @@
       "jobMayHaveWritten_other": "{{formatted}} davon waren in einem Aufruf, der nach dem Senden abbrach: Die Org enthält sie möglicherweise.",
       "jobLeft_one": "Der Lauf wurde gestoppt, bevor {{formatted}} davon geschrieben wurde.",
       "jobLeft_other": "Der Lauf wurde gestoppt, bevor {{formatted}} davon geschrieben wurden."
+    },
+    "contactPointRules": {
+      "title_one": "{{count}} Validierungsregel von {{org}} kann eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Sie wird gelesen, nicht ausgewertet: Die Org entscheidet bei jedem Datensatz.",
+      "title_other": "{{count}} Validierungsregeln von {{org}} können eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Sie werden gelesen, nicht ausgewertet: Die Org entscheidet bei jedem Datensatz.",
+      "reads": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
+      "unread": "Die Validierungsregeln von {{org}} konnten nicht aufgelistet werden ({{reason}}): Eine von ihnen kann eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Der Lauf sendet den Datensatz dann in einer anderen Form erneut und zuletzt ohne das Feld."
     }
   },
   "sync": {
