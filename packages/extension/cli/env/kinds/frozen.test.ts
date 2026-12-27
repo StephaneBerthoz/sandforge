@@ -37,7 +37,6 @@ import {
   frozenDryRunCount,
   frozenDryRunLine,
   frozenPreviewLine,
-  frozenNotCheckedLines,
   frozenRefreshOf,
   frozenRemoveLine,
   frozenRunCount,
@@ -622,16 +621,14 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
       failed: [],
       notChecked: `not fully checked: its presence keys, ${since}`,
     });
-    expect(frozenNotCheckedLines(verify(['presence', 'personcontact']))).toEqual([
-      `      not fully checked: its presence keys and its person accounts, ${since}`,
-    ]);
+    expect(frozenRefreshOf(verify(['presence', 'personcontact']))).toMatchObject({
+      notChecked: `not fully checked: its presence keys and its person accounts, ${since}`,
+    });
     // A check this version does not know yet is named as the script names it.
-    expect(frozenNotCheckedLines(verify(['counts']))).toEqual([
-      `      not fully checked: its counts check, ${since}`,
-    ]);
+    expect(frozenRefreshOf(verify(['counts']))).toMatchObject({
+      notChecked: `not fully checked: its counts check, ${since}`,
+    });
     expect(frozenRefreshOf(verify())).toEqual({ failed: [] });
-    expect(frozenNotCheckedLines(verify())).toEqual([]);
-    expect(frozenNotCheckedLines({ tool: 'sandforge-frozen', step: 'load' })).toEqual([]);
   });
 
   it('tells a frozen run’s sas from another run’s summary', () => {

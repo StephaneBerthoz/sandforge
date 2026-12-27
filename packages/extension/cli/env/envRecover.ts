@@ -122,7 +122,6 @@ import {
 import { StepAnswerError } from './kinds/common.js';
 import { forgeRunCount, readForgeRun, type ForgeRunAnswer } from './kinds/forge.js';
 import {
-  frozenNotCheckedOf,
   frozenRunCount,
   frozenSasOf,
   readFrozenRun,
@@ -476,8 +475,6 @@ interface RunRebuilt {
   status: EnvResourceStatus;
   /** A users run's: the number `sandforge users` gave it. */
   users?: number;
-  /** A frozen load's: what its verification left unchecked, in words. */
-  notChecked?: string;
 }
 
 /** Whether what a seed run's removals kept leaves nothing of it to take: the removal's own plan, empty. */
@@ -860,8 +857,6 @@ interface ResourceRebuilt {
   state: EnvResourceState;
   firstStartedAt: string;
   lastEndedAt?: string;
-  /** What the verification of its last run left unchecked, in words. */
-  notChecked?: string;
 }
 
 /** The kind a resource's files say, or the refusal of two. */
@@ -946,7 +941,6 @@ async function rebuildResource(
         );
       }
       const answer = read?.kind === 'frozen' ? read.answer : undefined;
-      const notChecked = frozenNotCheckedOf(answer?.verdict);
       rebuilt.push({
         run: {
           n,
@@ -958,7 +952,6 @@ async function rebuildResource(
           ...(whole ? { takenBack: true as const } : {}),
         },
         status: answer !== undefined ? frozenStatusOf(answer) : 'applying',
-        ...(notChecked !== undefined ? { notChecked } : {}),
       });
       // A reload whose purge took the loads before it whole: what its own report says.
       if (answer !== undefined && reloadPurgedWhole(answer)) {
@@ -1064,9 +1057,6 @@ async function rebuildResource(
     },
     firstStartedAt: started[0] ?? new Date(0).toISOString(),
     ...(ended.length > 0 ? { lastEndedAt: ended.at(-1) } : {}),
-    ...(status !== 'destroyed' && last?.notChecked !== undefined
-      ? { notChecked: last.notChecked }
-      : {}),
   };
 }
 
@@ -1323,7 +1313,6 @@ export async function recoverEnvState(
               runs: r.state.runs.map((run) => run.n),
               takenBack: r.state.runs.filter((run) => run.takenBack === true).map((run) => run.n),
               inFile: inFile.has(r.name),
-              ...(r.notChecked !== undefined ? { notChecked: r.notChecked } : {}),
             },
           ]),
         ),
@@ -1365,8 +1354,7 @@ export function recoverLines(result: EnvRecoverResult): string[] {
           : `; ${ranksLine(resource.takenBack)} taken back`;
     lines.push(
       `  ${name.padEnd(width)}  ${resource.kind}, ${resource.status}: ${ranksLine(resource.runs)}${back}` +
-        (resource.inFile ? '' : '; gone from the file') +
-        (resource.notChecked !== undefined ? `; ${resource.notChecked}` : ''),
+        (resource.inFile ? '' : '; gone from the file'),
     );
   }
   if (result.checkpoints.before !== undefined) {

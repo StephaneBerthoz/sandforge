@@ -1301,8 +1301,6 @@ export interface EnvRecoveredResource {
   takenBack: number[];
   /** Whether the file still has it: one it no longer has, the next plan deletes. */
   inFile: boolean;
-  /** What its last run's own verification left unchecked, in words: absent when it checked all of it. */
-  notChecked?: string;
 }
 
 /**

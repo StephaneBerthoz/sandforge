@@ -795,8 +795,9 @@ const CHECKED_OF: Readonly<Record<string, string>> = {
  * What a verification left unchecked, in words; nothing when it made every
  * check. The checks that read the dataset are not made once it is no longer
  * the one the load read: a verdict that PASSED without them was read as whole.
+ * The verification a load chains has just read it, and leaves none.
  */
-export function frozenNotCheckedOf(
+function frozenNotCheckedOf(
   verdict: Pick<NonNullable<FrozenRunAnswer['verdict']>, 'notChecked'> | undefined,
 ): string | undefined {
   const names = verdict?.notChecked ?? [];
@@ -806,13 +807,6 @@ export function frozenNotCheckedOf(
     `not fully checked: ${what}, as the dataset that load read is no longer in its folder, or ` +
     'was extracted again since'
   );
-}
-
-/** The line a step of a frozen resource's load says under it when its verification left some of it unchecked. */
-export function frozenNotCheckedLines(answer: unknown): string[] {
-  const read = z.object({ verdict: verdictSchema.pick({ notChecked: true }) }).safeParse(answer);
-  const said = read.success ? frozenNotCheckedOf(read.data.verdict) : undefined;
-  return said !== undefined ? [`      ${said}`] : [];
 }
 
 /**

@@ -632,6 +632,10 @@ describe('plan and apply a frozen resource', () => {
           'longer in its folder, or was extracted again since',
       ),
     });
+    // An apply that writes nothing prints the same plan.
+    const idle = await run(['apply', '--org', 'TGT', '--yes']);
+    expect(idle.code, idle.said).toBe(0);
+    expect(stdout.join('') + idle.said).toContain('not fully checked: its presence keys');
     // Loaded again from where it is now, everything is checked again.
     const again = await apply('--replace', 'claims');
     expect(again.code, again.said).toBe(0);

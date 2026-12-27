@@ -1146,36 +1146,6 @@ describe('what an apply says', () => {
     ]);
   });
 
-  it('names under a load’s step what its verification did not check, the resource applied', async () => {
-    const { plan } = await planned(resolvedOf());
-    const lines = runResultLines(
-      {
-        plan,
-        steps: [
-          {
-            resource: 'claims',
-            action: 'create',
-            phase: 'run',
-            run: 1,
-            script: 'sandforge-frozen',
-            exitCode: 0,
-            status: 'applied',
-            objects: [],
-            answer: { verdict: { status: 'PASSED', objects: [], notChecked: ['personcontact'] } },
-          },
-        ],
-        status: 'success',
-        state: { serial: 2 },
-      },
-      'apply',
-    );
-
-    expect(lines).toContain(
-      '      not fully checked: its person accounts, as the dataset that load read is no longer in ' +
-        'its folder, or was extracted again since',
-    );
-  });
-
   it('says of a users removal the assignments and memberships it deleted, apart from the users it put back, by what it put back', async () => {
     const { plan } = await planned(resolvedOf());
     const user = (n: number) => `00500000000000${n}AAA`;
