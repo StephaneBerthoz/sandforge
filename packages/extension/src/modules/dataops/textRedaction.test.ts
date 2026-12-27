@@ -114,6 +114,10 @@ describe('redactText', () => {
       ['Amex 3782 822463 10005 01 2026 0822', 'Amex [CARD NUMBER]'],
       ['Card 4111 1111 1111 1111 12345', 'Card [CARD NUMBER]'],
       ['Ref 12345 4111 1111 1111 1111', 'Ref [CARD NUMBER]'],
+      ['Paid 4111111111111111EUR today', 'Paid [CARD NUMBER]EUR today'],
+      ['Paid 4111 1111 1111 1111EUR today', 'Paid [CARD NUMBER]EUR today'],
+      ['Card 4111111111111111expires 12/27', 'Card [CARD NUMBER]expires 12/27'],
+      ['Serial 4111111111111111A7B2', 'Serial 4111111111111111A7B2'],
       // Named an account's, it takes the account's token.
       ['Account number: 4111 1111 1111 1111', 'Account number: [ACCOUNT NUMBER]'],
     ]) {

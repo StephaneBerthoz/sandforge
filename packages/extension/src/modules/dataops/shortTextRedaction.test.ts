@@ -369,9 +369,14 @@ describe('redactShortText', () => {
     }
     // Twenty digits by four, the last four an expiry or a year, are written
     // as a card and its date are: sixteen of them that pass Luhn are taken
-    // for a card. Four that read as neither keep the number as read.
+    // for a card. So are the first sixteen before any other four, where an
+    // issuer gives cards that begin so.
     expect(redact('4111 1111 1111 1111 2027')).toBe('[CARD NUMBER] 2027');
-    expect(redact('4111 1111 1111 1111 6855')).toBe('4111 1111 1111 1111 6855');
+    expect(redact('4111 1111 1111 1111 6855')).toBe('[CARD NUMBER] 6855');
+    expect(redact('1000 2000 3000 4000 6855')).toBe('1000 2000 3000 4000 6855');
+    // Run into a currency, or into letters alone.
+    expect(redact('Paid 4111111111111111EUR')).toBe('Paid [CARD NUMBER]EUR');
+    expect(redact('4111111111111111A7B2')).toBe('4111111111111111A7B2');
   });
 
   it('takes a card beside an Amex cryptogram, beside another card, and beside an expiry and a cryptogram', () => {
@@ -389,11 +394,9 @@ describe('redactShortText', () => {
     expect(redact('4111 1111 1111 1111 1227 123')).toBe('[CARD NUMBER] 1227 123');
     expect(redact('4111 1111 1111 1111 12 2027 123')).toBe('[CARD NUMBER] 12 2027 123');
     expect(redact('4111 1111 1111 1111 12-2027 123')).toBe('[CARD NUMBER] 12-2027 123');
-    // Four digits that read as no date beside a card that is no Amex, and
-    // two groups of four, stay as read.
-    for (const text of ['4111 1111 1111 1111 1330', '4111 1111 1111 1111 5678 1227']) {
-      expect(redact(text), text).toBe(text);
-    }
+    // Two groups of four more are a longer number, and stay as read.
+    expect(redact('4111 1111 1111 1111 1330')).toBe('[CARD NUMBER] 1330');
+    expect(redact('4111 1111 1111 1111 5678 1227')).toBe('4111 1111 1111 1111 5678 1227');
   });
 
   it('takes a card and the number after it apart, though the digits of the two pass Luhn as one card', () => {

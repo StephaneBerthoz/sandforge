@@ -691,15 +691,19 @@ mask:
   no-break or a thin space read as a space and a no-break hyphen as a
   hyphen, as in a long text; split otherwise, by slashes, tabs, two spaces or
   an en dash, `4111/1111/1111/1111`, or run into a word that says a card,
-  `Nº4111 1111 1111 1111`, it is one where its first digits are those a card
+  `Nº4111 1111 1111 1111`, or into a currency or other letters alone after it,
+  `4111111111111111EUR`, it is one where its first digits are those a card
   issuer gives (Visa, Mastercard, American Express, Discover, JCB, UnionPay,
-  Maestro, RuPay, Mir); a
+  Maestro, RuPay, Mir) -- letters and digits mixed after it are a code's,
+  `4111111111111111A7B2`, and stay --; a
   date, an expiry and a cryptogram written beside it stay as read,
   `[CARD NUMBER] 12/27`, `[CARD NUMBER] 1227 123`, and so does anything else
   beside a card whose first digits are an issuer's, five digits or a phone
-  number, `[CARD NUMBER] 0612345678` (more digits by four after a card make
+  number, `[CARD NUMBER] 0612345678`, or one more group of four,
+  `[CARD NUMBER] 6855` (more digits by four after a card make
   a longer number: a reference of twenty-four
-  digits by four stays as read; one of twenty whose first or last four read
+  digits by four stays as read; one of twenty whose first sixteen an issuer
+  may give, or whose first or last four read
   as an expiry or a year, or of twenty-three whose first four read so or
   whose last seven read as an expiry and a cryptogram, has the rest
   replaced where it passes Luhn, as a card and its date are written so); a

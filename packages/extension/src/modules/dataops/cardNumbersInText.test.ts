@@ -70,7 +70,39 @@ describe('cardNumbersIn', () => {
     expect(cardsOf('CB4111111111111111')).toEqual(['4111111111111111']);
     expect(cardsOf('carte4111-1111-1111-1111')).toEqual(['4111-1111-1111-1111']);
     expect(cardsOf('Visa4111 1111 1111 1111exp 12/27')).toEqual(['4111 1111 1111 1111']);
-    for (const text of ['SKU-A4111111111111111', 'casino4111111111111111', '4111111111111111AB']) {
+    for (const text of ['SKU-A4111111111111111', 'casino4111111111111111']) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('finds a card run into a currency or into letters alone, and none in a code that mixes both', () => {
+    for (const [card, after] of [
+      ['4111111111111111', 'EUR'],
+      ['4111 1111 1111 1111', 'EUR'],
+      ['4111-1111-1111-1111', 'USD.'],
+      ['4111111111111111', 'expires 12/27'],
+      ['4111111111111111', 'AB'],
+      ['378282246310005', 'CHF'],
+      ['5500 0000 0000 0004', '\u00a3 due'],
+    ]) {
+      expect(cardsOf(`Paid ${card}${after}`), `${card}${after}`).toEqual([card]);
+      expect(cardsOf(`CB${card}${after}`), `CB${card}${after}`).toEqual([card]);
+    }
+    for (const text of [
+      // Letters, then digits again: a serial number, a digest.
+      '4111111111111111A7B2',
+      '4111 1111 1111 1111EUR50',
+      '4111111111111111abcdef0123456789',
+      // Fails Luhn: an order number.
+      '4111111111111112EUR',
+      'Order 4539578763621487FR',
+      // Passes it, and no issuer gives a card that starts so: a barcode, a record's id.
+      '1000200030004000EUR',
+      '003000000000004AAA',
+      // Fourteen digits, twenty.
+      '41111111111111EUR',
+      '41111111111111111111EUR',
+    ]) {
       expect(cardsOf(text), text).toEqual([]);
     }
   });
@@ -105,6 +137,21 @@ describe('cardNumbersIn', () => {
     expect(cardsOf(`${visa} ${amex} 5678`)).toEqual([visa, amex]);
   });
 
+  it('finds a card with one more group of four after it, and none where the number goes on', () => {
+    expect(cardsOf('4111 1111 1111 1111 6855')).toEqual(['4111 1111 1111 1111']);
+    expect(cardsOf('Card 5500-0000-0000-0004-1330, call')).toEqual(['5500-0000-0000-0004']);
+    for (const text of [
+      '6855 4111 1111 1111 1111',
+      '4111 1111 1111 1111 6855 12',
+      '4111 1111 1111 1111 6855 7108',
+      // Begins as no issuer's card does, though it passes Luhn, or fails it.
+      '1000 2000 3000 4000 6855',
+      '4111 1111 1111 1112 6855',
+    ]) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
   it('finds a card beside a phone or another long number, never sixteen digits of a longer one by four', () => {
     for (const beside of ['12345', '0698765432', '06 98 76 54 32', '090-1234-5678', '123456789']) {
       expect(cardsOf(`4111 1111 1111 1111 ${beside}`), beside).toEqual(['4111 1111 1111 1111']);
@@ -115,8 +162,7 @@ describe('cardNumbersIn', () => {
       expect(cardsOf(`${before} 4111 1111 1111 1111`), before).toEqual(['4111 1111 1111 1111']);
     }
     for (const text of [
-      // Twenty and twenty-four digits by four.
-      '4111 1111 1111 1111 6855',
+      // Twenty-four digits by four.
       '4111 1111 1111 1111 5678 1227',
       '4111 1111 1111 1111 2027 5678',
       '7656 5018 0921 7168 7108 5706',

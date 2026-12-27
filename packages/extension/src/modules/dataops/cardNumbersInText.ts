@@ -10,7 +10,8 @@
  *
  * One number in ten passes Luhn. Where a card is written as cards are not
  * usually — its groups split by a slash, a tab or two spaces, run into the
- * word before it — or stands beside anything else than its date and its
+ * word before it or into letters after it, "4111111111111111EUR" — or stands
+ * beside anything else than its date and its
  * cryptogram, its first digits must also be those a card issuer gives
  * ({@link hasAnIssuer}): a row of years, "2021 / 2022 / 2023 / 2024", is no
  * card.
@@ -50,6 +51,15 @@ const WORD_LOOKBACK = 16;
 
 /** The words a card number runs into: its expiry's, its cryptogram's. */
 const CARD_WORD_AFTER = /^(?:exp|cv[vc])/i;
+
+/**
+ * Letters alone up to a space or a sign, a currency's among them, "EUR":
+ * where digits come after them, "A7B2", the whole is a code.
+ */
+const LETTERS_ALONE = /^\p{L}+(?![\p{L}\p{N}])/u;
+
+/** How far after a number those letters are read. */
+const LETTERS_LOOKAHEAD = 24;
 
 /** The most and the fewest digits a card number has, as this module proves one. */
 const CARD_MOST_DIGITS = 19;
@@ -116,12 +126,15 @@ function writtenAsACard(lengths: readonly number[]): boolean {
  * beside it: two numbers side by side, "Lot 20241105 0001234509", make none.
  *
  * @param glued - Whether the first group is run into a word that says a card.
+ * @param lettered - Whether the last one runs into letters: a card that ends
+ *   there is one an issuer gives.
  * @param others - The groups of other numbers ({@link groupsOfOthers}).
  */
 function runsOf(
   text: string,
   groups: readonly Group[],
   glued: boolean,
+  lettered: boolean,
   others: ReadonlyMap<number, boolean>,
 ): Run[] {
   const runs: Run[] = [];
@@ -144,7 +157,8 @@ function runsOf(
       if (last + 1 < groups.length && others.get(groups[last + 1][0])) continue;
       if (!writtenAsACard(lengths) || !passesLuhn(digits)) continue;
       const issued = hasAnIssuer(digits);
-      if (issued || (usual && !YEARS.test(digits))) runs.push({ first, last, digits, issued });
+      const plain = usual && !(lettered && last === groups.length - 1);
+      if (issued || (plain && !YEARS.test(digits))) runs.push({ first, last, digits, issued });
     }
   }
   return runs;
@@ -179,23 +193,29 @@ function besideItsDate(text: string, neighbours: readonly Group[], amex: boolean
 
 /**
  * Whether the groups of four that run on from a card, before it and after it,
- * leave it one: none, or a single one that reads as a date, or an Amex's
- * cryptogram. A reference by four of which sixteen digits pass Luhn, as one
- * run in ten does, "7656 5018 0921 7168 7108 5706", and a French account
- * number by four, are longer numbers, not a card beside another. Those before
+ * leave it one: none, or a single one that reads as a date, an Amex's
+ * cryptogram, or a group of four and no more after sixteen digits, "4111 1111
+ * 1111 1111 6855", which one reference of twenty digits in forty begins with
+ * and a card left whole costs more than. A longer reference by four of which
+ * sixteen digits pass Luhn, as one run in ten does, "7656 5018 0921 7168 7108
+ * 5706", and a French account number by four, are longer numbers, not a card
+ * beside another. Those before
  * the card that another group starts are that number's, "123-45-6789 4111
  * 1111 1111 1111"; so is the last one after it, before a group of another
  * length, "4111 1111 1111 1111 0171 7654309", unless the text's number ends
  * there with a shorter group, as an account number by four does.
  *
  * @param before - The groups before the card, the nearest first.
+ * @param digits - The card's.
  */
 function endsTheFours(
   text: string,
   before: readonly Group[],
   after: readonly Group[],
-  amex: boolean,
+  digits: string,
 ): boolean {
+  const amex = AMEX.test(digits);
+  const firstSixteen = digits.length === 16 && before.length === 0 && after.length === 1;
   const lengthOf = ([from, to]: Group): number => to - from;
   const foursOf = (side: readonly Group[]): string[] => {
     const other = side.findIndex((group) => lengthOf(group) !== 4);
@@ -208,7 +228,10 @@ function endsTheFours(
   const next = after.at(behind.length);
   if (next !== undefined && (lengthOf(next) > 4 || behind.length + 1 < after.length)) behind.pop();
   const fours = [...(ahead.length < before.length ? [] : ahead), ...behind];
-  return fours.length === 0 || (fours.length === 1 && (amex || DATE_OF_FOUR.test(fours[0])));
+  return (
+    fours.length === 0 ||
+    (fours.length === 1 && (amex || firstSixteen || DATE_OF_FOUR.test(fours[0])))
+  );
 }
 
 /** How many groups beside a card are read: past them, they are no date's. */
@@ -231,9 +254,10 @@ function cardsAmong(
   text: string,
   groups: readonly Group[],
   glued: boolean,
+  lettered: boolean,
   others: ReadonlyMap<number, boolean>,
 ): Group[] {
-  const runs = runsOf(text, groups, glued, others);
+  const runs = runsOf(text, groups, glued, lettered, others);
   if (runs.length === 0) return [];
   // A group another card holds is no neighbour of a run it does not overlap:
   // two cards one after the other. Per group, the latest start and the
@@ -262,10 +286,9 @@ function cardsAmong(
       if (latestStart[at] > last || others.has(groups[at][0])) break;
       after.push(groups[at]);
     }
-    const amex = AMEX.test(digits);
     return (
-      besideItsDate(text, [...before, ...after], amex) ||
-      (issued && endsTheFours(text, before, after, amex))
+      besideItsDate(text, [...before, ...after], AMEX.test(digits)) ||
+      (issued && endsTheFours(text, before, after, digits))
     );
   });
   const issued = kept.filter((run) => run.issued);
@@ -347,24 +370,22 @@ export function cardNumbersIn(text: string, proven: readonly Group[] = []): Grou
   // digits behind, "4111 1111 1111 1111 (5678 1234)", would be left.
   for (const match of text.matchAll(NUMBER_IN_TEXT)) {
     if (match[0].startsWith('+')) continue;
-    found.push(...cardsAmong(text, groupsOf(match.index, match[0]), false, others));
+    found.push(...cardsAmong(text, groupsOf(match.index, match[0]), false, false, others));
   }
   for (const match of text.matchAll(DIGITS_AND_SIGNS)) {
     const groups = groupsOf(match.index, match[0]);
-    // Run into a letter, the first group and the last are a code's, but for a card's own words.
+    // Run into a letter, the first group and the last are a code's, but for a
+    // card's own words, and for letters alone after a card an issuer gives.
     const [start] = groups[0];
     const glued = /\p{L}/u.test(text.charAt(start - 1));
     const named =
       glued && CARD_WORD_BEFORE.test(text.slice(Math.max(0, start - WORD_LOOKBACK), start));
     if (glued && !named) groups.shift();
-    const after = match.index + match[0].length;
-    if (
-      /[\p{L}\p{N}]/u.test(text.charAt(after)) &&
-      !CARD_WORD_AFTER.test(text.slice(after, after + 3))
-    ) {
-      groups.pop();
-    }
-    found.push(...cardsAmong(text, groups, named, others));
+    const end = match.index + match[0].length;
+    const after = text.slice(end, end + LETTERS_LOOKAHEAD);
+    const lettered = /^[\p{L}\p{N}]/u.test(after) && !CARD_WORD_AFTER.test(after);
+    if (lettered && !LETTERS_ALONE.test(after)) groups.pop();
+    found.push(...cardsAmong(text, groups, named, lettered, others));
   }
   found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const cards: Array<[number, number]> = [];
