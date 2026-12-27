@@ -78,7 +78,7 @@ import {
   namedIn,
   redatedByAutomationLines,
 } from './redatedByAutomation.js';
-import { calledObjectsOf, callWritesOf, writtenOverOf } from './writtenOver.js';
+import { calledObjectsOf, callWritesOf, windowOfItsJournal, writtenOverOf } from './writtenOver.js';
 import { writtenSince } from '../../src/modules/seed/seedRunSweep.js';
 
 /** A 15- or 18-character Salesforce ID. */
@@ -1279,6 +1279,8 @@ export async function cliSweepInput(
     automation = { error: extractErrorMessage(err) };
   }
   const runUserId = summary.result.runUserId ?? user;
+  const window =
+    summary.result.writtenBetween ?? (await windowOfItsJournal(conn, summary, journals));
   const otherParts = partsBeside(ofTheRun).map(({ part, created: theirs }) => ({
     part,
     created: theirs,
@@ -1290,8 +1292,8 @@ export async function cliSweepInput(
     // or after its last, which the target's dates of its creations do not say.
     writtenBetween:
       writtenOver.length > 0
-        ? await writtenSince(summary.result.writtenBetween, callWritesOf(conn, summary, journals))
-        : summary.result.writtenBetween,
+        ? await writtenSince(window, callWritesOf(conn, summary, journals))
+        : window,
     created,
     ...(calledObjects.length > 0 ? { calledObjects } : {}),
     remap: new Set(

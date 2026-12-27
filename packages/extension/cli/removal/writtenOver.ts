@@ -11,6 +11,7 @@ import type { Connection } from 'jsforce';
 import { journalDirOf } from '../journalDir.js';
 import type { RunSummary } from './sweepCli.js';
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import { windowStillTold, type JournalDatesTarget } from '../../src/modules/forge/journalDates.js';
 import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
 import type { SweepTies } from '../../src/modules/forge/ForgeRunSweep.js';
 import { orgAheadOf, type RunWrites } from '../../src/modules/seed/seedRunSweep.js';
@@ -39,6 +40,29 @@ export function callWritesOf(
   if (summary.journal === undefined || !existsSync(summary.journal)) return undefined;
   const { calls } = journals.writeBoundsAt(summary.journal, summary.part);
   return calls && { ...calls, serverTime: removalOrg(conn, 'sandforge clone --sweep').serverTime };
+}
+
+/** The org, its recycle bin read with it: a run a removal took is dated by what it deleted. */
+export function withItsBin(conn: Connection): JournalDatesTarget {
+  return {
+    query: ((soql: string) => conn.query(soql, { scanAll: true })) as Connection['query'],
+    ...(conn.soap ? { soap: conn.soap } : {}),
+    deletedToo: true,
+  };
+}
+
+/**
+ * The window a sweep of a clone looks in once the org shows no more of the
+ * record its journal names first, or last: see `windowStillTold`. Nothing for
+ * a run whose journal is gone, or that the org and its clock date by nothing.
+ */
+export async function windowOfItsJournal(
+  conn: Connection,
+  summary: Pick<RunSummary, 'journal' | 'part'>,
+  journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
+): Promise<ForgeWrittenBetween | undefined> {
+  if (summary.journal === undefined || !existsSync(summary.journal)) return undefined;
+  return windowStillTold(journals.writeBoundsAt(summary.journal, summary.part), withItsBin(conn));
 }
 
 /**

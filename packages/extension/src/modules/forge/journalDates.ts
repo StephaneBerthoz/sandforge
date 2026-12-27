@@ -18,7 +18,12 @@ import { LATE_BY_MS } from './lateLanding.js';
  */
 export type JournalDatesTarget = Pick<Connection, 'query'> & {
   soap?: Pick<Connection['soap'], 'getServerTimestamp'>;
+  /** Whether it answers the records of its recycle bin too, whose system stamp is that of their delete. */
+  deletedToo?: true;
 };
+
+/** How many objects a run whose first or last record its target shows no more is dated by at most. */
+export const OBJECTS_DATED = 5;
 
 /**
  * How long past the journal's last line, on the clock of the machine that
@@ -50,6 +55,12 @@ export interface JournalWriteBounds {
   lastCreated?: JournalCreated;
   /** The objects of the records so found. */
   foundOf?: string[];
+  /**
+   * The first record it created of each object, the first first, and the last
+   * of each, the last first, of {@link OBJECTS_DATED} objects at most: what
+   * dates its window once the target shows its first or its last no more.
+   */
+  ofEach?: { first: JournalCreated[]; last: JournalCreated[] };
   /** The last records it wrote to since they were created, the last first. */
   lastUpdated?: JournalRecord[];
   /** The last articles it sent to be published after those, whose answer no line says. */
@@ -113,7 +124,9 @@ export async function datedByTarget(
   let to = ended.at;
   // A stamp is of the last save of a record, the second pass's among them: the
   // run began no later than its first call went, nor than its last record.
-  const from = begun.byStamp ? Math.min(begun.at, to, (await dates.firstCallAt()) ?? to) : begun.at;
+  const from = begun.byStamp
+    ? Math.min(begun.at, to, (await dates.onItsClock(bounds.calls?.at)) ?? to)
+    : begun.at;
   if (to < from) return undefined;
   if (scope === 'run') to = Math.max(to, await dates.lastUpdate());
   // A Bulk API job the run closed went on to its end after the run had
@@ -132,6 +145,40 @@ export async function datedByTarget(
     ...(landedLate?.length ? { landedLate } : {}),
     ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
   };
+}
+
+/**
+ * The window a sweep looks in, of a run whose first or last record the target
+ * shows no more: from the first record it still dates to the last one, the
+ * first and the last of each object, and to when the run's calls went, moved
+ * onto the target's clock. A feed item deleted is in no read, the recycle bin
+ * included: a clone that ended with one was swept once, and refused its second
+ * sweep for want of a window. None when neither says both.
+ *
+ * No removal is dated so: a window that ends after the run's last write, by
+ * the drift of one clock from the other, would take what someone changed
+ * right after it.
+ */
+export async function windowStillTold(
+  bounds: JournalWriteBounds,
+  target: JournalDatesTarget,
+): Promise<ForgeWrittenBetween | undefined> {
+  const dates = new DatesRead(target, bounds);
+  const firstDated = async (records: readonly JournalCreated[], after?: CreatedOn) => {
+    for (const record of records) {
+      const on = await dates.createdOn(record, after);
+      if (on) return on;
+    }
+    return undefined;
+  };
+  const begun = await firstDated(bounds.ofEach?.first ?? []);
+  const ended = await firstDated(bounds.ofEach?.last ?? [], begun);
+  const called = await dates.onItsClock(bounds.calls?.at);
+  const stopped = await dates.onItsClock(bounds.stoppedAt);
+  const from = Math.min(begun?.at ?? Number.POSITIVE_INFINITY, called ?? Number.POSITIVE_INFINITY);
+  const to = Math.max(ended?.at ?? Number.NEGATIVE_INFINITY, stopped ?? Number.NEGATIVE_INFINITY);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return undefined;
+  return { first: new Date(from).toISOString(), last: new Date(to).toISOString() };
 }
 
 /** The dates of a run's records, read from its target one at a time, and what they are held to. */
@@ -181,6 +228,14 @@ class DatesRead {
     return at !== undefined && (await this.mayBeItsWrite(at)) ? at : Number.NEGATIVE_INFINITY;
   }
 
+  /** A record's system stamp; undefined for one deleted, whose stamp is of its delete. */
+  private async stampOf(record: JournalRecord): Promise<number | undefined> {
+    if (!this.target.deletedToo) return this.dateOf(record, 'SystemModstamp');
+    const row = await this.fieldsOf(record, ['SystemModstamp', 'IsDeleted']);
+    const stamp = epochOf(row?.['SystemModstamp']);
+    return row?.['IsDeleted'] === false && Number.isFinite(stamp) ? stamp : undefined;
+  }
+
   /** A date of a record, or undefined when the target does not answer one. */
   private async dateOf(
     record: JournalRecord,
@@ -214,7 +269,7 @@ class DatesRead {
     // A machine whose clock runs ahead of the target's dates its part late.
     if (created < since) since += Math.min(0, await this.ahead());
     if (!(created < since) && created >= after) return { at: created, byStamp: false };
-    const stamp = await this.dateOf(record, 'SystemModstamp');
+    const stamp = await this.stampOf(record);
     if (stamp === undefined || stamp < Math.max(created, after)) return undefined;
     if (!(await this.mayBeItsWrite(stamp))) return undefined;
     if (first && (await this.changedByAnother(record, since))) return undefined;
@@ -227,11 +282,12 @@ class DatesRead {
     return landed > epochOf(this.bounds.stoppedAt) + (await this.ahead()) + LATE_BY_MS;
   }
 
-  /** When the first call of the run went, on the target's clock; undefined where it cannot be read. */
-  async firstCallAt(): Promise<number | undefined> {
-    const at = epochOf(this.bounds.calls?.at);
+  /** A time of the journal, on the target's clock; undefined where that cannot be read. */
+  async onItsClock(time: string | undefined): Promise<number | undefined> {
+    const at = epochOf(time);
+    if (!Number.isFinite(at)) return undefined;
     const ahead = await this.aheadOf();
-    return Number.isFinite(at) && ahead !== undefined ? at + ahead : undefined;
+    return ahead === undefined ? undefined : at + ahead;
   }
 
   /**

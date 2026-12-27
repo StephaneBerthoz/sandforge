@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { datedByTarget, type JournalDatesTarget, type JournalWriteBounds } from './journalDates.js';
+import {
+  datedByTarget,
+  windowStillTold,
+  type JournalDatesTarget,
+  type JournalWriteBounds,
+} from './journalDates.js';
 
 const ACCOUNT = '001000000000101AAA';
 const CONTACT = '003000000000101AAA';
@@ -10,7 +15,7 @@ const COLLEAGUE = '005000000000002AAA';
 const MINUTE = 60_000;
 
 /** A target that holds these records, its clock this far ahead of the machine's when it reads. */
-function holding(rows: Record<string, Record<string, string>>, aheadMs?: number) {
+function holding(rows: Record<string, Record<string, string | boolean>>, aheadMs?: number) {
   const clock = { reads: 0 };
   const target = {
     query: async (soql: string) => {
@@ -255,5 +260,91 @@ describe('datedByTarget', () => {
       first: '2026-10-13T10:00:02.000Z',
       last: '2026-10-13T10:00:30.000Z',
     });
+  });
+});
+
+describe('windowStillTold', () => {
+  const FEED = '0D5000000000101AAA';
+  const of = (objectApiName: string, id: string) => ({
+    objectApiName,
+    id,
+    since: '2026-10-13T10:00:00.000Z',
+  });
+  /** That run, which wrote a feed item last. */
+  const ENDED_WITH_FEED: JournalWriteBounds = {
+    ...BOUNDS,
+    lastCreated: of('FeedItem', FEED),
+    ofEach: {
+      first: [of('Account', ACCOUNT), of('Contact', CONTACT), of('FeedItem', FEED)],
+      last: [of('FeedItem', FEED), of('Contact', CONTACT), of('Account', ACCOUNT)],
+    },
+  };
+  const NO_CLOCK: JournalWriteBounds = { ...ENDED_WITH_FEED, calls: undefined };
+
+  it('ends at the last record the target still dates when it shows the last one no more', async () => {
+    const { target } = holding({
+      [ACCOUNT]: { CreatedDate: '2026-10-13T10:00:02.000+0000' },
+      [CONTACT]: { CreatedDate: '2026-10-13T10:01:30.000+0000' },
+    });
+
+    expect(await datedByTarget(NO_CLOCK, target, 'run')).toBeUndefined();
+    expect(await windowStillTold(NO_CLOCK, target)).toEqual({
+      first: '2026-10-13T10:00:02.000Z',
+      last: '2026-10-13T10:01:30.000Z',
+    });
+  });
+
+  it('begins at the first record it still dates', async () => {
+    const { target } = holding({
+      [CONTACT]: { CreatedDate: '2026-10-13T10:01:30.000+0000' },
+      [FEED]: { CreatedDate: '2026-10-13T10:01:59.000+0000' },
+    });
+
+    expect(await windowStillTold(NO_CLOCK, target)).toEqual({
+      first: '2026-10-13T10:01:30.000Z',
+      last: '2026-10-13T10:01:59.000Z',
+    });
+  });
+
+  it('runs from its first call to when it stopped, on the target’s clock, whatever records are left', async () => {
+    const aheadMs = 5 * MINUTE;
+    const near = (iso: string | undefined, time: string) =>
+      expect(Math.abs(Date.parse(iso ?? '') - Date.parse(time) - aheadMs)).toBeLessThan(5_000);
+
+    const none = await windowStillTold(ENDED_WITH_FEED, holding({}, aheadMs).target);
+    near(none?.first, '2026-10-13T10:00:01.000Z');
+    near(none?.last, '2026-10-13T10:02:00.000Z');
+
+    const some = await windowStillTold(
+      ENDED_WITH_FEED,
+      holding({ [ACCOUNT]: { CreatedDate: '2026-10-13T10:05:02.000+0000' } }, aheadMs).target,
+    );
+    near(some?.first, '2026-10-13T10:00:01.000Z');
+    near(some?.last, '2026-10-13T10:02:00.000Z');
+  });
+
+  it('says none when no record is left and no clock is read', async () => {
+    expect(await windowStillTold(ENDED_WITH_FEED, holding({}).target)).toBeUndefined();
+  });
+
+  it('dates by no stamp a deleted record that keeps its source’s date: its stamp is of its delete', async () => {
+    const deletedAt = '2026-10-13T10:07:00.000+0000';
+    const gone = Object.fromEntries(
+      Object.entries(COPIED).map(([id, row]) => [
+        id,
+        { ...row, SystemModstamp: deletedAt, IsDeleted: true },
+      ]),
+    );
+    const bin = { ...holding(gone).target, deletedToo: true as const };
+
+    expect(await datedByTarget(BOUNDS, bin, 'run')).toBeUndefined();
+    expect(await windowStillTold(NO_CLOCK, bin)).toBeUndefined();
+
+    const there = Object.fromEntries(
+      Object.entries(COPIED).map(([id, row]) => [id, { ...row, IsDeleted: false }]),
+    );
+    expect(
+      await datedByTarget(BOUNDS, { ...holding(there).target, deletedToo: true }, 'run'),
+    ).toMatchObject({ last: '2026-10-13T10:02:01.000Z' });
   });
 });

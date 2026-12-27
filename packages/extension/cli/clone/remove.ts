@@ -171,7 +171,7 @@ import {
   previewObjectLines,
 } from '../removal/previewWords.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
-import { callWritesOf } from '../removal/writtenOver.js';
+import { callWritesOf, windowOfItsJournal, withItsBin } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { type RemoveArgs, parseRemoveArgs } from './args.js';
@@ -2174,7 +2174,9 @@ async function removeUnderItsLock(
   // A run the target dated only by the records its journal names, or never:
   // read again once they went, a sweep of it may have no window to look in.
   if (undated && !args.sweep && objects.some((object) => (object.heldByAutomation ?? 0) > 0)) {
-    windowUntold = (await datedFromItsJournal(conn, undated)).result.writtenBetween === undefined;
+    const { result } = await datedFromItsJournal(conn, undated);
+    windowUntold =
+      (result.writtenBetween ?? (await windowOfItsJournal(conn, undated))) === undefined;
   }
   if (!args.json) {
     ({ userNames } = await automationNames(removalOrg(conn, 'sandforge clone --remove'), [
@@ -2721,12 +2723,9 @@ export async function datedFromItsJournal(
   // still holds them, as a sweep after its removal is made: dated from the
   // org alone, `--sweep-list` of the journal once the run was removed was
   // refused, "The target did not date this run's writes" (exit 3).
-  const inTheBin: Pick<Connection, 'query'> = {
-    query: ((soql: string) => conn.query(soql, { scanAll: true })) as Connection['query'],
-  };
   const writtenBetween =
     (await journals.writtenBetweenAt(summary.journal, conn)) ??
-    (await journals.writtenBetweenAt(summary.journal, inTheBin)) ??
+    (await journals.writtenBetweenAt(summary.journal, withItsBin(conn))) ??
     (removalPlan(summary).length === 0
       ? await writesWindow(callWritesOf(conn, summary, journals))
       : undefined);

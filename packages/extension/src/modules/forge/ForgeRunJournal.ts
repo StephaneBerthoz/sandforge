@@ -36,6 +36,7 @@ import { StampsRead, WroteToRead } from './changedAtResume.js';
 import { lastModifiedOf } from './changedWhileWriting.js';
 import {
   datedByTarget,
+  OBJECTS_DATED,
   type JournalCreated,
   type JournalDatesTarget,
   type JournalRecord,
@@ -596,6 +597,8 @@ export class ForgeRunJournal {
       let first: JournalCreated | undefined;
       let lastCreated: JournalCreated | undefined;
       const foundOf = new Set<string>();
+      const firstOf = new Map<string, JournalCreated>();
+      const lastOf = new Map<string, JournalCreated>();
       /** The part the lines read belong to: the first, before a line begins one. */
       let current = 0;
       let begun = false;
@@ -697,6 +700,9 @@ export class ForgeRunJournal {
           };
           first ??= created;
           lastCreated = created;
+          if (!firstOf.has(created.objectApiName)) firstOf.set(created.objectApiName, created);
+          lastOf.delete(created.objectApiName);
+          lastOf.set(created.objectApiName, created);
         } else if (tag === 'g') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(a).success) continue;
           wroteTo(String(b), String(a));
@@ -713,6 +719,14 @@ export class ForgeRunJournal {
         ...(first ? { first } : {}),
         ...(lastCreated ? { lastCreated } : {}),
         ...(foundOf.size > 0 ? { foundOf: [...foundOf] } : {}),
+        ...(first
+          ? {
+              ofEach: {
+                first: [...firstOf.values()].slice(0, OBJECTS_DATED),
+                last: [...lastOf.values()].reverse().slice(0, OBJECTS_DATED),
+              },
+            }
+          : {}),
         ...(lastUpdated.length > 0 ? { lastUpdated } : {}),
         ...(publishing.size > 0
           ? { publishing: [...publishing.values()].slice(-PUBLICATIONS_READ) }

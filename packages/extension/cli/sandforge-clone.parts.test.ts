@@ -1615,4 +1615,17 @@ describe('sandforge-clone --remove of the journal of a run cut as it wrote cases
     expect(whole.exit).toBeUndefined();
     expect(left()).toEqual({});
   });
+
+  it('sweeps the run again once it is removed, the feed item it wrote last shown by no read any more', async () => {
+    theRun();
+    await remove(at('10:05:00'));
+    // The org shows a feed item it deleted nowhere, its recycle bin included.
+    org.purge(FEED.target);
+
+    const again = await remove(at('10:08:00'), '--sweep');
+
+    expect(again.result.sweep?.refusal).toBeUndefined();
+    expect(again.result.sweep?.status).not.toBe('refused');
+    expect(again.exit).toBeUndefined();
+  });
 });

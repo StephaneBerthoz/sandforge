@@ -855,6 +855,17 @@ describe("a run's journal", () => {
       lastAt: '2026-10-13T10:05:00.000Z',
       stoppedAt: '2026-10-13T10:05:00.000Z',
       calls: { at: '2026-10-13T10:05:00.000Z', lastAt: '2026-10-13T10:05:00.000Z' },
+      // Of each object, the first object first, and the last one.
+      ofEach: {
+        first: [
+          expect.objectContaining({ id: NEW_ACCOUNT_A }),
+          expect.objectContaining({ id: NEW_CONTACT_A }),
+        ],
+        last: [
+          expect.objectContaining({ id: NEW_CONTACT_A }),
+          expect.objectContaining({ id: NEW_ACCOUNT_B }),
+        ],
+      },
     });
   });
 
