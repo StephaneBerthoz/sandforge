@@ -242,9 +242,18 @@ const OperationRow: React.FC<{
         </div>
       )}
 
-      {/* Error message */}
+      {/* Why it failed, on a line; or, in full, why it stopped before its end by itself */}
       {operation.error && (
-        <div className="text-[10px] text-status-error truncate">{operation.error}</div>
+        <div
+          className={`text-[10px] ${
+            operation.status === 'partial'
+              ? 'text-text-secondary break-words'
+              : 'text-status-error truncate'
+          }`}
+          title={operation.error}
+        >
+          {operation.error}
+        </div>
       )}
 
       {/* Action buttons */}

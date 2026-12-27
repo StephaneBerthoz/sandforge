@@ -44,6 +44,7 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
 const WHY =
   "The run's file could not take the line of a call of Account (ENOSPC: no space left on " +
@@ -93,6 +94,15 @@ function answerOf(deps: HandlerDeps): {
     .mock.calls.map((call) => call[0] as BaseMessage & { payload: never })
     .find((msg) => msg.type === 'seed:csv:execute:response');
   return response?.payload as unknown as { errors: string[]; cancelled?: boolean };
+}
+
+/** What the recent operations and Home read of the import's end. */
+function endOf(deps: HandlerDeps): Record<string, unknown> | undefined {
+  const ended = vi
+    .mocked(deps.broker.postToWebview)
+    .mock.calls.map((call) => call[0] as BaseMessage & { payload: never })
+    .find((msg) => msg.type === 'operation:completed');
+  return (ended?.payload as unknown as { result: Record<string, unknown> } | undefined)?.result;
 }
 
 describe('SeedCsvHandler — an import its writer stopped with no cancel', () => {
@@ -149,6 +159,25 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
     const [entry] = new AuditTrailStore(store).list().entries;
     expect(entry).toMatchObject({ outcome: 'partial', details: { code: 'RUN_FILE_UNWRITTEN' } });
   });
+
+  it.each([
+    ['partial once it wrote rows', [TAKEN], 'partial', 'partial', 'completed', 1],
+    ['failed when it wrote none', [], 'failure', 'failed', 'failed', 0],
+  ] as const)(
+    'is listed as %s, with why, never as an import the person cancelled',
+    async (_as, written, status, listed, registered, insertedCount) => {
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      writer.insert.mockRejectedValue(new WriteCancelledError('Account', [...written], [WHY]));
+
+      await handler.handle(buildMsg('seed:csv:execute', twoRows));
+
+      expect(endOf(deps)).toEqual({ status, insertedCount, failedCount: 0 });
+      expect(tracker.get(OPERATION_ID)).toMatchObject({ status: listed, error: WHY });
+      await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
+      tracker.dispose();
+    },
+  );
 
   it('says why when it stopped as it sent refused rows again, in another form of their address', async () => {
     vi.mocked(getJsforceConnection).mockResolvedValue({

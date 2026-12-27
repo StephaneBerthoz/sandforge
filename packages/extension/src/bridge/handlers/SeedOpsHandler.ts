@@ -185,7 +185,8 @@ import { seedLocaleOf } from '../../modules/seed/seedLocale.js';
 import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
-import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
+import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
+import { endStoppedRun } from './stoppedRunEnd.js';
 import { isUncopyableObject } from '@sandforge/shared';
 import type { ToolingQueries } from '../../modules/seed/scenario/scenarioOrg.js';
 import type { KnowledgeOrg } from '../../modules/seed/seedKnowledge.js';
@@ -2961,8 +2962,11 @@ export class SeedOpsHandler implements DomainHandler {
       }
       // Stopped with no cancel, the run's own file refused the line of a call:
       // recorded as it ended, under the code that names why, as a CSV import
-      // is. Read here: the registry aborts this very signal as it ends the run.
+      // is.
       const stoppedByFile = result.cancelled === true && !abortController.signal.aborted;
+      const stoppedWhy = stoppedByFile
+        ? runFileStoppedWords((await kept?.unwritten?.()) ?? 'no reason given')
+        : undefined;
       // Kept whole before the lists are cut for the page, a stopped run's too:
       // what it wrote before the cancel can be taken back from its results,
       // or after a reload from the list of earlier seeds. A store that cannot
@@ -2989,16 +2993,22 @@ export class SeedOpsHandler implements DomainHandler {
       const totalRecords = result.totalRecordsCreated;
       this.deps.infraServices?.performanceTracker?.update(operationId, totalRecords, 1);
       this.deps.infraServices?.performanceTracker?.complete(operationId);
+      /** How a seed stopped before its end was listed; undefined for one that reached it. */
+      let stoppedAs: ReturnType<typeof endStoppedRun> | undefined;
       if (result.cancelled) {
-        // Ended the way a cancelled backup ends: aborted in the registry —
-        // already, when the cancel came through it; this lists a run stopped
-        // any other way as aborted too — and posted as a completion that
-        // says so. A stopped seed was posted with the status its objects came
-        // to, so the recent operations and Home listed a run the user had
-        // stopped as failed or succeeded, and Live Operations kept it running.
-        this.registry?.abort(operationId);
-        sendOperationCompleted(this.deps, operationId, { aborted: true, totalRecords });
-        this.liveTracker?.cancel(operationId);
+        // Never with the status its objects came to: the recent operations and
+        // Home listed a run the user had stopped as failed or succeeded, and
+        // Live Operations kept it running.
+        stoppedAs = endStoppedRun(
+          this.deps,
+          { registry: this.registry, liveTracker: this.liveTracker },
+          operationId,
+          {
+            why: stoppedWhy,
+            wrote: totalRecords > 0,
+            counts: { totalRecords },
+          },
+        );
       } else {
         // The run's own status, the way the other write paths report theirs.
         // A template the validator refused, or one whose every record the org
@@ -3068,7 +3078,9 @@ export class SeedOpsHandler implements DomainHandler {
       // A failure status, not a bare resolve, so the registry marks the run
       // failed — see the method docstring for the contract. A cancelled run
       // is aborted there already.
-      if (result.status === 'failure' && !result.cancelled) return { status: 'failure' };
+      if (stoppedAs === 'failure' || (result.status === 'failure' && !result.cancelled)) {
+        return { status: 'failure' };
+      }
     } catch (err: unknown) {
       this.deps.infraServices?.performanceTracker?.complete(operationId);
       // The checkpoint it took first, kept once it sent a record, deleted

@@ -33,7 +33,7 @@ export interface LiveOperation {
   elapsedMs: number;
   /** Records processed per second (throughput). */
   recordsPerSecond: number;
-  /** Optional error message if failed. */
+  /** Why it failed, or why it stopped before its end by itself. */
   error?: string;
   /**
    * Whether the run can be held before its next step and let go on from Live
@@ -149,12 +149,15 @@ export class LiveOperationTracker {
    * run took it, and it stays listed as long as a failed run does, for the
    * same reason: something is left for the reader to do.
    * @param operationId - ID of the operation.
+   * @param why - Why it stopped before its end, for a run that stopped by
+   *   itself: its results are not the only place that says so.
    */
-  partial(operationId: string): void {
+  partial(operationId: string, why?: string): void {
     const op = this.operations.get(operationId);
     if (!op) return;
 
     op.status = 'partial';
+    if (why !== undefined) op.error = why;
     op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
     this.notifyChange();
 

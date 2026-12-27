@@ -58,6 +58,7 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
 const WHY =
   "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
@@ -165,6 +166,34 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
       stoppedByFile: WHY,
     });
   });
+
+  it.each([
+    ['partial once it wrote a record', ['Account', 'Contact'], 'partial', 'partial', 'completed'],
+    ['failed when it wrote none', ['Contact'], 'failure', 'failed', 'failed'],
+  ] as const)(
+    'is listed as %s, with why, never as a clone the person cancelled',
+    async (_as, objects, status, listed, registered) => {
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      linker.resolveInsertOrder.mockReturnValue([...objects]);
+      writer.insert.mockImplementation(async (name: string) => {
+        if (name === 'Contact') throw new WriteCancelledError('Contact', [], [WHY]);
+        return [{ id: '001TGT', success: true, errors: [] }];
+      });
+
+      await handler.handle(buildMsg('seed:clone:execute', payload([...objects])));
+
+      const [ended] = posted(deps, 'operation:completed');
+      expect((ended?.payload as unknown as { result: unknown }).result).toEqual({
+        status,
+        totalInserted: objects.length - 1,
+        totalFailed: 0,
+      });
+      expect(tracker.get(OPERATION_ID)).toMatchObject({ status: listed, error: WHY });
+      await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
+      tracker.dispose();
+    },
+  );
 
   it('says why when it stopped before any object had a result', async () => {
     writer.insert.mockRejectedValue(new WriteCancelledError('Account', [], [WHY]));

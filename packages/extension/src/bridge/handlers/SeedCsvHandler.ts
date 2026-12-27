@@ -78,6 +78,7 @@ import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
+import { endStoppedRun } from './stoppedRunEnd.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
@@ -1023,17 +1024,20 @@ export class SeedCsvHandler implements DomainHandler {
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
         ...(limitCost ? { limitCost } : {}),
       };
+      const stoppedFor = stoppedByItsFile ? stops.said().join(' ') : undefined;
+      /** How an import stopped before its end was listed; undefined for one that reached it. */
+      let stoppedAs: ReturnType<typeof endStoppedRun> | undefined;
       if (cancelled) {
-        // Ended the way a cancelled Sync or Seed ends: aborted in the registry
-        // — already, when the cancel came through it — and posted as a
-        // completion that says so.
-        this.registry?.abort(operationId);
-        sendOperationCompleted(this.deps, operationId, {
-          aborted: true,
-          insertedCount,
-          failedCount,
-        });
-        this.liveTracker?.cancel(operationId);
+        stoppedAs = endStoppedRun(
+          this.deps,
+          { registry: this.registry, liveTracker: this.liveTracker },
+          operationId,
+          {
+            why: stoppedFor,
+            wrote: insertedCount > 0,
+            counts: { insertedCount, failedCount },
+          },
+        );
       } else {
         // With its status, as every write run posts it: without one, an
         // import that wrote no row read as succeeded in the recent operations.
@@ -1057,7 +1061,8 @@ export class SeedCsvHandler implements DomainHandler {
       );
       // In the registry as everywhere else: resolved, an import that wrote no
       // row was listed completed and announced as such.
-      settle(importFailed === undefined ? undefined : new Error(importFailed));
+      const failedFor = stoppedAs === 'failure' ? stoppedFor : importFailed;
+      settle(failedFor === undefined ? undefined : new Error(failedFor));
     } catch (err: unknown) {
       // The checkpoint taken first, kept once a row went, deleted when none did.
       const settled = await settleSeedCheckpoint(

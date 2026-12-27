@@ -65,6 +65,8 @@ import {
   guardBlockedError,
   guardRefusalCode,
 } from './HandlerTypes.js';
+import { endStoppedRun } from './stoppedRunEnd.js';
+import { runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
@@ -2729,11 +2731,13 @@ export class SyncOpsHandler implements DomainHandler {
    */
   private endCancelled(operationId: string): void {
     // Aborted already when the cancel came through the registry, which is
-    // then a no-op: a run stopped any other way is listed aborted too, rather
-    // than completed once its promise settles.
-    this.registry?.abort(operationId);
-    sendOperationCompleted(this.deps, operationId, { aborted: true });
-    this.liveTracker?.cancel(operationId);
+    // then a no-op.
+    endStoppedRun(
+      this.deps,
+      { registry: this.registry, liveTracker: this.liveTracker },
+      operationId,
+      { why: undefined, wrote: false },
+    );
   }
 
   /**
@@ -3109,6 +3113,17 @@ export class SyncOpsHandler implements DomainHandler {
       closeBackup();
       if (result.cancelled) {
         this.endCancelled(operationId);
+      } else if (result.stoppedByFile) {
+        // Nobody cancelled it: its error says why it stopped, and before what.
+        endStoppedRun(
+          this.deps,
+          { registry: this.registry, liveTracker: this.liveTracker },
+          operationId,
+          {
+            why: result.error ?? runFileStoppedWords('no reason given'),
+            wrote: result.totalSuccess > 0,
+          },
+        );
       } else {
         sendOperationProgress(this.deps, operationId, 100, 1, 1, 'Sync complete');
         sendOperationCompleted(this.deps, operationId, {

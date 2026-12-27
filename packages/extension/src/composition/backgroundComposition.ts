@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { PerformanceTracker } from '../core/engine/PerformanceTracker';
 import { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry';
+import type { RegisteredOperation } from '../core/engine/BackgroundOperationRegistry';
 import { OfflineManager } from '../core/connection/OfflineManager';
 import {
   ProductionGuard,
@@ -2305,15 +2306,18 @@ export interface BackgroundNotificationDeps {
 
 /**
  * What the native notification says of an operation that ended: one sentence
- * per way of ending, with and without the summary. Whole variants rather than
- * one string plus a glued-on suffix: the summary separator and word order are
- * not the translator's to guess.
+ * per way of ending, with and without the summary, and one for a run that
+ * stopped before its end by itself, whichever way its promise settled. Whole
+ * variants rather than one string plus a glued-on suffix: the summary
+ * separator and word order are not the translator's to guess.
  */
 function endedLabel(
   type: 'completed' | 'failed' | 'aborted',
-  module: string,
-  summary: string | undefined,
+  { module, resultSummary: summary, stoppedFor }: RegisteredOperation,
 ): string {
+  if (stoppedFor !== undefined) {
+    return vscode.l10n.t('SandForge: {0} stopped before its end — {1}', module, stoppedFor);
+  }
   switch (type) {
     case 'completed':
       return summary
@@ -2350,7 +2354,7 @@ export function wireBackgroundNotifications(deps: BackgroundNotificationDeps): v
       // Native VSCode notification if no SandForge panel is visible
       if (!panelManager.isAnyPanelVisible() && !operation.notifiedNatively) {
         backgroundRegistry.markNotifiedNatively(operationId);
-        const label = endedLabel(type, operation.module, operation.resultSummary);
+        const label = endedLabel(type, operation);
         // Same label/equality coupling as the production modal above.
         const showDetails = vscode.l10n.t('Show Details');
         void vscode.window.showInformationMessage(label, showDetails).then((action) => {

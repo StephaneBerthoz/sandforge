@@ -2603,21 +2603,54 @@ describe('SeedOpsHandler', () => {
       ]);
     });
 
-    it('records a seed its own file stopped, no cancel asked for, as partial under that code, once the registry lists it aborted', async () => {
-      // As in the extension: the registry ends the run by aborting its signal.
-      const registry = new BackgroundOperationRegistry();
-      handler.setRegistry(registry);
+    /** A seed that ends as `result` with no cancel, its run file refusing every line as `refusal` says. */
+    function seedItsFileStops(result: SeedExecutionResult, refusal: string): LiveOperationTracker {
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      handler.setRunCreations({
+        recorder: () => ({
+          note: () => undefined,
+          sending: () => undefined,
+          answered: () => undefined,
+          unwritten: async () => refusal,
+          end: async () => undefined,
+        }),
+      } as unknown as Parameters<typeof handler.setRunCreations>[0]);
       deps.services = {
         isAIEnabled: () => false,
         getSandforgeSetting: vi.fn(() => 200),
-        seedOrchestrator: vi.fn(() => ({ execute: vi.fn(async () => stoppedAfterAccount) })),
+        seedOrchestrator: vi.fn(() => ({ execute: vi.fn(async () => result) })),
       } as unknown as HandlerDeps['services'];
       mockGetConn.mockResolvedValue({} as never);
+      return tracker;
+    }
+
+    it('lists a seed its own file stopped, no cancel asked for, as partial with why, and records it so', async () => {
+      const registry = new BackgroundOperationRegistry();
+      const registryEvents: string[] = [];
+      registry.onEvent((_id, type) => registryEvents.push(type));
+      handler.setRegistry(registry);
+      const tracker = seedItsFileStops(stoppedAfterAccount, 'ENOSPC: no space left on device');
 
       await startSeed('seed-file-refused');
       await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
 
-      expect(registry.get('seed-file-refused')?.status).toBe('aborted');
+      // Nobody cancelled it: neither Home, Live Operations nor the registry says so.
+      expect(runEnds()[0]).toMatchObject({
+        type: 'operation:completed',
+        payload: { result: { status: 'partial', totalRecords: 5 } },
+      });
+      expect(runEnds()[0].payload.result).not.toHaveProperty('aborted');
+      expect(tracker.get('seed-file-refused')).toMatchObject({
+        status: 'partial',
+        error:
+          "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
+          'the call was not sent, nor any after it, and the run stopped there.',
+      });
+      await vi.waitFor(() => expect(registry.get('seed-file-refused')?.status).toBe('completed'));
+      expect(registryEvents).not.toContain('aborted');
+      expect(posted().some((m) => m.payload.currentStep === 'Seed complete')).toBe(false);
+      tracker.dispose();
       expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([
         expect.objectContaining({
           operationId: 'seed-file-refused',
@@ -2625,6 +2658,29 @@ describe('SeedOpsHandler', () => {
           details: expect.objectContaining({ code: 'RUN_FILE_UNWRITTEN' }),
         }),
       ]);
+    });
+
+    it('lists as failed, with why, a seed its own file stopped before it wrote a record', async () => {
+      const registry = new BackgroundOperationRegistry();
+      handler.setRegistry(registry);
+      const tracker = seedItsFileStops(
+        { ...seedResult(0), status: 'partial', cancelled: true },
+        'EACCES: permission denied',
+      );
+
+      await startSeed('seed-file-first');
+      await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
+
+      expect(runEnds()[0]).toMatchObject({
+        type: 'operation:completed',
+        payload: { result: { status: 'failure', totalRecords: 0 } },
+      });
+      expect(tracker.get('seed-file-first')).toMatchObject({
+        status: 'failed',
+        error: expect.stringContaining('EACCES: permission denied'),
+      });
+      await vi.waitFor(() => expect(registry.get('seed-file-first')?.status).toBe('failed'));
+      tracker.dispose();
     });
 
     it('still ends as failed when the run fails while the cancel is pending', async () => {

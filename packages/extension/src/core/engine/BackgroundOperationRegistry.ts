@@ -18,6 +18,8 @@ export interface RegisteredOperation {
   completedAt?: number;
   /** Summary of result (e.g., "45,230 records processed"). */
   resultSummary?: string;
+  /** Why it stopped before its end with nobody's cancel: see {@link BackgroundOperationRegistry.stoppedItself}. */
+  stoppedFor?: string;
   /** Controller for aborting the operation. */
   abortController: AbortController;
   /** Whether the user has been notified via a native VSCode notification. */
@@ -110,7 +112,10 @@ export class BackgroundOperationRegistry {
           result !== null &&
           (result as { status?: unknown }).status === 'failure'
         ) {
-          this.markFailed(operationId, new Error('Operation finished with a failure status.'));
+          this.markFailed(
+            operationId,
+            new Error(operation.stoppedFor ?? 'Operation finished with a failure status.'),
+          );
           return;
         }
         this.markCompleted(operationId);
@@ -162,6 +167,19 @@ export class BackgroundOperationRegistry {
     operation.status = 'aborted';
     operation.completedAt = Date.now();
     this.emit(operationId, 'aborted', operation);
+  }
+
+  /**
+   * Note that a running operation stopped before its end by itself, and why:
+   * its promise ends it, as it ends a run nobody stopped, and the notification
+   * of its end says that it stopped rather than that it completed.
+   *
+   * @param operationId - The operation that stopped.
+   * @param why - Why, in a sentence.
+   */
+  stoppedItself(operationId: string, why: string): void {
+    const operation = this.operations.get(operationId);
+    if (operation?.status === 'running') operation.stoppedFor = why;
   }
 
   /**

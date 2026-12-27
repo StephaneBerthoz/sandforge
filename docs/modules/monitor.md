@@ -79,7 +79,10 @@ are listed too):
   for a short while after it ends. Partial is a run that ended with part of its
   work not done, as its results say: records the org refused, a backup stopped
   at its cap, a pipeline that carried on past a failed step. Home and the side
-  panel list it the same way
+  panel list it the same way. A Seed, a CSV import, a clone or a Sync that
+  stops by itself, because the disk refused a line of the run's file, is
+  partial with that reason, or failed when it had written nothing: only a run
+  someone stopped is cancelled
 
 A Sync run, started from its page or by a schedule, also offers Pause and
 Resume here, the ones of its Sync page: Pause holds it before its next object

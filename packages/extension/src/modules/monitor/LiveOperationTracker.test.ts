@@ -89,6 +89,16 @@ describe('LiveOperationTracker', () => {
     expect(op?.error).toBeUndefined();
   });
 
+  it('says why a run stopped before its end by itself ended partial', () => {
+    tracker.register('op-1', 'seed', 'Seeding');
+    tracker.partial('op-1', "The run's file could not take the line of a call.");
+
+    expect(tracker.get('op-1')).toMatchObject({
+      status: 'partial',
+      error: "The run's file could not take the line of a call.",
+    });
+  });
+
   it('counts a partial run as ended, and keeps it listed as long as a failed one', () => {
     tracker.register('op-1', 'seed', 'Seeding');
     tracker.partial('op-1');

@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { BaseMessage } from '@sandforge/shared';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { endStoppedRun } from './stoppedRunEnd.js';
+
+/** A run under way, listed wherever a run is: the registry, Live Operations and Home. */
+function underWay(): {
+  end: (stop: Parameters<typeof endStoppedRun>[3]) => ReturnType<typeof endStoppedRun>;
+  completed: () => unknown;
+  registry: BackgroundOperationRegistry;
+  signal: AbortSignal;
+  live: () => { status?: string; error?: string };
+} {
+  const postToWebview = vi.fn();
+  const deps = { broker: { postToWebview }, nextId: () => 'm-1' } as unknown as HandlerDeps;
+  const registry = new BackgroundOperationRegistry();
+  const controller = new AbortController();
+  registry.register('run-1', 'seed', 'Seeding', new Promise(() => undefined), controller);
+  const liveTracker = new LiveOperationTracker();
+  liveTracker.register('run-1', 'seed', 'Seeding');
+  return {
+    end: (stop) => {
+      const ended = endStoppedRun(deps, { registry, liveTracker }, 'run-1', stop);
+      liveTracker.dispose();
+      return ended;
+    },
+    completed: () =>
+      postToWebview.mock.calls
+        .map(([message]) => message as BaseMessage & { payload: { result: unknown } })
+        .filter((message) => message.type === 'operation:completed')
+        .map((message) => message.payload.result),
+    registry,
+    signal: controller.signal,
+    live: () => {
+      let seen: { status?: string; error?: string } = {};
+      liveTracker.onChange(([run]) => {
+        if (run) seen = { status: run.status, ...(run.error ? { error: run.error } : {}) };
+      });
+      return new Proxy({}, { get: (_t, key: 'status' | 'error') => seen[key] });
+    },
+  };
+}
+
+describe('endStoppedRun', () => {
+  it('lists as cancelled a run the person cancelled, with what it wrote before', () => {
+    const run = underWay();
+    const live = run.live();
+
+    expect(run.end({ why: undefined, wrote: true, counts: { totalRecords: 5 } })).toBe('cancelled');
+
+    expect(run.completed()).toEqual([{ aborted: true, totalRecords: 5 }]);
+    expect(run.registry.get('run-1')?.status).toBe('aborted');
+    expect(live.status).toBe('cancelled');
+    expect(live.error).toBeUndefined();
+  });
+
+  it('lists as partial, with why, a run that stopped by itself once it wrote', () => {
+    const run = underWay();
+    const live = run.live();
+
+    expect(run.end({ why: 'The disk is full.', wrote: true, counts: { totalRecords: 5 } })).toBe(
+      'partial',
+    );
+
+    expect(run.completed()).toEqual([{ status: 'partial', totalRecords: 5 }]);
+    // Its promise ends it in the registry, which nobody asked to abort it.
+    expect(run.registry.get('run-1')?.status).toBe('running');
+    expect(run.signal.aborted).toBe(false);
+    expect(live.status).toBe('partial');
+    expect(live.error).toBe('The disk is full.');
+  });
+
+  it('lists as failed, with why, a run that stopped by itself before it wrote', () => {
+    const run = underWay();
+    const live = run.live();
+
+    expect(run.end({ why: 'The disk is full.', wrote: false })).toBe('failure');
+
+    expect(run.completed()).toEqual([{ status: 'failure' }]);
+    expect(run.registry.get('run-1')?.status).toBe('running');
+    expect(live.status).toBe('failed');
+    expect(live.error).toBe('The disk is full.');
+  });
+});

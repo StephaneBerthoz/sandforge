@@ -2194,6 +2194,22 @@ describe('wireBackgroundNotifications', () => {
         r.abort('op-1');
       },
     ],
+    [
+      'stopped before its end, part of its work done',
+      'SandForge: seed stopped before its end — the disk is full',
+      (r: BackgroundOperationRegistry) => {
+        run(r, 'seed', Promise.resolve());
+        r.stoppedItself('op-1', 'the disk is full');
+      },
+    ],
+    [
+      'stopped before its end, nothing done',
+      'SandForge: seed stopped before its end — the disk is full',
+      (r: BackgroundOperationRegistry) => {
+        run(r, 'seed', Promise.resolve({ status: 'failure' }));
+        r.stoppedItself('op-1', 'the disk is full');
+      },
+    ],
   ])('says an operation %s, and nothing else', async (_ending, sentence, end) => {
     const { registry } = wired();
 

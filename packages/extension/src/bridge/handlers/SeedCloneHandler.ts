@@ -63,6 +63,7 @@ import {
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
+import { endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -2494,17 +2495,19 @@ export class SeedCloneHandler implements DomainHandler {
       const cloneFailed =
         !cancelled && result.status === 'failure' ? 'No record could be cloned.' : undefined;
 
+      /** How a clone stopped before its end was listed; undefined for one that reached it. */
+      let stoppedAs: ReturnType<typeof endStoppedRun> | undefined;
       if (cancelled) {
-        // Ended the way a cancelled Sync or Seed ends: aborted in the registry
-        // — already, when the cancel came through it — and posted as a
-        // completion that says so, with what it wrote before it stopped.
-        this.registry?.abort(operationId);
-        sendOperationCompleted(this.deps, operationId, {
-          aborted: true,
-          totalInserted,
-          totalFailed,
-        });
-        this.liveTracker?.cancel(operationId);
+        stoppedAs = endStoppedRun(
+          this.deps,
+          { registry: this.registry, liveTracker: this.liveTracker },
+          operationId,
+          {
+            why: stoppedByFile,
+            wrote: totalInserted > 0,
+            counts: { totalInserted, totalFailed },
+          },
+        );
       } else {
         sendOperationCompleted(this.deps, operationId, {
           status: result.status,
@@ -2526,7 +2529,8 @@ export class SeedCloneHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${result.status}`);
       // In the registry as everywhere else: resolved, a clone that wrote
       // nothing was listed completed and announced as such.
-      settle(cloneFailed === undefined ? undefined : new Error(cloneFailed));
+      const failedFor = stoppedAs === 'failure' ? stoppedByFile : cloneFailed;
+      settle(failedFor === undefined ? undefined : new Error(failedFor));
     } catch (err: unknown) {
       // The checkpoint taken first, kept once a record went, deleted when none did.
       const settled = await settleSeedCheckpoint(

@@ -57,6 +57,23 @@ describe('LiveOperationsPanel', () => {
     expect(row.className).not.toContain('border-status-error');
   });
 
+  it('says in full why a run stopped before its end by itself, beside its partial result', () => {
+    const why =
+      "The run's file could not take the line of a call (ENOSPC: no space left on device): the " +
+      'call was not sent, nor any after it, and the run stopped there.';
+    render(
+      <LiveOperationsPanel
+        operations={[makeOperation({ status: 'partial', percentage: 80, error: why })]}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const said = screen.getByText(why);
+    // Cut to one line, it said that the file refused a line, and not that the run stopped there.
+    expect(said.className).not.toContain('truncate');
+    expect(said.className).not.toContain('text-status-error');
+  });
+
   it('counts a partial run as ended, and offers it no Cancel', () => {
     render(
       <LiveOperationsPanel

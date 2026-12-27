@@ -3622,6 +3622,54 @@ describe('SyncOpsHandler', () => {
       );
     }
 
+    it.each([
+      ['partial once it wrote', 2, 'partial', 'partial'],
+      ['failed when it wrote nothing', 0, 'failure', 'failed'],
+    ] as const)(
+      'lists a sync its own file stopped as %s, with why, and draws no bar at 100%%',
+      async (_as, totalSuccess, status, listed) => {
+        const why =
+          "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
+          'the call was not sent, nor any after it, and the run stopped there. Stopped before ' +
+          'Contact was synced.';
+        const registry = new BackgroundOperationRegistry();
+        const registryEvents: string[] = [];
+        registry.onEvent((_id, type) => registryEvents.push(type));
+        handler.setRegistry(registry);
+        const tracker = new LiveOperationTracker();
+        handler.setLiveOperationTracker(tracker);
+        deps.services = {
+          getSandforgeSetting: vi.fn(() => 200),
+          syncOrchestrator: vi.fn(() => ({
+            execute: vi.fn(async () => ({
+              ...stoppedAfterAccount,
+              cancelled: undefined,
+              totalSuccess,
+              stoppedByFile: true,
+              error: why,
+            })),
+          })),
+        } as unknown as HandlerDeps['services'];
+        mockWorkingConnection();
+
+        await startSync('sync-file-refused');
+        await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
+
+        expect(runEnds()[0]).toMatchObject({
+          type: 'operation:completed',
+          payload: { operationId: 'sync-file-refused', result: { status } },
+        });
+        expect(tracker.get('sync-file-refused')).toMatchObject({ status: listed, error: why });
+        expect(tracker.get('sync-file-refused')?.percentage).toBeLessThan(100);
+        const steps = vi
+          .mocked(deps.broker.postToWebview)
+          .mock.calls.map(([m]) => (m as { payload?: { currentStep?: string } }).payload);
+        expect(steps.some((step) => step?.currentStep === 'Sync complete')).toBe(false);
+        expect(registryEvents).not.toContain('aborted');
+        tracker.dispose();
+      },
+    );
+
     it('hands the orchestrator the signal Live Operations aborts', async () => {
       const registry = new BackgroundOperationRegistry();
       handler.setRegistry(registry);

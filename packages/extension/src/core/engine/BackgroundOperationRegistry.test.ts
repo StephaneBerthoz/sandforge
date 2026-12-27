@@ -134,6 +134,31 @@ describe('BackgroundOperationRegistry', () => {
       ]);
     });
 
+    it.each([
+      ['partial', 'completed', undefined],
+      ['failure', 'failed', 'the disk is full'],
+    ])(
+      'lets the promise of a run that stopped by itself end it, %s, with why',
+      async (status, ended, summary) => {
+        const events: Array<{ type: string; why: string | undefined }> = [];
+        registry.onEvent((_id, type, op) => events.push({ type, why: op.stoppedFor }));
+        const abort = new AbortController();
+        registry.register('op-1', 'sync', 'Sync Account', Promise.resolve({ status }), abort);
+
+        registry.stoppedItself('op-1', 'the disk is full');
+        await new Promise<void>((r) => {
+          setTimeout(r, 0);
+        });
+
+        // Neither an event of its own nor an abort: nobody cancelled it.
+        expect(events.map((event) => event.type)).toEqual(['started', ended]);
+        expect(events.at(-1)?.why).toBe('the disk is full');
+        expect(registry.get('op-1')).toMatchObject({ status: ended });
+        expect(registry.get('op-1')?.resultSummary).toBe(summary);
+        expect(abort.signal.aborted).toBe(false);
+      },
+    );
+
     it('should still mark successful results (status !== failure) as completed', async () => {
       let resolve!: (value: unknown) => void;
       const promise = new Promise<unknown>((r) => {
