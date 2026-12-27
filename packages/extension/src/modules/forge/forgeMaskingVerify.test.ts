@@ -627,6 +627,108 @@ describe('verifyCloneMasking', () => {
     expect(said('Marital_Status__c')).toMatchObject({ left: 1, leftIds: [TARGET_1] });
   });
 
+  describe('of a picklist the target requires, where the run writes one value for every record', () => {
+    /** Contacts whose picklist holds `[read, held]`, in the source and in the copy, with what else each holds in both. */
+    const verified = async (
+      held: ReadonlyArray<readonly [string, string, Record<string, unknown>?]>,
+      picklist: Record<string, unknown> = {},
+    ) => {
+      const fields = [
+        ...CONTACT_FIELDS,
+        { name: 'RecordTypeId', type: 'reference' },
+        { name: 'Country__c', type: 'picklist' },
+        { name: 'Gender__c', type: 'picklist', nillable: false, ...picklist },
+      ];
+      const ids = held.map((_, n) => [`003S0000000010${n}AAA`, `003T0000000010${n}AAA`] as const);
+      const rows = (side: 0 | 1) =>
+        Object.fromEntries(
+          held.map(([read, copied, both], n) => [
+            ids[n]![side],
+            {
+              Id: ids[n]![side],
+              LastName: `${side === 0 ? 'Read' : 'Made'} ${n}`,
+              Gender__c: side === 0 ? read : copied,
+              LastModifiedDate: BEFORE_RUN,
+              ...both,
+            },
+          ]),
+        );
+      const verification = await verifyCloneMasking(
+        { source: orgOf(rows(0), { fields }), target: orgOf(rows(1), { fields }) },
+        cloneOf({
+          records: [{ objectApiName: 'Contact', ids: ids.map(([, target]) => target) }],
+          remapTable: Object.fromEntries(ids),
+          anonymized: { Contact: ['LastName', 'Gender__c'] },
+        }),
+        OPTIONS,
+      );
+      const { compared, left, asItsRuleWrites, leftIds } = verification.objects[0]!.fields[1]!;
+      return {
+        verdict: verification.verdict,
+        valuesLeft: verification.totals.valuesLeft,
+        said: { compared, left, asItsRuleWrites },
+        leftAt: (leftIds ?? []).map((id) => ids.findIndex(([, target]) => target === id)),
+      };
+    };
+
+    it('counts each value left when every copy keeps its own', async () => {
+      expect(
+        await verified([
+          ['Female', 'Female'],
+          ['Male', 'Male'],
+        ]),
+      ).toEqual({
+        verdict: 'left',
+        valuesLeft: 2,
+        said: { compared: 2, left: 2, asItsRuleWrites: 0 },
+        leftAt: [0, 1],
+      });
+    });
+
+    it('counts left the copy that keeps another value than the one the others took', async () => {
+      const found = await verified([
+        ['Male', 'Female'],
+        ['Unknown', 'Female'],
+        ['Female', 'Female'],
+        ['Male', 'Male'],
+      ]);
+
+      expect(found).toMatchObject({ verdict: 'left', valuesLeft: 1, leftAt: [3] });
+      expect(found.said).toEqual({ compared: 4, left: 1, asItsRuleWrites: 1 });
+    });
+
+    it('takes a copy someone changed since for no proof against the value the run wrote', async () => {
+      const found = await verified([
+        ['Male', 'Female'],
+        ['Unknown', 'Female'],
+        ['Female', 'Female'],
+        ['Female', 'Unknown'],
+      ]);
+
+      expect(found).toMatchObject({ verdict: 'clean', valuesLeft: 0 });
+      expect(found.said).toEqual({ compared: 4, left: 0, asItsRuleWrites: 1 });
+    });
+
+    it('expects one value per record type, and per value of the field that controls it, of a restricted list alone', async () => {
+      const business = { RecordTypeId: '012000000000001AAA', Country__c: 'FR' };
+      const person = { RecordTypeId: '012000000000002AAA', Country__c: 'FR' };
+      const abroad = { ...business, Country__c: 'BE' };
+      const copies = [
+        ['Female', 'Female', business],
+        ['Male', 'Male', person],
+        ['Unknown', 'Unknown', abroad],
+      ] as const;
+      const restricted = { restrictedPicklist: true, controllerName: 'Country__c' };
+
+      expect(await verified(copies, restricted)).toMatchObject({ verdict: 'clean', leftAt: [] });
+      expect(await verified(copies)).toMatchObject({ verdict: 'left', leftAt: [0, 1, 2] });
+      expect(await verified([...copies, ['Male', 'Male', business]], restricted)).toMatchObject({
+        verdict: 'left',
+        leftAt: [0, 3],
+      });
+    });
+  });
+
   it('reads a field the run wrote under another name by that name in the target', async () => {
     const target = targetRows();
     for (const row of Object.values(target)) {

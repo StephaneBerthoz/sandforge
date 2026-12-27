@@ -79,13 +79,14 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
-import { mayBeWhatIsMadeUp } from '../dataops/requiredValues.js';
+import { mayBeWhatIsMadeUp, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { PeopleOfTheRun } from './peopleOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
+import { RequiredPicklistsKept } from './requiredPicklistsKept.js';
 import type { VerifiedOrg } from './RunVerifier.js';
 import { keepsItsNumber } from './stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './stages/contactPointForms.js';
@@ -250,6 +251,9 @@ interface VerifiedField {
   type: string;
   /** The org may not leave it empty: emptied, the run wrote a value of its own there. */
   required?: true;
+  /** Of a picklist, whether it takes the values of its list alone, and the field that controls it. */
+  restricted?: true;
+  controllerName?: string;
   /** The compound it is a part of, as the describe gives it. */
   compoundFieldName?: string;
   /** Of a lookup, the objects it points at. */
@@ -261,15 +265,18 @@ function fieldsOf(described: unknown): VerifiedField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, type, compoundFieldName, referenceTo, nillable } = (field ?? {}) as Partial<
-      Record<keyof VerifiedField | 'nillable', unknown>
-    >;
+    const { name, type, compoundFieldName, referenceTo, nillable, ...picklist } = (field ??
+      {}) as Partial<Record<keyof VerifiedField | 'nillable' | 'restrictedPicklist', unknown>>;
     return typeof name === 'string'
       ? [
           {
             name,
             type: typeof type === 'string' ? type : '',
             ...(nillable === false ? { required: true as const } : {}),
+            ...(picklist.restrictedPicklist === true ? { restricted: true as const } : {}),
+            ...(typeof picklist.controllerName === 'string'
+              ? { controllerName: picklist.controllerName }
+              : {}),
             ...(typeof compoundFieldName === 'string' ? { compoundFieldName } : {}),
             ...(Array.isArray(referenceTo) && referenceTo.length > 0
               ? { referenceTo: referenceTo.map(String) }
@@ -328,6 +335,15 @@ interface ObjectPlan {
    * value of a picklist — may be the one read (`mayBeWhatIsMadeUp`).
    */
   required: Map<string, string>;
+  /**
+   * Of these, the picklists, whose value depends on the record's type and on
+   * the field that controls them: the source fields it does, and the copies
+   * noted as they are read, to tell the run's value from one it left.
+   */
+  picklists: Map<string, { source: string; among: string[] }>;
+  picklistsKept: RequiredPicklistsKept;
+  /** The source's name of a field, by its name in the target lower-cased. */
+  inSource: ReadonlyMap<string, string>;
   /** The email and phone fields of the copies read for a contact point, by target name. */
   reach: Map<string, MaskingReachableAs>;
   reached: Map<string, MaskingReachable>;
@@ -356,14 +372,40 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The source fields a plan's records are read by, each once. */
-function fieldsReadOf({ columns, lookups, modifiedField }: ObjectPlan): string[] {
+function fieldsReadOf({ columns, lookups, modifiedField, picklists }: ObjectPlan): string[] {
   return [
     ...new Set([
       ...columns.map((c) => c.source),
+      ...[...picklists.values()].flatMap(({ among }) => among),
       ...lookups.map(({ name }) => name),
       ...(modifiedField ? [modifiedField] : []),
     ]),
   ];
+}
+
+/**
+ * The source fields the value a run writes in a required picklist depends on,
+ * as `requiredChoices` picks it: of a list the target restricts, the record's
+ * type and the field that controls the picklist — or, that one anonymized
+ * too, and so given one value as well, the field that controls it.
+ */
+function picklistDependsOn(
+  field: VerifiedField,
+  inTarget: readonly VerifiedField[],
+  { columns, inSource }: Pick<ObjectPlan, 'columns' | 'inSource'>,
+): string[] {
+  if (field.restricted !== true) return [];
+  const anonymized = new Set(columns.map(({ target }) => target.toLowerCase()));
+  const seen = new Set<string>();
+  let controller = field.controllerName?.toLowerCase();
+  while (controller !== undefined && anonymized.has(controller) && !seen.has(controller)) {
+    seen.add(controller);
+    const name = controller;
+    controller = inTarget
+      .find((other) => other.name.toLowerCase() === name)
+      ?.controllerName?.toLowerCase();
+  }
+  return ['recordtypeid', controller].flatMap((name) => inSource.get(name ?? '') ?? []);
 }
 
 /** The texts of a source record the run redacted where they stand, by their target names lower-cased. */
@@ -477,6 +519,9 @@ export async function verifyCloneMasking(
       sourceGone: 0,
       writtenAs: new Map(),
       required: new Map(),
+      picklists: new Map(),
+      picklistsKept: new RequiredPicklistsKept(idsShown),
+      inSource: new Map(),
       reach: new Map(),
       reached: new Map(),
       searched: new Map(),
@@ -495,6 +540,9 @@ export async function verifyCloneMasking(
       }
     }
     const byName = new Map((described ?? []).map((f) => [f.name.toLowerCase(), f]));
+    plan.inSource = new Map(
+      (described ?? []).map(({ name }) => [targetName(name).toLowerCase(), name]),
+    );
     for (const name of named) {
       const field = byName.get(name.toLowerCase());
       if (described && !field) {
@@ -805,6 +853,19 @@ export async function verifyCloneMasking(
     }
   };
 
+  /** Note what a copy holds in the picklists the target requires, against its source's. */
+  const picklistsIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
+    const record = recordsRead.get(keyOf(id));
+    if (!record || plan.picklists.size === 0) return;
+    for (const [name, value] of Object.entries(row)) {
+      const lower = name.toLowerCase();
+      const picklist = plan.picklists.get(lower);
+      if (!picklist) continue;
+      const among = picklist.among.map((field) => record[field]);
+      plan.picklistsKept.take(lower, among, id, record[picklist.source], value);
+    }
+  };
+
   const verification = await verifyMasking(
     {
       describe: async (objectApiName) => {
@@ -814,10 +875,20 @@ export async function verifyCloneMasking(
         if (plan) {
           const anonymized = new Set(plan.columns.map((c) => c.target.toLowerCase()));
           const written = fieldsSomeoneWrites(described);
-          for (const field of fieldsOf(described)) {
+          const inTarget = fieldsOf(described);
+          for (const field of inTarget) {
             const type = field.type.toLowerCase();
             const lower = field.name.toLowerCase();
-            if (field.required && anonymized.has(lower)) plan.required.set(lower, type);
+            if (field.required && anonymized.has(lower)) {
+              plan.required.set(lower, type);
+              const source = plan.inSource.get(lower);
+              if (takesOneOfItsList(type) && source !== undefined) {
+                plan.picklists.set(lower, {
+                  source,
+                  among: picklistDependsOn(field, inTarget, plan),
+                });
+              }
+            }
             // Read for a name of the run: a text someone writes, the run not whole.
             if (
               (named.length > 0 || anyCompany) &&
@@ -872,6 +943,7 @@ export async function verifyCloneMasking(
             for (const { id, row } of rows) companies.written(id, row[company]);
           }
           for (const { id, row } of rows) namesIn(plan, id, row);
+          for (const { id, row } of rows) picklistsIn(plan, id, row);
         }
         return answer;
       },
@@ -972,6 +1044,7 @@ export async function verifyCloneMasking(
         const plan = plans.get(rule.objectApiName);
         const as = plan?.writtenAs.get(rule.fieldApiName.toLowerCase());
         const required = plan?.required.get(rule.fieldApiName.toLowerCase());
+        // Of a picklist, settled below, once every copy is read.
         if (required !== undefined && mayBeWhatIsMadeUp(required, kept)) return true;
         if (as === 'redacted') return true;
         if (as === 'unticked') return kept === false;
@@ -990,6 +1063,7 @@ export async function verifyCloneMasking(
   let reachable = 0;
   let unseenAdded = false;
   let namesElsewhere = 0;
+  let picklistsLeft = 0;
   const objects: MaskingVerifiedObject[] = verification.objects.map((object) => {
     const plan = plans.get(object.objectApiName);
     if (!plan) return object;
@@ -1011,6 +1085,20 @@ export async function verifyCloneMasking(
       const ids = [...new Set([...(same.ids ?? []), ...(found.ids ?? [])])].slice(0, idsShown);
       if (ids.length > 0) same.ids = ids;
     }
+    // The values kept in a required picklist that are not the one the run wrote.
+    const fields = object.fields.map((field) => {
+      const kept = plan.picklistsKept.leftIn(field.fieldApiName.toLowerCase());
+      // A copy whose read ended refused was noted, and is not among the compared.
+      const records = Math.min(kept.records, field.asItsRuleWrites);
+      if (records === 0) return field;
+      picklistsLeft += records;
+      return {
+        ...field,
+        left: field.left + records,
+        asItsRuleWrites: field.asItsRuleWrites - records,
+        leftIds: [...(field.leftIds ?? []), ...kept.ids].slice(0, idsShown),
+      };
+    });
     sourceGone += plan.sourceGone;
     changedInSource += plan.changed;
     reachable += reached.reduce((sum, r) => sum + r.records, 0);
@@ -1020,6 +1108,7 @@ export async function verifyCloneMasking(
       plan.refused !== undefined && plan.refused !== 'MAX_REQUESTS' ? plan.refused : undefined;
     return {
       ...object,
+      fields,
       // A copy the source no longer gives back is counted as such, not as unread.
       notRead: object.notRead - plan.sourceGone,
       ...(object.notReadCode === undefined && code !== undefined ? { notReadCode: code } : {}),
@@ -1035,6 +1124,7 @@ export async function verifyCloneMasking(
     ...verification.totals,
     kept: verification.totals.kept + apart,
     notRead: verification.totals.notRead - sourceGone + apart,
+    valuesLeft: verification.totals.valuesLeft + picklistsLeft,
     foundElsewhere: verification.totals.foundElsewhere + namesElsewhere,
     changedInSource,
     sourceGone,
@@ -1042,7 +1132,7 @@ export async function verifyCloneMasking(
   };
   const stoppedAtBound = verification.reads.stoppedAtBound || stopped;
   const verdict =
-    verification.verdict === 'left' || reachable > 0 || namesElsewhere > 0
+    verification.verdict === 'left' || reachable + namesElsewhere + picklistsLeft > 0
       ? 'left'
       : verification.verdict === 'incomplete' ||
           stoppedAtBound ||
