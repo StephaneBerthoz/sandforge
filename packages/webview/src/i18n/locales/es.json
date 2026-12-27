@@ -1716,7 +1716,13 @@
       "noRequests_one": "{{count}} registro siguió rechazado: a la org le quedan hoy muy pocas solicitudes de API para probarlo en una llamada más pequeña.",
       "noRequests_other": "{{count}} registros siguieron rechazados: a la org le quedan hoy muy pocas solicitudes de API para probarlos en llamadas más pequeñas.",
       "wayOut": "Para que se escriba lo rechazado, desactive esa automatización en la org o haga que la corrijan. Después quite lo que esta ejecución haya creado, si creó algo, y ejecútela de nuevo.",
-      "wayOutLater": "Para que se escriba lo rechazado, espere a que la org vuelva a tener solicitudes de API, en un plazo de 24 horas, o desactive allí esa automatización. Después quite lo que esta ejecución haya creado, si creó algo, y ejecútela de nuevo."
+      "wayOutLater": "Para que se escriba lo rechazado, espere a que la org vuelva a tener solicitudes de API, en un plazo de 24 horas, o desactive allí esa automatización. Después quite lo que esta ejecución haya creado, si creó algo, y ejecútela de nuevo.",
+      "jobWritten_one": "De los que se rechazaron a un trabajo de Bulk API, {{formatted}} se escribió por REST.",
+      "jobWritten_other": "De los que se rechazaron a un trabajo de Bulk API, {{formatted}} se escribieron por REST.",
+      "jobMayHaveWritten_one": "{{formatted}} de ellos estaba en una llamada que se cortó una vez enviada: es posible que la org lo tenga.",
+      "jobMayHaveWritten_other": "{{formatted}} de ellos estaban en una llamada que se cortó una vez enviada: es posible que la org los tenga.",
+      "jobLeft_one": "La ejecución se detuvo antes de escribir {{formatted}} de ellos.",
+      "jobLeft_other": "La ejecución se detuvo antes de escribir {{formatted}} de ellos."
     }
   },
   "sync": {

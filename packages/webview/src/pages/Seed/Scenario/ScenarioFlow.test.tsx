@@ -7,8 +7,9 @@ import type {
   SeedScenarioPreparation,
 } from '@sandforge/shared';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
-import '../../../i18n';
+import i18n from '../../../i18n';
 import en from '../../../i18n/locales/en.json';
+import es from '../../../i18n/locales/es.json';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -252,6 +253,50 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
       '1 contact role linked to the one the platform wrote with its opportunity, for the contact ' +
         'it went in with, not written; given the fields generated for it: 1.',
     );
+  });
+
+  it('says on the card of an object what a limit cost it, in the page’s language', async () => {
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    const base = result({ kind: 'kept' });
+    answer('seed:scenario:execute', 'seed:execute:response', {
+      ...base,
+      objectResults: [
+        {
+          ...base.objectResults[0],
+          limitCost: {
+            automation: 'Ledger_Trigger',
+            limit: 'Too many SOQL queries',
+            from: 10,
+            size: 5,
+            extraCalls: 2,
+            refusedAlone: 0,
+            notTried: 0,
+            allowed: 500,
+          },
+        },
+      ],
+    });
+
+    const said = () => screen.getByTestId('scenario-result-notes-Account-limit').textContent;
+    expect(said()).toContain('sent them again 5 at a time, which took 2 more API requests');
+    i18n.addResourceBundle('es', 'translation', es, true, true);
+    await act(async () => {
+      await i18n.changeLanguage('es');
+    });
+    expect(said()).toContain('Ledger_Trigger');
+    expect(said()).not.toContain('API requests');
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
   });
 
   it('says a scenario its own file stopped stopped, and why, on the screen and out loud, never cancelled', () => {

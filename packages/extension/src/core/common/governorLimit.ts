@@ -51,7 +51,7 @@
  * {@link sendSplittingOnLimits}.
  */
 
-import type { GovernorLimitCause } from '@sandforge/shared';
+import type { GovernorLimitCause, SeedLimitCost } from '@sandforge/shared';
 
 /** The size of a call no limit cut: the REST API's 200 records. */
 export const FULL_CALL_SIZE = 200;
@@ -599,6 +599,52 @@ export function allowedFor(allowance: SplitAllowance, key: CallKey): number {
   const objectLeft = allowance.perObject - allowance.taken(key);
   const runLeft = allowance.granted - allowance.spent;
   return objectLeft < runLeft ? allowance.perObject : allowance.granted;
+}
+
+/**
+ * What the calls of `key` a limit refused cost, in figures, for a page that
+ * words them itself: what {@link smallerCallsNote} and the notes under it
+ * say. Undefined when no limit refused a call of it, or when no row of it was
+ * settled after.
+ *
+ * @param job - A Bulk API job's records it refused, by chunks of `from`, and what they became once sent again through REST: said even with no call of it refused since, nor a row settled.
+ */
+export function limitCostOf(
+  { sizes, allowance }: LimitSplitting,
+  key: CallKey,
+  job?: { from: number; cause?: GovernorLimitCause; rowsAgain: SeedLimitCost['jobRowsAgain'] },
+): SeedLimitCost | undefined {
+  const report = sizes.report(key);
+  const jobRowsAgain = job?.rowsAgain;
+  const allowed = allowedFor(allowance, key);
+  if (!report) {
+    if (!job || !jobRowsAgain) return undefined;
+    // Stopped before a call of it went: the job's refusal is all there is.
+    return {
+      ...(job.cause?.automation !== undefined ? { automation: job.cause.automation } : {}),
+      limit: job.cause?.limit ?? 'System.LimitException',
+      from: job.from,
+      extraCalls: 0,
+      refusedAlone: 0,
+      notTried: 0,
+      allowed,
+      jobRowsAgain,
+    };
+  }
+  const refusedAlone = report.alone + report.keptWhole;
+  if (report.rows + report.notSplit + refusedAlone === 0 && !jobRowsAgain) return undefined;
+  const cut = !report.wholeAlone && report.to < FULL_CALL_SIZE && report.rows > 0;
+  return {
+    ...(report.automation !== undefined ? { automation: report.automation } : {}),
+    limit: report.limit ?? 'System.LimitException',
+    from: report.from,
+    ...(cut ? { size: report.to } : {}),
+    extraCalls: report.extraCalls,
+    refusedAlone,
+    notTried: report.notSplit,
+    allowed,
+    ...(jobRowsAgain ? { jobRowsAgain } : {}),
+  };
 }
 
 /**

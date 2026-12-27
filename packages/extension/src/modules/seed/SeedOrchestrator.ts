@@ -14,6 +14,7 @@ import type {
   FieldRule,
   SeedAiFallback,
   SeedKnowledgeOutcome,
+  SeedLimitCost,
   SeedObjectConfig,
   SeedRow,
 } from '@sandforge/shared';
@@ -134,6 +135,8 @@ export interface InsertResult {
    * limit refused a call of it.
    */
   limitNotes?: string[];
+  /** The same in figures, which who draws them words in its own language (`drawsFigures`). */
+  limitCost?: SeedLimitCost;
 }
 
 /**
@@ -836,7 +839,12 @@ export class SeedOrchestrator {
       const answer = await this.deps.insert(orgId, obj.objectApiName, rows, obj.batchSize);
       // The object's account of the limits its calls met, as the last insert
       // of it gives it: the rows sent again without a field included.
-      if (answer.limitNotes) run.limitNotes.set(obj.objectApiName, answer.limitNotes);
+      if (answer.limitNotes) {
+        run.limits.set(obj.objectApiName, {
+          notes: answer.limitNotes,
+          ...(answer.limitCost ? { cost: answer.limitCost } : {}),
+        });
+      }
       if (answer.stoppedBecause !== undefined) run.stoppedByFile = answer.stoppedBecause;
       return answer;
     };
@@ -1337,7 +1345,7 @@ interface SeedRun {
    * one object said "4 calls more", "6 calls more", "8 calls more"; the rows
    * sent again without a field said nothing.
    */
-  limitNotes: Map<string, readonly string[]>;
+  limits: Map<string, { notes: readonly string[]; cost?: SeedLimitCost }>;
   /** Why the run's file stopped it, once it refused the line of a call (`InsertResult.stoppedBecause`). */
   stoppedByFile?: string;
   /** Whether the template keeps the email addresses and phone numbers it sets itself. */
@@ -1368,7 +1376,7 @@ function newRun(
     keys: new Map(),
     ...(onRowIds ? { onRowIds } : {}),
     platformRoles,
-    limitNotes: new Map(),
+    limits: new Map(),
     keepContactPoints: template.keepContactPoints === true,
     drawsFigures,
     objectResults: [],
@@ -1489,6 +1497,7 @@ function recordWrite(
   }
   // How it was written is no error: among the errors, a seed that wrote every
   // record had one, which an agent counting them saw.
+  const limit = run.limits.get(obj.objectApiName);
   const replaced = run.drawsFigures
     ? undefined
     : templateContactPointsNote(fallback.contactPointsReplaced ?? []);
@@ -1496,7 +1505,7 @@ function recordWrite(
     ...said.notes,
     ...(replaced !== undefined ? [replaced] : []),
     ...platform.notes,
-    ...(run.limitNotes.get(obj.objectApiName) ?? []),
+    ...(limit && !(run.drawsFigures && limit.cost) ? limit.notes : []),
   ];
   run.objectResults.push({
     objectApiName: obj.objectApiName,
@@ -1506,6 +1515,7 @@ function recordWrite(
     errors: [...written.errors, ...said.errors],
     ...(notes.length > 0 ? { notes } : {}),
     ...fallback,
+    ...(limit?.cost ? { limitCost: limit.cost } : {}),
     ...(platform.writtenByThePlatform
       ? { writtenByThePlatform: platform.writtenByThePlatform }
       : {}),

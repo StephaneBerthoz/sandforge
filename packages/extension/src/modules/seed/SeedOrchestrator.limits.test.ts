@@ -289,6 +289,48 @@ describe('an object whose calls a limit of the target refused, as its result say
     ]);
   });
 
+  it('gives the cost in figures too, and leaves its English out for the panel, which words the figures', async () => {
+    const seeded = async (extra: Partial<SeedOrchestratorDependencies> = {}) => {
+      const org = ruleAndTriggerOrg({ titledUpTo: 50 });
+      const result = await new SeedOrchestrator(depsOver(org.conn, extra)).execute(
+        contacts(200, true),
+        'org',
+      );
+      return result.objectResults[0];
+    };
+    const cost = {
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 150,
+      size: 75,
+      extraCalls: 3,
+      refusedAlone: 0,
+      notTried: 0,
+    };
+
+    const said = await seeded();
+    expect(said?.limitCost).toMatchObject(cost);
+    expect(limitLines(said?.notes ?? [])).toHaveLength(1);
+
+    const drawn = await seeded({ drawsFigures: true });
+    expect(drawn?.limitCost).toEqual(said?.limitCost);
+    expect(limitLines(drawn?.notes ?? [])).toEqual([]);
+    // What the figures do not hold stays said: the fields left out.
+    expect(drawn?.notes).toHaveLength(1);
+  });
+
+  it('gives in figures what became of the records a job was refused for the limit, with no line of it left for the panel', async () => {
+    const org = jobAndTriggerOrg();
+    const result = await new SeedOrchestrator(depsOver(org.conn, { drawsFigures: true })).execute(
+      contacts(250),
+      'org',
+    );
+
+    const [contact] = result.objectResults;
+    expect(contact?.limitCost?.jobRowsAgain).toEqual({ written: 200, mayHaveWritten: 0, left: 0 });
+    expect(contact?.notes).toBeUndefined();
+  });
+
   it('says the cost of an object written in three partitions once, for all of them', async () => {
     const org = ruleAndTriggerOrg();
     const deps = depsOver(org.conn, {

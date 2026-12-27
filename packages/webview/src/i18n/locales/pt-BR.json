@@ -1716,7 +1716,13 @@
       "noRequests_one": "{{count}} registro continuou recusado: restam hoje poucas solicitações de API na org para tentá-lo em uma chamada menor.",
       "noRequests_other": "{{count}} registros continuaram recusados: restam hoje poucas solicitações de API na org para tentá-los em chamadas menores.",
       "wayOut": "Para gravar o que foi recusado, desative essa automação na org ou peça que a corrijam. Depois remova o que esta execução criou, se criou algo, e execute-a novamente.",
-      "wayOutLater": "Para gravar o que foi recusado, espere até que a org tenha solicitações de API de novo, em até 24 horas, ou desative essa automação nela. Depois remova o que esta execução criou, se criou algo, e execute-a novamente."
+      "wayOutLater": "Para gravar o que foi recusado, espere até que a org tenha solicitações de API de novo, em até 24 horas, ou desative essa automação nela. Depois remova o que esta execução criou, se criou algo, e execute-a novamente.",
+      "jobWritten_one": "Dos que foram recusados a um job da Bulk API, {{formatted}} foi gravado por REST.",
+      "jobWritten_other": "Dos que foram recusados a um job da Bulk API, {{formatted}} foram gravados por REST.",
+      "jobMayHaveWritten_one": "{{formatted}} deles estava em uma chamada que caiu depois de enviada: a org pode tê-lo.",
+      "jobMayHaveWritten_other": "{{formatted}} deles estavam em uma chamada que caiu depois de enviada: a org pode tê-los.",
+      "jobLeft_one": "A execução foi interrompida antes de gravar {{formatted}} deles.",
+      "jobLeft_other": "A execução foi interrompida antes de gravar {{formatted}} deles."
     }
   },
   "sync": {

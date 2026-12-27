@@ -1175,6 +1175,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.limitNotes?.[0]).toBe(
       jobLine('Account', '100 written, 100 in a call that broke once sent: the org may hold them'),
     );
+    expect(answer.limitCost?.jobRowsAgain).toEqual({ written: 100, mayHaveWritten: 100, left: 0 });
   });
 
   it('stops before its next call once the run is cancelled: the records not sent again keep the job’s refusal, none is lost from the account or written twice', async () => {
@@ -1238,6 +1239,13 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
         '0 written; the run was stopped before 200 were written: 200 left as the job refused them',
       ),
     ]);
+    // In figures all the same, no record of the object settled after.
+    expect(answer.limitCost).toMatchObject({
+      automation: 'Ledger_Trigger',
+      from: 200,
+      extraCalls: 0,
+      jobRowsAgain: { written: 0, mayHaveWritten: 0, left: 200 },
+    });
   });
 
   it('keeps the job and each call that sends its records again before it goes, so a run killed during one names that call, and no job', async () => {

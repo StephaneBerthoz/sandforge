@@ -1716,7 +1716,13 @@
       "noRequests_one": "{{count}} enregistrement est resté refusé : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour l'essayer dans un appel plus petit.",
       "noRequests_other": "{{count}} enregistrements sont restés refusés : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour les essayer en appels plus petits.",
       "wayOut": "Pour écrire ce qui a été refusé, désactivez cette automatisation dans l'org ou faites-la corriger. Retirez ensuite ce que cette exécution a créé, le cas échéant, et relancez-la.",
-      "wayOutLater": "Pour écrire ce qui a été refusé, attendez que l'org ait à nouveau des requêtes d'API, sous 24 heures, ou désactivez-y cette automatisation. Retirez ensuite ce que cette exécution a créé, le cas échéant, et relancez-la."
+      "wayOutLater": "Pour écrire ce qui a été refusé, attendez que l'org ait à nouveau des requêtes d'API, sous 24 heures, ou désactivez-y cette automatisation. Retirez ensuite ce que cette exécution a créé, le cas échéant, et relancez-la.",
+      "jobWritten_one": "Parmi ceux refusés à un job Bulk API, {{formatted}} a été écrit par REST.",
+      "jobWritten_other": "Parmi ceux refusés à un job Bulk API, {{formatted}} ont été écrits par REST.",
+      "jobMayHaveWritten_one": "{{formatted}} d'entre eux était dans un appel coupé une fois parti : l'org le contient peut-être.",
+      "jobMayHaveWritten_other": "{{formatted}} d'entre eux étaient dans un appel coupé une fois parti : l'org les contient peut-être.",
+      "jobLeft_one": "L'exécution a été arrêtée avant que {{formatted}} d'entre eux soit écrit.",
+      "jobLeft_other": "L'exécution a été arrêtée avant que {{formatted}} d'entre eux soient écrits."
     }
   },
   "sync": {

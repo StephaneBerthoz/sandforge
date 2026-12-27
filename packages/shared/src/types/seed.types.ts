@@ -371,6 +371,11 @@ export interface SeedObjectResult {
    * place (`SeedTemplate.keepContactPoints`). Absent when none was replaced.
    */
   contactPointsReplaced?: Array<{ field: string; kind: ForgeContactPointKind }>;
+  /**
+   * What a limit of the target's automation cost the object, in figures: its
+   * `notes` say it in English. Absent when no limit refused a call of it.
+   */
+  limitCost?: SeedLimitCost;
 }
 
 /**
@@ -624,6 +629,12 @@ export interface SeedLimitCost {
   notTried: number;
   /** The smaller calls the run could make: 0 when the day's API requests allowed none. */
   allowed: number;
+  /**
+   * What became of the records a Bulk API job was refused for the limit and
+   * that went again through REST: written; in a call that broke once sent,
+   * which the org may hold; left refused by a stop. Absent when none did.
+   */
+  jobRowsAgain?: { written: number; mayHaveWritten: number; left: number };
 }
 
 /** Validation rule analysis result */

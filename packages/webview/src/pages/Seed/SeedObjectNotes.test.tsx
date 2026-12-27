@@ -1,13 +1,52 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import '../../i18n';
+import type { SeedLimitCost } from '@sandforge/shared';
+import i18n from '../../i18n';
+import de from '../../i18n/locales/de.json';
 import en from '../../i18n/locales/en.json';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 
 const NOTE =
   'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 75 at a time, 3 calls more.';
 
+/** What a limit cost an object of 200 contacts, the last of a job's stopped. */
+const COST: SeedLimitCost = {
+  automation: 'Ledger_Trigger',
+  limit: 'Too many SOQL queries',
+  from: 200,
+  size: 50,
+  extraCalls: 9,
+  refusedAlone: 0,
+  notTried: 0,
+  allowed: 500,
+  jobRowsAgain: { written: 150, mayHaveWritten: 0, left: 50 },
+};
+
 describe('SeedObjectNotes', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('words what a limit cost the object in the page’s language, and reads at 11 pixels at least', async () => {
+    const { rerender } = render(
+      <SeedObjectNotes result={{ limitCost: COST, notes: [NOTE] }} testId="notes-Contact" />,
+    );
+    const cost = () => screen.getByTestId('notes-Contact-limit').textContent;
+    expect(hasNotes({ limitCost: COST })).toBe(true);
+    expect(cost()).toContain('sent them again 50 at a time, which took 9 more API requests');
+    expect(cost()).toContain(
+      'Of those a Bulk API job was refused, 150 were written through REST. ' +
+        'The run was stopped before 50 of them were written.',
+    );
+    expect(screen.getByTestId('notes-Contact').innerHTML).not.toContain('text-[10px]');
+
+    i18n.addResourceBundle('de', 'translation', de, true, true);
+    await i18n.changeLanguage('de');
+    rerender(<SeedObjectNotes result={{ limitCost: COST }} testId="notes-Contact" />);
+    expect(cost()).toContain('wurden 150 über REST geschrieben');
+    expect(cost()).not.toContain('API requests');
+  });
+
   it('lists each note of an object, in the order the run said them', () => {
     render(
       <SeedObjectNotes result={{ notes: [NOTE, 'and a second note'] }} testId="notes-Contact" />,

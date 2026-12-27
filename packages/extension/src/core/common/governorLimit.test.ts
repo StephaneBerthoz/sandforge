@@ -19,6 +19,7 @@ import {
   governorLimitNotSplit,
   isExtraCall,
   jobGoesByRest,
+  limitCostOf,
   limitNoteText,
   limitSplitting,
   notSplitNote,
@@ -358,6 +359,41 @@ describe('allowedFor', () => {
     expect(allowedFor(small, LEDGER)).toBe(10);
     // Nothing to spend: the note says none was allowed, not 500.
     expect(allowedFor(new SplitAllowance(0), LEDGER)).toBe(0);
+  });
+});
+
+describe('limitCostOf', () => {
+  const CAUSE = { automation: 'Ledger_Trigger', limit: 'Too many SOQL queries' };
+
+  it('gives in figures what the notes of a refused call say, the size only once rows went at it', () => {
+    const splitting = limitSplitting();
+    expect(limitCostOf(splitting, LEDGER)).toBeUndefined();
+
+    splitting.sizes.refusedAt(LEDGER, 200, CAUSE);
+    // Refused, and no row settled after: nothing to say, but what became of a job's rows.
+    expect(limitCostOf(splitting, LEDGER)).toBeUndefined();
+    const rowsAgain = { written: 0, mayHaveWritten: 0, left: 200 };
+    const job = { from: 200, cause: CAUSE, rowsAgain };
+    expect(limitCostOf(splitting, LEDGER, job)).toMatchObject({
+      ...CAUSE,
+      from: 200,
+      jobRowsAgain: rowsAgain,
+    });
+    expect(limitCostOf(splitting, LEDGER, job)).not.toHaveProperty('size');
+  });
+
+  it('gives a job’s refusal where the run stopped before a call of the object went', () => {
+    const splitting = limitSplitting();
+    const rowsAgain = { written: 0, mayHaveWritten: 0, left: 200 };
+    expect(limitCostOf(splitting, LEDGER, { from: 200, cause: CAUSE, rowsAgain })).toMatchObject({
+      ...CAUSE,
+      from: 200,
+      extraCalls: 0,
+      jobRowsAgain: rowsAgain,
+    });
+    expect(
+      limitCostOf(splitting, LEDGER, { from: 200, cause: CAUSE, rowsAgain: undefined }),
+    ).toBeUndefined();
   });
 });
 

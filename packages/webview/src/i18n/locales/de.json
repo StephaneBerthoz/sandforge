@@ -1716,7 +1716,13 @@
       "noRequests_one": "{{count}} Datensatz blieb abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um ihn in einem kleineren Aufruf zu versuchen.",
       "noRequests_other": "{{count}} Datensätze blieben abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um sie in kleineren Aufrufen zu versuchen.",
       "wayOut": "Damit das Abgelehnte geschrieben wird, schalten Sie diese Automatisierung in der Org aus oder lassen Sie sie korrigieren. Entfernen Sie dann, was dieser Lauf gegebenenfalls erstellt hat, und starten Sie ihn erneut.",
-      "wayOutLater": "Damit das Abgelehnte geschrieben wird, warten Sie, bis die Org wieder API-Anfragen hat, innerhalb von 24 Stunden, oder schalten Sie diese Automatisierung dort aus. Entfernen Sie dann, was dieser Lauf gegebenenfalls erstellt hat, und starten Sie ihn erneut."
+      "wayOutLater": "Damit das Abgelehnte geschrieben wird, warten Sie, bis die Org wieder API-Anfragen hat, innerhalb von 24 Stunden, oder schalten Sie diese Automatisierung dort aus. Entfernen Sie dann, was dieser Lauf gegebenenfalls erstellt hat, und starten Sie ihn erneut.",
+      "jobWritten_one": "Von den Datensätzen, die einem Bulk-API-Job verweigert wurden, wurde {{formatted}} über REST geschrieben.",
+      "jobWritten_other": "Von den Datensätzen, die einem Bulk-API-Job verweigert wurden, wurden {{formatted}} über REST geschrieben.",
+      "jobMayHaveWritten_one": "{{formatted}} davon war in einem Aufruf, der nach dem Senden abbrach: Die Org enthält ihn möglicherweise.",
+      "jobMayHaveWritten_other": "{{formatted}} davon waren in einem Aufruf, der nach dem Senden abbrach: Die Org enthält sie möglicherweise.",
+      "jobLeft_one": "Der Lauf wurde gestoppt, bevor {{formatted}} davon geschrieben wurde.",
+      "jobLeft_other": "Der Lauf wurde gestoppt, bevor {{formatted}} davon geschrieben wurden."
     }
   },
   "sync": {

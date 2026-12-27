@@ -63,6 +63,7 @@ import {
   recordWriteHeaders,
   SF_LIMITS,
   type GovernorLimitCause,
+  type SeedLimitCost,
 } from '@sandforge/shared';
 import {
   allowedFor,
@@ -70,6 +71,7 @@ import {
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
   jobGoesByRest,
+  limitCostOf,
   limitSplitting,
   notSplitNote,
   sendSplittingOnLimits,
@@ -308,6 +310,8 @@ interface JobRowsAgain {
   mayHaveWritten: number;
   leftAsTheJobRefused: number;
   leftAsACallRefused: number;
+  /** The limit the first of them was refused for, and the trigger it named. */
+  cause?: GovernorLimitCause;
 }
 
 /**
@@ -318,6 +322,7 @@ interface RowsAgain {
   at: readonly number[];
   leftAsTheJobRefused: number;
   leftAsACallRefused: number;
+  cause?: GovernorLimitCause;
 }
 
 /** A count of an object's records with what they are, read as a list: `99 left as the job refused them`. */
@@ -356,6 +361,13 @@ function jobRowsAgainLine(objectApiName: string, again: JobRowsAgain): string | 
       : '') +
     '.'
   );
+}
+
+/** {@link jobRowsAgainLine} in figures: nothing where it says nothing. */
+function jobRowsFigures(again: JobRowsAgain): SeedLimitCost['jobRowsAgain'] {
+  const { written, mayHaveWritten, leftAsTheJobRefused, leftAsACallRefused } = again;
+  const left = leftAsTheJobRefused + leftAsACallRefused;
+  return written + mayHaveWritten + left > 0 ? { written, mayHaveWritten, left } : undefined;
 }
 
 /**
@@ -674,13 +686,17 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
    * object's result says it once, from the last insert of it.
    */
   const withLimitNotes = (objectApiName: string, answer: InsertResult): InsertResult => {
-    const limitNotes = limitNotesOf(
-      objectApiName,
-      splitting.sizes.report(insertKey(objectApiName)),
+    const key = insertKey(objectApiName);
+    const jobRows = jobRowsAgain.get(objectApiName);
+    const limitNotes = limitNotesOf(objectApiName, splitting.sizes.report(key), splitting, jobRows);
+    if (limitNotes.length === 0) return answer;
+    // The same in figures, for the page, which says them in its language.
+    const limitCost = limitCostOf(
       splitting,
-      jobRowsAgain.get(objectApiName),
+      key,
+      jobRows && { from: BULK_CHUNK, cause: jobRows.cause, rowsAgain: jobRowsFigures(jobRows) },
     );
-    return limitNotes.length > 0 ? { ...answer, limitNotes } : answer;
+    return { ...answer, limitNotes, ...(limitCost ? { limitCost } : {}) };
   };
 
   /**
@@ -728,6 +744,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       at,
       leftAsTheJobRefused: sent.left.byJob.size,
       leftAsACallRefused: sent.left.byCall.size,
+      ...(cause ? { cause } : {}),
     };
     return { rows: merged, again, ...(sent.stopped ? { stopped: true } : {}) };
   };
@@ -750,6 +767,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       mayHaveWritten: 0,
       leftAsTheJobRefused: 0,
       leftAsACallRefused: 0,
+      ...(again.cause ? { cause: again.cause } : {}),
     };
     for (const place of again.at) {
       const row = final[place];

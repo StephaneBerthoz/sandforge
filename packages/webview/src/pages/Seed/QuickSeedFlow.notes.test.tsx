@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { SalesforceOrg, SeedExecutionResult, SeedTemplate } from '@sandforge/shared';
 import { QuickSeedFlow } from './QuickSeedFlow';
@@ -123,5 +124,39 @@ describe('QuickSeedFlow, the notes of an object', () => {
 
     expect(screen.getByTestId('quick-seed-result-notes-Contact').textContent).toBe(NOTE);
     expect(screen.queryByTestId('seed-result-error-group-Contact-0')).toBeNull();
+  });
+
+  it('says what a limit cost the object in the page’s language', async () => {
+    const [contact] = RESULT.objectResults;
+    const limitCost = {
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 150,
+      size: 75,
+      extraCalls: 3,
+      refusedAlone: 0,
+      notTried: 0,
+      allowed: 500,
+    };
+    const quickSeed: QuickSeedState = {
+      ...RESULTS,
+      executionResult: {
+        ...RESULT,
+        objectResults: [{ ...contact, notes: undefined, limitCost }],
+      },
+    };
+    const { unmount } = render(<QuickSeedFlow quickSeed={quickSeed} orgs={ORGS} />);
+    expect(screen.getByTestId('quick-seed-result-notes-Contact-limit').textContent).toContain(
+      'sent them again 75 at a time, which took 3 more API requests',
+    );
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(<QuickSeedFlow quickSeed={quickSeed} orgs={ORGS} />);
+    const said = screen.getByTestId('quick-seed-result-notes-Contact-limit').textContent;
+    expect(said).toContain('Ledger_Trigger');
+    expect(said).not.toContain('API requests');
+    await i18n.changeLanguage('en');
   });
 });

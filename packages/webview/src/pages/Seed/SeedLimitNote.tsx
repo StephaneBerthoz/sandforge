@@ -27,6 +27,15 @@ export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
   const { t } = useTranslation();
   const { automation, limit, from, size, extraCalls, refusedAlone, notTried, allowed } = cost;
   const noRequests = notTried > 0 && allowed === 0;
+  const jobSaid = (
+    [
+      ['jobWritten', cost.jobRowsAgain?.written],
+      ['jobMayHaveWritten', cost.jobRowsAgain?.mayHaveWritten],
+      ['jobLeft', cost.jobRowsAgain?.left],
+    ] as const
+  ).flatMap(([key, count = 0]) =>
+    count > 0 ? [t(`seed.limits.${key}`, { count, formatted: formatNumber(count) })] : [],
+  );
   return (
     <div
       className="flex flex-col gap-1 text-xs text-(--sf-text-secondary)"
@@ -45,6 +54,8 @@ export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
         })}{' '}
         {size !== undefined && t('seed.limits.smaller', { count: extraCalls, size })}
       </p>
+      {/* What became of the records a Bulk API job, and no call, was refused. */}
+      {jobSaid.length > 0 && <p>{jobSaid.join(' ')}</p>}
       {refusedAlone > 0 && <p>{t('seed.limits.refusedAlone', { count: refusedAlone })}</p>}
       {notTried > 0 && (
         <p>

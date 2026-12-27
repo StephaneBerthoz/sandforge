@@ -55,6 +55,14 @@ describe('SeedLimitNote', () => {
     ]);
   });
 
+  it('says what became of the records a Bulk API job, and no call, was refused', () => {
+    expect(
+      said({ size: 100, jobRowsAgain: { written: 100, mayHaveWritten: 1, left: 1_200 } }).slice(1),
+    ).toEqual([
+      'Of those a Bulk API job was refused, 100 were written through REST. 1 of them was in a call that broke once sent: the org may hold it. The run was stopped before 1,200 of them were written.',
+    ]);
+  });
+
   it('names the object where it stands apart from it, and its words in French', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
