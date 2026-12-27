@@ -460,11 +460,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   }
 
   /**
-   * Give the removals the summary the last part kept as it went, its ids read
-   * from the journal it names; `lost`, the rows it says a call may have
-   * written before its answer was lost.
+   * Give the removals the summary a part kept as it went, the last one unless
+   * told, its ids read from the journal it names; `lost`, the rows it says a
+   * call may have written before its answer was lost.
    */
-  function keepSummary(lost: Rows = []): void {
+  function keepSummary(lost: Rows = [], of = part): void {
     given = join(dir, 'summary.json');
     const summary = {
       tool: 'sandforge-clone',
@@ -476,7 +476,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       dryRun: false,
       elapsedMs: 3000,
       journal,
-      part,
+      part: of,
       result: {
         remapTable: {},
         existingSourceIds: [],
@@ -951,6 +951,61 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(removed.status).toBe('success');
       expect(removed.exit).toBeUndefined();
       expect(left()).toEqual({});
+    });
+
+    it('takes the cut part back by its summary alone, the items the resume wrote gone with the orders it activated', async () => {
+      await ordersRun([0, 1]);
+      const cut = part - 1;
+
+      keepSummary([], cut);
+      expect(await run(['--remove', given, '--target', 'TGT', '--preview'])).toBeUndefined();
+      expect(said).toContain(
+        '      would take along 4 record(s) another part of the run wrote under them, which the org ' +
+          'deletes only with them: OrderItem',
+      );
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+        planned: 2,
+        deleted: 2,
+        keptDependents: 0,
+        tookOfOtherParts: { count: 4, objects: ['OrderItem'] },
+      });
+      expect(removed.status).toBe('success');
+      expect(left()).toEqual({});
+
+      // What this machine left in the org names them no more, the resume not taken back yet.
+      expect(await inventoried()).toEqual({});
+
+      // Nor does the resume's own removal, which has nothing left to take.
+      keepSummary();
+      const after = await remove('10:06:00');
+      expect(after.objects).toEqual([]);
+      expect(after.status).toBe('success');
+      expect(after.exit).toBeUndefined();
+    });
+
+    it('keeps, by the summary of the cut part, the order whose items a colleague changed since', async () => {
+      await ordersRun([0, 1]);
+      edited('OrderItem', ITEMS[2], '10:04:00', { Description: 'Two of them' }, COLLEAGUE);
+
+      keepSummary([], part - 1);
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+        planned: 2,
+        deleted: 1,
+        keptDependents: 1,
+        heldBy: ['OrderItem'],
+        tookOfOtherParts: { count: 2, objects: ['OrderItem'] },
+      });
+      expect(removed.exit).toBe(3);
+      expect(org.all('Order').map((order) => [order.Id, order.Status])).toEqual([
+        [ORDERS[1].target, 'Activated'],
+      ]);
+      expect(org.all('OrderItem').map((item) => item.Id)).toEqual(
+        ITEMS.slice(2).map((item) => item.target),
+      );
     });
 
     it('keeps the order a colleague changed after the resume, activated as it was, with its items and what they use', async () => {

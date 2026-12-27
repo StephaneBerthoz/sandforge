@@ -875,6 +875,18 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                 })}
               </p>
             )}
+            {/* Of a run stopped and taken up: the lines its other part wrote
+                under an order this one activated go with the order. */}
+            {object.tookOfOtherParts && object.tookOfOtherParts.count > 0 && (
+              <p
+                data-testid={`forge-removal-took-of-other-parts-${object.objectApiName}`}
+                className="ml-3 mt-0.5 wrap-break-word"
+              >
+                {counted(t, 'runRemoval.resultTookOfOtherParts', object.tookOfOtherParts.count, {
+                  objects: object.tookOfOtherParts.objects.join(', '),
+                })}
+              </p>
+            )}
             {object.reasons.length > 0 && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {object.reasons.map((reason) => (

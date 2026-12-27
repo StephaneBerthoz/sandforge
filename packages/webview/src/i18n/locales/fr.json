@@ -8223,6 +8223,8 @@
     "resultTookAlong_other": "A aussi emporté {{formatted}} enregistrements qui n'étaient pas de l'exécution, ajoutés ou modifiés depuis : {{objects}}",
     "resultCameAlong_one": "A aussi emporté {{formatted}} enregistrement que l'exécution n'a pas écrit, venu avec ses enregistrements pendant qu'elle écrivait : {{objects}}",
     "resultCameAlong_other": "A aussi emporté {{formatted}} enregistrements que l'exécution n'a pas écrits, venus avec ses enregistrements pendant qu'elle écrivait : {{objects}}",
+    "resultTookOfOtherParts_one": "A aussi emporté {{formatted}} enregistrement qu'une autre partie de ce clonage avait écrit sous eux, que l'org ne supprime qu'avec eux : {{objects}}",
+    "resultTookOfOtherParts_other": "A aussi emporté {{formatted}} enregistrements qu'une autre partie de ce clonage avait écrits sous eux, que l'org ne supprime qu'avec eux : {{objects}}",
     "resultFilesLeft_one": "{{formatted}} fichier joint à ces enregistrements reste dans {{org}}, l'exécution ne l'ayant pas créé : {{names}}",
     "resultFilesLeft_other": "{{formatted}} fichiers joints à ces enregistrements restent dans {{org}}, l'exécution ne les ayant pas créés : {{names}}",
     "resultDeleted_one": "{{formatted}} supprimé",

@@ -574,12 +574,13 @@ export function platformCopiesWords(object: {
  * @param took - What it says it did with them: a preview, what it would do.
  */
 export function tookAlongLines(
-  object: Pick<ForgeUndoObjectResult, 'tookAlong' | 'cameAlong'>,
+  object: Pick<ForgeUndoObjectResult, 'tookAlong' | 'cameAlong' | 'tookOfOtherParts'>,
   of = 'run',
   took: 'took' | 'would take' = 'took',
 ): string[] {
   const taken = object.tookAlong;
   const came = object.cameAlong;
+  const theirs = object.tookOfOtherParts;
   return [
     ...(taken && taken.count > 0
       ? [
@@ -591,6 +592,12 @@ export function tookAlongLines(
       ? [
           `      ${took} along ${came.count} record(s) the ${of} did not write that came with its ` +
             `records, made as it wrote: ${came.objects.join(', ')}`,
+        ]
+      : []),
+    ...(theirs && theirs.count > 0
+      ? [
+          `      ${took} along ${theirs.count} record(s) another part of the ${of} wrote under them, ` +
+            `which the org deletes only with them: ${theirs.objects.join(', ')}`,
         ]
       : []),
   ];

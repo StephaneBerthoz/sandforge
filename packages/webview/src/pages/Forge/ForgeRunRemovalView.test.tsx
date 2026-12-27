@@ -1096,6 +1096,28 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
     );
     expect(screen.queryByTestId('forge-removal-took-along-Contact')).toBeNull();
   });
+
+  it('says what the other part of a run wrote under the records it took back, gone with them', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          objects: [
+            outcome({
+              objectApiName: 'Order',
+              deleted: 1,
+              tookOfOtherParts: { count: 2, objects: ['OrderItem'] },
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-took-of-other-parts-Order').textContent).toBe(
+      'Also took along 2 records another part of this run wrote under them, which the org deletes only with them: OrderItem',
+    );
+    expect(screen.queryByTestId('forge-removal-took-along-Order')).toBeNull();
+  });
 });
 
 describe('ForgeRunRemovalResult of a checkpoint replay', () => {

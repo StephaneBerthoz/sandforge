@@ -135,8 +135,11 @@ const GATE_CHILDREN: Record<string, MemoryChild[]> = {
 class GateOrg extends MemoryRemovalOrg {
   private feeds = 0;
 
-  constructor(now: () => number) {
-    super(GATE_CHILDREN, { now });
+  constructor(
+    now: () => number,
+    private readonly childrenOf: Record<string, MemoryChild[]> = GATE_CHILDREN,
+  ) {
+    super(childrenOf, { now });
     this.missingFields.set('FeedItem', new Set(['LastModifiedById']));
   }
 
@@ -153,7 +156,7 @@ class GateOrg extends MemoryRemovalOrg {
       type,
       ...more,
     });
-    const lookups = Object.entries(GATE_CHILDREN).flatMap(([parent, children]) =>
+    const lookups = Object.entries(this.childrenOf).flatMap(([parent, children]) =>
       children
         .filter((child) => child.childSObject === objectApiName)
         .map((child) => field(child.field, 'reference', { referenceTo: [parent] })),
@@ -194,6 +197,56 @@ class GateOrg extends MemoryRemovalOrg {
       Type: 'TrackedChange',
       CreatedById: MEMORY_ORG_USER,
     });
+  }
+}
+
+/**
+ * The target as an org treats what an order or a contract past Draft locks:
+ * its rows are not deleted on their own, nor an activated order itself; an
+ * order set back to Draft goes, an activated contract as it stands, and each
+ * takes its rows along.
+ */
+class LockingOrg extends GateOrg {
+  constructor(now: () => number) {
+    super(now, {
+      Account: ['Order', 'Contract'].map((childSObject) => ({
+        childSObject,
+        field: 'AccountId',
+        cascadeDelete: true,
+      })),
+      Order: [{ childSObject: 'OrderItem', field: 'OrderId', cascadeDelete: true }],
+      Contract: [{ childSObject: 'ContractItemPrice', field: 'ContractId', cascadeDelete: true }],
+    });
+    for (const object of ['OrderStatus', 'ContractStatus']) {
+      for (const status of ['Draft', 'Activated']) {
+        this.add(object, { Id: `01s-${status}-${object}`, ApiName: status, StatusCode: status });
+      }
+    }
+  }
+
+  override async update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+  ): Promise<unknown> {
+    return records.map(({ Id, ...values }) => {
+      this.edit(objectApiName, String(Id), values);
+      return { id: Id, success: true, errors: [] };
+    });
+  }
+
+  override async destroy(objectApiName: string, ids: string[]): Promise<unknown> {
+    const locked = ids.filter((id) => {
+      const row = this.liveRow(objectApiName, id);
+      const under =
+        objectApiName === 'OrderItem'
+          ? this.liveRow('Order', String(row?.OrderId))
+          : this.liveRow('Contract', String(row?.ContractId));
+      return under?.Status === 'Activated';
+    });
+    for (const id of locked) this.refuse.set(id, 'the record it is under is activated');
+    const answers = await super.destroy(objectApiName, ids);
+    for (const id of locked) this.refuse.delete(id);
+    return answers;
   }
 }
 
@@ -721,6 +774,142 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
 
       expect(kept(cut?.objects)).toContainEqual(['Opportunity', 1, 0]);
       expect(left()).toMatchObject({ Opportunity: 1, Account: 1 });
+    });
+  });
+
+  /*
+   * An activated order keeps its items: the org deletes one only with it, or
+   * once it is a draft again. The cut part's removal kept the order for the
+   * resume's items, the resume's kept the items for the cut part's order, and
+   * each named the other: neither went, whichever was asked again.
+   */
+  describe.each([
+    { parent: 'Order', prefix: '801', child: 'OrderItem', of: '802', lookup: 'OrderId' },
+    {
+      parent: 'Contract',
+      prefix: '800',
+      child: 'ContractItemPrice',
+      of: '1WC',
+      lookup: 'ContractId',
+    },
+  ])('an activated $parent the cut part wrote, its $child records the resume’s', (locked) => {
+    const PARENT = { source: SRC(locked.prefix, 1), target: TGT(locked.prefix, 1) };
+    const ROWS = [1, 2].map((n) => ({ source: SRC(locked.of, n), target: TGT(locked.of, n) }));
+    const there = (): number[] =>
+      ['Account', locked.parent, locked.child].map((object) => org.all(object).length);
+
+    beforeEach(() => {
+      org = new LockingOrg(() => clock);
+      setClock(at('10:00:01'));
+      org.add('Account', { Id: ACCOUNT.target, Name: 'A', ...byTheRun(at('10:00:01')) });
+      org.add(locked.parent, {
+        Id: PARENT.target,
+        AccountId: ACCOUNT.target,
+        Status: 'Draft',
+        ...byTheRun(at('10:00:03')),
+      });
+      setClock(at('10:02:01'));
+      for (const { target } of ROWS) {
+        org.add(locked.child, {
+          Id: target,
+          [locked.lookup]: PARENT.target,
+          ...byTheRun(at('10:02:01')),
+        });
+      }
+      setClock(at('10:02:03'));
+      org.edit(locked.parent, PARENT.target, { Status: 'Activated' });
+      const written = [ACCOUNT, PARENT, ...ROWS];
+      const tableOf = (ids: typeof written): Record<string, string> =>
+        Object.fromEntries(ids.map(({ source, target }) => [source, target]));
+      const cut: ForgeExecutionResult = {
+        forgeId: 'run-cut',
+        status: 'partial',
+        cancelled: true,
+        graph: GRAPH,
+        duration: 5_000,
+        timestamp: at('10:00:05'),
+        idRemapCount: 2,
+        idRemapTable: tableOf([ACCOUNT, PARENT]),
+        idRemapExisting: [],
+        idRemapCreated: [
+          { objectApiName: 'Account', sourceIds: [ACCOUNT.source] },
+          { objectApiName: locked.parent, sourceIds: [PARENT.source] },
+        ],
+        targetOrgId: TARGET_ORG,
+        writtenBetween: PART_0,
+        journalId: 'run-cut',
+        journalPart: 0,
+        runUserId: MEMORY_ORG_USER,
+      };
+      const resumed: ForgeExecutionResult = {
+        forgeId: 'run-resumed',
+        status: 'success',
+        graph: GRAPH,
+        duration: 6_000,
+        timestamp: at('10:02:05'),
+        idRemapCount: 4,
+        idRemapTable: tableOf(written),
+        idRemapExisting: [ACCOUNT.source, PARENT.source],
+        idRemapCreated: [
+          { objectApiName: locked.child, sourceIds: ROWS.map(({ source }) => source) },
+        ],
+        targetOrgId: TARGET_ORG,
+        writtenBetween: { first: at('10:02:01'), last: at('10:02:03') },
+        retryOf: 'run-cut',
+        resumed: true,
+        wroteToEarlierParts: [PARENT.target],
+        runUserId: MEMORY_ORG_USER,
+      };
+      store.set('forge:history', [resumed, cut], 'forge');
+    });
+
+    it('goes with the cut part, the resume’s records under it with it, counted; the resume’s removal finds them gone', async () => {
+      const cut = await remove('run-cut', at('10:05:00'));
+
+      expect(cut?.status).toBe('success');
+      expect(cut?.objects[0]).toMatchObject({
+        objectApiName: locked.parent,
+        deleted: 1,
+        tookOfOtherParts: { count: 2, objects: [locked.child] },
+      });
+      expect(cut?.objects[0]).not.toHaveProperty('cameAlong');
+      expect(there()).toEqual([0, 0, 0]);
+
+      const resumed = await remove('run-resumed', at('10:08:00'));
+
+      expect(resumed?.status).toBe('success');
+      expect(resumed?.objects).toEqual([
+        expect.objectContaining({ objectApiName: locked.child, planned: 2, alreadyGone: 2 }),
+      ]);
+    });
+
+    it('goes so once the resume’s removal, asked first, kept its own for it', async () => {
+      const resumed = await remove('run-resumed', at('10:05:00'));
+      expect(kept(resumed?.objects)).toEqual([[locked.child, 0, 2]]);
+      expect(resumed?.heldByOtherParts).toEqual([{ forgeId: 'run-cut', objects: [locked.parent] }]);
+
+      const cut = await remove('run-cut', at('10:08:00'));
+
+      expect(cut?.status).toBe('success');
+      expect(cut).not.toHaveProperty('otherPartsLeft');
+      expect(there()).toEqual([0, 0, 0]);
+      expect((await remove('run-resumed', at('10:10:00')))?.status).toBe('success');
+    });
+
+    it('stays, as it was, for one of them a colleague changed after the resume, until what changed is asked for too', async () => {
+      setClock(at('10:04:00'));
+      org.edit(locked.child, ROWS[0].target, { Description: 'Typed' }, COLLEAGUE);
+
+      const cut = await remove('run-cut', at('10:05:00'));
+
+      expect(cut?.objects[0]).toMatchObject({ keptDependents: 1, heldBy: [locked.child] });
+      expect(cut?.objects[0]).not.toHaveProperty('tookOfOtherParts');
+      expect(org.all(locked.parent)[0]?.['Status']).toBe('Activated');
+      expect(there()).toEqual([1, 1, 2]);
+
+      setClock(at('10:08:00'));
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'run-cut', includeChanged: true }));
+      expect(there()).toEqual([0, 0, 0]);
     });
   });
 

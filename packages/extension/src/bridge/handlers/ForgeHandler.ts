@@ -8101,9 +8101,11 @@ export class ForgeHandler implements DomainHandler {
       // part is removed from its own entry, after its own confirmation: one
       // removal takes no record another part's question counted.
       const heldByOtherParts = parts ? heldByOtherPartsOf(outcome.objects, parts.parts) : [];
-      const otherPartsLeft = (parts?.parts ?? []).flatMap((part) =>
-        part.undo && part.records > 0 ? [{ forgeId: part.forgeId, records: part.records }] : [],
-      );
+      const otherPartsLeft = (parts?.parts ?? []).flatMap((part, at) => {
+        // What went with a record of this part that locked it is there no more.
+        const records = part.records - (outcome.otherPartsTook?.[at]?.length ?? 0);
+        return part.undo && records > 0 ? [{ forgeId: part.forgeId, records }] : [];
+      });
       const removed: ForgeUndoResult = {
         forgeId,
         status: removalStatus(outcome.objects, outcome.cancelled),

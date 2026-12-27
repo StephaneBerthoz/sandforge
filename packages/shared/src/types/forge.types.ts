@@ -1784,6 +1784,14 @@ export interface ForgeUndoObjectResult {
    */
   cameAlong?: { count: number; objects: string[] };
   /**
+   * Of a run cut and taken up, removed a part at a time: the records another
+   * part wrote under the ones counted in `deleted`, that the org deletes only
+   * with them — the items the part that took the run up wrote under an order
+   * it then activated. How many, and their objects by API name; that part's
+   * own removal finds them already gone. Absent when none went so.
+   */
+  tookOfOtherParts?: { count: number; objects: string[] };
+  /**
    * Of `planned`, the records the platform copied as the run wrote — the
    * quote lines of a quote the run synced with its opportunity — that the
    * run's id map does not hold: part of the run, in its plan and named

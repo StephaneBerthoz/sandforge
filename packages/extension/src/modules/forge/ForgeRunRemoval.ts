@@ -949,6 +949,13 @@ export interface RemovalPreviewObject {
    */
   cameAlong?: { count: number; objects: string[] };
   /**
+   * Read when the preview was asked what hangs from the records: what another
+   * part of the run wrote under the records it would send, which the org
+   * deletes only with them (`ForgeUndoObjectResult.tookOfOtherParts`).
+   * Absent when none would go so.
+   */
+  tookOfOtherParts?: { count: number; objects: string[] };
+  /**
    * With changed records included, what hangs from the records it would send
    * that someone added or changed since the run, which the org would take
    * along (`ForgeUndoObjectResult.tookAlong`). Absent when none would go so.
@@ -1340,6 +1347,13 @@ export interface RunRemovalOutcome {
    */
   otherPartStamps?: Array<Record<string, string>>;
   /**
+   * The records of each of those parts that went with the ones deleted, which
+   * locked them (`ForgeUndoObjectResult.tookOfOtherParts`), in the same order,
+   * by the first fifteen letters of their ids: that part has as many fewer
+   * left. Absent when none did.
+   */
+  otherPartsTook?: string[][];
+  /**
    * What the removal would do, set when it was asked for that alone
    * (`RunRemovalOptions.previewOnly`) and read through: it wrote nothing,
    * `objects` is empty and `left` gives back every record it was handed.
@@ -1572,6 +1586,12 @@ class ObjectRemoval {
    */
   readonly relationsDeleted = new Map<string, HoldingRelation[]>();
   /**
+   * The records another part of the run wrote that went with the ones
+   * deleted, which locked them: each by its key, with its object. See
+   * {@link ForgeUndoObjectResult.tookOfOtherParts}.
+   */
+  readonly tookOfOtherParts = new Map<string, string>();
+  /**
    * What is said of the calls a limit of the target's automation refused,
    * once the object's turn is over (`deleteLimitNotes`): placed before the
    * org's refusals.
@@ -1774,6 +1794,12 @@ class ObjectRemoval {
       this.result.cameAlong = {
         count: this.cameAlong.size,
         objects: [...new Set(this.cameAlong.values())],
+      };
+    }
+    if (this.tookOfOtherParts.size > 0) {
+      this.result.tookOfOtherParts = {
+        count: this.tookOfOtherParts.size,
+        objects: [...new Set(this.tookOfOtherParts.values())],
       };
     }
     return this.result;
@@ -2041,6 +2067,10 @@ export async function removeRunRecords(
   if (stopped()) return untouched();
   const otherPartRecords = otherPartRecordsOf(options.otherParts);
   const otherPartObjects = otherPartObjectsOf(options.otherParts);
+  const otherPartSpans = options.otherParts?.map(({ plan: of, span }) => ({
+    records: isRunRecords(of) ? of : runRecordsOf(of),
+    span: runSpan(span, [], clock.aheadMs),
+  }));
   const copies: PlatformCopies = [];
   for (const { part, start, end, created } of writtenIn(spans)) {
     const made = await platformCopiesOf(session, records, {
@@ -2276,7 +2306,12 @@ export async function removeRunRecords(
     const inPlace = new Set([...(options.keptInPlace ?? [])].map(recordKey));
     let held: PreviewReading['held'];
     if (options.previewHeld === true) {
-      const previewed: PreviewedRemoval = { unlocking: new Set(), along: new Set(), stopped };
+      const previewed: PreviewedRemoval = {
+        unlocking: new Set(),
+        withLocking: new Set(),
+        along: new Set(),
+        stopped,
+      };
       // As the removal's own check, but that nothing has gone yet: a record of
       // the run stays when the preview would not send it.
       const check = new DependentsCheck(session, {
@@ -2302,11 +2337,14 @@ export async function removeRunRecords(
         ...whoWrote,
         ...(changes ? { changes } : {}),
         ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
-        ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
+        ...(otherPartRecords ? { otherPartRecords, otherPartObjects, otherPartSpans } : {}),
       });
-      for (const key of await unlockedByTheRemoval(check, records, order, setOutToTake, stopped)) {
-        previewed.unlocking.add(key);
-      }
+      const unlocked = await unlockedByTheRemoval(check, records, order, setOutToTake, {
+        stopped,
+        ...(otherPartObjects ? { otherPartObjects } : {}),
+      });
+      for (const key of unlocked.keys) previewed.unlocking.add(key);
+      for (const key of unlocked.withThem) previewed.withLocking.add(key);
       if (stopped()) return untouched();
       held = { check, notSent, inPlace, along: previewed.along };
     }
@@ -2377,7 +2415,7 @@ export async function removeRunRecords(
     ...whoWrote,
     ...(changes ? { changes } : {}),
     ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
-    ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
+    ...(otherPartRecords ? { otherPartRecords, otherPartObjects, otherPartSpans } : {}),
   });
 
   if (stopped()) return untouched();
@@ -2502,6 +2540,15 @@ export async function removeRunRecords(
       stamps,
       ...(span ? { span } : {}),
       ...(otherPartStamps.length > 0 ? { otherPartStamps } : {}),
+      ...(removals.some((removal) => removal.tookOfOtherParts.size > 0)
+        ? {
+            otherPartsTook: (otherPartSpans ?? []).map(({ records: theirs }) =>
+              removals.flatMap((removal) =>
+                [...removal.tookOfOtherParts.keys()].filter((key) => theirs.has(key)),
+              ),
+            ),
+          }
+        : {}),
       ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
       ...(taken.length > 1
         ? {
@@ -2734,26 +2781,36 @@ export async function removeRunRecords(
  * stands, its item prices with it (`LOCKED_PAST_DRAFT`). One it keeps, changed
  * since the run or held for a record that stays, is not among them, and locks
  * the rows under it. A preview reads them before the objects of those rows,
- * which come first; only when the run wrote both.
+ * which come first; only when the run wrote both, another of its parts
+ * included.
  *
  * @param takes - Whether the removal sets out to take the record, whatever hangs from it.
+ * @returns Those keys, and those of the rows another part wrote that go with
+ *   them ({@link HeldVerdict.ofOtherParts}).
  */
 async function unlockedByTheRemoval(
   check: DependentsCheck,
   records: RunRecords,
   order: ReadonlyArray<{ readonly objectApiName: string }>,
   takes: (objectApiName: string, id: string) => boolean,
-  stopped: () => boolean,
-): Promise<Set<string>> {
-  const unlocked = new Set<string>();
+  reading: { stopped: () => boolean; otherPartObjects?: ReadonlySet<string> },
+): Promise<{ keys: Set<string>; withThem: Set<string> }> {
+  const unlocked = { keys: new Set<string>(), withThem: new Set<string>() };
+  const { stopped, otherPartObjects } = reading;
   const written = new Set(order.map(({ objectApiName }) => objectApiName));
+  const wrote = (object: string): boolean =>
+    written.has(object) || otherPartObjects?.has(object) === true;
   for (const [objectApiName, locked] of Object.entries(LOCKED_PAST_DRAFT)) {
-    if (!written.has(objectApiName) || !locked.some(({ object }) => written.has(object))) continue;
+    if (!written.has(objectApiName) || !locked.some(({ object }) => wrote(object))) continue;
     for await (const page of records.pages(objectApiName)) {
       if (stopped()) return unlocked;
       const candidates = page.filter((id) => takes(objectApiName, id));
-      const { held } = await check.heldAmong(objectApiName, candidates);
-      for (const key of candidates.map(recordKey)) if (!held.has(key)) unlocked.add(key);
+      const { held, ofOtherParts } = await check.heldAmong(objectApiName, candidates);
+      for (const key of candidates.map(recordKey)) {
+        if (held.has(key)) continue;
+        unlocked.keys.add(key);
+        for (const theirs of ofOtherParts.get(key)?.keys() ?? []) unlocked.withThem.add(theirs);
+      }
     }
   }
   return unlocked;
@@ -3008,6 +3065,7 @@ async function previewOf(
       }
       const came = new Map<string, string>();
       const took = new Map<string, string>();
+      const theirs = new Map<string, string>();
       for (const id of sent) {
         const key = recordKey(id);
         // One that stays takes nothing along.
@@ -3015,6 +3073,7 @@ async function previewOf(
         for (const [named, along] of [
           [came, verdict.cameAlong],
           [took, verdict.along],
+          [theirs, verdict.ofOtherParts],
         ] as const) {
           for (const [taken, under] of along.get(key) ?? []) {
             // Nothing is deleted yet, so what hangs from two of the run's
@@ -3029,6 +3088,12 @@ async function previewOf(
       }
       if (came.size > 0) {
         object.cameAlong = { count: came.size, objects: [...new Set(came.values())] };
+      }
+      if (theirs.size > 0) {
+        object.tookOfOtherParts = {
+          count: theirs.size,
+          objects: [...new Set(theirs.values())],
+        };
       }
       if (took.size > 0) {
         object.tookAlong = { count: took.size, objects: [...new Set(took.values())] };
@@ -3574,6 +3639,9 @@ async function removeCandidates(
         }
         for (const [taken, object] of verdict.cameAlong.get(key) ?? []) {
           removal.cameAlong.set(taken, object);
+        }
+        for (const [taken, object] of verdict.ofOtherParts.get(key) ?? []) {
+          removal.tookOfOtherParts.set(taken, object);
         }
       } else removal.result.alreadyGone++;
     });
@@ -4314,6 +4382,8 @@ interface DependentsContext {
   otherPartRecords?: RecordKeys;
   /** The objects of {@link otherPartRecords}. */
   otherPartObjects?: ReadonlySet<string>;
+  /** Each of those parts, its records with when it wrote. */
+  otherPartSpans?: ReadonlyArray<{ records: RecordKeys; span: PartSpan }>;
   /** Given in a preview, which reads before anything is deleted or set to Draft. */
   preview?: PreviewedRemoval;
   /**
@@ -4334,6 +4404,12 @@ interface PreviewedRemoval {
    * ({@link unlockedByTheRemoval}).
    */
   unlocking: Set<string>;
+  /**
+   * The keys of the rows another part of the run wrote under those, which go
+   * with them: what else they hang from, a price under an order's item, is
+   * held by them at its turn, and goes once they went.
+   */
+  withLocking: Set<string>;
   /** The keys of what goes along with the records of an object before, which its delete takes. */
   along: Set<string>;
   stopped: () => boolean;
@@ -4490,6 +4566,12 @@ interface HeldVerdict {
    * a person account's own contact: that record's own, it goes unnamed.
    */
   cameAlong: Map<string, Map<string, string>>;
+  /**
+   * By the key of a record about to go, the records another part of the run
+   * wrote that it locks, and that go with it: each by its key, with its
+   * object. See {@link DependentsCheck.lockedInItsPart}.
+   */
+  ofOtherParts: Map<string, Map<string, string>>;
   /** Relationships the org deletes along that could not be read by the record, by child object. */
   unchecked: Set<string>;
   /** The keys of the records that stay with one kept in place (`DependentsContext.inPlace`). */
@@ -4565,6 +4647,8 @@ interface GoingAlong {
    * named apart once it went ({@link HeldVerdict.cameAlong}).
    */
   came: boolean;
+  /** Another part of the run wrote it: named so once it went ({@link HeldVerdict.ofOtherParts}). */
+  ofOtherPart?: true;
 }
 
 /** What one read of a relationship found under some records: see `DependentsCheck.holdingIn`. */
@@ -4623,6 +4707,12 @@ class DependentsCheck {
    * hold it.
    */
   private readonly lockedUnder = new Map<string, string>();
+  /**
+   * The keys of the removal's own records found past Draft, whose status
+   * locks the rows under them: kept, as those it takes are drafts by the time
+   * what hangs from them is read again.
+   */
+  private readonly foundPastDraft = new Set<string>();
   /**
    * Per record read, by its key, the documents of the files attached to it
    * that the run did not create.
@@ -4694,6 +4784,7 @@ class DependentsCheck {
       automationAlong: new Set(),
       along: new Map(),
       cameAlong: new Map(),
+      ofOtherParts: new Map(),
       inPlace: new Set(),
       unchecked: new Set(),
     };
@@ -4730,6 +4821,8 @@ class DependentsCheck {
       return verdict;
     }
 
+    if (below === 0) await this.readPastDraft(objectApiName, candidates);
+
     // Past one read's worth of records, a relationship no record of which
     // points anywhere holds none of them: asked once, it is not read for
     // each 200. A contact lists 23 relationships the check reads; a scratch
@@ -4751,7 +4844,7 @@ class DependentsCheck {
       .flatMap((relationship) =>
         chunks.map((chunk) => async () => ({
           relationship,
-          ...(await this.holdingIn(relationship, chunk)),
+          ...(await this.holdingIn(relationship, chunk, objectApiName)),
         })),
       );
     // Read a few at a time, and settled in the order they were asked: the
@@ -4920,7 +5013,7 @@ class DependentsCheck {
         below + 1 < CASCADE_LEVELS_READ
           ? await this.heldAmong(objectApiName, ids, below + 1)
           : undefined;
-      for (const { parent, id, came } of going) {
+      for (const { parent, id, came, ofOtherPart } of going) {
         const key = recordKey(id);
         if (!under || under.held.has(key)) {
           this.hold(verdict, parent);
@@ -4932,6 +5025,7 @@ class DependentsCheck {
         // account of a load went with the account, and the removal said
         // "Contact: 4 deleted of 4", the load's own four.
         if (came) named(verdict.cameAlong, parent, key, objectApiName);
+        if (ofOtherPart) named(verdict.ofOtherParts, parent, key, objectApiName);
         for (const [taken, object] of under.along.get(key) ?? []) {
           named(verdict.along, parent, taken, object);
         }
@@ -5107,6 +5201,10 @@ class DependentsCheck {
    * the removal is told goes with its parent, is said apart too (`goes`):
    * what stays under it is read in turn (`heldBelow`).
    *
+   * A row another part of the run wrote, which a record of this one locks,
+   * goes along too, and is said so: see {@link lockedInItsPart}.
+   *
+   * @param under - The object of the records of `chunk`.
    * @returns The keys held, the records that may be the automation's, those
    *   taken along only as the request includes changes, those going along to
    *   read further down, and whether the relationship could not be read.
@@ -5114,6 +5212,7 @@ class DependentsCheck {
   private async holdingIn(
     relationship: DependentRelationship,
     chunk: readonly string[],
+    under: string,
   ): Promise<DependentsHolding> {
     const child = assertSoqlIdentifier(relationship.childSObject);
     const field = assertSoqlIdentifier(relationship.field);
@@ -5158,8 +5257,8 @@ class DependentsCheck {
         if (chunk.length > 1) {
           const half = Math.ceil(chunk.length / 2);
           return holdingOfBoth(
-            await this.holdingIn(relationship, chunk.slice(0, half)),
-            await this.holdingIn(relationship, chunk.slice(half)),
+            await this.holdingIn(relationship, chunk.slice(0, half), under),
+            await this.holdingIn(relationship, chunk.slice(half), under),
           );
         }
         const left = await this.leftByThen(selected, child, `${field} IN (${list})`);
@@ -5202,6 +5301,13 @@ class DependentsCheck {
         if (child === FILE_LINK && field === 'LinkedEntityId') this.noteFile(row);
         // Locked under this very record, the row stays because the record does.
         if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
+        if (LOCKED_PAST_DRAFT[under]?.some((of) => of.object === child && of.lookup === field)) {
+          if (this.lockedInItsPart(row, child, parent)) {
+            goes.push({ parent: recordKey(parent), id: row.Id, came: false, ofOtherPart: true });
+            continue;
+          }
+        }
+        if (this.context.preview?.withLocking.has(recordKey(row.Id))) continue;
         const asked: StaysAsked = { onlyIncluded: false };
         const span = this.spanUnder(parent);
         const { restricted, personContacts } = relationship;
@@ -5281,7 +5387,9 @@ class DependentsCheck {
     if (!preview) return undefined;
     const goneByThen = (key: string): boolean =>
       inPlace?.has(key) !== true &&
-      (preview.along.has(key) || (runRecords.has(key) && !this.context.stays(key)));
+      (preview.along.has(key) ||
+        preview.withLocking.has(key) ||
+        (runRecords.has(key) && !this.context.stays(key)));
     const left: unknown[] = [];
     let after = '';
     while (!preview.stopped()) {
@@ -5588,6 +5696,56 @@ class DependentsCheck {
         this.lockedUnder.set(recordKey(row.Id), recordKey(parent));
       }
     }
+  }
+
+  /**
+   * Find which of the removal's own records `candidates` are past Draft, when
+   * another part of the run wrote rows of an object their status locks: what
+   * {@link lockedInItsPart} goes by. Unread, those rows hold them.
+   */
+  private async readPastDraft(objectApiName: string, candidates: readonly string[]): Promise<void> {
+    const lifecycle = STATUS_LIFECYCLES[objectApiName];
+    const { otherPartObjects } = this.context;
+    const locked = LOCKED_PAST_DRAFT[objectApiName] ?? [];
+    if (!lifecycle || !locked.some(({ object }) => otherPartObjects?.has(object))) return;
+    const categories = await this.statusCategoriesOf(lifecycle);
+    if (!categories) return;
+    try {
+      for (const row of await readRecordsById(this.org, objectApiName, ['Status'], candidates)) {
+        const category = categories.categoryOf.get(String(row.Status));
+        if (category === undefined || category === 'Draft') continue;
+        this.foundPastDraft.add(recordKey(String(row.Id)));
+      }
+    } catch {
+      // The rows of the other part hold what they hang from, as any of its records.
+    }
+  }
+
+  /**
+   * Whether `row`, which hangs from the record `parent` of the part removed,
+   * is one another part of the run wrote that goes with it: `parent` is past
+   * Draft, and locks it. The org deletes such a row only with its record or
+   * once that one is a draft again, so that part's own removal kept it for
+   * the order, while this one kept the order for it: neither ever went.
+   * One changed since its part wrote it holds the order, as it would in that
+   * part's removal, unless what changed goes too.
+   */
+  private lockedInItsPart(
+    row: Readonly<Record<string, unknown>>,
+    object: string,
+    parent: string,
+  ): boolean {
+    if (!this.foundPastDraft.has(recordKey(parent))) return false;
+    const key = recordKey(String(row.Id));
+    const span = this.context.otherPartSpans?.find(({ records }) => records.has(key))?.span;
+    if (!span) return false;
+    if (this.context.includeChanged) return true;
+    const modified = epochOf(row.LastModifiedDate);
+    const onceStopped =
+      span.stoppedAt !== undefined &&
+      modified > span.stoppedAt &&
+      modified > epochOf(row.CreatedDate);
+    return modified <= span.end && !onceStopped && !this.theirs(row, object, span);
   }
 
   /**

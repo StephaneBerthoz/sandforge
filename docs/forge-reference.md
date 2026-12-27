@@ -522,16 +522,20 @@ that part's records alone, as its confirmation counts them.
 When what it keeps is held by the records of another part no removal took yet —
 the quote and lines a resume wrote under the opportunity the cut part wrote —
 its result says so: remove that part first, then this one again, without
-including what changed. The removal of a part whose records held what an earlier
-removal of another part left says how many records that one left, which its
-removal, asked again, takes. The clone command does the same with `--resume`.
-Its removal of the journal (`--remove <file>.ndjson`) takes every part in one
-go: the records of any part that hang from another part's go before them,
-whichever part wrote them, an order either part activated is set back to Draft
-before any of its lines goes, and each record is read against the span of the
-part that wrote it, so what someone made, or changed of the earlier parts'
-records, between two parts or while the resume ran stays there too, and the
-preview counts it among those changed since: `--include-changed` takes it.
+including what changed. What another part wrote under an order or a contract
+this one wrote, past Draft since — the items the resume wrote under an order it
+then activated — the org deletes only with that order: it goes with it, counted
+apart (`tookOfOtherParts`), unless someone changed it since; that part's own
+removal then finds it already gone. The removal of a part whose records held
+what an earlier removal of another part left says how many records that one
+left, which its removal, asked again, takes. The clone command does the same
+with `--resume`. Its removal of the journal (`--remove <file>.ndjson`) takes
+every part in one go: the records of any part that hang from another part's go
+before them, whichever part wrote them, an order either part activated is set
+back to Draft before any of its lines goes, and each record is read against the
+span of the part that wrote it, so what someone made, or changed of the earlier
+parts' records, between two parts or while the resume ran stays there too, and
+the preview counts it among those changed since: `--include-changed` takes it.
 
 ## Retry what a run left out
 

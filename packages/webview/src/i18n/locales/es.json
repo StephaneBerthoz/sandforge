@@ -8223,6 +8223,8 @@
     "resultTookAlong_other": "También se llevó {{formatted}} registros que no eran de la ejecución, añadidos o modificados desde entonces: {{objects}}",
     "resultCameAlong_one": "También se llevó {{formatted}} registro que la ejecución no escribió, creado con sus registros mientras escribía: {{objects}}",
     "resultCameAlong_other": "También se llevó {{formatted}} registros que la ejecución no escribió, creados con sus registros mientras escribía: {{objects}}",
+    "resultTookOfOtherParts_one": "También se llevó {{formatted}} registro que otra parte de esta ejecución escribió bajo ellos y que la org solo elimina con ellos: {{objects}}",
+    "resultTookOfOtherParts_other": "También se llevó {{formatted}} registros que otra parte de esta ejecución escribió bajo ellos y que la org solo elimina con ellos: {{objects}}",
     "resultFilesLeft_one": "{{formatted}} archivo adjunto a ellos se queda en {{org}}, ya que la ejecución no lo creó: {{names}}",
     "resultFilesLeft_other": "{{formatted}} archivos adjuntos a ellos se quedan en {{org}}, ya que la ejecución no los creó: {{names}}",
     "resultDeleted_one": "{{formatted}} eliminado",

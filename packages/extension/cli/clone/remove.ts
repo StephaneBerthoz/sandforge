@@ -2208,7 +2208,8 @@ async function removeUnderItsLock(
         string
       >,
       spans: outcome.span ? [outcome.span] : [],
-      gone: outcome.gone,
+      // With what another part wrote that went with them.
+      gone: [...outcome.gone, ...(outcome.otherPartsTook ?? []).flat()],
       parts: [ofTheRun.part, ...leftByOtherParts.map((left) => left.part.part)],
       ...(accepted ? { accepted } : {}),
     });

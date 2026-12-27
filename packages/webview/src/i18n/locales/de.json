@@ -8223,6 +8223,8 @@
     "resultTookAlong_other": "Außerdem {{formatted}} Datensätze mitgenommen, die nicht aus dem Durchlauf stammen, seitdem hinzugefügt oder geändert: {{objects}}",
     "resultCameAlong_one": "Außerdem {{formatted}} Datensatz mitgenommen, den der Durchlauf nicht geschrieben hat und der beim Schreiben mit seinen Datensätzen entstanden ist: {{objects}}",
     "resultCameAlong_other": "Außerdem {{formatted}} Datensätze mitgenommen, die der Durchlauf nicht geschrieben hat und die beim Schreiben mit seinen Datensätzen entstanden sind: {{objects}}",
+    "resultTookOfOtherParts_one": "Außerdem {{formatted}} Datensatz mitgenommen, den ein anderer Teil dieses Laufs darunter geschrieben hat und den die Org nur zusammen mit ihnen löscht: {{objects}}",
+    "resultTookOfOtherParts_other": "Außerdem {{formatted}} Datensätze mitgenommen, die ein anderer Teil dieses Laufs darunter geschrieben hat und die die Org nur zusammen mit ihnen löscht: {{objects}}",
     "resultFilesLeft_one": "{{formatted}} an sie angehängte Datei bleibt in {{org}}, da der Durchlauf sie nicht erstellt hat: {{names}}",
     "resultFilesLeft_other": "{{formatted}} an sie angehängte Dateien bleiben in {{org}}, da der Durchlauf sie nicht erstellt hat: {{names}}",
     "resultDeleted_one": "{{formatted}} gelöscht",

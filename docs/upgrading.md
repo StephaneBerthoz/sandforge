@@ -20,6 +20,7 @@ A removal, and the undo of a rewind, keep what a colleague changed while the run
 | the previews of `sync --remove`, `seed --remove`, `frozen remove` and `checkpoint replay --remove`: counted under `toDelete` a record the removal keeps for a record that stays and hangs from it                   | count it under `keptDependents`, read as the removal reads it                                                                  |
 | `sync --remove --preview`: gave the records to give back as `upTo`, the most, without saying which someone had changed                                                                                              | reads them too: `toGiveBack`, `keptChanged`, `keptChangedDuring`, `redatedByAutomation`, `alreadyGone`, `unread` beside `upTo` |
 | `clone --remove` of a clone killed during a call or a Bulk API job that ended long after: deleted the records it had dated anew, such as the order whose items it wrote, and what someone had typed in them, exit 0 | keeps them, exit 3, counted under `keptRedated`; `--include-changed` takes them                                                |
+| the removal of a clone's cut part, of an order whose items the resume wrote and that it then activated: kept the order for the items, exit 3, and the resume's removal kept the items for the order                 | takes the order with its items, counted under `tookOfOtherParts`; an item someone changed since keeps its order                |
 
 ### Exit codes and refusals
 
