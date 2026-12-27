@@ -51,6 +51,7 @@ import {
   toSaveOutcome,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
@@ -491,22 +492,6 @@ export function syncWriterCalls(
  * Extracted from SyncOpsHandler so the handler only orchestrates
  * message handling while this class owns the write mechanics.
  */
-/**
- * `rows` for an upsert by REST, a key that is the number 0 boxed: jsforce
- * takes a falsy key for none and refuses the whole call, each of its records
- * with it. A boxed 0 is truthy, and goes in the JSON as the 0 it is.
- */
-function withZeroKeysTaken(
-  rows: Record<string, unknown>[],
-  externalIdField: string,
-): Record<string, unknown>[] {
-  return rows.some((row) => row[externalIdField] === 0)
-    ? rows.map((row) =>
-        row[externalIdField] === 0 ? { ...row, [externalIdField]: Object(0) as unknown } : row,
-      )
-    : rows;
-}
-
 /**
  * A sync between two orgs writes rows that look exactly like rows the target
  * already has — which is what a duplicate rule exists to stop. Forge learnt
