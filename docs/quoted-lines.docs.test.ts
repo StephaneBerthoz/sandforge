@@ -274,6 +274,21 @@ const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }
     phrase: 'anonymize: on, every personal field',
     by: 'SandForge 1.94, before the words changed',
   },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'encrypted and read masked',
+    by: 'SandForge 1.95.0, before the words changed',
+  },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'read masked by the user',
+    by: 'SandForge 1.95.0, before the words changed',
+  },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'encrypted and read masked: …',
+    by: 'SandForge 1.95.0, before the words changed',
+  },
 ];
 
 const saidByAnother = (page: string, phrase: string): boolean =>
