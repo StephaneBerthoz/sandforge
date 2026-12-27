@@ -3439,8 +3439,9 @@ export interface ForgeExecutionResult {
    * the contact": Salesforce Help, "Considerations for Relating a Contact to
    * Multiple Accounts"); the task of an email on no case ("Deleting an
    * EmailMessage record automatically deletes the associated Task":
-   * Salesforce Help, knowledge article 000384885). Absent when there were
-   * none, and from runs recorded before it was kept.
+   * Salesforce Help, knowledge article 000384885), and the relation of a
+   * task or an event to its who, which goes with that one. Absent when there
+   * were none, and from runs recorded before it was kept.
    */
   idRemapWithTheirRecord?: string[];
   /**

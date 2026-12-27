@@ -1562,6 +1562,41 @@ describe('BatchWriter — relations the platform creates', () => {
 
     expect(result.linkedExistingCount).toBe(2);
     expect(result.writtenByThePlatformCount).toBe(1);
+    // It goes with its event: counted as kept, a removal said it stayed.
+    expect(result.withTheirRecord).toEqual(['0RESRC1']);
+  });
+
+  it('says the relations that go with a task the run created, and with the one the platform wrote with an email of the run, not those of a task the target held', async () => {
+    const whos = ['00TT1', '00TT2', '00TT3'];
+    const queryRecords = vi.fn(async (_org: string, _soql: string) =>
+      whos.map((TaskId, i) => ({ Id: `0RTPLATFORM${i + 1}`, TaskId, RelationId: '003WHO' })),
+    );
+    const payloads = whos.map((TaskId) => ({ TaskId, RelationId: '003WHO', IsWhat: false }));
+    const remapper = new IdRemapper();
+    remapper.add('00TSRC1', '00TT1', 'Task');
+    remapper.addExisting('00TSRC2', '00TT2', 'Task');
+    remapper.addExisting('00TSRC3', '00TT3', 'Task');
+    const input = makeInput([], {
+      node: makeNode('TaskRelation', 3),
+      records: payloads,
+      cleanedRecords: payloads.map((cleaned, i) => ({
+        source: { Id: `0RTSRC${i + 1}`, TaskId: `00TSRC${i + 1}` },
+        cleaned,
+        nullifiedFks: [],
+      })),
+      remapper,
+      // The second task is an email's, which the platform wrote with it.
+      goesWithTheRun: (sourceId) => sourceId === '00TSRC2',
+    });
+
+    const result = await new BatchWriter({
+      insertRecords: vi.fn<InsertImpl>(),
+      queryRecords,
+    }).writeNode(input);
+
+    expect(result.linkedExistingCount).toBe(3);
+    expect(result.withTheirRecord).toEqual(['0RTSRC1', '0RTSRC2']);
+    expect(result.writtenByThePlatformCount).toBe(2);
   });
 
   it('says the direct relations of the contacts an earlier part of the run created go with them too, as those of this part', async () => {

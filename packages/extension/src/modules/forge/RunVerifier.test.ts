@@ -1188,6 +1188,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       ref('OpportunityId', ['Opportunity']),
       ref('ContactId', ['Contact']),
     ],
+    TaskRelation: [...AUDIT, ref('TaskId', ['Task']), ref('RelationId', ['Contact'])],
   };
   type Name = keyof typeof FIELDS;
   const PREFIXES: Record<Name, string> = {
@@ -1197,6 +1198,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     Quote: '0Q0',
     Task: '00T',
     OpportunityContactRole: '00K',
+    TaskRelation: '0RT',
   };
   type Table = Map<string, Record<string, unknown>>;
 
@@ -1270,6 +1272,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       Quote: table({ Id: Q1.s, OpportunityId: O1.s }),
       Task: table({ Id: T1.s, WhatId: O1.s }, { Id: T2.s, WhatId: O1.s }),
       OpportunityContactRole: table({ Id: R1.s, OpportunityId: O1.s, ContactId: C1.s }),
+      TaskRelation: table(),
     });
     const rows: Record<Name, Table> = {
       Account: table({ Id: A1.t, ...run }, { Id: A2.t, ...run }),
@@ -1282,6 +1285,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       Quote: table({ Id: Q1.t, OpportunityId: O1.t, ...run }),
       Task: table({ Id: T1.t, WhatId: O1.t, ...run }, { Id: T2.t, WhatId: O1.t, ...run }),
       OpportunityContactRole: table({ Id: R1.t, OpportunityId: O1.t, ContactId: C1.t, ...run }),
+      TaskRelation: table(),
     };
     const toVerify: RunToVerify = {
       records: [
@@ -1348,6 +1352,40 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     });
     expect(roles.moreInTheWindow).toBeUndefined();
     expect(verification.verdict).toBe('verified');
+  });
+
+  it('counts as the run’s the relation the platform wrote to the who of a task the run created, beside the one the run wrote', async () => {
+    // Marked in no way as gone with its task, it was one more than the run
+    // wrote, and a clone of activities was verified in part.
+    const { source, rows, run } = wholeOrgClone();
+    const [toItsWho, shared] = [1, 2].map((n) => ({ s: sid('0RT', n), t: tid('0RT', n) }));
+    const during = stamps(RUN_USER, DURING);
+    for (const [{ t }, RelationId] of [
+      [toItsWho, C1.t],
+      [shared, PC2.t],
+    ] as const) {
+      rows.TaskRelation.set(t, { Id: t, TaskId: T1.t, RelationId, ...during });
+    }
+    const written: RunToVerify = {
+      ...run,
+      records: [{ objectApiName: 'TaskRelation', ids: [shared.t] }, ...run.records],
+      remapTable: { ...run.remapTable, [toItsWho.s]: toItsWho.t },
+    };
+    const verified = async (withTheirRecord: string[]) =>
+      new RunVerifier({ target: org(rows), source }).verify(
+        { ...written, withTheirRecord },
+        NO_WAIT,
+      );
+
+    const verification = await verified([...(run.withTheirRecord ?? []), toItsWho.s]);
+
+    const relations = objectOf(verification, 'TaskRelation');
+    expect(relations).toMatchObject({ expected: 1, present: 1, withTheirRecord: 1 });
+    expect(relations.moreInTheWindow).toBeUndefined();
+    expect(verification.verdict).toBe('verified');
+    // As a clone that did not say so was read.
+    const unsaid = objectOf(await verified([...(run.withTheirRecord ?? [])]), 'TaskRelation');
+    expect(unsaid.moreInTheWindow).toBe(1);
   });
 
   it('counts a contact role the run’s user created in the run’s window past the one the platform wrote', async () => {

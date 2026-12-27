@@ -1854,6 +1854,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    *   EmailMessage record automatically deletes the associated Task", save an
    *   email on a case, whose task the run writes itself (Salesforce Help,
    *   knowledge article 000384885).
+   * - The relation the platform wrote to the who of such a task, or of a task
+   *   or an event the run created: it goes with its activity.
    *
    * Absent when there were none.
    */
@@ -20133,6 +20135,7 @@ export class ForgeExecutor {
               // One key for every page of an object read page by page.
               ...(page?.tableKeys ? { tableKeys: page.tableKeys } : {}),
               ...upsert.writes(),
+              goesWithTheRun: (sourceId) => isWithTheirRecord(state, sourceId),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,
               // What tells the writer which picklists' refused values it may

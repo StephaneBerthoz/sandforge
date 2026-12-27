@@ -363,6 +363,12 @@ export interface WriteNodeInput {
    * (`KeysAsRead`). The rows are upserted by it, or by none.
    */
   upsertKey?: string;
+  /**
+   * Whether the record a source id is linked to goes with one the run
+   * created, though the run did not create it: the task the platform wrote
+   * with an email, whose relations go with it. Absent, none does.
+   */
+  goesWithTheRun?: (sourceId: string) => boolean;
   /** ID of the target Salesforce org. */
   targetOrgId: string;
   /**
@@ -573,7 +579,8 @@ export interface BatchWriteResult {
   /**
    * The rows linked to a record the platform wrote with one the run created,
    * which it deletes with that record, by source id: the direct relation of a
-   * contact the run created to its account. See
+   * contact the run created to its account, the relation of a task or an
+   * event it created to its who. See
    * `ExecutionSummary.withTheirRecordSourceIds`. Absent when there were none.
    */
   withTheirRecord?: string[];
@@ -1276,21 +1283,21 @@ export class BatchWriter {
       // contacts and taken up, a clone linked the relations of the first
       // part's 1400 as records the target held, which its verification
       // counted as more than the run wrote and its removal said stayed.
-      const contact = source?.['ContactId'];
-      if (
-        node.objectApiName === ACCOUNT_CONTACT_RELATION &&
-        typeof contact === 'string' &&
-        remapper.wasCreated(contact)
-      ) {
-        tally.withTheirRecord = [...(tally.withTheirRecord ?? []), oldId];
-      }
+      // So does the relation it wrote to the who of the run's task or event,
+      // which goes with that one: a removal said it stayed, and the
+      // verification counted it as more than the run wrote.
+      //
       // Written by the platform with the run's contact, task or event: said
       // so, not as a record the target held. Counted with those, the
       // relation the platform wrote for the who of an event the run had just
       // inserted was said "linked to records already in the target".
       const withIt = node.objectApiName === ACCOUNT_CONTACT_RELATION ? 'ContactId' : activityOf;
-      const ofTheRun = withIt === undefined ? undefined : source?.[withIt];
-      if (typeof ofTheRun === 'string' && remapper.wasCreated(ofTheRun)) {
+      const parent = withIt === undefined ? undefined : source?.[withIt];
+      if (
+        typeof parent === 'string' &&
+        (remapper.wasCreated(parent) || input.goesWithTheRun?.(parent) === true)
+      ) {
+        (tally.withTheirRecord ??= []).push(oldId);
         tally.writtenByThePlatformCount = (tally.writtenByThePlatformCount ?? 0) + 1;
       }
     }

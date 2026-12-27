@@ -10,7 +10,7 @@ import type {
 } from './ForgeExecutor.js';
 import { writePlanOf } from './ForgeRunGate.js';
 import type { ForgeGraph, ForgeGraphNode, ForgeGraphEdge } from '@sandforge/shared';
-import { STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
+import { forgeRunLinkedKept, STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -11542,6 +11542,17 @@ describe('ForgeExecutor', () => {
         });
         expect(summary.writtenByThePlatform).toEqual([{ objectApiName: 'EventRelation', rows: 1 }]);
         expect(summary.existingRecords.map((e) => e.objectApiName)).not.toContain('EventRelation');
+        // The org deletes it with the event: a removal's preview names no
+        // record that stays, and the verification counts it as the run's.
+        expect(summary.withTheirRecordSourceIds).toEqual([TO_THE_WHO]);
+        expect(
+          forgeRunLinkedKept({
+            idRemapTable: summary.remapTable,
+            idRemapExisting: summary.existingSourceIds,
+            idRemapCreated: summary.createdByObject,
+            idRemapWithTheirRecord: summary.withTheirRecordSourceIds,
+          }),
+        ).toEqual([]);
       });
 
       it('says on the line that ends the relations when the target does not let the flag be updated', async () => {
