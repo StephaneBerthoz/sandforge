@@ -235,7 +235,7 @@ A dry run names, under `personalFieldsCopied`, the fields SandForge recognizes a
 
 The server writes the values to a file of that run alone, its owner's, in `mcp-runs/` under the journal folder, which the script reads by `--config` and which goes once the run has ended: the line the server logs names the file, never a value. The clone's own lines and JSON say the values it applied, back to the agent that gave them.
 
-`clone_record` and `clone_records` keep nothing from one call to the next: the call that writes is given the values of its dry run again, as the dry run's answer says. `clone_org_plan` keeps them with its plan, and `clone_org` writes with them, a run taken up by `resume` too.
+`clone_record` and `clone_records` keep nothing from one call to the next: the call that writes is given the values of its dry run again, as the dry run's answer says. `clone_org_plan` keeps them with its plan, and `clone_org` writes with them, a run taken up by `resume` too. `checkpoint_replay` takes `defaultValues` as well, and `placeholders` for a required lookup: see the next section.
 
 ## A checkpoint replayed into another org
 
