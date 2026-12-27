@@ -206,16 +206,16 @@ describe('BackupRecordStore', () => {
     expect(files.size).toBe(0);
   });
 
-  it('says whether the records of an object were here, and none is left', async () => {
+  it('says whether the records of an object were removed, were never here, or are left', async () => {
     const { store } = createStore();
     await store.begin('op-1', 'Account');
-    expect(await store.delete('op-1', 'Account')).toBe(true);
+    expect(await store.delete('op-1', 'Account')).toBe('removed');
     // Not here, as those of a backup taken on another host.
-    expect(await store.delete('op-1', 'Account')).toBe(false);
+    expect(await store.delete('op-1', 'Account')).toBe('absent');
 
     const { store: held } = createStore((p) => p.endsWith('.ndjson'));
     await held.begin('op-1', 'Account');
-    expect(await held.delete('op-1', 'Account')).toBe(false);
+    expect(await held.delete('op-1', 'Account')).toBe('left');
   });
 
   describe('the files of a backup whose metadata was never saved', () => {
