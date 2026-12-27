@@ -1,0 +1,288 @@
+/**
+ * What of the org was changed, made, deleted or brought back before a
+ * rewind's first write, whoever did it: never the rewind's own doing.
+ *
+ * A rewind tells what its own writes and the automation they set off did from
+ * what a person did by who changed a record last and when: a change made by
+ * the user it writes as after it read the org is its own. On an org whose
+ * people, or whose other runs, sign in as that user, a change they made while
+ * the question of the command line waited for its answer was taken for it too:
+ * a masking that had just ended was undone whole, a record made meanwhile was
+ * deleted, and nothing said so. So the org is asked once more, just before
+ * the first write, what changed since the read the rewind acts on: the newest
+ * stamp of each object, a row an object, then the records of those that moved.
+ *
+ * - The records changed since that read: no pass acts on them, one confirmed
+ *   included, as it is no longer as it was shown.
+ * - The records that read found differing and the first pass leaves, nobody
+ *   having confirmed them: the second pass never takes them for the rewind's
+ *   own, though its automation dates them since.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { sanitizeSoqlObjectName, type OrgCheckpoint, type RewindDiff } from '@sandforge/shared';
+import { OrgReadStopped, type CompositeReader, type OrgRow } from './compositeQueries.js';
+import {
+  deletedSpoolOf,
+  liveSpoolOf,
+  preCheck,
+  soqlInstant,
+  spooledRows,
+  spoolReads,
+  type SpooledRead,
+} from './orgStreams.js';
+import { classFileOf, type RewindClass } from './rewindDiff.js';
+import { RecordKeySet } from './spooledRunRecords.js';
+
+/** How a record is said to have changed before the first write. */
+type ChangedBeforeSaid = { since: 'preview' } | { since: 'read'; by: string };
+
+/** See the module's comment. */
+export class ChangedBefore {
+  /** The records changed since the read the rewind acts on; flags: who, by their place in {@link users}, plus one. */
+  private readonly since = new RecordKeySet();
+  private readonly users: string[] = [];
+
+  /** The objects this asked and could not read, each with why, said by {@link notes}. */
+  private readonly failed = new Map<string, string>();
+
+  /**
+   * @param left - The records that read found differing which the first pass leaves.
+   * @param unread - The objects that read could not read: whose a change in
+   *   them is cannot be told.
+   * @param asPreviewed - Whether that read is the preview itself: a change
+   *   since is one made since the preview.
+   */
+  constructor(
+    private readonly left: Pick<RecordKeySet, 'has'>,
+    private readonly unread: ReadonlySet<string>,
+    private readonly asPreviewed: boolean,
+  ) {}
+
+  /** Whether it holds a record changed since the read the rewind acts on. */
+  get found(): boolean {
+    return this.since.size > 0;
+  }
+
+  /** Hold a record `by` changed since the read the rewind acts on. */
+  add(id: string, by: string): void {
+    let at = this.users.indexOf(by);
+    if (at < 0) at = this.users.push(by) - 1;
+    if (!this.since.has(id)) this.since.add(id, at + 1);
+  }
+
+  /** Tell that what changed in an object since that read could not be read. */
+  couldNotRead(objectApiName: string, reason: string): void {
+    this.failed.set(objectApiName, reason);
+  }
+
+  /** What the person who asked for the rewind is told of the objects it could not read. */
+  notes(): string[] {
+    return [...this.failed].map(
+      ([objectApiName, reason]) =>
+        `What changed in ${objectApiName} just before the rewind wrote could not be read ` +
+        `(${reason}): what its user changed there meanwhile is left as it is, and named.`,
+    );
+  }
+
+  /** Whether the record was changed since the read the rewind acts on: no pass acts on it. */
+  has(id: string): boolean {
+    return this.since.has(id);
+  }
+
+  /** Whether a change of the record by the rewind's users may be another's: the second pass does not take it for its own. */
+  mayHold(objectApiName: string, id: string): boolean {
+    return (
+      this.since.has(id) ||
+      this.left.has(id) ||
+      this.unread.has(objectApiName) ||
+      this.failed.has(objectApiName)
+    );
+  }
+
+  /**
+   * How the record is said to have changed, `owners` the keys of the rewind's
+   * users; undefined for one this does not name.
+   */
+  said(id: string, owners: ReadonlySet<string>): ChangedBeforeSaid | undefined {
+    const at = this.since.flagsOf(id);
+    if (at === 0) return this.left.has(id) ? { since: 'preview' } : undefined;
+    const by = this.users[at - 1];
+    if (this.asPreviewed && owners.has(by.slice(0, 15))) return { since: 'preview' };
+    return { since: 'read', by };
+  }
+}
+
+/** Who last changed a record, and when, as a read of the org found it. */
+interface LastChange {
+  by?: string;
+  at?: string;
+}
+
+/** Whose the last change of a record that still differs is: see {@link whoseChange}. */
+export interface WhoseChange {
+  /** The rewind's own doing, another's as it ran, or neither: changed before it, or since the preview. */
+  whose: 'rewind' | 'another' | 'neither';
+  /** Of another's, who, when the org says. */
+  by?: string;
+}
+
+/**
+ * Whose the last change of a record that still differs once the org was read
+ * again is, from who changed it last (`now`), then and as the rewind first
+ * read the org (`read`).
+ *
+ * One dated after Tr, and so already as that read found it, was changed
+ * before the first write and not since: nobody's doing but someone else's,
+ * whoever the org names. On an org whose people sign in as the user SandForge
+ * connects as, a relation changed as the rewind read the org was taken for
+ * its own, said kept in the words of the relations kept with their contacts,
+ * and the rewind said partial. Nor is one changed before the first write the
+ * rewind's own once its automation dated it again (`early`).
+ */
+export function whoseChange(
+  id: string,
+  now: LastChange | undefined,
+  read: LastChange | undefined,
+  rewind: {
+    /** Tr, less the second the org dates to: what it dates no later was made before. */
+    before: number;
+    early: Pick<ChangedBefore, 'said'> | undefined;
+    /** Whether the last change is by its users, or no later than a date it left. */
+    mine: boolean;
+    /** The keys of its users. */
+    owners: ReadonlySet<string>;
+  },
+): WhoseChange {
+  const { before, mine } = rewind;
+  const at = (change: LastChange | undefined): number => Date.parse(change?.at ?? '');
+  const said = rewind.early?.said(id, rewind.owners);
+  const by = mine && said?.since === 'read' ? said.by : now?.by;
+  const another: WhoseChange = { whose: 'another', ...(by ? { by } : {}) };
+  if (said?.since === 'read') return another;
+  if (!(at(now) > before)) return { whose: 'neither' };
+  const beforeWriting = at(read) > before && at(now) <= at(read);
+  if (!mine || beforeWriting) return another;
+  return { whose: said === undefined ? 'rewind' : 'neither' };
+}
+
+/** The date of a row's last change, in milliseconds; NaN when it has none. */
+function changedAt(row: OrgRow): number {
+  return typeof row.LastModifiedDate === 'string' ? Date.parse(row.LastModifiedDate) : Number.NaN;
+}
+
+/** The rows of a file of the read the rewind acts on; none when it kept no such file, having found nothing. */
+async function* rowsOf(file: string): AsyncGenerator<OrgRow> {
+  try {
+    yield* spooledRows(file);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+}
+
+/** The records of `file` that `wanted` holds, by key, each with when it was last changed. */
+async function readBefore(file: string, wanted: RecordKeySet): Promise<Map<string, number>> {
+  const held = new Map<string, number>();
+  for await (const row of rowsOf(file)) {
+    if (typeof row.Id === 'string' && wanted.has(row.Id)) {
+      held.set(row.Id.slice(0, 15), changedAt(row));
+    }
+  }
+  return held;
+}
+
+/**
+ * Ask the org what changed since the read a rewind acts on: see the module's
+ * comment.
+ *
+ * A record that read holds as it is now changed before it, in its second: the
+ * org dates a write to its second. One stamped again under the date of its
+ * last change — a roll-up recalculated — nobody changed.
+ *
+ * @param request - The rewind's: its checkpoint, and whether it acts on its
+ *   preview as read.
+ * @param read - The read the rewind acts on, and its folder, which holds what
+ *   it found of each object: what is read here is kept there too.
+ * @param acted - The classes of records a pass acts on, and per object the
+ *   records its first pass does.
+ * @returns What was changed; undefined when it was stopped.
+ */
+export async function changedBeforeWriting(
+  reader: CompositeReader,
+  request: { checkpoint: Pick<OrgCheckpoint, 'objects'>; reusesPreview?: unknown },
+  read: { diff: Pick<RewindDiff, 'readAt' | 'unread'>; dir: string },
+  acted: {
+    classes: readonly RewindClass[];
+    records: ReadonlyMap<string, Pick<RecordKeySet, 'has'>>;
+  },
+  signal?: AbortSignal,
+): Promise<ChangedBefore | undefined> {
+  const { readAt } = read.diff;
+  const asPreviewed = request.reusesPreview !== undefined;
+  const unread = new Set(read.diff.unread.map(({ objectApiName }) => objectApiName));
+  const objects = request.checkpoint.objects
+    .map(({ objectApiName }) => objectApiName)
+    .filter((name) => !unread.has(name));
+  const left = new RecordKeySet();
+  for (const name of objects) {
+    for (const cls of acted.classes) {
+      for await (const { Id } of rowsOf(classFileOf(read.dir, name, cls))) {
+        if (typeof Id === 'string' && acted.records.get(name)?.has(Id) !== true) left.add(Id);
+      }
+    }
+  }
+  const changed = new ChangedBefore(left, unread, asPreviewed);
+  try {
+    const from = Date.parse(soqlInstant(readAt));
+    const moved: string[] = [];
+    for (const check of await preCheck(reader, objects, readAt, signal)) {
+      if ('unread' in check) changed.couldNotRead(check.objectApiName, check.unread);
+      else if (check.latest !== null && Date.parse(check.latest) >= from) {
+        moved.push(check.objectApiName);
+      }
+    }
+    const dir = join(read.dir, `early-${randomBytes(4).toString('hex')}`);
+    const reads = moved.map((objectApiName): SpooledRead => {
+      const object = sanitizeSoqlObjectName(objectApiName);
+      return {
+        objectApiName: object,
+        soql:
+          `SELECT Id, IsDeleted, LastModifiedDate, LastModifiedById FROM ${object} ` +
+          `WHERE SystemModstamp >= ${soqlInstant(readAt)}`,
+        scanAll: true,
+        file: liveSpoolOf(dir, object),
+      };
+    });
+    for (const [at, outcome] of (await spoolReads(reader, reads, signal)).entries()) {
+      const name = moved[at];
+      if (!outcome.read) {
+        changed.couldNotRead(name, outcome.reason);
+        continue;
+      }
+      const found = new RecordKeySet();
+      for await (const row of spooledRows(reads[at].file)) found.add(String(row.Id));
+      const live = await readBefore(liveSpoolOf(read.dir, name), found);
+      const deleted = await readBefore(deletedSpoolOf(read.dir, name), found);
+      for await (const row of spooledRows(reads[at].file)) {
+        const id = String(row.Id);
+        const key = id.slice(0, 15);
+        const when = changedAt(row);
+        const asRead =
+          row.IsDeleted === true
+            ? deleted.has(key)
+            : !deleted.has(key) && (when < from || live.get(key) === when);
+        // Found so by a read the rewind made once it was confirmed, but
+        // changed as that read went. A preview showed it so, and it was
+        // confirmed so.
+        const whileReading = !asPreviewed && when > Date.parse(readAt);
+        if (asRead && !whileReading) continue;
+        changed.add(id, typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '');
+      }
+    }
+  } catch (err: unknown) {
+    if (err instanceof OrgReadStopped) return undefined;
+    throw err;
+  }
+  return changed;
+}
