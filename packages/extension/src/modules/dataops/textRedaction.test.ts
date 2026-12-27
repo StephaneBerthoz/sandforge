@@ -220,6 +220,47 @@ describe('redactText', () => {
     expect(redactText(text, { digest })).toBe(text);
   });
 
+  it('leaves digits run together after a word that names a code: an order, a ticket, a tracking number', () => {
+    for (const text of [
+      'La commande 7004512345 est partie hier.',
+      'Order no. 7004512345 was shipped.',
+      'Ticket #5551234567: no answer since Monday.',
+      'Kundennummer: 7004512345, bitte prüfen.',
+      'Colis 123456789012 remis au voisin.',
+      'Commande&nbsp;7004512345',
+      'Your reference is 7004512345.',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest })).toBe(text);
+    }
+  });
+
+  it('still takes for a phone the digits run together no such word stands right before', () => {
+    for (const text of [
+      'Tel 7004512345',
+      '7004512345',
+      'Rappeler au 7004512345 demain.',
+      // The word says something else stands before the number.
+      'Commande : tel 7004512345',
+      'La commande est prête, rappeler 7004512345',
+      // Written as a phone is, by its country code, its groups or its one zero.
+      'Commande +33 7 00 45 12 34',
+      'Commande 700 451 2345',
+      'Pour toute commande : 0698765432',
+      'Auftrag 01711234567',
+    ]) {
+      const redacted = redactText(text, { known: CONTACT, digest });
+      expect(redacted).toMatch(/\+3363998\d{4}/);
+      expect(redacted).not.toMatch(/7004512345|700 451 2345|0698765432|01711234567/);
+    }
+  });
+
+  it('takes the record’s own phone after such a word, and a card or an account there for what it is', () => {
+    const known = [{ original: '700 451 2345', masked: '+33639980199' }];
+    expect(redactText('commande 7004512345', { known, digest })).toBe('commande +33639980199');
+    expect(redactText('Order 4111111111111111', { digest })).toBe('Order [CARD NUMBER]');
+    expect(redactText('Account no. 7004512345', { digest })).toBe('Account no. [ACCOUNT NUMBER]');
+  });
+
   it('leaves the numbers of a link, which are not a phone', () => {
     const text = 'See https://docs.example.org/kb/12345678?rev=20240115 for the steps.';
 

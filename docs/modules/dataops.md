@@ -667,7 +667,12 @@ mask:
   `From: Jane Doe <jane@acme.example>`, as a forwarded email writes it, or
   the number in `<tel:+33612345678>`. A date, a span of
   years, an amount, eight or nine digits run together (a case or an order
-  number), and the digits of a link are left alone. What it does not
+  number), and the digits of a link are left alone, and so are, since 1.96.0,
+  the ten digits or more run together right after a word that names a code,
+  `commande 7004512345`, `Ticket #5551234567`, where a card's, an account's and
+  the record's own phone are still replaced, and so are the ten or eleven
+  digits after one zero a phone is dialled by at home,
+  `Pour toute commande : 0612345678`. What it does not
   recognize stays: the name of someone the record does not hold, a street
   written out in the text. A text grows when an address or a number is
   replaced by a longer one, and a field shorter than the text then refuses

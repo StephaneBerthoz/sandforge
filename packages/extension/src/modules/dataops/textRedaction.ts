@@ -44,6 +44,7 @@ import {
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
 import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
+import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { addressesIn } from './webAddresses.js';
 
@@ -753,10 +754,10 @@ function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; f
 /**
  * What a number found in a text is, and what replaces it: undefined for one
  * that is no personal data — a date, a year range, a count, an amount, a case
- * number — or a short one.
+ * number, an order's after its word — or a short one.
  *
  * @param number - The number, its spaces and hyphens written as such ({@link withPlainSeparators}).
- * @param before - The text just before it, where the words that name an account are.
+ * @param before - The text just before it, where the words that name an account or a code are.
  * @param after - The text just after it, where an amount's currency is.
  * @param asWritten - The number as the text writes it, a space written as an entity read as one.
  */
@@ -785,6 +786,9 @@ function numberReplacement(
   // Eight or nine digits run together are a case or an order number as often
   // as a phone: the record's own number was matched above.
   if (!written && digits.length < 10) return undefined;
+  // "Commande 7004512345": a code's, but for the ten or eleven digits after
+  // one zero that a phone is dialled by at home, "pour toute commande 0612345678".
+  if (!written && namesACode(before) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
   const pick = parseInt(digest(`redact:phone:${digits}`).slice(0, 8), 16) % 10_000;
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
 }
