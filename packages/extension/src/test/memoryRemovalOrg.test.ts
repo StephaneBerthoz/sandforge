@@ -9,6 +9,7 @@ import {
   type MemoryQueryPage,
   type MemorySubAnswer,
 } from './memoryRemovalOrg';
+import { realColumns } from './realDescribes';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
@@ -47,10 +48,21 @@ function orgAt(options: Omit<MemoryOrgOptions, 'now'> = {}, children = RELATIONS
   };
 }
 
+/** What {@link recordOf} reads of a record, where its object keeps it: a contact alone reports to another. */
+const READ_OF_A_RECORD = [
+  'Id',
+  'IsDeleted',
+  'SystemModstamp',
+  'LastModifiedDate',
+  'LastModifiedById',
+  'AccountId',
+  'ReportsToId',
+];
+
 /** One record of an object, live or in the bin, as queryAll reads it. */
 async function recordOf(org: MemoryRemovalOrg, object: string, id: string) {
   const answer = await org.queryAll(
-    `SELECT Id, IsDeleted, SystemModstamp, LastModifiedDate, LastModifiedById, AccountId, ReportsToId FROM ${object} WHERE Id = '${id}'`,
+    `SELECT ${realColumns(object, READ_OF_A_RECORD).join(', ')} FROM ${object} WHERE Id = '${id}'`,
   );
   return answer.records[0];
 }

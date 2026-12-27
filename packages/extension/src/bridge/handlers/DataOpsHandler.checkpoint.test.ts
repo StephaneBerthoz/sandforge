@@ -66,6 +66,9 @@ function customFields(count: number): string[] {
 /** The fields a checkpoint keeps of a wide object: its stamps, then its values. */
 const WIDE_FIELDS = ['Id', 'SystemModstamp', 'Name', ...customFields(400)];
 
+/** The same of a task, which has a subject and no name. */
+const WIDE_TASK_FIELDS = ['Id', 'SystemModstamp', 'Subject', ...customFields(400)];
+
 interface Harness {
   handler: DataOpsHandler;
   config: ConfigStore;
@@ -188,11 +191,15 @@ function customValues(row: Record<string, unknown> | undefined): unknown[] {
   ];
 }
 
-/** A wide row of `objectApiName`, each custom field `value`. */
-function wideRow(id: string, value: string): Record<string, unknown> & { Id: string } {
+/** A wide row, each custom field `value`, called by its `named` field. */
+function wideRow(
+  id: string,
+  value: string,
+  named = 'Name',
+): Record<string, unknown> & { Id: string } {
   return {
     Id: id,
-    Name: `Record ${id.slice(-6)}`,
+    [named]: `Record ${id.slice(-6)}`,
     ...Object.fromEntries(customFields(400).map((field) => [field, value])),
   };
 }
@@ -350,7 +357,7 @@ describe('DataOpsHandler — the snapshot a checkpoint holds', () => {
       const h = await harness();
       let clock = READ_AT;
       const org = new MemoryRemovalOrg({}, { now: () => clock, facts });
-      for (const n of [1, 2]) org.add('Task', wideRow(taskId(n), 'v1'));
+      for (const n of [1, 2]) org.add('Task', wideRow(taskId(n), 'v1', 'Subject'));
       let planted = false;
       const { sent } = connectTo(org, (soql) => {
         if (planted || !soql.includes('Id IN (')) return;
@@ -363,7 +370,7 @@ describe('DataOpsHandler — the snapshot a checkpoint holds', () => {
         operationId: 'ck-snap-5',
         orgId: 'org-1',
         objects: ['Task'],
-        fields: new Map([['Task', WIDE_FIELDS]]),
+        fields: new Map([['Task', WIDE_TASK_FIELDS]]),
         scanAll: ['Task'],
         origin: 'checkpoint',
         failWhenTruncated: true,

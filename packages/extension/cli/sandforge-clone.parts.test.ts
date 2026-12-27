@@ -25,6 +25,7 @@ import {
   type MemoryChild,
   type MemoryRow,
 } from '../src/test/memoryRemovalOrg.js';
+import { realColumns } from '../src/test/realDescribes.js';
 import type { CloneRemovalPreview } from './clone/remove';
 import { main } from './sandforge-clone';
 
@@ -152,7 +153,10 @@ class GateOrg extends MemoryRemovalOrg {
       deletable: !this.undeletable.has(objectApiName),
       fields: [
         field('Id', 'id'),
-        field('Name', 'string', { nameField: true }),
+        // A case, a quote line or a contact role has no Name.
+        ...realColumns(objectApiName, ['Name']).map((name) =>
+          field(name, 'string', { nameField: true }),
+        ),
         field('CreatedById', 'reference', { referenceTo: ['User'] }),
         field('CreatedDate', 'datetime'),
         ...(objectApiName === 'FeedItem'
@@ -1400,7 +1404,10 @@ describe('sandforge-clone --remove of the journal of a run cut as it wrote cases
         deletable: true,
         fields: [
           field('Id', 'id'),
-          field('Name', 'string', { nameField: true }),
+          // A case, a quote line or a contact role has no Name.
+          ...realColumns(objectApiName, ['Name']).map((name) =>
+            field(name, 'string', { nameField: true }),
+          ),
           field('CreatedById', 'reference', { referenceTo: ['User'] }),
           field('CreatedDate', 'datetime'),
           ...(objectApiName === 'FeedItem'

@@ -46,17 +46,17 @@
  *   a permission column of a license or feature that org did not have
  *   ({@link PERMISSION_OBJECTS}).
  *
- * A fake org consults it in one of two modes. In `refuse`, it answers the
- * org's refusal, and describes an object it gives default columns with those
- * the real one keeps ({@link realColumns}): a module that decides from a
- * describe — no creator, no read by creator — decides as on a real org. In
- * `survey`, the mode of every fake org unless a test, or
- * `SANDFORGE_DESCRIBES_MODE` for a whole run, says otherwise
- * ({@link realDescribesMode}), it answers as it did and counts what the org
- * would have refused, against the test file it served (`surveyed`), and, when
- * `SANDFORGE_DESCRIBES_SURVEY` names a file, adds a line there for each: what
- * a run of many test files reads to say, by file, how many refusals each
- * would have met. A fake consults it once its own refusals are passed, just
+ * A fake org consults it in one of two modes. In `refuse`, the mode of every
+ * fake org unless a test, or `SANDFORGE_DESCRIBES_MODE` for a whole run, says
+ * otherwise ({@link realDescribesMode}), it answers the org's refusal, and
+ * describes an object it gives default columns with those the real one keeps
+ * ({@link realColumns}): a module that decides from a describe — no creator,
+ * no read by creator — decides as on a real org. In `survey`, it answers all
+ * the same and counts what the org would have refused, against the test file
+ * it served (`surveyed`), and, when `SANDFORGE_DESCRIBES_SURVEY` names a
+ * file, adds a line there for each: what a run of many test files reads to
+ * say, by file, how many refusals each would meet, once a fake org starts to
+ * consult the catalogue. A fake consults it once its own refusals are passed, just
  * before it would read or write, so what the survey counts is what the fake
  * accepted and the org would not, and a refusal a test told the fake to answer
  * is the one it answers.
@@ -154,12 +154,12 @@ const PERMISSION_OBJECTS: ReadonlySet<string> = new Set([
 export type RealDescribesMode = 'survey' | 'refuse';
 
 /** The mode of every fake org unless a test, or {@link MODE_VARIABLE}, tells it otherwise. */
-export const REAL_DESCRIBES_MODE: RealDescribesMode = 'survey';
+export const REAL_DESCRIBES_MODE: RealDescribesMode = 'refuse';
 
 /**
  * The variable that puts every fake org of a run in a mode, `survey` or
- * `refuse`, but those a test tells otherwise: what the switch to refusal is
- * measured with on every test file before {@link REAL_DESCRIBES_MODE} moves.
+ * `refuse`, but those a test tells otherwise: a run told to survey counts, on
+ * every test file, what a fake org would refuse.
  */
 export const MODE_VARIABLE = 'SANDFORGE_DESCRIBES_MODE';
 

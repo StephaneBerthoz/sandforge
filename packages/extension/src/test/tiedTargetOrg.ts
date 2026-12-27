@@ -23,10 +23,10 @@
  * Its shapes give an object columns the real one may lack: every object keeps
  * {@link TIED_DEFAULT_FIELDS} unless told. So once its own refusals are
  * passed, a read and an update ask the real org's describes
- * (`realDescribes.ts`) whether the org would take them; unless told
- * (`describes`, or the run's mode), it counts what the org would refuse and
- * answers as before; told `refuse`, it refuses as the org does, and gives an
- * object it was told no columns of those of its defaults the real one keeps.
+ * (`realDescribes.ts`) whether the org would take them: it refuses as the org
+ * does, and gives an object it was told no columns of those of its defaults
+ * the real one keeps. Told to survey (`describes`, or the run's mode), it
+ * gives them all, counts what the org would refuse and answers all the same.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -109,8 +109,8 @@ export type TiedTargetOrg = TiedOrgState & { conn: ReturnType<typeof connOf> };
 export interface TiedOrgOptions {
   /**
    * What it does with a read or an update the real org's describes refuse:
-   * counts it and answers as before unless told `refuse`, here or for the
-   * whole run (`realDescribesMode`).
+   * refuses it too, unless told to survey, here or for the whole run
+   * (`realDescribesMode`).
    */
   describes?: RealDescribesOptions;
 }

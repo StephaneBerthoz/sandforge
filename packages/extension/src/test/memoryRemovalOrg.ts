@@ -90,11 +90,11 @@
  * Once its own refusals are passed, a read — a semi-join's inner statement
  * with it — and an update ask the real org's describes (`realDescribes.ts`)
  * whether the org would take them: a column the object does not have, one it
- * will not filter or sort by, a field no user may change. Unless told
- * (`describes`, or the run's mode), it counts what the org would refuse and
- * answers as before; told `refuse`, it refuses as the org does. A subclass
- * that writes asks the same of each record, once its own refusals are passed
- * too ({@link MemoryRemovalOrg.realWriteRefusal}).
+ * will not filter or sort by, a field no user may change. It refuses them as
+ * the org does; told to survey (`describes`, or the run's mode), it counts
+ * them and answers all the same. A subclass that writes asks the same of each
+ * record, once its own refusals are passed too
+ * ({@link MemoryRemovalOrg.realWriteRefusal}).
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -268,8 +268,8 @@ export interface MemoryOrgOptions {
   cursorLimit?: number;
   /**
    * What it does with a read or a write the real org's describes refuse:
-   * counts it and answers as before unless told `refuse`, here or for the
-   * whole run (`realDescribesMode`).
+   * refuses it too, unless told to survey, here or for the whole run
+   * (`realDescribesMode`).
    */
   describes?: RealDescribesOptions;
 }

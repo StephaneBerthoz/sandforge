@@ -4,6 +4,7 @@ import { appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
+import { rowToWriteBack } from './checkpointFields.js';
 import {
   BackupRecordStore,
   nodeBackupFiles,
@@ -475,11 +476,26 @@ describe('SnapshotIndex.chunk', () => {
     const index = await indexed(folder, page.records as BackupRecord[]);
     clock += 60_000;
     org.edit('Account', accountId(2), { Name: 'Changed since' });
+    // As a rewind hands them over: a stamp of the snapshot is not a field a user writes.
+    const chunk = index.chunk([accountId(1), accountId(2)]);
+    const backups: typeof chunk = {
+      batches: async (...asked) => {
+        const batches = await chunk.batches(...asked);
+        return (
+          batches &&
+          (async function* () {
+            for await (const rows of batches) {
+              yield rows.map((row) => rowToWriteBack('Account', row, ['Name']) as BackupRecord);
+            }
+          })()
+        );
+      },
+    };
 
     const outcome = await restoreOverwrites({
       org,
       plan: [{ objectApiName: 'Account', backup: SNAPSHOT, ids: [accountId(1), accountId(2)] }],
-      backups: index.chunk([accountId(1), accountId(2)]),
+      backups,
       includeChanged: true,
     });
 

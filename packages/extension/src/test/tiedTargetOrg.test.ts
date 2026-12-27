@@ -60,7 +60,7 @@ describe('tiedTargetOrg', () => {
 
   it('keeps the rows whose column is not the value a != names', async () => {
     const target = org();
-    const page = await target.conn.query(`SELECT Id FROM Task WHERE Name != '${TASK}'`);
+    const page = await target.conn.query(`SELECT Id FROM Task WHERE WhatId != '${CASE}'`);
     expect(page.records).toEqual([{ Id: NOTE }]);
   });
 
@@ -122,11 +122,11 @@ describe('tiedTargetOrg', () => {
       { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
     ]);
     await target.conn.sobject('Task').destroy([NOTE]);
-    await target.conn.sobject('Case').update([{ Id: CASE, Name: 'Changed' }]);
+    await target.conn.sobject('Case').update([{ Id: CASE, Subject: 'Changed' }]);
 
     expect(target.events).toEqual(['reads', 'write', 'write']);
     expect(target.deletes).toEqual([{ object: 'Task', ids: [NOTE] }]);
-    expect(target.row('Case', CASE)?.Name).toBe('Changed');
+    expect(target.row('Case', CASE)?.Subject).toBe('Changed');
   });
 
   it('holds a synced quote’s two lines, the platform’s copy beside the run’s own', async () => {

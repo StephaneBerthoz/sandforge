@@ -40,6 +40,7 @@ import {
   type MemoryRow,
 } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { realColumns } from '../../test/realDescribes.js';
 
 const TARGET_ORG = 'tgt-org';
 /** A fake source id: the object's prefix, then a number. */
@@ -148,7 +149,10 @@ class GateOrg extends MemoryRemovalOrg {
       deletable: true,
       fields: [
         field('Id', 'id'),
-        field('Name', 'string', { nameField: true }),
+        // A case, a quote line or a contact role has no Name.
+        ...realColumns(objectApiName, ['Name']).map((name) =>
+          field(name, 'string', { nameField: true }),
+        ),
         field('CreatedById', 'reference', { referenceTo: ['User'] }),
         field('CreatedDate', 'datetime'),
         ...(objectApiName === 'FeedItem'

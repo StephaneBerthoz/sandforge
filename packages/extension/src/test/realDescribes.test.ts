@@ -60,8 +60,8 @@ describe('the catalogue of real describes', () => {
     expect(realDescribe('Thing__c')).toBeUndefined();
   });
 
-  it('starts as a survey: the fake orgs count what the org would refuse and refuse nothing more', () => {
-    expect(REAL_DESCRIBES_MODE).toBe('survey');
+  it('refuses unless told otherwise: a fake org answers what the org would', () => {
+    expect(REAL_DESCRIBES_MODE).toBe('refuse');
   });
 });
 
@@ -78,11 +78,11 @@ describe('the mode every fake org answers in', () => {
     else process.env[MODE_VARIABLE] = held;
   });
 
-  it("is the survey, unless its variable says to refuse, and a test's own word comes first", () => {
-    expect(realDescribesMode({})).toBe('survey');
-    process.env[MODE_VARIABLE] = 'refuse';
+  it("refuses, unless its variable says to survey, and a test's own word comes first", () => {
     expect(realDescribesMode({})).toBe('refuse');
-    expect(realDescribesMode({ mode: 'survey' })).toBe('survey');
+    process.env[MODE_VARIABLE] = 'survey';
+    expect(realDescribesMode({})).toBe('survey');
+    expect(realDescribesMode({ mode: 'refuse' })).toBe('refuse');
     process.env[MODE_VARIABLE] = 'refused';
     expect(() => realDescribesMode({})).toThrow(/survey or refuse/);
   });
@@ -469,8 +469,8 @@ describe('the fake orgs, told to refuse as the org does', () => {
     expect(org.all('Account').map((row) => row.Name)).toEqual(['Acme', 'Made too']);
   });
 
-  it('a restore org left to survey writes what the org would refuse, and counts it', async () => {
-    const org = new MemoryRestoreOrg();
+  it('a restore org told to survey writes what the org would refuse, and counts it', async () => {
+    const org = new MemoryRestoreOrg({}, { describes: { mode: 'survey' } });
 
     await org.create('Account', [{ Name: 'Made', CreatedDate: '2026-01-01T00:00:00Z' }]);
 
@@ -576,8 +576,8 @@ describe('the fake orgs, told to refuse as the org does', () => {
     ).resolves.toMatchObject({ totalSize: 0 });
   });
 
-  it('a tied org left to survey keeps describing every object with its defaults', async () => {
-    const org = tiedTargetOrg(USER);
+  it('a tied org told to survey keeps describing every object with its defaults', async () => {
+    const org = tiedTargetOrg(USER, { describes: { mode: 'survey' } });
     org.shape('ContentDocumentLink', {});
 
     const described = await org.conn.describe('ContentDocumentLink');
@@ -609,16 +609,19 @@ describe('the fake orgs, told to refuse as the org does', () => {
 
 describe('the survey', () => {
   let dir: string;
-  let held: string | undefined;
+  const held = new Map<string, string | undefined>();
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'describes-survey-'));
-    held = process.env[SURVEY_FILE_VARIABLE];
+    for (const name of [SURVEY_FILE_VARIABLE, MODE_VARIABLE]) held.set(name, process.env[name]);
+    process.env[MODE_VARIABLE] = 'survey';
   });
 
   afterEach(() => {
-    if (held === undefined) delete process.env[SURVEY_FILE_VARIABLE];
-    else process.env[SURVEY_FILE_VARIABLE] = held;
+    for (const [name, value] of held) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     rmSync(dir, { recursive: true, force: true });
   });
 

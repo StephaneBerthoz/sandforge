@@ -22,8 +22,8 @@
  * shows. Ids are made in order, unique to the org.
  *
  * A row its trigger lets through is asked of the real org's describes
- * (`realDescribes.ts`), whether the org would take its fields; unless told
- * otherwise, what it would refuse is counted and written all the same.
+ * (`realDescribes.ts`), whether the org would take its fields, and refused
+ * where it would not, unless the org is told to survey.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
@@ -86,7 +86,7 @@ function rowsOfCsv(csv: string): Array<Record<string, string>> {
  * The org.
  *
  * @param options.above - The most rows a call takes before its trigger passes the limit: 50 when absent.
- * @param options.describes - What it does with a field the real org would refuse: counted when absent.
+ * @param options.describes - What it does with a field the real org would refuse: refuses it when absent.
  */
 export function limitTriggerOrg(
   options: { above?: number; describes?: RealDescribesOptions } = {},
