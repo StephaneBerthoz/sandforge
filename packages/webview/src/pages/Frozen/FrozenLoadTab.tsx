@@ -67,7 +67,10 @@ import {
   CheckpointFirstEstimate,
   CheckpointFirstOption,
 } from '../../components/ui/CheckpointFirstOption';
-import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
+import {
+  MutedAutomationResult,
+  mutedAfterErrorOf,
+} from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
@@ -165,19 +168,6 @@ function reloadSweepsOf(value: unknown): FrozenReloadSwept[] {
       Array.isArray(handWork)
     );
   });
-}
-
-/**
- * What the mute of a load did, as the error that ended it carries it once
- * its lease was taken (`mutedAutomation`), or nothing: read from the host's
- * message, kept only when it reads as one.
- */
-function mutedAfterErrorOf(value: unknown): MutedAutomation | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const { state, assigned, held } = value as Record<string, unknown>;
-  return typeof state === 'string' && Array.isArray(assigned) && Array.isArray(held)
-    ? (value as MutedAutomation)
-    : undefined;
 }
 
 /** Props for the load tab. */

@@ -18,6 +18,8 @@ import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
+import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -789,6 +791,16 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             )}
         </section>
       )}
+
+      <MutedAutomationResult muted={bridge.muted} org={ranName} testId="checkpoint-replay-muted" />
+      <RewindBeforeRun
+        checkpoint={bridge.checkpointFirst}
+        orgId={ranInto ?? targetOrgId}
+        beside="run"
+        compact
+        muted={bridge.muted !== undefined}
+        testId="checkpoint-replay-first-checkpoint"
+      />
 
       {(report || removalRecords) && target && (
         <div className="flex flex-col gap-2">

@@ -10,6 +10,7 @@ import type {
   FrozenReplayInfo,
   OrgCheckpoint,
 } from '@sandforge/shared';
+import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import {
@@ -625,6 +626,67 @@ describe('ReplayCheckpoint', () => {
     // Another simulation, another run to come: the failed one's counts go with its error.
     fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
     expect(screen.queryByTestId('checkpoint-replay-error-written')).toBeNull();
+  });
+
+  it('says of a replay, ended or stopped, the permission set its mute left assigned and the checkpoint it took first', () => {
+    // Ticked on this page, both were said by the command line alone.
+    const mutedAutomation = {
+      state: 'muted',
+      assigned: ['Data_Load'],
+      held: [],
+      permissions: ['Bypass_Flows'],
+      silenced: [],
+      stillRan: [],
+      released: false,
+      notTakenBack: ['Data_Load'],
+    };
+    const checkpointTaken = {
+      state: 'taken',
+      checkpointId: 'ck-20261023-090000-a1b2',
+      name: 'Before checkpoint replay',
+      takenAt: '2026-10-23T09:00:00.000Z',
+      expiresAt: null,
+      objects: ['Account'],
+      records: 3,
+      bytes: 2_048,
+      requests: 8,
+      added: [],
+      notHeld: [],
+    };
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:error', {
+        code: 'LOAD_CANCELLED',
+        message: 'host words',
+        retryable: false,
+        mutedAutomation,
+        checkpoint: checkpointTaken,
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-muted')).toHaveTextContent('Data_Load');
+    expect(screen.getByTestId('checkpoint-replay-first-checkpoint-taken')).toHaveTextContent(
+      'Before checkpoint replay',
+    );
+
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    expect(screen.queryByTestId('checkpoint-replay-muted')).toBeNull();
+    const ended = reportAnswer();
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:response', {
+        ...ended,
+        report: { ...ended.report, mutedAutomation, checkpoint: checkpointTaken },
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-muted')).toHaveTextContent('Data_Load');
+    fireEvent.click(screen.getByTestId('checkpoint-replay-first-checkpoint-action'));
+    expect(useAppStore.getState().navigationIntent).toMatchObject({
+      previewCheckpointId: 'ck-20261023-090000-a1b2',
+      targetOrgId: 'org-dev',
+      previewMuted: true,
+    });
   });
 
   it('names the org a replay went into, and its verdict was read of, once another is picked', () => {

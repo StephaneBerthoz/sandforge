@@ -4,7 +4,7 @@ import type { MutedAutomation } from '@sandforge/shared';
 import i18n from '../../i18n';
 import ja from '../../i18n/locales/ja.json';
 import { formatStoredDate } from '../../utils/formatters';
-import { MutedAutomationResult } from './MutedAutomationResult';
+import { MutedAutomationResult, mutedAfterErrorOf } from './MutedAutomationResult';
 
 /** What a run that muted says once it ended, as the lease answers it. */
 const MUTED: MutedAutomation = {
@@ -21,6 +21,15 @@ const MUTED: MutedAutomation = {
   ],
   released: true,
 };
+
+describe('mutedAfterErrorOf', () => {
+  it('reads what a mute did in the error of its run, and nothing of what does not read as one', () => {
+    const muted = { state: 'muted', assigned: ['Data_Load'], held: [] };
+    expect(mutedAfterErrorOf(muted)).toBe(muted);
+    expect(mutedAfterErrorOf(undefined)).toBeUndefined();
+    expect(mutedAfterErrorOf({ ...muted, assigned: 'Data_Load' })).toBeUndefined();
+  });
+});
 
 describe('MutedAutomationResult', () => {
   afterEach(async () => {

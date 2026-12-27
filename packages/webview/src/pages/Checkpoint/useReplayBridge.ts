@@ -7,10 +7,14 @@ import type {
   FrozenReplayInfo,
   FrozenVerifyVerdict,
   FrozenWrittenBeforeStop,
+  MutedAutomation,
+  RunCheckpointInfo,
 } from '@sandforge/shared';
+import { mutedAfterErrorOf } from '../../components/ui/MutedAutomationResult';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
+import { runCheckpointOf } from '../../utils/runCheckpoint';
 import type { FrozenErrorPayload } from '../Frozen/frozenErrorWords';
 import { writtenAfterErrorOf } from '../shared/WrittenBeforeStop';
 
@@ -29,6 +33,10 @@ export type ReplayErrorPayload = FrozenErrorPayload & {
   params?: Record<string, unknown>;
   /** What a replay a cancel or a failure stopped had written per object before it. */
   writtenPerObject?: unknown;
+  /** What its mute assigned and took back, once its lease was taken. */
+  mutedAutomation?: unknown;
+  /** The checkpoint it took before its first write, or deleted since. */
+  checkpoint?: unknown;
 };
 
 /** What a replay's simulation answered. */
@@ -126,6 +134,10 @@ export interface ReplayBridge {
    * nothing, and once another starts.
    */
   written: FrozenWrittenBeforeStop[];
+  /** What its mute assigned in the other org and took back, of the last replay, ended or stopped. */
+  muted: MutedAutomation | undefined;
+  /** The checkpoint of the other org it took first, of the last replay, ended or stopped. */
+  checkpointFirst: RunCheckpointInfo | undefined;
   /**
    * The verdict of the verification the replay's load chained after it, or of
    * the one Verify asked: the last one answered.
@@ -181,6 +193,7 @@ export function useReplayBridge(): ReplayBridge {
     () => writtenAfterErrorOf(load.errorPayload?.writtenPerObject),
     [load.errorPayload],
   );
+  const { report } = load.data ?? {};
   const ownProgress = progress?.requestId === load.requestId ? progress.progress : null;
   const ownChained = chained?.requestId === load.requestId ? chained.verdict : null;
   return {
@@ -189,6 +202,8 @@ export function useReplayBridge(): ReplayBridge {
     verify,
     progress: ownProgress,
     written,
+    muted: report ? report.mutedAutomation : mutedAfterErrorOf(load.errorPayload?.mutedAutomation),
+    checkpointFirst: runCheckpointOf(report ? report.checkpoint : load.errorPayload?.checkpoint),
     verdict: verify.data?.verdict ?? ownChained,
   };
 }

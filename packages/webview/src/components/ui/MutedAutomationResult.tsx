@@ -5,6 +5,19 @@ import { formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { MuteEntryList } from './AutomationMuteBox';
 
+/**
+ * What the mute of a run did, as the error that ended it carries it once
+ * its lease was taken (`mutedAutomation`), or nothing: read from the host's
+ * message, kept only when it reads as one.
+ */
+export function mutedAfterErrorOf(value: unknown): MutedAutomation | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { state, assigned, held } = value as Record<string, unknown>;
+  return typeof state === 'string' && Array.isArray(assigned) && Array.isArray(held)
+    ? (value as MutedAutomation)
+    : undefined;
+}
+
 /** Props for {@link MutedAutomationResult}. */
 export interface MutedAutomationResultProps {
   /** What the run muted, as its result says it; absent when it was not asked to mute. */
