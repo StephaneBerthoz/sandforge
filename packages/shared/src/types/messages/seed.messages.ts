@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { BaseMessage } from './base.messages.js';
+import type { SweepSettledCall } from './sync.messages.js';
 import type { seedConfigSchema } from '../../schemas/seed-config.schema.js';
 import type {
   SeedTemplate,
@@ -318,7 +319,12 @@ export interface SeedRemoveSweepRequest extends BaseMessage {
 /** `seed:remove:sweep:response`. Extension -> WebView. */
 export interface SeedRemoveSweepResponse extends BaseMessage {
   type: 'seed:remove:sweep:response';
-  payload: { runId: string; listing: ForgeSweepListing };
+  payload: {
+    runId: string;
+    listing: ForgeSweepListing;
+    /** The REST call the seed names, as the listing left it; absent when it names none. */
+    call?: SweepSettledCall;
+  };
 }
 
 /** `seed:remove:sweep:error`. Extension -> WebView. The read of what a sweep would take failed. */

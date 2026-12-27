@@ -432,6 +432,22 @@ export interface SyncRemoveSweepRequest extends BaseMessage {
   payload: { runId: string };
 }
 
+/** A REST call of a run as the list of what a sweep would take left it. */
+export interface SweepSettledCall {
+  objectApiName: string;
+  rows: number;
+  settled: boolean;
+  /** Set for a call that broke once it was out, which the run did not stop during. */
+  broke?: true;
+  /**
+   * Set when the call's window cannot be checked, nothing the run created
+   * left in the org or its recycle bin to date it: no sweep settles it,
+   * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
+   * at the person's word.
+   */
+  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+}
+
 /** `sync:remove:sweep:response`. Extension -> WebView. */
 export interface SyncRemoveSweepResponse extends BaseMessage {
   type: 'sync:remove:sweep:response';
@@ -443,20 +459,7 @@ export interface SyncRemoveSweepResponse extends BaseMessage {
      * the listing left it: settled once it found nothing of it in the call's
      * window, as `--sweep-list` settles it. Absent when the run names none.
      */
-    call?: {
-      objectApiName: string;
-      rows: number;
-      settled: boolean;
-      /** Set for a call that broke once it was out, which the run did not stop during. */
-      broke?: true;
-      /**
-       * Set when the call's window cannot be checked, nothing the run created
-       * left in the org or its recycle bin to date it: no sweep settles it,
-       * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
-       * at the person's word.
-       */
-      unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
-    };
+    call?: SweepSettledCall;
   };
 }
 

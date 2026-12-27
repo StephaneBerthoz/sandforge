@@ -47,6 +47,7 @@ import type {
   GrappeEventEnvelope,
   InboundRequest,
   OperationFailureContext,
+  Undeclared,
 } from './HandlerTypes.js';
 import {
   buildResponse,
@@ -970,12 +971,12 @@ export class SeedOpsHandler implements DomainHandler {
   }
 
   /** Answer a scenario request on its response channel. */
-  private answerScenario<T extends ExtensionToWebViewType>(
+  private answerScenario<T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
     msg: InboundRequest,
     type: T,
-    payload: PayloadOf<T>,
+    payload: P & Undeclared<T, P>,
   ): void {
-    const response = buildResponse(this.deps, msg, type, payload);
+    const response = buildResponse<T, P>(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
   }

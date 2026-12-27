@@ -10,6 +10,7 @@ import {
 } from '@sandforge/shared';
 import type {
   ForgeSweepListing,
+  PayloadOf,
   RewoundMark,
   SeedRemovalRefusalCode,
   SeedRemovalResult,
@@ -48,7 +49,6 @@ import {
   callNamedOf,
   type RemovalCallKeys,
   type RunRemovalAutomationAnswer,
-  type SweepListCallShown,
 } from '../Sync/SyncRunRemoval';
 
 /**
@@ -97,12 +97,7 @@ interface RemoveAnswer {
 }
 
 /** What `seed:remove:sweep` answers. */
-interface SweepAnswer {
-  runId: string;
-  listing: ForgeSweepListing;
-  /** The call the seed names, as the list left it: settled once it found nothing of it. */
-  call?: SweepListCallShown;
-}
+type SweepAnswer = PayloadOf<'seed:remove:sweep:response'>;
 
 /**
  * What a sweep asked with the removal would take, read as the confirmation's

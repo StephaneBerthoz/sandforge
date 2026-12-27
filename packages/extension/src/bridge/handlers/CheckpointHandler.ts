@@ -50,6 +50,7 @@ import type {
   DomainHandler,
   HandlerDeps,
   InboundRequest,
+  Undeclared,
 } from './HandlerTypes.js';
 import {
   buildResponse,
@@ -478,7 +479,10 @@ interface PipelineRewindAudit {
 interface ActAt {
   operationId: string;
   /** Answers the page that asked; nothing waits on a pipeline's step but what the act returns. */
-  respond?: <T extends ExtensionToWebViewType>(type: T, payload: PayloadOf<T>) => void;
+  respond?: <T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
+    type: T,
+    payload: P & Undeclared<T, P>,
+  ) => void;
   /** The pipeline step that runs it, recorded with it in the audit trail. */
   pipeline?: PipelineRewindAudit;
 }
@@ -2323,12 +2327,12 @@ export class CheckpointHandler implements DomainHandler {
   }
 
   /** Answer `msg` on its response channel. */
-  private respond<T extends ExtensionToWebViewType>(
+  private respond<T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
     msg: InboundRequest,
     type: T,
-    payload: PayloadOf<T>,
+    payload: P & Undeclared<T, P>,
   ): void {
-    const response = buildResponse(this.deps, msg, type, payload);
+    const response = buildResponse<T, P>(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
   }
@@ -3421,7 +3425,10 @@ export class CheckpointHandler implements DomainHandler {
   private pageAt(msg: InboundRequest): ActAt {
     return {
       operationId: msg.id,
-      respond: (type, payload) => this.respond(msg, type, payload),
+      respond: <T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
+        type: T,
+        payload: P & Undeclared<T, P>,
+      ) => this.respond<T, P>(msg, type, payload),
     };
   }
 

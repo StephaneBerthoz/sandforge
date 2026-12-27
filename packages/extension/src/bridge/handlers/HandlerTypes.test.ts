@@ -324,6 +324,35 @@ describe('buildResponse', () => {
     expect(enabled).toBe(false);
     expect(answer.type).toBe('sync:schedule:toggle:response');
   });
+
+  it('refuses a key the payload does not declare, spread into it or not', () => {
+    // Held by tsc, as above: a key that comes from a spread is no excess key
+    // to TypeScript, and three went to the page without being declared.
+    const deps = createMockDeps();
+    const request: InboundRequest = inboundRequest({
+      id: 'req-8',
+      type: 'sync:schedule:delete',
+      timestamp: 1000,
+    });
+    const answer = { success: true, scheduleId: 'schedule-1' };
+    const cost: { apiCalls?: number } = { apiCalls: 3 };
+    const sent = (): void => {
+      // @ts-expect-error -- `apiCalls` is not declared, whole as it is.
+      buildResponse(deps, request, 'sync:schedule:delete:response', { ...answer, apiCalls: 3 });
+      // @ts-expect-error -- nor when a spread brings it, set or not.
+      buildResponse(deps, request, 'sync:schedule:delete:response', { ...answer, ...cost });
+      const widened = { ...answer, ...cost };
+      // @ts-expect-error -- nor when the payload was built before the call.
+      buildResponse(deps, request, 'sync:schedule:delete:response', widened);
+    };
+
+    // A payload of more shapes than one takes the keys of each.
+    const cancelled = { status: 'cancelled', checkpointId: 'checkpoint-1' } as const;
+    const answered = buildResponse(deps, request, 'checkpoint:export:response', { ...cancelled });
+
+    expect(sent).toBeTypeOf('function');
+    expect(answered.payload).toEqual(cancelled);
+  });
 });
 
 describe('sendNotification', () => {

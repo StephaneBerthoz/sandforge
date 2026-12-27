@@ -358,6 +358,22 @@ export function syntheticRequest(
   return { id: `${SYNTHETIC_ID_PREFIX[kind]}${key}` as RequestId, type, timestamp: Date.now() };
 }
 
+/** Every key some member of the union `U` has. */
+type KeyOfAny<U> = U extends unknown ? keyof U : never;
+
+/**
+ * The keys of `P` the payload of `T` does not declare, each typed `never`, so
+ * that a payload holding one does not compile. TypeScript refuses an excess
+ * key written in a literal and lets one through that a spread brings: such a
+ * key reached the page with nothing to say that it was sent.
+ *
+ * A handler that posts for a `type` it is given takes its payload as `P &
+ * Undeclared<T, P>` too, or a key escapes there.
+ */
+export type Undeclared<T extends ExtensionToWebViewType, P> = {
+  [K in Exclude<KeyOfAny<P>, KeyOfAny<PayloadOf<T>>>]?: never;
+};
+
 /**
  * Build a response message that propagates the request's `id` as `correlationId`.
  *
@@ -368,13 +384,13 @@ export function syntheticRequest(
  * @param deps - Handler dependencies (needs `nextId`).
  * @param request - The incoming request message.
  * @param type - The response message type (e.g. `"seed:describe-global:response"`).
- * @param payload - The response payload.
+ * @param payload - The response payload, with no key its type does not declare.
  */
-export function buildResponse<T extends ExtensionToWebViewType>(
+export function buildResponse<T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
   deps: Pick<HandlerDeps, 'nextId'>,
   request: InboundRequest,
   type: T,
-  payload: PayloadOf<T>,
+  payload: P & Undeclared<T, P>,
 ): BaseMessage & { type: T; payload: PayloadOf<T> } {
   return {
     id: deps.nextId(),

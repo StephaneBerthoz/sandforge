@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import * as z from 'zod';
 import type { Connection } from 'jsforce';
 
-import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import type { DomainHandler, HandlerDeps, InboundRequest, Undeclared } from './HandlerTypes.js';
 import {
   buildResponse,
   PRODUCTION_GUARD_MISSING,
@@ -409,12 +409,12 @@ export class DataOpsEmptyHandler implements DomainHandler {
     sendHandlerError(this.deps, msg.type, 'dataops:error', msg, err, { code });
   }
 
-  private respond<T extends ExtensionToWebViewType>(
+  private respond<T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
     msg: InboundRequest,
     type: T,
-    payload: PayloadOf<T>,
+    payload: P & Undeclared<T, P>,
   ): void {
-    const response = buildResponse(this.deps, msg, type, payload);
+    const response = buildResponse<T, P>(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
   }
@@ -540,7 +540,6 @@ export class DataOpsEmptyHandler implements DomainHandler {
         ...keptForPage(answer.kept),
         automation: answer.automation,
         refusals: answer.refusals,
-        ...(answer.requestsSent !== undefined ? { requestsSent: answer.requestsSent } : {}),
       });
     } catch (err: unknown) {
       this.fail(msg, err, 'EMPTY_PREVIEW_ERROR');

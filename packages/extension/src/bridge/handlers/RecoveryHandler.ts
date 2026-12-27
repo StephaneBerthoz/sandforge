@@ -48,6 +48,7 @@ import {
   type DomainHandler,
   type HandlerDeps,
   type InboundRequest,
+  type Undeclared,
 } from './HandlerTypes.js';
 import { tellCommittedWithHome } from './homeInGit.js';
 
@@ -1193,12 +1194,12 @@ export class RecoveryHandler implements DomainHandler {
   }
 
   /** Answer `msg` on its response channel. */
-  private respond<T extends ExtensionToWebViewType>(
+  private respond<T extends ExtensionToWebViewType, P extends PayloadOf<T>>(
     msg: InboundRequest,
     type: T,
-    payload: PayloadOf<T>,
+    payload: P & Undeclared<T, P>,
   ): void {
-    const response = buildResponse(this.deps, msg, type, payload);
+    const response = buildResponse<T, P>(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
   }

@@ -1401,6 +1401,11 @@ export type ExtensionToWebViewMessage =
 /** Every message `type` the extension may send to the webview. */
 export type ExtensionToWebViewType = ExtensionToWebViewMessage['type'];
 
+/** The payload of each message the extension sends, under its `type`. */
+type PayloadByType = {
+  [M in ExtensionToWebViewMessage as M['type']]: M['payload'];
+};
+
 /**
  * The payload the webview reads under a message `type` the extension sends.
  *
@@ -1408,7 +1413,4 @@ export type ExtensionToWebViewType = ExtensionToWebViewMessage['type'];
  * is given, so a handler whose keys drift from what the page reads fails to
  * compile instead of reaching the page with a field missing.
  */
-export type PayloadOf<T extends ExtensionToWebViewType> = Extract<
-  ExtensionToWebViewMessage,
-  { type: T }
->['payload'];
+export type PayloadOf<T extends ExtensionToWebViewType> = PayloadByType[T];
