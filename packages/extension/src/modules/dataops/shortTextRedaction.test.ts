@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { isFirstNameField, redactShortText } from './shortTextRedaction.js';
+import { isFirstNameField, redactShortText, saysFirstName } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
 const digest = (input: string): string => createHmac('sha256', 'k').update(input).digest('hex');
@@ -810,6 +810,13 @@ describe('redactShortText', () => {
     }
     expect(isFirstNameField('Vornamen__c')).toBe(true);
     expect(isFirstNameField('Prenoms__c')).toBe(true);
+    // Said all the same, whoever's it is: what a made-up value is drawn as.
+    for (const field of ['FirstName', 'Patient_First_Name__c', 'Vorname__c', 'Prénom__c']) {
+      expect(saysFirstName(field), field).toBe(true);
+    }
+    for (const field of ['LastName', 'First_Contact_Name__c', 'Name']) {
+      expect(saysFirstName(field), field).toBe(false);
+    }
     // A whole name in a field whose name says a prénom or a Vorname and a name
     // besides: read as a first name, it stayed whole in the text.
     for (const field of [

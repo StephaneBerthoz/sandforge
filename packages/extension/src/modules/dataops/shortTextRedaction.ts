@@ -246,6 +246,18 @@ export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<strin
   return holdsOnly(apiName, FIRST_NAME_WORDS, alsoNoName);
 }
 
+/**
+ * Whether a field's API name says a first name at all, whatever stands beside
+ * — whose it is, which one —: what a made-up value is drawn as. Never what a
+ * text is read by ({@link isFirstNameField}), which any other word may turn
+ * into a whole name.
+ *
+ * @param apiName - The field's API name.
+ */
+export function saysFirstName(apiName: string): boolean {
+  return apiName.search(FIRST_NAME_WORDS) >= 0;
+}
+
 /** Whether a field's API name says, by one of `words`, what it holds, and no other name beside ({@link NO_NAME_WORDS}). */
 function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<string>): boolean {
   const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');

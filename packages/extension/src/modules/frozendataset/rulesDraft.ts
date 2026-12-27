@@ -56,6 +56,7 @@ import {
 } from './rulesFile.js';
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
+import { saysFirstName } from '../dataops/shortTextRedaction.js';
 
 /** What a draft reads of one object of the graph. */
 export interface DraftObject {
@@ -143,7 +144,7 @@ function personalGeneratorOf(
   if (contactPoint === 'email') return 'email';
   if (contactPoint === 'phone') return 'phoneE164';
   if (text && (kind === 'person_name' || isPersonNameField(field.name))) {
-    return /first/i.test(field.name) ? 'firstName' : 'lastName';
+    return saysFirstName(field.name) ? 'firstName' : 'lastName';
   }
   if (text && /postal_?code|zip/i.test(field.name)) return 'postalCodeGeneralize';
   if (type === 'date' || type === 'datetime') return 'dateMonthStart';

@@ -207,6 +207,32 @@ describe('draftRules', () => {
     expect(approvalReadingOf(named, 'Contact.Date_Naissance__c')).toBe('personal');
   });
 
+  it('draws a first name for a field that says one, whatever its language, and a last name for any other person’s name', () => {
+    const names = {
+      FirstName: 'firstName',
+      Prenom__c: 'firstName',
+      Vorname__c: 'firstName',
+      Patient_First_Name__c: 'firstName',
+      LastName: 'lastName',
+      // "First" says which contact, not which name.
+      First_Contact_Name__c: 'lastName',
+    };
+    const drafted = draftRules(
+      [
+        {
+          objectApiName: 'Contact',
+          fields: Object.keys(names).map((name) => field(name, 'string')),
+          classified: new Map(),
+        },
+      ],
+      detector,
+    );
+
+    for (const [name, generator] of Object.entries(names)) {
+      expect(drafted.rules.get(`Contact.${name}`)?.generator, name).toBe(generator);
+    }
+  });
+
   it('leaves out the fields the configuration excludes from the extraction', () => {
     const excluded = draftRules([opportunity], detector, { Opportunity: ['Amount'] });
     expect(excluded.rules.has('Opportunity.Amount')).toBe(false);
