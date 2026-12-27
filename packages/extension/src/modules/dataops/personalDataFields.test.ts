@@ -85,6 +85,9 @@ describe('personal data fields', () => {
     // A case keeps the number a web form sent as text.
     expect(searchKindOf(field('SuppliedPhone', 'string'))).toBe('phone');
     expect(searchKindOf(field('Personal_Email__c', 'string'))).toBe('email');
+    // The same two fields, on the account of a person.
+    expect(searchKindOf(field('Personal_Email__pc', 'string'))).toBe('email');
+    expect(searchKindOf(field('Second_Phone__pc', 'string'))).toBe('phone');
     // Mentions an email; holds a reason.
     expect(searchKindOf(field('EmailBouncedReason', 'string'))).toBeUndefined();
     expect(searchKindOf(field('Phone_Notes__c', 'textarea'))).toBeUndefined();

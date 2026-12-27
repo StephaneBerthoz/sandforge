@@ -64,6 +64,16 @@ describe('the personal values of the records a clone read', () => {
     expect(values.foundIn('+33 6 39 98 33 44')).toBe(false);
   });
 
+  it.each([
+    ['Contact', 'Pet_Name__c'],
+    ['Account', 'Pet_Name__pc'],
+  ])('finds one word of a name kept in %s.%s', (objectApiName, name) => {
+    const values = new PersonalValues();
+    values.add(objectApiName, { name, type: 'string' }, 'Biscotte Vandermeulen');
+    expect(values.foundIn('Biscotte came with her')).toBe(true);
+    expect(values.foundIn('Biscuits were served')).toBe(false);
+  });
+
   it('finds a name in a script that parts no words', () => {
     const values = new PersonalValues();
     values.add('Contact', { name: 'LastName', type: 'string' }, '田中');

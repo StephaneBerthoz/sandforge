@@ -226,8 +226,8 @@ export function searchKindOf(field: DescribedField): 'email' | 'phone' | undefin
   if (field.type === 'email') return 'email';
   if (field.type === 'phone') return 'phone';
   if (field.type !== 'string') return undefined;
-  if (/email(?:__c)?$/i.test(field.name)) return 'email';
-  if (/phone(?:__c)?$/i.test(field.name)) return 'phone';
+  if (/email(?:__p?c)?$/i.test(field.name)) return 'email';
+  if (/phone(?:__p?c)?$/i.test(field.name)) return 'phone';
   return undefined;
 }
 

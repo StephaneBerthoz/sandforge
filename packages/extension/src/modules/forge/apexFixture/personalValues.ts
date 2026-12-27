@@ -100,7 +100,7 @@ export class PersonalValues {
       for (const line of value.split(/[\r\n]+/)) this.keep(line);
     }
     // A person or a company is named by one word of its name as by them all.
-    if (kind === 'person_name' || kind === 'company_name' || /name(?:__c)?$/i.test(field.name)) {
+    if (kind === 'person_name' || kind === 'company_name' || /name(?:__p?c)?$/i.test(field.name)) {
       for (const word of folded(value).split(' ')) {
         if (word.length >= SHORTEST_NAME_WORD) this.values.add(word);
       }
