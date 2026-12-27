@@ -712,6 +712,14 @@ const FiredEntry: React.FC<{ entry: ForgeAutomationFired; write: ForgeRunWrite }
               )}
         </span>
       )}
+      {flow?.callsUnread !== undefined && (
+        <span className="block text-text-secondary">
+          {t('forgeRun.review.automation.callsUnread', {
+            count: flow.callsUnread.length,
+            names: flow.callsUnread.map(({ name }) => name).join(', '),
+          })}
+        </span>
+      )}
     </li>
   );
 };

@@ -373,6 +373,7 @@ export {
   firedOnRemovalStepsOf,
   firedOnWriteOf,
   heldBypassPermissionsOf,
+  notAllRead,
   removalBypassesOf,
   removalRisksOf,
   removalStepsBypassesOf,

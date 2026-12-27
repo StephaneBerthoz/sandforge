@@ -48,6 +48,9 @@
  *   package hides comes with no refusal, emptied of all it does: it is told
  *   by what every definition holds ({@link holdsFlow}), never taken for a
  *   flow that does nothing;
+ * - the actions and the creates of the flows a flow or a process calls, from
+ *   their own versions, as its metadata holds the call alone
+ *   (`calledFlows.ts`);
  * - the assignment rules from `AssignmentRule` (Case and Lead only), the
  *   duplicate rules from `DuplicateRule`, and the custom permissions of the
  *   user the read runs as — the user the run writes as — from
@@ -76,6 +79,7 @@
 
 import type {
   ForgeAutomationFired,
+  ForgeCalledFlowUnread,
   ForgeBypassGrant,
   ForgeEmailLimit,
   ForgeFlowPath,
@@ -140,6 +144,7 @@ import {
   withProductionEndpoints,
   type RunEndpointsRead,
 } from '../audit/runEndpoints.js';
+import { CALLED_QUERIES_MOST, flowsCalledBy, readCalledFlows } from './calledFlows.js';
 import { recordCreatesOf } from './flowRecordCreates.js';
 import { queryAllPages, type PagedQuerySource } from './queryAllPages.js';
 import { resolveStageConfig } from './stages/ForgeStageConfig.js';
@@ -282,10 +287,18 @@ export const CONDITION_REQUESTS_BOUND = 60;
 export const DEFINITION_REQUESTS_BOUND = 20;
 
 /**
+ * The most requests a read sends for the definitions of the flows other flows
+ * call (`readCalledFlows`), none of them when no one calls another.
+ */
+export const CALLED_DEFINITION_REQUESTS_BOUND = 10;
+
+/**
  * The most requests one read sends, of a page of each of its lists: the six
  * lists — flows, triggers, processes, workflow rules, assignment rules,
  * duplicate rules —, the start conditions and the definitions within their
  * bounds ({@link CONDITION_REQUESTS_BOUND}, {@link DEFINITION_REQUESTS_BOUND}),
+ * the flows those call, listed then read
+ * ({@link CALLED_DEFINITION_REQUESTS_BOUND}),
  * the custom permissions the user holds, the six reads of the permission sets
  * that grant a bypass the user lacks, and the validation rules such a set
  * lifts: their list, and their formulas within the gap reader's bound of
@@ -298,6 +311,8 @@ export const AUTOMATION_READ_MOST =
   6 +
   CONDITION_REQUESTS_BOUND +
   DEFINITION_REQUESTS_BOUND +
+  CALLED_QUERIES_MOST +
+  CALLED_DEFINITION_REQUESTS_BOUND +
   1 +
   6 +
   1 +
@@ -909,6 +924,8 @@ interface ReadFlow {
   id: string | null;
   /** The namespace of the package that installed it, as its row says it; empty for the org's own. */
   namespace: string;
+  /** The flows its metadata calls, by the names it writes them; absent when it calls none, or was not read. */
+  calls?: string[];
   flow: ForgeTargetFlow;
 }
 
@@ -2179,6 +2196,7 @@ export class TargetAutomationReader {
       }
       read.flow.condition = 'read';
       readFlowMetadata(read.flow, metadata);
+      read.calls = flowsCalledBy(metadata);
     };
     const conditionRefused = (read: ReadFlow, reason: string): void => {
       read.flow.condition = 'unreadable';
@@ -2199,6 +2217,7 @@ export class TargetAutomationReader {
       read.flow.condition = 'read';
       if (kind === 'process') {
         const objectOfMetadata = readProcessMetadata(read.flow, metadata);
+        read.calls = flowsCalledBy(metadata);
         read.objectApiName ??= objectOfMetadata;
       } else if (!readRuleMetadata(read.flow, metadata)) {
         inactive.add(read.flow);
@@ -2236,22 +2255,24 @@ export class TargetAutomationReader {
       takeDefinition,
       definitionRefused,
     );
-    if (toolingQueries) {
+    /** Send `batches`, each within its requests, and return how many they took. */
+    const readQueries = async (batches: readonly CompositeBatch[]): Promise<number> => {
       // In composites, many records or a few queries a request, what the org
       // halts or will not retrieve sent again within the same bound of
       // requests.
-      requests += await readInComposites(
-        (soqls) => toolingQueries(targetOrgId, soqls),
-        [
-          { queries: conditionQueries, requests: CONDITION_REQUESTS_BOUND },
-          { queries: definitionQueries, requests: DEFINITION_REQUESTS_BOUND },
-        ],
-        REQUESTS_IN_FLIGHT,
-        toolingRetrieves && ((reads) => toolingRetrieves(targetOrgId, reads)),
-      );
-    } else {
+      if (toolingQueries) {
+        const sent = await readInComposites(
+          (soqls) => toolingQueries(targetOrgId, soqls),
+          batches,
+          REQUESTS_IN_FLIGHT,
+          toolingRetrieves && ((reads) => toolingRetrieves(targetOrgId, reads)),
+        );
+        requests += sent;
+        return sent;
+      }
+      const queries = batches.flatMap((batch) => batch.queries.slice(0, batch.requests));
       await inFlight(
-        [...conditionQueries, ...definitionQueries].map((query) => async () => {
+        queries.map((query) => async () => {
           try {
             const answer = await this.deps.toolingQuery(targetOrgId, query.soql);
             requests += answer.requests;
@@ -2263,7 +2284,12 @@ export class TargetAutomationReader {
         }),
         REQUESTS_IN_FLIGHT,
       );
-    }
+      return queries.length;
+    };
+    await readQueries([
+      { queries: conditionQueries, requests: CONDITION_REQUESTS_BOUND },
+      { queries: definitionQueries, requests: DEFINITION_REQUESTS_BOUND },
+    ]);
     if (refusal !== undefined) unread.push(unreadPartOf('conditions', refusal));
     if (definitionRefusal !== undefined) {
       unread.push(unreadPartOf('definitions', definitionRefusal));
@@ -2286,6 +2312,43 @@ export class TargetAutomationReader {
       return objectApiName ? [{ ...read, objectApiName }] : [];
     });
     const activeRules = rules.filter((read) => !inactive.has(read.flow));
+
+    // What the flows they call do: read as theirs, or said unread. One that
+    // runs before the save sends nothing and creates nothing.
+    let calledRequests = CALLED_DEFINITION_REQUESTS_BOUND;
+    await readCalledFlows(
+      [...flows, ...placedProcesses].flatMap(({ flow, namespace, calls = [] }) =>
+        calls.length > 0 && flow.timing !== 'beforeSave' ? [{ flow, namespace, calls }] : [],
+      ),
+      {
+        rows: async (soql) => {
+          try {
+            const answer = await this.deps.query(targetOrgId, soql);
+            requests += answer.requests;
+            return answer.records;
+          } catch {
+            // Unnamed by the view, they are said unread on what calls them.
+            requests++;
+            return [];
+          }
+        },
+        metadataOf: async (versionIds) => {
+          const metadata = new Map<string, unknown>();
+          const queries = queriesOf(
+            versionIds,
+            conditionSoql,
+            (id) => ({ sobject: 'Flow', id }),
+            (id, records) => metadata.set(id, metadataOf(records)),
+            () => undefined,
+          );
+          const sent = await readQueries([{ queries, requests: calledRequests }]);
+          calledRequests -= sent;
+          return metadata;
+        },
+        messagesOf,
+        holdsDefinition: holdsProcess,
+      },
+    );
 
     // Whether the user the run writes as holds the permissions named: one
     // request, sent only when a condition names one.
@@ -2728,6 +2791,13 @@ function switchWords(test: ForgeFlowSwitch): string {
     : `not when ${test.reference} is ${value}`;
 }
 
+/** A flow called that could not be read, with the package that hides it. */
+export function calledUnreadWords({ name, hiddenByPackage }: ForgeCalledFlowUnread): string {
+  return hiddenByPackage === undefined
+    ? name
+    : `${name} (hidden by the package ${hiddenByPackage})`;
+}
+
 /** What the command's lines say of one flow, trigger, process or rule a write fires. */
 function firedNotes(fired: ForgeAutomationFired, write: ForgeRunWrite): string[] {
   const flow = fired.flow;
@@ -2770,6 +2840,9 @@ function firedNotes(fired: ForgeAutomationFired, write: ForgeRunWrite): string[]
             ? `${definition} hidden by the package ${flow.hiddenByPackage}`
             : `${definition} unreadable`,
         ]
+      : []),
+    ...(flow?.callsUnread !== undefined
+      ? [`it calls ${flow.callsUnread.map(calledUnreadWords).join(', ')}, not read`]
       : []),
   ];
 }

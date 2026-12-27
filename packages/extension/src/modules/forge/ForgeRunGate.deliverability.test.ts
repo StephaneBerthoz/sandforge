@@ -15,8 +15,10 @@ import {
   type DeliverabilityRun,
 } from './ForgeRunGate.js';
 import { RUN_ENDPOINTS_READ_MOST } from '../audit/runEndpoints.js';
+import { CALLED_QUERIES_MOST } from './calledFlows.js';
 import {
   AUTOMATION_READ_MOST,
+  CALLED_DEFINITION_REQUESTS_BOUND,
   CONDITION_REQUESTS_BOUND,
   DEFINITION_REQUESTS_BOUND,
 } from './TargetAutomationReader.js';
@@ -288,8 +290,9 @@ describe('the requests a read of the target’s automation sent', () => {
     );
   });
 
-  it('take as the most a read sends its six lists, its bounds of conditions and definitions, what a set it would assign lifts, and what Change Data Capture publishes', () => {
+  it('take as the most a read sends its six lists, its bounds of conditions and definitions, the flows those call, what a set it would assign lifts, and what Change Data Capture publishes', () => {
     // The lists, the composites of the start conditions and definitions,
+    // the lists and the definitions of the flows those call,
     // the user's custom permissions, the six reads of the sets that grant
     // a bypass, the list of the validation rules they lift and their
     // formulas within the gap reader's bound, then the objects Change Data
@@ -298,6 +301,8 @@ describe('the requests a read of the target’s automation sent', () => {
       6 +
         CONDITION_REQUESTS_BOUND +
         DEFINITION_REQUESTS_BOUND +
+        CALLED_QUERIES_MOST +
+        CALLED_DEFINITION_REQUESTS_BOUND +
         1 +
         6 +
         1 +

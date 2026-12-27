@@ -35,6 +35,7 @@ import {
   mutedAutomationOf,
   mutePermissionsOf,
   mutePlanOf,
+  notAllRead,
   productionEndpointsToSay,
   type ForgeAutomationWrite,
 } from '@sandforge/shared';
@@ -84,7 +85,7 @@ function entriesOnInsert(object: ForgeTargetObjectAutomation): SeedAutomationEnt
         .filter((permission) => permission.bypass)
         .map(({ name, held }) => (held === undefined ? { name } : { name, held })),
       keptQuiet: entry.keptQuiet === true,
-      unread: flow !== undefined && flow.condition !== 'read',
+      unread: flow !== undefined && notAllRead(flow),
     };
   });
 }

@@ -982,6 +982,7 @@ function fakeTarget({
   metadata = {},
   changeMembers = [],
   eventFlows = [],
+  called = [],
   refuse = {},
   composites = false,
   retrieves = false,
@@ -1012,6 +1013,8 @@ function fakeTarget({
   changeMembers?: Array<Record<string, unknown>>;
   /** The active flows an event starts, as `FlowDefinitionView` lists them. */
   eventFlows?: Array<Record<string, unknown>>;
+  /** The active flows others call, as `FlowDefinitionView` lists them by name. */
+  called?: Array<Record<string, unknown>>;
   refuse?: Refusals;
   /**
    * Whether the host sends Tooling queries in composites; `refuse.composite`
@@ -1088,6 +1091,7 @@ function fakeTarget({
           ),
         );
       }
+      if (soql.includes(' AND ApiName IN (')) return answering(part(undefined, called));
       if (soql.includes(' FROM FlowVariableView ')) return answering(part(undefined, variables));
       if (soql.includes(' FROM EntityDefinition ')) return answering(part(undefined, entities));
       throw new Error(`unexpected query ${soql}`);
@@ -1603,6 +1607,97 @@ describe('TargetAutomationReader', () => {
     expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
       'the definition of Contact feedback (hidden by the package survey_kit) on Contact',
     );
+  });
+
+  describe('a flow another flow calls', () => {
+    const CALLER = '301000000000301AAA';
+    const REMIND = '301000000000302AAA';
+    const plan = writePlanOf([{ objectApiName: 'Task', rows: [], counted: { rows: 3 } }]);
+    const target = (over: Parameters<typeof fakeTarget>[0] = {}) =>
+      fakeTarget({
+        flows: [flowRow('Task', 'On_task', 'RecordAfterSave', 'Create', CALLER)],
+        called: [{ ApiName: 'Remind', Label: 'Remind', ActiveVersionId: REMIND }],
+        metadata: {
+          [CALLER]: { start: {}, subflows: [{ name: 'Call', flowName: 'Remind' }] },
+          [REMIND]: {
+            start: {},
+            actionCalls: [
+              { actionType: 'emailSimple', name: 'Email_the_owner', label: 'Email the owner' },
+            ],
+          },
+        },
+        ...over,
+      });
+
+    it.each([
+      ['retrieved by id', { composites: true, retrieves: true }],
+      ['queried in composites', { composites: true }],
+      ['queried one a request', {}],
+    ] as const)(
+      'is read with it: the emails it sends are asked about and counted (%s)',
+      async (_way, how) => {
+        const { deps, asked } = target(how);
+
+        const automation = await new TargetAutomationReader(deps).read('tgt', ['Task']);
+
+        expect(automation.objects[0].flows[0].messages).toEqual([
+          { kind: 'email', name: 'Remind > Email the owner', limit: 'SingleEmail' },
+        ]);
+        expect(emailSendersOf(stillRunningOf(automation, undefined))).toEqual([
+          { objectApiName: 'Task', kind: 'flow', name: 'On task', why: 'email' },
+        ]);
+        expect(emailsPerInsertOf(automation)).toEqual([
+          { objectApiName: 'Task', limit: 'SingleEmail', perRecord: 1, sentBy: ['On task'] },
+        ]);
+        expect(emailsUncountedOf(automation, insertsOf(plan))).toBeUndefined();
+        // The definition view, then the one version: no more requests than that.
+        expect(automation.requests).toBe(
+          (
+            await new TargetAutomationReader(
+              target({ ...how, metadata: { [CALLER]: { start: {} } } }).deps,
+            ).read('tgt', ['Task'])
+          ).requests + 2,
+        );
+        expect(asked.filter((soql) => soql.includes(' AND ApiName IN ('))).toHaveLength(1);
+      },
+    );
+
+    it('may send when a package hides it, or the org lists no active version of it: the run asks, and names it with its caller', async () => {
+      const { deps } = target({
+        called: [
+          {
+            ApiName: 'Remind',
+            NamespacePrefix: 'shelter_kit',
+            Label: 'Remind',
+            ActiveVersionId: REMIND,
+          },
+        ],
+        metadata: {
+          [CALLER]: {
+            start: {},
+            subflows: [
+              { name: 'Call', flowName: 'shelter_kit__Remind' },
+              { name: 'Then', flowName: 'Archived_flow' },
+            ],
+          },
+          [REMIND]: { label: 'Remind', processType: 'AutoLaunchedFlow' },
+        },
+      });
+
+      const automation = await new TargetAutomationReader(deps).read('tgt', ['Task']);
+
+      expect(emailSendersOf(stillRunningOf(automation, undefined))).toEqual([
+        { objectApiName: 'Task', kind: 'flow', name: 'Remind', why: 'notRead' },
+        { objectApiName: 'Task', kind: 'flow', name: 'Archived_flow', why: 'notRead' },
+      ]);
+      expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
+        'the definitions of Remind (hidden by the package shelter_kit, called by On task), ' +
+          'Archived_flow (called by On task) on Task',
+      );
+      expect(automationLines(automation, 'TGT').join('\n')).toContain(
+        'it calls Remind (hidden by the package shelter_kit), Archived_flow, not read',
+      );
+    });
   });
 
   describe('a definition a managed package hides', () => {

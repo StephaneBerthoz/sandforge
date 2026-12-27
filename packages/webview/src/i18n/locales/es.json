@@ -5826,6 +5826,8 @@
         "definitionNotRead": "Definición no leída",
         "definitionUnreadable": "No se pudo leer la definición",
         "hiddenByPackage": "El paquete {{package}} oculta su definición: no se puede leer lo que hace",
+        "callsUnread_one": "Llama a un Flow cuya definición no se pudo leer: {{names}}",
+        "callsUnread_other": "Llama a Flows cuyas definiciones no se pudieron leer: {{names}}",
         "assignmentRule": "Regla de asignación: {{name}}",
         "assignmentNotApplied": "No se aplica: la ejecución mantiene el propietario que fija y pide a la org de destino que no aplique sus reglas de asignación (Sforce-Auto-Assign: FALSE)",
         "assignmentApplied": "Se aplica: esta ejecución pide a la org de destino que la aplique, y puede dar a los registros otro propietario y avisarle por correo electrónico",

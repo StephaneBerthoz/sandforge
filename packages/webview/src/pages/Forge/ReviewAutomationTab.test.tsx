@@ -495,6 +495,33 @@ describe('ReviewAutomationTab', () => {
     ]);
   });
 
+  it('names the flows a flow calls whose definition could not be read', () => {
+    const calling = (names: string[]) =>
+      flow({ label: 'On case', callsUnread: names.map((name) => ({ name })) });
+    render(
+      <ReviewAutomationTab
+        automation={automation({
+          objects: [
+            {
+              objectApiName: 'Case',
+              flows: [
+                { ...calling(['Remind']), apiName: 'One' },
+                { ...calling(['Remind', 'Archive']), apiName: 'Two' },
+              ],
+              triggers: [],
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Flow: On case · after saveCalls a flow whose definition could not be read: Remind',
+      'Flow: On case · after save' +
+        'Calls flows whose definitions could not be read: Remind, Archive',
+    ]);
+  });
+
   it('names the objects whose start conditions the bound left unread, and how many on each', () => {
     render(
       <ReviewAutomationTab

@@ -272,6 +272,31 @@ describe('automationRoomOf', () => {
     );
   });
 
+  it('keeps room for what a flow creates and names it when it calls one whose definition was not read', () => {
+    const calling: ForgeTargetAutomation = {
+      ...READ,
+      objects: [
+        {
+          objectApiName: 'Account',
+          flows: [flow({ label: 'Calling', creates: ['Asset'], callsUnread: [{ name: 'Gone' }] })],
+          triggers: [],
+        },
+      ],
+    };
+
+    expect(automationRoomOf(stillRunningOf(calling, undefined), insertsAndUpdates)).toEqual({
+      perRecord: [
+        {
+          objectApiName: 'Account',
+          act: 'insert',
+          bytes: 2 * KB,
+          creates: [{ objectApiName: 'Asset', by: 'Calling' }],
+        },
+      ],
+      notCounted: [{ objectApiName: 'Account', kind: 'notRead', name: 'Calling' }],
+    });
+  });
+
   it('leaves a platform event out, and names a sharing row, a trigger and a flow not read without counting them', () => {
     const room = automationRoomOf(stillRunningOf(READ, undefined), insertsAndUpdates);
 

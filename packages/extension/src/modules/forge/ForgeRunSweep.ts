@@ -75,7 +75,7 @@ import type {
   ForgeUndoStatus,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
-import { HAND_WORK_OBJECTS } from '@sandforge/shared';
+import { HAND_WORK_OBJECTS, notAllRead } from '@sandforge/shared';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -303,7 +303,7 @@ export function sweepAutomationOf(
   for (const object of automation.objects) {
     for (const flow of [...object.flows, ...(object.processes ?? [])]) {
       if (flow.startsOn === 'delete') continue;
-      if (flow.condition !== 'read') flowsNotRead++;
+      if (notAllRead(flow)) flowsNotRead++;
       for (const name of flow.creates ?? []) {
         if (!creates.some((known) => known.toLowerCase() === name.toLowerCase()))
           creates.push(name);

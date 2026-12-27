@@ -5826,6 +5826,8 @@
         "definitionNotRead": "Definition nicht gelesen",
         "definitionUnreadable": "Die Definition konnte nicht gelesen werden",
         "hiddenByPackage": "Das Paket {{package}} verbirgt die Definition: Was hier ausgeführt wird, kann nicht gelesen werden",
+        "callsUnread_one": "Ruft einen Flow auf, dessen Definition nicht gelesen werden konnte: {{names}}",
+        "callsUnread_other": "Ruft Flows auf, deren Definitionen nicht gelesen werden konnten: {{names}}",
         "assignmentRule": "Zuweisungsregel: {{name}}",
         "assignmentNotApplied": "Nicht angewendet: Der Durchlauf behält den Inhaber, den er setzt, und bittet die Ziel-Org, ihre Zuweisungsregeln nicht anzuwenden (Sforce-Auto-Assign: FALSE)",
         "assignmentApplied": "Angewendet: Dieser Durchlauf bittet die Ziel-Org, sie anzuwenden, und sie kann den Datensätzen einen anderen Inhaber geben und ihn per E-Mail benachrichtigen",

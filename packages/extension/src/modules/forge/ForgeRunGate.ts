@@ -34,6 +34,7 @@ import {
   forgeRunGateStopOf,
   heldBypassPermissionsOf,
   isForgeRunGateCode,
+  notAllRead,
 } from '@sandforge/shared';
 import type {
   CheckpointRefusal,
@@ -41,6 +42,7 @@ import type {
   EmailDeliverability,
   EmailSender,
   ForgeAutomationWrite,
+  ForgeCalledFlowUnread,
   ForgeConfig,
   ForgeEmailLimit,
   ForgeEmailsPerInsert,
@@ -3174,14 +3176,22 @@ function packageOf(flow: ForgeTargetFlow): string | undefined {
   return at > 0 ? flow.apiName.slice(0, at) : undefined;
 }
 
+/** How a flow called that could not be read is named, with what calls it. */
+const calledBy =
+  (caller: string) =>
+  ({ name, hiddenByPackage }: ForgeCalledFlowUnread): string =>
+    hiddenByPackage === undefined
+      ? `${name} (called by ${caller})`
+      : `${name} (hidden by the package ${hiddenByPackage}, called by ${caller})`;
+
 /**
  * Why the emails of flows, processes or workflow rules that fire on the
  * writes `writes` keeps were not counted: their definition — the metadata a
  * flow's start condition and actions are read from, a process's, a rule's —
  * was refused, or left unread past the read's bound, and what they send is
  * not known. Named per object, once though it fires on two writes, and one a
- * package hides with that package; undefined when each one that fires was
- * read. A flow that runs before the save sends nothing, and is not named; one
+ * package hides with that package, as is one that another calls, with its
+ * caller; undefined when each one that fires was read. A flow that runs before the save sends nothing, and is not named; one
  * that runs before a delete may, and is.
  *
  * Read with no actions, each counted as sending none: a run into a target
@@ -3200,13 +3210,14 @@ function sendersNotReadOf(
         .flatMap(({ flow, keptQuiet }) =>
           flow !== undefined &&
           keptQuiet !== true &&
-          flow.condition !== 'read' &&
+          notAllRead(flow) &&
           flow.timing !== 'beforeSave'
             ? [flow]
             : [],
         ),
     );
-    const names = [...unread].map((flow) => {
+    const names = [...unread].flatMap((flow) => {
+      if (flow.condition === 'read') return (flow.callsUnread ?? []).map(calledBy(flow.label));
       const installedBy = packageOf(flow);
       return installedBy !== undefined
         ? `${flow.label} (hidden by the package ${installedBy})`

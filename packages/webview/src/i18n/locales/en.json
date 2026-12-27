@@ -5826,6 +5826,8 @@
         "definitionNotRead": "Definition not read",
         "definitionUnreadable": "Definition could not be read",
         "hiddenByPackage": "Its definition is hidden by the package {{package}}: what it does cannot be read",
+        "callsUnread_one": "Calls a flow whose definition could not be read: {{names}}",
+        "callsUnread_other": "Calls flows whose definitions could not be read: {{names}}",
         "assignmentRule": "Assignment rule: {{name}}",
         "assignmentNotApplied": "Not applied: the run keeps the owner it sets, and asks the target org not to apply its assignment rules (Sforce-Auto-Assign: FALSE)",
         "assignmentApplied": "Applied: this run asks the target org to apply it, and it can give the records another owner and email that owner",

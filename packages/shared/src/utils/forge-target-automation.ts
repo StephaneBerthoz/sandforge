@@ -337,6 +337,14 @@ export function emailsPerWriteOf(
 }
 
 /**
+ * Whether something of what a flow, a process or a rule does is not known: its
+ * definition was not read, or that of a flow it calls was not.
+ */
+export function notAllRead(flow: Pick<ForgeTargetFlow, 'condition' | 'callsUnread'>): boolean {
+  return flow.condition !== 'read' || (flow.callsUnread?.length ?? 0) > 0;
+}
+
+/**
  * What of the target's automation may send an email as a run writes, from
  * what still runs once its mute's plan holds (`stillRunningOf`): the one list
  * the run reads the org's deliverability for, and asks about when the org
@@ -346,7 +354,8 @@ export function emailsPerWriteOf(
  * - a flow, a process or a workflow rule with an email action — a Send Email,
  *   an email alert — on whichever path of it (`email`);
  * - one whose definition was not read — refused, past the read's bound, or
- *   hidden by the package that installed it — which may send one (`notRead`).
+ *   hidden by the package that installed it — which may send one (`notRead`);
+ *   and a flow it calls whose definition was not, under that flow's name.
  *   One that runs before the save sends nothing, and is not among them; one
  *   that runs before a delete may, and is;
  * - the assignment rules of the objects the run inserts or writes again, when
@@ -385,14 +394,19 @@ export function emailSendersOf(
       const { flow } = entry;
       if (entry.kind === 'trigger' || flow === undefined) continue;
       const sends = (flow.messages ?? []).some((message) => message.kind === 'email');
+      const { objectApiName } = entry;
       const mayHaveSent = flow.condition !== 'read' && flow.timing !== 'beforeSave';
-      if (!sends && !mayHaveSent) continue;
-      add({
-        objectApiName: entry.objectApiName,
-        kind: entry.kind,
-        name: entry.name,
-        why: sends ? 'email' : 'notRead',
-      });
+      if (sends || mayHaveSent) {
+        add({
+          objectApiName,
+          kind: entry.kind,
+          name: entry.name,
+          why: sends ? 'email' : 'notRead',
+        });
+      }
+      for (const { name } of flow.callsUnread ?? []) {
+        add({ objectApiName, kind: 'flow', name, why: 'notRead' });
+      }
     }
     const written =
       writes(object.objectApiName, 'insert') || writes(object.objectApiName, 'update');

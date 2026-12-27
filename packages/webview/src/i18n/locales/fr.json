@@ -5826,6 +5826,8 @@
         "definitionNotRead": "Définition non lue",
         "definitionUnreadable": "La définition n'a pas pu être lue",
         "hiddenByPackage": "Sa définition est masquée par le package {{package}} : ce qu'il fait ne peut pas être lu",
+        "callsUnread_one": "Appelle un Flow dont la définition n'a pas pu être lue : {{names}}",
+        "callsUnread_other": "Appelle des Flows dont la définition n'a pas pu être lue : {{names}}",
         "assignmentRule": "Règle d'attribution : {{name}}",
         "assignmentNotApplied": "Non appliquée : l'exécution garde le propriétaire qu'elle fixe et demande à l'org cible de ne pas appliquer ses règles d'attribution (Sforce-Auto-Assign: FALSE)",
         "assignmentApplied": "Appliquée : cette exécution demande à l'org cible de l'appliquer, qui peut donner aux enregistrements un autre propriétaire et le prévenir par e-mail",

@@ -16,6 +16,7 @@ import {
   firedOnRemovalStepsOf,
   firedOnWriteOf,
   heldBypassPermissionsOf,
+  notAllRead,
   removalBypassesOf,
   removalRisksOf,
   removalStepsBypassesOf,
@@ -284,6 +285,28 @@ describe('emailSendersOf', () => {
       { objectApiName: 'Contact', kind: 'flow', name: 'Welcome email', why: 'email' },
       { objectApiName: 'Contact', kind: 'flow', name: 'Past the bound', why: 'notRead' },
       { objectApiName: 'Contact', kind: 'flow', name: 'Packaged', why: 'notRead' },
+    ]);
+  });
+
+  it('counts a flow another calls whose definition was not read, under its own name, beside what the caller sends', () => {
+    const calling = flow({
+      label: 'On contact',
+      messages: [{ kind: 'email', name: 'Send welcome', limit: 'SingleEmail' }],
+      callsUnread: [{ name: 'Remind', hiddenByPackage: 'pkg' }],
+    });
+    const quiet = flow({ label: 'Plain', callsUnread: [{ name: 'Remind' }, { name: 'Gone' }] });
+    const contact = object({ objectApiName: 'Contact', flows: [calling, quiet] });
+
+    expect(sendersOf([contact], inserts)).toEqual([
+      { objectApiName: 'Contact', kind: 'flow', name: 'On contact', why: 'email' },
+      { objectApiName: 'Contact', kind: 'flow', name: 'Remind', why: 'notRead' },
+      { objectApiName: 'Contact', kind: 'flow', name: 'Gone', why: 'notRead' },
+    ]);
+    expect([calling, quiet, flow({ condition: 'notRead' }), flow({})].map(notAllRead)).toEqual([
+      true,
+      true,
+      true,
+      false,
     ]);
   });
 

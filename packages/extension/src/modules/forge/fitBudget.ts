@@ -24,6 +24,7 @@
 
 import {
   BYTES_PER_MB,
+  notAllRead,
   type StillRunning,
   type StorageFitBudget,
   type StorageRoomNotCounted,
@@ -258,9 +259,9 @@ export function automationRoomOf(
       named({ objectApiName: entry.objectApiName, kind: 'trigger', name: entry.name });
       continue;
     }
-    if (entry.flow.condition !== 'read') {
+    // What a flow it calls creates may be unread where its own creates are known.
+    if (notAllRead(entry.flow)) {
       named({ objectApiName: entry.objectApiName, kind: 'notRead', name: entry.name });
-      continue;
     }
     for (const created of entry.flow.creates ?? []) {
       if (PLATFORM_EVENT.test(created)) continue;

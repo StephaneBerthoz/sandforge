@@ -5433,6 +5433,7 @@
         "definitionNotRead": "定義は読み取られていません",
         "definitionUnreadable": "定義を読み取れませんでした",
         "hiddenByPackage": "パッケージ {{package}} が定義を非公開にしているため、実行内容は読み取れません",
+        "callsUnread_other": "定義を読み取れなかったフローを呼び出します: {{names}}",
         "assignmentRule": "割り当てルール: {{name}}",
         "assignmentNotApplied": "適用しない: この実行は自身が設定する所有者を保ち、ターゲット組織に割り当てルールを適用しないよう求めます (Sforce-Auto-Assign: FALSE)",
         "assignmentApplied": "適用する: この実行はターゲット組織にルールの適用を求めるため、レコードの所有者が変わり、新しい所有者にメールが送られることがあります",

@@ -4120,16 +4120,33 @@ export interface ForgeTargetFlow {
    * known before its metadata is read; its scheduled paths only from it.
    */
   paths?: ForgeFlowPath[];
-  /** Its actions that send something out of the org, as its metadata names them. */
+  /**
+   * Its actions that send something out of the org, as its metadata names
+   * them; those of a flow it calls named after that flow, `Remind > Email`.
+   */
   messages?: ForgeMessageAction[];
   /** The custom settings, user fields, profiles and custom metadata it tests. */
   switches?: ForgeFlowSwitch[];
   /**
-   * The objects its record-create elements create, as its metadata names
-   * them; absent when it creates none, and when its metadata was not read
-   * (`condition`).
+   * The objects its record-create elements create, and those of the flows it
+   * calls, as their metadata names them; absent when it creates none, and when
+   * its metadata was not read (`condition`).
    */
   creates?: string[];
+  /**
+   * The flows it calls, however deep, whose definition could not be read:
+   * they may send an email or create a record. Absent when it calls none, or
+   * each was read.
+   */
+  callsUnread?: ForgeCalledFlowUnread[];
+}
+
+/** A flow another flow or a process calls, whose definition could not be read. */
+export interface ForgeCalledFlowUnread {
+  /** Its label, or the name it is called by where the org listed no active flow of it. */
+  name: string;
+  /** The package, by its namespace, that hides its definition. Absent for any other reason. */
+  hiddenByPackage?: string;
 }
 
 /** An active Apex trigger of the target, on an object a run writes. */

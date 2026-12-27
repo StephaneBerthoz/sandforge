@@ -186,6 +186,19 @@ describe('sweepAutomationOf', () => {
     expect(read).toEqual({ creates: ['Asset', 'Task', 'Insured_Risk__c'] });
   });
 
+  it('counts among those not read a flow that calls one whose definition was not, which may create more', () => {
+    const read = sweepAutomationOf(
+      automation([
+        {
+          objectApiName: 'Case',
+          flows: [flow({ creates: ['Task'], callsUnread: [{ name: 'Remind' }] })],
+          triggers: [],
+        },
+      ]),
+    );
+    expect(read).toEqual({ creates: ['Task'], gaps: { flowsNotRead: 1, triggers: 0 } });
+  });
+
   it('leaves out a flow that starts on a delete, which fires on the removal and not on the run', () => {
     const read = sweepAutomationOf(
       automation([

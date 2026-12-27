@@ -528,6 +528,20 @@ describe('seedEmailGate', () => {
     ]);
   });
 
+  it('names a flow that calls one whose definition was not read, its emails not counted', () => {
+    const automation = trapAutomation({ held: true, ruleBypass: true });
+    automation.objects[0]?.flows.push(
+      contactFlow({
+        apiName: 'Partner_Notice',
+        label: 'Partner Notice',
+        callsUnread: [{ name: 'Remind' }],
+      }),
+    );
+    expect(seedEmailGate(read(automation), CRM_COUNTS, 'my-dev-org').unknown).toEqual([
+      'the emails of "Partner Notice" on Contact are not counted: what it does was not read',
+    ]);
+  });
+
   it('names a flow fired after the save whose definition was refused, its emails not counted', () => {
     // Refused, its definition reads as no action at all: the gate counted it
     // as sending nothing, and only flows past the read's bound were said.
