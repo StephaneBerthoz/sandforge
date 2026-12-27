@@ -24,6 +24,10 @@ const CONTACT: ReadonlyMap<string, DescribedPointField> = new Map([
   ['Backup__c', { type: 'email', length: 80 }],
   ['Phone', { type: 'phone', length: 40 }],
   ['Hotline__c', { type: 'phone', length: 40 }],
+  ['Direct_Line__c', { type: 'phone', length: 40 }],
+  ['SMS_Number__c', { type: 'string', length: 40 }],
+  ['Mobile_Users__c', { type: 'double' }],
+  ['Phone_Checked_On__c', { type: 'date' }],
   ['Mobile_Number__c', { type: 'string', length: 10 }],
   ['Phone_Extension__c', { type: 'string', length: 10 }],
   ['AccountNumber', { type: 'string', length: 40 }],
@@ -190,6 +194,41 @@ describe('the email addresses and phone numbers a template sets itself', () => {
       { field: 'Backup__c', kind: 'email' },
       { field: 'Email', kind: 'email' },
       { field: 'Phone', kind: 'phone' },
+    ]);
+  });
+
+  it('knows the phone fields of a row and of a pick by the types of the org, and leaves a count or a date named for one', async () => {
+    const lookalikes = {
+      AccountNumber: '4158675309',
+      Mobile_Users__c: 120,
+      Phone_Checked_On__c: '2026-12-01',
+    };
+    const { records, replaced } = await mapped(
+      [
+        {
+          fieldApiName: 'Hotline__c',
+          ruleType: 'picklist_random',
+          config: { picklistValues: ['4158675309'] },
+        },
+      ],
+      {
+        rows: [
+          {
+            key: 'k1',
+            values: { Direct_Line__c: '4158675309', SMS_Number__c: 4158675309, ...lookalikes },
+          },
+        ],
+      },
+    );
+
+    expect(records[0]).toMatchObject(lookalikes);
+    for (const field of ['Hotline__c', 'Direct_Line__c', 'SMS_Number__c']) {
+      expect(isReservedPhone(String(records[0]?.[field]))).toBe(true);
+    }
+    expect(replaced).toEqual([
+      { field: 'Hotline__c', kind: 'phone' },
+      { field: 'Direct_Line__c', kind: 'phone' },
+      { field: 'SMS_Number__c', kind: 'phone' },
     ]);
   });
 

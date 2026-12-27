@@ -1,9 +1,9 @@
 import type { SeedObjectConfig, FieldRule, SeedAiFallback, SeedRow } from '@sandforge/shared';
-import { phoneReplacement, reachNobody, type AIDataGenerator } from './AIDataGenerator';
+import { phoneReplacement, type AIDataGenerator } from './AIDataGenerator';
 import type { FakerFallback } from './FakerFallback';
 import { fillDigitMask } from './LocaleData';
 import {
-  noteReplaced,
+  givenValuesReachingNobody,
   typedValueReachingNobody,
   type TemplateContactPoints,
 } from './templateContactPoints';
@@ -161,14 +161,23 @@ export class FieldMapper {
   }
 }
 
+/** The type each rule gives its field, by the field. */
+function ruleTypesOf(fieldRules: readonly FieldRule[]): ReadonlyMap<string, string> {
+  return new Map(
+    fieldRules.flatMap(({ fieldApiName, fieldType }) =>
+      fieldType !== undefined ? [[fieldApiName, fieldType] as const] : [],
+    ),
+  );
+}
+
 /**
  * What gives a row's values to its record, through what every generated
  * value goes through: an email address or a phone number made to reach
- * nobody (see {@link reachNobody}) — a scenario a model drafted holds its
- * addresses and numbers as much as an answer does — and a text cut to its
- * field's length. Numbers, booleans and nulls go as they are. A phone field
- * is known by its rule's type, as a pick's is, or by its name. A template that
- * keeps its contact points has the rows' written as they stand.
+ * nobody (see {@link givenValuesReachingNobody}) — a scenario a model drafted
+ * holds its addresses and numbers as much as an answer does — and a text cut
+ * to its field's length. Numbers, booleans and nulls go as they are, but for
+ * the number of a phone field. A template that keeps its contact points has
+ * the rows' written as they stand.
  */
 function rowFitter(
   fieldRules: readonly FieldRule[],
@@ -176,11 +185,7 @@ function rowFitter(
   lengths: ReadonlyMap<string, number> | undefined,
   contactPoints: TemplateContactPoints,
 ): (row: SeedRow) => Record<string, unknown> {
-  const phoneFields = new Set(
-    fieldRules
-      .filter((rule) => rule.fieldType?.toLowerCase() === 'phone')
-      .map((rule) => rule.fieldApiName),
-  );
+  const ruleTypes = ruleTypesOf(fieldRules);
   const ruleLengths = new Map(
     fieldRules.flatMap((rule) =>
       rule.config.maxLength !== undefined
@@ -189,10 +194,7 @@ function rowFitter(
     ),
   );
   return (row) => {
-    const safe = contactPoints.keep
-      ? { ...row.values }
-      : reachNobody(row.values, phoneFields, replacement);
-    noteReplaced(row.values, safe, contactPoints);
+    const safe = givenValuesReachingNobody(row.values, ruleTypes, replacement, contactPoints);
     for (const [field, value] of Object.entries(safe)) {
       safe[field] = fitToLength(value, lengths?.get(field) ?? ruleLengths.get(field));
     }
@@ -224,7 +226,7 @@ function closeDateFollowsStage(objectConfig: SeedObjectConfig): boolean {
 
 /**
  * A pick rule whose values reach nobody: an email address or a phone number
- * among them is rewritten as a model's answer is (see {@link reachNobody}),
+ * among them is rewritten as a row's is (see {@link givenValuesReachingNobody}),
  * each value once, so the values are still drawn as often as each other.
  *
  * A persona's random picks become these values, and a persona is as often a
@@ -240,11 +242,10 @@ function pickingValuesThatReachNobody(
 ): FieldRule {
   const values = rule.config.picklistValues;
   if (rule.ruleType !== 'picklist_random' || !values || contactPoints.keep) return rule;
-  const phoneFields = new Set(rule.fieldType?.toLowerCase() === 'phone' ? [rule.fieldApiName] : []);
+  const ruleTypes = ruleTypesOf([rule]);
   const safeValues = values.map((value) => {
     const written = { [rule.fieldApiName]: value };
-    const safe = reachNobody(written, phoneFields, replacement);
-    noteReplaced(written, safe, contactPoints);
+    const safe = givenValuesReachingNobody(written, ruleTypes, replacement, contactPoints);
     const picked = safe[rule.fieldApiName];
     return typeof picked === 'string' ? picked : value;
   });

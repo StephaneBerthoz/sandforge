@@ -19,6 +19,7 @@
  */
 
 import type { FieldRule } from '@sandforge/shared';
+import { isNumberOfPhoneField, isShortOfAPhone, takesText } from '@sandforge/shared';
 import { contactPointOf, type ContactPointKind } from '../../core/precheck/PIIDetector.js';
 import { reachNobody } from './AIDataGenerator.js';
 
@@ -53,9 +54,6 @@ const TYPED_RULES: ReadonlySet<FieldRule['ruleType']> = new Set([
   'regex',
 ]);
 
-/** Fewer digits in a text named for a phone are an extension or a code, not a number to dial. */
-const LEAST_DIGITS_IN_A_TEXT = 7;
-
 /**
  * What a rule's value goes through on its way to a record: an address or a
  * number someone may be reached at replaced by one that reaches nobody, when
@@ -79,9 +77,8 @@ export function typedValueReachingNobody(
   const replacedBy = new Map<unknown, unknown>();
   return (value) => {
     if (replacedBy.has(value)) return replacedBy.get(value);
-    const digits = String(value ?? '').replace(/\D/g, '').length;
     const reached =
-      isPhoneText && digits < LEAST_DIGITS_IN_A_TEXT
+      isPhoneText && isShortOfAPhone(String(value ?? ''))
         ? value
         : reachNobody({ [field]: value }, phoneFields, replacement)[field];
     if (reached !== value) points.replaced({ field, kind });
@@ -108,22 +105,43 @@ function asItIs(value: unknown): unknown {
 }
 
 /**
- * Tell `points` each field of `safe` that differs from what the template
- * holds of it: a row's or a pick's, whose addresses and numbers are replaced
- * in any text.
+ * The values of a row or a pick, the addresses and the numbers in any of its
+ * texts made to reach nobody, each field replaced told to `points`. A phone
+ * field's whole value is its number, by the type the org gives it, else its
+ * rule's: a `Direct_Line__c` known by its type alone went in as typed. One
+ * that takes no text goes as it is: a count of `Mobile_Users__c`, named for a
+ * phone, was written as a phone number, and its record refused.
+ *
+ * @param ruleTypes - The type each field's rule gives it, where the describe says none.
  */
-export function noteReplaced(
-  written: Readonly<Record<string, unknown>>,
-  safe: Readonly<Record<string, unknown>>,
+export function givenValuesReachingNobody<T>(
+  values: Readonly<Record<string, T>>,
+  ruleTypes: ReadonlyMap<string, string>,
+  replacement: (written: string) => string,
   points: TemplateContactPoints,
-): void {
-  for (const [field, value] of Object.entries(written)) {
+): Record<string, unknown> {
+  if (points.keep) return { ...values };
+  const typeOf = (field: string): string | undefined =>
+    points.fields.get(field)?.type ?? ruleTypes.get(field);
+  const phoneFields = new Set(
+    Object.entries(values).flatMap(([field, value]) =>
+      isNumberOfPhoneField(field, typeOf(field) ?? 'string', String(value ?? '')) ? [field] : [],
+    ),
+  );
+  const safe = reachNobody({ ...values }, phoneFields, replacement);
+  for (const [field, value] of Object.entries(values)) {
     if (safe[field] === value) continue;
+    const type = typeOf(field) ?? 'string';
+    if (!takesText(type)) {
+      safe[field] = value;
+      continue;
+    }
     const kind =
-      contactPointOf(field, points.fields.get(field)?.type ?? 'string') ??
+      contactPointOf(field, type) ??
       (typeof value === 'string' && value.includes('@') ? 'email' : 'phone');
     points.replaced({ field, kind });
   }
+  return safe;
 }
 
 /** The points replaced, each field once, in the order met. */
