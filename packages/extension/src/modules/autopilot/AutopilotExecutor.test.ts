@@ -33,6 +33,8 @@ import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { fictionalNumberNote } from '../forge/fictionalNumberLink.js';
+import { notLinkedNote } from '../forge/uniquePersonalFields.js';
 
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -5132,6 +5134,114 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     expect(String(sent[0].Phone)).toMatch(/^\+3 363 998 \d{4}$/);
     expect(sent[0].LastName).toBe('Doe');
     expect(contactPoints).toMatchObject({ neutralized: true, values: 2 });
+  });
+
+  describe('and a number the target holds unique', () => {
+    const HELD = '003Fk00000MnOpQIAV';
+    const FICTIONAL = '+33 6 39 98 12 34';
+
+    /** One contact read as `source`, refused on its phone for a contact named `heldName`, a task under it. */
+    async function refusedOnItsPhone(
+      source: Record<string, unknown>,
+      heldName: string,
+      options: { keepContactPoints?: boolean; rename?: string } = {},
+    ) {
+      const asked: string[] = [];
+      const deps = makeDeps({
+        describeFields,
+        query: sourceOf({
+          Contact: [{ Id: 'src1', ...source }],
+          Task: [{ Id: 'task1', WhoId: 'src1' }],
+        }),
+        remapper: new RecordIdRemapper(),
+        batchSize: 200,
+        describeKeyPrefix: async (name) => (name === 'Contact' ? '003' : '00T'),
+        queryTarget: async (soql) => {
+          asked.push(soql);
+          return soql.includes('FROM Contact') ? [{ Id: HELD, LastName: heldName }] : [];
+        },
+      });
+      const { rename } = options;
+      if (rename !== undefined) {
+        vi.mocked(deps.anonymizer.anonymize).mockImplementation((records) => {
+          for (const record of records) if ('LastName' in record) record['LastName'] = rename;
+          return records;
+        });
+      }
+      vi.mocked(deps.insert).mockImplementation(async (object, records) =>
+        object === 'Contact'
+          ? [
+              refused(
+                'DUPLICATE_VALUE',
+                `duplicate value found: Phone duplicates value on record with id: ${HELD}`,
+              ),
+            ]
+          : records.map((_, n) => ({ id: `00T${n}`, success: true, errors: [] })),
+      );
+      const result = await new AutopilotExecutor(deps).execute(
+        wavesOf('Contact', 'Task'),
+        [makeEdge({ from: 'Contact' as ApiName, to: 'Task' as ApiName, fieldApiName: 'WhoId' })],
+        [],
+        new Map([
+          ['Contact', 1],
+          ['Task', 1],
+        ]),
+        undefined,
+        new Map(),
+        options,
+      );
+      const task = vi.mocked(deps.insert).mock.calls.find(([object]) => object === 'Task');
+      return {
+        asked: asked.filter((soql) => soql.includes('FROM Contact')),
+        under: task?.[1][0]['WhoId'],
+        outcome: result.objectOutcomes?.['Contact'],
+      };
+    }
+
+    it('links a contact read with a number kept for fiction only to the record of its own name', async () => {
+      const read = { LastName: 'Doe', Phone: FICTIONAL };
+
+      const itsOwn = await refusedOnItsPhone(read, 'Doe');
+      const anothers = await refusedOnItsPhone(read, 'Roe');
+
+      expect(itsOwn.under).toBe(HELD);
+      expect(itsOwn.outcome).toMatchObject({ linked: 1, failed: 0 });
+      expect(itsOwn.asked).toEqual([
+        `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${HELD}')`,
+      ]);
+      expect(anothers.under).toBeUndefined();
+      expect(anothers.outcome).toMatchObject({ linked: 0, failed: 1 });
+      const said = anothers.outcome?.refusals[0].message ?? '';
+      expect(said).toContain(fictionalNumberNote(['Phone'], 'other'));
+      expect(said).toContain('give it another number in the source, or make Phone not unique');
+      expect(said).not.toContain('Roe');
+    });
+
+    it('says that the name it replaces tells nothing, and links by the name read where the target holds it', async () => {
+      const read = { LastName: 'Doe', Phone: FICTIONAL };
+
+      const again = await refusedOnItsPhone(read, 'Drawn before', { rename: 'Drawn now' });
+      const asRead = await refusedOnItsPhone(read, 'Doe', { rename: 'Drawn now' });
+
+      expect(again.under).toBeUndefined();
+      expect(again.outcome?.refusals[0].message).toContain(
+        fictionalNumberNote(['Phone'], 'replaced'),
+      );
+      expect(asRead.under).toBe(HELD);
+    });
+
+    it('never links a contact by a number the run drew, and links it by the one it kept', async () => {
+      const real = { LastName: 'Doe', Phone: '+1 415 555 0100' };
+
+      const drawn = await refusedOnItsPhone(real, 'Doe');
+      const kept = await refusedOnItsPhone(real, 'Roe', { keepContactPoints: true });
+
+      expect(drawn.under).toBeUndefined();
+      expect(drawn.outcome?.refusals[0].message).toContain(notLinkedNote('Phone', 'contact-point'));
+      expect(drawn.outcome?.refusals[0].message).toContain('--keep-contact-points');
+      expect(kept.under).toBe(HELD);
+      expect([...drawn.asked, ...kept.asked]).toEqual([]);
+    });
   });
 
   it('writes them as read for a run told to keep them', async () => {

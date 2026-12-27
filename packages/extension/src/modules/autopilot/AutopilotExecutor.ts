@@ -52,6 +52,7 @@ import {
 } from '../forge/stages/contactPointForms.js';
 import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
+import { DuplicatesOfOthers } from './duplicatesOfOthers.js';
 import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import {
@@ -1103,6 +1104,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
+
+  /** What tells a record the target refused as a duplicate of its own from one of another person's. */
+  private readonly duplicatesOfOthers = new DuplicatesOfOthers();
   /** What reads the run's texts of one line; absent unless it anonymizes every personal field. */
   private oneLineTexts: OneLineTexts | undefined;
   /** One describe of the target per object, kept for the run. */
@@ -2724,10 +2728,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     rows: Record<string, unknown>[],
     rules: AnonymizationRule[],
   ): Promise<void> {
+    const wroteOver = this.duplicatesOfOthers.before(rows);
     const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
     this.deps.anonymizer.anonymize(rows, rules, objectApiName);
     await this.neutralizeContactPoints(objectApiName, rows);
     redactTexts?.();
+    wroteOver();
   }
 
   /**
@@ -3005,6 +3011,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
     const keyPrefix = await this.keyPrefixOf(objectApiName);
     const keyFields = NATURAL_KEYS[objectApiName];
+    const ofOthers = await this.duplicatesOfOthers.among({
+      objectApiName,
+      rows,
+      payload,
+      outcomes,
+      keyPrefix,
+      query: queryTarget,
+    });
     const byNaturalKey: Array<{
       payload: Record<string, unknown>;
       sourceId: string | undefined;
@@ -3051,6 +3065,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             ...(lookup.unsettable ? { unsettable: lookup.unsettable } : {}),
           });
         }
+        return;
+      }
+      // Refused on a value of the run's own, or on a fictional number another
+      // person holds: the record named is not this one's.
+      const ofAnother = ofOthers.get(index);
+      if (ofAnother) {
+        this.refuse(objectApiName, sourceId, state, ofAnother);
         return;
       }
       // Refused because the target holds the record, and says which: its
