@@ -353,6 +353,14 @@ export interface ForgeFileCopyChoice {
   acceptedAsIs: boolean;
 }
 
+/** A request for the plan of the run on screen. */
+export interface ForgePlanAsked {
+  /** Its id, which its answer carries back. */
+  requestId: string;
+  /** Whether the run it was asked for reads every row before it writes one, which its order depends on. */
+  readsFirst: boolean;
+}
+
 /** The choice a new run starts from: no file copied. */
 const NO_FILE_COPY: ForgeFileCopyChoice = {
   enabled: false,
@@ -407,6 +415,7 @@ const INITIAL_STATE = {
   history: [] as ForgeExecutionResult[],
   plan: null as ForgePlan | null,
   planError: null as string | null,
+  planAsked: null as ForgePlanAsked | null,
   complianceReport: null as ComplianceReport | null,
   metadataDiffs: [] as MetadataDiffEntry[],
   gaps: { ...NO_GAPS },
@@ -467,6 +476,8 @@ export interface ForgeState {
   plan: ForgePlan | null;
   /** Why the extension could not make the plan of the run on screen, or null. */
   planError: string | null;
+  /** The last request for the plan of the run on screen, or null before one. */
+  planAsked: ForgePlanAsked | null;
   /** Compliance report from Review phase. */
   complianceReport: ComplianceReport | null;
   /** Metadata diffs between source and target. */
@@ -885,6 +896,8 @@ export interface ForgeState {
   removeTemplate: (id: string) => void;
   /** Set the execution plan. */
   setPlan: (plan: ForgePlan) => void;
+  /** A plan was asked for: the one shown was made for another order, and only its answer is taken. */
+  awaitPlan: (requestId: string, readsFirst: boolean) => void;
   /** Set the compliance report. */
   setComplianceReport: (report: ComplianceReport | null) => void;
   /** Set metadata diffs. */
@@ -982,6 +995,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       config,
       plan: null,
       planError: null,
+      planAsked: null,
       complianceReport: null,
       metadataDiffs: [],
       gaps: { ...NO_GAPS },
@@ -1594,6 +1608,10 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set({ plan });
   },
 
+  awaitPlan(requestId: string, readsFirst: boolean): void {
+    set({ plan: null, planError: null, planAsked: { requestId, readsFirst } });
+  },
+
   setComplianceReport(report: ComplianceReport | null): void {
     set({ complianceReport: report });
   },
@@ -1701,6 +1719,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       result: null,
       plan: null,
       planError: null,
+      planAsked: null,
       complianceReport: null,
       metadataDiffs: [],
       gaps: { ...NO_GAPS },
@@ -1974,17 +1993,25 @@ function takeRunMessage(event: MessageEvent): void {
  * The input step asks for the plan as it moves the page to Review, and the
  * Review screen comes in a chunk of its own: a plan answered before that
  * chunk had loaded found no listener, and Review read "Generating execution
- * plan…" for good. Only while the run is under review, as the screen took it:
- * every panel receives every panel's messages.
+ * plan…" for good. Every panel receives every panel's messages: only the
+ * answer to the last plan asked for here is taken, a run started before it
+ * came included, for Review to show once gone back to.
  */
 function takePlanMessage(event: MessageEvent): void {
   // SECURITY: Validate origin — only accept messages from the VSCode webview host.
   if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
-  const data = event.data as { type?: unknown; payload?: unknown } | null | undefined;
+  const data = event.data as
+    | { type?: unknown; correlationId?: unknown; payload?: unknown }
+    | null
+    | undefined;
   if (!data || typeof data !== 'object') return;
   if (data.type !== 'forge:plan:response' && data.type !== 'forge:plan:error') return;
   const store = useForgeStore.getState();
-  if (store.phase !== 'review') return;
+  const asked = store.planAsked?.requestId;
+  const ours = asked !== undefined && data.correlationId === asked;
+  if (asked !== undefined && data.correlationId !== undefined && !ours) return;
+  const underReview = store.phase === 'review';
+  if (!underReview && !ours) return;
   if (data.type === 'forge:plan:error') {
     const payload = (data.payload ?? {}) as { message?: unknown };
     useForgeStore.setState({
@@ -1998,7 +2025,7 @@ function takePlanMessage(event: MessageEvent): void {
   // objects hold: built without discovery, it named none, and the
   // Anonymization tab counted zero with the toggle on.
   store.setPlan(payload.plan);
-  if (payload.graph) store.fillPersonalFields(payload.graph);
+  if (payload.graph && underReview) store.fillPersonalFields(payload.graph);
   useForgeStore.setState({ planError: null });
 }
 

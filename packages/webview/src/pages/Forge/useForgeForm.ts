@@ -28,8 +28,8 @@ import type {
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useSendMessage } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
-import { buildMessage } from '../../bridge/messageHelpers';
 import { sendDiscovery } from './directRun';
+import { requestForgePlan } from './forgePlanRequest';
 import {
   carriedChoices,
   carriedNarrowing,
@@ -1033,12 +1033,7 @@ export function useForgeForm(): ForgeFormState {
       setConfig(config);
       takeCarriedFiles();
       setGraph(buildSyntheticForgeGraph(objects));
-      sendMessage(
-        buildMessage<{ graph: ReturnType<typeof buildSyntheticForgeGraph>; config: ForgeConfig }>(
-          'forge:plan:request',
-          { graph: buildSyntheticForgeGraph(objects), config },
-        ),
-      );
+      requestForgePlan();
       setPhase('review');
     });
   }, [
@@ -1058,7 +1053,6 @@ export function useForgeForm(): ForgeFormState {
     setConfig,
     setGraph,
     setPhase,
-    sendMessage,
   ]);
 
   /**
@@ -1108,12 +1102,7 @@ export function useForgeForm(): ForgeFormState {
       // Re-generate the plan from the cached graph; the wizard's Review tab
       // listens for forge:plan:response and updates the store. Skips the
       // 30s+ BFS rediscovery entirely.
-      sendMessage(
-        buildMessage<{ graph: typeof lastGraph; config: ForgeConfig }>('forge:plan:request', {
-          graph: lastGraph,
-          config,
-        }),
-      );
+      requestForgePlan();
       setPhase('review');
     });
   }, [
@@ -1135,7 +1124,6 @@ export function useForgeForm(): ForgeFormState {
     setConfig,
     setGraph,
     setPhase,
-    sendMessage,
   ]);
 
   /**

@@ -315,7 +315,16 @@ export interface ForgeRecordAsApexRequest extends BaseMessage {
 /** `forge:plan:request`. WebView -> Extension. Generate a wave-based execution plan. */
 export interface ForgePlanRequest extends BaseMessage {
   type: 'forge:plan:request';
-  payload: { graph: ForgeGraph; config: ForgeConfig };
+  payload: {
+    graph: ForgeGraph;
+    config: ForgeConfig;
+    /**
+     * Whether the run copies the files of its records, which the config does
+     * not say: one of whole tables that does reads every row first, and
+     * writes in another order. Absent, it copies none.
+     */
+    files?: boolean;
+  };
 }
 
 /**

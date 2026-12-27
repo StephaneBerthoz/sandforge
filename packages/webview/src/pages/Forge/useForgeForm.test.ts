@@ -1117,6 +1117,13 @@ describe('applying a saved template', () => {
       });
     });
 
+    it('says to the plan of a run that skips discovery that it copies the files', () => {
+      useForgeStore.setState({ history: [SOQL_RUN] });
+      applyThen(DECIDED, (form) => form.handleReuseLastGraph());
+
+      expect(lastPayload<{ files?: boolean }>('forge:plan:request').files).toBe(true);
+    });
+
     // A whole org's files go only once Review's option is ticked for it.
     it('puts no file copy on a clone of the whole org picked after it', () => {
       const { result } = renderHook(() => useForgeForm());

@@ -24,6 +24,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { LiveGraph } from '../../components/graph/lazyGraph';
 import { ForgeTableView } from './ForgeTableView';
 import { ForgeViewToggle } from './ForgeViewToggle';
+import { useForgePlan } from './forgePlanRequest';
 import { ReviewPlanTab } from './ReviewPlanTab';
 import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 import { ReviewComplianceTab } from './ReviewComplianceTab';
@@ -231,7 +232,9 @@ export const ForgeReview: React.FC = () => {
   const classificationReading = classification.pending;
   // The plan, and why it could not be made, are the store's: the input step
   // asks for it as it moves the page here, before this screen's chunk has
-  // loaded (useForgeStore's plan listener).
+  // loaded (useForgeStore's plan listener). After a discovery it is asked
+  // here, and again when the files to copy change the order it says.
+  useForgePlan();
   const planError = useForgeStore((s) => s.planError);
 
   const setMetadataDiffs = useForgeStore((s) => s.setMetadataDiffs);

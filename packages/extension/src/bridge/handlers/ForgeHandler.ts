@@ -828,6 +828,7 @@ const deleteTemplatePayloadSchema = z.object({ templateId: z.string().min(1).max
 const planRequestPayloadSchema = z.object({
   graph: forgeGraphSchema,
   config: forgeRunConfigSchema,
+  files: z.boolean().optional(),
 });
 // The objects of a run: as many as a graph holds.
 const classificationRequestPayloadSchema = z.object({
@@ -9115,13 +9116,13 @@ export class ForgeHandler implements DomainHandler {
       const plan = await new TimeoutManager(PLAN_TIMEOUT_MS).withTimeout('forge:plan', () =>
         Promise.resolve(
           // A clone read page by page writes the accounts before the contacts
-          // of their relations. Whether it copies files is asked as it starts.
+          // of their relations, unless it copies files, for which it reads all first.
           this.planGenerator!.generate(
             described,
             ordersOfTheRun(described, {
               fromRecords: isRecordScoped(config),
               wholeOrg: config.inputMode === 'org',
-              files: false,
+              files: parsed.files === true,
             }),
           ),
         ),

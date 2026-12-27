@@ -115,19 +115,20 @@ describe('forge:plan, the order of a cycle', () => {
     handler.setForgeOrchestrator(orchestrator, { planGenerator: new ForgePlanGenerator() });
   });
 
-  async function cyclesOf(config: ForgeConfig) {
+  async function cyclesOf(config: ForgeConfig, files?: boolean) {
     await handler.handle(
       inboundRequest({
         id: 'wv-plan',
         type: 'forge:plan:request',
         timestamp: Date.now(),
-        payload: { graph: CYCLE, config },
+        payload: { graph: CYCLE, config, ...(files !== undefined ? { files } : {}) },
       } as BaseMessage),
     );
     const answer = vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map((call) => call[0] as BaseMessage & { payload: Record<string, unknown> })
-      .find((message) => message.type === 'forge:plan:response');
+      .filter((message) => message.type === 'forge:plan:response')
+      .at(-1);
     const plan = answer?.payload['plan'] as {
       cycleResolutions: Array<{ objects: string[]; description: string }>;
     };
@@ -142,6 +143,17 @@ describe('forge:plan, the order of a cycle', () => {
           "Written in this order, with Account's lookup to Contact left empty at insert and " +
           'filled in by the second pass.',
       }),
+    ]);
+  });
+
+  it('keeps the order of the graph for a clone of whole tables that copies files, which reads every row first', async () => {
+    // Said of it as of one read page by page, its plan wrote the accounts
+    // first and its run the contacts.
+    expect(await cyclesOf(WHOLE_TABLES, true)).toEqual([
+      expect.objectContaining({ objects: ['Contact', 'Account'] }),
+    ]);
+    expect(await cyclesOf(WHOLE_TABLES, false)).toEqual([
+      expect.objectContaining({ objects: ['Account', 'Contact'] }),
     ]);
   });
 

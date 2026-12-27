@@ -142,6 +142,9 @@ vi.mock('../../stores/useForgeStore', () => {
     },
     setMuteAutomation: (mute: boolean) => mockSetMuteAutomation(mute),
     plan: null,
+    // Asked for by the input step: what Review asks of it has its own test (forgePlanRequest).
+    planAsked: { requestId: 'plan-1', readsFirst: false },
+    awaitPlan: vi.fn(),
     complianceReport: null,
     setPhase: (...args: unknown[]) => mockSetPhase(...args),
     setExecutionRequestId: (...args: unknown[]) => mockSetExecutionRequestId(...args),

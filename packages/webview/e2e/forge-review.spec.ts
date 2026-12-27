@@ -429,11 +429,9 @@ async function openReview(page: Page, options: ReviewOptions = {}): Promise<Mock
   await page.getByTestId('forge-review').waitFor({ timeout: 10_000 });
   await bridge.waitForMessage('forge:automation:request', { timeout: 10_000 });
   await bridge.waitForMessage('forge:gaps:request', { timeout: 10_000 });
-  await sendExtensionMessage(page, {
-    type: 'forge:plan:response',
-    id: 'plan-1',
-    payload: { plan: PLAN },
-  });
+  // Asked by Review itself after a discovery: posted unasked, this answer hid
+  // that nothing asked for the plan, whose row stayed at "Working…".
+  await answerAll(page, 'forge:plan:request', 'forge:plan:response', { plan: PLAN });
   await answerAll(page, 'forge:metadata-diff:request', 'forge:metadata-diff:response', {
     diffs: [],
   });

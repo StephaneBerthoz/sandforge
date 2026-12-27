@@ -163,6 +163,8 @@ A graph past 150 objects, and any clone of the whole org, is listed whatever the
 
 On Review, the view is in the **Plan** row, drawn once that row is opened, and **Find an object in the graph** searches the objects by API name: those it matches are ringed on the graph, **Show** brings one into view, and **Leave out this branch** leaves out the object with every object only it reaches — what another way from the top of the graph reaches stays. The branch goes as unticked boxes go, kept in the run's `excludedObjects`, and **Put them back** takes it back at once. The run's root offers no branch: it would be the whole clone.
 
+The same row says the order the run writes its objects in, wave by wave, and how it gets through each cycle of lookups. It is worked out as Review opens, and again when you tick or untick **Copy the files of the cloned records** on a clone of whole tables: with files, that run reads every row before it writes one, and writes in the order of its graph rather than the accounts before their contacts.
+
 The **Graph View** / **Table View** switch on any of these screens overrides the setting on all three, for every run, until the panel is closed. Why 25: each progress event of a run redraws the whole execution graph, and past a few dozen objects the redraw takes longer than the time between two events the extension sends, so the panel stops answering until the run ends — a record clone can reach hundreds of objects. The table redraws only the row of the object an event is about.
 
 ## What the target runs as the clone writes

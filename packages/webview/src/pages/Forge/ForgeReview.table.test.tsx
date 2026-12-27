@@ -12,8 +12,12 @@ import { ForgeReview } from './ForgeReview';
  * when those change.
  */
 
+const sent = vi.hoisted(() => ({ types: [] as string[] }));
 vi.mock('../../bridge/sendBridgeMessage', () => ({
-  sendBridgeMessage: () => 'wv-request',
+  sendBridgeMessage: (type: string) => {
+    sent.types.push(type);
+    return 'wv-request';
+  },
 }));
 
 /** How often the table was drawn with new props from Review. */
@@ -78,6 +82,37 @@ describe('ForgeReview — the table of a wide graph', () => {
     store.setGraph(GRAPH);
     store.setPhase('review');
     tableDraws.count = 0;
+    sent.types.length = 0;
+  });
+
+  it('comes with the plan of the run, which Review asks for as it opens on a graph just discovered', () => {
+    // Nothing asked for it after a discovery: the Plan row said "Working…" for good.
+    render(<ForgeReview />);
+    expect(sent.types.filter((type) => type === 'forge:plan:request')).toHaveLength(1);
+    expect(screen.getByTestId('review-row-plan-state').textContent).toBe('Working…');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            id: 'ext-plan',
+            type: 'forge:plan:response',
+            correlationId: 'wv-request',
+            timestamp: Date.now(),
+            payload: {
+              plan: {
+                waves: [],
+                totalRecords: 300,
+                totalApiCalls: 2,
+                estimatedDurationSeconds: 10,
+                cycleResolutions: [],
+              },
+            },
+          },
+        }),
+      );
+    });
+    expect(screen.getByTestId('review-row-plan-state').textContent).toBe('Ready');
   });
 
   it('is not drawn again by what Review hears that is not the graph', () => {
