@@ -264,7 +264,7 @@ export interface RewindAcceptances {
    * absent, they are left masked.
    */
   acceptUnmask?: true;
-  /** When the last masking that preview listed ended: one ended later refuses the rewind. */
+  /** When the last masking of the list that box was ticked under ended: one ended later refuses the rewind. */
   maskedShownAt?: string;
   /**
    * Rewind although DataOps erased a person since the checkpoint, as its box
@@ -381,6 +381,8 @@ const NOTHING_TICKED: Ticked = {
  * ticked for the preview it was read with: read again, the org may differ.
  * The box that mutes reads it again itself, with what still runs: what the
  * mute keeps quiet then counts against no daily limit and refuses nothing.
+ * The box that gives masked values back reads it again too, and stays ticked
+ * unless a masking ended since the list it was ticked under.
  * The last answer stays up as the org is read, and Rewind waits for the new
  * one; a read that fails leaves it off, what is up no longer being what was
  * asked. The objects ticked in the table stay what they were through a read.
@@ -419,8 +421,9 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
   const [mute, setMute] = useState(startMuted);
   // The box beside the fields DataOps masked since: give their values from
   // before back. Ticked or not, the preview is read again, as it compares
-  // them or not.
-  const [unmask, setUnmask] = useState(false);
+  // them or not. Kept with the list it was ticked under: a masking that ended
+  // after it is not one it says yes to.
+  const [unmask, setUnmask] = useState<UnmaskAccepted | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useFocusOnChange(headingRef, checkpoint.checkpointId, { onMount: true });
@@ -437,7 +440,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
       // that keeps those records, where the step's deletes them.
       ...(limitedTo ? { objects: limitedTo.objects, acceptOutside: limitedTo.acceptOutside } : {}),
       ...(muteBox && mute ? { muteAutomation: true } : {}),
-      ...(unmask ? { acceptUnmask: true } : {}),
+      ...(unmask ? { acceptUnmask: true, maskedShownAt: unmask.shownAt } : {}),
     },
     { timeoutMs: PREVIEW_TIMEOUT_MS },
   );
@@ -591,6 +594,12 @@ const Emails: React.FC<{ emails: readonly CheckpointEmails[]; orgName: string }>
   );
 };
 
+/** The list of masked fields the person said to give back: when its last masking ended, and its preview. */
+interface UnmaskAccepted {
+  shownAt: string;
+  previewId: string;
+}
+
 /** Props for the preview once the org answered. */
 interface PreviewBodyProps {
   org: SalesforceOrg;
@@ -608,9 +617,9 @@ interface PreviewBodyProps {
   /** Whether the box that mutes is ticked, and its toggle. */
   mute: boolean;
   onMute: (mute: boolean) => void;
-  /** Whether the fields DataOps masked since are to be given back, and its toggle. */
-  unmask: boolean;
-  onUnmask: (unmask: boolean) => void;
+  /** Whether the fields DataOps masked since are to be given back, under which list, and its toggle. */
+  unmask: UnmaskAccepted | null;
+  onUnmask: (unmask: UnmaskAccepted | null) => void;
   limitedTo?: RewindLimit;
 }
 
@@ -902,10 +911,10 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       ...(selecting ? { objects: picks } : {}),
       ...(muting ? { muteAutomation: true as const } : {}),
       ...(emailsAsked && ticked.emails ? { acceptEmails: true as const } : {}),
-      // What the preview read: the masked values compared, as their box was
-      // ticked when it was read.
-      ...(diff.maskedSince?.givenBack === true
-        ? { acceptUnmask: true as const, maskedShownAt: diff.maskedSince.at }
+      // What the preview read: the masked values compared, on the list their
+      // box was ticked under.
+      ...(unmask !== null && diff.maskedSince?.givenBack === true
+        ? { acceptUnmask: true as const, maskedShownAt: unmask.shownAt }
         : {}),
       ...(diff.erasedSince !== undefined && ticked.erased
         ? { acceptErased: true as const, erasedShownAt: diff.erasedSince.at }
@@ -1162,8 +1171,19 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
         {...(diff.maskedSince ? { maskedSince: diff.maskedSince } : {})}
         {...(diff.erasedSince ? { erasedSince: diff.erasedSince } : {})}
         offer={onRewind !== undefined}
-        unmask={unmask}
-        onUnmask={onUnmask}
+        // Another list, read since, gives them back only when the yes stands
+        // for it too: the extension, which knows what ended when, says so.
+        unmask={
+          unmask !== null &&
+          (unmask.previewId === diff.previewId || diff.maskedSince?.givenBack === true)
+        }
+        onUnmask={(on) =>
+          onUnmask(
+            on && diff.maskedSince
+              ? { shownAt: diff.maskedSince.at, previewId: diff.previewId }
+              : null,
+          )
+        }
         erasedBoxId={boxIds.erased}
         erased={ticked.erased}
         onErased={(value) => tick('erased', value)}

@@ -79,7 +79,7 @@ async function masking(t: Taken, fields: string[], at: number): Promise<void> {
 /** The preview a user reads, asked as the page or the command line asks it. */
 async function preview(
   t: Taken,
-  asked: { acceptUnmask?: boolean; acceptErased?: boolean } = {},
+  asked: { acceptUnmask?: boolean; maskedShownAt?: string; acceptErased?: boolean } = {},
 ): ReturnType<typeof previewCheckpoint> {
   clock.now = Math.max(clock.now, PREVIEWED);
   return previewCheckpoint({ org: t.org, store: t.store }, { ...request(t), ...asked });
@@ -123,6 +123,52 @@ describe('previewCheckpoint after a masking since the checkpoint', () => {
       outcome.diff.objects.map((object) => [object.objectApiName, object.toGiveBack.records]),
     );
     expect(giveBack).toEqual({ Account: 2, Contact: 1 });
+  });
+
+  it('sets them all aside again when a masking ended after the list the yes was said to, and compares them on a yes to the new one', async () => {
+    const t = await taken();
+    maskedSince(t);
+    await masking(t, ['Account.Name'], SINCE + 1_000);
+    const seen = async (asked: Parameters<typeof preview>[1]) => {
+      const outcome = await preview(t, asked);
+      if (!outcome.previewed) throw new Error(outcome.refusal.message);
+      const { maskedSince, objects } = outcome.diff;
+      const given = objects.reduce((sum, object) => sum + object.toGiveBack.records, 0);
+      return { at: maskedSince?.at ?? '', fields: maskedSince?.fields, given, said: maskedSince };
+    };
+    const first = await seen({});
+    await masking(t, ['Contact.LastName'], SINCE + 2_000);
+
+    const second = await seen({ acceptUnmask: true, maskedShownAt: first.at });
+
+    expect(second.said).not.toHaveProperty('givenBack');
+    expect(second.fields).toEqual(['Account.Name', 'Contact.LastName']);
+    // The industry changed by hand alone.
+    expect(second.given).toBe(1);
+    const third = await seen({ acceptUnmask: true, maskedShownAt: second.at });
+    expect(third.said).toMatchObject({ givenBack: true });
+    expect(third.given).toBe(3);
+  });
+
+  it('compares them on a yes to the list of a masking killed on its way, which each read of it dates later', async () => {
+    const t = await taken();
+    maskedSince(t);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masking', fields: ['Account.Name'], run: 'run-1' },
+      { root: t.store.root, now: new Date(SINCE + 1_000) },
+    );
+    const first = await preview(t);
+    if (!first.previewed) throw new Error(first.refusal.message);
+    const shown = first.diff.maskedSince?.at ?? '';
+    // The list is dated by this machine's clock, as it is read.
+    await vi.waitUntil(() => Date.now() > Date.parse(shown));
+
+    const outcome = await preview(t, { acceptUnmask: true, maskedShownAt: shown });
+
+    if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    expect(Date.parse(outcome.diff.maskedSince?.at ?? '')).toBeGreaterThan(Date.parse(shown));
+    expect(outcome.diff.maskedSince).toMatchObject({ givenBack: true });
   });
 
   it('says nothing of a masking that ended before the take began: the checkpoint holds its values', async () => {

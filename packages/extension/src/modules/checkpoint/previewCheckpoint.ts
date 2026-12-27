@@ -103,6 +103,7 @@ import { actAccessOf } from './rewindAccess.js';
 import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
+import { maskedAfterList } from './sinceAccepted.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
 import { muteOfSteps, type MuteOfWrites } from './rewindOrg.js';
 import {
@@ -210,6 +211,12 @@ export interface PreviewRequest {
    * (`RewindDiff.maskedSince`).
    */
   acceptUnmask?: boolean;
+  /**
+   * With {@link acceptUnmask}, the `at` of the list that was accepted
+   * (`RewindRequest.maskedShownAt`): a masking that ended later has them all
+   * set aside, as the rewind would be refused for it, and named in a new list.
+   */
+  maskedShownAt?: string;
   /**
    * Whether the rewind that follows is asked to rewind all the same after an
    * erasure of DataOps since the checkpoint (`RewindRequest.acceptErased`):
@@ -361,13 +368,14 @@ export async function previewCheckpoint(
   const { org, signal } = deps;
   const { orgName } = request;
   // What DataOps masked and erased since: the fields masked set aside unless
-  // the rewind is to give them back, as the rewind itself sets them aside.
-  const changed = changedSince(await dataChangesOf(request.folder), request.checkpoint);
-  const checkpoint = withMaskedAside(
-    request.checkpoint,
-    changed.maskedSince,
-    request.acceptUnmask === true,
-  );
+  // the rewind is to give them back, as the rewind itself sets them aside. A
+  // yes said to a list a masking ended after is not one to the list it names.
+  const marks = await dataChangesOf(request.folder);
+  const changed = changedSince(marks, request.checkpoint);
+  const unmask =
+    request.acceptUnmask === true &&
+    maskedAfterList(marks, request.checkpoint, request) === undefined;
+  const checkpoint = withMaskedAside(request.checkpoint, changed.maskedSince, unmask);
   // The user the guard reads object by object, when it does.
   let userId: string | undefined;
   const guard = await guardCheckpoint(
@@ -396,7 +404,7 @@ export async function previewCheckpoint(
   const readAt = await org.serverTime();
   const previewId = newFolderId('pv', (deps.now ?? (() => new Date()))());
   // What the bin holds that a masking since may not have reached stays there.
-  const maskedAside = maskedAsideOf(changed.maskedSince, request.acceptUnmask === true);
+  const maskedAside = maskedAsideOf(changed.maskedSince, unmask);
   const diff = await rewindDiff({
     checkpoint,
     folder: request.folder,
@@ -409,7 +417,7 @@ export async function previewCheckpoint(
     ...(maskedAside !== undefined ? { maskedAside } : {}),
     ...(signal ? { signal } : {}),
   });
-  const maskedSince = maskedSinceSaid(changed.maskedSince, request.acceptUnmask === true);
+  const maskedSince = maskedSinceSaid(changed.maskedSince, unmask);
   if (maskedSince) diff.maskedSince = maskedSince;
   if (changed.erasedSince) diff.erasedSince = changed.erasedSince;
   const storage = budget.fileStorage;

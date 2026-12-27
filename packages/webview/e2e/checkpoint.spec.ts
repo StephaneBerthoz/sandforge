@@ -1211,11 +1211,12 @@ for (const theme of THEMES) {
       const host = await openCheckpoints(page, theme, [listEntry(checkpoint)]);
       await page.getByTestId('checkpoint-rewind-ck-masked').click();
       const plain = plainPreview('ck-masked', 'pv-masked');
+      const maskedAt = daysFromNow(-1);
       await host.answer('checkpoint:preview', {
         ...plain,
         diff: {
           ...plain.diff,
-          maskedSince: { fields: ['Contact.Email', 'Contact.Phone'], at: daysFromNow(-1) },
+          maskedSince: { fields: ['Contact.Email', 'Contact.Phone'], at: maskedAt },
           erasedSince: { objects: ['Contact'], at: daysFromNow(-1) },
         },
         refusal: {
@@ -1240,7 +1241,7 @@ for (const theme of THEMES) {
           previewId: 'pv-unmasked',
           maskedSince: {
             fields: ['Contact.Email', 'Contact.Phone'],
-            at: daysFromNow(-1),
+            at: maskedAt,
             givenBack: true,
           },
           erasedSince: { objects: ['Contact'], at: daysFromNow(-1) },
@@ -1250,7 +1251,11 @@ for (const theme of THEMES) {
           message: `DataOps erased a person's records from ${ORG} (Contact) after this checkpoint was taken.`,
         },
       });
-      expect(again.payload).toEqual({ checkpointId: 'ck-masked', acceptUnmask: true });
+      expect(again.payload).toEqual({
+        checkpointId: 'ck-masked',
+        acceptUnmask: true,
+        maskedShownAt: maskedAt,
+      });
       await expect(page.getByTestId('checkpoint-preview-masked-since')).toContainText(
         'the org is unmasked',
       );

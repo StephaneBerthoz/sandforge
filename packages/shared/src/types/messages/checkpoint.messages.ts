@@ -141,6 +141,13 @@ export interface CheckpointPreviewRequest extends BaseMessage {
      */
     acceptUnmask?: boolean;
     /**
+     * With {@link acceptUnmask}, the `at` of the list the person accepted, as
+     * `checkpoint:rewind`'s: a masking that ended later has every field set
+     * aside again, the answer's `maskedSince` without `givenBack`, for its
+     * list to be accepted in turn.
+     */
+    maskedShownAt?: string;
+    /**
      * Whether the rewind is to run although DataOps erased a person since the
      * checkpoint (`RewindDiff.erasedSince`), as `checkpoint:rewind`'s
      * `acceptErased`. Absent, the refusal it would meet is that one.

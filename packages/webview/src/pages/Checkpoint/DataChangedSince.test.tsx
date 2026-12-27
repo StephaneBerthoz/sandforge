@@ -87,6 +87,7 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     expect(host.current?.lastPayload('checkpoint:preview')).toEqual({
       checkpointId: ID,
       acceptUnmask: true,
+      maskedShownAt: MASKED.at,
     });
     answerPreview({
       diff: previewDiff({ previewId: 'pv-2', maskedSince: { ...MASKED, givenBack: true } }),
@@ -103,6 +104,63 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
       }),
       expect.anything(),
     );
+  });
+
+  it('unticks the box when the preview it asks for lists a masking ended since, and asks again under that list', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({ diff: previewDiff({ maskedSince: MASKED }) });
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+    // Still ticked as the org is read: the list on screen is the one it was ticked under.
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).toBeChecked();
+
+    const longer = { fields: ['Contact.Email', 'Lead.Email'], at: '2026-10-21T09:45:00.000Z' };
+    answerPreview({ diff: previewDiff({ previewId: 'pv-2', maskedSince: longer }) });
+
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).not.toBeChecked();
+    expect(screen.getByTestId('checkpoint-preview-masked-since').textContent).toContain(
+      'the rewind leaves these fields masked',
+    );
+    confirmRewind();
+    expect(onRewind.mock.calls[0]?.[0]).toMatchObject({ previewId: 'pv-2' });
+    expect(onRewind.mock.calls[0]?.[0]).not.toHaveProperty('acceptUnmask');
+
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+    expect(host.current?.lastPayload('checkpoint:preview')).toEqual({
+      checkpointId: ID,
+      acceptUnmask: true,
+      maskedShownAt: longer.at,
+    });
+    answerPreview({
+      diff: previewDiff({ previewId: 'pv-3', maskedSince: { ...longer, givenBack: true } }),
+    });
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).toBeChecked();
+    confirmRewind();
+    expect(onRewind.mock.calls[1]?.[0]).toMatchObject({
+      previewId: 'pv-3',
+      acceptUnmask: true,
+      maskedShownAt: longer.at,
+    });
+  });
+
+  it('keeps the box ticked for a masking killed on its way, which each read dates later, and rewinds on the list it was ticked under', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({ diff: previewDiff({ maskedSince: MASKED }) });
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+
+    answerPreview({
+      diff: previewDiff({
+        previewId: 'pv-2',
+        maskedSince: { ...MASKED, at: '2026-10-21T09:31:00.000Z', givenBack: true },
+      }),
+    });
+
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).toBeChecked();
+    confirmRewind();
+    expect(onRewind.mock.calls[0]?.[0]).toMatchObject({
+      previewId: 'pv-2',
+      acceptUnmask: true,
+      maskedShownAt: MASKED.at,
+    });
   });
 
   it('says of a masked price its owner stopped comparing that only a product made again takes it, never that the org is unmasked', () => {

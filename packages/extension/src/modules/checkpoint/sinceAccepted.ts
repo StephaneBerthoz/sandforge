@@ -5,8 +5,9 @@
  * In the panel the list is read first, and the run asked for later: a masking
  * that ended in between was given back too, on a yes said to another list. The
  * page sends the date its list gave, and what ended later refuses the run, for
- * the new list to be read. A command line says its flag in the command that
- * writes, for whatever ended by then, and sends no date.
+ * the new list to be read; the preview the yes asks for, read again, sets
+ * every masking aside then, under the new list. A command line says its flag
+ * in the command that writes, for whatever ended by then, and sends no date.
  */
 
 import type {
@@ -58,22 +59,34 @@ export function erasedAccepted(
   return acceptErased === true && (erased === undefined || listed(erased.at, erasedShownAt));
 }
 
+/** What of a checkpoint tells the maskings it holds the values from before. */
+type HeldBefore = Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects' | 'ignoredFields'>;
+
 /**
- * The refusal of a rewind asked to give back what was masked, for the maskings
- * of `marks` that ended after the list accepted; nothing when none did. Told by
- * the date each mark keeps: a list dates a masking killed on its way from the
- * moment it is read, later each time.
+ * What a rewind asked to give back what was masked would unmask of the
+ * maskings of `marks` that ended after the list accepted; nothing when none
+ * did. Told by the date each mark keeps: a list dates a masking killed on its
+ * way from the moment it is read, later each time.
  */
+export function maskedAfterList(
+  marks: readonly DataChangeMark[],
+  checkpoint: HeldBefore,
+  { acceptUnmask, maskedShownAt }: SinceAccepted,
+): RewindMaskedSince | undefined {
+  if (acceptUnmask !== true || maskedShownAt === undefined) return undefined;
+  const later = marks.filter((mark) => !listed(mark.at, maskedShownAt));
+  return changedSince(later, checkpoint).maskedSince;
+}
+
+/** The refusal of a rewind for what {@link maskedAfterList} names. */
 export function maskedAfterListRefusal(
   orgName: string,
   marks: readonly DataChangeMark[],
-  checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects' | 'ignoredFields'>,
-  { acceptUnmask, maskedShownAt }: SinceAccepted,
+  checkpoint: HeldBefore,
+  accepted: SinceAccepted,
   nothingDone: string,
 ): CheckpointRefusal | undefined {
-  if (acceptUnmask !== true || maskedShownAt === undefined) return undefined;
-  const later = marks.filter((mark) => !listed(mark.at, maskedShownAt));
-  const { maskedSince } = changedSince(later, checkpoint);
+  const maskedSince = maskedAfterList(marks, checkpoint, accepted);
   if (maskedSince === undefined) return undefined;
   const { fields, madeAgain = [], notCompared = [], at } = maskedSince;
   const named = [...new Set([...fields, ...madeAgain, ...notCompared])];

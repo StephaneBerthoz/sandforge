@@ -1852,6 +1852,8 @@ export const checkpointPreviewPayloadSchema = z.object({
   acceptOutside: z.boolean().optional(),
   // Said: the fields masked since are compared too, as the rewind then gives them back.
   acceptUnmask: z.boolean().optional(),
+  // The date of the list that was said to: a masking ended later sets them aside again.
+  maskedShownAt: shownAtSchema.optional(),
   // Said: an erasure since the checkpoint is no refusal the rewind would meet.
   acceptErased: z.boolean().optional(),
 });

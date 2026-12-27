@@ -3142,8 +3142,7 @@ export class CheckpointHandler implements DomainHandler {
           ...(this.previewsAnswered !== undefined ? { reusesPreview: true } : {}),
           ...(parsed.muteAutomation === true ? { muteAutomation: true } : {}),
           ...(parsed.acceptOutside !== undefined ? { acceptOutside: parsed.acceptOutside } : {}),
-          ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
-          ...(parsed.acceptErased === true ? { acceptErased: true } : {}),
+          ...sinceAcceptedOf(parsed),
         },
       );
       if (!outcome.previewed) throw this.refusalOf(outcome.refusal);

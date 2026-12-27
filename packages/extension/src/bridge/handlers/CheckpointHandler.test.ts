@@ -2278,6 +2278,17 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       );
     const first = await listed('wv-preview-1');
     await maskedAt('Case.Subject', 2);
+    // Read again on the yes said to that first list, the preview gives nothing back.
+    await h.send('wv-preview-again', 'checkpoint:preview', {
+      checkpointId,
+      acceptUnmask: true,
+      maskedShownAt: first.maskedShownAt,
+    });
+    const { diff } = answerOf(h, 'wv-preview-again').payload as {
+      diff: { maskedSince?: { givenBack?: true } };
+    };
+    expect(diff.maskedSince).toMatchObject({ fields: ['Account.Name', 'Case.Subject'] });
+    expect(diff.maskedSince).not.toHaveProperty('givenBack');
     const before = stateOf(h.org);
 
     await rewind('wv-rewind-1', first);
