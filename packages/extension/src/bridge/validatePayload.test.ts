@@ -946,6 +946,19 @@ describe('seedCsvPayloadSchema', () => {
   });
 });
 
+describe('seedCloneExecutePayloadSchema', () => {
+  it('reads no upsert: a clone inserts every record it copies', () => {
+    const clone = {
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+      objects: [{ objectApiName: 'Account' }],
+    };
+    expect(
+      seedCloneExecutePayloadSchema.parse({ ...clone, upsert: true, externalIdField: 'Ext__c' }),
+    ).toEqual(seedCloneExecutePayloadSchema.parse(clone));
+  });
+});
+
 describe('checkpoint:* payloads', () => {
   const CHECKPOINT = 'ck-20261022-140512-a1b2';
 

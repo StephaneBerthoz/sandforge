@@ -869,14 +869,10 @@ export class SeedCloneHandler implements DomainHandler {
 
       // Written as drafts and given their status at the end: an update the
       // target's automation runs on too, named before anything is written.
-      const draftsFirst =
-        parsed.upsert && parsed.externalIdField
-          ? []
-          : insertOrder.filter(
-              (name) =>
-                startsAsDraft(name) &&
-                counted.some((o) => o.objectApiName === name && o.recordCount > 0),
-            );
+      const draftsFirst = insertOrder.filter(
+        (name) =>
+          startsAsDraft(name) && counted.some((o) => o.objectApiName === name && o.recordCount > 0),
+      );
 
       const payload: ClonePreviewResult = {
         objects: previewObjects,
@@ -992,9 +988,8 @@ export class SeedCloneHandler implements DomainHandler {
 
   /**
    * Execute the clone: fetch source records in topological order, remap in-set
-   * references to the new target IDs, and write via BulkDataWriter (insert by
-   * default, upsert when the payload opts in with an external Id field). A
-   * run that names no preview, or is not for the orgs of the one it names, is
+   * references to the new target IDs, and insert via BulkDataWriter. A run
+   * that names no preview, or is not for the orgs of the one it names, is
    * refused on `seed:clone:error`, before either org is read.
    */
   private async handleExecute(msg: InboundRequest): Promise<void> {
@@ -1067,8 +1062,6 @@ export class SeedCloneHandler implements DomainHandler {
     let wrote = false;
     /** Per object, what the clone did — kept outside the run, so a failure can say it. */
     const objectResults: CloneObjectResult[] = [];
-    /** Whether the clone writes by upsert, as the write below decides it. */
-    const upserts = Boolean(parsed.upsert && parsed.externalIdField);
     /**
      * What makes the email addresses and phone numbers of the rows unreachable
      * before they go, as Forge, Sync and Autopilot make them: none when the run
@@ -1106,7 +1099,7 @@ export class SeedCloneHandler implements DomainHandler {
       const guardRequest = {
         orgId: parsed.targetOrgId,
         orgTier: guardTierOf(targetOrg),
-        operation: (parsed.upsert ? 'upsert' : 'insert') as 'upsert' | 'insert',
+        operation: 'insert' as const,
         // Every object the run will write, not just the first one: a
         // production confirmation naming one object hid the rest of them.
         objectName: parsed.objects.map((o) => o.objectApiName).join(', ') || 'CloneData',
@@ -1262,9 +1255,8 @@ export class SeedCloneHandler implements DomainHandler {
       // until the target answered STORAGE_LIMIT_EXCEEDED, its children
       // refused under parents that went in: the storage was read for the
       // question alone, and no question is put to a clone that asks nothing
-      // else. An upsert may update what the target holds, which takes no
-      // room: its question says the storage, and nothing refuses it.
-      const overStorage = parsed.upsert ? undefined : cloneStorageRefusal(counted, limits);
+      // else.
+      const overStorage = cloneStorageRefusal(counted, limits);
       if (emails?.refusal && emails.figures) {
         const refusal = cloneEmailsRefusal(
           emails.figures,
@@ -1339,7 +1331,6 @@ export class SeedCloneHandler implements DomainHandler {
               ...(previewed
                 ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
                 : {}),
-              draftsFirst: !upserts,
               automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
             },
           ),
@@ -1738,29 +1729,19 @@ export class SeedCloneHandler implements DomainHandler {
         await withoutUsersTheTargetLacks(objectApiName, writeRecords);
         // Every row's email addresses and phone numbers are made unreachable
         // as it goes, whatever else held it back or linked it before: the
-        // fields are the target's, whose automation reads them. The field an
-        // upsert matches on is left as read, or it would find no earlier copy.
-        // The clone's result says what was neutralized, field by field.
+        // fields are the target's, whose automation reads them. The clone's
+        // result says what was neutralized, field by field.
         if (contactPoints) {
           neutralizeSyncRows(
             contactPoints,
             objectApiName,
             targetFields.get(objectApiName) ?? [],
             writeRecords,
-            upserts ? parsed.externalIdField : undefined,
           );
         }
         if (writeRecords.length > 0) wrote = true;
         try {
-          const outcomes =
-            parsed.upsert && parsed.externalIdField
-              ? await writer.upsert(
-                  objectApiName,
-                  parsed.externalIdField,
-                  writeRecords,
-                  defaultBatchSize,
-                )
-              : await writer.insert(objectApiName, writeRecords, defaultBatchSize);
+          const outcomes = await writer.insert(objectApiName, writeRecords, defaultBatchSize);
           return { outcomes, stopped: false };
         } catch (writeErr: unknown) {
           if (!(writeErr instanceof WriteCancelledError)) throw writeErr;
@@ -2254,9 +2235,7 @@ export class SeedCloneHandler implements DomainHandler {
           cancelled = true;
           break;
         }
-        // An upsert may find a record the target holds, whose status is not
-        // the clone's to set back to Draft: its records go as they are.
-        const statuses = upserts ? [] : await drafts.startAsDrafts(objectApiName, writeRecords);
+        const statuses = await drafts.startAsDrafts(objectApiName, writeRecords);
         const { outcomes, stopped } = await write(objectApiName, writeRecords);
         outcomes.forEach((outcome, i) => {
           const status = statuses[i];
@@ -2494,7 +2473,7 @@ export class SeedCloneHandler implements DomainHandler {
             ? 'cancelled'
             : result.status;
       recordWriteRun(this.deps, {
-        ...cloneRun(run, audited, objectResults, upserts, said),
+        ...cloneRun(run, audited, objectResults, said),
         ...(audited === 'stopped' || stoppedByFile !== undefined
           ? { code: stops.code(RUN_CANCELLED) }
           : {}),
@@ -2551,7 +2530,7 @@ export class SeedCloneHandler implements DomainHandler {
       );
       if (unrecorded) {
         recordWriteRun(this.deps, {
-          ...cloneRun(run, 'failure', objectResults, upserts, contactPointsReport()),
+          ...cloneRun(run, 'failure', objectResults, contactPointsReport()),
           ...(settled?.state === 'taken' ? { checkpointId: settled.checkpointId } : {}),
         });
       }
@@ -2615,15 +2594,12 @@ function cloneEmailsRefusal(figures: SeedEmailRefusalFigures, also?: string): st
  * org refused, and — from its own source→target mappings, linked records
  * included — how many records it gave a counterpart in the target.
  *
- * @param upserted - Whether the rows went in by upsert, which says it wrote a
- *   row but not whether it created it.
  * @param contactPoints - What it did with the email addresses and phone numbers.
  */
 function cloneRun(
   run: WriteRun,
   outcome: AuditOutcome,
   objectResults: readonly CloneObjectResult[],
-  upserted: boolean,
   contactPoints: ForgeContactPointsReport,
 ): WriteRun {
   return {
@@ -2633,7 +2609,7 @@ function cloneRun(
     outcome,
     objects: objectResults.map((result) => ({
       ...emptyCounts(result.objectApiName),
-      ...(upserted ? { upserted: result.insertedCount } : { created: result.insertedCount }),
+      created: result.insertedCount,
       failed: result.failedCount,
     })),
     carried: Object.fromEntries(

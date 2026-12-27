@@ -28,7 +28,6 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 /** The records written to the target org. */
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
-  upsert: vi.fn(),
 }));
 /** The updates the second pass sends the target: object, records, options. */
 const targetUpdate = vi.hoisted(() => vi.fn());

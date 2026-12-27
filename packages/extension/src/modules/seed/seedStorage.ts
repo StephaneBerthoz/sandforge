@@ -401,7 +401,7 @@ export function importRunReads(describes = 0, automation = 0): number {
  * as many as there are opportunities and roles to link; the contacts the
  * platform writes with person accounts, read 200 accounts a query where both
  * orgs hold them (`personAccounts`); the orders and contracts written as
- * drafts and given their status at the end (`draftsFirst`), a read of the
+ * drafts and given their status at the end (`startsAsDraft`), a read of the
  * target's statuses and an update of each record; its second pass,
  * an update of each record of an object written without a lookup the order
  * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); and what
@@ -416,8 +416,6 @@ export function cloneRequestsEstimate(
     secondPass?: ReadonlySet<string>;
     /** Whether both orgs hold person accounts. */
     personAccounts?: boolean;
-    /** Whether orders and contracts go in as drafts: a clone that inserts, not one that upserts. */
-    draftsFirst?: boolean;
     /** What the read of the target's automation sent just before the gate (`automationReadRequests`). */
     automationRead?: number;
   },
@@ -428,10 +426,7 @@ export function cloneRequestsEstimate(
   const secondPass = objects
     .filter(({ objectApiName }) => path.secondPass?.has(objectApiName) === true)
     .map(({ rows: owing }) => ({ rows: owing }));
-  const drafts =
-    path.draftsFirst === true
-      ? objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName))
-      : [];
+  const drafts = objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName));
   return (
     importRequestsEstimate(objects, path) +
     drafts.length +

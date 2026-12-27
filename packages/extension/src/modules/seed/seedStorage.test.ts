@@ -774,15 +774,11 @@ describe('cloneRequestsEstimate', () => {
   });
 
   it('counts the status given back to the orders and contracts written as drafts', () => {
-    const orders = [{ objectApiName: 'Order', rows: 150 }];
-    const known = { ...path, ...rules({ Order: false }) };
-    const inserted = cloneRequestsEstimate(orders, known);
+    const known = { ...path, ...rules({ Order: false, Account: false }) };
+    const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);
     // The read of the target's statuses, and one call of updates.
-    expect(cloneRequestsEstimate(orders, { ...known, draftsFirst: true })).toBe(inserted + 2);
-    // No other object is written so.
-    const accounts = [{ objectApiName: 'Account', rows: 150 }];
-    expect(cloneRequestsEstimate(accounts, { ...path, draftsFirst: true })).toBe(
-      cloneRequestsEstimate(accounts, path),
+    expect(cloneRequestsEstimate([{ objectApiName: 'Order', rows: 150 }], known)).toBe(
+      inserted + 2,
     );
   });
 

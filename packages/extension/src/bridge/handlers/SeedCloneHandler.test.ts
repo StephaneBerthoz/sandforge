@@ -23,7 +23,6 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
  */
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
-  upsert: vi.fn(),
   update: vi.fn(),
 }));
 const fetcher = vi.hoisted(() => ({
@@ -163,7 +162,6 @@ describe('SeedCloneHandler', () => {
     linker.lookupsOf.mockReturnValue([]);
     fetcher.fetchRecords.mockResolvedValue([{ Id: '001SRC', Name: 'Acme' }]);
     writer.insert.mockResolvedValue([{ id: '001TGT', success: true, errors: [] }]);
-    writer.upsert.mockResolvedValue([{ id: '001TGT', success: true, errors: [] }]);
 
     // A run follows the preview it names, which the handler answered for the
     // run's orgs: `clonePayload` names this one, as the page names its own.
@@ -2229,33 +2227,6 @@ describe('SeedCloneHandler', () => {
         });
       });
 
-      it('leaves the address an upsert matches on as read, so it finds the copy it wrote before', async () => {
-        targetWithContactPoints();
-
-        await handler.handle(
-          buildMsg(
-            'seed:clone:execute',
-            clonePayload({
-              objects: [{ objectApiName: 'Contact' }],
-              upsert: true,
-              externalIdField: 'Ext_Email__c',
-            }),
-          ),
-        );
-
-        expect(writer.upsert).toHaveBeenCalledWith(
-          'Contact',
-          'Ext_Email__c',
-          [
-            expect.objectContaining({
-              Email: 'jane@acme.com.invalid',
-              Ext_Email__c: 'jane@acme.com',
-            }),
-          ],
-          200,
-        );
-      });
-
       it('records in the audit trail that they were neutralized', async () => {
         const store = new ConfigStore(new InMemoryConfigStoreBackend());
         store.initialize();
@@ -2801,26 +2772,6 @@ describe('SeedCloneHandler', () => {
       expect(posted(deps, 'operation:failed')).toEqual([]);
       expect(writer.insert).toHaveBeenCalled();
     });
-
-    it('leaves an upsert to its question: what it updates takes no room', async () => {
-      targetWithStorage(5);
-      await previewCounted({ Contact: 3000 });
-
-      await handler.handle(
-        buildMsg(
-          'seed:clone:execute',
-          clonePayload({ objects: [{ objectApiName: 'Contact' }], upsert: true }),
-        ),
-      );
-
-      expect(posted(deps, 'operation:failed')).not.toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            payload: expect.objectContaining({ code: 'CLONE_STORAGE_EXCEEDED' }),
-          }),
-        ]),
-      );
-    });
   });
 
   describe('in Live Operations', () => {
@@ -3180,29 +3131,6 @@ describe('SeedCloneHandler', () => {
       });
     });
 
-    it('declares an upsert clone as an upsert to the guard', async () => {
-      const guard = wireGuard({ allowed: true });
-      mockTargetOrgType('Sandbox');
-
-      await handler.handle(
-        buildMsg(
-          'seed:clone:execute',
-          clonePayload({ upsert: true, externalIdField: 'External_Id__c' }),
-        ),
-      );
-
-      expect(guard.check.mock.calls[0][0]).toMatchObject({
-        orgTier: 'development',
-        operation: 'upsert',
-      });
-      expect(writer.upsert).toHaveBeenCalledWith(
-        'Account',
-        'External_Id__c',
-        [{ Name: 'Acme' }],
-        200,
-      );
-    });
-
     it('blocks the clone when the guard refuses — no write, retryable operation:failed', async () => {
       const guard = wireGuard({
         allowed: false,
@@ -3215,7 +3143,6 @@ describe('SeedCloneHandler', () => {
       expect(guard.check).toHaveBeenCalledTimes(1);
       expect(guard.confirmIfNeeded).not.toHaveBeenCalled();
       expect(writer.insert).not.toHaveBeenCalled();
-      expect(writer.upsert).not.toHaveBeenCalled();
       expect(posted(deps, 'seed:clone:execute:response')).toHaveLength(0);
 
       const failures = posted(deps, 'operation:failed');
@@ -3253,7 +3180,6 @@ describe('SeedCloneHandler', () => {
 
       expect(guard.confirmIfNeeded).toHaveBeenCalledTimes(1);
       expect(writer.insert).not.toHaveBeenCalled();
-      expect(writer.upsert).not.toHaveBeenCalled();
       expect(posted(deps, 'operation:started')).toHaveLength(0);
       expect(posted(deps, 'seed:clone:execute:response')).toHaveLength(0);
 
@@ -3290,7 +3216,6 @@ describe('SeedCloneHandler', () => {
       expect(check.mock.calls.map(([request]) => request.orgTier)).toEqual(['production']);
       expect(mockGetConn).not.toHaveBeenCalled();
       expect(writer.insert).not.toHaveBeenCalled();
-      expect(writer.upsert).not.toHaveBeenCalled();
       expect(posted(deps, 'operation:failed')[0].payload as unknown).toMatchObject({
         retryable: false,
         code: 'PRODUCTION_CONFIRMATION_DECLINED',

@@ -906,30 +906,21 @@ export const seedCloneObjectPayloadSchema = z
 export const seedCloneDescribeSourcePayloadSchema = z.object({ sourceOrgId: orgIdSchema });
 
 /**
- * Clone config as sent by the webview. `upsert` + `externalIdField` are
- * optional extensions (the current UI always inserts; the CLI shows the
- * upsert flow for re-runs against orgs with external Id fields). A run names
- * the preview it follows by that request's id (`previewId`), and goes only to
- * the orgs that preview was made for. Optional here, as the preview is read by
+ * Clone config as sent by the webview: a clone inserts every record. A run
+ * names the preview it follows by that request's id (`previewId`), and goes
+ * only to the orgs that preview was made for. Optional here, as the preview is read by
  * this schema too: the handler refuses a run that names none, under a code of
  * its own, which a refusal of the payload would not give it.
  */
-export const seedCloneExecutePayloadSchema = z
-  .object({
-    sourceOrgId: orgIdSchema,
-    targetOrgId: orgIdSchema,
-    objects: z.array(seedCloneObjectPayloadSchema).min(1).max(MAX_OBJECTS_PER_REQUEST),
-    upsert: z.boolean().optional(),
-    externalIdField: sfApiNameSchema.optional(),
-    previewId: opaqueIdSchema.optional(),
-    keepContactPoints: z.boolean().optional(),
-    // Take a checkpoint of what the clone writes before its first write.
-    checkpointFirst: checkpointFirstPayloadSchema.optional(),
-  })
-  .refine((data) => !data.upsert || data.externalIdField !== undefined, {
-    message: 'externalIdField is required when upsert is true',
-    path: ['externalIdField'],
-  });
+export const seedCloneExecutePayloadSchema = z.object({
+  sourceOrgId: orgIdSchema,
+  targetOrgId: orgIdSchema,
+  objects: z.array(seedCloneObjectPayloadSchema).min(1).max(MAX_OBJECTS_PER_REQUEST),
+  previewId: opaqueIdSchema.optional(),
+  keepContactPoints: z.boolean().optional(),
+  // Take a checkpoint of what the clone writes before its first write.
+  checkpointFirst: checkpointFirstPayloadSchema.optional(),
+});
 
 // ── seed:csv:* payload schemas ──────────────────────────────────────────────
 // Mirror what `useCsvImport` posts (records pre-parsed by PapaParse webview-side).
