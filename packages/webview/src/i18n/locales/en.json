@@ -142,7 +142,7 @@
     "fillChoice": {
       "label": "Org to fill",
       "whySelected": "{{alias}} comes first because it is the org selected.",
-      "whyFirst": "{{alias}} comes first in your list of orgs.",
+      "whyFirst": "{{alias}} is the first org in your list that can be filled.",
       "leftOut": "Not listed: production orgs, copies of production, Dev Hubs and sandboxes whose kind has not been read yet.",
       "kindUnread": "SandForge has not read yet whether {{alias}} is a copy of production: check before you fill it."
     },

@@ -132,7 +132,7 @@
     "fillChoice": {
       "label": "データを投入する組織",
       "whySelected": "{{alias}} は選択中の組織のため、最初に表示しています。",
-      "whyFirst": "{{alias}} は組織一覧の先頭にあるため、最初に表示しています。",
+      "whyFirst": "{{alias}} は、組織一覧のうちデータを投入できる最初の組織です。",
       "leftOut": "一覧にないもの: 本番組織、本番のコピー、Dev Hub、種類をまだ読み取っていない Sandbox。",
       "kindUnread": "{{alias}} が本番のコピーかどうかを、SandForge はまだ読み取っていません。投入する前に確認してください。"
     },

@@ -471,7 +471,7 @@ describe('after the first org is connected', () => {
         'feature-y [SCRATCH]',
       ]);
       expect(within(card).getByTestId('fill-org-why').textContent?.trim()).toBe(
-        'feature-x comes first in your list of orgs.',
+        'feature-x is the first org in your list that can be filled.',
       );
       expect(within(card).getByTestId('fill-org-left-out').textContent).toContain(
         'sandboxes whose kind has not been read yet',

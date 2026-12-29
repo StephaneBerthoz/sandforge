@@ -142,7 +142,7 @@
     "fillChoice": {
       "label": "Org a preencher",
       "whySelected": "{{alias}} vem primeiro porque é a org selecionada.",
-      "whyFirst": "{{alias}} vem primeiro na sua lista de orgs.",
+      "whyFirst": "{{alias}} é a primeira org da sua lista que pode ser preenchida.",
       "leftOut": "Fora da lista: as orgs de produção, as cópias da produção, os Dev Hubs e as sandboxes cujo tipo ainda não foi lido.",
       "kindUnread": "O SandForge ainda não leu se {{alias}} é uma cópia da produção: verifique antes de preenchê-la."
     },

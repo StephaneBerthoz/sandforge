@@ -77,6 +77,15 @@ export const FillOrgChoice: React.FC<FillOrgChoiceProps> = ({ choice }) => {
     (org) => org.status === 'connected' && !listed.some((each) => each.id === org.id),
   );
   const alias = orgDisplayName(target);
+  /** Why the org proposed comes first: nothing when it is neither the one selected nor the first listed. */
+  const why =
+    target.id !== proposed?.id
+      ? undefined
+      : target.id === selectedOrgId
+        ? 'common.fillChoice.whySelected'
+        : target.id === listed[0]?.id
+          ? 'common.fillChoice.whyFirst'
+          : undefined;
   return (
     <div className="flex flex-col gap-1 text-xs text-text-secondary" data-testid="fill-org-choice">
       {listed.length > 1 && (
@@ -90,16 +99,7 @@ export const FillOrgChoice: React.FC<FillOrgChoiceProps> = ({ choice }) => {
             data-testid="fill-org-select"
           />
           <p>
-            {target.id === proposed?.id && (
-              <span data-testid="fill-org-why">
-                {t(
-                  target.id === selectedOrgId
-                    ? 'common.fillChoice.whySelected'
-                    : 'common.fillChoice.whyFirst',
-                  { alias },
-                )}{' '}
-              </span>
-            )}
+            {why && <span data-testid="fill-org-why">{t(why, { alias })} </span>}
             {leftOut && (
               <span data-testid="fill-org-left-out">{t('common.fillChoice.leftOut')}</span>
             )}

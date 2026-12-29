@@ -76,15 +76,22 @@ describe('FillOrgChoice', () => {
     expect(screen.queryByTestId('fill-org-why')).toBeNull();
   });
 
-  it('does not call selected an org that is only the first of the list', () => {
+  it('says of an org not selected that it is the first that can be filled, not the first of the list', () => {
     useOrgStore.setState({
       orgs: [org('prod', { orgType: 'Production' }), org('first'), org('empty')],
       selectedOrgId: 'prod',
     });
     render(<Offer proposed="first" />);
     expect(screen.getByTestId('fill-org-why').textContent?.trim()).toBe(
-      'first comes first in your list of orgs.',
+      'first is the first org in your list that can be filled.',
     );
+  });
+
+  it('gives no reason to an org proposed for none it knows, another one coming before it', () => {
+    useOrgStore.setState({ orgs: [org('first'), org('second')], selectedOrgId: null });
+    render(<Offer proposed="second" />);
+    expect(select().value).toBe('second');
+    expect(screen.queryByTestId('fill-org-why')).toBeNull();
   });
 
   it('lists no production org, no copy of one, no sandbox of a kind unknown and no Dev Hub, and says so', () => {
