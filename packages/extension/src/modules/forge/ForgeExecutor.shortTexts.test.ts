@@ -141,6 +141,21 @@ describe('a clone in the mode everything', () => {
     expect(row.Badge__c).toBe('FR7630006000011234567890189');
   });
 
+  it('names a key that holds personal data on an object it has nothing else to anonymize of', async () => {
+    const fields = FIELDS.filter(({ name }) => ['Id', 'Legacy_Key__c'].includes(name));
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [{ ...NODE, piiFields: [], anonymizeFields: [] }],
+    };
+    const { sent, summary } = await runOf(graph, 'everything', fields, {
+      fields,
+      rows: [{ Id: SOURCE_ID, Legacy_Key__c: 'jo@corp-sample.test' }],
+    });
+
+    expect(sent[0]!.Legacy_Key__c).toBe('jo@corp-sample.test');
+    expect(summary.heldInKeys).toEqual({ Contact: { Legacy_Key__c: 1 } });
+  });
+
   it('names apart in its result the short texts it read, by object, under their source names', async () => {
     const { summary } = await runOf(GRAPH, 'everything');
 
