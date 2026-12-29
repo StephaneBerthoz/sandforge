@@ -66,6 +66,27 @@ describe('OrgDropdown', () => {
     expect(trigger.textContent).toContain('DevOrg');
   });
 
+  it('says in words what the org picked is waiting for, and nothing of one connected', () => {
+    const picked = (status: SalesforceOrg['status']): string | null => {
+      const { container, unmount } = render(
+        <OrgDropdown
+          value="org-1"
+          onChange={vi.fn()}
+          orgs={[{ ...mockOrgs[0], status }]}
+          ariaLabel="Source Org"
+          testId="test-dd"
+        />,
+      );
+      const text = container.querySelector('button')!.textContent;
+      unmount();
+      return text;
+    };
+    expect(picked('connected')).toBe('DevOrg');
+    expect(picked('expired')).toBe('DevOrgSession Expired');
+    expect(picked('error')).toBe('DevOrgConnection Error');
+    expect(picked('refreshing')).toBe('DevOrgRefreshing...');
+  });
+
   it('should open dropdown and list all orgs on click', () => {
     render(
       <OrgDropdown

@@ -548,6 +548,21 @@ describe('FrozenPage', () => {
       expect(useFrozenStore.getState().sourceOrgId).toBe('org-uat');
     });
 
+    it('opens on the selected org, named with its status, when its session has ended', () => {
+      mockOrgState = {
+        orgs: [
+          { id: 'org-1', alias: 'Dev', status: 'connected', orgType: 'Sandbox', tags: [] },
+          { id: 'org-uat', alias: 'UAT', status: 'expired', orgType: 'Sandbox', tags: [] },
+        ],
+        selectedOrgId: 'org-uat',
+      };
+      useFrozenStore.setState({ status: statusFixture() });
+      render(<FrozenPage />);
+
+      expect(screen.getByTestId('frozen-source-org').textContent).toBe('UATSession Expired');
+      expect(screen.getByTestId('frozen-extract-source').textContent).toBe('Source: UAT');
+    });
+
     it('names the source picked once its session has ended, the org both runs still read', () => {
       mockOrgState = {
         orgs: [

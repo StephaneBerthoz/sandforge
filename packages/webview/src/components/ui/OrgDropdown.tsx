@@ -81,7 +81,8 @@ const StatusDot: React.FC<{ status: string; testId?: string }> = ({ status, test
 
 /**
  * Custom styled dropdown for org selection.
- * Shows the selected org with status dot, alias, and username.
+ * Shows the selected org with its status dot and alias, and its status in words
+ * unless it is connected.
  *
  * A disclosure: the trigger opens a panel of buttons, one per org, the
  * current one marked `aria-current`. It announced a listbox it was not,
@@ -244,6 +245,16 @@ export const OrgDropdown: React.FC<OrgDropdownProps> = ({
         <span className="truncate flex-1 text-left">
           {selectedOrg ? orgDisplayName(selectedOrg) : t('common.selectOrg')}
         </span>
+        {/* The dot alone, red and turned, did not say what an org that cannot
+            be read or written is waiting for. */}
+        {selectedOrg && selectedOrg.status !== 'connected' && (
+          <span
+            className="text-[10px] font-normal text-text-secondary shrink-0"
+            data-testid={`${testId}-status-words`}
+          >
+            {t(`common.orgStatus_${selectedOrg.status}`, '')}
+          </span>
+        )}
         {selectedOrg && marked(selectedOrg) && (
           <OrgTypeBadge org={selectedOrg} testId={`${testId}-staging`} />
         )}

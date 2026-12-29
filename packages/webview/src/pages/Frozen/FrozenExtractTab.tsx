@@ -252,13 +252,11 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
   const rulesBlock =
     status?.rules !== undefined && (!status.rules.found || status.rules.invalid !== undefined);
   /*
-   * The org both runs read: the one picked here, else the selected org while
-   * it is connected. Picked here, the side panel's org stays as it is: the
-   * load's target is picked on its own tab the same way.
+   * The org both runs read: the one picked here, else the selected org, named
+   * with its status when its session has ended. Picked here, the side panel's
+   * org stays as it is: the load's target is picked on its own tab the same way.
    */
-  const sourceOrgId =
-    pickedSource ||
-    (orgs.find((org) => org.id === selectedOrgId && org.status === 'connected')?.id ?? '');
+  const sourceOrgId = pickedSource || (orgs.find((org) => org.id === selectedOrgId)?.id ?? '');
   const noSource = sourceOrgId === '';
   const sourceAlias = orgDisplayName(
     orgs.find((org) => org.id === sourceOrgId),
