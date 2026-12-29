@@ -23,16 +23,25 @@
  *    permission set assigned for a run, which deletes no record of the org's
  *    data: those few keys are named, with why.
  *
+ *  - RULE 3, the same of the sentences written in the code: what a command
+ *    prints, what the MCP server answers, a message of the extension, a note a
+ *    run keeps. Each string of `packages/extension/cli`, of the extension's
+ *    sources and of the shared package is read, a sentence cut over several
+ *    lines joined first, what a template fills in left out. A sentence that
+ *    names a permission set, an assignment or a mute speaks of those.
+ *
  * A flag (`--sweep`, `--remove`), a code or a JSON key is not a text, and keeps
- * its name.
+ * its name. A comment is not one either.
  *
  * Run: node --test scripts/deletion-words.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (file) => JSON.parse(readFileSync(join(repoRoot, file), 'utf8'));
@@ -143,10 +152,10 @@ const HOST_ACTS = [
 
 /** Words a removal, a sweep or a reload once used for a deletion. */
 const SAYS_IT_BESIDE = [
-  /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.;:]+){0,3}\s+(?:back|along)\b/i,
+  /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.,;:]+){0,3}\s+(?:back|along)\b/i,
   /\bswept\b/i,
   /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b/i,
-  /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b/i,
+  /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b(?!\s+the\s+source)/i,
 ];
 
 /** Texts RULE 2 lets through, by key, with what they take back instead. */
@@ -156,13 +165,90 @@ const TAKES_BACK_SOMETHING_ELSE = [
   [/^recovery\.users\.change\./, 'an access a recovery withdraws from a user'],
   [/^reports\.inThisOrg\.(?:kinds\.mute|none\.nextMute)$/, 'the permission sets of a mute'],
   [/^reports\.counts\.goneWithTheRun_/, 'the licenses Salesforce withdraws with them'],
-  [/^migration\.(?:notes|saveSync)\./, 'lookups and files that are copied along, none deleted'],
 ];
 
 /** The same, among the sentences of the host bundle. */
 const HOST_TAKES_BACK_SOMETHING_ELSE = new Set([
   '{0} of them assign and take back the permission sets that mute the automation of the target.',
 ]);
+
+/** The sources whose sentences RULE 3 reads. */
+const SOURCES = ['packages/extension/cli', 'packages/extension/src', 'packages/shared/src'];
+
+/** What a sentence of the code names when it speaks of an access or of a consent, not of a record. */
+const NAMES_AN_ACCESS =
+  /permission set|assign(?:ed|ment)|\bmutes?\b|--release-mute|confirmations? of Rewind step/i;
+
+/** Files whose every sentence of the kind speaks of accesses, with which. */
+const ACCESS_FILES = new Map([
+  ['packages/extension/cli/env/kinds/users.ts', 'the accesses a users resource gave'],
+  ['packages/extension/cli/sandforge-users.ts', 'the accesses a run of users gave'],
+  ['packages/extension/src/modules/users/usersOpenCalls.ts', 'the same accesses'],
+  ['packages/extension/src/modules/forge/AutomationMuteLease.ts', 'the assignments of a mute'],
+]);
+
+/** Sentences RULE 3 lets through one by one: they delete no record. */
+const CODE_TAKES_BACK_SOMETHING_ELSE = new Map([
+  ['take back', "the audit's label of a mute"],
+  ['taken back by the org with them', 'the licenses Salesforce withdraws with a permission set'],
+  ['  …: taken back …', 'the assignments of a mute, released'],
+  ['… could not be taken back (…)', 'the same, refused'],
+  ['Type … to take them back:', 'the question of their release'],
+  ['  not taken back: …', 'its failure'],
+  ['; … not taken back', 'its count'],
+]);
+
+/** The files RULE 3 reads: every source that is neither a test nor a test's help. */
+function sourceFiles(dir) {
+  return readdirSync(join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return /^test(?:ing)?$/.test(entry.name) ? [] : sourceFiles(path);
+    return /\.ts$/.test(entry.name) && !/\.(?:test|test-[\w-]+|d)\.ts$/.test(entry.name)
+      ? [path]
+      : [];
+  });
+}
+
+/** Every sentence of a source, the strings joined by `+` read as one, `…` for what is filled in. */
+export function sentencesOf(source, name = 'source.ts') {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const isPlus = (node) =>
+    ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
+  const isPlain = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+  const isText = (node) =>
+    isPlain(node) ||
+    ts.isTemplateExpression(node) ||
+    (ts.isParenthesizedExpression(node) && isText(node.expression)) ||
+    (isPlus(node) && (isText(node.left) || isText(node.right)));
+  const read = (node) => {
+    if (ts.isParenthesizedExpression(node)) return read(node.expression);
+    if (isPlain(node)) return node.text;
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map((span) => `…${span.literal.text}`).join('');
+    return isPlus(node) ? read(node.left) + read(node.right) : '…';
+  };
+  const found = [];
+  // What a sentence is made of: its own parts are not sentences again, but a
+  // template's fillings may hold some.
+  const within = (node) => {
+    if (isPlus(node) || ts.isParenthesizedExpression(node)) ts.forEachChild(node, within);
+    else if (ts.isTemplateExpression(node))
+      for (const span of node.templateSpans) visit(span.expression);
+    else if (!isPlain(node)) visit(node);
+  };
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+    if (isText(node) && !ts.isParenthesizedExpression(node)) {
+      const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
+      found.push({ line: line + 1, text: read(node) });
+      within(node);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
 
 function leaves(node, path = [], acc = []) {
   if (typeof node === 'string') acc.push([path.join('.'), node]);
@@ -228,6 +314,45 @@ test('RULE 2: nor does a notification or a setting of VS Code', () => {
     return words === null ? [] : [`${key}: “${words}” in: ${text}`];
   });
   assert.deepEqual(beside, []);
+});
+
+test('RULE 3: nor does a sentence of the command line, of the MCP server or of the extension', () => {
+  const files = SOURCES.flatMap((dir) => sourceFiles(dir));
+  // The three folders are read: an empty list would pass whatever they say.
+  assert.ok(files.length > 500, `only ${files.length} sources read`);
+  const used = new Set();
+  const beside = files.flatMap((file) =>
+    sentencesOf(readFileSync(join(repoRoot, file), 'utf8'), file).flatMap(({ line, text }) => {
+      const said = text.replace(/\s+/g, ' ');
+      const words = saysItBeside(said);
+      if (words === null || NAMES_AN_ACCESS.test(said)) return [];
+      if (ACCESS_FILES.has(file) || CODE_TAKES_BACK_SOMETHING_ELSE.has(text)) {
+        used.add(ACCESS_FILES.has(file) ? file : text);
+        return [];
+      }
+      return [`${file}:${line}: “${words}” in: ${said}`];
+    }),
+  );
+  assert.deepEqual(beside, []);
+  // An exception no sentence needs any more is to take out of the list.
+  assert.deepEqual(
+    [...ACCESS_FILES.keys(), ...CODE_TAKES_BACK_SOMETHING_ELSE.keys()].filter(
+      (name) => !used.has(name),
+    ),
+    [],
+  );
+});
+
+test('a sentence of the code is read whole, and a comment is not one', () => {
+  const texts = sentencesOf(
+    [
+      "import { a } from 'removals take these back';",
+      '// the removal takes it back',
+      "const one = 'a removal ' + `takes ${count} records ` + 'back';",
+      "const two = `${kept ? 'the sweep takes them' : ''} kept`;",
+    ].join('\n'),
+  ).map(({ text }) => text);
+  assert.deepEqual(texts, ['a removal takes … records back', '… kept', 'the sweep takes them', '']);
 });
 
 test('each exception of RULE 2 still lets a text through', () => {
