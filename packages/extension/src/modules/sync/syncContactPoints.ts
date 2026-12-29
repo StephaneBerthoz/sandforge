@@ -45,10 +45,31 @@ export function contactPointsOfResult(
 }
 
 /**
+ * Count the rows the target took of those {@link neutralizeSyncRows} made
+ * unreachable, for a write that ends before anything of it is sent again: what
+ * it went in with of a value a rule refused is counted where it is sent again
+ * (`DataSync`, `sendInOtherForms`).
+ *
+ * @param rows - The rows as neutralized, as they were sent.
+ * @param outcomes - What the write answered, in the rows' order; the rows
+ *   past them were not reached.
+ */
+export function countSyncRowsWritten(
+  neutralizer: ContactPointNeutralizer,
+  objectApiName: string,
+  rows: readonly Record<string, unknown>[],
+  outcomes: readonly { readonly success: boolean }[],
+): void {
+  rows.forEach((row, at) => {
+    if (outcomes[at]?.success) neutralizer.wrote(objectApiName, row);
+  });
+}
+
+/**
  * Neutralize the contact points of the rows about to be written to an object,
- * in place. The neutralizer counts each value it changes, field by field: its
- * `report()` is what the run's result says of them, once for the run, as a
- * Forge run's says it.
+ * in place. The neutralizer counts each value once the target took its row
+ * (`ContactPointNeutralizer.wrote`), field by field: its `report()` is what the
+ * run's result says of them, once for the run, as a Forge run's says it.
  *
  * Each object's result said it in a sentence among its errors, in English
  * whatever the panel's language: every Sync of contacts, which neutralizes by

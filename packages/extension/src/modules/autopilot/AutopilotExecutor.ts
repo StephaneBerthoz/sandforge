@@ -48,6 +48,7 @@ import {
   PHONE_FORMS,
   formsOutcome,
   nextForms,
+  type FormOutcome,
   type FormsTried,
 } from '../forge/stages/contactPointForms.js';
 import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
@@ -2904,6 +2905,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         })
       : rows;
     payload = this.translateRecordTypes(objectApiName, payload);
+    /** The record read of each sent: its emails and phones are counted once it is in. */
+    const readOf = new Map(payload.map((record, index) => [record, rows[index]] as const));
     // The records that go without a record type — on Master in the source,
     // or with a field the run does not write — and why: once created, they
     // hold the type the target gives the user the run writes as, which the
@@ -3002,7 +3005,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const drafts = await this.startAsDrafts(objectApiName, payload);
     // Said only of an object of the target with a type besides Master.
     const givenRule = withoutType.size > 0 ? await this.givenRuleOf(objectApiName) : undefined;
-    const outcomes = await this.sendFormsAgain(
+    const { outcomes, refused } = await this.sendFormsAgain(
       objectApiName,
       payload,
       await this.insertSendingLocksAgain(objectApiName, payload, state),
@@ -3038,6 +3041,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
       if (outcome.success) {
         state.written++;
+        this.contactPoints?.wrote(objectApiName, readOf.get(record) ?? record, {
+          sent: record,
+          refused: refused.get(record),
+          writable: writable ?? undefined,
+        });
         const withoutWhy = givenRule ? withoutType.get(record) : undefined;
         if (givenRule && withoutWhy) {
           this.countCreatedWithoutRecordType(objectApiName, givenRule, withoutWhy, outcome.id);
@@ -3241,8 +3249,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * address under `.test`, a number in another layout of the same fictional
    * one (`contactPointForms`) — and, once every form of a field is refused,
    * without it. One outcome per record, in order, a record sent again holding
-   * its last; what each record written went in with is counted on the run's
-   * neutralizer, field by field.
+   * its last; and what each record written went in with, by the record.
    *
    * Run into a client sandbox, its rules refused the address under `.invalid`
    * and the fictional phone, and the contact was not written: a run sends no
@@ -3258,14 +3265,21 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     payload: Record<string, unknown>[],
     outcomes: SaveOutcome[],
     state: ObjectState,
-  ): Promise<SaveOutcome[]> {
-    const neutralizer = this.contactPoints;
+  ): Promise<{
+    outcomes: SaveOutcome[];
+    refused: ReadonlyMap<Record<string, unknown>, readonly FormOutcome[]>;
+  }> {
+    const refused = new Map<Record<string, unknown>, readonly FormOutcome[]>();
     const describe = this.deps.describeFields;
-    if (!neutralizer || !describe || outcomes.every((outcome) => outcome?.success !== false)) {
-      return outcomes;
+    if (
+      !this.contactPoints ||
+      !describe ||
+      outcomes.every((outcome) => outcome?.success !== false)
+    ) {
+      return { outcomes, refused };
     }
     const fields = await describe(objectApiName).catch(() => undefined);
-    if (!fields) return outcomes;
+    if (!fields) return { outcomes, refused };
     const fieldOf = unreachableFieldsOf(fields);
     const merged = [...outcomes];
     const tried = payload.map((): FormsTried => new Map());
@@ -3300,9 +3314,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
     merged.forEach((outcome, index) => {
       if (!outcome?.success || (tried[index].size === 0 && leftOut[index].length === 0)) return;
-      neutralizer.countForms(objectApiName, formsOutcome(tried[index], leftOut[index], fieldOf));
+      refused.set(payload[index], formsOutcome(tried[index], leftOut[index], fieldOf));
     });
-    return merged;
+    return { outcomes: merged, refused };
   }
 
   /**

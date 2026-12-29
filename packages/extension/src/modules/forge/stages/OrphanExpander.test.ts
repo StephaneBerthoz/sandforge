@@ -3130,7 +3130,8 @@ describe('OrphanExpander', () => {
 
       await expander.expandForNode(input);
 
-      expect(points.report().numbersExhausted).toBe(1);
+      // Refused, it is no record that went without its number.
+      expect(points.report().numbersExhausted).toBeUndefined();
       expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages).toEqual([

@@ -446,10 +446,17 @@ export interface WriteNodeInput {
    * refusing one has the row go again with its next form, as unreachable,
    * before it goes without it (`contactPointForms`). Absent, for a run that
    * keeps them as read, a refused field goes at once.
+   *
+   * `wrote` is told each row the target took, as the run built it and as it
+   * was last sent, with what it went in with of the fields a rule refused.
    */
   contactPoints?: {
     readonly fieldOf: (field: string) => UnreachableField | undefined;
-    readonly count: (outcome: readonly FormOutcome[]) => void;
+    readonly wrote: (
+      built: CleanedRecord,
+      sent: Readonly<Record<string, unknown>>,
+      refused: readonly FormOutcome[],
+    ) => void;
   };
   /** Pause/abort checkpoint — called between batch iterations. */
   waitIfPaused: () => Promise<void>;
@@ -2523,10 +2530,12 @@ export class BatchWriter {
           fields: leftOut.map((f) => ({ ...f, rows: 1 })),
         });
       }
-      // What it went in with of the fields it made unreachable that a rule
-      // refused: another form of each, or without it.
-      if (write.contactPoints && (row.formsTried || row.refusals.length > 0)) {
-        write.contactPoints.count(
+      // The values it made unreachable, counted now that they are in; with
+      // what it went in with of those a rule refused: another form, or without.
+      if (write.contactPoints && built) {
+        write.contactPoints.wrote(
+          built,
+          payload,
           formsOutcome(row.formsTried ?? new Map(), leftOutOf(row), write.contactPoints.fieldOf),
         );
       }

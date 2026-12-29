@@ -228,7 +228,8 @@ already neutralized, and writes an email field's address under
 a phone field whose method leaves one — the default mask, a fake, a shuffle,
 the format redrawn — never the last digits of the real one. The summary's
 `contactPoints` says whether the run neutralized them, and per object and
-field how many values; a dry run counts what it would.
+field how many values, of the records the target took alone; a dry run counts
+those of the records it would write.
 
 `readByObject` is, per object, the rows the run read to clone — on a dry run,
 the rows it would insert — the standard price book left out and the standard

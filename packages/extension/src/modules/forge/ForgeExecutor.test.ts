@@ -1103,6 +1103,31 @@ describe('ForgeExecutor', () => {
       });
     });
 
+    it('counts the emails and phones of the records it wrote alone, none of a record the target refused', async () => {
+      contactsWithEmail();
+      vi.mocked(deps.insertRecords).mockResolvedValue([
+        { id: '003NEW1', success: true, errors: [] },
+        { id: '', success: false, errors: ['STRING_TOO_LONG: Title: data value too large'] },
+      ]);
+
+      const summary = await executor.execute(
+        makeGraph([makeNode('Contact')]),
+        'src',
+        'tgt',
+        onProgress,
+      );
+
+      expect(inserted()).toHaveLength(2);
+      expect(summary.contactPoints).toEqual({
+        neutralized: true,
+        fields: [
+          { objectApiName: 'Contact', field: 'Email', kind: 'email', values: 1 },
+          { objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 1 },
+        ],
+        values: 2,
+      });
+    });
+
     it('writes the source values when the run keeps contact points and asks for no anonymization', async () => {
       contactsWithEmail();
       const graph = makeGraph([makeNode('Contact', { anonymizeFields: ['Email'] })]);

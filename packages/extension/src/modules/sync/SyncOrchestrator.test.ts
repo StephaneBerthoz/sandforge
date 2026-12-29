@@ -12,7 +12,7 @@ import { FieldMappingService } from './FieldMapping';
 import { TransformPipeline } from './TransformPipeline';
 import { ConflictResolver } from './ConflictResolver';
 import { PauseGate } from './PauseGate';
-import { neutralizeSyncRows } from './syncContactPoints';
+import { countSyncRowsWritten, neutralizeSyncRows } from './syncContactPoints';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer';
 import type { SyncGrappeEvent, SyncOrchestratorDeps } from './SyncOrchestrator';
 import { DEFAULT_GRAPPE_CONFIG } from '@sandforge/shared';
@@ -149,12 +149,18 @@ describe('SyncOrchestrator', () => {
       // Each object's result said it in English among its errors, which the
       // results list in red as refusals.
       vi.mocked(deps.dataSync.sync).mockImplementation(async (objectConfig, _rows, run) => {
+        const neutralizer = run?.contactPoints as ContactPointNeutralizer;
+        const rows = [{ Email: 'jane@acme.com' }, { Email: 'refused@acme.com' }];
         neutralizeSyncRows(
-          run?.contactPoints as ContactPointNeutralizer,
+          neutralizer,
           objectConfig.objectApiName,
           [{ name: 'Email', type: 'email', queryable: true, createable: true, isReference: false }],
-          [{ Email: 'jane@acme.com' }],
+          rows,
         );
+        countSyncRowsWritten(neutralizer, objectConfig.objectApiName, rows, [
+          { success: true },
+          { success: false },
+        ]);
         return createSuccessResult();
       });
 

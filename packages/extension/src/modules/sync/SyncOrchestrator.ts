@@ -5220,16 +5220,20 @@ export class SyncOrchestrator {
       ]);
     }
     const updates: Array<Record<string, unknown>> = [];
+    /** The row each update gives the fields of, whose emails and phones it counts once taken. */
+    const rowOf: Array<Record<string, unknown>> = [];
     for (const [at, record] of found) {
-      const lacks = Object.entries(asGiven.get(at) ?? {}).filter(
+      const row = asGiven.get(at) ?? {};
+      const lacks = Object.entries(row).filter(
         ([field, value]) =>
           given(field) &&
           value !== null &&
           value !== undefined &&
           String(record[field] ?? '') !== String(value),
       );
-      if (lacks.length > 0)
-        updates.push({ Id: String(record['Id']), ...Object.fromEntries(lacks) });
+      if (lacks.length === 0) continue;
+      updates.push({ Id: String(record['Id']), ...Object.fromEntries(lacks) });
+      rowOf.push(row);
     }
     let givenTheirFields = 0;
     let refusal: string | undefined;
@@ -5242,8 +5246,10 @@ export class SyncOrchestrator {
         );
         updates.forEach((update, at) => {
           const answer = answers[at];
-          if (answer?.success) givenTheirFields++;
-          else refusal ??= `${String(update['Id'])}: ${answer?.errors[0] ?? 'not updated'}`;
+          if (answer?.success) {
+            givenTheirFields++;
+            run.contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[at], { sent: update });
+          } else refusal ??= `${String(update['Id'])}: ${answer?.errors[0] ?? 'not updated'}`;
         });
       } catch (err: unknown) {
         refusal = err instanceof Error ? err.message : String(err);

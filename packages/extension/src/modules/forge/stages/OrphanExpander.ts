@@ -812,6 +812,7 @@ export class OrphanExpander {
       callId = again.callId;
     }
     if (written.success) {
+      input.contactPoints?.wrote(objectName, cleaned, { sent });
       if (maskedLeftOut.length > 0) input.onMaskedLeftOut?.(objectName, maskedLeftOut);
       if (leftOut) {
         input.onWrittenWithoutFields?.(objectName, {

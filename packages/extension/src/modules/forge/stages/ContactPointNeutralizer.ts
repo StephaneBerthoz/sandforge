@@ -291,6 +291,30 @@ export function unreachableFieldsOf(
 /** What one row's neutralization does to an object's rows, field by field. */
 export type RowNeutralizer = (row: Record<string, unknown>) => void;
 
+/** One value of a row made unreachable, not counted until the target takes the row. */
+interface MadeUnreachable {
+  readonly field: string;
+  readonly kind: ForgeContactPointKind;
+  /** No form of it fitted the field, or no fictional number was left: the row goes without it. */
+  readonly leftOut: boolean;
+  /** Its numbers that found no fictional one left. */
+  readonly exhausted: number;
+}
+
+/** What the target took of a row made unreachable: see {@link ContactPointNeutralizer.wrote}. */
+export interface RowWritten {
+  /**
+   * The row as it was last sent, when it is not the row neutralized itself: a
+   * field a write left out of it — one the target lets nobody set, or sets
+   * only as a record is created — was not written.
+   */
+  readonly sent?: Readonly<Record<string, unknown>>;
+  /** What it went in with of the fields a validation rule refused (`formsOutcome`). */
+  readonly refused?: readonly FormOutcome[];
+  /** The fields the write may set; absent, all those the row holds. */
+  readonly writable?: ReadonlySet<string>;
+}
+
 /** How a run neutralizes, beside the key it draws with. */
 export interface ContactPointOptions {
   /**
@@ -306,7 +330,10 @@ export interface ContactPointOptions {
 
 /**
  * Neutralizes the contact points of the rows a run writes, and counts them per
- * object and field. One per run: its numbers are drawn with a key of its own,
+ * object and field once the target took their row ({@link wrote}): counted as
+ * they were neutralized, a run that wrote 7 records of 1,201 said 2,158 values
+ * neutralized, and one that read the phone of a case's contact, which nobody
+ * may write, counted it among those it wrote. One per run: its numbers are drawn with a key of its own,
  * so one run's fictional numbers say nothing of the next one's.
  */
 export class ContactPointNeutralizer {
@@ -324,8 +351,14 @@ export class ContactPointNeutralizer {
   /** Per field of an object held unique, the value each text the run gave it stands for: see {@link apart}. */
   private readonly givenIn = new Map<string, Map<string, string>>();
 
-  /** The numbers left out for want of a fictional number the run had not given yet. */
+  /** The numbers met that found no fictional number the run had not given yet. */
   private exhausted = 0;
+
+  /** Of them, those of the rows the target took. */
+  private exhaustedWritten = 0;
+
+  /** Per row neutralized, what was changed of it, until the target takes it: see {@link wrote}. */
+  private readonly made = new WeakMap<Record<string, unknown>, MadeUnreachable[]>();
 
   /** Per object, in the order the run wrote them, the fields neutralized and how many values. */
   private readonly counted = new Map<
@@ -352,9 +385,9 @@ export class ContactPointNeutralizer {
   }
 
   /**
-   * What neutralizes the rows of an object, changing each in place and
-   * counting each value it changes; nothing when no field of the object holds
-   * a contact point.
+   * What neutralizes the rows of an object, changing each in place; nothing
+   * when no field of the object holds a contact point. What it changed of a
+   * row is counted once the target took the row: see {@link wrote}.
    *
    * @param fields - The object's source fields, with their type and length.
    * @param rename - Source to target field names: the rows hold a renamed
@@ -374,15 +407,54 @@ export class ContactPointNeutralizer {
       for (const point of points) {
         const value = row[point.name];
         if (typeof value !== 'string') continue;
+        const exhausted = this.exhausted;
         const neutralized = this.apart(objectApiName, point, value);
         if (neutralized === value) continue;
         // Left out, the field goes in empty: what it held could not be written
         // unreachable within the field's length.
         if (neutralized === null) delete row[point.name];
         else row[point.name] = neutralized;
-        this.count(objectApiName, point);
+        const made = this.made.get(row) ?? [];
+        made.push({
+          field: point.name,
+          kind: point.kind,
+          leftOut: neutralized === null,
+          exhausted: this.exhausted - exhausted,
+        });
+        this.made.set(row, made);
       }
     };
+  }
+
+  /**
+   * Count a row the target took: each value made unreachable that went in with
+   * it, and what became of those a validation rule refused. A value the run
+   * left out of the row itself, or after a rule refused every form of it, is
+   * counted too, and said apart (`numbersExhausted`, `refusedForms`). One the
+   * write had no right to set is not: it was never written. Nothing is counted
+   * of a row refused, or linked to a record the target held; a simulation
+   * counts those a run would write. Told twice of a row, it counts it once.
+   *
+   * @param row - The row as it was given to {@link forObject}'s neutralizer.
+   */
+  wrote(
+    objectApiName: string,
+    row: Record<string, unknown>,
+    { sent = row, refused = [], writable }: RowWritten = {},
+  ): void {
+    this.countForms(objectApiName, refused);
+    const without = new Set(
+      refused.flatMap(({ field, how }) => (how === 'withoutField' ? [field] : [])),
+    );
+    for (const point of this.made.get(row) ?? []) {
+      const { field } = point;
+      if (writable && !writable.has(field)) continue;
+      const inTheRow = sent[field] !== undefined && sent[field] !== null;
+      if (!inTheRow && !point.leftOut && !without.has(field)) continue;
+      this.count(objectApiName, point);
+      this.exhaustedWritten += point.exhausted;
+    }
+    this.made.delete(row);
   }
 
   /**
@@ -453,7 +525,7 @@ export class ContactPointNeutralizer {
     }
   }
 
-  /** What the run neutralized, for its summary. */
+  /** What the run neutralized of the rows the target took, for its summary. */
   report(): ForgeContactPointsReport {
     const fields: ForgeContactPointField[] = [];
     let values = 0;
@@ -467,7 +539,7 @@ export class ContactPointNeutralizer {
       neutralized: true,
       fields,
       values,
-      ...(this.exhausted > 0 ? { numbersExhausted: this.exhausted } : {}),
+      ...(this.exhaustedWritten > 0 ? { numbersExhausted: this.exhaustedWritten } : {}),
       ...(this.refusedForms.size > 0
         ? { refusedForms: [...this.refusedForms.values()].map((entry) => ({ ...entry })) }
         : {}),
@@ -633,13 +705,13 @@ export class ContactPointNeutralizer {
     return String(this.pseudonymizer.pseudonymize('email', address.toLowerCase()));
   }
 
-  private count(objectApiName: string, point: ContactPointField): void {
+  private count(objectApiName: string, point: MadeUnreachable): void {
     const byField =
       this.counted.get(objectApiName) ??
       new Map<string, { kind: ForgeContactPointKind; values: number }>();
-    const known = byField.get(point.name) ?? { kind: point.kind, values: 0 };
+    const known = byField.get(point.field) ?? { kind: point.kind, values: 0 };
     known.values += 1;
-    byField.set(point.name, known);
+    byField.set(point.field, known);
     this.counted.set(objectApiName, byField);
   }
 }

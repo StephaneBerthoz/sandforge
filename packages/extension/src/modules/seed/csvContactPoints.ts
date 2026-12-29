@@ -42,6 +42,7 @@ import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import {
   contactPointsOfResult,
   contactPointsOfRun,
+  countSyncRowsWritten,
   neutralizeSyncRows,
 } from '../sync/syncContactPoints.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
@@ -84,6 +85,17 @@ export interface CsvContactPoints {
   readonly describes: number;
   /** Make the rows' contact points unreachable, in place, before the first write. */
   neutralize(rows: Record<string, unknown>[]): void;
+  /**
+   * Count the rows the target took of a write that stopped before anything
+   * of it was sent again; {@link sendAgain} counts those of every other.
+   *
+   * @param rows - The rows as sent, neutralized.
+   * @param outcomes - What the write answered, row by row, up to the stop.
+   */
+  countWritten(
+    rows: readonly Record<string, unknown>[],
+    outcomes: readonly OperationOutcome[],
+  ): void;
   /**
    * Send again, in its next form, each row a validation rule refused on a
    * field the import made unreachable, and without the field once every form
@@ -134,6 +146,7 @@ export async function readCsvContactPoints(input: {
     return {
       describes: 0,
       neutralize: () => undefined,
+      countWritten: () => undefined,
       sendAgain: async (_send, _rows, first) => ({ outcomes: [...first], cancelled: false }),
       report: (wrote) => contactPointsOfResult(undefined, wrote),
     };
@@ -152,6 +165,8 @@ export async function readCsvContactPoints(input: {
     describes: 1,
     neutralize: (rows) =>
       neutralizeSyncRows(neutralizer, input.objectApiName, fields, rows, input.matchField),
+    countWritten: (rows, outcomes) =>
+      countSyncRowsWritten(neutralizer, input.objectApiName, rows, outcomes),
     sendAgain: (send, rows, first, stopped = () => false, log = () => undefined) =>
       sendInOtherForms(send, rows, first, stopped, log, {
         neutralizer,
@@ -193,7 +208,10 @@ export async function sendInOtherForms(
   points: Unreachable,
 ): Promise<CsvSentAgain> {
   const merged = [...first];
-  if (merged.length !== rows.length) return { outcomes: merged, cancelled: false };
+  if (merged.length !== rows.length) {
+    countSyncRowsWritten(points.neutralizer, points.objectApiName, rows, merged);
+    return { outcomes: merged, cancelled: false };
+  }
   /** Each row as it was last sent. */
   const current = [...rows];
   const formsTried = rows.map((): FormsTried => new Map());
@@ -259,13 +277,11 @@ export async function sendInOtherForms(
   }
 
   merged.forEach((outcome, index) => {
-    if (!outcome.success || (formsTried[index].size === 0 && fieldsLeft[index].length === 0)) {
-      return;
-    }
-    points.neutralizer.countForms(
-      points.objectApiName,
-      formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),
-    );
+    if (!outcome.success) return;
+    points.neutralizer.wrote(points.objectApiName, rows[index], {
+      sent: current[index],
+      refused: formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),
+    });
   });
   return { outcomes: merged, cancelled, ...(stoppedBy ? { stoppedBy } : {}) };
 }

@@ -909,6 +909,7 @@ export class SeedCsvHandler implements DomainHandler {
           stops.note(writeErr);
           cancelled = true;
           outcomes = writeErr.written;
+          contactPoints.countWritten(writeRecords, outcomes);
         }
       }
       // A row a validation rule of the target refused on an address or a

@@ -15426,10 +15426,15 @@ export class ForgeExecutor {
     },
   ): Promise<number> {
     const updates: Record<string, unknown>[] = [];
+    /** The row each update gives the fields of, whose emails and phones it counts once taken. */
+    const rowOf = new Map<Record<string, unknown>, Record<string, unknown>>();
     for (const [index, copy] of copies) {
       const owed = new Set(cleaned[index].nullifiedFks.map((nf) => nf.field));
       const lacks = fieldsTheCopyLacks(payloads[index] ?? {}, copy, updatable, owed);
-      if (Object.keys(lacks).length > 0) updates.push({ Id: copy['Id'], ...lacks });
+      if (Object.keys(lacks).length === 0) continue;
+      const update = { Id: copy['Id'], ...lacks };
+      updates.push(update);
+      rowOf.set(update, cleaned[index].cleaned);
     }
     if (updates.length === 0) return 0;
     const update = this.deps.updateRecords;
@@ -15447,8 +15452,10 @@ export class ForgeExecutor {
         const answers = await update(state.targetOrgId, copied.objectApiName, call);
         call.forEach((row, i) => {
           const answer = answers[i];
-          if (answer?.success) given++;
-          else refused.push(`${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'no answer'}`);
+          if (answer?.success) {
+            given++;
+            state.contactPoints?.wrote(copied.objectApiName, rowOf.get(row) ?? row, { sent: row });
+          } else refused.push(`${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'no answer'}`);
         });
       } catch (err) {
         refused.push(`${call.length} not updated: ${extractErrorMessage(err)}`);
@@ -15652,6 +15659,9 @@ export class ForgeExecutor {
       const recordId = String(record['Id']);
       if (sourceId === undefined) continue;
       const opportunity = String(built.source['OpportunityId']);
+      // A real run gives it the row's emails and phones: see `giveTheCopiesTheirFields`.
+      const toGive = { sent: payloads[index], writable: target.updatable };
+      if (simulated) state.contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, built.cleaned, toGive);
       // One role an opportunity: a page read after this one links none to it.
       state.contactSentWith.delete(opportunity);
       remapper.addExisting(sourceId, recordId, OPPORTUNITY_CONTACT_ROLE);
@@ -18698,6 +18708,7 @@ export class ForgeExecutor {
         continue;
       }
       tally.successCount++;
+      state.contactPoints?.wrote(objectApiName, built.cleaned, { sent: payload });
       for (const { field, key } of keys) simulated.hold(objectApiName, field, key, id);
       // Created without a record type, as a real run would send it.
       if (createdWithoutType && !carriesRecordTypeId(round.records[index] ?? {})) {
@@ -20223,8 +20234,8 @@ export class ForgeExecutor {
                 ? {
                     contactPoints: {
                       fieldOf: unreachableFieldsOf(fieldInfos, fieldRename),
-                      count: (outcome) =>
-                        state.contactPoints?.countForms(node.objectApiName, outcome),
+                      wrote: ({ cleaned: row }, sent, refused) =>
+                        state.contactPoints?.wrote(node.objectApiName, row, { sent, refused }),
                     },
                   }
                 : {}),

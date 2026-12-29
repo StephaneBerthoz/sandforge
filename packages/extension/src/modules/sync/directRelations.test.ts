@@ -309,12 +309,18 @@ describe('giveDirectRelations', () => {
       fields: [{ name: 'Mail__c', createable: true, updateable: true, type: 'email' }],
     });
     const sent: Array<Record<string, unknown>> = [];
+    const contactPoints = new ContactPointNeutralizer();
+    const held = { Mail__c: null };
     await giveDirectRelations({
-      rows: [row(0, { Mail__c: 'jane@example.com' })],
-      found: new Map([[0, { id: RELATION, held: { Mail__c: null }, ofItsContact: true }]]),
+      // The second holds an address of its own, which the run leaves it.
+      rows: [row(0, { Mail__c: 'jane@example.com' }), row(1, { Mail__c: 'john@example.com' })],
+      found: new Map([
+        [0, { id: RELATION, held, ofItsContact: true }],
+        [1, { id: id('07k', 9), held: { Mail__c: 'its@own.test' }, ofItsContact: false }],
+      ]),
       fields: ['Mail__c'],
       target,
-      contactPoints: new ContactPointNeutralizer(),
+      contactPoints,
       update: async (records) => {
         sent.push(...records);
         return records.map(() => ({ success: true, errors: [] }));
@@ -322,6 +328,7 @@ describe('giveDirectRelations', () => {
     });
     expect(sent).toHaveLength(1);
     expect(sent[0].Mail__c).not.toBe('jane@example.com');
+    expect(contactPoints.report().values).toBe(1);
   });
 });
 

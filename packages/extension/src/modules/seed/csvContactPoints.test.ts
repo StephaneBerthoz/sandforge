@@ -62,6 +62,12 @@ describe('readCsvContactPoints', () => {
     expect(rows[0]).toMatchObject({ LastName: 'Doe', Email: 'jane@acme.com.invalid' });
     expect(String(rows[0].Phone)).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
     expect(rows[1].Email).toBe('john@acme.com.invalid');
+    // Counted once in the target.
+    expect(points.report(true)).toBeUndefined();
+    points.countWritten(rows, [
+      { success: true, errors: [] },
+      { success: true, errors: [] },
+    ]);
     expect(points.report(true)).toEqual({
       neutralized: true,
       fields: [

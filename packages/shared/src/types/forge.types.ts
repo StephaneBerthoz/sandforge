@@ -2910,7 +2910,10 @@ export interface ForgeOwnersReport {
 /**
  * What a run did with the email addresses and phone numbers of the rows it
  * wrote: neutralized them, unless it was told to keep them as they are
- * (`ForgeConfig.keepContactPoints`). A dry run counts what it would neutralize.
+ * (`ForgeConfig.keepContactPoints`). Counted once the target took their row,
+ * in the fields the write may set: nothing of a record refused, held back or
+ * linked to one the target holds, nor of a field nobody may write, such as the
+ * phone a case shows of its contact. A dry run counts those a run would write.
  */
 export interface ForgeContactPointsReport {
   /**
@@ -2921,7 +2924,10 @@ export interface ForgeContactPointsReport {
   neutralized: boolean;
   /** Each field that had a value neutralized, objects in the order the run wrote them. */
   fields: ForgeContactPointField[];
-  /** The values neutralized, every field together. */
+  /**
+   * The values neutralized, every field together, with those a record went
+   * without, which `numbersExhausted` and `refusedForms` say.
+   */
   values: number;
   /**
    * The phone numbers left out, their field empty, because every fictional

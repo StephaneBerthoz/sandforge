@@ -108,6 +108,8 @@ describe('insertCopies', () => {
       expect(run.calls).toHaveLength(1);
       expect(run.outcomes.every((outcome) => !outcome.success)).toBe(true);
     }
+    // Refused, no address of theirs is counted among those written.
+    expect(onItsName.report?.values).toBe(0);
   });
 
   it('links a record the target holds that a rule names once it went in its other form', async () => {
@@ -124,6 +126,8 @@ describe('insertCopies', () => {
     });
 
     expect(run.outcomes[1]).toMatchObject({ success: false, existingId: HELD });
+    // Linked, nothing of it was written.
+    expect(run.report?.values).toBe(1);
   });
 
   it('sends nothing again once the cancel came, and hands back what a stopped write wrote', async () => {

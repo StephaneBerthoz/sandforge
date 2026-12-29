@@ -46,7 +46,7 @@ import {
   matchKeyNotReadMessage,
   matchKeyRefusedReadMessage,
 } from './syncMatchKeys.js';
-import { neutralizeSyncRows } from './syncContactPoints.js';
+import { countSyncRowsWritten, neutralizeSyncRows } from './syncContactPoints.js';
 import {
   unreachableFieldsOf,
   type ContactPointNeutralizer,
@@ -726,6 +726,9 @@ export class DataSync {
       const owners = ownersLeftOutOf(ownerLeftOut, err.written);
       const without = lookupsLeftBeforeOf(leftBefore, err.written);
       const sent = aligned(err.written);
+      if (contactPoints) {
+        countSyncRowsWritten(contactPoints, config.objectApiName, prepared.payloads, err.written);
+      }
       noteCreatedWithoutRecordType(config, prepared.withoutRecordType, sent, target, run);
       const waited = pendingOf([...prepared.deferred, ...prepared.deferredAcross], sent);
       throw new WriteCancelledError(
@@ -1275,7 +1278,14 @@ export class DataSync {
     let withoutFields: WrittenWithoutFields | undefined;
     const ownersRefused = new Set(ownersNamed);
     merged.forEach((outcome, index) => {
-      if (!outcome.success || tried[index].size === 0) return;
+      if (!outcome.success) return;
+      unreachable?.neutralizer.wrote(config.objectApiName, records[index], {
+        sent: current[index],
+        refused: tried[index].has('fields')
+          ? formsOutcome(formsTried[index], fieldsLeft[index], unreachable.fieldOf)
+          : [],
+      });
+      if (tried[index].size === 0) return;
       if (lookupsLeft[index].length > 0) {
         recoveredLookups++;
         for (const field of lookupsLeft[index]) dropped.add(field);
@@ -1303,12 +1313,6 @@ export class DataSync {
         ...lookupsLeft[index].map((field) => ({ field })),
       ];
       if (leftOut.length > 0) merged[index] = { ...outcome, leftOut };
-      if (unreachable && tried[index].has('fields')) {
-        unreachable.neutralizer.countForms(
-          config.objectApiName,
-          formsOutcome(formsTried[index], fieldsLeft[index], unreachable.fieldOf),
-        );
-      }
     });
     return {
       outcomes: merged,

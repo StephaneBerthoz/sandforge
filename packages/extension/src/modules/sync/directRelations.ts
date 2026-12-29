@@ -314,6 +314,11 @@ export async function giveDirectRelations(input: {
     );
   }
   const { updates, kept } = relationsGiven(rows, found, fields);
+  /** The row each relation is given the fields of, whose emails and phones it counts once taken. */
+  const rowOf = new Map<string | undefined, Record<string, unknown>>(
+    // Of two rows that name one relation, the first gives it its fields.
+    [...rows].reverse().map(({ at, payload }) => [found.get(at)?.id, payload]),
+  );
   let given = 0;
   let refusal: string | undefined;
   const without = { records: 0, fields: new Set<string>(), refusal: '' };
@@ -325,6 +330,9 @@ export async function giveDirectRelations(input: {
       if (!answer) return [];
       if (answer.success) {
         given++;
+        const id = record['Id'];
+        const row = typeof id === 'string' ? rowOf.get(id) : undefined;
+        if (row) contactPoints?.wrote(ACCOUNT_CONTACT_RELATION, row, { sent: record });
         if (words !== undefined) {
           without.records++;
           without.refusal ||= words;

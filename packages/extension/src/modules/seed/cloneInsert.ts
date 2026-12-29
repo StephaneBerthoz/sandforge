@@ -19,6 +19,7 @@ import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import { cloneRowLinks } from './cloneRuledRows.js';
+import { countSyncRowsWritten } from '../sync/syncContactPoints.js';
 import { sendInOtherForms } from './csvContactPoints.js';
 
 /** The records of one object to insert, and what writes them. */
@@ -65,6 +66,7 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
     );
   } catch (err: unknown) {
     if (!(err instanceof WriteCancelledError)) throw err;
+    if (neutralizer) countSyncRowsWritten(neutralizer, objectApiName, rows, err.written);
     return { outcomes: links.settled(err.written), stoppedBy: err };
   }
   if (!neutralizer) return { outcomes: links.settled(first) };

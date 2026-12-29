@@ -33,7 +33,7 @@ const FICTIONAL_DIGITS = /^(?:(?:00)?330?|0)63998\d{4}$/;
 /** The digits of a value, its separators left out. */
 const digitsOf = (value: unknown): string => String(value).replace(/\D/g, '');
 
-/** The rows of one object, neutralized as a run writes them. */
+/** The rows of one object, neutralized as a run writes them, and taken by the target. */
 function neutralized(
   neutralizer: ContactPointNeutralizer,
   fields: FieldInfo[],
@@ -43,7 +43,10 @@ function neutralized(
 ): Record<string, unknown>[] {
   const neutralize = neutralizer.forObject(objectApiName, fields, rename);
   const copies = rows.map((row) => ({ ...row }));
-  for (const row of copies) neutralize?.(row);
+  for (const row of copies) {
+    neutralize?.(row);
+    neutralizer.wrote(objectApiName, row);
+  }
   return copies;
 }
 
@@ -608,6 +611,77 @@ describe('ContactPointNeutralizer', () => {
     expect(neutralizer.report().fields).toEqual([
       { objectApiName: 'Contact', field: 'Email_Address__c', kind: 'email', values: 1 },
     ]);
+  });
+
+  describe('and what it counts', () => {
+    const FIELDS = [field('Email', 'email', 80), field('Phone', 'phone', 40)];
+
+    /** A contact made unreachable, its two values. */
+    function madeBy(neutralizer: ContactPointNeutralizer, fields = FIELDS) {
+      const row: Record<string, unknown> = {
+        Email: 'jane@acme.com',
+        Phone: '+1 415 555 0100',
+      };
+      neutralizer.forObject('Contact', fields)?.(row);
+      return row;
+    }
+
+    /** What it counted, field by field. */
+    const countedBy = (neutralizer: ContactPointNeutralizer) =>
+      Object.fromEntries(neutralizer.report().fields.map((f) => [f.field, f.values]));
+
+    it('counts nothing of a row the target did not take, and a row it took once', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const taken = madeBy(neutralizer);
+      madeBy(neutralizer);
+
+      expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+      neutralizer.wrote('Contact', taken);
+      neutralizer.wrote('Contact', taken);
+
+      expect(neutralizer.report().values).toBe(2);
+    });
+
+    it('counts no field the write left out of the row, nor one it may not set', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const first = madeBy(neutralizer);
+      neutralizer.wrote('Contact', first, { sent: { Email: first['Email'], Phone: null } });
+      expect(countedBy(neutralizer)).toEqual({ Email: 1 });
+
+      neutralizer.wrote('Contact', madeBy(neutralizer), { writable: new Set(['Email']) });
+      expect(countedBy(neutralizer)).toEqual({ Email: 2 });
+    });
+
+    it('counts a value a rule refused in every form with the field it went without', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const row = madeBy(neutralizer);
+
+      neutralizer.wrote('Contact', row, {
+        sent: { Email: row['Email'] },
+        refused: [{ field: 'Phone', kind: 'phone', how: 'withoutField' }],
+      });
+
+      expect(countedBy(neutralizer)).toEqual({ Email: 1, Phone: 1 });
+      expect(neutralizer.report().refusedForms).toEqual([
+        { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 },
+      ]);
+    });
+
+    it('says the numbers left empty of the rows the target took alone', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const neutralize = neutralizer.forObject('Contact', [field('Phone', 'phone', 40)]);
+      const rows = Array.from({ length: 10_002 }, (_, i): Record<string, unknown> => {
+        const row = { Phone: `07${String(i).padStart(8, '0')}` };
+        neutralize?.(row);
+        return row;
+      });
+
+      expect(rows.slice(10_000)).toEqual([{}, {}]);
+      neutralizer.wrote('Contact', rows[0]);
+      neutralizer.wrote('Contact', rows[10_001]);
+
+      expect(neutralizer.report()).toMatchObject({ values: 2, numbersExhausted: 1 });
+    });
   });
 
   it('counts the values neutralized per object and field, objects in the order it met them', () => {
