@@ -52,6 +52,7 @@ import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
 import { orgFailureWords } from '../../utils/orgFailure';
 import { orgToFill } from '../../utils/orgToFill';
+import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
 import { scratchExpiredOn } from '../../utils/orgFormatters';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
@@ -258,8 +259,9 @@ interface ConnectedNextStepProps {
  * What to do with the org just connected: fill it with demo data, or clone a
  * record into it from another org. Shown after the page's first connection.
  * After an import of several orgs, the fill is of the one the import selected,
- * which the launcher leads with too. A Dev Hub, which holds the developer's
- * own work, is never offered one, alone or not.
+ * which the launcher leads with too, unless another is chosen above the
+ * buttons. A Dev Hub, which holds the developer's own work, is never offered
+ * one, alone or not.
  * A copy of production — a Partial Copy, a Full sandbox, one marked Staging —
  * is brought back into service instead, which masks it: its kind is read
  * after the connection, and the card changes its offer when it comes in.
@@ -274,15 +276,19 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const navigate = useAppStore((s) => s.navigate);
   const connected = orgs.filter((org) => org.status === 'connected');
-  const just = connected.find((org) => org.id === justConnectedId) ?? connected[0];
-  if (!just) return null;
+  const just: SalesforceOrg | undefined =
+    connected.find((org) => org.id === justConnectedId) ?? connected[0];
   const copy = holdsProductionCopy(just);
   // The org selected when it is one to fill, else the one just connected, else
   // another of the import's.
-  const fillable = [just, ...connected].filter(
-    (org) => org.devHub !== true && !holdsProductionCopy(org),
-  );
-  const fill = copy ? undefined : orgToFill(fillable, selectedOrgId);
+  const selected = connected.find((org) => org.id === selectedOrgId && org.devHub !== true);
+  const toFill =
+    just === undefined || copy
+      ? undefined
+      : orgToFill([just, ...connected.filter((org) => org !== just)], selected?.id);
+  const choice = useFillChoice(connected, toFill?.devHub === true ? undefined : toFill);
+  if (!just) return null;
+  const fill = choice.target;
   const name = (org: SalesforceOrg): string => orgDisplayName(org);
 
   return (
@@ -311,6 +317,7 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
           <X className="w-4 h-4" />
         </button>
       </div>
+      {fill && <FillOrgChoice choice={choice} />}
       <div className="flex flex-wrap gap-2">
         {copy && (
           <Button onClick={() => onBringBack(just)} data-testid="org-connected-next-bring-back">

@@ -43,6 +43,7 @@ import { AllModulesTile } from './AllModulesTile';
 import { EnvFileTile } from './EnvFileTile';
 import { AgentTile } from './AgentTile';
 import { FreeDeveloperEditionLink } from '../../components/org/FreeDeveloperEditionLink';
+import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
 
 /** Payload from org:list bridge query. */
 interface OrgListPayload {
@@ -79,6 +80,9 @@ interface RunRow {
   status?: RunStatus;
   timestamp: number;
 }
+
+/** The orgs while their list is out. */
+const NO_ORGS: readonly SalesforceOrg[] = [];
 
 /** The look of a hero's heading: Home's only h1, focused when the route opens. */
 const HERO_HEADING = 'text-lg font-semibold text-text-primary min-w-0 break-words';
@@ -138,18 +142,22 @@ const AfterRefreshHero: React.FC<AfterRefreshHeroProps> = ({ hero, next, onOpen 
 
 /**
  * The recommendation the hero says as its why, when it is about the hero's
- * own step: a fill of the org the hero fills, or the clone Forge makes. A
- * sync, or a fill of another org, is no why of this hero: said under it, it
- * would be a second step.
+ * own step: a fill of the org the hero fills, or what that org holds when
+ * nothing recommends filling it, or the clone Forge makes. A sync, or a fill
+ * of another org, is no why of this hero: said under it, it would be a second
+ * step.
  */
 function whyOf(
   hero: Hero,
+  fillOrgId: string | undefined,
   recommendation: SmartActionRecommendation | null,
 ): SmartActionRecommendation | null {
   if (recommendation === null) return null;
   const { action, details } = recommendation;
   if (hero.kind === 'seed') {
-    return action === 'quick-seed' && details.targetOrgId === hero.orgId ? recommendation : null;
+    return (action === 'quick-seed' || action === 'none') && details.targetOrgId === fillOrgId
+      ? recommendation
+      : null;
   }
   return hero.kind === 'forge' && action === 'clone' ? recommendation : null;
 }
@@ -346,8 +354,14 @@ export const HomePage: React.FC = () => {
   const runRecorded = (runs.recent?.length ?? 0) > 0;
 
   // Counted only for the heroes that say it: filling one org, or Forge.
-  const smartAction = useSmartAction(hero.kind === 'seed' || hero.kind === 'forge');
-  const why = whyOf(hero, smartAction.recommendation);
+  /** The org the fill hero fills: the one it leads with, or another chosen under it. */
+  const fill = useFillChoice(
+    registered ?? NO_ORGS,
+    hero.kind === 'seed' ? registered?.find((org) => org.id === hero.orgId) : undefined,
+  );
+  const fillOrgId = fill.target?.id;
+  const smartAction = useSmartAction(hero.kind === 'seed' || hero.kind === 'forge', fillOrgId);
+  const why = whyOf(hero, fillOrgId, smartAction.recommendation);
 
   /**
    * Real health figures for the selected org. Every field is nullable: a
@@ -502,20 +516,21 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
           )}
-          {hero.kind === 'seed' && (
+          {hero.kind === 'seed' && fill.target && (
             <div className="flex flex-col h-full" data-testid="fill-hero-card">
               <div className="flex items-center gap-2 mb-3">
                 <Sprout className="w-6 h-6 shrink-0 text-hue-green" aria-hidden="true" />
                 <h1 tabIndex={-1} className={HERO_HEADING}>
-                  {t('home.fillOrg', { alias: hero.alias })}
+                  {t('home.fillOrg', { alias: orgDisplayName(fill.target) })}
                 </h1>
               </div>
               <p className="text-sm text-text-secondary mb-4">{t('home.fillOrgDesc')}</p>
               {why && <SmartActionWhy recommendation={why} />}
-              <div className="mt-auto pt-2">
+              <FillOrgChoice choice={fill} />
+              <div className="mt-auto pt-4">
                 <Button
                   variant="primary"
-                  onClick={() => navigate('seed', fillIntentOf(hero.orgId))}
+                  onClick={() => fillOrgId && openOn(fillOrgId, 'seed', fillIntentOf(fillOrgId))}
                   data-testid="fill-hero-btn"
                 >
                   {t('home.fillOrgAction')}

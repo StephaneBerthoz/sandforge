@@ -452,10 +452,14 @@ function WelcomePageView(
                                     (d) => formatRelativeTime(d),
                                   ) ?? t('common.dateUnknown'),
                               })
-                            : t('onboarding.suggestSeedFor', {
-                                alias:
-                                  hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
-                              })}
+                            : hero.kind !== 'seed' && fillTarget === undefined
+                              ? // The sandbox connected may be a copy of
+                                // production: none is named to fill.
+                                t('onboarding.welcomeTagline')
+                              : t('onboarding.suggestSeedFor', {
+                                  alias:
+                                    hero.kind === 'seed' ? hero.alias : orgDisplayName(fillTarget),
+                                })}
             </p>
             <div className="flex flex-wrap gap-3 justify-center mb-4">
               {hero.kind === 'firstOrg' && (

@@ -254,6 +254,32 @@ test.describe('Home page', () => {
     await expect(page.getByTestId('forge-hero-card')).toHaveCount(0);
   });
 
+  test('fills another org than the one an import selected, chosen by keyboard before Seed opens', async ({
+    page,
+  }) => {
+    const first = { ...DEV_SANDBOX, orgType: 'Scratch' };
+    await answerOrgList(page, [first, { ...first, id: 'org-second', alias: 'second-scratch' }]);
+    await sendExtensionMessage(page, {
+      type: 'org:selected',
+      id: 'selected-by-the-import',
+      payload: { orgId: first.id },
+    });
+    await answerHeroHistory(page);
+    const hero = page.getByTestId('fill-hero-card');
+    const choice = hero.getByRole('combobox', { name: 'Org to fill' });
+    await expect(choice).toHaveValue(first.id);
+    await choice.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(
+      'Fill second-scratch with demo data',
+    );
+    await expect(choice).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await requestIds(page, 'org:select')).length).toBeGreaterThan(0);
+    await expect(page.getByTestId('fill-hero-card')).toHaveCount(0);
+  });
+
   /**
    * Quick actions opened Forge, Monitor and Automation and nothing else: Home
    * lists every module now, in the launcher's groups, each with what it does.

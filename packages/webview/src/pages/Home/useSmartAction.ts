@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { SmartActionRecommendation } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOrgStore } from '../../stores/useOrgStore';
-import { orgToFill } from '../../utils/orgToFill';
+import { canFill, orgToFill } from '../../utils/orgToFill';
 
 /** Payload returned by the smart-action:analyze bridge response. */
 interface SmartActionPayload {
@@ -32,23 +32,28 @@ export interface SmartActionState {
  * The org analysed is the selected one when it is a sandbox, a scratch org or
  * a Developer Edition, else the first connected org that is: it was the first
  * connected org, whatever was selected, a production org included. The source
- * is the first other connected org.
+ * is the first other connected org. Under the fill of one org (`fillOrgId`),
+ * that org is counted alone: read beside another that holds data, it was told
+ * to clone from it, and the fill said nothing of what the org holds.
  *
  * Asked only while the hero has a use for the counts (`asked`): they are read
  * from the org, and a hero that does not say them has no reason to.
  *
  * Results are cached for 5 minutes on the extension side.
  */
-export function useSmartAction(asked: boolean): SmartActionState {
+export function useSmartAction(asked: boolean, fillOrgId?: string): SmartActionState {
   const orgs = useOrgStore((s) => s.orgs);
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
 
   const connectedOrgs = useMemo(() => orgs.filter((o) => o.status === 'connected'), [orgs]);
 
-  const targetOrgId = orgToFill(connectedOrgs, selectedOrgId)?.id ?? '';
-  const sourceOrgId = targetOrgId
-    ? connectedOrgs.find((org) => org.id !== targetOrgId)?.id
-    : undefined;
+  // Forge copies into a sandbox whose kind is still to read too.
+  const target = orgToFill(connectedOrgs, selectedOrgId) ?? connectedOrgs.find(canFill);
+  const targetOrgId = fillOrgId ?? target?.id ?? '';
+  const sourceOrgId =
+    targetOrgId && fillOrgId === undefined
+      ? connectedOrgs.find((org) => org.id !== targetOrgId)?.id
+      : undefined;
 
   const queryPayload = useMemo(
     () => ({

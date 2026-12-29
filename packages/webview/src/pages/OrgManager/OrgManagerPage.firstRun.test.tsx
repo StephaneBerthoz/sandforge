@@ -433,6 +433,33 @@ describe('after the first org is connected', () => {
       });
     });
 
+    it('says why the org offered comes first, and fills another once it is chosen', () => {
+      const second: SalesforceOrg = { ...scratch, id: 'org-second', alias: 'feature-y' };
+      importOrgs([prod, uat, scratch, second], 'org-scratch');
+
+      const card = screen.getByTestId('org-connected-next');
+      expect(within(card).getByTestId('fill-org-why').textContent).toContain(
+        'feature-x comes first because it is the org selected.',
+      );
+      const select = within(card).getByLabelText('Org to fill');
+      expect(within(select).getAllByRole('option')).toHaveLength(2);
+
+      fireEvent.change(select, { target: { value: 'org-second' } });
+      const fill = screen.getByTestId('org-connected-next-fill');
+      expect(fill.textContent).toBe('Fill feature-y with demo data');
+      fireEvent.click(fill);
+      expect(useAppStore.getState().navigationIntent).toMatchObject({
+        seedMode: 'fill',
+        targetOrgId: 'org-second',
+      });
+    });
+
+    it('never picks, among several orgs, a sandbox whose kind is not read yet', () => {
+      importOrgs([uat, prod], null);
+      expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();
+      expect(screen.getByTestId('org-connected-next-clone')).toBeDefined();
+    });
+
     it('never offers to fill a Dev Hub, which holds your own work', () => {
       importOrgs([hub, prod], null);
 

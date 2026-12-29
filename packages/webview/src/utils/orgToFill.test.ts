@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SalesforceOrg } from '@sandforge/shared';
-import { canFill, orgToFill } from './orgToFill';
+import { canFill, orgsToFill, orgToFill } from './orgToFill';
 
 const org = (
   id: string,
@@ -35,6 +35,42 @@ describe('orgToFill', () => {
     const hub = { ...org('hub', 'Developer'), devHub: true as const };
     expect(orgToFill([hub, org('scratch', 'Scratch')], null)?.id).toBe('scratch');
     expect(orgToFill([hub], null)?.id).toBe('hub');
+  });
+
+  it('passes over a sandbox whose kind is not known yet, and a copy of production, for one it knows', () => {
+    const unread = org('unread', 'Sandbox');
+    const full = { ...org('full', 'Sandbox'), sandboxType: 'Full' as const };
+    const dev = { ...org('dev', 'Sandbox'), sandboxType: 'Developer' as const };
+    const prod = org('prod', 'Production');
+    expect(orgToFill([unread, full, dev], null)?.id).toBe('dev');
+    expect(orgToFill([full, prod, unread], 'prod')).toBeUndefined();
+    // Selected, a sandbox whose kind is not read yet is the person's own
+    // choice; a copy of production is not one to fill all the same.
+    expect(orgToFill([unread, dev], 'unread')?.id).toBe('unread');
+    expect(orgToFill([full, dev], 'full')?.id).toBe('dev');
+  });
+
+  it('still fills the one org connected before its kind is read, never when it is a copy of production', () => {
+    const expired = org('old', 'Scratch', 'expired');
+    expect(orgToFill([org('unread', 'Sandbox'), expired], null)?.id).toBe('unread');
+    const uat = { ...org('uat', 'Sandbox'), staging: true };
+    expect(orgToFill([uat], 'uat')).toBeUndefined();
+  });
+
+  it('lists the orgs to choose from: no production org, no copy of one, no sandbox of a kind unknown, no Dev Hub', () => {
+    const orgs = [
+      org('prod', 'Production'),
+      org('odd', 'Trial' as SalesforceOrg['orgType']),
+      org('unread', 'Sandbox'),
+      { ...org('partial', 'Sandbox'), sandboxType: 'Partial' as const },
+      { ...org('pro', 'Sandbox'), sandboxType: 'DeveloperPro' as const },
+      { ...org('staging', 'Sandbox'), sandboxType: 'Developer' as const, staging: true },
+      { ...org('hub', 'Developer'), devHub: true as const },
+      org('gone', 'Scratch', 'expired'),
+      org('scratch', 'Scratch'),
+      org('de', 'Production', 'connected', 'Developer Edition'),
+    ];
+    expect(orgsToFill(orgs).map(({ id }) => id)).toEqual(['pro', 'scratch', 'de']);
   });
 
   it('never fills an org that is not connected', () => {

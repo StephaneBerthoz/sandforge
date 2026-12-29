@@ -379,6 +379,55 @@ describe('HomePage', () => {
     });
   });
 
+  it('says why the org to fill comes first among several, counts it alone, and lets another be chosen', () => {
+    // After an import of several orgs the first scratch org was offered its
+    // fill, whatever it held, with no word of the others.
+    const first = createMockOrg({ id: 'org-1', alias: 'first-scratch', orgType: 'Scratch' });
+    const empty = createMockOrg({ id: 'org-2', alias: 'empty-scratch', orgType: 'Scratch' });
+    useOrgStore.setState({ orgs: [first, empty], selectedOrgId: 'org-1' });
+    mockHeroHistory = { orgId: 'org-1' };
+    mockAnalysisState.data = {
+      recommendation: {
+        action: 'none',
+        reasonKey: '',
+        details: {
+          targetOrgId: 'org-1',
+          recordCounts: { Account: 900, Contact: 2000, Opportunity: 400, Case: 300, Lead: 120 },
+        },
+      },
+    };
+    render(<HomePage />);
+
+    const hero = screen.getByTestId('fill-hero-card');
+    expect(within(hero).getByTestId('home-hero-why').textContent).toContain(
+      'first-scratch: 900 accounts, 2,000 contacts',
+    );
+    expect(within(hero).getByTestId('fill-org-why').textContent).toContain(
+      'first-scratch comes first because it is the org selected.',
+    );
+    const asked = (): unknown =>
+      bridgeQueryCalls.filter((call) => call.requestType === 'smart-action:analyze').at(-1)
+        ?.payload;
+    expect(asked()).toEqual({ targetOrgId: 'org-1' });
+
+    fireEvent.change(within(hero).getByLabelText('Org to fill'), { target: { value: 'org-2' } });
+    expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe(
+      'Fill empty-scratch with demo data',
+    );
+    expect(asked()).toEqual({ targetOrgId: 'org-2' });
+    // The counts of the first org are not said of the second.
+    expect(within(hero).queryByTestId('home-hero-why')).toBeNull();
+
+    fireEvent.click(within(hero).getByTestId('fill-hero-btn'));
+    expect(useOrgStore.getState().selectedOrgId).toBe('org-2');
+    expect(mockSendBridge).toHaveBeenCalledWith('org:select', { orgId: 'org-2' });
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedMode: 'fill',
+      targetOrgId: 'org-2',
+    });
+  });
+
   it('leads a copy of production connected alone to Back into service, never to demo data', () => {
     // A Full copy holding production's people was offered "Fill DevSandbox
     // with demo data", as an empty Developer Edition org is.

@@ -84,6 +84,20 @@ describe('useSmartAction', () => {
     expect(queryCalls.at(-1)?.payload).toEqual({ targetOrgId: 'sbx', sourceOrgId: 'prod' });
   });
 
+  it('counts the org a fill is offered to alone, whatever other org is connected', () => {
+    // Read beside an org that holds data, an empty one was told to clone from
+    // it, and the fill said nothing of what the org holds.
+    useOrgStore.setState({
+      orgs: [
+        createMockOrg({ id: 'full-of-data', orgType: 'Scratch' }),
+        createMockOrg({ id: 'empty', orgType: 'Scratch' }),
+      ],
+      selectedOrgId: 'full-of-data',
+    });
+    renderHook(() => useSmartAction(true, 'empty'));
+    expect(queryCalls.at(-1)).toEqual({ payload: { targetOrgId: 'empty' }, skip: false });
+  });
+
   it('asks nothing when every connected org is a production org', () => {
     useOrgStore.setState({
       orgs: [

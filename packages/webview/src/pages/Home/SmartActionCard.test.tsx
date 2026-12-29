@@ -81,11 +81,13 @@ describe('SmartActionWhy says why the hero leads with its step, and offers no st
     }
   });
 
-  it('says nothing when the analysis recommends nothing', () => {
-    const { container } = render(
+  it('says the counts alone when the analysis recommends nothing', () => {
+    render(
       <SmartActionWhy recommendation={createRecommendation({ action: 'none', reasonKey: '' })} />,
     );
-    expect(container.innerHTML).toBe('');
+    const why = screen.getByTestId('home-hero-why');
+    expect(why.querySelector('p')).toBeNull();
+    expect(why.textContent).toMatch(/^org-1: 0 accounts, /);
   });
 
   it('says an empty org is empty, whatever its kind: a Developer Edition is no sandbox', () => {

@@ -522,6 +522,22 @@ describe('WelcomePage', () => {
     expect(screen.getByTestId('welcome-open-seed-btn')).toBeDefined();
   });
 
+  it('names no org to fill while the one sandbox beside a production org may be a copy of it', () => {
+    mockOrgState.orgs = [
+      CONNECTED_PROD,
+      { ...CONNECTED_DEV, id: 'sbx', alias: 'sbx-org', orgType: 'Sandbox' },
+    ];
+    mockOrgState.selectedOrgId = CONNECTED_PROD.id;
+    render(<WelcomePage onComplete={onComplete} />);
+    toLastStep();
+    expect(screen.getByTestId('welcome-suggestion').textContent).toBe('onboarding.welcomeTagline');
+    fireEvent.click(screen.getByTestId('welcome-open-seed-btn'));
+    expect(mockNavigate).toHaveBeenCalledWith('seed', {
+      seedMode: 'quick-seed',
+      targetOrgId: undefined,
+    });
+  });
+
   it('should call onComplete when Skip is clicked', () => {
     render(<WelcomePage onComplete={onComplete} />);
     fireEvent.click(screen.getByTestId('skip-button'));

@@ -139,6 +139,13 @@
       "hoursAgo": "há {{count}}h"
     },
     "selectOrg": "Selecione uma org",
+    "fillChoice": {
+      "label": "Org a preencher",
+      "whySelected": "{{alias}} vem primeiro porque é a org selecionada.",
+      "whyFirst": "{{alias}} vem primeiro na sua lista de orgs.",
+      "leftOut": "Fora da lista: as orgs de produção, as cópias da produção, os Dev Hubs e as sandboxes cujo tipo ainda não foi lido.",
+      "kindUnread": "O SandForge ainda não leu se {{alias}} é uma cópia da produção: verifique antes de preenchê-la."
+    },
     "orgStatus_connected": "Conectada",
     "orgStatus_expired": "Sessão expirada",
     "orgStatus_error": "Erro de conexão",

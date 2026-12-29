@@ -139,6 +139,13 @@
       "hoursAgo": "vor {{count}}h"
     },
     "selectOrg": "Org auswählen",
+    "fillChoice": {
+      "label": "Zu füllende Org",
+      "whySelected": "{{alias}} steht an erster Stelle, weil es die ausgewählte Org ist.",
+      "whyFirst": "{{alias}} steht in Ihrer Org-Liste an erster Stelle.",
+      "leftOut": "Nicht aufgeführt: Produktions-Orgs, Kopien der Produktion, Dev Hubs und Sandboxes, deren Art noch nicht gelesen wurde.",
+      "kindUnread": "SandForge hat noch nicht gelesen, ob {{alias}} eine Kopie der Produktion ist: Prüfen Sie es, bevor Sie die Org füllen."
+    },
     "orgStatus_connected": "Verbunden",
     "orgStatus_expired": "Sitzung abgelaufen",
     "orgStatus_error": "Verbindungsfehler",

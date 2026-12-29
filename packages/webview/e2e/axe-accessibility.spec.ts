@@ -2272,6 +2272,40 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(await checkAccessibility(page));
     });
 
+    test('Home with two scratch orgs and a sandbox of a kind unknown: why the first is offered, and the choice of another', async ({
+      page,
+    }) => {
+      await navigateToModule(bridge, page, 'home', 'home-page', { theme });
+      const scratch = { ...DEV_SANDBOX, orgType: 'Scratch' };
+      await bridge.seedOrgs([
+        scratch,
+        { ...scratch, id: 'org-second', alias: 'second-scratch' },
+        { ...DEV_SANDBOX, id: 'org-unread', alias: 'unread-sandbox' },
+      ]);
+      await sendExtensionMessage(page, {
+        type: 'org:selected',
+        id: 'selected-by-the-import',
+        payload: { orgId: scratch.id },
+      });
+      await postedMessage(page, 'reports:audit', (m) => m.limit === 1);
+      await answerAll(page, 'reports:audit', 'reports:audit:response', {
+        entries: [],
+        total: 0,
+        offset: 0,
+        facets: { modules: [], orgs: [] },
+      });
+      await bridge.waitForMessage('checkpoint:list', { timeout: 10_000 });
+      await answerAll(page, 'checkpoint:list', 'checkpoint:list:response', { checkpoints: [] });
+      const hero = page.getByTestId('fill-hero-card');
+      await expect(hero.getByTestId('fill-org-why')).toContainText(
+        `${DEV_SANDBOX.alias} comes first because it is the org selected.`,
+      );
+      await expect(hero.getByTestId('fill-org-left-out')).toBeVisible();
+      await expect(hero.getByRole('combobox', { name: 'Org to fill' })).toBeVisible();
+
+      expectNoViolations(await checkAccessibility(page));
+    });
+
     test('Home after a fill of its one Developer Edition and a checkpoint: the line of state with Rewind… and Fill again', async ({
       page,
     }) => {

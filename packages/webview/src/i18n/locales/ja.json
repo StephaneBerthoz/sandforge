@@ -129,6 +129,13 @@
       "hoursAgo": "{{count}}時間前"
     },
     "selectOrg": "組織を選択",
+    "fillChoice": {
+      "label": "データを投入する組織",
+      "whySelected": "{{alias}} は選択中の組織のため、最初に表示しています。",
+      "whyFirst": "{{alias}} は組織一覧の先頭にあるため、最初に表示しています。",
+      "leftOut": "一覧にないもの: 本番組織、本番のコピー、Dev Hub、種類をまだ読み取っていない Sandbox。",
+      "kindUnread": "{{alias}} が本番のコピーかどうかを、SandForge はまだ読み取っていません。投入する前に確認してください。"
+    },
     "orgStatus_connected": "接続済み",
     "orgStatus_expired": "セッション期限切れ",
     "orgStatus_error": "接続エラー",

@@ -81,7 +81,8 @@ function ownCountsOf(t: TFunction, org: string, own: readonly OrgOwnObject[]): s
  * It showed an "NN% confidence" badge, a fixed number per rule rather than a
  * measurement, and a tooltip in English whatever the language.
  *
- * Nothing when the analysis recommends nothing.
+ * When the analysis recommends nothing, the counts alone: a fill offered to an
+ * org that holds a working set says what it holds.
  */
 export const SmartActionWhy: React.FC<SmartActionWhyProps> = ({ recommendation }) => {
   const { t } = useTranslation();
@@ -96,8 +97,6 @@ export const SmartActionWhy: React.FC<SmartActionWhyProps> = ({ recommendation }
     return orgDisplayName(org, id);
   };
 
-  if (recommendation.action === 'none') return null;
-
   const targetOrgName = nameOf(targetOrgId);
   const counted: Array<{ of: string; line: string }> = [
     { of: 'target', line: countsOf(t, targetOrgName, recordCounts) },
@@ -111,7 +110,9 @@ export const SmartActionWhy: React.FC<SmartActionWhyProps> = ({ recommendation }
 
   return (
     <div className="mb-4 text-xs text-text-secondary" data-testid="home-hero-why">
-      <p className="text-text-primary">{t(recommendation.reasonKey)}</p>
+      {recommendation.action !== 'none' && (
+        <p className="text-text-primary">{t(recommendation.reasonKey)}</p>
+      )}
       <ul className="mt-1 space-y-0.5 break-words">
         {counted.map(({ of, line }) => (
           <li key={of}>{line}</li>
