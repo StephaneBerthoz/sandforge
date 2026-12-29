@@ -139,7 +139,7 @@ export function joinedWords(jobs: readonly LoadJobRead[]): string {
  * load and to be confirmed, or that one has not ended. Undefined when no job
  * changes what the removal says of the load.
  */
-export function removalRefusedForJobs(
+function removalRefusedForJobs(
   jobs: readonly LoadJobRead[],
 ): { message: string; code: string } | undefined {
   if (recordsJoined(jobs) > 0) return { message: jobEndedWords(jobs), code: LOAD_JOB_ENDED };
@@ -148,6 +148,26 @@ export function removalRefusedForJobs(
     new Map(jobs.map(({ job, read }) => [job, read.state])),
     'load',
   );
+}
+
+/**
+ * `refused`, of a load with nothing left to remove, once its Bulk API jobs no
+ * answer came for are read back: taken back while one ran, a load was said
+ * removed already whatever that job had written since. An org the guard
+ * refuses the delete of (`guarded`) is not read, nor one of a load refused
+ * for anything else.
+ */
+export async function refusedForItsJobs<Load extends { orgId: string }>(
+  refused: { message: string; code: string } | undefined,
+  load: Load | undefined,
+  org: {
+    guarded: (orgId: string) => boolean;
+    read: (load: Load) => Promise<readonly LoadJobRead[]>;
+  },
+): Promise<{ message: string; code: string } | undefined> {
+  const nothingLeft = refused?.code === 'ALREADY_REMOVED' || refused?.code === 'NOTHING_TO_REMOVE';
+  if (!load || !nothingLeft || org.guarded(load.orgId)) return refused;
+  return removalRefusedForJobs(await org.read(load).catch(() => [])) ?? refused;
 }
 
 /** Why a removal confirmed before the jobs were read deletes nothing: it would take more than was confirmed. */

@@ -5,7 +5,7 @@ import {
   joinedWords,
   readLoadJobs,
   recordsJoined,
-  removalRefusedForJobs,
+  refusedForItsJobs,
   type LoadJobRead,
 } from './loadJobs.js';
 import type { StoppedCall } from './SasReferenceIdMappingStore.js';
@@ -138,23 +138,43 @@ describe('joinedWords', () => {
   });
 });
 
-describe('removalRefusedForJobs', () => {
-  it('says a job that ended with records, or one that runs on, and nothing of any other', async () => {
-    const store = { answerJob: vi.fn(async () => true) };
-    const read = async (state: string | Error) =>
-      readLoadJobs(store, [STOPPED], orgWithJob(state, [fakeId('003', 1)]).conn, {
-        now: () => NOW,
-      });
+describe('refusedForItsJobs', () => {
+  const LOAD = { orgId: 'org' };
+  const REMOVED = { code: 'ALREADY_REMOVED', message: 'already removed' };
+  const readOf = (state: string | Error) => () =>
+    readLoadJobs(
+      { answerJob: vi.fn(async () => true) },
+      [STOPPED],
+      orgWithJob(state, [fakeId('003', 1)]).conn,
+      { now: () => NOW },
+    );
+  const open = () => false;
 
-    expect(removalRefusedForJobs(await read('JobComplete'))).toMatchObject({
+  it('says a job that ended with records, or one that runs on, and nothing of any other', async () => {
+    const said = (read: () => Promise<readonly LoadJobRead[]>) =>
+      refusedForItsJobs(REMOVED, LOAD, { guarded: open, read });
+
+    expect(await said(readOf('JobComplete'))).toMatchObject({
       code: 'LOAD_JOB_ENDED',
       message: expect.stringContaining('check what a removal takes now, then confirm it again'),
     });
-    expect(removalRefusedForJobs(await read('InProgress'))).toMatchObject({
+    expect(await said(readOf('InProgress'))).toMatchObject({
       code: 'JOB_UNDERWAY',
       message: expect.stringContaining('remove the load again once it has'),
     });
-    expect(removalRefusedForJobs(await read(new Error('NOT_FOUND')))).toBeUndefined();
-    expect(removalRefusedForJobs([])).toBeUndefined();
+    expect(await said(readOf(new Error('NOT_FOUND')))).toBe(REMOVED);
+    expect(await said(async () => [])).toBe(REMOVED);
+    expect(await said(async () => Promise.reject(new Error('no session')))).toBe(REMOVED);
+  });
+
+  it('asks nothing of an org the guard refuses, nor for a load refused for anything else', async () => {
+    const read = vi.fn(readOf('InProgress'));
+    const changed = { code: 'LOAD_CHANGED', message: 'changed' };
+
+    expect(await refusedForItsJobs(REMOVED, LOAD, { guarded: () => true, read })).toBe(REMOVED);
+    expect(await refusedForItsJobs(changed, LOAD, { guarded: open, read })).toBe(changed);
+    expect(await refusedForItsJobs(REMOVED, undefined, { guarded: open, read })).toBe(REMOVED);
+    expect(await refusedForItsJobs(undefined, LOAD, { guarded: open, read })).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
   });
 });

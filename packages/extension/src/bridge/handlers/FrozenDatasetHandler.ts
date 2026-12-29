@@ -178,7 +178,7 @@ import {
   jobEndedWords,
   readLoadJobs,
   recordsJoined,
-  removalRefusedForJobs,
+  refusedForItsJobs,
   type LoadJobRead,
 } from '../../modules/frozendataset/loadJobs.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
@@ -6054,7 +6054,10 @@ export class FrozenDatasetHandler implements DomainHandler {
     const refused = removalRefusalOf(load, parsed);
     const sweepAlone = parsed.sweep === true && refused?.code === 'ALREADY_REMOVED';
     if ((refused && !sweepAlone) || !load) {
-      const said = refused && load ? await this.refusedForItsJobs(store, load, refused) : refused;
+      const said = await refusedForItsJobs(refused, load, {
+        guarded: (orgId) => this.removalGuardRefusals(orgId, 0).length > 0,
+        read: (of) => this.readLoadJobs(store, of.orgId, openCallsOfLoad(of)),
+      });
       if (said) refuse(said.message, said.code);
       return;
     }
@@ -6550,23 +6553,6 @@ export class FrozenDatasetHandler implements DomainHandler {
     if (!open.some(({ call }) => call.job !== undefined)) return [];
     const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
     return readLoadJobs(store, open, jsforceBulk(conn));
-  }
-
-  /**
-   * `refused`, of a load with nothing left to remove, once its Bulk API jobs
-   * no answer came for are read back: taken back while one ran, a load was
-   * said removed already whatever that job had written since.
-   */
-  private async refusedForItsJobs(
-    store: SasReferenceIdMappingStore,
-    load: RecordedLoad,
-    refused: { message: string; code: string },
-  ): Promise<{ message: string; code: string }> {
-    if (refused.code !== 'ALREADY_REMOVED' && refused.code !== 'NOTHING_TO_REMOVE') return refused;
-    // An org the guard refuses the delete of is not read.
-    if (this.removalGuardRefusals(load.orgId, 0).length > 0) return refused;
-    const jobs = await this.readLoadJobs(store, load.orgId, openCallsOfLoad(load)).catch(() => []);
-    return removalRefusedForJobs(jobs) ?? refused;
   }
 
   /** Answer a `frozen:remove` that removes nothing, on its error channel. */
