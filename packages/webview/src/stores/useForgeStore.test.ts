@@ -2453,8 +2453,41 @@ describe('the plan of the run under review, taken by the store', () => {
     );
   }
 
+  it('takes the answer of the last plan asked for alone, and none when none was', () => {
+    // Every panel hears every answer: one of an earlier graph, of another org
+    // or mode, brought its personal fields to the graph under review.
+    const answer = {
+      plan: createMockPlan(),
+      graph: createMockGraph([
+        createMockNode({ objectApiName: 'Contact', piiFields: ['LastName'] }),
+      ]),
+    };
+    getState().setGraph(
+      createMockGraph([createMockNode({ objectApiName: 'Contact', fieldCount: 0 })]),
+    );
+    getState().setPhase('review');
+
+    post('forge:plan:response', answer);
+    getState().awaitPersonalFields();
+    getState().awaitPlan('wv-plan-2', false);
+    post('forge:plan:response', answer);
+    post('forge:plan:error', { message: 'Describe failed on Contact' });
+
+    expect(getState()).toMatchObject({
+      plan: null,
+      planError: null,
+      personalFieldsRead: { reading: true },
+      graph: { nodes: [{ piiFields: [] }] },
+    });
+
+    getState().awaitPlan('wv-plan-1', false);
+    post('forge:plan:response', answer);
+    expect(getState().graph?.nodes[0].piiFields).toEqual(['LastName']);
+  });
+
   it('takes the plan while the run is under review, whatever screen is drawn', () => {
     getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
     post('forge:plan:error', { message: 'Describe failed on Account' });
     expect(getState().planError).toBe('Describe failed on Account');
 
@@ -2470,6 +2503,7 @@ describe('the plan of the run under review, taken by the store', () => {
       createMockGraph([createMockNode({ objectApiName: 'Contact', fieldCount: 0 })]),
     );
     getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
 
     post('forge:plan:response', {
       plan: createMockPlan(),
@@ -2506,6 +2540,7 @@ describe('the plan of the run under review, taken by the store', () => {
     getState().awaitPersonalFields();
     getState().setGraph(createMockGraph([createMockNode({ objectApiName: 'Account' })]));
     getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
 
     expect(getState().personalFieldsRead).toBeNull();
     post('forge:plan:response', { plan: createMockPlan(), personalFieldsNotRead: ['Account'] });
@@ -2519,13 +2554,16 @@ describe('the plan of the run under review, taken by the store', () => {
     expect(getState().planError).toBeNull();
 
     getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
     post('forge:plan:response', { plan: createMockPlan() }, 'https://example.com');
     expect(getState().plan).toBeNull();
   });
 
   it('forgets why the last plan failed when a new run starts', () => {
     getState().setPhase('review');
+    getState().awaitPlan('wv-plan-1', false);
     post('forge:plan:error', { message: 'Describe failed on Account' });
+    expect(getState().planError).toBe('Describe failed on Account');
     getState().setConfig(createMockConfig());
     expect(getState().planError).toBeNull();
   });

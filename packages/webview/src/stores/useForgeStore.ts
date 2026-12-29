@@ -2346,10 +2346,7 @@ function takePlanMessage(event: MessageEvent): void {
   if (data.type !== 'forge:plan:response' && data.type !== 'forge:plan:error') return;
   const store = useForgeStore.getState();
   const asked = store.planAsked?.requestId;
-  const ours = asked !== undefined && data.correlationId === asked;
-  if (asked !== undefined && data.correlationId !== undefined && !ours) return;
-  const underReview = store.phase === 'review';
-  if (!underReview && !ours) return;
+  if (asked === undefined || data.correlationId !== asked) return;
   if (data.type === 'forge:plan:error') {
     const payload = (data.payload ?? {}) as { message?: unknown };
     useForgeStore.setState({
@@ -2366,7 +2363,7 @@ function takePlanMessage(event: MessageEvent): void {
   store.setPlan(payload.plan);
   // Waited for, they are taken wherever the page is: left with Back before
   // they came, Review said on its return that the graph names none.
-  if (payload.graph && (underReview || store.personalFieldsRead?.reading)) {
+  if (payload.graph && (store.phase === 'review' || store.personalFieldsRead?.reading)) {
     store.fillPersonalFields(payload.graph);
   }
   useForgeStore.setState({
