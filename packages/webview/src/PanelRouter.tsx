@@ -123,8 +123,6 @@ const panelComponents: Record<string, PanelPage> = {
     'howTo',
     'moduleSummary',
     'orgAutomation',
-    // Said of a backup taken as a user without View All Data.
-    'readAs',
     'runResults',
   ]),
   automation: page(() => import('./pages/Automation/AutomationPage'), 'AutomationPage', [

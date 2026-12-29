@@ -265,6 +265,13 @@ vi.mock('../../bridge/sendBridgeMessage', async (importOriginal) => ({
 const mockNavigate = vi.fn();
 let mockNavigationIntent: Record<string, unknown> | null = null;
 const mockClearNavigationIntent = vi.fn();
+// Backups comes in a chunk of its own, a moment after its tab is opened: what
+// is asked here is what the tab says, so it is drawn with the page.
+vi.mock('./dataOpsParts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./dataOpsParts')>()),
+  BackupPanel: (await import('./BackupPanel')).BackupPanel,
+}));
+
 vi.mock('../../stores/useAppStore', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({

@@ -45,9 +45,15 @@ import { BentoTile } from '../../components/ui/BentoGrid';
 import { fadeIn } from '../../motion/presets';
 import { sayErrorsOf } from '../../utils/channelWords';
 import { DATAOPS_ERRORS, dataOpsErrorWords } from './dataOpsRefusal';
-import { BackupPanel, type RestoreCounts, type RestoreOptions } from './BackupPanel';
+import type { RestoreCounts, RestoreOptions } from './BackupPanel';
 import { BackupCreate } from './BackupCreate';
-import { AnonymizePanel, CleanupPanel, CompliancePanel, EmptyPanel } from './dataOpsParts';
+import {
+  AnonymizePanel,
+  BackupPanel,
+  CleanupPanel,
+  CompliancePanel,
+  EmptyPanel,
+} from './dataOpsParts';
 import {
   isDataOpsTab,
   landingOf,

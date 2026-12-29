@@ -164,6 +164,14 @@ describe('DataOpsPage once the tab of a run is left', () => {
     );
   });
 
+  it('draws the backups once their tab is opened, its code fetched then', async () => {
+    await openOn('emptying');
+    expect(screen.queryByTestId('backup-panel')).not.toBeInTheDocument();
+
+    await go('backup');
+    expect(await screen.findByTestId('backup-panel')).toBeInTheDocument();
+  });
+
   it('keeps the result of an emptying that ended under another tab until it was seen', async () => {
     await emptyUat();
     await go('backup');

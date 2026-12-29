@@ -4,6 +4,7 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { CompliancePanelProps } from './CompliancePanel';
 import type { CleanupPanelProps } from './CleanupPanel';
 import type { AnonymizePanelProps } from './AnonymizePanel';
+import type { BackupPanelProps } from './BackupPanel';
 import type { EmptyPanelProps } from './empty/EmptyPanel';
 import type { MaskingVerifyProps } from './MaskingVerify';
 import type { RefusedReasonsProps } from './RefusedReasons';
@@ -13,23 +14,32 @@ import { lazyPart } from '../../utils/loadOnce';
 /*
  * The tabs of the DataOps page its first paint does not draw, each a chunk of
  * its own fetched the first time it is opened: Masking, the tab the page opens
- * on, is fetched once the page has painted, and Personal data, Cleanup and
- * Emptying once their tab is chosen. Their words are the page's own
- * namespace, loaded with the page. The page parsed 900 kB before it painted
- * while it held the last three, its budget to the byte; and 1,009 kB while it
- * held Masking, past its budget of 1 MB once the masking in slices came: the
- * tab's 160 kB, zod's 97 of them, for the template schema built beside the
- * constants its editor reads.
+ * on, is fetched once the page has painted, and Backups, Personal data,
+ * Cleanup and Emptying once their tab is chosen. Most of their words are the
+ * page's own namespace, loaded with the page. The page parsed 900 kB before it
+ * painted while it held Personal data, Cleanup and Emptying, its budget to the
+ * byte; 1,009 kB while it held Masking, past its budget of 1 MB once the
+ * masking in slices came: the tab's 160 kB, zod's 97 of them, for the template
+ * schema built beside the constants its editor reads; and 959.6 kB, of the 960
+ * it may now, while it held Backups.
  */
 
+// Why records of an object stayed is said in the words the Emptying tab has for it.
 const LoadedCompliancePanel = lazyPart(() =>
-  withEnglish(() => import('./CompliancePanel'), [])().then((module) => ({
+  withEnglish(() => import('./CompliancePanel'), ['dataopsEmpty'])().then((module) => ({
     default: module.CompliancePanel,
   })),
 );
 
+const LoadedBackupPanel = lazyPart(() =>
+  // What it says of a backup taken as a user without View All Data.
+  withEnglish(() => import('./BackupPanel'), ['readAs'])().then((module) => ({
+    default: module.BackupPanel,
+  })),
+);
+
 const LoadedCleanupPanel = lazyPart(() =>
-  withEnglish(() => import('./CleanupPanel'), [])().then((module) => ({
+  withEnglish(() => import('./CleanupPanel'), ['dataopsEmpty'])().then((module) => ({
     default: module.CleanupPanel,
   })),
 );
@@ -92,6 +102,15 @@ export const AnonymizePanel: FC<AnonymizePanelProps> = (props) => (
   <PartBoundary>
     <PartSuspense fallback={null}>
       <LoadedAnonymizePanel {...props} />
+    </PartSuspense>
+  </PartBoundary>
+);
+
+/** The Backups tab: what the runs and a backup asked for kept, restored or deleted from there. */
+export const BackupPanel: FC<BackupPanelProps> = (props) => (
+  <PartBoundary>
+    <PartSuspense fallback={null}>
+      <LoadedBackupPanel {...props} />
     </PartSuspense>
   </PartBoundary>
 );

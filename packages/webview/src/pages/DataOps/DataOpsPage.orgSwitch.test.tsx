@@ -21,6 +21,13 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => host.api,
 }));
 
+// Backups comes in a chunk of its own, a moment after its tab is opened: what
+// is asked here is what the tab says, so it is drawn with the page.
+vi.mock('./dataOpsParts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./dataOpsParts')>()),
+  BackupPanel: (await import('./BackupPanel')).BackupPanel,
+}));
+
 const TEMPLATE = {
   id: 'tpl-1',
   name: 'GDPR',
