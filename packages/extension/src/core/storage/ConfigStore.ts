@@ -173,6 +173,7 @@ export class ConfigStore {
   clearCategory(category: string): number {
     let count = 0;
     this.update((entries) => {
+      count = 0;
       for (const [key, entry] of Object.entries(entries)) {
         if (entry.category === category) {
           delete entries[key];
@@ -186,7 +187,18 @@ export class ConfigStore {
 
   /** Clear all config entries */
   clearAll(): void {
-    this.write({});
+    this.exclusively(() => this.write({}));
+  }
+
+  /**
+   * Run `change`, which reads entries and writes what it makes of them, with
+   * no other process writing the store in between: a list kept under one key
+   * loses, otherwise, the line another command adds as this one adds its own.
+   * It may be run again from its start, and does nothing but read and write
+   * the store. Where the backend cannot tell processes apart, it is simply run.
+   */
+  exclusively<T>(change: () => T): T {
+    return this.backend.exclusively ? this.backend.exclusively(change) : change();
   }
 
   /**
@@ -210,12 +222,14 @@ export class ConfigStore {
    * Returns what `change` returned: whether there was anything to write.
    */
   private update(change: (entries: Record<string, ConfigEntry>) => boolean): boolean {
-    const entries = { ...this.current() };
-    const changed = change(entries);
-    if (changed) {
-      this.write(entries);
-    }
-    return changed;
+    return this.exclusively(() => {
+      const entries = { ...this.current() };
+      const changed = change(entries);
+      if (changed) {
+        this.write(entries);
+      }
+      return changed;
+    });
   }
 
   /** Stamp `entries` as this store's next write, and hand them to the backend. */
@@ -228,4 +242,15 @@ export class ConfigStore {
     this.backend.setData(entries);
     this.written = entries;
   }
+}
+
+/**
+ * {@link ConfigStore.exclusively}, for what is given a store's `get` and `set`
+ * alone: run as it is where the store has no such way.
+ */
+export function asOneChange<T>(
+  store: Partial<Pick<ConfigStore, 'exclusively'>>,
+  change: () => T,
+): T {
+  return store.exclusively ? store.exclusively(change) : change();
 }

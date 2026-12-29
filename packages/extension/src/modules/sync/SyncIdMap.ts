@@ -40,6 +40,7 @@
 import { appendFile, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
+import { withFileHeldAsync } from '../../core/storage/fileLock.js';
 import {
   OWNER_ONLY_DIR_MODE,
   OWNER_ONLY_FILE_MODE,
@@ -217,6 +218,13 @@ export interface SyncIdMapDeps {
   rm: (filePath: string) => Promise<void>;
   /** The files directly in a directory, with their sizes; none when it is not there. */
   listFiles: (dirPath: string) => Promise<FileEntry[]>;
+  /**
+   * Run a change to a file with no other process changing it in between: a
+   * pair another run added as this one wrote the file again whole went with
+   * the old file, and the next run created its record twice. Run as it is
+   * when absent.
+   */
+  held?: <T>(filePath: string, change: () => Promise<T>) => Promise<T>;
   /** The pairs kept at most; {@link SYNC_LINKS_MAX_PAIRS} unless a test sets another. */
   maxPairs?: number;
   /** The size past which a file is compacted; {@link SYNC_LINKS_COMPACT_BYTES} unless a test sets another. */
@@ -446,6 +454,9 @@ export function nodeSyncIdMap(storagePath: string): SyncIdMap {
     rename: (from, to) => rename(from, to),
     mkdir: (dirPath) => makeOwnerOnlyDir(dirPath),
     rm: (filePath) => rm(filePath, { force: true }),
+    // A file of a hundred thousand pairs takes seconds to write again.
+    held: (filePath, change) =>
+      withFileHeldAsync(filePath, change, { staleMs: 60_000, waitMs: 180_000 }),
     listFiles: async (dirPath) => {
       let names: string[];
       try {
@@ -490,8 +501,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   }
 
   /** Run one change after those before it, whatever they ended on. */
-  private inTurn<T>(change: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(change);
+  private inTurn<T>(configId: string, change: () => Promise<T>): Promise<T> {
+    const { held } = this.deps;
+    const next = this.queue.then(() => (held ? held(this.fileOf(configId), change) : change()));
     this.queue = next.catch(() => undefined);
     return next;
   }
@@ -592,7 +604,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       list.push([target, field, parent]);
       debts.set(idKey(target), list);
     }
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       await this.deps.mkdir(this.dir);
       const file = this.fileOf(configId);
       for (let at = 0; at < valid.length; at += 50_000) {
@@ -630,7 +642,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         : [],
     );
     if (x.length === 0 || !nameSchema.safeParse(objectApiName).success) return Promise.resolve();
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       await this.deps.mkdir(this.dir);
       const file = this.fileOf(configId);
       for (let at = 0; at < x.length; at += 50_000) {
@@ -679,7 +691,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   ): Promise<number> {
     const back = new Set(targetIds.filter((id) => idSchema.safeParse(id).success).map(idKey));
     if (back.size === 0 || !runIdSchema.safeParse(runId).success) return Promise.resolve(0);
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       const named = new Set<string>();
       let reopened = 0;
       for (const debt of (await this.read(configId)).owed.values()) {
@@ -727,7 +739,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   forget(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number> {
     const gone = new Set(targetIds.filter((id) => idSchema.safeParse(id).success).map(idKey));
     if (gone.size === 0) return Promise.resolve(0);
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       let forgotten = 0;
       const named: string[] = [];
       for (const pair of (await this.read(configId)).pairs.values()) {
@@ -747,7 +759,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
 
   /** Forget everything a configuration kept: it is no longer saved. */
   delete(configId: string): Promise<void> {
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       await this.deps.rm(this.fileOf(configId));
       this.leftAt.delete(this.fileOf(configId));
     });

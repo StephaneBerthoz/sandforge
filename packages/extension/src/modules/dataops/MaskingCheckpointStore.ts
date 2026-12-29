@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
-import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
 import { sliceDone, type BackupSet } from './slices/backupSet.js';
@@ -668,8 +668,12 @@ export class MaskingCheckpointStore {
    * leaves the mark, never neither. Nothing for a store of no run.
    */
   private said(orgId: string, templateId: string): void {
-    if (this.by === undefined) return;
     const runId = this.by;
+    if (runId === undefined) return;
+    asOneChange(this.configStore, () => this.saidBy(runId, orgId, templateId));
+  }
+
+  private saidBy(runId: string, orgId: string, templateId: string): void {
     const { marks, unread } = this.writingMarks(orgId, templateId);
     const dead = [
       ...(this.dead?.(marks.filter((mark) => mark.runId !== runId)).map((m) => m.runId) ?? []),

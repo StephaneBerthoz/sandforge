@@ -1,6 +1,6 @@
 import { MONITOR_KEY_LIMITS } from '@sandforge/shared';
 import type { LimitsSnapshot, TrendData } from '@sandforge/shared';
-import type { ConfigStore } from '../../core/storage/ConfigStore';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore';
 
 /** One day in milliseconds. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,10 +69,9 @@ export class TrendStorage {
    */
   record(orgId: string, snapshot: LimitsSnapshot): void {
     const now = Date.now();
-    if (this.isRateLimited(orgId, now)) {
-      return;
-    }
-    this.append(orgId, this.read(orgId), snapshot, now);
+    asOneChange(this.configStore, () => {
+      if (!this.isRateLimited(orgId, now)) this.append(orgId, this.read(orgId), snapshot, now);
+    });
   }
 
   /**
@@ -96,10 +95,10 @@ export class TrendStorage {
     limitNames: readonly string[],
   ): Record<string, TrendData> {
     const now = Date.now();
-    const stored = this.read(orgId);
-    const history = this.isRateLimited(orgId, now)
-      ? stored
-      : this.append(orgId, stored, snapshot, now);
+    const history = asOneChange(this.configStore, () => {
+      const stored = this.read(orgId);
+      return this.isRateLimited(orgId, now) ? stored : this.append(orgId, stored, snapshot, now);
+    });
     const series = history.filter((s) => s.timestamp >= isoAt(now - MAX_AGE_MS));
     const recent = series.filter((s) => s.timestamp >= isoAt(now - VERDICT_WINDOW_MS));
 

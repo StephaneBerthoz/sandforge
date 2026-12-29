@@ -2043,8 +2043,12 @@ describe('sandforge-clone --remove', () => {
     it('says when what it left cannot be kept, and its own outcome stands', async () => {
       const path = file(runSummary());
       vi.mocked(removeRunRecords).mockResolvedValue({ ...TOOK_ALL, span: FIRST_SPAN });
-      vi.mocked(writeFileSync).mockImplementationOnce(() => {
-        throw new Error('EACCES: permission denied');
+      const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+      vi.mocked(writeFileSync).mockImplementation((target, ...rest) => {
+        if (String(target).startsWith(removalsPath(path))) {
+          throw new Error('EACCES: permission denied');
+        }
+        fs.writeFileSync(target, ...rest);
       });
 
       expect(await run(['--remove', path, '--target', 'TGT'])).toBeUndefined();

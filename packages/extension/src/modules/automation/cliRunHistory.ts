@@ -28,6 +28,7 @@ import {
 import { join } from 'node:path';
 import * as z from 'zod';
 import type { PipelineHistoryEntry } from '@sandforge/shared';
+import { putInPlace, withFileHeld } from '../../core/storage/fileLock.js';
 import { pipelineFolderOf } from './PipelineRunLock.js';
 
 /** How many runs a pipeline's command-line history keeps: as many as the editor's. */
@@ -269,7 +270,12 @@ export function recordCliRun(
   const folder = pipelineFolderOf(root, pipelineId);
   mkdirSync(folder, { recursive: true, mode: FOLDER_MODE });
   const file = join(folder, HISTORY_FILE);
+  // Two runs of a pipeline that end at once keep their lines one after the other.
+  return withFileHeld(file, () => addToHistory(file, parsed.data));
+}
 
+/** Read a pipeline's history, add `run` to it and put it in place. */
+function addToHistory(file: string, run: z.infer<typeof entrySchema>): CliRunRecorded {
   let kept: z.infer<typeof entrySchema>[] = [];
   let setAside: string | undefined;
   let text: string | undefined;
@@ -290,7 +296,7 @@ export function recordCliRun(
     }
   }
 
-  const entries = [parsed.data, ...kept.filter((old) => old.runId !== parsed.data.runId)]
+  const entries = [run, ...kept.filter((old) => old.runId !== run.runId)]
     .sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
     .slice(0, CLI_HISTORY_LIMIT);
   const temp = `${file}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`;
@@ -300,7 +306,7 @@ export function recordCliRun(
     { encoding: 'utf8', mode: FILE_MODE, flag: 'wx' },
   );
   try {
-    renameSync(temp, file);
+    putInPlace(temp, file);
   } catch (err: unknown) {
     try {
       unlinkSync(temp);

@@ -15,9 +15,10 @@
  * store is read by no other, and Reports listed none of its runs.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/ConfigStoreBackend.js';
+import { putInPlace, withFileHeld, type FileHold } from '../src/core/storage/fileLock.js';
 import { shareCommandLineRuns } from './auditTrail.js';
 import { sayCommittedFile } from './homeInGit.js';
 
@@ -35,8 +36,17 @@ export function fileConfigStore(path: string, options: { readOnly?: boolean } = 
       held = data;
     },
   };
+  let hold: FileHold | undefined;
   const inFile: ConfigStoreBackend = {
     getData: onDisk,
+    // Two commands on one store: each reads it, changes it and writes it whole,
+    // one after the other. Read as another wrote, the store lost what that one
+    // kept: the snapshot it had just taken, whose files were then in no list.
+    exclusively: (change) =>
+      withFileHeld(path, (held) => {
+        hold = held;
+        return change();
+      }),
     // Its owner's alone to read: a store can hold what a run kept of an org.
     // Written beside it, then put in its place, the file is the one before or
     // the one after, never half of one: written in place, a process killed as
@@ -46,7 +56,8 @@ export function fileConfigStore(path: string, options: { readOnly?: boolean } = 
       // Its own to this process: two commands on one store do not write the same file beside it.
       const next = `${path}.next-${process.pid}`;
       writeFileSync(next, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-      renameSync(next, path);
+      hold?.stillHeld();
+      putInPlace(next, path);
     },
   };
   const store = new ConfigStore(options.readOnly ? inMemory : inFile);

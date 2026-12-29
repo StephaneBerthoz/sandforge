@@ -7,7 +7,7 @@ import type {
   LineageRunSummary,
 } from '@sandforge/shared';
 
-import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 
 /** Runs whose lineage is kept; the oldest are dropped past it. */
 export const LINEAGE_LIMIT = 100;
@@ -102,15 +102,18 @@ export class LineageStore {
    * @param limit - Graphs kept; the oldest are dropped past it.
    */
   constructor(
-    private readonly configStore: Pick<ConfigStore, 'get' | 'set'>,
+    private readonly configStore: Pick<ConfigStore, 'get' | 'set'> &
+      Partial<Pick<ConfigStore, 'exclusively'>>,
     private readonly limit: number = LINEAGE_LIMIT,
   ) {}
 
   /** Keep a run's graph; a graph already kept for the same run is replaced. */
   save(graph: DataLineageGraph): void {
-    const graphs = this.read().filter((g) => g.operationId !== graph.operationId);
-    graphs.push(graph);
-    this.configStore.set(LINEAGE_KEY, graphs.slice(-this.limit), LINEAGE_CATEGORY);
+    asOneChange(this.configStore, () => {
+      const graphs = this.read().filter((g) => g.operationId !== graph.operationId);
+      graphs.push(graph);
+      this.configStore.set(LINEAGE_KEY, graphs.slice(-this.limit), LINEAGE_CATEGORY);
+    });
   }
 
   /**

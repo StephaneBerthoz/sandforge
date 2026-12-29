@@ -66,6 +66,7 @@ import {
 } from '@sandforge/shared';
 import { ProductionGuard, withGivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
+import { asOneChange } from '../../core/storage/ConfigStore.js';
 import {
   consultProductionGuard,
   strongerDecision,
@@ -4834,7 +4835,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           at: new Date().toISOString(),
           ...(digest === undefined ? {} : { datasetDigest: digest }),
         };
-        this.recordLastRun(lastRun);
+        asOneChange(this.deps.configStore, () => this.recordLastRun(lastRun));
       }
 
       const info = toLoadReportInfo(report);
@@ -5964,11 +5965,12 @@ export class FrozenDatasetHandler implements DomainHandler {
         author: 'sandforge',
         onProgress: args.onProgress,
       });
-      this.recordLastVerify(args.orgId, {
+      const measured = {
         status: verdict.status,
         measuredAt: verdict.measuredAt,
         ...(checksNotMade(verdict.checks).length > 0 ? { notChecked: true as const } : {}),
-      });
+      };
+      asOneChange(this.deps.configStore, () => this.recordLastVerify(args.orgId, measured));
       return { verdict };
     } catch (err: unknown) {
       return { error: err };

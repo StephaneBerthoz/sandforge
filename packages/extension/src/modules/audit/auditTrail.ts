@@ -19,7 +19,7 @@ import type {
 } from '@sandforge/shared';
 import { AUDIT_TRAIL_LIMIT, orgDisplayName } from '@sandforge/shared';
 
-import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { Services } from '../../services.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { buildLineageGraph, LineageStore } from './lineage.js';
@@ -95,15 +95,18 @@ export class AuditTrailStore {
    * @param limit - Entries kept; the oldest are dropped past it.
    */
   constructor(
-    private readonly configStore: Pick<ConfigStore, 'get' | 'set'>,
+    private readonly configStore: Pick<ConfigStore, 'get' | 'set'> &
+      Partial<Pick<ConfigStore, 'exclusively'>>,
     private readonly limit: number = AUDIT_TRAIL_LIMIT,
   ) {}
 
   /** Add one entry after the others, in place of the one of the same id, if there is one. */
   append(entry: AuditLogEntry): void {
-    const entries = this.read().filter(({ id }) => id !== entry.id);
-    entries.push(entry);
-    this.configStore.set(AUDIT_TRAIL_KEY, entries.slice(-this.limit), AUDIT_TRAIL_CATEGORY);
+    asOneChange(this.configStore, () => {
+      const entries = this.read().filter(({ id }) => id !== entry.id);
+      entries.push(entry);
+      this.configStore.set(AUDIT_TRAIL_KEY, entries.slice(-this.limit), AUDIT_TRAIL_CATEGORY);
+    });
   }
 
   /**

@@ -120,6 +120,40 @@ describe('SyncIdMap', () => {
     expect(deps.rename).toHaveBeenCalled();
   });
 
+  it('keeps the pair another run adds as the file is written again whole', async () => {
+    const deps = memoryDeps({ compactBytes: 120 });
+    // The files take one change at a time, whichever run it is of.
+    let turn: Promise<unknown> = Promise.resolve();
+    const held = <T>(_file: string, change: () => Promise<T>): Promise<T> => {
+      const next = turn.then(change);
+      turn = next;
+      return next;
+    };
+    let theirs: Promise<void> | undefined;
+    const other = new SyncIdMap({ ...deps, held });
+    const map = new SyncIdMap({
+      ...deps,
+      held,
+      writeFile: async (filePath, content) => {
+        await deps.writeFile(filePath, content);
+        // Written beside, not yet in its place: the other run keeps its pair.
+        theirs = other.record('cfg-1', ORGS, 'Account', [[fakeId('001', 9), fakeId('001', 909)]]);
+        await new Promise((done) => setTimeout(done, 10));
+      },
+    });
+    for (let n = 1; n <= 2; n++) {
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', n), fakeId('001', 900 + n)]]);
+    }
+    await theirs;
+
+    expect(deps.rename).toHaveBeenCalled();
+    expect([...(await map.load('cfg-1', ORGS)).values()]).toEqual([
+      fakeId('001', 901),
+      fakeId('001', 902),
+      fakeId('001', 909),
+    ]);
+  });
+
   it('keeps which records a run linked to one the target held, through a later copy and a compaction', async () => {
     // A second run said "already copied by an earlier run" of an account the
     // first had linked: the pairs kept no word of how each was made.

@@ -1,4 +1,4 @@
-import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { AlertDefinition, AlertInstance } from '@sandforge/shared';
 
 /** Key prefix for alert state entries in the config store. */
@@ -72,6 +72,10 @@ export class AlertStateStore {
    */
   saveHistory(alerts: AlertInstance[]): void {
     if (alerts.length === 0) return;
+    asOneChange(this.configStore, () => this.addToHistory(alerts));
+  }
+
+  private addToHistory(alerts: AlertInstance[]): void {
     const existing = this.loadHistory();
     const changed = new Map(alerts.map((a) => [a.id, a]));
     const replaced = existing.map((a) => changed.get(a.id) ?? a);

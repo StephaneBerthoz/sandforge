@@ -34,11 +34,12 @@
  * editor's storage, which no command line reads, nor it what theirs keep.
  */
 
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
+import { FILE_HELD, putInPlace, withFileHeld } from '../../core/storage/fileLock.js';
 import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
 import { isOrganizationId } from '../audit/auditOrgKeys.js';
 
@@ -296,42 +297,59 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
   const file = fileOf(orgId, options);
   if (!file) return;
   const now = (options.now ?? new Date()).getTime();
+  const line = (): void =>
+    appendFileSync(file, `${JSON.stringify(note)}\n`, { encoding: 'utf8', mode: FILE_MODE });
   try {
     makeOwnerOnlyDirSync(options.dir ?? storageWrittenDirOf());
-    appendFileSync(file, `${JSON.stringify(note)}\n`, { encoding: 'utf8', mode: FILE_MODE });
-    const notes = notesOf(file);
-    const told = new Set(
-      notes.flatMap((note) => ('begunMB' in note && note.action !== undefined ? [note.run] : [])),
-    );
-    const ofRunsTold = new Set(
-      notes.filter(
-        (note) =>
-          !('saidMB' in note) &&
-          note.run !== undefined &&
-          told.has(note.run) &&
-          now - note.at <= RUNS_KEPT_MS,
-      ),
-    );
-    if (notes.length - ofRunsTold.size <= LINES_BEFORE_PRUNE) return;
-    const day = notes.filter((kept) => !ofRunsTold.has(kept) && now - kept.at <= KEPT_MS);
-    const ended = endedIn(day);
-    // A run still writing keeps what it began with, however many lines came since.
-    const writing = day
-      .slice(0, -LINES_BEFORE_PRUNE / 2)
-      .filter((kept) => 'begunMB' in kept && !ended.has(kept.run));
-    const keep = new Set([...ofRunsTold, ...writing, ...day.slice(-LINES_BEFORE_PRUNE / 2)]);
-    const kept = notes
-      .filter((note) => keep.has(note))
-      .map((note) => JSON.stringify({ ...note, at: new Date(note.at).toISOString() }));
-    const next = `${file}.${process.pid}.tmp`;
-    writeFileSync(next, kept.length > 0 ? `${kept.join('\n')}\n` : '', {
-      encoding: 'utf8',
-      mode: FILE_MODE,
-    });
-    renameSync(next, file);
-  } catch {
-    // Nothing to do: the gate reads what it can.
+    // Held as it is rewritten: a note another run added meanwhile went with the old file.
+    const change = (): void => {
+      line();
+      keepWhatCounts(file, now);
+    };
+    withFileHeld(file, change, { staleMs: 2_000, waitMs: 3_000 });
+  } catch (err: unknown) {
+    // Its turn never came: noted all the same, and rewritten by a later note.
+    if ((err as NodeJS.ErrnoException).code !== FILE_HELD) return;
+    try {
+      line();
+    } catch {
+      // Nothing to do: the gate reads what it can.
+    }
   }
+}
+
+/** Rewrite an org's file with what still counts, once it holds more lines than it should. */
+function keepWhatCounts(file: string, now: number): void {
+  const notes = notesOf(file);
+  const told = new Set(
+    notes.flatMap((note) => ('begunMB' in note && note.action !== undefined ? [note.run] : [])),
+  );
+  const ofRunsTold = new Set(
+    notes.filter(
+      (note) =>
+        !('saidMB' in note) &&
+        note.run !== undefined &&
+        told.has(note.run) &&
+        now - note.at <= RUNS_KEPT_MS,
+    ),
+  );
+  if (notes.length - ofRunsTold.size <= LINES_BEFORE_PRUNE) return;
+  const day = notes.filter((kept) => !ofRunsTold.has(kept) && now - kept.at <= KEPT_MS);
+  const ended = endedIn(day);
+  // A run still writing keeps what it began with, however many lines came since.
+  const writing = day
+    .slice(0, -LINES_BEFORE_PRUNE / 2)
+    .filter((kept) => 'begunMB' in kept && !ended.has(kept.run));
+  const keep = new Set([...ofRunsTold, ...writing, ...day.slice(-LINES_BEFORE_PRUNE / 2)]);
+  const kept = notes
+    .filter((note) => keep.has(note))
+    .map((note) => JSON.stringify({ ...note, at: new Date(note.at).toISOString() }));
+  const next = `${file}.${process.pid}.tmp`;
+  writeFileSync(next, kept.length > 0 ? `${kept.join('\n')}\n` : '', {
+    encoding: 'utf8',
+    mode: FILE_MODE,
+  });
+  putInPlace(next, file);
 }
 
 /** Which side of SandForge runs a run: each keeps its runs where the other does not read them. */

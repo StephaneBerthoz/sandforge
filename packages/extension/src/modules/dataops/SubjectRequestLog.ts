@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { SubjectRequestEvent, SubjectRequestLogEntry } from '@sandforge/shared';
 import { SUBJECT_REQUEST_LOG_LIMIT } from '@sandforge/shared';
 
-import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 
 /**
  * Where the log lives: one array, oldest first, in ConfigStore beside the
@@ -72,7 +72,8 @@ export class SubjectRequestLog {
    * @param limit - Requests kept; the oldest are dropped past it.
    */
   constructor(
-    private readonly configStore: Pick<ConfigStore, 'get' | 'set'>,
+    private readonly configStore: Pick<ConfigStore, 'get' | 'set'> &
+      Partial<Pick<ConfigStore, 'exclusively'>>,
     private readonly limit: number = SUBJECT_REQUEST_LOG_LIMIT,
   ) {}
 
@@ -87,14 +88,16 @@ export class SubjectRequestLog {
    * opens it again rather than being lost.
    */
   record(requestId: string, orgId: string, event: SubjectRequestEvent): void {
-    const entries = this.read();
-    let entry = entries.find((e) => e.requestId === requestId && e.orgId === orgId);
-    if (!entry) {
-      entry = { requestId, orgId, openedAt: event.at, events: [] };
-      entries.push(entry);
-    }
-    entry.events.push(event);
-    this.write(entries);
+    asOneChange(this.configStore, () => {
+      const entries = this.read();
+      let entry = entries.find((e) => e.requestId === requestId && e.orgId === orgId);
+      if (!entry) {
+        entry = { requestId, orgId, openedAt: event.at, events: [] };
+        entries.push(entry);
+      }
+      entry.events.push(event);
+      this.write(entries);
+    });
   }
 
   /** Every request, the newest first. */
