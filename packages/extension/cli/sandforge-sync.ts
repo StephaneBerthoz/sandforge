@@ -680,7 +680,8 @@ Delete what a run created:
                          target's recycle bin, while it is there, but for
                          what went before a record it hangs from or names,
                          deleted too, which Salesforce brings back no more:
-                         counted apart. A run
+                         counted apart. A relation of a contact to another
+                         account is then made again, under a new Id. A run
                          another process still writes is refused, exit 1.
                          From its file, a run killed,
                          stopped or ended by an error is undone too: a Bulk
