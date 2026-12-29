@@ -582,7 +582,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
         <p data-testid="checkpoint-result-outside-went">
           {t('checkpoint.result.outsideWent', {
             objects: outsideWent
-              .map(([objectApiName, count]) => `${objectApiName} ${formatNumber(count)}`)
+              .map(([objectApiName, records]) => `${objectApiName} ${formatNumber(records)}`)
               .join(', '),
           })}
         </p>

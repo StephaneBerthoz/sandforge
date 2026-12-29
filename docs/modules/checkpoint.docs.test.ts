@@ -643,7 +643,7 @@ describe('docs/modules/checkpoint.md', () => {
     // Anchor: the undo's words say the record is still listed, then quote the
     // org's answer, which says the opposite of what a read of the bin shows.
     const words = /export const KEPT_IN_BIN_WORDS =([\s\S]*?);\n/.exec(
-      source(`${MODULE_DIR}/undoRewind.ts`),
+      source('packages/extension/src/core/removal/recycleBin.ts'),
     )?.[1];
     expect(words).toBeDefined();
     expect(words).toContain("'Salesforce still lists it as deleted but will not bring it back");

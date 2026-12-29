@@ -423,9 +423,9 @@ describe('RewindResult', () => {
   });
 
   it('says what went with the records it deleted and is not of the checkpoint, per object, and nothing when there is none', () => {
-    renderResult(rewindResult({ outsideWent: { Contact: 1, Task: 12 } }));
+    renderResult(rewindResult({ outsideWent: { Contact: 1, Event: 12 } }));
     expect(screen.getByTestId('checkpoint-result-outside-went').textContent).toBe(
-      'Deleted with them, outside the checkpoint: Contact 1, Task 12',
+      'Deleted with them, outside the checkpoint: Contact 1, Event 12',
     );
     cleanup();
     renderResult();

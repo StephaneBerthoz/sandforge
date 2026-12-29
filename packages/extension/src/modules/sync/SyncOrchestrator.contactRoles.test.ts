@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import type { SyncConfig, SyncObjectConfig, SyncResult, SyncWriteCheck } from '@sandforge/shared';
+import type {
+  SyncConfig,
+  SyncExecutionResult,
+  SyncObjectConfig,
+  SyncWriteCheck,
+} from '@sandforge/shared';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
@@ -273,7 +278,10 @@ describe('SyncOrchestrator — an opportunity written with its primary contact, 
     const given = async (
       config: SyncConfig,
       refuse = false,
-    ): Promise<{ role: Record<string, unknown>; counted: SyncResult['contactPoints'] }> => {
+    ): Promise<{
+      role: Record<string, unknown>;
+      counted: SyncExecutionResult['contactPoints'];
+    }> => {
       const target = targetOrg();
       const update = target.update;
       target.update = async (object, records) =>

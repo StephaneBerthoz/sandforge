@@ -1235,6 +1235,7 @@ describe('MemoryRemovalOrg', () => {
         childDeletedAloneThenParentLimbo: true,
         emptiedStillListed: true,
         itemOfDeletedSetLost: true,
+        relationOfBothDeletedLost: true,
       });
     });
 
@@ -1295,6 +1296,53 @@ describe('MemoryRemovalOrg', () => {
       }
       // The set alive, the item goes with its contact and comes back with it.
       expect((await run(true, [CONTACT], [CONTACT])).item).toBe(true);
+    });
+
+    it('never brings back the relation of a contact to another account once both were deleted, in any order, and brings it back when one of them was', async () => {
+      // The probe: five relations, the account undeleted first, the contact
+      // first, or both in one call.
+      const RELATION = 'AccountContactRelation';
+      const [own, other] = [1, 2].map((n) => fakeId('001', n));
+      const [direct, indirect] = [1, 2].map((n) => fakeId('07k', n));
+      const run = async (
+        lost: boolean,
+        deleted: ReadonlyArray<[string, string]>,
+        broughtBack: readonly string[][],
+      ): Promise<string[]> => {
+        const { org } = orgAt(
+          { facts: { relationOfBothDeletedLost: lost } },
+          {
+            Account: [{ childSObject: RELATION, field: 'AccountId', cascadeDelete: true }],
+            Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
+          },
+        );
+        for (const id of [own, other]) org.add('Account', { Id: id }, WHEN);
+        org.add('Contact', { Id: CONTACT, AccountId: own }, WHEN);
+        org.add(RELATION, { Id: direct, AccountId: own, ContactId: CONTACT }, WHEN);
+        org.add(RELATION, { Id: indirect, AccountId: other, ContactId: CONTACT }, WHEN);
+        for (const [object, id] of deleted) await org.destroy(object, [id]);
+        for (const ids of broughtBack) await org.undelete(ids);
+        return org.all(RELATION).map((row) => row.Id);
+      };
+
+      const contact: [string, string] = ['Contact', CONTACT];
+      const account: [string, string] = ['Account', other];
+      for (const deleted of [
+        [contact, account],
+        [account, contact],
+      ]) {
+        for (const broughtBack of [
+          [[CONTACT], [other]],
+          [[other], [CONTACT]],
+          [[CONTACT, other]],
+        ]) {
+          expect(await run(true, deleted, broughtBack)).toEqual([direct]);
+          expect(await run(false, deleted, broughtBack)).toContain(indirect);
+        }
+      }
+      // One of the two deleted alone: it comes back with it.
+      expect((await run(true, [contact], [[CONTACT]])).sort()).toEqual([direct, indirect]);
+      expect((await run(true, [account], [[other]])).sort()).toEqual([direct, indirect]);
     });
 
     it('gives every combination of the facts named, each once', () => {
