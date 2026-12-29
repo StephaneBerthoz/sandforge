@@ -373,6 +373,8 @@ test.describe('DataOps — with a connected org', () => {
       orgId: 'org-src-1',
       operationId: 'op-backup-1',
       acceptErased: true,
+      // The list the box was ticked on: a person erased since is asked about anew.
+      erasedShownAt: '2026-12-03T14:42:47.871Z',
       acceptAutomation: true,
       fromPage: true,
     });
