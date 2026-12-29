@@ -184,7 +184,7 @@ const VALUES: Record<string, unknown> = {
   Home__Street__s: '4 quai de la Loire',
   Full_Name__c: 'Quentin Lemaire',
   Spouse_Name__c: 'Rosalie Marchand',
-  Met_With__c: 'Odile Marchand',
+  Met_With__c: 'Odile Renaudin',
   // Not the account's name, "A Name", which a text of its contact would hold.
   Name_Changed__c: 'Not since the merger',
   Date_de_naissance__c: '1984-02-09',
@@ -195,11 +195,11 @@ const VALUES: Record<string, unknown> = {
   // On a quote and an email: who it is for, who wrote and who was written to.
   QuoteToName: 'Quentin Lemaire',
   BillingName: 'Quentin Lemaire',
-  ShippingName: 'Odile Marchand',
-  AdditionalName: 'Odile Marchand',
+  ShippingName: 'Odile Renaudin',
+  AdditionalName: 'Odile Renaudin',
   FromName: 'Quentin Lemaire',
   ToAddress: 'service@corp.example',
-  CcAddress: 'odile.marchand@home.example',
+  CcAddress: 'odile.renaudin@home.example',
   BccAddress: 'q.lemaire@home.example',
 };
 
@@ -217,7 +217,7 @@ const SUBJECT =
  */
 const TEXT =
   'Quentin Lemaire, born on 9/2/1984, asked to be called on 06 12 34 56 78 or +33 1 23 45 67 89, ' +
-  'written to at q.lemaire@home.example or 9 rue du Port, Odile Marchand agreed.';
+  'written to at q.lemaire@home.example or 9 rue du Port, Odile Renaudin agreed.';
 
 /** What the source holds in a field a user may set: a value of its type. */
 function valueOf(name: string, type: string): unknown {
@@ -509,7 +509,8 @@ const STILL_NAMES_SOMEONE = {
 };
 
 /** Who can be read in a value of the source: a name, a number, an address, a birthdate. */
-const SOMEONE = /Quentin|Lemaire|Marchand|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984/i;
+const SOMEONE =
+  /Quentin|Lemaire|Marchand|Renaudin|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984/i;
 
 /** A part of an address, by its field's name, the custom ones' suffix aside. */
 const ADDRESS_PART =
@@ -608,7 +609,7 @@ describe('what a clone an agent starts from a production org sends the target, f
 
     for (const text of texts) {
       expect(text).not.toMatch(/23 45 67 89|12 34 56 78|q\.lemaire@/);
-      for (const left of ['Odile Marchand', '9 rue du Port', '9/2/1984']) {
+      for (const left of ['Odile Renaudin', '9 rue du Port', '9/2/1984']) {
         expect(text).toContain(left);
       }
     }
