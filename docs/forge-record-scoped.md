@@ -992,7 +992,8 @@ from its addresses, as the email goes in: one per address, tied to nobody. A
 relation of the source that names a contact, a lead or a user by its
 `RelationId` is sent once the email, and the contact or the lead, are in the
 target: the one the platform wrote for the same address and the same place on
-the email — from, to, copy, blind copy — takes it, and none is doubled. One
+the email — from, to, copy, blind copy — takes it, and none is doubled. A
+second contact, lead or user of the same address gets a relation of its own. One
 that holds an address alone stays the platform's. The addresses of an email are
 made unreachable, or anonymized, one by one, and that of a relation as the
 email's own is.
@@ -1002,15 +1003,19 @@ what is missing, and no row fails for it. A relation whose contact, lead or user
 has no match in the target is tied to nobody: the platform writes it from the
 email's addresses. Take the contact or the lead into the run to have it tied.
 
-A relation with no address is not written, and is not in the target: Salesforce
-ties an email by an address, and refuses every relation of a call for one that
-has none. So one whose contact, lead or user has no `Email` in the target, and
-whose address the target's email does not hold, is looked for before the write
-and left out. Give that record an email address, in the source when the run
-copies it, in the target otherwise, then run again. A dry run cannot count
-these, the emails not being in the target yet. Where the run may not read the
-addresses, a call Salesforce refused so goes again in halves, and the relation
-at fault fails alone.
+A relation whose address the target's email does not hold is not written, and
+is not in the target: Salesforce takes no new address on an email already saved,
+whatever its contact, lead or user has for `Email`, and refuses every relation of
+a call for that one. It is looked for before the write and left out. That is so
+when `EmailMessage.ToAddress` or another address is left out of the run, when the
+user of the run may not read or write it, and when the target holds the email
+already with other addresses: a run that makes the addresses unreachable ties no
+email the target holds with the ones people read. Leave no address of the emails
+or of their relations out (`FromAddress`, `ToAddress`, `CcAddress`, `BccAddress`,
+`RelationAddress`), give the run's user the right to them, delete that email from
+the target, then run again. A dry run cannot count these, the emails not being in the target yet. A
+call Salesforce refuses all the same for one address goes again in halves, and
+the relation at fault fails alone.
 
 A user, whom no run copies, is tied to the one the target holds under the same
 id, as two sandboxes of one production do; a clone that keeps the owners
