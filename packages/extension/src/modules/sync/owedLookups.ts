@@ -24,13 +24,15 @@
  * each one empty whose record named has a copy; leaves as it is each one
  * that holds a value — set by hand meanwhile, or by another run — and owes
  * it no longer; and keeps owed the others, saying why. It never writes over
- * a value, nor writes a lookup it could not read first.
+ * a value, nor writes a lookup it could not read first: one someone sets once
+ * its slice is read is told from what the update itself reads before it goes.
  */
 
 import { idLists } from '../dataops/RecordRemoval.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { limitCauseOf } from '@sandforge/shared';
 import type { LookupsSet, PendingLookup, SetLookupsOptions } from './DataSync.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
 import type {
@@ -195,6 +197,9 @@ function valueOf(row: Record<string, unknown>, field: string): unknown {
   const named = Object.keys(row).find((key) => key.toLowerCase() === field.toLowerCase());
   return named === undefined ? undefined : row[named];
 }
+
+/** One lookup of a record, by its id's fifteen characters and its field in any case. */
+const lookupKey = (id: string, field: string): string => `${idKey(id)}|${field.toLowerCase()}`;
 
 /** What {@link owedUpdatesOf} makes of the owed lookups of an object, once read. */
 export interface OwedUpdates {
@@ -470,6 +475,15 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
         break;
       }
       const updates = owedUpdatesOf(slice, read.rows, payment.links);
+      /** Those found empty that hold a value as their update goes: left as they are. */
+      const filled = new Set<string>();
+      const leaves: LeavesToTarget = (row, held) => {
+        const theirs = Object.keys(row).filter(
+          (field) => field !== 'Id' && (valueOf(held, field) ?? '') !== '',
+        );
+        for (const field of theirs) filled.add(lookupKey(String(row['Id']), field));
+        return theirs;
+      };
       const outcome =
         updates.toSet.length > 0
           ? // Each row once: sent again after a lock, a limit or a failed call,
@@ -478,14 +492,18 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
             await payment.setLookups(object, updates.toSet, payment.links, false, {
               sendOnce: true,
               owed: true,
+              leaves,
             })
           : undefined;
       const unset = new Set(
-        (outcome?.unsetLookups ?? []).map(({ id, field }) => `${idKey(id)}|${field.toLowerCase()}`),
+        (outcome?.unsetLookups ?? []).map(({ id, field }) => lookupKey(id, field)),
       );
       const set = updates.toSet
-        .filter(({ id, field }) => !unset.has(`${idKey(id)}|${field.toLowerCase()}`))
+        .filter(({ id, field }) => !unset.has(lookupKey(id, field)))
         .map(({ id, field, parent }) => ({ target: id, field, parent }));
+      for (const debt of slice) {
+        if (filled.has(lookupKey(debt.target, debt.field))) updates.held.push(debt);
+      }
       tally.set.push(...set);
       tally.held.push(...updates.held);
       tally.gone.push(...updates.gone);

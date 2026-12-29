@@ -8,6 +8,7 @@ import {
   accountsGiven,
   accountsStillWithout,
   deletedWithTheirAccount,
+  filledSince,
   isContact,
   mayHoldPersonContacts,
   noteAccountsWritten,
@@ -355,6 +356,30 @@ describe('accountsGiven', () => {
     const [left] = await accountsStillWithout([row], holding({}));
     expect(left.record).toEqual({ Id: 'a1', Vip__pc: true, CurrencyIsoCode: 'EUR' });
     expect(await accountsStillWithout([row], holding({ Vip__pc: true }))).toEqual([]);
+  });
+
+  it('leaves what someone gave an account of an earlier run since it was read, and that account alone', () => {
+    const of = (id: string, earlier?: true) => ({
+      tie: tie({ accountId: id, written: undefined, ...(earlier ? { earlier } : {}) }),
+      record: { Id: id },
+      source: {},
+    });
+    const { leaves, none } = filledSince([of('a1', true), of('a2')]);
+    const row = { Id: 'a1', Level__pc: 'Gold', Vip__pc: true, CurrencyIsoCode: 'EUR' };
+
+    expect(leaves(row, { Id: 'a1', Level__pc: null, Vip__pc: false })).toEqual([]);
+    expect(leaves(row, { Id: 'a1', Level__pc: 'Silver', Vip__pc: false })).toEqual(['Level__pc']);
+    // What a call of the run wrote before its answer was lost is no one else's.
+    expect(leaves(row, { Id: 'a1', Level__pc: 'Gold', Vip__pc: false })).toEqual([]);
+    expect(none('a1')).toBe(false);
+    // Nothing left to give: no currency goes by itself.
+    expect(
+      leaves({ Id: 'a1', Level__pc: 'Gold', CurrencyIsoCode: 'EUR' }, { Level__pc: 'S' }),
+    ).toEqual(['Level__pc', 'CurrencyIsoCode']);
+    expect(none('a1')).toBe(true);
+    // One this run wrote takes what its contact holds, as any row of the run.
+    expect(leaves({ ...row, Id: 'a2' }, { Id: 'a2', Level__pc: 'Silver' })).toEqual([]);
+    expect(none('a2')).toBe(false);
   });
 
   it('gives none the configuration leaves out of the account, maps elsewhere or matches it on', () => {

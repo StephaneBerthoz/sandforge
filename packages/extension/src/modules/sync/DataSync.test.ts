@@ -1294,6 +1294,22 @@ describe('DataSync.setLookups — the lookups it leaves unset, each with its rec
   });
 });
 
+describe('DataSync.updateRecords', () => {
+  it('hands the update what its rows leave to the target, and nothing when they leave nothing', async () => {
+    const update = vi.fn(async (): Promise<OperationOutcome[]> => []);
+    const dataSync = new DataSync(createDeps({ update }));
+    const leaves = (): string[] => [];
+
+    await dataSync.updateRecords('AccountContactRelation', [], 200, leaves);
+    await dataSync.updateRecords('OpportunityContactRole', [], 200);
+
+    expect(update.mock.calls).toEqual([
+      ['AccountContactRelation', [], 200, { leaves }],
+      ['OpportunityContactRole', [], 200],
+    ]);
+  });
+});
+
 describe('DataSync.setLookups — the lookups an earlier run left owed', () => {
   const fakeId = (prefix: string, n: number): string =>
     `${prefix}${String(n).padStart(12, '0')}AAA`;

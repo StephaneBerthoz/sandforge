@@ -139,6 +139,7 @@ import {
   accountsGiven,
   accountsStillWithout,
   deletedWithTheirAccount,
+  filledSince,
   isContact,
   mayHoldPersonContacts,
   noteAccountsWritten,
@@ -6947,7 +6948,8 @@ export class SyncOrchestrator {
    * account, its lookups at the target's records, its amounts in the target's
    * currencies, its emails and phone numbers made unreachable, and what it
    * writes over kept for the removal of the run. A lookup at a record the
-   * target refused goes left out, and is named.
+   * target refused goes left out, and is named. What someone gave an account
+   * since it was read stays (`filledSince`).
    */
   private async givePersonAccounts(
     contact: SyncObjectConfig,
@@ -6970,6 +6972,7 @@ export class SyncOrchestrator {
       return kept;
     });
     const sources = given.map(({ source }) => source);
+    const since = filledSince(given);
     /** What the write itself left out of the rows it wrote. */
     const leftOut = (
       answer: Pick<WriteCancelledError, 'lookupsLeftOut' | 'writtenWithoutFields'>,
@@ -7003,7 +7006,9 @@ export class SyncOrchestrator {
       const notReached = stopped ? given.length - outcomes.length : 0;
       return {
         owed: given.filter((_, at) => outcomes[at]?.success !== true),
-        given: outcomes.filter((outcome) => outcome.success).length,
+        given: outcomes.filter(
+          (outcome, at) => outcome.success && !since.none(given[at]?.tie.accountId ?? ''),
+        ).length,
         ...(notReached > 0 ? { notReached } : {}),
         ...(words !== undefined ? { refusal: words } : {}),
         ...(without.records > 0
@@ -7012,11 +7017,10 @@ export class SyncOrchestrator {
       };
     };
     try {
-      const answer = await this.deps.dataSync.write(
-        accountUpdateOf(contact),
-        rows,
-        await writeRunOf(run, rows, sources, ACCOUNT),
-      );
+      const answer = await this.deps.dataSync.write(accountUpdateOf(contact), rows, {
+        ...(await writeRunOf(run, rows, sources, ACCOUNT)),
+        leaves: since.leaves,
+      });
       leftOut(answer);
       return answerOf(answer.outcomes);
     } catch (err: unknown) {

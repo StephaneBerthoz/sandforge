@@ -11,7 +11,7 @@ import {
   type OwedLookupsPayment,
 } from './owedLookups.js';
 import type { SyncObjectConfig } from '@sandforge/shared';
-import type { LookupsSet, PendingLookup } from './DataSync.js';
+import type { LookupsSet, PendingLookup, SetLookupsOptions } from './DataSync.js';
 import type { SyncIdMapStore, SyncOwedLookup } from './SyncIdMap.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 
@@ -484,7 +484,43 @@ describe('payOwedLookups', () => {
 
     await payOwedLookups(payment);
 
-    expect(setLookups.mock.calls[0][4]).toEqual({ sendOnce: true, owed: true });
+    expect(setLookups.mock.calls[0][4]).toEqual({
+      sendOnce: true,
+      owed: true,
+      leaves: expect.any(Function),
+    });
+  });
+
+  it('leaves a lookup someone set once its slice was read, and owes it no longer', async () => {
+    const SECOND = 'Second_Contact__c';
+    const owed = [debtOf(1), { ...debtOf(1), field: SECOND }, debtOf(2)];
+    const { payment, setLookups, settle } = paymentOf([], {
+      owed: new Map([['Account', owed]]),
+      links: linksOf([1, 2]),
+      query: async () =>
+        [1, 2].map((n) => ({ Id: debtOf(n).target, [PRIMARY]: null, [SECOND]: null })),
+    });
+    // As the update reads its records right before its call: one field of the
+    // first record, and the only one of the second, set by hand meanwhile.
+    setLookups.mockImplementation(async (_config, pending, _links, _asRead, options) => {
+      const { leaves } = options as SetLookupsOptions;
+      const left = [1, 2].flatMap((n) => {
+        const { target: Id } = debtOf(n);
+        const row = { Id, [PRIMARY]: 'x', ...(n === 1 ? { [SECOND]: 'x' } : {}) };
+        const held = { Id, primary_contact__c: fakeId('003', 777), [SECOND]: null };
+        return [...(leaves?.(row, held) ?? [])].map((field) => `${Id}|${field}`);
+      });
+      const unsetLookups = pending.filter(({ id, field }) => left.includes(`${id}|${field}`));
+      return { leftOut: [], unset: 0, cancelled: false, unsetLookups };
+    });
+
+    const paid = await payOwedLookups(payment);
+
+    expect(settle.mock.calls).toEqual([
+      ['Account', [{ target: owed[1].target, field: SECOND, parent: owed[1].parent }], true],
+      ['Account', [owed[0], owed[2]], false],
+    ]);
+    expect(paid[0]).toMatchObject({ set: 1, held: 2, kept: [] });
   });
 
   it('pays nothing of an object the run did not write, and reads nothing without a way to', async () => {

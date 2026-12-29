@@ -814,6 +814,38 @@ describe('SyncOrchestrator — what the contact of a person account holds and it
     expect(again.status).toBe('success');
   });
 
+  it('is left as someone set it between the read of the account and its update, and not counted given', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const config = configOf(ACCOUNTS_AND_CONTACTS);
+    await orchestrator(target, adaAlone(), { idMap, ...stopped(target, STOPS[0]) }).execute(config);
+    const theirs = { Id: target.one('Account', 'LastName', 'Lovelace').Id, Level__pc: 'Silver' };
+    const describeTargetFields = async (object: string) => target.writeFields(object);
+
+    const again = await orchestrator(target, adaAlone(), {
+      idMap,
+      dataSync: new DataSync({
+        insert: (object, records) => target.insert(object, records),
+        upsert: (object, key, records) => target.upsert(object, key, records),
+        delete: (object, ids) => target.delete(object, ids),
+        describeTargetFields,
+        // As the writer of a run reads what each call writes over, right before it goes.
+        update: async (object, records, _size, options) => {
+          await target.update(object, [theirs]);
+          for (const record of records) {
+            const held = target.held.get(String(record.Id)) ?? {};
+            for (const field of options?.leaves?.(record, held) ?? []) delete record[field];
+          }
+          return target.update(object, records);
+        },
+      }),
+    }).execute(config);
+
+    expect(levelOf(target)).toBe('Silver');
+    expect(resultOf(again, 'Contact').personContacts).toEqual({ records: 1, given: 0 });
+    expect(again.status).toBe('success');
+  });
+
   it('is not given back where the account held it and someone emptied it since', async () => {
     const target = new PersonAccountOrg();
     const idMap = keptPairs();

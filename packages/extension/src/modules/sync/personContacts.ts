@@ -40,6 +40,7 @@ import { columnGroups } from '../../core/common/wideRead.js';
 import { personAccountFieldOf } from '../dataops/personAccountMasking.js';
 import { notSentAsRead } from './FieldMapping.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { HeldPersonContact, SyncRunLinks, WrittenAccount } from './syncRowPreparation.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
@@ -604,9 +605,7 @@ export async function accountsStillWithout(
   return given.flatMap((one) => {
     if (!one.tie.earlier) return [one];
     const there = held.get(idKey(one.tie.accountId));
-    // An unticked box is what the platform gives one no write carried.
-    const lacks = (field: string): boolean =>
-      there !== undefined && (!isFilled(there[field]) || there[field] === false);
+    const lacks = (field: string): boolean => there !== undefined && !isGiven(there[field]);
     const record = Object.fromEntries(
       Object.entries(one.record).filter(
         ([field]) => field === 'Id' || field === CURRENCY_FIELD || lacks(field),
@@ -614,6 +613,45 @@ export async function accountsStillWithout(
     );
     return holdsAField(record) ? [{ ...one, record }] : [];
   });
+}
+
+/** Whether an account holds a value someone gave it: an unticked box is what the platform gives one no write carried. */
+const isGiven = (value: unknown): boolean => isFilled(value) && value !== false;
+
+/**
+ * What the update of `given` leaves of an account an earlier run created: each
+ * field {@link accountsStillWithout} read empty that holds a value by the time
+ * its call goes. `none` tells an account the update gives nothing, someone
+ * having filled in all it lacked.
+ */
+export function filledSince(given: readonly PersonAccountGiven[]): {
+  leaves: LeavesToTarget;
+  none: (accountId: string) => boolean;
+} {
+  const earlier = new Set(given.flatMap(({ tie }) => (tie.earlier ? [idKey(tie.accountId)] : [])));
+  const nothing = new Set<string>();
+  return {
+    leaves: (row, held) => {
+      const key = idKey(row['Id']);
+      if (!earlier.has(key)) return [];
+      // One that holds what the row carries has it from a call of the run whose answer was lost.
+      const theirs = Object.keys(row).filter(
+        (field) =>
+          field !== 'Id' &&
+          field !== CURRENCY_FIELD &&
+          isGiven(held[field]) &&
+          held[field] !== row[field],
+      );
+      if (theirs.length === 0) return [];
+      const left = Object.fromEntries(
+        Object.entries(row).filter(([field]) => !theirs.includes(field)),
+      );
+      if (holdsAField(left)) return theirs;
+      nothing.add(key);
+      return Object.keys(row).filter((field) => field !== 'Id');
+    },
+    none: (accountId) => nothing.has(idKey(accountId)),
+  };
 }
 
 /** The account a contact of the source is the person of, as far as the contact tells it. */
