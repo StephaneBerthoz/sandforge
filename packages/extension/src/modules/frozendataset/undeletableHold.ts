@@ -6,7 +6,15 @@
  */
 
 import { heldUnreadOf } from '@sandforge/shared';
-import { ACCOUNT_CONTACT_RELATION, CONTACT, EMAIL_MESSAGE, TASK, contactRolesOf, madeWithItsOpportunity, tasksWrittenWithEmails } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  EMAIL_MESSAGE,
+  TASK,
+  contactRolesOf,
+  madeWithItsOpportunity,
+  tasksWrittenWithEmails,
+} from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
