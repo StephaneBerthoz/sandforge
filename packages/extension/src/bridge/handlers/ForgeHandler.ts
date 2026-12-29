@@ -301,6 +301,7 @@ import {
   type RemovalSweep,
 } from './removalSweep.js';
 import { forgeRanWith } from './forgeRanWith.js';
+import { FORGE_SENT_TWICE_MESSAGE, forgeRunKey } from './forgeRunKey.js';
 import { cloneReactionRun } from './keptReactionRun.js';
 import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
 import { answerUndoBeside, forgeRemovalPlanCreated } from './undoBeside.js';
@@ -3028,14 +3029,12 @@ export class ForgeHandler implements DomainHandler {
       return;
     }
 
-    // Build a deterministic ID from payload content to detect genuine duplicates.
-    // A retry sends the payload of the run it retries: named apart, it is not
-    // taken for that run sent twice and refused for the minute after it wrote.
-    const configKey = `${config.sourceOrgId}:${config.targetOrgId}:${config.recordId ?? ''}`;
-    const objectKeys = graph.nodes?.map((n) => n.objectApiName).join(',') ?? '';
-    const forgeOpId =
-      `forge:${configKey}:${objectKeys}:${graph.totalRecords ?? 0}` +
-      (retryOf !== undefined ? `:${resume ? 'resume' : 'retry'}:${retryOf}` : '');
+    // The same run sent twice has the same key; another choice, another key.
+    const forgeOpId = forgeRunKey(
+      graph,
+      { config, anonymizationRules, files, muteAutomation },
+      retryOf !== undefined ? { how: resume ? 'resume' : 'retry', forgeId: retryOf } : undefined,
+    );
 
     // Refuse the payload only while an identical run is still in flight, or
     // during a short cooldown after one that actually wrote records. Anything
@@ -3053,7 +3052,7 @@ export class ForgeHandler implements DomainHandler {
         'forge:execute',
         'forge:execute:error',
         msg,
-        new Error(`Duplicate forge operation: ${forgeOpId}`),
+        new Error(FORGE_SENT_TWICE_MESSAGE),
         { code: 'DUPLICATE' },
       );
       return;

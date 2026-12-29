@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ForgeHandler } from './ForgeHandler.js';
+import { FORGE_SENT_TWICE_MESSAGE } from './forgeRunKey.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type {
   BaseMessage,
@@ -2503,6 +2504,36 @@ describe('ForgeHandler', () => {
 
       release(createMockResult());
       await first;
+    });
+
+    it('says a run sent twice in a sentence, with no id and no list of its objects', async () => {
+      const graph = createMockGraph();
+      const config = createMockConfig();
+      vi.mocked(orchestrator.execute).mockResolvedValue(createMockResult({ idRemapCount: 5 }));
+      await handler.handle(buildMsg('forge:execute', { graph, config }));
+      await handler.handle(buildMsg('forge:execute', { graph, config }));
+
+      const refused = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([m]) => m as BaseMessage & { payload: { message?: string } })
+        .filter((m) => m.type === 'forge:execute:error');
+      expect(refused.map((m) => m.payload.message)).toEqual([FORGE_SENT_TWICE_MESSAGE]);
+    });
+
+    it('takes the same record again within the minute once the run anonymizes it', async () => {
+      // A clone run again because the first one was not anonymized was "the
+      // same run", refused for a minute.
+      const graph = createMockGraph();
+      vi.mocked(orchestrator.execute).mockResolvedValue(createMockResult({ idRemapCount: 5 }));
+      await handler.handle(buildMsg('forge:execute', { graph, config: createMockConfig() }));
+      for (const config of [
+        createMockConfig({ anonymizePII: true }),
+        createMockConfig({ anonymizePII: true, anonymizationMode: 'everything' }),
+      ])
+        await handler.handle(buildMsg('forge:execute', { graph, config }));
+
+      expect(orchestrator.execute).toHaveBeenCalledTimes(3);
+      expect(duplicateErrors()).toBe(0);
     });
 
     it('refuses another run while one asked to stop is still under way, until it has ended', async () => {

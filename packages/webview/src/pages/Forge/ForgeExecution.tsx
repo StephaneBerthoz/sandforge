@@ -71,6 +71,13 @@ const STATUS_KEYS: Record<ShownStatus, string> = {
 export const STOP_ANSWER_WAIT_MS = 60_000;
 
 /**
+ * The refusals of a run that never started which the interface says whole by
+ * their code: the host's English words above them said the same thing twice,
+ * after "The run stopped before its end".
+ */
+const SAID_BY_THEIR_CODE: ReadonlySet<string> = new Set(['DUPLICATE', 'FORGE_RUNNING']);
+
+/**
  * Forge execution mission-control view.
  *
  * Displays real-time graph progress, log stream, KPI counters,
@@ -304,11 +311,13 @@ export const ForgeExecution: React.FC = () => {
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-status-error" />
           )}
           <div className="flex flex-1 flex-col gap-1">
-            <p data-testid="forge-execution-error-message">
-              {runError.cancelled
-                ? t('forgeRun.runCancelled')
-                : t('forgeRun.runStoppedOn', { message: runError.message })}
-            </p>
+            {!(runErrorHint && SAID_BY_THEIR_CODE.has(runError.code ?? '')) && (
+              <p data-testid="forge-execution-error-message">
+                {runError.cancelled
+                  ? t('forgeRun.runCancelled')
+                  : t('forgeRun.runStoppedOn', { message: runError.message })}
+              </p>
+            )}
             {runErrorHint && <ErrorExplanation hint={runErrorHint} />}
             {leftByTheRun && <p data-testid="forge-execution-error-written">{leftByTheRun}</p>}
             {/* Stopped once the checkpoint it took first was through, with no

@@ -940,6 +940,27 @@ describe('ForgeExecution', () => {
       expect(within(hint).queryByRole('link')).toBeNull();
     });
 
+    it.each([
+      ['DUPLICATE', 'The same run was sent again within a minute.', 'duplicateRun'],
+      ['FORGE_RUNNING', 'Another Forge run is still under way in this window.', 'forgeRunning'],
+    ])(
+      'says a run refused before it started once, in the words of its code (%s)',
+      (code, message, key) => {
+        // "The run stopped before its end: Duplicate forge operation: forge:…",
+        // two org ids and eighty objects, stood above the sentence that says it.
+        mockRunError = { message, code, stoppedRun: null };
+        render(<ForgeExecution />);
+
+        const alert = screen.getByRole('alert');
+        expect(alert.textContent).not.toContain(message);
+        expect(alert.textContent).not.toContain('The run stopped before its end');
+        expect(within(alert).getByTestId('error-hint').textContent).toBe(
+          `${i18n.t(`errors.${key}.explanation`)}→ ${i18n.t(`errors.${key}.action`)}`,
+        );
+        expect(within(alert).getByTestId('forge-execution-back-to-review')).toBeTruthy();
+      },
+    );
+
     it('says the error alone when nothing is known of what it means', () => {
       mockRunError = {
         message: 'Forge execution was aborted before it started. Nothing was written.',
