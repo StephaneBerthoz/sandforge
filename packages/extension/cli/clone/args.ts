@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
 import { fileConfigStore } from '../fileConfigStore.js';
+import { StoreUnread } from '../storeUnread.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
 import { lineRunMode } from '../anonymizationSetting.js';
 import { askedHelp, shortHelp } from '../shortHelp.js';
@@ -2843,7 +2844,8 @@ function auditArg(args: readonly string[]): string | undefined {
     fileConfigStore(path);
   } catch (err: unknown) {
     process.stderr.write(
-      `--audit ${path} is not an audit trail the command can add to (${saidLine(extractErrorMessage(err))}): ` +
+      `--audit ${path} is not an audit trail the command can add to ` +
+        `(${saidLine(err instanceof StoreUnread ? err.reason : extractErrorMessage(err))}): ` +
         'give another file, or move it.\n',
     );
     process.exit(2);

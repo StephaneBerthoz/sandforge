@@ -21,14 +21,33 @@ import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/Config
 import { putInPlace, withFileHeld, type FileHold } from '../src/core/storage/fileLock.js';
 import { shareCommandLineRuns } from './auditTrail.js';
 import { sayCommittedFile } from './homeInGit.js';
+import { StoreUnread } from './storeUnread.js';
+
+/**
+ * What the file holds.
+ *
+ * @throws {@link StoreUnread}, naming it and what to do, when it does not read.
+ */
+function entriesIn(path: string): Record<string, ConfigEntry> {
+  let read: unknown;
+  try {
+    read = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (err: unknown) {
+    throw new StoreUnread(path, err);
+  }
+  if (typeof read !== 'object' || read === null || Array.isArray(read)) {
+    throw new StoreUnread(path, undefined);
+  }
+  return read as Record<string, ConfigEntry>;
+}
 
 /**
  * @param options.readOnly - Set for a dry run: what is set or deleted is held
  *   in memory, for the rest of the command to read, and the file stays as it is.
+ * @throws {@link StoreUnread} when the file is there and does not read.
  */
 export function fileConfigStore(path: string, options: { readOnly?: boolean } = {}): ConfigStore {
-  const onDisk = (): Record<string, ConfigEntry> =>
-    existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConfigEntry>) : {};
+  const onDisk = (): Record<string, ConfigEntry> => (existsSync(path) ? entriesIn(path) : {});
   let held: Record<string, ConfigEntry> | undefined;
   const inMemory: ConfigStoreBackend = {
     getData: () => (held ??= onDisk()),

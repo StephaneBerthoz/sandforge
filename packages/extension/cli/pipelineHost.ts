@@ -507,24 +507,9 @@ function listedUnderAlias(
   };
 }
 
-/**
- * The list the commands share of the snapshots in the backups folder.
- *
- * @throws When it cannot be read, naming it: the reader's own words were a
- *   position in a JSON file no line named.
- */
+/** The list the commands share of the snapshots in the backups folder. */
 function sharedList(backupDir: string): ConfigStore {
-  const path = join(backupDir, 'snapshots.json');
-  try {
-    return fileConfigStore(path);
-  } catch (err: unknown) {
-    throw new Error(
-      `The list of the snapshots of this machine, ${path}, could not be read ` +
-        `(${err instanceof Error ? err.message : String(err)}). Put back a copy of it, or move it ` +
-        `aside to start a new one: SandForge then no longer lists, restores or removes the snapshots ` +
-        `of the old one, whose records stay in ${join(backupDir, 'backups')}.`,
-    );
-  }
+  return fileConfigStore(join(backupDir, 'snapshots.json'));
 }
 
 /**

@@ -1,0 +1,72 @@
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { fileConfigStore } from './fileConfigStore.js';
+import { StoreUnread } from './storeUnread.js';
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-unread-'));
+});
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** What opening the store at `path` throws. */
+function thrownBy(path: string): StoreUnread {
+  try {
+    fileConfigStore(path);
+  } catch (err: unknown) {
+    return err as StoreUnread;
+  }
+  throw new Error('the store opened');
+}
+
+describe('a store file that does not read', () => {
+  it.each([
+    ['cut short', '{"backup:op-1": {"value": "{\\"totalRec'],
+    ['empty', ''],
+    ['a list', '[]'],
+    ['null', 'null'],
+  ])('is named, with both ways out, when it is %s', (_how, text) => {
+    const path = join(dir, 'snapshots.json');
+    writeFileSync(path, text);
+
+    const thrown = thrownBy(path);
+
+    expect(thrown).toBeInstanceOf(StoreUnread);
+    expect(thrown.message).toBe(
+      `The list of the snapshots of this machine, ${path}, could not be read (it is not whole ` +
+        'JSON). Put back a copy of it, or move it aside to start a new one: SandForge then no ' +
+        'longer lists, restores or removes the snapshots of the old one, whose records stay in ' +
+        `${join(dir, 'backups')}; a masking stopped part-way cannot be resumed, and a template ` +
+        'saved there is no longer known.',
+    );
+    // Not written over: a copy put back is read as it was.
+    expect(readFileSync(path, 'utf8')).toBe(text);
+
+    // Moved aside, as it says, a new one starts.
+    renameSync(path, `${path}.aside`);
+    fileConfigStore(path).set('backup:op-2', { operationId: 'op-2' }, 'backups');
+    expect(fileConfigStore(path).getKeysByPrefix('backup:')).toEqual(['backup:op-2']);
+  });
+
+  it('never quotes what the file holds, which the parser does', () => {
+    const path = join(dir, 'configStore.json');
+    writeFileSync(path, '{"name": someone@example.com}');
+
+    const { message } = thrownBy(path);
+
+    expect(message).toContain(`${path}, which SandForge keeps between two runs, could not be read`);
+    expect(message).toContain('the configurations saved there, and the runs recorded there');
+    expect(message).not.toContain('someone');
+  });
+
+  it('says why the system would not read it, in its code', () => {
+    const path = join(dir, 'snapshots.json');
+    mkdirSync(path);
+    expect(thrownBy(path).reason).toBe('EISDIR');
+  });
+});
