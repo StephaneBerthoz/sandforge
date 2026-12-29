@@ -26,6 +26,8 @@
  *   of the membership already there**: no error says it was not created.
  * - More than 200 rows in one collection is refused whole,
  *   `EXCEEDED_ID_LIMIT`.
+ * - An update of `User` rows held to a date (`If-Unmodified-Since`) refuses
+ *   each user it dates modified later, alone, as it did for a lead.
  * - A column the object does not have refuses the statement,
  *   `INVALID_FIELD`. The columns of `User` are those a scratch org's describe
  *   gave (14/11); the others are those the probes read and the Object
@@ -54,6 +56,12 @@
  */
 
 import type { Connection } from 'jsforce';
+
+import {
+  CHANGED_SINCE_REFUSAL,
+  type WriteCondition,
+} from '../../core/common/updateUnlessChanged.js';
+import { conditionSent } from '../../test/memoryRemovalOrg.js';
 
 // ─── What the org holds ──────────────────────────────────────────────────────
 
@@ -200,6 +208,7 @@ export const USERS_ORG_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'UserType',
     'Alias',
     'LastLoginDate',
+    'LastModifiedDate',
   ],
   UserLogin: ['Id', 'UserId', 'IsFrozen', 'IsPasswordLocked'],
   Profile: ['Id', 'Name', 'UserLicenseId', 'UserType'],
@@ -456,7 +465,7 @@ function parse(soql: string): Statement {
 /** The org, its connection, and what it was sent. */
 export interface UsersTestOrg {
   /** The connection a run holds to it. */
-  connection: Pick<Connection, 'query' | 'queryMore' | 'identity' | 'sobject'>;
+  connection: Pick<Connection, 'query' | 'queryMore' | 'identity' | 'sobject' | 'soap'>;
   /** The columns each object has: a test narrows them to prove a read names only real ones. */
   columns: Map<string, string[]>;
   /** Every statement read, in order. */
@@ -473,8 +482,9 @@ export interface UsersTestOrg {
   licenseAssignments: TestLicenseAssignment[];
   auditTrail: TestAuditLine[];
   /**
-   * When the org dates each access, by its id: from its clock as it created
-   * it, `2026-01-15T09:00:00.000+0000` for one it held already.
+   * When the org dates each access and the last change of each user, by its
+   * id: from its clock as it wrote it, `2026-01-15T09:00:00.000+0000` for one
+   * it held already.
    */
   stamps: Map<string, string>;
   /** The used licenses of a license, as `UserLicense.UsedLicenses` answers it. */
@@ -543,6 +553,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           ProfileId: user.profileId,
           Name: user.name ?? 'Test User',
           UserType: user.userType ?? 'Standard',
+          LastModifiedDate: stampOf(user.id),
         }));
       case 'UserLogin':
         return users
@@ -754,9 +765,12 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
   });
 
   /** An update of one `User` row: all of it, or nothing. */
-  const updateUser = (row: Record<string, unknown>): Answer => {
+  const updateUser = (row: Record<string, unknown>, condition?: WriteCondition): Answer => {
     const user = users.find((u) => same(u.id, String(row['Id'])));
     if (!user) return refused('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id');
+    if (condition && Date.parse(stampOf(user.id)) > condition.unmodifiedSince) {
+      return refused(CHANGED_SINCE_REFUSAL.statusCode, CHANGED_SINCE_REFUSAL.message);
+    }
     for (const key of Object.keys(row)) {
       if (!['Id', 'attributes', 'IsActive', 'ProfileId', 'Email'].includes(key)) {
         return refused(
@@ -779,6 +793,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     }
     user.isActive = isActive;
     user.profileId = profileId;
+    stamp(user.id);
     if (typeof row['Email'] === 'string' && row['Email'] !== user.email) {
       // The address is asked, not changed: Salesforce mails a link to it.
       asked.set(user.id, row['Email']);
@@ -1019,10 +1034,13 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
               ? createLicenseAssignment(row)
               : refused('INVALID_TYPE', `cannot create ${object} here`),
       ),
-    update: (records: Array<Record<string, unknown>>, options?: { allOrNone?: unknown }) =>
+    update: (
+      records: Array<Record<string, unknown>>,
+      options?: { allOrNone?: unknown; headers?: Record<string, string> },
+    ) =>
       collection('update', object, records, options, (row) =>
         object === 'User'
-          ? updateUser(row)
+          ? updateUser(row, conditionSent(options))
           : object === 'UserLogin'
             ? updateLogin(row)
             : refused('INVALID_TYPE', `cannot update ${object} here`),
@@ -1048,7 +1066,8 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
         username: connectedUser?.username ?? 'admin@example.com',
       }),
       sobject,
-    } as unknown as Pick<Connection, 'query' | 'queryMore' | 'identity' | 'sobject'>,
+      soap: { getServerTimestamp: async () => ({ timestamp: now().toISOString() }) },
+    } as unknown as UsersTestOrg['connection'],
     columns,
     queries,
     writes,

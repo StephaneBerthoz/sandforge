@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { usersRemoveAnswerSchema, type UsersConfigUser } from '@sandforge/shared';
 
+import { monotonicNow } from '../../core/common/monotonic.js';
+
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import {
   ACME,
@@ -375,6 +377,97 @@ describe('a removal', () => {
       to: 'Standard Platform User',
     });
     expect(userIn(forced.org, ACME.users.paul).profileId).toBe(ACME.profiles.platform);
+  });
+
+  describe('while someone else writes to the user', () => {
+    const ORG_BEGAN = Date.parse('2026-11-20T08:14:00.000Z');
+
+    /** The testers' run, and what `change` does to paul in the org as his profile is on its way back. */
+    async function changedOnItsWay(change: (org: UsersTestOrg) => void, users = TESTERS) {
+      const began = monotonicNow();
+      let armed: UsersTestOrg | undefined;
+      const { org, store } = await applied(
+        {
+          ...acmeSetup(),
+          now: () => new Date(ORG_BEGAN + (monotonicNow() - began)),
+          refuse: ({ kind, object, row }) => {
+            if (armed && kind === 'update' && object === 'User' && row['ProfileId']) {
+              const at = armed;
+              armed = undefined;
+              at.stamps.set(
+                ACME.users.paul,
+                new Date(ORG_BEGAN + (monotonicNow() - began)).toISOString(),
+              );
+              change(at);
+            }
+            return undefined;
+          },
+        },
+        users,
+      );
+      armed = org;
+      return { org, store };
+    }
+
+    const profilesSent = (org: UsersTestOrg): unknown[] =>
+      org.writes.flatMap(({ object, rows }) =>
+        object === 'User' ? rows.flatMap((row) => (row['ProfileId'] ? [row['Id']] : [])) : [],
+      );
+
+    it('keeps the profile a colleague gives between its read and its write, and names it as one changed since', async () => {
+      const { org, store } = await changedOnItsWay((at) => {
+        userIn(at, ACME.users.paul).profileId = ACME.profiles.standard;
+      });
+
+      const answer = await remove(org, store);
+
+      expect(userIn(org, ACME.users.paul).profileId).toBe(ACME.profiles.standard);
+      expect(answer.status).toBe('partial');
+      expect(answer.users[1].kept).toEqual([
+        {
+          change: { what: 'profile', from: 'Standard User', to: 'Standard Platform User' },
+          why: expect.stringContaining('changed since the run, to Standard User') as string,
+        },
+      ]);
+      expect(profilesSent(org)).toEqual([ACME.users.paul]);
+    });
+
+    it('gives the profile back over it once told to', async () => {
+      const { org, store } = await changedOnItsWay((at) => {
+        userIn(at, ACME.users.paul).profileId = ACME.profiles.standard;
+      });
+
+      const answer = await remove(org, store, { includeChanged: true });
+
+      expect(answer.status).toBe('success');
+      expect(userIn(org, ACME.users.paul).profileId).toBe(ACME.profiles.platform);
+    });
+
+    it('gives it back to a user something else was changed of, sent again', async () => {
+      const { org, store } = await changedOnItsWay(() => undefined);
+
+      const answer = await remove(org, store);
+
+      expect(answer.status).toBe('success');
+      expect(userIn(org, ACME.users.paul).profileId).toBe(ACME.profiles.platform);
+      expect(profilesSent(org)).toEqual([ACME.users.paul, ACME.users.paul]);
+    });
+
+    it('reads a user nobody changed no more than once, and writes it once', async () => {
+      const { org, store } = await changedOnItsWay(
+        () => undefined,
+        [{ username: 'erp.integration@acme.com', profile: 'QA Tester' }],
+      );
+      // Changed by the run long before its removal.
+      org.stamps.set(ACME.users.erp, '2026-11-20T08:10:00.000+0000');
+      org.queries.splice(0);
+
+      const answer = await remove(org, store);
+
+      expect(answer.status).toBe('success');
+      expect(profilesSent(org)).toEqual([ACME.users.erp]);
+      expect(org.queries.filter((soql) => / FROM User /.test(soql))).toHaveLength(1);
+    });
   });
 
   it('names a user the org will not put back, in its code and words, and keeps it for another removal', async () => {

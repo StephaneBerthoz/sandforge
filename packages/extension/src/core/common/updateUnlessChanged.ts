@@ -55,17 +55,21 @@ export const CHANGED_SINCE_REFUSAL = {
  * What the org answers a whole call it does not take the date on, as it
  * answered a DELETE that carried it: 500.
  */
-const CONDITION_NOT_TAKEN = 'UNKNOWN_EXCEPTION';
+export const CONDITION_NOT_TAKEN = 'UNKNOWN_EXCEPTION';
 
-/** Whether a row of an update's answer refuses its record as modified since the date given. */
+/**
+ * Whether a row of an update's answer refuses its record as modified since
+ * the date given: by the org's own `statusCode`, or the `code` a port of ours
+ * reads it into.
+ */
 export function refusedAsChanged(answer: unknown): boolean {
   const errors = (answer as { errors?: unknown } | null | undefined)?.errors;
   return (
     Array.isArray(errors) &&
-    errors.some(
-      (error) =>
-        (error as { statusCode?: unknown } | null)?.statusCode === CHANGED_SINCE_REFUSAL.statusCode,
-    )
+    errors.some((error) => {
+      const { statusCode, code } = (error ?? {}) as { statusCode?: unknown; code?: unknown };
+      return (statusCode ?? code) === CHANGED_SINCE_REFUSAL.statusCode;
+    })
   );
 }
 

@@ -23,8 +23,10 @@ import { recordWriteHeaders } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
+import type { TellsTime } from '../../core/common/orgClock.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
 export const USERS_COLLECTION_ROWS = 200;
@@ -58,14 +60,16 @@ export interface UsersSaveResult {
 }
 
 /** See the module's comment. */
-export interface UsersOrg {
+export interface UsersOrg extends TellsTime {
   /** The user the connection is, and its org. */
   identity: () => Promise<{ userId: string; organizationId: string; username: string }>;
   /** Every row `soql` selects, page after page. */
   query: (soql: string) => Promise<UsersRow[]>;
+  /** Held to `condition`, the rows the org dates modified later are refused, each alone. */
   update: (
     object: UsersUpdated,
     rows: ReadonlyArray<{ Id: string } & UsersRow>,
+    condition?: WriteCondition,
   ) => Promise<UsersSaveResult[]>;
   create: (object: UsersAccessObject, rows: readonly UsersRow[]) => Promise<UsersSaveResult[]>;
   destroy: (object: UsersAccessObject, ids: readonly string[]) => Promise<UsersSaveResult[]>;
@@ -74,7 +78,8 @@ export interface UsersOrg {
 }
 
 /** What of a jsforce connection the port uses. */
-export type UsersConnection = Pick<Connection, 'query' | 'queryMore' | 'identity' | 'sobject'>;
+export type UsersConnection = Pick<Connection, 'query' | 'queryMore' | 'identity' | 'sobject'> &
+  Partial<Pick<Connection, 'soap'>>;
 
 /** The parts of `values` of `size` at most, in order. */
 export function inChunks<T>(values: readonly T[], size: number): T[][] {
@@ -194,6 +199,7 @@ function answeredRows(answer: unknown, count: number): UsersSaveResult[] {
 /** The port of a jsforce connection: see the module's comment. */
 export function usersOrgOf(conn: UsersConnection): UsersOrg {
   let requests = 0;
+  const { soap } = conn;
 
   /** Send `rows` in collections of {@link USERS_COLLECTION_ROWS}, each answered row by row. */
   const inCollections = async <T>(
@@ -233,9 +239,20 @@ export function usersOrgOf(conn: UsersConnection): UsersOrg {
       }
       return rows;
     },
-    update: (object, rows) =>
+    ...(soap
+      ? {
+          serverTime: async () => {
+            requests += 1;
+            return (await soap.getServerTimestamp()).timestamp;
+          },
+        }
+      : {}),
+    update: (object, rows, condition) =>
       inCollections(rows, (part) =>
-        conn.sobject(object).update(part, { allOrNone: false, headers: recordWriteHeaders() }),
+        conn.sobject(object).update(part, {
+          allOrNone: false,
+          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+        }),
       ),
     create: (object, rows) =>
       inCollections(rows, (part) =>

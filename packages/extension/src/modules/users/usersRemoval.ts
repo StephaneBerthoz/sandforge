@@ -22,7 +22,8 @@
  * Only where the org still holds what the environment left. A user someone
  * put back already is said to have nothing to do; a profile someone changed
  * since is kept, named, unless `--include-changed` puts it back all the
- * same. The user connected is never frozen, deactivated or given another
+ * same: one changed between its read and the write too, which the org then
+ * refuses (`updateUnlessChanged`). The user connected is never frozen, deactivated or given another
  * profile: SandForge would lock itself out. What the org refuses — a
  * deactivation it will not do, a license taken since — is kept and named
  * in its code and words, and a later removal tries it again.
@@ -44,9 +45,20 @@
 import type { UsersChange, UsersRemoveAnswer } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import {
+  CHANGED_EACH_TIME,
+  CHANGED_SINCE_REFUSAL,
+  CONDITION_NOT_TAKEN,
+  readFrom,
+  updateUnlessChanged,
+  type RecordRead,
+} from '../../core/common/updateUnlessChanged.js';
 import {
   inChunks,
   soqlList,
+  USERS_COLLECTION_ROWS,
   wordsWithoutAddresses,
   type UsersAccessObject,
   type UsersOrg,
@@ -109,18 +121,12 @@ export interface UsersNow {
  * What a removal writes of one user, and what it keeps: see the module's
  * comment. Pure: the org is read before.
  */
-export function undoOf(
-  held: UsersHeldUser,
-  now: UsersNow,
-  options: { includeChanged: boolean; connected: { userId: string; username: string } },
-): UsersUndo {
+export function undoOf(held: UsersHeldUser, now: UsersNow, options: UndoOptions): UsersUndo {
   const { before } = held.applied;
   const { after } = held;
   const current = now.standing;
   const self = idKey(held.applied.userId) === idKey(options.connected.userId);
-  const selfWhy =
-    `${options.connected.username} is the user connected: SandForge would lock itself out; ` +
-    'connect as another to put it back';
+  const selfWhy = selfWords(options);
   const there = (what: (access: UsersHeldAccess) => boolean) =>
     held.accesses.filter((a) => what(a) && now.present.has(idKey(a.id)));
   const undo: UsersUndo = {
@@ -142,28 +148,61 @@ export function undoOf(
     if (self && !before.isActive) undo.kept.push({ change, why: selfWhy });
     else undo.isActive = { to: before.isActive, change };
   }
-  if (
-    idKey(after.profileId) !== idKey(before.profileId) &&
-    idKey(current.profileId) !== idKey(before.profileId)
-  ) {
-    const nameOf = (id: string): string => now.profileNames.get(idKey(id)) ?? id;
-    const change: UsersChange = {
-      what: 'profile',
-      from: nameOf(current.profileId),
-      to: nameOf(before.profileId),
-    };
-    const changedSince = idKey(current.profileId) !== idKey(after.profileId);
-    if (self) undo.kept.push({ change, why: selfWhy });
-    else if (changedSince && !options.includeChanged) {
-      undo.kept.push({
-        change,
-        why:
-          `its profile was changed since the run, to ${nameOf(current.profileId)}: ` +
-          `--include-changed puts ${nameOf(before.profileId)} back`,
-      });
-    } else undo.profileId = { to: before.profileId, change };
-  }
+  const profile = profileUndoOf(held, current.profileId, now.profileNames, options);
+  if (profile?.why !== undefined) undo.kept.push({ change: profile.change, why: profile.why });
+  else if (profile) undo.profileId = { to: before.profileId, change: profile.change };
   return undo;
+}
+
+/** What a removal goes by past what the org holds. */
+interface UndoOptions {
+  includeChanged: boolean;
+  connected: { userId: string; username: string };
+}
+
+/** Why nothing that would lock SandForge out is written of the user it is connected as. */
+function selfWords({ connected }: UndoOptions): string {
+  return (
+    `${connected.username} is the user connected: SandForge would lock itself out; ` +
+    'connect as another to put it back'
+  );
+}
+
+/**
+ * What giving a user of a run its profile back changes, and why it is kept
+ * as it is, when it is; undefined when there is nothing to give back.
+ *
+ * @param current - The id of the profile the org says it has.
+ */
+function profileUndoOf(
+  { applied, after }: UsersHeldUser,
+  current: string,
+  profileNames: ReadonlyMap<string, string>,
+  options: UndoOptions,
+): { change: UsersChange; why?: string } | undefined {
+  const { before } = applied;
+  if (
+    idKey(after.profileId) === idKey(before.profileId) ||
+    idKey(current) === idKey(before.profileId)
+  ) {
+    return undefined;
+  }
+  const nameOf = (id: string): string => profileNames.get(idKey(id)) ?? id;
+  const change: UsersChange = {
+    what: 'profile',
+    from: nameOf(current),
+    to: nameOf(before.profileId),
+  };
+  if (idKey(applied.userId) === idKey(options.connected.userId)) {
+    return { change, why: selfWords(options) };
+  }
+  if (idKey(current) === idKey(after.profileId) || options.includeChanged) return { change };
+  return {
+    change,
+    why:
+      `its profile was changed since the run, to ${nameOf(current)}: ` +
+      `--include-changed puts ${nameOf(before.profileId)} back`,
+  };
 }
 
 /** A held access's change, taken back. */
@@ -197,6 +236,9 @@ interface Removing {
   refused: Array<{ change: UsersChange; why: string; code: string }>;
 }
 
+/** Why a profile read again is not given back: it is back already, or someone gave another. */
+type ProfileLeft = 'back' | { change: UsersChange; why: string };
+
 /** What a removal reads before its first write: the run, and what the org holds of its users. */
 interface RemovalRead {
   /** The run's record, what its calls cut short gave read into it. */
@@ -204,6 +246,23 @@ interface RemovalRead {
   removing: Removing[];
   /** The usernames of the run, for the words of an answer. */
   usernames: string[];
+  options: UndoOptions;
+  profileNames: Map<string, string>;
+  /** When its users were read, and when the org dated their last change, by id. */
+  usersRead: { began: number; dates: ReadonlyMap<string, number> };
+}
+
+/** The names of the profiles `ids`, by the first 15 characters of their ids. */
+async function profileNamesOf(org: UsersOrg, ids: Iterable<string>): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const part of inChunks([...new Set(ids)], 200)) {
+    for (const row of await org.query(
+      `SELECT Id, Name FROM Profile WHERE Id IN ${soqlList(part)}`,
+    )) {
+      names.set(idKey(String(row['Id'])), String(row['Name']));
+    }
+  }
+  return names;
 }
 
 /** Read what a removal is to undo, writing nothing: or why it is refused. */
@@ -254,10 +313,13 @@ async function readRemoval(
   const held = record.users;
   const userIds = held.map((user) => user.applied.userId);
   const standings = new Map<string, UsersStanding>();
+  const dates = new Map<string, number>();
+  const began = monotonicNow();
   for (const part of inChunks(userIds, 200)) {
     for (const row of await org.query(
-      `SELECT Id, IsActive, ProfileId FROM User WHERE Id IN ${soqlList(part)}`,
+      `SELECT Id, IsActive, ProfileId, LastModifiedDate FROM User WHERE Id IN ${soqlList(part)}`,
     )) {
+      dates.set(idKey(String(row['Id'])), Date.parse(String(row['LastModifiedDate'])));
       standings.set(idKey(String(row['Id'])), {
         isActive: row['IsActive'] === true,
         isFrozen: false,
@@ -305,14 +367,8 @@ async function readRemoval(
         : [],
     )
     .filter((id) => id !== '');
-  const profileNames = new Map<string, string>();
-  for (const part of inChunks([...new Set(profileIds)], 200)) {
-    for (const row of await org.query(
-      `SELECT Id, Name FROM Profile WHERE Id IN ${soqlList(part)}`,
-    )) {
-      profileNames.set(idKey(String(row['Id'])), String(row['Name']));
-    }
-  }
+  const profileNames = await profileNamesOf(org, profileIds);
+  const options: UndoOptions = { includeChanged: input.includeChanged === true, connected };
 
   const usernames = held.map((user) => user.applied.username);
   const removing: Removing[] = held.flatMap((user) => {
@@ -325,7 +381,7 @@ async function readRemoval(
         undo: undoOf(
           user,
           { standing, ...(loginId ? { loginId } : {}), profileNames, present },
-          { includeChanged: input.includeChanged === true, connected },
+          options,
         ),
         undone: [],
         alreadyGone: [],
@@ -333,7 +389,7 @@ async function readRemoval(
       },
     ];
   });
-  return { read, removing, usernames };
+  return { read, removing, usernames, options, profileNames, usersRead: { began, dates } };
 }
 
 /** What a removal keeps of a user, with why: what it does not write, and what nobody can tell the run did. */
@@ -504,6 +560,102 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     });
   };
 
+  /**
+   * Give the profiles back, none over another someone gave the user since it
+   * was read. The other writes need no such care: a box has one other value,
+   * the one it is put back to.
+   */
+  const profilesBack = async () => {
+    const clock = new OrgClock(org);
+    const { options, profileNames, usersRead } = found;
+    /** What a user says of itself, `at` its last change, `current` its profile. */
+    const standing = (one: Removing, at: number, current: string): RecordRead<ProfileLeft> => {
+      const profile = profileUndoOf(one.user, current, profileNames, options);
+      if (!profile) return { at, theirs: 'back' };
+      return profile.why === undefined
+        ? { at }
+        : { at, theirs: { change: profile.change, why: profile.why } };
+    };
+    const rows = removing.flatMap((one) =>
+      one.undo.profileId ? [{ one, ...one.undo.profileId }] : [],
+    );
+    for (const part of inChunks(rows, USERS_COLLECTION_ROWS)) {
+      type Row = (typeof part)[number];
+      const keyOf = ({ one }: Row): string => idKey(one.user.applied.userId);
+      // Written by this removal since it was read, a user is dated by that.
+      const redated = part.some(({ one }) => one.undo.isActive !== undefined);
+      const outcomes = await updateUnlessChanged<Row, UsersSaveResult, ProfileLeft>({
+        rows: part,
+        clock,
+        ...(options.includeChanged
+          ? { read: { began: usersRead.began, of: new Map() } }
+          : redated
+            ? {}
+            : {
+                read: {
+                  began: usersRead.began,
+                  of: new Map(
+                    part.map((row) => [row, { at: usersRead.dates.get(keyOf(row)) ?? Number.NaN }]),
+                  ),
+                },
+              }),
+        readAgain: (again) =>
+          readFrom(async () => {
+            const now = await org.query(
+              'SELECT Id, ProfileId, LastModifiedDate FROM User WHERE Id IN ' +
+                soqlList(again.map(({ one }) => one.user.applied.userId)),
+            );
+            const unnamed = now
+              .map((user) => String(user['ProfileId']))
+              .filter((id) => !profileNames.has(idKey(id)));
+            for (const [id, name] of await profileNamesOf(org, unnamed)) {
+              profileNames.set(id, name);
+            }
+            const byKey = new Map(again.map((row) => [keyOf(row), row]));
+            return new Map(
+              now.flatMap((user) => {
+                const row = byKey.get(idKey(String(user['Id'])));
+                if (!row) return [];
+                const at = Date.parse(String(user['LastModifiedDate']));
+                return [[row, standing(row.one, at, String(user['ProfileId']))]];
+              }),
+            );
+          }),
+        send: async (sent, condition) => {
+          const answers = await org.update(
+            'User',
+            sent.map(({ one, to }) => ({ Id: one.user.applied.userId, ProfileId: to })),
+            condition,
+          );
+          // The port says a call refused whole as the refusal of each row.
+          const [first] = answers[0]?.errors ?? [];
+          if (condition && first?.code === CONDITION_NOT_TAKEN) {
+            throw Object.assign(new Error(first.message), { errorCode: first.code });
+          }
+          return answers;
+        },
+      });
+      for (const [{ one, change }, outcome] of outcomes) {
+        if ('answer' in outcome) {
+          if (outcome.answer?.success === true) one.undone.push(change);
+          else refusedOf(one, change, outcome.answer);
+        } else if ('theirs' in outcome) {
+          if (outcome.theirs !== 'back') one.undo.kept.push(outcome.theirs);
+        } else {
+          const [code, message] =
+            'changing' in outcome
+              ? [CHANGED_SINCE_REFUSAL.statusCode, CHANGED_EACH_TIME]
+              : [
+                  'NOT_READ_AGAIN',
+                  'it was changed as its profile was given back, and could not be read again: ' +
+                    extractErrorMessage('failed' in outcome ? outcome.failed : outcome.unread),
+                ];
+          one.refused.push({ change, code, why: wordsWithoutAddresses(message, usernames) });
+        }
+      }
+    }
+  };
+
   const steps: Array<() => Promise<void>> = [
     () => deleteAll('GroupMember', (one) => one.undo.leave),
     () => deleteAll('PermissionSetAssignment', (one) => one.undo.unassign),
@@ -538,15 +690,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
         );
       }
     },
-    () =>
-      updateAll('User', (one) =>
-        one.undo.profileId
-          ? {
-              row: { Id: one.user.applied.userId, ProfileId: one.undo.profileId.to },
-              change: one.undo.profileId.change,
-            }
-          : undefined,
-      ),
+    profilesBack,
   ];
   let cancelled = false;
   for (const step of steps) {

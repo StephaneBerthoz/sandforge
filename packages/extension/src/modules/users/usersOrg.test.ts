@@ -91,6 +91,28 @@ describe('the writes', () => {
     expect(USERS_COLLECTION_ROWS).toBe(200);
   });
 
+  it('holds an update to a date only when told to, and refuses alone the user changed since', async () => {
+    const org = usersTestOrg(acmeSetup());
+    org.stamps.set(ACME.users.paul, '2026-11-20T08:13:59.000+0000');
+    const port = usersOrgOf(org.connection);
+    const rows = [
+      { Id: ACME.users.jane, IsActive: true },
+      { Id: ACME.users.paul, IsActive: true },
+    ];
+
+    const held = await port.update('User', rows, {
+      unmodifiedSince: Date.parse('2026-11-20T08:13:58.000Z'),
+    });
+
+    expect(held.map(({ success }) => success)).toEqual([true, false]);
+    expect(held[1].errors[0]?.code).toBe('ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE');
+    expect((await port.update('User', rows)).every(({ success }) => success)).toBe(true);
+    // The clock of the org, one request.
+    const before = port.requests();
+    expect(await port.serverTime?.()).toBe('2026-11-20T08:14:00.000Z');
+    expect(port.requests()).toBe(before + 1);
+  });
+
   it('answers the refusal of each row in the org’s code and words', async () => {
     const org = usersTestOrg(acmeSetup());
     const port = usersOrgOf(org.connection);
