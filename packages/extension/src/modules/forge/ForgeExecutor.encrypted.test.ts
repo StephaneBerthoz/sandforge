@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import { runAnonymization } from './ForgeAnonymizer.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
 vi.mock('../../logger.js', () => ({
@@ -81,7 +82,7 @@ const graphOf = (...objects: string[]): ForgeGraph => ({
  * or not, or which would not say (`Error`), and a target that takes every
  * record it is sent.
  */
-function fakeOrgs(viewsEncrypted: boolean | Error) {
+function fakeOrgs(viewsEncrypted: boolean | Error, source = SOURCE) {
   const sent: Record<string, Array<Record<string, unknown>>> = {};
   const asked: string[] = [];
   let next = 0;
@@ -92,7 +93,7 @@ function fakeOrgs(viewsEncrypted: boolean | Error) {
       asked.push(soql);
       if (soql === PERMISSION_SOQL && viewsEncrypted instanceof Error) throw viewsEncrypted;
       if (soql === PERMISSION_SOQL) return [{ PermissionsViewEncryptedData: viewsEncrypted }];
-      return selectRows(SOURCE, soql);
+      return selectRows(source, soql);
     }),
     insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) => {
       (sent[object] ??= []).push(...rows.map((row) => ({ ...row })));
@@ -135,6 +136,35 @@ describe('ForgeExecutor, encrypted fields the source reads masked', () => {
       { objectApiName: 'Account', fields: ['TaxId__c'] },
       { objectApiName: 'Contact', fields: ['SSN__c'] },
     ]);
+  });
+
+  it('reads one given in clear for the personal data it holds, in the mode everything alone, and names none left out as read', async () => {
+    const graph = graphOf('Contact');
+    const clear = {
+      ...SOURCE,
+      Contact: [{ ...SOURCE.Contact![0], SSN__c: 'IBAN FR7630006000011234567890189' }],
+    };
+    const cloned = async (mode: 'standard' | 'everything', views: boolean) => {
+      const { deps, sent } = fakeOrgs(views, clear);
+      const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
+        ...OF_THE_CONTACT,
+        anonymization: runAnonymization(true, graph, {}, () => [], mode),
+      });
+      const texts = summary.shortTexts?.find(({ objectApiName }) => objectApiName === 'Contact');
+      return { written: sent.Contact?.[0]?.SSN__c, texts: texts?.fields ?? [] };
+    };
+
+    expect(await cloned('everything', true)).toEqual({
+      written: 'IBAN [IBAN]',
+      texts: expect.arrayContaining(['SSN__c']),
+    });
+    expect(await cloned('standard', true)).toEqual({
+      written: 'IBAN FR7630006000011234567890189',
+      texts: [],
+    });
+    const masked = await cloned('everything', false);
+    expect(masked.written).toBeUndefined();
+    expect(masked.texts).not.toContain('SSN__c');
   });
 
   it('leaves them out as well when the source would not say whether its user views them, and gives its words', async () => {

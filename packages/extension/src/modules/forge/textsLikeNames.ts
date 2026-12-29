@@ -130,7 +130,7 @@ function textsToRead(objectApiName: string, fields: readonly FieldDescribe[]): F
   return fields.filter((field) => {
     if (field.createable === false) return false;
     const type = field.type.toLowerCase();
-    const oneLine = type === 'string' || type === 'combobox';
+    const oneLine = ['string', 'combobox', 'encryptedstring'].includes(type);
     if (!oneLine && !(type === 'textarea' && (field.length ?? Infinity) <= LONGEST_FIELD)) {
       return false;
     }

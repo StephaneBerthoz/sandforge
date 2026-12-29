@@ -526,11 +526,12 @@ export function personalFieldsOfMode<F extends EverythingCandidate>(
 }
 
 /**
- * Types a short text is written in: text of one line, and the same beside a
- * list of values it offers, which restricts nothing — a task's subject, an
- * event's.
+ * Types a short text is written in: text of one line, the same beside a list
+ * of values it offers, which restricts nothing — a task's subject, an
+ * event's —, and the same encrypted by the org, which a user with View
+ * Encrypted Data reads in clear; read masked, it is in no row.
  */
-const SHORT_TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'combobox']);
+const SHORT_TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'combobox', 'encryptedstring']);
 
 /** What the pass over short texts reads of a field, besides what the mode reads. */
 export interface ShortTextCandidate extends EverythingCandidate {
