@@ -559,6 +559,8 @@ const AutomationMessages = [
   msg('forge:previewRoots:error'),
   // Where the drawing of a sample's plan stands, before the run's gate.
   msg('forge:sampling:progress'),
+  // The calls a run taken up waits for before it writes.
+  msg('forge:calls-awaited'),
 ] as const;
 export const AutomationMessageSchema = z.discriminatedUnion('type', AutomationMessages);
 

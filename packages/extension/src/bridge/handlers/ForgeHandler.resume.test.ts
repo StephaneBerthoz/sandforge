@@ -1021,18 +1021,21 @@ describe('a run taken up where it stopped', () => {
     const SENT = { LastName: 'Marked', Email: 'marked@example.com.invalid' };
     const USER = '005000000000001AAA';
 
+    /** Eleven minutes ago: no org is still running a call sent then. */
+    const longAgo = (): Date => new Date(Date.now() - 11 * 60_000);
+
     /**
-     * The first window: the call is kept as sent, and the window closes
-     * before its answer — the target has the contact, the journal does not.
+     * The first window: the call is kept as sent, at `went`, and the window
+     * closes before its answer — the target has the contact, the journal does
+     * not.
      */
-    async function closedDuringTheCall(): Promise<ForgeExecutionResult> {
+    async function closedDuringTheCall(went = longAgo()): Promise<ForgeExecutionResult> {
       const first = windowRunning(async (_graph, _config, options) => {
         const store = options?.stream?.store;
         store?.beginPart(new Date());
         const fields = fingerprintFields([SENT]);
-        store?.sent('Contact', fields, [
-          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
-        ]);
+        const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
+        store?.sent('Contact', fields, [row], went);
         return new Promise<ForgeExecutionResult>(() => {});
       });
       void send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
@@ -1234,6 +1237,59 @@ describe('a run taken up where it stopped', () => {
       expect(refusal('wv-resume')).toBeUndefined();
     });
 
+    describe('while the target may still be running the call', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('waits for it, says for how many rows, and links to the contact once it is there', async () => {
+        const entry = await closedDuringTheCall(new Date());
+        const held: Array<Record<string, unknown>> = [];
+        targetHolding(held);
+        const { handler, execute } = windowRunning(async (_graph, _config, options) => {
+          const store = options?.stream?.store;
+          store?.beginPart(new Date());
+          expect(store?.mapping(CONTACT)).toMatchObject({ targetId: NEW_CONTACT });
+          return DONE;
+        });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        const resumed = send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+        await vi.waitFor(() => expect(posted('forge:calls-awaited')).toHaveLength(1));
+        expect(execute).not.toHaveBeenCalled();
+        const [{ correlationId, payload }] = posted('forge:calls-awaited');
+        expect(correlationId).toBe('wv-resume');
+        expect(payload).toEqual({
+          objects: [{ objectApiName: 'Contact', rows: 1 }],
+          leftMs: expect.any(Number),
+        });
+        held.push({ Id: NEW_CONTACT, ...SENT });
+        await vi.advanceTimersByTimeAsync(15_000);
+        await resumed;
+
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(posted('forge:calls-awaited').at(-1)?.payload).toEqual({ objects: [], leftMs: 0 });
+      });
+
+      it('stops the wait when the run is aborted, with nothing written, and is taken up again later', async () => {
+        const entry = await closedDuringTheCall(new Date());
+        targetHolding([]);
+        const { handler, execute } = windowRunning(async () => DONE);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        const resumed = send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+        await vi.waitFor(() => expect(posted('forge:calls-awaited')).toHaveLength(1));
+        await send(handler, 'wv-abort', 'forge:abort', { requestId: 'wv-resume' });
+        await resumed;
+
+        expect(execute).not.toHaveBeenCalled();
+        expect(refusal('wv-resume')).toMatchObject({ code: 'ABORTED_BEFORE_START' });
+        expect(posted('forge:calls-awaited').at(-1)?.payload).toEqual({ objects: [], leftMs: 0 });
+        const listed = (await history(handler)).find((run) => run.forgeId === entry.forgeId);
+        expect(listed?.resumable).toBe(true);
+      });
+    });
+
     it('asks before it writes a row the target may hold already, and writes nothing when declined', async () => {
       const entry = await closedDuringTheCall();
       // Two records like the one the call sent: which is the call's cannot be told.
@@ -1367,14 +1423,13 @@ describe('a run taken up where it stopped', () => {
       });
 
       /** Run it, its call kept in its journal as it went. */
-      async function ranWithACallLost(): Promise<ForgeExecutionResult> {
+      async function ranWithACallLost(went = longAgo()): Promise<ForgeExecutionResult> {
         const { handler } = windowRunning(async (_graph, _config, options) => {
           const store = options?.stream?.store;
           store?.beginPart(new Date());
           const fields = fingerprintFields([SENT]);
-          store?.sent('Contact', fields, [
-            { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
-          ]);
+          const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
+          store?.sent('Contact', fields, [row], went);
           return { ...PARTIAL };
         });
         await send(handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
@@ -1419,6 +1474,22 @@ describe('a run taken up where it stopped', () => {
 
         expect(options?.writtenBefore).toEqual({});
         expect(questions).toEqual([]);
+      });
+
+      it('writes nothing while the target may still be running the call, and says when to retry', async () => {
+        await ranWithACallLost(new Date());
+        const held: Array<Record<string, unknown>> = [];
+        targetHolding(held);
+
+        expect(await retried()).toBeUndefined();
+
+        expect(refusal('wv-retry')).toMatchObject({ code: 'RETRY_UNAVAILABLE' });
+        expect(refusal('wv-retry')?.message).toMatch(
+          /which DEV may still be running: .+ Nothing was written\. Retry the run from \S+, in about 10 minute\(s\)/,
+        );
+        // The target ends the call: its contact is linked to at once.
+        held.push({ Id: NEW_CONTACT, ...SENT });
+        expect((await retried('wv-again'))?.writtenBefore).toEqual({ [CONTACT]: NEW_CONTACT });
       });
 
       it('asks before it writes a contact the target may hold already, and writes nothing when declined', async () => {

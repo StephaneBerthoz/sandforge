@@ -38,6 +38,7 @@ import { estimatedApiCallsOf } from './forgeApiCalls';
 import { translateError } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { ForgeCallsAwaited } from './ForgeCallsAwaited';
 import { ForgeSamplingProgress } from './ForgeSamplingProgress';
 import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
@@ -388,6 +389,10 @@ export const ForgeExecution: React.FC = () => {
       {/* Drawing a sample's plan reads the source for minutes before any
           object is written: where it stands, until the first object reports. */}
       <ForgeSamplingProgress />
+
+      {/* A run taken up looks for the calls it had under way before it writes,
+          and waits for those its target may still be running. */}
+      <ForgeCallsAwaited />
 
       {/* ---- Top bar: progress, timer, status ---- */}
       <m.div variants={slideUp} initial="hidden" animate="visible" className="space-y-2">

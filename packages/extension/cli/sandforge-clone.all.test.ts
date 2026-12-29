@@ -1486,7 +1486,13 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
 
         stdout = [];
         const second = withFakeOrgs({ target: { firstId: 500 } });
-        expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        // Eleven minutes on: until ten had passed, the target could still be running the call.
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 });
+        try {
+          expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        } finally {
+          vi.useRealTimers();
+        }
         expect(writtenBy(second)).toEqual(EVERY_RECORD);
       });
 

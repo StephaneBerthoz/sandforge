@@ -1128,7 +1128,17 @@ describe('sandforge-clone --summary', () => {
 
       beforeEach(() => {
         breaks = true;
+        vi.useFakeTimers({ toFake: ['Date'] });
       });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /** Eleven minutes go by, on this machine and in the orgs: no call of before still runs. */
+      const elevenMinutesPass = (): void => {
+        vi.setSystemTime(Date.now() + 11 * 60_000);
+      };
 
       /**
        * The journal of the run `summary` names, as a process killed during
@@ -1182,6 +1192,104 @@ describe('sandforge-clone --summary', () => {
         ]);
       });
 
+      /*
+       * Killed one second after it sent ten contacts, the target holding the
+       * call on a lock, the clone taken up at once found none, wrote them
+       * again, exit 0, and the target wrote the first ten 45 seconds later.
+       */
+      describe('and the org is still running it', () => {
+        /** The target, its call of the contact out, the contact not there yet; `lands` is the org ending it. */
+        const killedAtOnce = async (): Promise<{ journal: string; lands: () => void }> => {
+          withOrgs(
+            fakeOrg(
+              [],
+              () => {},
+              TARGET_ORG,
+              () => {},
+              brokenAfterTheContact,
+            ),
+          );
+          const first = join(dir, 'first.json');
+          await run(argv('--summary', first));
+          const journal = killedDuringTheCall(first);
+          const { created } = orgs.TGT;
+          const late = created.Contact;
+          created.Contact = [];
+          return { journal, lands: () => void (created.Contact = late) };
+        };
+
+        it('writes nothing, says when the same line may go, and finds the contact then', async () => {
+          const { journal, lands } = await killedAtOnce();
+          const kept = readFileSync(journal, 'utf8');
+
+          stdout = '';
+          expect(await run(argv('--json', '--resume', journal))).toBe(1);
+
+          const { refused } = JSON.parse(stdout) as {
+            refused: { code: string; message: string; retryAt?: string };
+          };
+          expect(refused.code).toBe('RESUME_UNCERTAIN');
+          expect(refused.message).toContain('1 Contact row(s) went in a call sent at ');
+          expect(refused.message).toContain('which TGT may still be running');
+          const inMs = Date.parse(String(refused.retryAt)) - Date.now();
+          expect(inMs).toBeGreaterThan(9 * 60_000);
+          expect(inMs).toBeLessThanOrEqual(10 * 60_000 + 1_000);
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+          // Its call is still one to look for.
+          expect(readFileSync(journal, 'utf8')).toBe(kept);
+
+          lands();
+          vi.setSystemTime(Date.parse(String(refused.retryAt)));
+          const second = join(dir, 'second.json');
+          expect(await run(argv('--summary', second, '--resume', journal))).toBeUndefined();
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+          expect((documentOf(second).result as { linkedCount: number }).linkedCount).toBe(2);
+        });
+
+        it('writes the contact once the call is over and the target has none', async () => {
+          const { journal } = await killedAtOnce();
+          elevenMinutesPass();
+
+          expect(await run(argv('--resume', journal))).toBeUndefined();
+
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact', 'Contact']);
+        });
+
+        it('writes it no sooner with --write-uncertain, which is for the rows no wait settles', async () => {
+          const { journal } = await killedAtOnce();
+
+          expect(await run(argv('--resume', journal, '--write-uncertain'))).toBe(1);
+
+          expect(stderr).toContain('--write-uncertain writes them no sooner');
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+        });
+
+        it('waits on a terminal, and goes on as soon as the contact is there', async () => {
+          const { journal, lands } = await killedAtOnce();
+          const isTty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+          Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+          vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+          try {
+            const taken = run(argv('--resume', journal));
+            await vi.waitFor(() =>
+              expect(printed.join('\n')).toContain('  waiting: TGT may still be running'),
+            );
+            lands();
+            await vi.advanceTimersByTimeAsync(15_000);
+            vi.useRealTimers();
+            expect(await taken).toBeUndefined();
+          } finally {
+            if (isTty) Object.defineProperty(process.stdin, 'isTTY', isTty);
+            else Reflect.deleteProperty(process.stdin, 'isTTY');
+          }
+
+          expect(printed).toContain(
+            '  found in TGT, kept as written by the run and not written again: 1 Contact',
+          );
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+        });
+      });
+
       it('stops before it writes when the target holds records it cannot tell from the call, unless told to write them', async () => {
         // A contact like the one the call sent, created by the same user since.
         const twin = { Id: '003000000000777AAA', LastName: 'Key', AccountId: '001000000000900AAA' };
@@ -1198,6 +1306,7 @@ describe('sandforge-clone --summary', () => {
         const first = join(dir, 'first.json');
         await run(argv('--summary', first));
         const journal = killedDuringTheCall(first);
+        elevenMinutesPass();
 
         expect(await run(argv('--resume', journal))).toBe(1);
         expect(stderr).toContain(

@@ -7233,6 +7233,10 @@
       "drawnInTheDraw": "Sorteada com a semente {{seed}}, {{draw}}: {{share}} % das raízes do sorteio de cada objeto. Plano SHA-256 {{sha}}…, sorteado em {{at}}.",
       "roots": "Suas raízes: {{roots}}."
     },
+    "callsAwaited": {
+      "why": "Aguardando antes de gravar qualquer coisa: {{target}} talvez ainda esteja executando chamadas que esta execução enviou antes de parar, para {{rows}}. Gravados de novo agora, esses registros poderiam ficar duplicados.",
+      "left": "A org é lida de novo até mostrá-los, por {{left}} no máximo. “{{stop}}” encerra a espera, sem gravar mais nada."
+    },
     "sampling": {
       "at": "Sorteando a amostra, antes de gravar qualquer coisa: {{step}}.",
       "atObject": "Sorteando a amostra, antes de gravar qualquer coisa: {{step}} — {{where}}.",
@@ -10170,6 +10174,10 @@
     },
     "notRecorded": {
       "explanation": "Esta execução foi registrada antes de o Forge guardar o que uma execução cria, e onde: os registros dela não se distinguem dos outros da org. Nada foi lido nem gravado."
+    },
+    "callUnderway": {
+      "explanation": "A execução parou com uma chamada à org de destino ainda sem resposta, e a org talvez ainda a esteja executando: o que ela gravar depois de uma remoção ficaria para trás. Nada foi excluído.",
+      "action": "Remova a execução de novo quando passar o horário que a mensagem indica, no máximo dez minutos depois da chamada: a remoção leva o que ela gravou."
     },
     "inFlightUnread": {
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: removida sem elas, os registros que essas chamadas gravaram ficariam para trás. Nada foi excluído.",

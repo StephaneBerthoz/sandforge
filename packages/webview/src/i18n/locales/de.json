@@ -7233,6 +7233,10 @@
       "drawnInTheDraw": "Gezogen mit Startwert {{seed}}, {{draw}}: {{share}} % der Wurzeln in der Ziehung jedes Objekts. Plan SHA-256 {{sha}}…, gezogen am {{at}}.",
       "roots": "Seine Wurzeln: {{roots}}."
     },
+    "callsAwaited": {
+      "why": "Warten, bevor etwas geschrieben wird: {{target}} führt vielleicht noch Aufrufe aus, die dieser Lauf vor seinem Stopp gesendet hat, für {{rows}}. Jetzt erneut geschrieben, könnten diese Datensätze dort doppelt sein.",
+      "left": "Die Org wird erneut gelesen, bis sie sie zeigt, noch höchstens {{left}}. „{{stop}}“ beendet das Warten, ohne dass etwas Weiteres geschrieben wird."
+    },
     "sampling": {
       "at": "Die Stichprobe wird gezogen, bevor etwas geschrieben wird: {{step}}.",
       "atObject": "Die Stichprobe wird gezogen, bevor etwas geschrieben wird: {{step}} — {{where}}.",
@@ -10170,6 +10174,10 @@
     },
     "notRecorded": {
       "explanation": "Dieser Durchlauf wurde aufgezeichnet, bevor Forge festhielt, was ein Durchlauf erstellt und wo: Seine Datensätze lassen sich nicht von den übrigen der Org unterscheiden. Es wurde nichts gelesen oder geschrieben."
+    },
+    "callUnderway": {
+      "explanation": "Der Lauf wurde angehalten, während ein Aufruf an die Ziel-Org noch ohne Antwort war, und die Org führt ihn vielleicht noch aus: Was er nach einem Entfernen schreibt, bliebe zurück. Es wurde nichts gelöscht.",
+      "action": "Entfernen Sie den Durchlauf erneut, sobald die in der Meldung genannte Zeit vorbei ist, höchstens zehn Minuten nach dem Aufruf: Das Entfernen nimmt mit, was er geschrieben hat."
     },
     "inFlightUnread": {
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie entfernt, blieben die Datensätze dieser Aufrufe zurück. Es wurde nichts gelöscht.",

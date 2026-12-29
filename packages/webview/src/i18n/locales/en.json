@@ -7233,6 +7233,10 @@
       "drawnInTheDraw": "Drawn with seed {{seed}}, {{draw}}: {{share}} % of the roots in the draw of each object. Plan SHA-256 {{sha}}…, drawn on {{at}}.",
       "roots": "Its roots: {{roots}}."
     },
+    "callsAwaited": {
+      "why": "Waiting before anything is written: {{target}} may still be running calls this run sent before it stopped, for {{rows}}. Written again now, those records could be there twice.",
+      "left": "The org is looked at again until it shows them, for {{left}} at most. “{{stop}}” ends the wait, with nothing more written."
+    },
     "sampling": {
       "at": "Drawing the sample, before anything is written: {{step}}.",
       "atObject": "Drawing the sample, before anything is written: {{step}} — {{where}}.",
@@ -10170,6 +10174,10 @@
     },
     "notRecorded": {
       "explanation": "This run was recorded before Forge kept what a run created, and where: its records cannot be told from the org's others. Nothing was read or written."
+    },
+    "callUnderway": {
+      "explanation": "The run stopped with a call to the target still without its answer, and the org may still be running it: what it writes after a removal would stay behind. Nothing was deleted.",
+      "action": "Remove the run again once the time the message gives has passed, ten minutes after the call at most: the removal takes what it wrote."
     },
     "inFlightUnread": {
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: removed without them, the records those calls wrote would stay behind. Nothing was deleted.",

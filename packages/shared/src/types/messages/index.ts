@@ -487,6 +487,7 @@ import type {
   ForgeSampleBudgetResponse,
   ForgeSampleBudgetErrorMessage,
   ForgeSamplingProgressMessage,
+  ForgeCallsAwaitedMessage,
   ForgePreviewRootsResponse,
   ForgePreviewRootsErrorMessage,
 } from './forge.messages.js';
@@ -1277,6 +1278,7 @@ export type ExtensionToWebViewMessage =
   | ForgeSampleBudgetResponse
   | ForgeSampleBudgetErrorMessage
   | ForgeSamplingProgressMessage
+  | ForgeCallsAwaitedMessage
   | ForgePreviewRootsResponse
   | ForgePreviewRootsErrorMessage
   // AI

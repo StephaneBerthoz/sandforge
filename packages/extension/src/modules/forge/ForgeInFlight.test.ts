@@ -425,7 +425,189 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     expect(org.queries).toEqual([
       expect.stringContaining(`CreatedDate >= ${from.toISOString().replace('.000Z', 'Z')} `),
     ]);
-    expect(asked).not.toHaveBeenCalled();
+    // Asked for one thing: whether the call may still be running.
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a call the org may still be running', () => {
+    /** The time `ms` after the call left, as either clock writes it. */
+    const after = (ms: number): string => new Date(Date.parse(SENT_AT) + ms).toISOString();
+    const MINUTE = 60_000;
+
+    it('leaves its rows uncertain and the call open, whatever is not there yet, until the ten minutes a transaction may last have passed', async () => {
+      const text = journalOf([1], [2, 3]);
+      const file = memoryRunFile(text);
+      const org = targetHolding([held(1)], { serverTime: after(31_000) });
+
+      const early = await reconcileInFlight(file, org, () => new Date(after(31_000)));
+
+      // Killed one second after it sent them, a run was taken up at once: the
+      // org was still holding the call, wrote its records 45 seconds later,
+      // and the run taken up had written them too.
+      expect(early).toMatchObject({
+        calls: 1,
+        found: [],
+        notFound: [],
+        uncertain: [{ objectApiName: 'Contact', rows: 2 }],
+        callsUnderway: [
+          {
+            objectApiName: 'Contact',
+            rows: 2,
+            sentAt: SENT_AT,
+            until: '2026-10-20T10:10:00Z',
+            leftMs: 10 * MINUTE - 31_000,
+          },
+        ],
+      });
+      expect(file.text()).toBe(text);
+      expect(callsInFlight(file)).toBe(1);
+
+      // The org committed them since: looked for again, they are the run's.
+      const late = await reconcileInFlight(
+        file,
+        targetHolding([held(1), held(2), held(3)], { serverTime: after(76_000) }),
+        () => new Date(after(76_000)),
+      );
+      expect(late.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+      expect(late.callsUnderway).toBeUndefined();
+      expect(callsInFlight(file)).toBe(0);
+    });
+
+    it('says rows are not there once they have passed, and closes the call', async () => {
+      const file = memoryRunFile(journalOf([1], [2, 3]));
+      const org = targetHolding([held(1)], { serverTime: after(10 * MINUTE) });
+
+      const outcome = await reconcileInFlight(file, org, () => new Date(after(10 * MINUTE)));
+
+      expect(outcome.notFound).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+      expect(outcome.uncertain).toEqual([]);
+      expect(outcome.callsUnderway).toBeUndefined();
+      expect(callsInFlight(file)).toBe(0);
+    });
+
+    it("counts them on the org's clock, whatever this machine's says", async () => {
+      // This machine's clock an hour behind the org's as the run wrote, and
+      // set right since: by it the call left an hour ago, by the org's now.
+      const text = `${journalOf([], [2])}${clockLine({ at: SENT_AT, ahead: 60 * MINUTE })}\n`;
+      const justLeft = await reconcileInFlight(
+        memoryRunFile(text),
+        targetHolding([], { serverTime: after(61 * MINUTE) }),
+        () => new Date(after(61 * MINUTE)),
+      );
+      expect(justLeft.callsUnderway).toEqual([
+        expect.objectContaining({
+          leftMs: 9 * MINUTE,
+          // Said by the clock of who reads it.
+          until: '2026-10-20T11:10:00Z',
+        }),
+      ]);
+
+      // And the other way: this machine's two hours late since.
+      const over = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        targetHolding([], { serverTime: after(30 * MINUTE) }),
+        () => new Date(after(30 * MINUTE)),
+      );
+      expect(over.callsUnderway).toBeUndefined();
+    });
+
+    it("counts them on this machine's clock when the org does not say its own", async () => {
+      const org = targetHolding([]);
+      org.serverTime = async () => {
+        throw new Error('UNKNOWN_EXCEPTION');
+      };
+
+      const early = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        org,
+        () => new Date(after(MINUTE)),
+      );
+      const late = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        org,
+        () => new Date(after(11 * MINUTE)),
+      );
+
+      expect(early.callsUnderway).toEqual([expect.objectContaining({ leftMs: 9 * MINUTE })]);
+      expect(late.notFound).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    });
+
+    it('reads the time before the records: a call that ends as they are read is looked for again', async () => {
+      const read: string[] = [];
+      const org = targetHolding([], { serverTime: after(31_000) });
+      const said = org.serverTime?.bind(org);
+      org.serverTime = async () => {
+        read.push('time');
+        return (await said?.()) ?? '';
+      };
+      const pages = org.queryPages.bind(org);
+      org.queryPages = (soql) => {
+        read.push('records');
+        return pages(soql);
+      };
+
+      await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        org,
+        () => new Date(after(31_000)),
+      );
+
+      expect(read).toEqual(['time', 'records']);
+    });
+
+    it('keeps the rows it finds, and leaves the call open for those it does not', async () => {
+      const text = journalOf([], [2, 3]);
+      const file = memoryRunFile(text);
+      const org = targetHolding([held(2)], { serverTime: after(31_000) });
+
+      const outcome = await reconcileInFlight(file, org, () => new Date(after(31_000)));
+
+      expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+      expect(outcome.callsUnderway).toEqual([expect.objectContaining({ rows: 1 })]);
+      expect(added(text, file.text())).toEqual([
+        ['c', source(2), target(2), 'Contact', 'found-owed'],
+      ]);
+    });
+
+    it('says when it was sent, and from when what it wrote is known', async () => {
+      const outcome = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2, 3])),
+        targetHolding([], { serverTime: after(MINUTE) }),
+        () => new Date(after(MINUTE)),
+      );
+      const sent =
+        '  Contact: 2 row(s) went in a call sent at 2026-10-20T10:00:00.000Z, which TGT may ' +
+        'still be running: ';
+
+      expect(inFlightLines(outcome, 'TGT')).toContain(
+        `${sent}a resume from 2026-10-20T10:10:00Z, in about 9 minute(s), knows what it wrote`,
+      );
+      for (const before of ['removal', 'preview'] as const) {
+        expect(inFlightLines(outcome, 'TGT', before)).toContain(
+          `${sent}a removal from 2026-10-20T10:10:00Z, in about 9 minute(s), takes what it wrote`,
+        );
+      }
+    });
+
+    it('names it for the rows it cannot tell from other records too, and for those of an object it could not read', async () => {
+      const early = (): Date => new Date(after(31_000));
+      const twice = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        targetHolding([held(2), held(2, target(20))], { serverTime: after(31_000) }),
+        early,
+      );
+      const unread = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        targetHolding([], { serverTime: after(31_000), fails: 'INVALID_FIELD' }),
+        early,
+      );
+
+      for (const outcome of [twice, unread]) {
+        expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+        expect(outcome.callsUnderway).toEqual([expect.objectContaining({ rows: 1 })]);
+      }
+      expect(unread.unread).toHaveLength(1);
+    });
   });
 
   it('adds lines the readers of a journal take as the records its part created', async () => {
@@ -784,6 +966,26 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
 
     expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
     expect(uncertainRows(outcome)).toBe(1);
+  });
+
+  it('leaves the rows the target does not hold uncertain while the org may still be running the call', async () => {
+    const text = upsertJournal([1, 2]);
+    const file = memoryRunFile(text);
+    const at = '2026-10-20T10:02:00.000Z';
+
+    const outcome = await reconcileInFlight(
+      file,
+      targetHolding([{ Id: target(1), ...upserted(1) }], { serverTime: at }),
+      () => new Date(at),
+    );
+
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.notFound).toEqual([]);
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.callsUnderway).toEqual([
+      expect.objectContaining({ rows: 1, leftMs: 8 * 60_000 }),
+    ]);
+    expect(callsInFlight(file)).toBe(1);
   });
 
   it('counts an upsert call under way among the calls a journal names no answer of', () => {

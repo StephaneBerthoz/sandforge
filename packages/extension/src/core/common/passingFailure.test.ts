@@ -6,6 +6,7 @@ import {
   isPassingFailure,
   mayPassByTheNextRun,
   pagesAskedAgain,
+  sleep,
 } from './passingFailure.js';
 
 const dropped = (): Error => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
@@ -58,6 +59,27 @@ describe('mayPassByTheNextRun', () => {
     [undefined, false],
   ])('tells an org that could not answer from one that refuses: %s', (err, passes) => {
     expect(mayPassByTheNextRun(err)).toBe(passes);
+  });
+});
+
+describe('sleep', () => {
+  it('waits its time, and no longer once its signal aborts', async () => {
+    const stop = new AbortController();
+    const woken: string[] = [];
+    const whole = sleep(60_000).then(() => woken.push('whole'));
+    const cut = sleep(60_000, stop.signal).then(() => woken.push('cut'));
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(woken).toEqual([]);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(woken).toEqual(['cut']);
+    // Nothing is waited for by a stop already asked.
+    await sleep(60_000, stop.signal);
+    await vi.advanceTimersByTimeAsync(40_000);
+
+    expect(woken).toEqual(['cut', 'whole']);
+    await Promise.all([whole, cut]);
   });
 });
 

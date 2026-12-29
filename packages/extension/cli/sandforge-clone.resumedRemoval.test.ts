@@ -2136,16 +2136,16 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         edited('Contact', CONTACTS[0], '10:04:00', { Phone: '1' }, COLLEAGUE);
         let reads = 0;
         unanswered = (soql) => / FROM Contact WHERE CreatedById = /.test(soql) && ++reads === 2;
-        setClock(at('10:05:00'));
+        setClock(at('10:15:00'));
         expect(await run(['--remove', given, '--target', 'TGT', '--json'])).toBe(3);
         expect(reads).toBe(2);
         expect(left()).toEqual({ Contact: 1 });
         expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 2 } }]);
 
-        expect((await remove('10:06:00')).exit).toBe(3);
+        expect((await remove('10:16:00')).exit).toBe(3);
         expect(await inventoried()).toEqual({ Contact: 1 });
 
-        expect((await remove('10:07:00', '--include-changed')).status).toBe('success');
+        expect((await remove('10:17:00', '--include-changed')).status).toBe('success');
         expect(left()).toEqual({});
         expect(await inventoryRows()).toEqual([]);
       });
@@ -2171,11 +2171,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(left()).toEqual({ Account: 1, Contact: 2 });
         edited('Contact', CONTACTS[0], '10:04:00', { LastName: 'Typed' }, COLLEAGUE);
 
-        expect((await remove('10:05:00')).exit).toBe(3);
+        expect((await remove('10:15:00')).exit).toBe(3);
         expect(left()).toEqual({ Contact: 1 });
         expect(existsSync(removalsPath(journal))).toBe(true);
 
-        const rest = await remove('10:06:00', '--include-changed');
+        const rest = await remove('10:16:00', '--include-changed');
         expect(counts(rest.objects)).toEqual([['Contact', 1, 1, 0, 0]]);
         expect(rest.status).toBe('success');
         expect(left()).toEqual({});
@@ -2183,8 +2183,98 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         // Its call is still one to look for, the name it is told by changed,
         // until the next removal finds nothing of it left.
         expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 1 } }]);
-        await remove('10:07:00');
+        await remove('10:17:00');
         expect(await inventoryRows()).toEqual([]);
+      });
+    });
+
+    /*
+     * A clone killed one second after it sent ten contacts, the org holding
+     * the call on a lock, and removed at once: its look found none of them,
+     * the call was closed, and the ten the org wrote a moment later were no
+     * one's any more.
+     */
+    describe('the run killed during a call the org is still running', () => {
+      const NAMED: Rows = CONTACTS.map((contact, n) => [contact, { LastName: `Contact ${n}` }]);
+      const UNDERWAY = {
+        objectApiName: 'Contact',
+        rows: 2,
+        sentAt: at('10:00:03'),
+        until: '2026-12-22T10:10:03Z',
+      };
+
+      beforeEach(async () => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        sent('Contact', '10:00:03', NAMED);
+        keepJournal();
+      });
+
+      afterEach(() => {
+        process.exitCode = undefined;
+      });
+
+      it('takes what is there, ends partial with the call named, and the next one takes what it wrote', async () => {
+        setClock(at('10:01:00'));
+        const preview = await previewed();
+        expect(preview.callsUnderway).toEqual([UNDERWAY]);
+        expect(process.exitCode).toBe(3);
+
+        stdout = [];
+        expect(await run(['--remove', given, '--target', 'TGT', '--json'])).toBe(3);
+
+        const { result } = JSON.parse(stdout.join('')) as {
+          result: { status: string; callsUnderway?: unknown[]; mayHaveBeenWritten?: number };
+        };
+        expect(result).toMatchObject({ status: 'partial', callsUnderway: [UNDERWAY] });
+        // Not among the rows no removal reaches: the next one does.
+        expect(result.mayHaveBeenWritten ?? 0).toBe(0);
+        expect(left()).toEqual({});
+        expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 2 } }]);
+
+        // The org ends the call, its rows written after the removal.
+        setClock(at('10:01:30'));
+        await writes.insertRecords(TARGET_ORG, 'Contact', madeOf(NAMED));
+
+        const rest = await remove('10:12:00');
+        expect(rest).toMatchObject({ exit: undefined, status: 'success' });
+        expect(rest).not.toHaveProperty('callsUnderway');
+        expect(counts(rest.objects)).toEqual([['Contact', 2, 2, 0, 0]]);
+        expect(left()).toEqual({});
+        expect(await inventoryRows()).toEqual([]);
+      });
+
+      it('says so in words, with the time the same line takes what the call wrote', async () => {
+        setClock(at('10:01:00'));
+
+        expect(await run(['--remove', given, '--target', 'TGT'])).toBe(3);
+
+        expect(said).toContain(
+          '2 Contact row(s) went in a call sent at 2026-12-22T10:00:03.000Z, which TGT may still ' +
+            'be running: run this line again from 2026-12-22T10:10:03Z, in about 10 minute(s), ' +
+            'which takes what it wrote.',
+        );
+      });
+
+      it('has nothing more to say once the call is over with nothing written', async () => {
+        const removed = await remove('10:12:00');
+
+        expect(removed).toMatchObject({ exit: undefined, status: 'success' });
+        expect(removed).not.toHaveProperty('callsUnderway');
+        expect(left()).toEqual({});
+        expect(await inventoryRows()).toEqual([]);
+      });
+
+      it('is no success either of a run that wrote nothing else yet', async () => {
+        lines = lines.filter((line) => !JSON.stringify(line).includes(ACCOUNT.source));
+        lines = lines.filter((line) => !JSON.stringify(line).startsWith('["a"'));
+        keepJournal();
+        setClock(at('10:01:00'));
+
+        expect(await run(['--remove', given, '--target', 'TGT'])).toBe(3);
+
+        expect(said.join('\n')).toContain('run this line again from 2026-12-22T10:10:03Z');
+        expect(said.join('\n')).not.toContain('there is nothing of it to remove');
       });
     });
 

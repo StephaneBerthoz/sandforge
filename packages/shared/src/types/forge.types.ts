@@ -1521,6 +1521,33 @@ export interface ForgeSamplingProgress {
   pricedAt?: number;
 }
 
+/**
+ * An insert or upsert call a run sent and never had the answer of, which the
+ * org may still be running: Salesforce lets one run for ten minutes at most,
+ * and what it wrote is known once they have passed.
+ */
+export interface ForgeCallUnderway {
+  objectApiName: string;
+  /** Its rows no record of the org was found for. */
+  rows: number;
+  /** When it went, ISO 8601, by the clock of the machine that sent it. */
+  sentAt: string;
+  /** When it is over at the latest, ISO 8601, by the clock of the machine that looked for it. */
+  until: string;
+}
+
+/**
+ * What a run taken up waits for before it writes: the calls the part before
+ * it left under way, looked for again until each is over or its rows are all
+ * found. Said before each wait, and once more with no object as the last ends.
+ */
+export interface ForgeCallsAwaited {
+  /** Per object, the rows of those calls not found yet; none once the wait is over. */
+  objects: Array<{ objectApiName: string; rows: number }>;
+  /** How long until the last of them is over at the latest, in milliseconds. */
+  leftMs: number;
+}
+
 /** Sample of a record that failed insertion, with the platform errors. */
 export interface ForgeExecutionErrorSample {
   /** Compact key=value summary of up to 4 fields, used for UI display. */

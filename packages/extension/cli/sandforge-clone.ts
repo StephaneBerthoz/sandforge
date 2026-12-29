@@ -99,6 +99,7 @@ import {
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
+import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
 import type {
   EmailSender,
@@ -441,7 +442,6 @@ import {
 } from '../src/modules/forge/roots/rootPlanStore.js';
 import {
   inFlightLines,
-  inFlightTargetOf,
   keptOutWords,
   uncertainRows,
   type InFlightReconciliation,
@@ -6410,28 +6410,30 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // never kept: looked for in the target before anything is read or
     // written, and what it holds of them kept as the run's. Taken up from the
     // journal alone, a run killed during a call wrote that call's rows twice.
-    const reconciled = await journals
-      .reconcileAt(
-        journalPath,
-        inFlightTargetOf(conns.get(args.target)!),
-        runOfSummary(args.resume)?.heard,
-      )
-      .catch((err: unknown) => {
-        if (!(err instanceof JournalUnwrittenError)) throw err;
-        return refuseBeforeRead(journalNotBegun(args.resume!, err));
-      });
+    const lost = {
+      journals,
+      journal: journalPath,
+      conn: conns.get(args.target)!,
+      heard: runOfSummary(args.resume)?.heard,
+    };
+    const reconciled = await callsLookedFor(lost, args, {
+      say,
+      onStop: () =>
+        recordClone({
+          outcome: 'stopped',
+          code: ABORTED_BEFORE_START,
+          context: runAudit().context(),
+        }),
+    }).catch((err: unknown) => {
+      if (!(err instanceof JournalUnwrittenError)) throw err;
+      return refuseBeforeRead(journalNotBegun(args.resume!, err));
+    });
     for (const line of inFlightLines(reconciled, args.target)) say(line);
-    if (uncertainRows(reconciled) > 0 && !args.writeUncertain) {
-      // With --json, `refused.retryAt` says when the same resume may go, when
-      // waiting for the jobs under way is all it takes.
-      const retryAt = uncertainRetryAt(reconciled);
-      const refused: RunRefusal & { retryAt?: string } = {
-        code: 'RESUME_UNCERTAIN',
-        message: uncertainRefusal(reconciled, args.target),
-        ...(retryAt !== undefined ? { retryAt } : {}),
-      };
-      refuseBeforeRead(refused);
-    }
+    const heldFor = resumeHeld(reconciled, args, {
+      words: uncertainRefusal,
+      retryAt: uncertainRetryAt,
+    });
+    if (heldFor) refuseBeforeRead(heldFor);
   }
 
   // Ctrl-C stops the run as the panel's Stop does, through the same registry

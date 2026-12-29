@@ -2,6 +2,7 @@ import type { BaseMessage } from './base.messages.js';
 import type { SaveRefused } from './file.messages.js';
 import type {
   ForgeAnonymizationCategory,
+  ForgeCallsAwaited,
   ForgeClassificationResult,
   ForgeTextsLikeNames,
   ForgeConfig,
@@ -1182,4 +1183,16 @@ export interface ForgeSampleBudgetErrorMessage extends BaseMessage {
 export interface ForgeSamplingProgressMessage extends BaseMessage {
   type: 'forge:sampling:progress';
   payload: ForgeSamplingProgress;
+}
+
+/**
+ * `forge:calls-awaited`. Extension -> WebView. Of a run taken up, the calls
+ * the part before it left under way that its target may still be running,
+ * waited for before anything is written (`ForgeCallsAwaited`): said before
+ * each wait, then with no object once the wait is over. Its correlation id is
+ * the request's that started the run, and its Abort ends the wait.
+ */
+export interface ForgeCallsAwaitedMessage extends BaseMessage {
+  type: 'forge:calls-awaited';
+  payload: ForgeCallsAwaited;
 }

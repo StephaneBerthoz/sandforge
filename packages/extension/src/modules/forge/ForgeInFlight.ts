@@ -106,6 +106,12 @@ import { cursorPages } from './queryAllPages.js';
 import { platformPostAmong } from './sweepPlatformRows.js';
 import { clockOf } from './journalClock.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
+import {
+  LONGEST_CALL_MS,
+  callEndsWords,
+  callLeftMs,
+  endsAt,
+} from '../../core/common/callStillRunning.js';
 
 /** A Salesforce id, as every id a journal holds is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -135,7 +141,7 @@ export const IN_FLIGHT_LEAD_MS = 2 * 60_000;
  * committed: a request the org takes longer to answer than this times out,
  * and the records of a call are dated as it saves them.
  */
-export const IN_FLIGHT_TRAIL_MS = 10 * 60_000;
+export const IN_FLIGHT_TRAIL_MS = LONGEST_CALL_MS;
 
 /**
  * The fields of a call's rows whose values fingerprint them: those every row
@@ -568,6 +574,19 @@ export function heardAnswersOf(kept: {
   };
 }
 
+/** A call a run had under way that the org may still be running: see {@link InFlightReconciliation.callsUnderway}. */
+export interface InFlightCallUnderway {
+  objectApiName: string;
+  /** Its rows no record of the target was found for: among the uncertain. */
+  rows: number;
+  /** When it went, by the clock of the machine that sent it. */
+  sentAt: string;
+  /** When it is over at the latest, by this machine's clock. */
+  until: string;
+  /** How long that is from when it was looked for. */
+  leftMs: number;
+}
+
 /** What a reconciliation found of the calls a run had under way when it stopped. */
 export interface InFlightReconciliation {
   /** Insert calls the journal names no answer of, nor what the run says of itself. */
@@ -597,6 +616,15 @@ export interface InFlightReconciliation {
    * tell from them.
    */
   underway?: InFlightJobUnderway[];
+  /**
+   * The calls the org may still be running, sent less than ten minutes
+   * before they were looked for by the org's clock (`callStillRunning`): of
+   * their rows, those not found are among the uncertain, and known once it
+   * is over. A run killed one second after it sent ten contacts and taken up
+   * at once found none, wrote them again, and the org wrote the first ten 45
+   * seconds later.
+   */
+  callsUnderway?: InFlightCallUnderway[];
   /**
    * Per object, of the rows not found, those kept out of a Bulk API job the
    * org has not ended, or that could not be read: rows of the same values,
@@ -1310,7 +1338,9 @@ export function rowsSentIn(
  * Look for the rows of the insert calls the journal names no answer of in
  * the target, and keep in the journal what was found: a line per row found,
  * as a record the run created, and, for each call whose every row is found
- * or known not to be there, a line that closes it. Lines added at the end of
+ * or known not to be there, a line that closes it. A row not found is known
+ * not to be there only once the org can no longer be running its call
+ * (`callStillRunning`). Lines added at the end of
  * the journal, before the part that takes the run up begins: the rows found
  * are the part's that sent them, which a removal of the run takes back.
  *
@@ -1432,9 +1462,12 @@ export async function reconcileInFlight(
 
   // This machine's clock against the org's: a call's records are dated by the
   // org. As the run kept the two (`journalClock`), or, for one that kept no
-  // reading, as they stand now.
-  let gapNow = 0;
-  if (clock.length === 0 && target.serverTime) {
+  // reading, as they stand now — which says too whether the org may still be
+  // running a call looked for by its records.
+  const readJob = target.readJob?.bind(target);
+  const byRecords = calls.some((call) => !readJob || !jobs.has(call.callId));
+  let gapNow: number | undefined;
+  if ((clock.length === 0 || byRecords) && target.serverTime) {
     try {
       const before = now().getTime();
       const orgNow = Date.parse(await target.serverTime());
@@ -1443,13 +1476,14 @@ export async function reconcileInFlight(
       // Untold: this machine's clock stands for the org's, give or take the lead.
     }
   }
-  const ahead = (at: number): number => aheadAt(clock, at) ?? gapNow;
+  const ahead = (at: number): number => aheadAt(clock, at) ?? gapNow ?? 0;
   let user: string | undefined;
   let userUnread: string | undefined;
 
+  /** The calls the org may still be running, by id. */
+  const running = new Map<string, InFlightCallUnderway>();
   // The calls sent as jobs first, each read back by its job: what they took
   // is no record for the calls looked for in the window to match.
-  const readJob = target.readJob?.bind(target);
   const byJob = new Set<string>();
   if (readJob) {
     for (const call of calls) {
@@ -1493,6 +1527,27 @@ export async function reconcileInFlight(
       for (const { call } of rowsLeft) lines.push(JSON.stringify([ANSWERED_TAG, call.callId]));
       continue;
     }
+    // Read before the records are: a call that ends in between is looked for
+    // again, where one taken for over then would have its rows written twice.
+    const machineNow = now().getTime();
+    const orgNow = machineNow + (gapNow ?? ahead(machineNow));
+    /** Name `call` among those the org may still be running, `rows` of its rows not found; false once it is over. */
+    const mayStillRun = (call: SentCall, rows = 1): boolean => {
+      const leftMs = callLeftMs(call.at + ahead(call.at), orgNow);
+      if (leftMs === 0) return false;
+      const named = running.get(call.callId);
+      if (named) named.rows += rows;
+      else {
+        running.set(call.callId, {
+          objectApiName,
+          rows,
+          sentAt: new Date(call.at).toISOString(),
+          until: endsAt(leftMs, machineNow),
+          leftMs,
+        });
+      }
+      return true;
+    };
     const fieldSets = new Map<string, string[]>();
     for (const call of ofObject) fieldSets.set(call.fields.join(','), call.fields);
     /** The external ids the upsert calls of the object match by. */
@@ -1553,6 +1608,7 @@ export async function reconcileInFlight(
     } catch (err: unknown) {
       outcome.unread.push({ objectApiName, reason: extractErrorMessage(err) });
       tally(outcome.uncertain, objectApiName, left);
+      for (const { call, rows } of rowsLeft) if (rows.length > 0) mayStillRun(call, rows.length);
       continue;
     }
     candidates.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -1603,15 +1659,19 @@ export async function reconcileInFlight(
         if (key === '' || same.length > 1 || holding.length > 1) {
           tally(outcome.uncertain, objectApiName, same.length);
           doubtful.add(call.callId);
+          mayStillRun(call, same.length);
           continue;
         }
         if (holding.length === 1) found(call, same[0], holding[0]);
-        else tally(outcome.notFound, objectApiName);
+        else if (mayStillRun(call)) {
+          tally(outcome.uncertain, objectApiName);
+          doubtful.add(call.callId);
+        } else tally(outcome.notFound, objectApiName);
       }
     }
 
     // Each insert call's rows matched in turn, to the records left unmatched.
-    const unmatched: Array<{ callId: string; sourceId: string }> = [];
+    const unmatched: SentCall[] = [];
     for (const { call, rows } of rowsLeft) {
       if (call.upsertField !== undefined) continue;
       const key = call.fields.join(',');
@@ -1628,26 +1688,25 @@ export async function reconcileInFlight(
         if (held.length > same.length) {
           // More records than rows under the fingerprint: which are the
           // call's cannot be told.
-          for (const row of same) unmatched.push({ callId: call.callId, sourceId: row.sourceId });
+          for (let row = 0; row < same.length; row++) unmatched.push(call);
           doubtful.add(call.callId);
           continue;
         }
         // As many or fewer: the call's, in the order it sent them, which is
         // the order the org created them in.
         held.forEach((candidate, index) => found(call, same[index], candidate));
-        for (const row of same.slice(held.length)) {
-          unmatched.push({ callId: call.callId, sourceId: row.sourceId });
-        }
+        for (let row = held.length; row < same.length; row++) unmatched.push(call);
       }
     }
     // A record of the window none of the rows matched may be one of them,
     // changed by the target as it saved it: a row matched to nothing is then
-    // one the target may hold. With none left, it is not there.
+    // one the target may hold. With none left, it is not there, once the org
+    // can no longer be running the call.
     const unexplained = candidates.some((candidate) => !candidate.taken);
-    for (const row of unmatched) {
-      if (unexplained || doubtful.has(row.callId)) {
+    for (const call of unmatched) {
+      if (mayStillRun(call) || unexplained || doubtful.has(call.callId)) {
         tally(outcome.uncertain, objectApiName);
-        doubtful.add(row.callId);
+        doubtful.add(call.callId);
       } else {
         tally(outcome.notFound, objectApiName);
       }
@@ -1656,6 +1715,7 @@ export async function reconcileInFlight(
       if (!doubtful.has(call.callId)) lines.push(JSON.stringify([ANSWERED_TAG, call.callId]));
     }
   }
+  if (running.size > 0) outcome.callsUnderway = [...running.values()];
   if (lines.length > 0) file.append(`${cutPartWay(file) ? '\n' : ''}${lines.join('\n')}\n`);
   return outcome;
 }
@@ -1719,6 +1779,16 @@ export function inFlightLines(
   }
   for (const job of reconciled.underway ?? []) {
     lines.push(`  ${underwayWords(job, before === 'resume' ? 'resume' : 'removal')}`);
+  }
+  for (const { objectApiName, rows, sentAt, until, leftMs } of reconciled.callsUnderway ?? []) {
+    const from = `from ${callEndsWords(until, leftMs)}`;
+    lines.push(
+      `  ${objectApiName}: ${rows} row(s) went in a call sent at ${sentAt}, which ${org} may ` +
+        'still be running: ' +
+        (before === 'resume'
+          ? `a resume ${from}, knows what it wrote`
+          : `a removal ${from}, takes what it wrote`),
+    );
   }
   for (const { objectApiName, rows } of reconciled.untold ?? []) {
     lines.push(

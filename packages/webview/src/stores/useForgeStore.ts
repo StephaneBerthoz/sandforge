@@ -17,6 +17,7 @@ import type {
   ForgeAnonymizationCategory,
   ForgeMetadataDiffEntry,
   ForgeSampleOptions,
+  ForgeCallsAwaited,
   ForgeSamplingProgress,
   ForgeWholeOrgDryRun,
   WholeOrgSampleBudget,
@@ -181,6 +182,12 @@ export interface ForgeRetryOrigin {
 /** `clock` stopped now, unless it had stopped already. */
 function endedClock(clock: ForgeRunClock | null): ForgeRunClock | null {
   return clock && clock.endedAt === null ? { ...clock, endedAt: Date.now() } : clock;
+}
+
+/** The calls a run taken up waits for, and when this page was told what is left of their time. */
+export interface ForgeCallsAwaitedSince extends ForgeCallsAwaited {
+  /** Epoch ms, by this machine's clock. */
+  saidAt: number;
 }
 
 /** A `forge:progress` event of a run, as the store takes it. */
@@ -522,6 +529,7 @@ const INITIAL_STATE = {
   wholeOrgDryRun: null as ForgeWholeOrgDryRun | null,
   sampleOffer: null as WholeOrgSampleBudget | null,
   sampling: null as ForgeSamplingProgress | null,
+  callsAwaited: null as ForgeCallsAwaitedSince | null,
   retrying: null as ForgeRetryOrigin | null,
   wholeOrgAgain: null as ForgeWholeOrgAgain | null,
   handedOverTable: null as ForgeHandedOverTable | null,
@@ -930,6 +938,12 @@ export interface ForgeState {
    */
   sampling: ForgeSamplingProgress | null;
   /**
+   * Of a run taken up, the calls the part before it left under way, which its
+   * target may still be running and the run waits for before it writes. Null
+   * once the wait is over, and for any other run.
+   */
+  callsAwaited: ForgeCallsAwaitedSince | null;
+  /**
    * Copy a sample of the whole org that fits the target, with `options`, or
    * every record (`undefined`), as Review's choice says: the config keeps
    * what Review has read, as `updateConfig` does. A sample copies no file:
@@ -1295,6 +1309,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       wholeOrgDryRun: null,
       sampleOffer: null,
       sampling: null,
+      callsAwaited: null,
       retrying: null,
       runClock:
         executionRequestId === null
@@ -1416,6 +1431,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         stopRequestedAt: null,
         runClock: endedClock(state.runClock),
         sampling: null,
+        callsAwaited: null,
       };
     });
   },
@@ -1731,6 +1747,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
           // A sample is offered of a simulation of every record alone.
           sampleOffer: wholeOrgDryRun && sampleOffer ? sampleOffer : null,
           sampling: null,
+          callsAwaited: null,
         };
       }
       return {
@@ -1739,6 +1756,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         stopRequestedAt: null,
         runClock: endedClock(state.runClock),
         sampling: null,
+        callsAwaited: null,
         // A retry that answered is the run on screen now: its results replace
         // the ones it was started from.
         retrying: null,
@@ -2056,6 +2074,25 @@ const SAMPLING_STEPS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The calls a run taken up waits for, read as the untrusted payload of a
+ * message: null once it names none, undefined unless it counts what is left.
+ */
+function callsAwaitedOf(value: unknown): ForgeCallsAwaitedSince | null | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { objects, leftMs } = value as Record<string, unknown>;
+  if (!Array.isArray(objects) || typeof leftMs !== 'number' || !Number.isFinite(leftMs)) {
+    return undefined;
+  }
+  const named = (objects as unknown[]).flatMap((entry) => {
+    const { objectApiName, rows } = (entry ?? {}) as Record<string, unknown>;
+    return typeof objectApiName === 'string' && typeof rows === 'number'
+      ? [{ objectApiName, rows }]
+      : [];
+  });
+  return named.length > 0 ? { objects: named, leftMs, saidAt: Date.now() } : null;
+}
+
+/**
  * Where the drawing of a sample stands, read as the untrusted payload of a
  * message: undefined unless it names a step and counts what it read.
  */
@@ -2131,6 +2168,13 @@ function takeRunMessage(event: MessageEvent): void {
     const sampling = samplingProgressOf(data.payload);
     if (sampling && ofRunOnScreen(store, data.correlationId) && !store.runError) {
       useForgeStore.setState({ sampling });
+    }
+    return;
+  }
+  if (data.type === 'forge:calls-awaited') {
+    const callsAwaited = callsAwaitedOf(data.payload);
+    if (callsAwaited !== undefined && ofRunOnScreen(store, data.correlationId) && !store.runError) {
+      useForgeStore.setState({ callsAwaited });
     }
     return;
   }

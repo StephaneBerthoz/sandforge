@@ -837,12 +837,18 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          looked for in the target first: a row found there is
                          kept as written by the run, never sent again; one the
                          target may hold already stops the resume before it
-                         writes (see --write-uncertain).
+                         writes (see --write-uncertain). Of a call the target
+                         may still be running, ten minutes at most after it
+                         went, it waits for the rows on a terminal, and
+                         otherwise stops and says from when to run it again
+                         (refused.retryAt with --json).
                          Not with --dry-run, --rehearse or --list-objects.
   --write-uncertain      with --resume: write all the same the rows of a call
                          under way when the run stopped that the target may
                          already hold, records the resume cannot tell from
-                         them being there — each may then be there twice.
+                         them being there — each may then be there twice. Not
+                         those of a call the target may still be running: they
+                         are told apart once it is over.
   --exclude <obj.field>  skip a field on an object during clone (repeatable)
                          e.g. --exclude Account.Description --exclude Account.NumberOfEmployees
                          Matched whatever its case. One that names no object
@@ -1231,6 +1237,7 @@ Exit codes:
   0  the clone ran, a run the target refused some records of too unless
      --fail-on-partial; the rehearsal ran, whatever it found refused; the removal
      took every record it set out to take; the removal previewed would go
+     and take every one
   1  the clone or the removal could not run, or a dry run or a preview
      says it would be refused; the clone produced only failures,
      or its files were refused; the disk would not take the journal of a run
@@ -1279,10 +1286,11 @@ Exit codes:
      the whole org; the removal left
      records of the run in the org: kept, or refused, or found neither in the
      org nor in its recycle bin, as the user it ran as sees them; or a Bulk
-     API job of the run had not ended, which the removal names: run the line
-     again once it has, and it takes what the job wrote; or the sweep was
-     refused, or did not take all it was asked to (a --sweep-untied refused
-     included)
+     API job of the run had not ended, or a call of it may still be running,
+     which the removal names, its preview included: run the line again once
+     the job has ended, or from the time it says, and it takes what they
+     wrote; or the sweep was refused, or did not take all it was asked to (a
+     --sweep-untied refused included)
   130  Ctrl-C stopped the clone: the summary says what it created by then
   143  a SIGTERM stopped it — a CI job cancelled or timed out —, 129 a SIGHUP:
        as Ctrl-C does, the summary and the journal say what it created.

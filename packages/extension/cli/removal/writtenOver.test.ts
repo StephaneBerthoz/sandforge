@@ -424,7 +424,8 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
     store.close();
     vi.setSystemTime(at('10:00:06'));
     await journals.stop('lost', 'failure', 'lost#0');
-    vi.setSystemTime(at('10:05:00'));
+    // Past the ten minutes the org may run the call for.
+    vi.setSystemTime(at('10:12:00'));
     // The org renamed what it wrote: neither row is told from the other.
     org.shape('Invoice__c', {});
     org.add('Invoice__c', made(fakeId('a01', 1), '10:00:02'), made(fakeId('a01', 2), '10:00:02'));

@@ -7233,6 +7233,10 @@
       "drawnInTheDraw": "Extraída con la semilla {{seed}}, {{draw}}: el {{share}} % de las raíces de la extracción de cada objeto. Plan SHA-256 {{sha}}…, extraído el {{at}}.",
       "roots": "Sus raíces: {{roots}}."
     },
+    "callsAwaited": {
+      "why": "Espera antes de escribir nada: puede que {{target}} todavía esté ejecutando llamadas que esta ejecución envió antes de detenerse, para {{rows}}. Escritos de nuevo ahora, esos registros podrían quedar duplicados.",
+      "left": "La org se vuelve a leer hasta que los muestre, durante {{left}} como máximo. «{{stop}}» termina la espera, sin escribir nada más."
+    },
     "sampling": {
       "at": "Extrayendo la muestra, antes de escribir nada: {{step}}.",
       "atObject": "Extrayendo la muestra, antes de escribir nada: {{step}} — {{where}}.",
@@ -10170,6 +10174,10 @@
     },
     "notRecorded": {
       "explanation": "Esta ejecución se registró antes de que Forge guardara lo que crea una ejecución, y dónde: sus registros no se distinguen de los demás de la org. No se leyó ni se escribió nada."
+    },
+    "callUnderway": {
+      "explanation": "La ejecución se detuvo con una llamada a la org de destino aún sin respuesta, y puede que la org todavía la esté ejecutando: lo que escriba después de una eliminación se quedaría. No se eliminó nada.",
+      "action": "Elimine de nuevo la ejecución cuando pase la hora que indica el mensaje, diez minutos después de la llamada como máximo: la eliminación se lleva lo que escribió."
     },
     "inFlightUnread": {
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: eliminada sin ellas, los registros que escribieron esas llamadas se quedarían. No se eliminó nada.",

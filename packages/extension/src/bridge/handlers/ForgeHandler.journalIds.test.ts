@@ -1183,19 +1183,24 @@ describe('a run whose ids are in its journal', () => {
 
     /** When the call the window closed during went. */
     let sentAt: Date;
+    /** Eleven minutes ago: no org is still running a call sent then. */
+    const longAgo = (): Date => new Date(Date.now() - 11 * 60_000);
 
     /**
      * The run writes `contacts` contacts, keeps the call of one more as it
      * goes, and its window closes before the call's answer; the window opened
-     * again lists it, interrupted.
+     * again lists it, interrupted. The call went at `went`.
      */
-    async function closedDuringTheCall(contacts: number): Promise<ForgeExecutionResult> {
+    async function closedDuringTheCall(
+      contacts: number,
+      went = longAgo(),
+    ): Promise<ForgeExecutionResult> {
       execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
         const store = (options as ExecuteOptions | undefined)?.stream?.store;
         writeTheRun(store, contacts);
         const fields = fingerprintFields([SENT]);
         const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) };
-        sentAt = new Date();
+        sentAt = went;
         store?.sent('Contact', fields, [row], sentAt);
         return new Promise<ForgeExecutionResult>(() => {});
       });
@@ -1269,7 +1274,7 @@ describe('a run whose ids are in its journal', () => {
               externalKey: externalIdKey(wroteOver, 'Ext__c'),
             },
           ],
-          new Date(),
+          longAgo(),
           'Ext__c',
         );
         return new Promise<ForgeExecutionResult>(() => {});
@@ -1401,6 +1406,28 @@ describe('a run whose ids are in its journal', () => {
       },
     );
 
+    it('removes nothing while the target may still be running the call, says until when, and takes its record then', async () => {
+      const entry = await closedDuringTheCall(3, new Date());
+
+      await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+      expect(removals).toEqual([]);
+      const refused = answerTo('wv-undo', 'forge:undo:error');
+      expect(refused).toMatchObject({ code: 'CALL_UNDERWAY' });
+      expect(refused?.message).toMatch(
+        /^1 Contact row\(s\) went in a call sent at \S+, which .+ may still be running: remove the run again from \S+, in about 10 minute\(s\), which takes what it wrote\. Nothing was deleted\.$/,
+      );
+
+      // The target ends the call, and the ten minutes pass.
+      held = [{ Id: FOUND, ...SENT }];
+      await send('wv-undo-again', 'forge:undo', { forgeId: entry.forgeId });
+
+      expect(removals[0]?.flatMap((object) => object.ids)).toContain(FOUND);
+      expect(answerTo('wv-undo-again', 'forge:undo:response')?.result).not.toHaveProperty(
+        'mayHaveBeenWritten',
+      );
+    });
+
     it('takes nothing of what the target may hold of the call, and says how many rows may be there', async () => {
       const entry = await closedDuringTheCall(3);
       // Two records like the one the call sent: which is the call's cannot be told.
@@ -1468,9 +1495,8 @@ describe('a run whose ids are in its journal', () => {
         writeTheRun(store, 3);
         if (!store) throw new Error('no store');
         const fields = fingerprintFields([SENT]);
-        store.sent('Contact', fields, [
-          { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) },
-        ]);
+        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) };
+        store.sent('Contact', fields, [row], longAgo());
         const error = new ForgeAbortedError('Forge execution was aborted by user request.');
         keepPartialSummary(error, {
           ...summaryOf(store, undefined),

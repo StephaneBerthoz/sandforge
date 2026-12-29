@@ -7233,6 +7233,10 @@
       "drawnInTheDraw": "Tiré avec la graine {{seed}}, {{draw}} : {{share}} % des racines du tirage de chaque objet. Plan SHA-256 {{sha}}…, tiré le {{at}}.",
       "roots": "Ses racines : {{roots}}."
     },
+    "callsAwaited": {
+      "why": "Attente avant toute écriture : {{target}} exécute peut-être encore des appels envoyés par cette exécution avant son arrêt, pour {{rows}}. Écrits de nouveau maintenant, ces enregistrements pourraient s'y trouver en double.",
+      "left": "L'org est relue jusqu'à ce qu'elle les montre, pendant {{left}} au plus. « {{stop}} » met fin à l'attente, sans rien écrire de plus."
+    },
     "sampling": {
       "at": "Tirage de l'échantillon, avant toute écriture : {{step}}.",
       "atObject": "Tirage de l'échantillon, avant toute écriture : {{step}} — {{where}}.",
@@ -10170,6 +10174,10 @@
     },
     "notRecorded": {
       "explanation": "Cette exécution a été enregistrée avant que Forge garde ce qu'une exécution crée, et où : ses enregistrements ne se distinguent pas des autres enregistrements de l'org. Rien n'a été lu ni écrit."
+    },
+    "callUnderway": {
+      "explanation": "L'exécution s'est arrêtée alors qu'un appel à l'org cible attendait encore sa réponse, et l'org l'exécute peut-être encore : ce qu'il écrirait après une suppression y resterait. Rien n'a été supprimé.",
+      "action": "Supprimez de nouveau l'exécution une fois passée l'heure que donne le message, dix minutes au plus après l'appel : la suppression prend ce qu'il a écrit."
     },
     "inFlightUnread": {
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : supprimée sans eux, les enregistrements écrits par ces appels resteraient. Rien n'a été supprimé.",

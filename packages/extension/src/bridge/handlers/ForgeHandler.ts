@@ -428,6 +428,14 @@ import {
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
 import {
+  CALL_UNDERWAY,
+  callsOfTheAnswer,
+  lookUntilTheyEnd,
+  removalWaitsForCalls,
+  waitForCallsWords,
+  type CallsWait,
+} from '../../modules/forge/callsUnderway.js';
+import {
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
@@ -3313,6 +3321,16 @@ export class ForgeHandler implements DomainHandler {
         buildResponse(this.deps, msg, 'forge:sampling:progress', { ...progress }),
       );
     }, 100);
+    let awaits = false;
+    /** What the run taken up waits for before it writes: once waited for, said with nothing as the wait ends. */
+    const sayCallsAwaited = (wait?: CallsWait): void => {
+      if (!wait && !awaits) return;
+      awaits = wait !== undefined;
+      const { objects, leftMs } = wait ?? { objects: [], leftMs: 0 };
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'forge:calls-awaited', { objects, leftMs }),
+      );
+    };
     const reportToLiveOperations = this.liveProgressOf(operationId, graph);
     const withCountsSoFar = countsSoFar();
     const unsubProgress = this.orchestrator.on('forge:progress', (reported) => {
@@ -3657,15 +3675,17 @@ export class ForgeHandler implements DomainHandler {
               });
               const said: { err?: unknown } = {};
               const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
-              const reconciled = await journal
-                .reconcile(
-                  id,
-                  sayingWhatFailed(inFlightTargetOf(conn), said),
-                  heardInEntry(resumed),
-                )
+              const heard = heardInEntry(resumed);
+              // Those the target may still be running are waited for, a few
+              // minutes at most, and Abort ends the wait.
+              const reconciled = await lookUntilTheyEnd(
+                () => journal.reconcile(id, sayingWhatFailed(inFlightTargetOf(conn), said), heard),
+                { signal: runController.signal, onWait: sayCallsAwaited },
+              )
                 .catch((err: unknown) => {
                   throw said.err !== undefined ? unread(said.err) : err;
-                });
+                })
+                .finally(() => sayCallsAwaited());
               for (const line of inFlightLines(reconciled, targetName)) {
                 logger.info(`Forge resume: ${line.trim()}`);
               }
@@ -3712,6 +3732,11 @@ export class ForgeHandler implements DomainHandler {
               `${dirname(journal.pathOf(id))}, could not be opened (${reason}). ${lift}, then ` +
               `${resume ? 'resume' : 'run'} it again. Nothing was written.`,
           );
+        }
+        // Aborted while it waited for the calls the part before it had under way.
+        if (runController.signal.aborted) {
+          stoppedBeforeStart = true;
+          throw new Error(ABORTED_BEFORE_START_MESSAGE);
         }
       }
       // A clone of the whole org keeps on disk the ids it maps, the lookups
@@ -6337,6 +6362,12 @@ export class ForgeHandler implements DomainHandler {
           refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY);
           return;
         }
+        const calls = callsOfTheAnswer(reconciled);
+        if (calls.length > 0) {
+          const org = orgDisplayName(this.deps.orgManager.getOrg(target), target);
+          refuse(removalWaitsForCalls(calls, org), CALL_UNDERWAY);
+          return;
+        }
       } finally {
         this.removing.delete(forgeId);
       }
@@ -6766,6 +6797,12 @@ export class ForgeHandler implements DomainHandler {
       if ('unread' in looked) return { refused: looked.unread };
       const { reconciled } = looked;
       if (!reconciled) return { entry };
+      if (reconciled.callsUnderway) {
+        const org = orgDisplayName(this.deps.orgManager.getOrg(targetOrgId), targetOrgId);
+        return {
+          refused: waitForCallsWords(reconciled.callsUnderway, org, 'Retry the run'),
+        };
+      }
       const settled = withoutRowsSettled(entry, reconciled);
       return { entry: await this.withRowsFoundAfterStop(settled, reconciled), reconciled };
     } finally {

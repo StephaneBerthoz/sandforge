@@ -265,6 +265,13 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
+      '10 Contact row(s) went in a call sent at 2026-01-05T14:00:00.000Z, which DEV may still be running: remove the run again from 2026-01-05T14:10:00.000Z, in about 7 minute(s), which takes what it wrote. Nothing was deleted.',
+    code: 'CALL_UNDERWAY',
+    hint: 'callUnderway',
+    severity: 'warning',
+  },
+  {
+    message:
       'A clone of the whole org keeps its journal on disk, in /storage/forge-runs, which could not be opened (ENOSPC: no space left on device). Nothing was written.',
     code: 'JOURNAL_UNAVAILABLE',
     hint: 'journalUnavailable',
