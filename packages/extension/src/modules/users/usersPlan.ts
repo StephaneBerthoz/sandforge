@@ -637,9 +637,10 @@ export function planUsers(
     // Groups and queues.
     for (const name of user.groups ?? []) {
       const groups = state.groups.filter((each) => each.name.toLowerCase() === name.toLowerCase());
-      // Two of one name, a public group and a queue: the row the org reads
-      // first chose which, without a word. Whether Salesforce lets them
-      // share a DeveloperName is to prove live; refused, never guessed.
+      // Two of one name, a public group and a queue: Salesforce lets the two
+      // share a DeveloperName, and refuses a second public group of it
+      // (`DUPLICATE_DEVELOPER_NAME`), both asked of a scratch org. The row the
+      // org reads first chose which, without a word: refused, never guessed.
       if (groups.length > 1) {
         refusals.push({
           code: 'USERS_TWO_GROUPS',
