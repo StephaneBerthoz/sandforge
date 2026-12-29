@@ -33,6 +33,7 @@ import {
   type ForgeRunLockHolder,
 } from '../../modules/forge/ForgeRunLock.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { callsOutIn, type CallOut } from '../../modules/sync/callsOut.js';
 import { ProductionGuard, type RunConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -138,6 +139,10 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
   let journal: ForgeRunJournal;
   /** The lock files found in the journals' folder while the target was written. */
   let locksWhileWriting: string[][];
+  /** The calls noted out in the target as each insert was sent. */
+  let notedWhileWriting: CallOut[][];
+  /** The object whose insert the connection breaks during. */
+  let breaksOn: string | undefined;
   let store: ConfigStore;
 
   beforeEach(() => {
@@ -205,6 +210,8 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
     storage = mkdtempSync(path.join(tmpdir(), 'forge-roots-handler-'));
     journal = journalOnMemory(storage);
     locksWhileWriting = [];
+    notedWhileWriting = [];
+    breaksOn = undefined;
     handler = new ForgeHandler(deps);
     handler.setForgeOrchestrator(orchestratorOver(org), {
       targetAutomation: {
@@ -233,6 +240,10 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
           locksWhileWriting.push(
             existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.lock')) : [],
           );
+          notedWhileWriting.push(callsOutIn('tgt'));
+          if (args[1] === breaksOn) {
+            throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          }
           return deps.insertRecords(...args);
         },
       }),
@@ -960,6 +971,18 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(
         readdirSync(path.join(storage, 'forge-runs')).filter((n) => n.endsWith('.lock')),
       ).toEqual([]);
+    });
+
+    it('notes each call while it is out, and keeps the one no answer came of, for a rewind of the org', async () => {
+      const insertOf = (objectApiName: string) => [
+        expect.objectContaining({ by: 'clone', doing: 'insert', objectApiName }),
+      ];
+      breaksOn = 'Contact';
+
+      await execute(recordsConfig());
+
+      expect(notedWhileWriting.slice(0, 2)).toEqual([insertOf('Account'), insertOf('Contact')]);
+      expect(callsOutIn('tgt')).toEqual(insertOf('Contact'));
     });
 
     it('lists no run left over whose journal a run of the command line still writes, and lists it once that run has ended', async () => {

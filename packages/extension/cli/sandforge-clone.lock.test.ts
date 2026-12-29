@@ -28,6 +28,7 @@ import {
   type ForgeRunLockHolder,
 } from '../src/modules/forge/ForgeRunLock.js';
 import type { LockSelf } from '../src/modules/checkpoint/linkedLock.js';
+import { callsOutIn, type CallOut } from '../src/modules/sync/callsOut.js';
 import {
   ROWS,
   TARGET_ORG,
@@ -434,6 +435,39 @@ describe('a clone that writes', () => {
     }
     expect(existsSync(forgeRunLockFileOf(journal))).toBe(false);
     expect(forgeRunWriting(journal)).toBeUndefined();
+  });
+
+  it('notes each call while it is out, and keeps the one no answer came of, for a rewind of the org', async () => {
+    const seen: CallOut[][] = [];
+    const target = withOrgs(({ name }) => {
+      seen.push(callsOutIn(TARGET_ORG));
+      if (name === 'Contact') {
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      }
+    });
+
+    await run([
+      '--record',
+      ROWS.energyOne,
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+      '--skip-preflight',
+      '--json',
+    ]);
+
+    const noted = ({ name, rows }: TargetCreate) =>
+      expect.objectContaining({
+        by: 'clone',
+        doing: 'insert',
+        objectApiName: name,
+        rows: rows.length,
+      }) as CallOut;
+    const [account, contacts] = target.creates;
+    expect([account.name, contacts.name]).toEqual(['Account', 'Contact']);
+    expect(seen.slice(0, 2)).toEqual([[noted(account)], [noted(contacts)]]);
+    expect(callsOutIn(TARGET_ORG)).toEqual([noted(contacts)]);
   });
 
   it('refuses to take up a journal another run still writes, and writes nothing to it', async () => {
