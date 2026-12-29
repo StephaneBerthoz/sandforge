@@ -538,6 +538,16 @@ describe('the deletions of a delta run', () => {
       expect(await askedOf({})).toEqual([{ records: 2, notComingBack: [], relationsMadeAgain: 1 }]);
     });
 
+    it('are asked about when the relations could not be read, with why, though nothing else is lost', async () => {
+      const why = 'INSUFFICIENT_ACCESS: no read of Contact';
+      expect(await askedOf({ refuseReads: true })).toEqual([
+        { records: 2, notComingBack: [], relationsUnread: why },
+      ]);
+
+      // In an org that relates a contact to its own account alone, nothing is there to read.
+      expect(await askedOf({ refuseReads: true, related: false })).toEqual([undefined]);
+    });
+
     describe('of a configuration of accounts alone, the source having deleted both', () => {
       const alone = { run: { objects: [object('Account', 0)] } };
       const bothDeleted = (pair: ReturnType<typeof orgs>): void => {

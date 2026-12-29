@@ -5975,8 +5975,9 @@ export class SyncOrchestrator {
   /**
    * The records a run's deletions would name, and of them those its removal
    * would not bring back, at most: what its question says before the first
-   * write. Undefined when each would come back, or when none could be told —
-   * the run says why as it carries them.
+   * write, the relations of contacts it could not read among them. Undefined
+   * when each would come back, or when the deletions could not be told — the
+   * run says why as it carries them.
    */
   private async deletionsForeseen(
     config: SyncConfig,
@@ -5993,6 +5994,7 @@ export class SyncOrchestrator {
       }),
     );
     let records = 0;
+    let relationsUnread: string | undefined;
     const lost = await foreseeNeverBack({
       written: [...since.keys()],
       named: async (name) => {
@@ -6006,8 +6008,11 @@ export class SyncOrchestrator {
       ...(describe ? { describe } : {}),
       ...(query ? { query } : {}),
       ...(signal ? { signal } : {}),
+      relationsUnread: (why) => {
+        relationsUnread = why;
+      },
     }).catch((): undefined => undefined);
-    if (!lost || lost.size === 0) return undefined;
+    if (!lost || (lost.size === 0 && relationsUnread === undefined)) return undefined;
     const relations = lost.get(ACCOUNT_CONTACT_RELATION);
     return {
       records,
@@ -6015,6 +6020,7 @@ export class SyncOrchestrator {
         objectApiName === ACCOUNT_CONTACT_RELATION ? [] : [{ objectApiName, rows }],
       ),
       ...(relations !== undefined ? { relationsMadeAgain: relations } : {}),
+      ...(relationsUnread !== undefined ? { relationsUnread } : {}),
     };
   }
 

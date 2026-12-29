@@ -1869,7 +1869,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     );
   }
   if (question.deletions) {
-    const { records, notComingBack, relationsMadeAgain = 0 } = question.deletions;
+    const { records, notComingBack, relationsMadeAgain = 0, relationsUnread } = question.deletions;
     if (notComingBack.length === 0) {
       lines.push(
         vscode.l10n.t(
@@ -1894,6 +1894,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
         vscode.l10n.t(
           'Up to {0} relations of contacts to other accounts go for good with them: Salesforce restores none of them from the recycle bin. Removing the run makes each again, with its role and its dates, under a new Id.',
           relationsMadeAgain,
+        ),
+      );
+    }
+    if (relationsUnread !== undefined) {
+      lines.push(
+        vscode.l10n.t(
+          'The relations of contacts to other accounts deleted with them could not be read ({0}): how many go for good is not known, and unless the run can read them, removing it cannot make them again. To keep what they hold, cancel and start the sync again later.',
+          relationsUnread,
         ),
       );
     }

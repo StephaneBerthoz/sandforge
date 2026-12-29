@@ -188,7 +188,7 @@ export interface SyncUnwritableObject extends SyncCountedObject {
   key?: string;
 }
 
-/** What a run deletes as the source did, when some of it would never come back. */
+/** What a run deletes as the source did, when some of it would never come back, or may not. */
 export interface SyncDeletionsForeseen {
   /** The records of the target it would delete, at most. */
   records: number;
@@ -200,6 +200,11 @@ export interface SyncDeletionsForeseen {
    * each again. Absent when none.
    */
   relationsMadeAgain?: number;
+  /**
+   * Why those relations could not all be read: how many go for good is not
+   * known then, and what one unread held is not kept to make it again from.
+   */
+  relationsUnread?: string;
 }
 
 /** What a run writes, as counted before its first write. */
@@ -297,7 +302,8 @@ export interface SyncCountedWrite {
   /**
    * What the run would delete, told of a run someone answers for
    * ({@link SyncWriteGate.asks}) when its removal would not bring some of it
-   * back: asked about, whatever the run writes. Absent otherwise.
+   * back, or when that could not be read: asked about, whatever the run
+   * writes. Absent otherwise.
    */
   deletions?: SyncDeletionsForeseen;
   /**

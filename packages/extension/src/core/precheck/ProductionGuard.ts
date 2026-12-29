@@ -323,12 +323,14 @@ export interface WriteConfirmation {
   /**
    * Of a Sync run that deletes in the target what the source deleted: how
    * many records, at most, and of them those the removal of the run would not
-   * bring back, per object. Absent when each would come back.
+   * bring back, per object; and why the relations of contacts that go with
+   * them could not be read, when they could not. Absent when each would come back.
    */
   deletions?: {
     records: number;
     notComingBack: Array<{ objectApiName: string; rows: number }>;
     relationsMadeAgain?: number;
+    relationsUnread?: string;
   };
   /** The org the run writes to, as the user knows it. */
   org: string;

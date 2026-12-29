@@ -929,6 +929,19 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'It also deletes up to 3 records of DEV that the source deleted. Removing the run brings ' +
         `them back from the recycle bin.\n${RELATIONS}`,
     );
+    // How many go could not be read: said, some read or none, as nothing makes those again.
+    const UNREAD =
+      'The relations of contacts to other accounts deleted with them could not be read (timed ' +
+      'out): how many go for good is not known, and unless the run can read them, removing it ' +
+      'cannot make them again. To keep what they hold, cancel and start the sync again later.';
+    const unread = { records: 3, notComingBack: [], relationsUnread: 'timed out' };
+    expect(runQuestionDetail({ ...sync, deletions: unread })).toContain(
+      'It also deletes up to 3 records of DEV that the source deleted. Removing the run brings ' +
+        `them back from the recycle bin.\n${UNREAD}`,
+    );
+    expect(
+      runQuestionDetail({ ...sync, deletions: { ...unread, relationsMadeAgain: 2 } }),
+    ).toContain(`${RELATIONS}\n${UNREAD}`);
 
     // A delta that only deletes writes nothing, and takes no storage.
     expect(
