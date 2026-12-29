@@ -524,7 +524,7 @@ describe('Step4_Review', () => {
 
     expect(screen.queryByTestId('step4-checkboxes-copied')).toBeNull();
     expect(screen.getByTestId('step4-opt-outs-copied').textContent).toBe(
-      'Opt-outs, copied as the source holds them whatever the framework: Contact.HasOptedOutOfEmail.',
+      'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them whatever the framework: Contact.HasOptedOutOfEmail.',
     );
   });
 

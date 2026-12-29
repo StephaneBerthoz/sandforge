@@ -82,7 +82,7 @@ describe('SyncAnonymizedLine', () => {
     );
 
     expect(screen.getByTestId('line').textContent).toContain(
-      'Opt-outs written as read: Contact.Religion_Opt_Out__c. Unticked, the copy would say the person agreed.',
+      'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), written as read: Contact.Religion_Opt_Out__c. Unticked, the copy would say they chose otherwise.',
     );
   });
 

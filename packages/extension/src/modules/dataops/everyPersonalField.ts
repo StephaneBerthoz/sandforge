@@ -33,8 +33,8 @@
  * A copy (Forge, Sync) reads besides the short texts no rule names for the
  * personal data they hold ({@link shortTextsOf}).
  *
- * Stay as they are: the Id, the lookups, the other checkboxes, an opt-out
- * among them, the dates the platform stamps, the amounts, and what the org computes — a formula, a
+ * Stay as they are: the Id, the lookups, the other checkboxes, what a person
+ * chose among them, an opt-out or a consent, the dates the platform stamps, the amounts, and what the org computes — a formula, a
  * number it assigns. A field nobody writes is not anonymized: the run could
  * not write it either.
  *

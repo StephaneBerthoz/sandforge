@@ -4,8 +4,8 @@ import {
   PERSONAL_ATTRIBUTE_PATTERNS,
   PIIDetector,
   type PIIField,
-  saysAnOptOut,
 } from '../../core/precheck/PIIDetector.js';
+import { saysAnOptOut, speaksOfAChoice } from '../../core/precheck/personChoices.js';
 
 /**
  * Which checkboxes of an object say something of a person, and which of them
@@ -18,8 +18,11 @@ import {
  * or when an admin classified it as personal in Setup. A check made of an
  * email or a passport, whose label alone names one, is none.
  *
- * An opt-out is named with the others and never unticked: the copy would say
- * the person agreed to be reached (`saysAnOptOut`).
+ * What the person chose is named with the others and never unticked: an
+ * opt-out or another refusal, which unticked would say they agreed
+ * (`saysAnOptOut`); and, where nothing but the org's classification names the
+ * checkbox, one that speaks of a consent, a refusal or an objection at all
+ * (`speaksOfAChoice`).
  *
  * Pure: it reads the describe of one object, and neither the org nor a record.
  */
@@ -37,7 +40,7 @@ export interface PersonalCheckbox<F extends CheckboxCandidate> {
   classification: PIIField['classification'];
   /** What the detector says of it; absent when the org's classification alone names it. */
   detection?: PIIField;
-  /** It says what the person refused: no run unticks it. */
+  /** It says what the person chose, a refusal or a consent: no run unticks it. */
   optOut: boolean;
 }
 
@@ -46,12 +49,28 @@ export function isCheckbox(field: Pick<CheckboxCandidate, 'type'>): boolean {
   return field.type.toLowerCase() === 'boolean';
 }
 
+/**
+ * The checkboxes a run left because they say what a person chose, as its line
+ * names them, or nothing when it left none: a run that cleared the others
+ * says which it did not.
+ *
+ * @param fields - Each as `Object.Field`.
+ */
+export function choicesLeftLine(fields: readonly string[]): string[] {
+  if (fields.length === 0) return [];
+  return [
+    `left as ${fields.length === 1 ? 'it is' : 'they are'}: ${fields.join(', ')}, which ` +
+      `${fields.length === 1 ? 'says' : 'say'} what the person chose (an opt-out, a refusal or a ` +
+      'consent): unticked, the record would say they chose otherwise',
+  ];
+}
+
 /** Built once: its patterns are the same for every object. */
 let ownDetector: PIIDetector | undefined;
 
 /**
  * The checkboxes of an object that say something of a person, in the order of
- * the describe, each with whether it is an opt-out.
+ * the describe, each with whether it says what the person chose.
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields; those of another type are passed over.
@@ -94,7 +113,9 @@ export function personalCheckboxesOf<F extends CheckboxCandidate>(
         field,
         classification,
         ...(detection ? { detection } : {}),
-        optOut: saysAnOptOut(field.name, field.label ?? field.name),
+        // Named by what it says someone is, `Health_Consent__c` is unticked as
+        // before; named by the org alone, it is left as the person answered.
+        optOut: (detection ? saysAnOptOut : speaksOfAChoice)(field.name, field.label ?? field.name),
       },
     ];
   });

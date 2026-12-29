@@ -204,9 +204,9 @@ export interface SyncAnonymizationReport {
    */
   externalIds?: Record<ApiName, string[]>;
   /**
-   * Per object, the checkboxes that say something of a person and are an
-   * opt-out: written as the source holds them, where the run unticks the
-   * others, as the copy would say the person agreed.
+   * Per object, the checkboxes that say what a person chose, an opt-out, a
+   * refusal or a consent: written as the source holds them, where the run
+   * unticks the others, as the copy would say they chose otherwise.
    */
   optOuts?: Record<ApiName, string[]>;
   /** The values replaced, in a run. Absent from a simulation, which writes none. */

@@ -278,7 +278,8 @@ Options:
                          such as DOB__c, and the long texts, replaced whole. It
                          unticks a checkbox that says something of a person,
                          such as Disability__c, which the others copy and the
-                         plan names; an opt-out is copied under every one. In a
+                         plan names; one that says what the person chose, an
+                         opt-out or a consent, is copied under every one. In a
                          one-line text, emails, phones, the full names of the
                          people the run copies, the first name alone of those
                          its record points at and the company it is tied to are
@@ -2235,16 +2236,17 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
   const named = (listed: typeof checkboxes): string =>
     listed.map((c) => `${c.objectApiName}.${c.fieldApiName}`).join(', ');
   const personal = checkboxes.filter((c) => c.optOut !== true);
-  const optOuts = checkboxes.filter((c) => c.optOut === true);
+  const chosen = checkboxes.filter((c) => c.optOut === true);
   if (personal.length > 0) {
     lines.push(
       '  checkbox(es) that say something of a person, copied as the source holds them: ' +
         `${named(personal)} (${ANONYMIZE_EVERYTHING_FLAG} unticks them)`,
     );
   }
-  if (optOuts.length > 0) {
+  if (chosen.length > 0) {
     lines.push(
-      `  opt-out(s), copied as the source holds them under every framework: ${named(optOuts)}`,
+      '  checkbox(es) that say what a person chose (an opt-out, a refusal or a consent), copied ' +
+        `as the source holds them under every framework: ${named(chosen)}`,
     );
   }
   return lines;

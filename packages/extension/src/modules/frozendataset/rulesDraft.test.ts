@@ -154,10 +154,14 @@ describe('draftRules', () => {
             box('HasOptedOutOfEmail', 'Email Opt Out'),
             box('Religion_Opt_Out__c'),
             box('Survey_Opt_Out__c'),
+            box('Marketing_Consent__c'),
             box('Passport_Verified__c', 'Passport Verified'),
           ],
           classified: new Map(
-            ['Flag_9__c', 'Survey_Opt_Out__c'].map((name) => [name.toLowerCase(), { name }]),
+            ['Flag_9__c', 'Survey_Opt_Out__c', 'Marketing_Consent__c'].map((name) => [
+              name.toLowerCase(),
+              { name },
+            ]),
           ),
         },
       ],
@@ -171,6 +175,7 @@ describe('draftRules', () => {
       'HasOptedOutOfEmail',
       'Religion_Opt_Out__c',
       'Survey_Opt_Out__c',
+      'Marketing_Consent__c',
       'Passport_Verified__c',
     ]) {
       expect(said(kept), kept).toEqual({ generator: 'clear', proposed: 'keep', basis: 'value' });

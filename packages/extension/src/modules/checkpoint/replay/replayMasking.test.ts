@@ -109,12 +109,14 @@ describe('what a replay masks of an object', () => {
       field('Flag_3__c', 'boolean', { label: 'Union membership' }),
       field('Flag_9__c', 'boolean'),
       field('Religion_Opt_Out__c', 'boolean'),
+      field('Refus_Contact__c', 'boolean', { label: "Refuse d'être contacté" }),
       field('Active__c', 'boolean'),
     ];
     const gdpr: OrgFieldClassification = { complianceGroups: ['GDPR'], classification: 'PII' };
     const classified = new Map([
       ['flag_9__c', gdpr],
       ['religion_opt_out__c', gdpr],
+      ['refus_contact__c', gdpr],
     ]);
     const plan = replayMaskingOf('Contact', boxes, classified, 'everything', new PIIDetector());
     expect(names(plan.fields)).toEqual(['Has_Disability__c', 'Flag_3__c', 'Flag_9__c']);

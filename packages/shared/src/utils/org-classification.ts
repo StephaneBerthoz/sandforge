@@ -18,8 +18,9 @@ export function orgClassificationLabel(
 /**
  * What a read of the classification gives a run in its mode: in `everything`,
  * which unticks a checkbox that says something of a person, each checkbox the
- * org classifies is a field the run anonymizes, where `standard` copies it. An
- * opt-out and a time stay among those copied, in either mode.
+ * org classifies is a field the run anonymizes, where `standard` copies it.
+ * What the person chose, an opt-out or a consent, and a time stay among those
+ * copied, in either mode.
  *
  * @param read - What the read of the classification answered.
  * @param mode - The run's mode; absent, `standard`.

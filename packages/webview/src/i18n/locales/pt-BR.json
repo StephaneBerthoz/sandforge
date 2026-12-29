@@ -2259,7 +2259,7 @@
       "runSalt": "Pseudônimos derivados do salt {{fingerprint}}, gerado só para esta execução: nenhum salt é guardado aqui, e a próxima execução dará outros pseudônimos aos mesmos valores.",
       "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
       "externalIds": "IDs externos anonimizados com os demais: {{fields}}. Uma gravação posterior que corresponda por um deles não encontra nenhum registro com o valor da origem.",
-      "optOuts": "Recusas gravadas como lidas: {{fields}}. Desmarcadas, a cópia diria que a pessoa aceitou.",
+      "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), gravadas como lidas: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa.",
       "namesAgain": "A próxima execução lê os mesmos registros de novo, uma vez, para gravar seus textos com os nomes de {{objects}}: o que impediu a leitura pode passar.",
       "namesRefused": "A próxima execução lê apenas o que mudou desde esta. Dê ao usuário acesso de leitura a {{objects}}, aos seus campos e aos seus registros e use Executar completo na próxima vez para que os textos sejam gravados.",
       "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
@@ -6451,7 +6451,7 @@
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados.",
         "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto.",
         "copiedCheckbox": "Caixas de seleção classificadas pela org, copiadas como a origem as contém: {{fields}}. Anonimizar tudo as desmarca; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto.",
-        "copiedOptOut": "Recusas classificadas pela org, copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que a pessoa aceitou; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
+        "copiedOptOut": "Caixas de seleção classificadas pela org que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
       },
       "textsLikeNames": {
         "reading": "Lendo quais textos destes objetos contêm algo que se lê como nome e sobrenome…",
@@ -7278,7 +7278,7 @@
       "custom": "Personalizado",
       "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
       "everyPersonalField": "Campos pessoais reconhecidos",
-      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos e, em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia e a empresa à qual seu registro está ligado. Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto uma recusa de contato (opt-out). Um sobrenome sozinho em um texto, o primeiro nome sozinho de alguém de quem o registro não trata, o nome de alguém que a execução não copia e um campo que o SandForge não reconhece são copiados como estão."
+      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos e, em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia e a empresa à qual seu registro está ligado. Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto a que diz o que a pessoa escolheu, uma recusa de contato (opt-out) ou um consentimento. Um sobrenome sozinho em um texto, o primeiro nome sozinho de alguém de quem o registro não trata, o nome de alguém que a execução não copia e um campo que o SandForge não reconhece são copiados como estão."
     },
     "step4": {
       "title": "Revisar plano",
@@ -7313,7 +7313,7 @@
       },
       "notCovered": "{{object}}: nenhuma regra de anonimização para {{missing}}. Esses dados seriam copiados como a origem os contém.",
       "checkboxesCopied": "Caixas de seleção que dizem algo de uma pessoa e são copiadas como a origem as contém: {{fields}}. Com {{framework}}, elas são desmarcadas.",
-      "optOutsCopied": "Recusas de contato (opt-out), copiadas como a origem as contém qualquer que seja a estrutura: {{fields}}.",
+      "optOutsCopied": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), copiadas como a origem as contém qualquer que seja a estrutura: {{fields}}.",
       "personal": {
         "name": "o nome",
         "email": "o e-mail",

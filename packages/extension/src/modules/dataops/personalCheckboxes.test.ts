@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
-import { personalCheckboxesOf, untickedCheckbox } from './personalCheckboxes.js';
+import { choicesLeftLine, personalCheckboxesOf, untickedCheckbox } from './personalCheckboxes.js';
 
 /** A checkbox of a describe, its label its API name unless told otherwise. */
 const box = (name: string, label = name): { name: string; label: string; type: string } => ({
@@ -60,6 +60,28 @@ describe('personalCheckboxesOf', () => {
     ]);
   });
 
+  it('says so too of a refusal in other words, and of a consent or an objection the org alone names', () => {
+    const chosen = [
+      box('Refus_Contact__c', "Refuse d'être contacté"),
+      box('Opposition_Demarchage__c', 'Opposition au démarchage'),
+      box('Consent_Withdrawn__c'),
+      box('ShouldForget', 'Forget this Individual'),
+      box('Marketing_Consent__c'),
+      box('Flag_6__c', 'Einwilligung Newsletter'),
+    ];
+    const classified = new Map(
+      [...chosen, box('Has_Allergy__c')].map((f) => [
+        f.name.toLowerCase(),
+        { classification: gdpr },
+      ]),
+    );
+    const read = personalCheckboxesOf('Contact', [...chosen, box('Has_Allergy__c')], classified);
+    expect(read.filter((c) => c.optOut).map((c) => c.field)).toEqual(chosen);
+    expect(read.filter((c) => !c.optOut).map((c) => c.field.name)).toEqual(['Has_Allergy__c']);
+    // What someone is, named by the detector, is unticked with the consent it was given for.
+    expect(personalCheckboxesOf('Contact', [box('Religion_Consent__c')])[0].optOut).toBe(false);
+  });
+
   it('reads the API name alone of a describe kept without labels, and any detector it is given', () => {
     const bare = [
       { name: 'Has_Disability__c', type: 'boolean' },
@@ -69,6 +91,19 @@ describe('personalCheckboxesOf', () => {
       personalCheckboxesOf('Contact', bare, undefined, new PIIDetector()).map((c) => c.field),
     ).toEqual([bare[0]]);
     expect(personalCheckboxesOf('Contact', [{ name: 'Name', type: 'string' }])).toEqual([]);
+  });
+});
+
+describe('choicesLeftLine', () => {
+  it('names the checkboxes left and says why, and nothing when none was', () => {
+    expect(choicesLeftLine([])).toEqual([]);
+    expect(choicesLeftLine(['Contact.DoNotCall'])).toEqual([
+      'left as it is: Contact.DoNotCall, which says what the person chose (an opt-out, a refusal ' +
+        'or a consent): unticked, the record would say they chose otherwise',
+    ]);
+    expect(choicesLeftLine(['Contact.DoNotCall', 'Lead.Refus__c'])[0]).toMatch(
+      /^left as they are: Contact\.DoNotCall, Lead\.Refus__c, which say /,
+    );
   });
 });
 

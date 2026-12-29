@@ -11,8 +11,8 @@
  * - In the mode `everything`, the fields it adds are masked too: company
  *   names, an assistant's name, every part of an address, a birthdate under
  *   another name, a checkbox that says something of a person
- *   (`everythingKindOf`), one the org classifies among them; never an opt-out
- *   (`personalCheckboxes`).
+ *   (`everythingKindOf`), one the org classifies among them; never one that
+ *   says what the person chose, an opt-out or a consent (`personalCheckboxes`).
  * - The free text neither names is redacted where it stands: the email
  *   addresses, phone numbers and identifiers it holds, and the values the
  *   record's masked fields held, replaced; the rest of the text kept. It was

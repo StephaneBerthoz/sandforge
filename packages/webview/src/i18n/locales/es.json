@@ -2259,7 +2259,7 @@
       "runSalt": "Seudónimos derivados de la sal {{fingerprint}}, generada solo para esta ejecución: aquí no se guarda ninguna sal, y la siguiente ejecución dará otros seudónimos a los mismos valores.",
       "matchedAsRead": "{{object}}.{{field}} es personal y se escribe tal como se leyó: la escritura encuentra por él los registros del destino.",
       "externalIds": "ID externos anonimizados con los demás: {{fields}}. Una escritura posterior que empareje por uno de ellos no encuentra ningún registro con el valor del origen.",
-      "optOuts": "Negativas escritas tal como se leyeron: {{fields}}. Desmarcadas, la copia diría que la persona aceptó.",
+      "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), escritas tal como se leyeron: {{fields}}. Desmarcadas, la copia diría que eligió otra cosa.",
       "namesAgain": "La próxima ejecución vuelve a leer los mismos registros, una vez, para escribir sus textos con los nombres de {{objects}}: lo que impidió leerlos puede pasar.",
       "namesRefused": "La próxima ejecución solo lee lo que cambió desde esta. Dé al usuario acceso de lectura a {{objects}}, a sus campos y a sus registros y use Ejecutar completo la próxima vez para que los textos se escriban.",
       "classificationUnread": "No se leyó la clasificación del origen para {{objects}}: sus campos son los que nombra el detector."
@@ -6451,7 +6451,7 @@
         "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados.",
         "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto.",
         "copiedCheckbox": "Casillas de verificación clasificadas por la org, copiadas tal como las contiene el origen: {{fields}}. Anonimizar todo las desmarca; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto.",
-        "copiedOptOut": "Negativas clasificadas por la org, copiadas tal como las contiene el origen: {{fields}}. Desmarcadas, la copia diría que la persona aceptó; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto."
+        "copiedOptOut": "Casillas clasificadas por la org que dicen lo que una persona eligió (exclusión, negativa o consentimiento), copiadas tal como las contiene el origen: {{fields}}. Desmarcadas, la copia diría que eligió otra cosa; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto."
       },
       "textsLikeNames": {
         "reading": "Leyendo qué textos de estos objetos contienen lo que se lee como un nombre y un apellido…",
@@ -7278,7 +7278,7 @@
       "custom": "Personalizado",
       "description": "Elija un marco de cumplimiento para la detección y anonimización de PII.",
       "everyPersonalField": "Campos personales reconocidos",
-      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, sitios web, los campos que la org clasifica, textos largos y, en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia y la empresa a la que está vinculado su registro. Una casilla de verificación que dice algo de una persona, como una discapacidad declarada, se desmarca, salvo una exclusión voluntaria (opt-out). Un apellido solo en un texto, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien que la ejecución no copia y un campo que SandForge no reconoce se copian tal cual."
+      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, sitios web, los campos que la org clasifica, textos largos y, en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia y la empresa a la que está vinculado su registro. Una casilla de verificación que dice algo de una persona, como una discapacidad declarada, se desmarca, salvo la que dice lo que la persona eligió, una exclusión voluntaria (opt-out) o un consentimiento. Un apellido solo en un texto, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien que la ejecución no copia y un campo que SandForge no reconoce se copian tal cual."
     },
     "step4": {
       "title": "Revisar plan",
@@ -7313,7 +7313,7 @@
       },
       "notCovered": "{{object}}: ninguna regla de anonimización para {{missing}}. Esos datos se copiarían tal como los tiene el origen.",
       "checkboxesCopied": "Casillas de verificación que dicen algo de una persona y se copian tal como las tiene el origen: {{fields}}. Con {{framework}}, se desmarcan.",
-      "optOutsCopied": "Exclusiones voluntarias (opt-out), copiadas tal como las tiene el origen sea cual sea el marco: {{fields}}.",
+      "optOutsCopied": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), copiadas tal como las tiene el origen sea cual sea el marco: {{fields}}.",
       "personal": {
         "name": "el nombre",
         "email": "el correo electrónico",

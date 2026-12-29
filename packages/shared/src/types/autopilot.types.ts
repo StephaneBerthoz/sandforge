@@ -688,7 +688,8 @@ export interface AnonymizationSummary {
   /**
    * The checkboxes that say something of a person, a disability declared for
    * one, which the run copies as the source holds them: only one that
-   * anonymizes everything unticks them, but for an opt-out (`optOut`), which
+   * anonymizes everything unticks them, but for what the person chose
+   * (`optOut`: an opt-out, a refusal or a consent), which
    * every framework copies. Absent when none.
    */
   readonly copiedCheckboxes?: ReadonlyArray<{

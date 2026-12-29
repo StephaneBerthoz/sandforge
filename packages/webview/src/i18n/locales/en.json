@@ -2259,7 +2259,7 @@
       "runSalt": "Pseudonyms keyed by the salt {{fingerprint}}, drawn for this run alone: no salt is kept here, and the next run gives the same values other pseudonyms.",
       "matchedAsRead": "{{object}}.{{field}} is personal and written as read: the write matches the target's records on it.",
       "externalIds": "External IDs anonymized with the others: {{fields}}. A later write that matches on one of them finds no record by the source's value.",
-      "optOuts": "Opt-outs written as read: {{fields}}. Unticked, the copy would say the person agreed.",
+      "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), written as read: {{fields}}. Unticked, the copy would say they chose otherwise.",
       "namesAgain": "The next run reads the same records again, once, to write their texts with the names of {{objects}}: what kept them from being read may pass.",
       "namesRefused": "The next run reads only what changed since this one. Give the user read access to {{objects}}, to their fields and to their records, then use Run full next time to have the texts written.",
       "classificationUnread": "The source's classification was not read for {{objects}}: their fields are those the detector names."
@@ -6451,7 +6451,7 @@
         "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized.",
         "copied": "Classified by the org, copied as the source holds them: {{fields}}. No method replaces a time: to keep one out of the copy, leave the field out of its object's rows.",
         "copiedCheckbox": "Checkboxes classified by the org, copied as the source holds them: {{fields}}. Anonymize everything unticks them; to keep one out of the copy, leave the field out of its object's rows.",
-        "copiedOptOut": "Opt-outs classified by the org, copied as the source holds them: {{fields}}. Unticked, the copy would say the person agreed; to keep one out of the copy, leave the field out of its object's rows."
+        "copiedOptOut": "Checkboxes classified by the org that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them: {{fields}}. Unticked, the copy would say they chose otherwise; to keep one out of the copy, leave the field out of its object's rows."
       },
       "textsLikeNames": {
         "reading": "Reading which texts of these objects hold what reads as someone’s first and last name…",
@@ -7278,7 +7278,7 @@
       "custom": "Custom",
       "description": "Choose a compliance framework for PII detection and anonymization.",
       "everyPersonalField": "Recognized personal fields",
-      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts, and, in a one-line text, emails, phones, the full names of the people the run copies and the company its record is tied to. A checkbox that says something of a person, such as a declared disability, is unticked, but for an opt-out. A last name alone in a text, the first name alone of someone the record is not about, the name of someone the run does not copy and a field SandForge does not recognize are copied as they are."
+      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts, and, in a one-line text, emails, phones, the full names of the people the run copies and the company its record is tied to. A checkbox that says something of a person, such as a declared disability, is unticked, but for one that says what the person chose, an opt-out or a consent. A last name alone in a text, the first name alone of someone the record is not about, the name of someone the run does not copy and a field SandForge does not recognize are copied as they are."
     },
     "step4": {
       "title": "Review plan",
@@ -7313,7 +7313,7 @@
       },
       "notCovered": "{{object}}: no anonymization rule for its {{missing}}. They would be copied as the source holds them.",
       "checkboxesCopied": "Checkboxes that say something of a person, copied as the source holds them: {{fields}}. With {{framework}}, they are unticked.",
-      "optOutsCopied": "Opt-outs, copied as the source holds them whatever the framework: {{fields}}.",
+      "optOutsCopied": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them whatever the framework: {{fields}}.",
       "personal": {
         "name": "name",
         "email": "email",

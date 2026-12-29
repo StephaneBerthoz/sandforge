@@ -860,8 +860,9 @@ export interface ForgeClassificationRead {
   /**
    * The fields the org classifies as personal that a run copies as the source
    * holds them, and why: a checkbox, which the mode `everything` alone unticks
-   * (`forgeClassificationInMode`); an opt-out, which no run unticks, as the
-   * copy would say the person agreed; a time, which no method replaces. Absent
+   * (`forgeClassificationInMode`); what the person chose (`optOut`: an
+   * opt-out, a refusal or a consent), which no run unticks, as the copy would
+   * say they chose otherwise; a time, which no method replaces. Absent
    * when none.
    */
   copied?: Array<{

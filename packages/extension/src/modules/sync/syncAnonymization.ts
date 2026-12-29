@@ -44,8 +44,9 @@
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
  *   a number or a picklist: emptied;
  * - a checkbox that says something of a person, by its name, its label or the
- *   classification: unticked, but an opt-out, which stays as read, and is said:
- *   unticked, the copy would say the person agreed (`personalCheckboxes`);
+ *   classification: unticked, but one that says what the person chose, an
+ *   opt-out or a consent, which stays as read, and is said: unticked, the copy
+ *   would say they chose otherwise (`personalCheckboxes`);
  * - a short text no rule names (`shortTextsOf`): what proves to be personal
  *   data in it replaced where it stands, an address, an IBAN, a card or a
  *   social security number whose check holds, a phone number after its
@@ -92,7 +93,11 @@ import {
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf } from '../dataops/hiddenNames.js';
-import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
+import {
+  choicesLeftLine,
+  isCheckbox,
+  personalCheckboxesOf,
+} from '../dataops/personalCheckboxes.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isFirstNameField } from '../dataops/firstNameFields.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
@@ -342,7 +347,7 @@ export interface SyncObjectAnonymization {
   texts?: SyncAnonymizedField[];
   /** The External IDs among `fields`: their values change as any other's, and are said. */
   externalIds?: string[];
-  /** The opt-outs that say something of a person, written as read: never unticked. */
+  /** The checkboxes that say what a person chose, an opt-out or a consent, written as read. */
   optOuts?: string[];
 }
 
@@ -1130,12 +1135,10 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
         "finds no record by the source's value",
     );
   }
-  for (const [object, fields] of Object.entries(report.optOuts ?? {})) {
-    lines.push(
-      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: opt-out(s) that say something ` +
-        'of a person, written as read: unticked, the copy would say the person agreed',
-    );
-  }
+  const choices = Object.entries(report.optOuts ?? {}).flatMap(([object, fields]) =>
+    fields.map((name) => `${object}.${name}`),
+  );
+  lines.push(...choicesLeftLine(choices).map((line) => `  ${line}`));
   if (report.classificationUnread && report.classificationUnread.length > 0) {
     lines.push(
       `  classification not read for ${report.classificationUnread.join(', ')}: their fields ` +

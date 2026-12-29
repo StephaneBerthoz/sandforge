@@ -125,10 +125,13 @@ describe('readForgeClassification', () => {
           'Contact',
           {
             fields: new Map(
-              ['Religion_Opt_Out__c', 'Flag_4__c', 'Has_Disability__c'].map((name) => [
-                name.toLowerCase(),
-                { name, classification: gdpr },
-              ]),
+              [
+                'Religion_Opt_Out__c',
+                'Flag_4__c',
+                'Refus_Contact__c',
+                'Marketing_Consent__c',
+                'Has_Disability__c',
+              ].map((name) => [name.toLowerCase(), { name, classification: gdpr }]),
             ),
           },
         ],
@@ -138,6 +141,8 @@ describe('readForgeClassification', () => {
       fields: [
         field('Religion_Opt_Out__c', 'boolean'),
         { ...field('Flag_4__c', 'boolean'), label: 'Do not contact' },
+        field('Refus_Contact__c', 'boolean'),
+        field('Marketing_Consent__c', 'boolean'),
         field('Has_Disability__c', 'boolean'),
       ],
     }));
@@ -148,6 +153,8 @@ describe('readForgeClassification', () => {
     expect(result.copied?.map(({ fieldApiName, kind }) => [fieldApiName, kind])).toEqual([
       ['Religion_Opt_Out__c', 'optOut'],
       ['Flag_4__c', 'optOut'],
+      ['Refus_Contact__c', 'optOut'],
+      ['Marketing_Consent__c', 'optOut'],
     ]);
   });
 
@@ -241,7 +248,7 @@ describe('forgeClassificationLines', () => {
     const said = 'GDPR — classified by the org, copied as the source holds it:';
     expect(lines.slice(1)).toEqual([
       `  Contact.Flag_3__c: ${said} the mode everything unticks it.`,
-      `  Contact.Survey_Opt_Out__c: ${said} unticked, the copy would say the person agreed.`,
+      `  Contact.Survey_Opt_Out__c: ${said} it says what the person chose, and unticked would say they chose otherwise.`,
       `  Contact.Rounds_At__c: ${said} no method replaces a time.`,
     ]);
   });

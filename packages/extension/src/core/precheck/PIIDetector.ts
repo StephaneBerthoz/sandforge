@@ -1,5 +1,7 @@
 import { apiNameWords, contactPointOf } from '@sandforge/shared';
 import { IBAN_PATTERN_SOURCE, ibanLengthAt, passesLuhn } from './paymentIdentifiers.js';
+import { saysAnOptOut } from './personChoices.js';
+import { wordsRegex } from './wordsRegex.js';
 
 /** Describes a Salesforce field from the describe API */
 export interface FieldDescribe {
@@ -68,16 +70,6 @@ interface NamePattern {
    * else: a word too common to be looked for in a longer name or a label.
    */
   wholeApiName?: true;
-}
-
-/**
- * One of the phrases given, standing as words of their own in a lowercased
- * label or in the words of an API name. A letter on either side, accented
- * ones included, makes it part of another word: `Unisex__c` and Essex hold no
- * sex, and a word boundary would not see past an accented letter.
- */
-function wordsRegex(...phrases: string[]): RegExp {
-  return new RegExp(`(?<![a-z\u00e0-\u00ff])(?:${phrases.join('|')})(?![a-z\u00e0-\u00ff])`);
 }
 
 /**
@@ -201,33 +193,6 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
 export const PERSONAL_ATTRIBUTE_PATTERNS: ReadonlySet<string> = new Set(
   PERSONAL_ATTRIBUTES.map((pattern) => pattern.label),
 );
-
-/**
- * What says that someone asked not to be contacted, tracked or sold, in the
- * English and the French the attributes above are read in. Not "do not"
- * alone: "do not resuscitate" is health data.
- */
-const OPT_OUT = wordsRegex(
-  'opt(?:ed)?[ -]?outs?',
-  'unsubscribed?',
-  'do ?not ?(?:call|contact|e ?-?mail|mail|phone|text|sms|fax|solicit|market|track|sell|share)',
-  'd[e\u00e9]sinscri(?:t|te|ption)',
-  'd[e\u00e9]sabonn[e\u00e9]e?',
-  'ne pas (?:appeler|contacter|solliciter|d[e\u00e9]marcher)',
-);
-
-/**
- * Whether a checkbox is an opt-out, by the words of its API name or by its
- * label: `HasOptedOutOfEmail`, `DoNotCall`, `Survey_Opt_Out__c`. Ticked, it
- * says what the person refused, whatever it is of; unticked by a run, it says
- * they agreed to be reached.
- *
- * @param apiName - The field's API name.
- * @param label - Its label, or its API name where the describe kept none.
- */
-export function saysAnOptOut(apiName: string, label: string): boolean {
-  return OPT_OUT.test(apiNameWords(apiName).join(' ')) || OPT_OUT.test(label.toLowerCase());
-}
 
 /**
  * The types a card number, a security code or a stripe's data is written in:
@@ -399,9 +364,9 @@ function wordRuns(words: readonly string[]): string[] {
  * field named for an email address or a phone number is added by the words of
  * that name (`contactPointOf`).
  *
- * A checkbox that is an opt-out is none of them, whatever it is of
- * (`Religion_Opt_Out__c`): a run that anonymizes unticks a checkbox, and the
- * copy would say the person agreed ({@link saysAnOptOut}).
+ * A checkbox that says what the person refused is none of them, whatever it is
+ * of (`Religion_Opt_Out__c`): a run that anonymizes unticks a checkbox, and
+ * the copy would say the person agreed ({@link saysAnOptOut}).
  *
  * @param detector - The detector the session runs.
  * @param fields - The object's fields, in the describe's order, kept in it;

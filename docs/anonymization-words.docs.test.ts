@@ -416,13 +416,13 @@ const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> 
 
 /** What each language of the panel says there of a checkbox that says something of a person. */
 const PERSONAL_CHECKBOX: Record<string, string> = {
-  en: 'A checkbox that says something of a person, such as a declared disability, is unticked, but for an opt-out.',
-  fr: 'Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf un refus d’être contacté (opt-out).',
-  de: 'Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen.',
-  es: 'Una casilla de verificación que dice algo de una persona, como una discapacidad declarada, se desmarca, salvo una exclusión voluntaria (opt-out).',
+  en: 'A checkbox that says something of a person, such as a declared disability, is unticked, but for one that says what the person chose, an opt-out or a consent.',
+  fr: 'Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf celle qui dit ce que la personne a choisi, un refus d’être contacté ou un consentement.',
+  de: 'Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, außer es sagt, wofür sich die Person entschieden hat, etwa ein Opt-out oder eine Einwilligung.',
+  es: 'Una casilla de verificación que dice algo de una persona, como una discapacidad declarada, se desmarca, salvo la que dice lo que la persona eligió, una exclusión voluntaria (opt-out) o un consentimiento.',
   'pt-BR':
-    'Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto uma recusa de contato (opt-out).',
-  ja: '人について何かを示すチェックボックス（申告された障害など）は、オプトアウトを除いてオフになります。',
+    'Uma caixa de seleção que diz algo de uma pessoa, como uma deficiência declarada, é desmarcada, exceto a que diz o que a pessoa escolheu, uma recusa de contato (opt-out) ou um consentimento.',
+  ja: '人について何かを示すチェックボックス（申告された障害など）は、本人の選択（オプトアウトや同意）を示すものを除いてオフになります。',
 };
 
 describe('what is said an Autopilot run does to a one-line text', () => {

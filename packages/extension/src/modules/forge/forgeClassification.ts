@@ -2,13 +2,10 @@ import type { ForgeClassificationResult, OrgFieldClassification } from '@sandfor
 import { orgClassificationLabel } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import {
-  PIIDetector,
-  personalFieldsByApiName,
-  saysAnOptOut,
-} from '../../core/precheck/PIIDetector.js';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
-import { isCheckbox } from '../dataops/personalCheckboxes.js';
+import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import type { ObjectDescribe } from './GraphDiscoveryService.js';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
@@ -47,8 +44,8 @@ export const CLASSIFICATION_OBJECTS_PER_READ = 30;
  * holds a value, and that an insert can set. A formula or a lookup holds no
  * one's data a copy could anonymize; a checkbox or a time may, and is named
  * apart (`copied`) with why the run copies it: the mode `everything` alone
- * unticks a checkbox (`forgeClassificationInMode`), no run an opt-out, and no
- * method replaces a time. A checkbox the detector names by its API name is
+ * unticks a checkbox (`forgeClassificationInMode`), no run what the person
+ * chose, an opt-out or a consent, and no method replaces a time. A checkbox the detector names by its API name is
  * unticked in either mode, and is with the others.
  *
  * A read the org refuses, or an object whose describe fails, is said per
@@ -118,7 +115,7 @@ async function readGroup(
     for (const field of describe.fields) {
       const classified = classification.fields.get(field.name.toLowerCase());
       if (classified === undefined || field.createable === false) continue;
-      const kind = copiedAs(field);
+      const kind = copiedAs(field, classified);
       if (holdsValue(field) || kind === 'unticked') {
         fields[field.name] = classified.classification;
       } else if (kind !== undefined) {
@@ -150,10 +147,12 @@ async function readGroup(
  */
 function copiedAs(
   field: Pick<ObjectDescribe['fields'][number], 'name' | 'type' | 'label'>,
+  classified: ClassifiedField,
 ): 'unticked' | 'checkbox' | 'optOut' | 'time' | undefined {
   if (field.type === 'time') return 'time';
   if (!isCheckbox(field)) return undefined;
-  if (saysAnOptOut(field.name, field.label ?? field.name)) return 'optOut';
+  const byOrg = new Map([[field.name.toLowerCase(), classified]]);
+  if (personalCheckboxesOf('unknown', [field], byOrg)[0]?.optOut) return 'optOut';
   detector ??= new PIIDetector();
   return personalFieldsByApiName(detector, [field]).length > 0 ? 'unticked' : 'checkbox';
 }
@@ -161,7 +160,7 @@ function copiedAs(
 /** What a line says of a field the org classifies and the run copies, by why it does. */
 const COPIED_WORDS: Readonly<Record<'checkbox' | 'optOut' | 'time', string>> = {
   checkbox: 'the mode everything unticks it.',
-  optOut: 'unticked, the copy would say the person agreed.',
+  optOut: 'it says what the person chose, and unticked would say they chose otherwise.',
   time: 'no method replaces a time.',
 };
 

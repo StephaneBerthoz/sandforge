@@ -137,7 +137,7 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
       const said = [...out, ...err].join('');
       expect(said).not.toContain('checkbox(es) that say something of a person');
       expect(said).toContain(
-        '  opt-out(s), copied as the source holds them under every framework: ' +
+        '  checkbox(es) that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them under every framework: ' +
           'Contact.Religion_Opt_Out__c\n',
       );
     });

@@ -531,10 +531,10 @@ test('both READMEs and the Autopilot guide sell Autopilot as the copy it is', ()
   );
   assert.match(
     read(...EXT_SRC, 'modules', 'autopilot', 'personalFields.ts'),
-    /if \(everything\) \{\s*found\.push\(\s*\.\.\.personalCheckboxesOf\([^)]*\)\.filter\(\s*\(checkbox\) => !isOptOut\(checkbox\)/,
-    'the guide says only Recognized personal fields unticks a personal checkbox, and no opt-out',
+    /if \(everything\) \{\s*found\.push\(\s*\.\.\.personalCheckboxesOf\([^)]*\)\s*\.filter\(\(\{ optOut \}\) => !optOut\)/,
+    'the guide says only Recognized personal fields unticks a personal checkbox, and none that says what a person chose',
   );
-  assert.match(guide, /An opt-out -- [^.]*-- is copied under every framework/);
+  assert.match(guide, /What a person chose -- [^.]*-- is copied under every framework/);
   assert.match(guide, /A run cannot be removed/);
   assert.ok(
     guide.includes(`**${label('autopilot.step4.contactPoints')}**`),

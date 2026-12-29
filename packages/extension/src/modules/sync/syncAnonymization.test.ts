@@ -581,9 +581,41 @@ describe('the checkboxes that say something of a person', () => {
     expect(report.fields).toEqual({ Contact: ['Flag_3__c', 'Has_Disability__c'] });
     expect(report.optOuts).toEqual({ Contact: ['Religion_Opt_Out__c'] });
     expect(syncAnonymizationLines(report)).toContain(
-      '  Contact.Religion_Opt_Out__c: opt-out(s) that say something of a person, written as read: ' +
-        'unticked, the copy would say the person agreed',
+      '  left as it is: Contact.Religion_Opt_Out__c, which says what the person chose (an opt-out, ' +
+        'a refusal or a consent): unticked, the record would say they chose otherwise',
     );
+  });
+
+  it('leave a refusal the org classifies as read, whatever its words, and name it', () => {
+    const refusals = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        box('Opposition_Demarchage__c', 'Opposition au démarchage'),
+        box('Refus_Contact__c', "Refuse d'être contacté"),
+        box('Do_Not_Contact__c'),
+        box('Has_Allergy__c'),
+      ],
+    });
+    const classified = new Map(
+      ['opposition_demarchage__c', 'refus_contact__c', 'do_not_contact__c', 'has_allergy__c'].map(
+        (name) => [name, 'PII' as const],
+      ),
+    );
+    const { fields, optOuts } = syncAnonymizedFieldsOf(contactConfig(), refusals, classified, 'Id');
+    const row = {
+      Opposition_Demarchage__c: true,
+      Refus_Contact__c: true,
+      Do_Not_Contact__c: true,
+      Has_Allergy__c: true,
+    };
+    anonymizeSyncRow(row, fields, new DeterministicPseudonymizer(SALT), (input) => input);
+    expect(row).toEqual({
+      Opposition_Demarchage__c: true,
+      Refus_Contact__c: true,
+      Do_Not_Contact__c: true,
+      Has_Allergy__c: false,
+    });
+    expect(optOuts).toEqual(['Opposition_Demarchage__c', 'Refus_Contact__c', 'Do_Not_Contact__c']);
   });
 });
 

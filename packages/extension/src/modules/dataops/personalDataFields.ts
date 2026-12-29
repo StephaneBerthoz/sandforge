@@ -200,7 +200,8 @@ export function withOrgClassification(
 /**
  * The checkboxes of an object that say something of a person and that a run
  * unticks, as the inventory lists a field: by the rule every module reads
- * (`personalCheckboxes`), an opt-out left out, and one no write sets.
+ * (`personalCheckboxes`), what the person chose left out, an opt-out or a
+ * consent, and one no write sets.
  *
  * @param objectApiName - The object.
  * @param fields - Its described fields.

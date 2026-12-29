@@ -709,7 +709,7 @@ export class AutopilotHandler implements DomainHandler {
         ? detectPersonalFields(detector, describes, classification?.objects, everything)
         : [];
       // Those it copies as they are, said: a run that anonymizes everything
-      // unticks all but the opt-outs.
+      // unticks all but those that say what the person chose.
       const checkboxesCopied = anonymizes
         ? copiedCheckboxesOf(detector, describes, classification?.objects, everything)
         : [];

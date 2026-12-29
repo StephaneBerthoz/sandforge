@@ -2259,7 +2259,7 @@
       "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
       "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
-      "optOuts": "Widersprüche wie gelesen geschrieben: {{fields}}. Deaktiviert würde die Kopie sagen, die Person habe zugestimmt.",
+      "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), wie gelesen geschrieben: {{fields}}. Deaktiviert würde die Kopie eine andere Entscheidung angeben.",
       "namesAgain": "Die nächste Ausführung liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
       "namesRefused": "Die nächste Ausführung liest nur, was sich seit dieser geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}}, deren Felder und deren Datensätze und verwenden Sie dann Nächstes Mal vollständig ausführen, damit die Texte geschrieben werden.",
       "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
@@ -6451,7 +6451,7 @@
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
         "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
         "copiedCheckbox": "Von der Org klassifizierte Kontrollkästchen, so kopiert, wie die Quelle sie enthält: {{fields}}. „Alles anonymisieren“ deaktiviert sie; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
-        "copiedOptOut": "Von der Org klassifizierte Widersprüche, so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie sagen, die Person habe zugestimmt; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
+        "copiedOptOut": "Von der Org klassifizierte Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie eine andere Entscheidung angeben; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
       "textsLikeNames": {
         "reading": "Es wird gelesen, welche Texte dieser Objekte etwas enthalten, das sich wie ein Vor- und Nachname liest…",
@@ -7278,7 +7278,7 @@
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
       "everyPersonalField": "Erkannte personenbezogene Felder",
-      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, ein Opt-out ausgenommen. Ein Nachname allein in einem Text, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte und, in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert, und die Firma, mit der sein Datensatz verknüpft ist. Ein Kontrollkästchen, das etwas über eine Person aussagt, etwa eine angegebene Behinderung, wird deaktiviert, außer es sagt, wofür sich die Person entschieden hat, etwa ein Opt-out oder eine Einwilligung. Ein Nachname allein in einem Text, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Lauf nicht kopiert, und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
     },
     "step4": {
       "title": "Plan überprüfen",
@@ -7313,7 +7313,7 @@
       },
       "notCovered": "{{object}}: keine Anonymisierungsregel für {{missing}}. Diese Daten würden so kopiert, wie die Quelle sie enthält.",
       "checkboxesCopied": "Kontrollkästchen, die etwas über eine Person aussagen und so kopiert werden, wie die Quelle sie enthält: {{fields}}. Mit {{framework}} werden sie deaktiviert.",
-      "optOutsCopied": "Opt-outs (Widersprüche), die unabhängig vom Framework so kopiert werden, wie die Quelle sie enthält: {{fields}}.",
+      "optOutsCopied": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), unabhängig vom Framework so kopiert, wie die Quelle sie enthält: {{fields}}.",
       "personal": {
         "name": "den Namen",
         "email": "die E-Mail",

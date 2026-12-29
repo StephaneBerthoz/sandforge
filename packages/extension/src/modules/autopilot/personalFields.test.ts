@@ -155,6 +155,7 @@ describe('the checkboxes that say something of a person', () => {
       field('Religion_Opt_Out__c', 'boolean', { nillable: false }),
       field('Opt_Out_Of_Ethnicity_Survey__c', 'boolean', { nillable: false }),
       field('Flag_4__c', 'boolean', { nillable: false, label: 'Nationality survey opt-out' }),
+      field('Flag_5__c', 'boolean', { nillable: false, label: 'Consentement au partage' }),
       // A check made, an account's follow-up: none says who someone is.
       field('Email_Verified__c', 'boolean', { nillable: false, label: 'Email Verified' }),
       field('Passport_Verified__c', 'boolean', { nillable: false, label: 'Passport Verified' }),
@@ -168,7 +169,7 @@ describe('the checkboxes that say something of a person', () => {
   const describes = new Map([['Contact', contact]]);
   /**
    * RQTH, the French recognition of a disabled worker, which only the org's
-   * admin tells, and two opt-outs the admin put in the GDPR as well.
+   * admin tells, and two opt-outs and a consent the admin put in the GDPR as well.
    */
   const classified = new Map([
     [
@@ -180,6 +181,7 @@ describe('the checkboxes that say something of a person', () => {
               ['RQTH__c', 'PHI'],
               ['HasOptedOutOfEmail', 'PII'],
               ['DoNotCall', 'PII'],
+              ['Flag_5__c', 'PII'],
             ] as const
           ).map(([name, classification]) => [
             name.toLowerCase(),
@@ -197,6 +199,7 @@ describe('the checkboxes that say something of a person', () => {
     'Religion_Opt_Out__c',
     'Opt_Out_Of_Ethnicity_Survey__c',
     'Flag_4__c',
+    'Flag_5__c',
   ];
   const optOuts = OPT_OUTS.map((fieldApiName) => ({
     objectApiName: 'Contact',

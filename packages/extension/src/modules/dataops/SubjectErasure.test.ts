@@ -295,6 +295,7 @@ describe('an erasure and the checkboxes that say something of a person', () => {
           ['Has_Disability__c', 'Has Disability'],
           ['Flag_9__c', 'Flag 9'],
           ['Religion_Opt_Out__c', 'Religion Opt Out'],
+          ['Opposition_Demarchage__c', 'Opposition au démarchage'],
           ['Active__c', 'Active'],
         ] as const
       ).map(([name, label]) => ({
@@ -312,6 +313,7 @@ describe('an erasure and the checkboxes that say something of a person', () => {
       Has_Disability__c: true,
       Flag_9__c: true,
       Religion_Opt_Out__c: true,
+      Opposition_Demarchage__c: true,
       Active__c: true,
     };
     const conn = org(describeWithBoxes);
@@ -325,7 +327,7 @@ describe('an erasure and the checkboxes that say something of a person', () => {
     const tooling: ToolingRead = {
       query: async () => ({
         done: true,
-        records: ['Flag_9__c', 'Religion_Opt_Out__c'].map((name) => ({
+        records: ['Flag_9__c', 'Religion_Opt_Out__c', 'Opposition_Demarchage__c'].map((name) => ({
           QualifiedApiName: name,
           ComplianceGroup: 'GDPR',
         })),
@@ -337,6 +339,7 @@ describe('an erasure and the checkboxes that say something of a person', () => {
     expect(planned.get('Has_Disability__c')).toBe('nullify');
     expect(planned.get('Flag_9__c')).toBe('nullify');
     expect(planned.has('Religion_Opt_Out__c')).toBe(false);
+    expect(planned.has('Opposition_Demarchage__c')).toBe(false);
     expect(planned.has('Active__c')).toBe(false);
 
     await runErasure(conn, new AnonymizationEngine(undefined, 'key'), prepared);
@@ -346,6 +349,7 @@ describe('an erasure and the checkboxes that say something of a person', () => {
     expect(second).not.toHaveProperty('Has_Disability__c');
     for (const row of [first, second]) {
       expect(row).not.toHaveProperty('Religion_Opt_Out__c');
+      expect(row).not.toHaveProperty('Opposition_Demarchage__c');
       expect(row).not.toHaveProperty('Active__c');
     }
   });

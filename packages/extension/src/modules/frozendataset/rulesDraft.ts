@@ -23,9 +23,9 @@
  * - an amount, a number, a date, a checkbox or a picklist is proposed for
  *   keeping, as a `clear` rule with `proposed: "keep"`: cleared until
  *   someone approves it. A checkbox that says something of a person is cleared,
- *   by the rule every module reads (`personalCheckboxes`); an opt-out, whoever
- *   names it personal, is proposed for keeping: cleared, the copy would say
- *   the person agreed;
+ *   by the rule every module reads (`personalCheckboxes`); one that says what
+ *   the person chose, an opt-out or a consent, is proposed for keeping:
+ *   cleared, the copy would say they chose otherwise;
  * - anything else a load writes is cleared.
  * What the load links (a lookup), what it cannot write, and what the rules
  * already keep as the schema's own words get no rule.
@@ -34,7 +34,7 @@
  * a keep it holds that the org now takes for personal is named, not changed.
  * An approval reads the org again, and approves only what that reading still
  * proposes keeping: never a field the org classifies or the detector names,
- * but an opt-out, never one of an object whose classification the org would not read.
+ * but what a person chose, never one of an object whose classification the org would not read.
  */
 
 import type { FrozenRulesReviewObject } from '@sandforge/shared';
@@ -44,7 +44,6 @@ import {
   contactPointOf,
   isPersonNameField,
   type PIIDetector,
-  saysAnOptOut,
 } from '../../core/precheck/PIIDetector.js';
 import {
   EMPTY_RULES_FILE,
@@ -61,7 +60,7 @@ import {
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { saysFirstName } from '../dataops/firstNameFields.js';
-import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
+import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 
 /** What a draft reads of one object of the graph. */
 export interface DraftObject {
@@ -134,13 +133,20 @@ function isAddressPart(field: RuleSchemaField, kind: EveryPersonalFieldKind | un
 }
 
 /**
- * Why a checkbox is personal, if it is: an opt-out never, a mere check of an
- * email or a passport neither, whose label alone names one.
+ * Why a checkbox is personal, if it is: one that says what the person chose
+ * never, a mere check of an email or a passport neither, whose label alone
+ * names one.
  */
 function checkboxBasisOf(field: RuleSchemaField, classified: boolean): RuleBasis | undefined {
-  if (saysAnOptOut(field.name, field.label ?? field.name)) return undefined;
-  if (classified) return 'classification';
-  return untickedCheckbox(field) === undefined ? undefined : 'detector';
+  // Which class the org gives it says nothing here: only that it gives one.
+  const byOrg = { classification: { classification: 'PII' as const } };
+  const [checkbox] = personalCheckboxesOf(
+    'unknown',
+    [field],
+    classified ? new Map([[field.name.toLowerCase(), byOrg]]) : undefined,
+  );
+  if (checkbox === undefined || checkbox.optOut) return undefined;
+  return classified ? 'classification' : 'detector';
 }
 
 /**

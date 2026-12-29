@@ -2259,7 +2259,7 @@
       "runSalt": "Pseudonymes tirés du sel {{fingerprint}}, créé pour cette seule exécution : aucun sel n'est gardé ici, et la suivante donnera d'autres pseudonymes aux mêmes valeurs.",
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
       "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
-      "optOuts": "Refus écrits tels que lus : {{fields}}. Décochés, la copie dirait que la personne a accepté.",
+      "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), écrites telles que lues : {{fields}}. Décochées, la copie dirait qu'elle a choisi autre chose.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire peut passer.",
       "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient écrits.",
       "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
@@ -6451,7 +6451,7 @@
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
         "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet.",
         "copiedCheckbox": "Cases à cocher classées par l'org, copiées telles que la source les contient : {{fields}}. Tout anonymiser les décoche ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet.",
-        "copiedOptOut": "Refus classés par l'org, copiés tels que la source les contient : {{fields}}. Décochés, la copie dirait que la personne a accepté ; pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet."
+        "copiedOptOut": "Cases classées par l'org qui disent ce qu'une personne a choisi (opposition, refus ou consentement), copiées telles que la source les contient : {{fields}}. Décochées, la copie dirait qu'elle a choisi autre chose ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet."
       },
       "textsLikeNames": {
         "reading": "Lecture des textes de ces objets, à la recherche de ce qui se lit comme un prénom et un nom…",
@@ -7278,7 +7278,7 @@
       "custom": "Personnalisé",
       "description": "Choisissez un cadre de conformité pour la détection et l'anonymisation PII.",
       "everyPersonalField": "Champs personnels reconnus",
-      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs et, dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie et société à laquelle son enregistrement est lié. Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf un refus d’être contacté (opt-out). Un nom seul dans un texte, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom d’une personne que l’exécution ne copie pas et un champ que SandForge ne reconnaît pas sont copiés tels quels."
+      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs et, dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie et société à laquelle son enregistrement est lié. Une case à cocher qui dit quelque chose d’une personne, un handicap déclaré par exemple, est décochée, sauf celle qui dit ce que la personne a choisi, un refus d’être contacté ou un consentement. Un nom seul dans un texte, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom d’une personne que l’exécution ne copie pas et un champ que SandForge ne reconnaît pas sont copiés tels quels."
     },
     "step4": {
       "title": "Vérifier le plan",
@@ -7313,7 +7313,7 @@
       },
       "notCovered": "{{object}} : aucune règle d'anonymisation pour {{missing}}. Ces données seraient copiées telles que la source les contient.",
       "checkboxesCopied": "Cases à cocher qui disent quelque chose d'une personne, copiées telles que la source les contient : {{fields}}. Avec {{framework}}, elles sont décochées.",
-      "optOutsCopied": "Refus d'être contacté (opt-out), copiés tels que la source les contient quel que soit le cadre : {{fields}}.",
+      "optOutsCopied": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), copiées telles que la source les contient quel que soit le cadre : {{fields}}.",
       "personal": {
         "name": "le nom",
         "email": "l'e-mail",
