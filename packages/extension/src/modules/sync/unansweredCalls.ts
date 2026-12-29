@@ -139,6 +139,8 @@ export interface CallStillRunning {
   why: string;
   /** When it has ended at the latest, or is ended, when that can be told. */
   retryAt?: string;
+  /** When it went, in epoch milliseconds on the org's clock, once read there. */
+  from?: number;
 }
 
 /** A call that has ended, and when the org may have run it, in epoch milliseconds on its clock. */
@@ -172,6 +174,12 @@ export interface RunCallsNow<Run> {
   overwriting: CallStillRunning[];
   /** Those that wrote records over, ended by now: what they wrote may be dated after the run (`landedLate`). */
   overwrote: CallEnded[];
+  /**
+   * Those that write again records the run created, ended or not: what they
+   * wrote may be dated after the run too. A removal waits for none of them, as
+   * it deletes the records: one the org runs later finds them gone.
+   */
+  landing: CallEnded[];
 }
 
 /** What tells whether the org is still running a call: its clock, and its Bulk API jobs. */
@@ -237,6 +245,7 @@ export async function readUnansweredCalls(
       const retryAt = endsAt(leftMs, now());
       running.push({
         call,
+        from: sentAt,
         retryAt,
         why: `their ${doing} got no answer: ${mayStillRunWords(retryAt, leftMs)}`,
       });
@@ -262,6 +271,7 @@ export async function readUnansweredCalls(
         read.openUntil !== undefined
           ? {
               call,
+              from: sentAt,
               retryAt: read.openUntil,
               why:
                 `${job}, which ${words.does} them, is open and never closed: it ${words.does} nothing ` +
@@ -269,6 +279,7 @@ export async function readUnansweredCalls(
             }
           : {
               call,
+              from: sentAt,
               why: `${job} is still ${words.doing} them in the org: ask again once it has ended`,
             },
       );
@@ -278,6 +289,7 @@ export async function readUnansweredCalls(
     if (Number.isFinite(until) && orgNow >= until) continue;
     running.push({
       call,
+      from: sentAt,
       why:
         `${job}, which ${words.does} them, could not be read back (${read.reason}), and may still be ` +
         'running: ask again once the org answers for it' +
@@ -341,6 +353,7 @@ export async function runCallsNow<
   Run extends {
     deletesOpen?: readonly UnansweredCall[];
     overwritesOpen?: readonly UnansweredCall[];
+    updatesOpen?: readonly UnansweredCall[];
     clock?: readonly ClockReading[];
     lastWriteAt?: string;
   },
@@ -355,7 +368,8 @@ export async function runCallsNow<
     });
   const deletes = await read(run.deletesOpen, 'delete');
   const overwrites = await read(run.overwritesOpen, 'update');
-  const last = [run.lastWriteAt, deletes.jobsEndedAt, overwrites.jobsEndedAt]
+  const updates = await read(run.updatesOpen, 'update');
+  const last = [run.lastWriteAt, ...[deletes, overwrites, updates].map((of) => of.jobsEndedAt)]
     .filter((at) => at !== undefined)
     .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a), run.lastWriteAt ?? '');
   return {
@@ -363,5 +377,9 @@ export async function runCallsNow<
     deleting: deletes.running,
     overwriting: overwrites.running,
     overwrote: overwrites.ended,
+    landing: [
+      ...updates.ended,
+      ...updates.running.map(({ call, from = NaN }) => ({ call, from, until: Infinity })),
+    ],
   };
 }

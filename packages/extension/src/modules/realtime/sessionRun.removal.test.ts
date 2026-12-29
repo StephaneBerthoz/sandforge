@@ -199,10 +199,11 @@ function session() {
       await run.end({ status: 'success' });
     },
     preview: async () => {
-      const { run, overwrote } = await runCallsNow(await keptRun(), org);
+      const { run, overwrote, landing } = await runCallsNow(await keptRun(), org);
       return previewSyncRun({
         run,
         overwrote,
+        landing,
         org,
         includeChanged: false,
         runUserId: MEMORY_ORG_USER,
@@ -466,18 +467,28 @@ describe('taking back what a session created', () => {
     expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'Before' })]);
   });
 
-  it('keeps a record it created that such an update wrote again, which its file does not name, as changed since', async () => {
-    const { org, burst, burstCut, stop, remove } = session();
-    await burst(1, [1, 2]);
-    await burstCut(10, [1], 14);
+  it('deletes a record it created that such an update wrote again, and keeps the one changed by hand since', async () => {
+    const { org, burst, burstCut, stop, preview, remove } = session();
+    await burst(1, [1, 2, 3]);
+    await burstCut(10, [1, 3], 14);
+    at(16);
+    const third = org.all('Lead').find(({ Ext__c }) => Ext__c === 'K3')?.Id;
+    org.edit('Lead', String(third), { Title: 'By hand' }, COLLEAGUE);
     await burst(30, [2]);
     await stop(35);
     at(50);
 
+    const { outcome, notes } = await preview();
     const result = await remove();
 
-    expect(result.objects).toEqual([expect.objectContaining({ deleted: 1, keptChanged: 1 })]);
-    expect(org.all('Lead').map(({ Title }) => Title)).toEqual(['Before', 'At 10']);
+    expect(outcome.preview?.objects).toEqual([
+      expect.objectContaining({ toDelete: 2, keptChanged: 1 }),
+    ]);
+    expect(notes).toEqual([
+      expect.stringMatching(/^1 Lead record\(s\) the run's user last changed/),
+    ]);
+    expect(result.objects).toEqual([expect.objectContaining({ deleted: 2, keptChanged: 1 })]);
+    expect(org.all('Lead').map(({ Title }) => Title)).toEqual(['Before', 'By hand']);
   });
 
   it('leaves it as someone else made it after that update, or its own user more than ten minutes on', async () => {

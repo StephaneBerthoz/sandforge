@@ -683,6 +683,7 @@ export async function previewRemoval(
             overwrote: now.overwrote,
           }
         : {}),
+      landing: now.landing,
       signal: stop.signal,
     });
   } finally {

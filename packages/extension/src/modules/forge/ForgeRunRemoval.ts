@@ -717,6 +717,12 @@ export interface RunRemovalOptions {
    */
   removalSpans?: readonly ForgeRemovalSpan[];
   /**
+   * What a call of the run whose answer was lost wrote to its records after
+   * its last line, by record id: the `LastModifiedDate` the org left on each
+   * (`landedLate`), read as {@link removalStamps} are, no removal having run.
+   */
+  lateStamps?: Readonly<Record<string, string>>;
+  /**
    * Delete the records the run created that were modified since it ended too,
    * and let what was added to its records since go with them.
    */
@@ -2356,7 +2362,9 @@ export async function removeRunRecords(
     order = await removalOrder(session, records.objects);
   }
   const stampedBefore = new Map(
-    Object.entries(options.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
+    [options.removalStamps ?? {}, options.lateStamps ?? {}]
+      .flatMap((stamps) => Object.entries(stamps))
+      .map(([id, date]) => [recordKey(id), epochOf(date)]),
   );
   // What a later part of the run wrote to a record of an earlier one is the run's doing.
   const later = taken.map((part) => laterPartsRead(part.laterParts, clock.aheadMs));

@@ -610,8 +610,9 @@ const overwritingJobSchema = z.object({
 /**
  * A line, after a call's `overwriting` ones and of their date, naming the
  * records it writes whose values from before are kept already, of every field
- * it writes: a Realtime session writes one record many times over. Nothing
- * more is kept of them; a removal is told the org may still be writing them.
+ * it writes: a Realtime session writes one record many times over; and those
+ * the run created, whose removal deletes them. Nothing more is kept of them; a
+ * removal is told the org may still be writing them.
  */
 const overwritingAgainSchema = z.object({
   overwritingAgain: z.object({
@@ -1108,6 +1109,12 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   overwritesOpen?: UnansweredCall[];
   /**
+   * Of the calls that write again records the run created itself -- the
+   * lookups a second pass sets --, those no line answers: what the org dates
+   * by one of them after the run is the run's own write (`landedLate`).
+   */
+  updatesOpen?: UnansweredCall[];
+  /**
    * Of the records it wrote over or deleted, when the org last dated each
    * modified before the run first wrote it, and by whom (`LastModifiedDate`,
    * `LastModifiedById`), by the first fifteen characters of its id. A record
@@ -1565,7 +1572,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const overwritten = overwrites.read();
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   const deletesOpen = openDeletes.read();
-  const overwritesOpen = openOverwrites.read();
+  const { overwritesOpen, updatesOpen } = openOf(openOverwrites.read(), byObject);
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1585,6 +1592,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(copies.size > 0 ? { copies: Object.fromEntries(copies) } : {}),
     ...(overwritten.length > 0 ? { overwritten } : {}),
     ...(overwritesOpen.length > 0 ? { overwritesOpen } : {}),
+    ...(updatesOpen.length > 0 ? { updatesOpen } : {}),
     ...(heldBefore.size > 0 ? { heldBefore: Object.fromEntries(heldBefore) } : {}),
     ...(unkeptByObject.size > 0
       ? {
@@ -1616,6 +1624,37 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
+}
+
+/**
+ * The calls no line answers that write records, told apart: of the records
+ * the target held, which a removal gives their values back, and of those the
+ * run created, which it deletes. A call of both is in each, with its own.
+ */
+function openOf(
+  calls: readonly UnansweredCall[],
+  created: ReadonlyMap<string, readonly string[]>,
+): Required<Pick<SyncRunKept, 'overwritesOpen' | 'updatesOpen'>> {
+  const open = {
+    overwritesOpen: new Array<UnansweredCall>(),
+    updatesOpen: new Array<UnansweredCall>(),
+  };
+  if (calls.length === 0) return open;
+  const own = new Map(
+    [...created].map(([objectApiName, ids]) => [
+      objectApiName,
+      new Set(ids.map((id) => id.slice(0, 15))),
+    ]),
+  );
+  for (const call of calls) {
+    const ofRun = (id: string): boolean =>
+      own.get(call.objectApiName)?.has(id.slice(0, 15)) === true;
+    const held = call.ids.filter((id) => !ofRun(id));
+    const mine = call.ids.filter(ofRun);
+    if (held.length > 0) open.overwritesOpen.push({ ...call, ids: held });
+    if (mine.length > 0) open.updatesOpen.push({ ...call, ids: mine });
+  }
+  return open;
 }
 
 /**
@@ -2105,8 +2144,8 @@ export interface SyncCreationRecorder {
    *   last dated each modified, and by whom, as read before the call
    *   (`SyncRunKept.heldBefore`).
    * @param again - The records the call writes whose values from before are
-   *   kept already, of every field it writes: named so that a removal is told
-   *   the org may still be writing them.
+   *   kept already, of every field it writes, and those the run created: named
+   *   so that a removal is told the org may still be writing them.
    */
   overwriting?(
     objectApiName: string,

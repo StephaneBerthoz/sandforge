@@ -472,7 +472,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   const { includeChanged } = input;
   // Read first: what a call that has ended by now did is read as done, and
   // what one still running names is left to the next removal.
-  const { run, deleting, overwriting, overwrote } = await runCallsNow(input.run, input.org);
+  const now = await runCallsNow(input.run, input.org);
+  const { run, deleting, overwriting, overwrote, landing } = now;
   const again = input.again === true;
   const plan = syncRemovalPlan(run, again);
   const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
@@ -518,12 +519,12 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   let restored: SyncRestoreOutcome | undefined;
   let undeleted: SyncUndeleteOutcome | undefined;
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
-  const late = await landedLate(input.org, run, overwrote, {
+  const late = await landedLate(input.org, run, [...overwrote, ...landing], {
     lastWriteAt: writtenUntil(run),
     runUserId: input.runUserId ?? run.runUserId,
   });
   notes.push(...late.notes);
-  /** Of the records it gives back, those dated since the run by its own late updates, or by its removals. */
+  /** Of its records, those dated since the run by its own late updates, or by its removals. */
   const stampsBefore = { ...run.removal?.removalStamps, ...late.stamps };
   /**
    * What the removal's undeletes dated anew of the records it gives back, by
@@ -650,6 +651,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     ...readingWho,
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
+    lateStamps: late.stamps,
     includeChanged,
     sayTakenUnderKept: true,
     ...(beforeDeletes ? { sweep: beforeDeletes } : {}),
@@ -969,8 +971,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  *   the removal would take, which holds nothing; `givesBack`, the records
  *   the run wrote over whose values from before are still kept: those the
  *   removal gives back before its first delete hold nothing either; and
- *   `overwrote`, the run's updates that got no answer and have ended
- *   (`runCallsNow`), which may have written those after the run.
+ *   `overwrote`, the run's updates that got no answer and have ended, which
+ *   may have written those after the run, and `landing`, those of the records
+ *   it created (`runCallsNow`).
  * @returns The removal's outcome, its `preview` set unless it was stopped,
  *   how many records it sets out to take, what it would do with each
  *   object's records of `givesBack`, and what the removal would note of them.
@@ -982,6 +985,7 @@ export async function previewSyncRun(
   > & {
     givesBack?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
     overwrote?: readonly CallEnded[];
+    landing?: readonly CallEnded[];
   },
 ): Promise<{
   outcome: RunRemovalOutcome;
@@ -993,7 +997,11 @@ export async function previewSyncRun(
   const givesBack = input.givesBack ?? [];
   const plan = syncRemovalPlan(run);
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
-  const late = await landedLate(input.org, run, givesBack.length > 0 ? input.overwrote : [], {
+  const landed = [
+    ...(givesBack.length > 0 ? (input.overwrote ?? []) : []),
+    ...(input.landing ?? []),
+  ];
+  const late = await landedLate(input.org, run, landed, {
     lastWriteAt: writtenUntil(run),
     runUserId: input.runUserId ?? run.runUserId,
   });
@@ -1003,6 +1011,7 @@ export async function previewSyncRun(
     ...readingWho,
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
+    lateStamps: late.stamps,
     includeChanged: input.includeChanged,
     ...(input.runUserId ? { runUserId: input.runUserId } : {}),
     previewOnly: true,
@@ -1015,7 +1024,8 @@ export async function previewSyncRun(
     ...(input.signal ? { signal: input.signal } : {}),
   });
   const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
-  if (givesBack.length === 0 || !outcome.preview) return { outcome, planned };
+  const notes = late.notes.length > 0 ? { notes: late.notes } : {};
+  if (givesBack.length === 0 || !outcome.preview) return { outcome, planned, ...notes };
   const givenBack = await previewGivenBack(input, givesBack, wroteOver, stampsBefore);
   const { preview, ...stopped } = outcome;
   if (!givenBack) return { outcome: stopped, planned };
@@ -1029,7 +1039,7 @@ export async function previewSyncRun(
     outcome: { ...outcome, preview: { ...preview, userNames } },
     planned,
     givenBack,
-    ...(late.notes.length > 0 ? { notes: late.notes } : {}),
+    ...notes,
   };
 }
 

@@ -20,8 +20,9 @@ import type { IngestJobReading } from '../../core/engine/ingestJobRead';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter';
 import { nodeSyncRunCreations, settled, type SyncRunCreations } from './SyncRunCreations';
-import { removeSyncRun } from './SyncRunRemoval';
+import { previewSyncRun, removeSyncRun } from './SyncRunRemoval';
 import { syncOverwriteKeeper } from './syncOverwrites';
+import { runCallsNow } from './unansweredCalls';
 
 const JOB = '750000000000001AAA';
 const RUN = 'run-stopped';
@@ -121,6 +122,7 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
       },
       recorder,
     });
+    const calls = syncWriterCalls(recorder, keeper);
     const writer = new BulkDataWriter({
       connection: to.connection,
       bulkExecutor: new BulkApiExecutor(200),
@@ -128,9 +130,16 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
       retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
       onProgress: () => undefined,
       log: () => undefined,
-      calls: syncWriterCalls(recorder, keeper),
+      calls,
     });
-    return { recorder, writer };
+    /** The run creates `ids`, which the target holds from then on. */
+    const creates = async (ids: readonly string[]): Promise<void> => {
+      await calls.sending('Contact', 'insert', ids.length);
+      const outcomes = ids.map((id) => ({ id, success: true, errors: [] }));
+      const rows = ids.map((_, n) => n);
+      calls.answered('Contact', 'insert', outcomes, rows);
+    };
+    return { recorder, writer, creates };
   }
 
   const after = (ids: readonly string[]): Row[] => ids.map((id) => ({ Id: id, LastName: 'After' }));
@@ -278,6 +287,88 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
         'for a change made since.',
     ]);
     expect(open).toBe(true);
+  });
+
+  describe('of records it had created, in a second pass whose answer was lost', () => {
+    const ids = contacts(3);
+    let to: Target;
+    let sent: number;
+
+    /** The run creates the contacts, then sets a field of theirs, and hears nothing of it. */
+    beforeEach(async () => {
+      to = target(ids, async () => {
+        throw new Error('socket hang up');
+      });
+      const { recorder, writer, creates } = run(to);
+      await creates(ids);
+      sent = Date.now();
+      await writer.update('Contact', after(ids), 200);
+      await recorder.end({ status: 'partial' });
+    });
+
+    /** What a removal would do, nothing written, as the command line asks it. */
+    async function preview() {
+      const of = await runs.get(RUN);
+      if (!of) throw new Error('the run kept no file');
+      const now = await runCallsNow(of, to.org, { leaveOpen: true });
+      const { outcome, notes } = await previewSyncRun({
+        run: now.run,
+        org: to.org,
+        includeChanged: false,
+        landing: now.landing,
+      });
+      return { objects: outcome.preview?.objects, notes };
+    }
+
+    it('deletes those the update reached after the run had ended, and keeps the one a colleague changed since', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 4 * 60_000 });
+      await to.writes(ids);
+      to.org.edit('Contact', ids[2], { LastName: 'By a colleague' }, COLLEAGUE);
+      vi.setSystemTime(sent + 11 * 60_000);
+
+      const previewed = await preview();
+      expect(previewed.objects).toEqual([
+        expect.objectContaining({ planned: 3, toDelete: 2, keptChanged: 1 }),
+      ]);
+      expect(previewed.notes).toEqual([expect.stringMatching(/^2 Contact record\(s\)/)]);
+
+      const { result, notes } = await remove(to);
+
+      expect(result.objects).toEqual([
+        expect.objectContaining({ planned: 3, deleted: 2, keptChanged: 1 }),
+      ]);
+      expect(to.names()).toEqual(['By a colleague']);
+      expect(notes).toEqual([
+        "2 Contact record(s) the run's user last changed after an update of the run that got no " +
+          'answer, while the org could still run it, were taken for what that update wrote, not ' +
+          'for a change made since.',
+      ]);
+    });
+
+    it('deletes them too while the org may still be running that update', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 4 * 60_000 });
+      await to.writes(ids);
+      vi.setSystemTime(sent + 5 * 60_000);
+
+      const { result, open } = await remove(to);
+
+      expect(result.status).toBe('success');
+      expect(result.objects).toEqual([expect.objectContaining({ planned: 3, deleted: 3 })]);
+      expect(result.restored).toBeUndefined();
+      expect(to.names()).toEqual([]);
+      expect(open).toBe(false);
+    });
+
+    it('keeps what its user changed once the update was over', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 20 * 60_000 });
+      await to.writes(ids);
+      vi.setSystemTime(sent + 30 * 60_000);
+
+      const { result, notes } = await remove(to);
+
+      expect(result.objects).toEqual([expect.objectContaining({ deleted: 0, keptChanged: 3 })]);
+      expect(notes).toEqual([]);
+    });
   });
 
   it('waits for no update of a run cancelled before it went', async () => {

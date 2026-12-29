@@ -1633,6 +1633,26 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     expect(recorder.overwrittenCount?.()).toBe(2);
   });
 
+  it('tells an update of records the run created from one of records the target held', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.answered?.('Account', [G1]);
+    recorder.overwriting?.('Account', 'before-1', [G2], undefined, [G1]);
+    await recorder.writing?.('Account', 2);
+    await recorder.flush();
+
+    const run = await store.get('run-1');
+    const at = expect.any(String);
+    expect(run?.overwritesOpen).toEqual([{ objectApiName: 'Account', ids: [G2], at }]);
+    expect(run?.updatesOpen).toEqual([{ objectApiName: 'Account', ids: [G1], at }]);
+    expect(run?.overwritten).toEqual([expect.objectContaining({ ids: [G2] })]);
+
+    recorder.overwrote?.('Account', []);
+    await recorder.flush();
+    expect((await store.get('run-1'))?.updatesOpen).toBeUndefined();
+  });
+
   it('names none of a delete its removal does not bring back, dated as before', async () => {
     const { files, deps } = memoryDisk();
     const recorder = new SyncRunCreations(deps).recorder(start('run-1'));

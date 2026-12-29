@@ -242,7 +242,7 @@ describe('syncOverwriteKeeper', () => {
     ]);
   });
 
-  it('keeps nothing of a record the run created itself, which its removal deletes', async () => {
+  it('keeps nothing of a record the run created itself, which its removal deletes, and names it written again', async () => {
     const { query } = target();
     const { kept, backup, recorder } = keeping();
     const keeper = syncOverwriteKeeper({ query, backup, recorder });
@@ -250,8 +250,11 @@ describe('syncOverwriteKeeper', () => {
     keeper.answered('Account', 'insert', [{ id: A3, success: true, errors: [] }]);
     await keeper.before('Account', 'update', [{ Id: A3, Name: 'Its lookup set' }]);
 
+    // The org may be writing it as the run is undone, which is no change since.
     expect(kept).toEqual([]);
-    expect(recorder.overwriting).not.toHaveBeenCalled();
+    expect(recorder.overwriting).toHaveBeenCalledExactlyOnceWith('Account', BACKUP, [], undefined, [
+      A3,
+    ]);
   });
 
   it('keeps nothing of a record the platform made for the run, which its removal deletes too', async () => {

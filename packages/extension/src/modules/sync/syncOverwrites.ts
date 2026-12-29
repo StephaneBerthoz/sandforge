@@ -677,13 +677,15 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
             deps.recorder.unkept?.(objectName, fresh, deps.viewsEncrypted?.unread?.());
           }
         }
-        // Of a record whose values are kept already, the file says it is
-        // written again: the org may still be writing it as the run is taken back.
+        // Of a record whose values are kept already, and of one the run
+        // created, the file says it is written again: the org may still be
+        // writing it as the run is undone.
         const again = [
           ...new Map(
             reaches.flatMap((id): Array<[string, string]> => {
               const key = id === undefined ? '' : recordKey(id);
-              return id === undefined || keeping.has(key) || !ofObject.has(key) ? [] : [[key, id]];
+              if (id === undefined || keeping.has(key)) return [];
+              return ofObject.has(key) || created.has(key) ? [[key, id]] : [];
             }),
           ).values(),
         ];
