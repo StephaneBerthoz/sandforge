@@ -472,8 +472,9 @@ describe('sandforge-sync --config-file', () => {
     const left =
       '      2 already copied by an earlier run of this configuration, left as they are\n      ' +
       "not anonymized by this run: if that earlier run did not anonymize, they keep the source's " +
-      'personal data; delete what that run created and run this again, or mask them in the ' +
-      'target with Data operations\n';
+      'personal data, and if it ran in SandForge 1.95 or earlier, what a name such as an ' +
+      "opportunity's holds of it; delete what that run created and run this again, or mask " +
+      'them in the target with Data operations\n';
 
     await main(argv(...again));
     expect(stdout).not.toContain('not anonymized by this run');

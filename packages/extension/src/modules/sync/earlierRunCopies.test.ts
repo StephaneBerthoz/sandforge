@@ -7,14 +7,16 @@ describe('the records an earlier run copied, read past by a run that anonymizes'
     expect(earlierCopiesLines(2, true)).toEqual([
       '2 already copied by an earlier run of this configuration, left as they are',
       "not anonymized by this run: if that earlier run did not anonymize, they keep the source's " +
-        'personal data; delete what that run created and run this again, or mask them in the ' +
-        'target with Data operations',
+        'personal data, and if it ran in SandForge 1.95 or earlier, what a name such as an ' +
+        "opportunity's holds of it; delete what that run created and run this again, or mask " +
+        'them in the target with Data operations',
     ]);
     expect(earlierCopiesLines(1, true)).toEqual([
       '1 already copied by an earlier run of this configuration, left as they are',
       "not anonymized by this run: if that earlier run did not anonymize, it keeps the source's " +
-        'personal data; delete what that run created and run this again, or mask it in the ' +
-        'target with Data operations',
+        'personal data, and if it ran in SandForge 1.95 or earlier, what a name such as an ' +
+        "opportunity's holds of it; delete what that run created and run this again, or mask " +
+        'it in the target with Data operations',
     ]);
   });
 

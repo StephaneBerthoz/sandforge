@@ -11,6 +11,7 @@ import {
   syncAnonymizationLines,
   syncAnonymizedFieldsOf,
   syncAnonymizes,
+  syncMatchedOn,
   syncTreatmentOf,
   withShortTextsApart,
 } from './syncAnonymization.js';
@@ -508,6 +509,67 @@ describe('syncAnonymizedFieldsOf', () => {
       { name: 'Subject', treatment: 'redact', length: 255 },
     ]);
     expect(selected.fields.map((field) => field.name)).toEqual(['LastName', 'Classified__c']);
+  });
+});
+
+describe('a text the target marks as one an upsert may match on', () => {
+  const name = (over: object = {}) => ({
+    name: 'Name',
+    type: 'string',
+    createable: true,
+    length: 120,
+    idLookup: true,
+    ...over,
+  });
+  /** The names an org's describe marks `idLookup`, and none of them an External ID. */
+  const MARKED: ReadonlyArray<[object: string, field: string]> = [
+    ['Opportunity', 'Name'],
+    ['Quote', 'Name'],
+    ['Asset', 'Name'],
+    ['Campaign', 'Name'],
+    ['Entitlement', 'Name'],
+    ['Order', 'OrderReferenceNumber'],
+    ['Visit__c', 'Name'],
+  ];
+  const textsOf = (object: string, matchedOn: string | string[], over: object = {}) =>
+    syncAnonymizedFieldsOf(
+      contactConfig({ objectApiName: object }),
+      targetWriteFieldsOf({ name: object, fields: [name(over)] }),
+      new Map(),
+      matchedOn,
+    ).texts?.map((field) => field.name);
+
+  it.each(MARKED)('is read, in %s.%s, by a run that does not match on it', (object, field) => {
+    expect(textsOf(object, 'Id', { name: field })).toEqual([field]);
+    expect(textsOf(object, 'Ext_Id__c', { name: field })).toEqual([field]);
+  });
+
+  it.each(MARKED)(
+    'is left, in %s.%s, by a run that matches on it, in any case',
+    (object, field) => {
+      expect(textsOf(object, field, { name: field })).toBeUndefined();
+      expect(textsOf(object, ['StageName', field.toLowerCase()], { name: field })).toBeUndefined();
+    },
+  );
+
+  it('is left where the target holds it unique, or an External ID', () => {
+    expect(textsOf('Opportunity', 'Id', { unique: true })).toBeUndefined();
+    expect(textsOf('Opportunity', 'Id', { externalId: true })).toBeUndefined();
+  });
+});
+
+describe('what the write of an object finds its record by', () => {
+  it('is its External ID in an upsert, the fields of its key, and its id in any other write', () => {
+    const named = (over: Partial<SyncObjectConfig>) =>
+      syncMatchedOn(contactConfig({ externalIdField: 'Name', ...over }));
+    expect(named({ operation: 'upsert' })).toBe('Name');
+    expect(named({ operation: 'upsert', externalIdField: undefined })).toBe('Id');
+    // A key left beside them finds nothing: an insert looks for no record, an update goes by id.
+    expect(named({ operation: 'insert' })).toBe('Id');
+    expect(named({ operation: 'update' })).toBe('Id');
+    expect(
+      named({ operation: 'update', externalIdField: undefined, matchKey: ['Name', 'StageName'] }),
+    ).toEqual(['Name', 'StageName']);
   });
 });
 

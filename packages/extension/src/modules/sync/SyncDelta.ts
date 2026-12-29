@@ -315,9 +315,11 @@ export type ObjectReadPlan =
  * one of 1.91.0 to 1.94.1 names `shorttexts`, whose runs copied as read a
  * quote's names, an address an admin added, a website and a phone number
  * dialled at home in a subject, and whose texts kept the names of the run's
- * other records; one of 1.95.0 names `morefields`, whose texts kept the first
- * name or the last name alone of whoever a record is about, "Rappeler Marie
- * demain" or "Mme Dupont rappelle", and a card run into letters. The records
+ * other records; one of 1.95.0 to 1.95.2 names `morefields`, whose texts kept
+ * the first name or the last name alone of whoever a record is about,
+ * "Rappeler Marie demain" or "Mme Dupont rappelle", and a card run into
+ * letters, and whose runs copied as read any name an upsert may match on, an
+ * opportunity's, whatever they matched on. The records
  * a delta read would pass over keep in the target what that run wrote: the
  * object is read whole once. Letters only, as a watermark reads it back.
  */

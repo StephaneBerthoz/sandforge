@@ -54,8 +54,10 @@
  *   row's name, email or phone, a first or a middle name
  *   beside another of its names, alone in the field, or with a capital where
  *   it is no common word (`redactShortText`); any other code or number stays.
- *   Never one the write matches on, the target holds unique or a constant
- *   mapping writes;
+ *   Never one this configuration matches on, the target holds unique or as
+ *   an External ID, or a constant mapping writes. A name an upsert may match
+ *   on (`idLookup`), an opportunity's, is read as the others when this one
+ *   does not;
  * - in every text, the first and last name together of the people of the
  *   configuration's other records, the last name after a title, "Mme
  *   Dupont", the first or the last name alone of those the row points at, and
@@ -119,6 +121,7 @@ import {
 import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
+import { targetKeyOf } from './SyncSimulation.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { textsThatMaySayAName } from './textsLeftOut.js';
 
@@ -135,9 +138,14 @@ export function syncAnonymizes(
   return config.anonymize ?? mode === 'everything';
 }
 
-/** What the write of an object finds its record by: its External ID, or the fields of its key. */
+/**
+ * What the write of an object finds its record by: the External ID of an
+ * upsert, the fields of a key, `Id` in any other. An External ID named beside
+ * an insert, which looks for no record, or an update, which goes by id, finds
+ * nothing: left as read, a name that field holds was copied for no reason.
+ */
 export function syncMatchedOn(objectConfig: SyncObjectConfig): string | readonly string[] {
-  return syncMatchKeyOf(objectConfig) ?? objectConfig.externalIdField ?? 'Id';
+  return syncMatchKeyOf(objectConfig) ?? targetKeyOf(objectConfig) ?? 'Id';
 }
 
 /** What a run that anonymizes needs of where it runs: the panel's, the command line's. */
@@ -347,8 +355,8 @@ export interface SyncObjectAnonymization {
   /**
    * The short texts no rule names, read for the personal data they hold and
    * redacted where they stand (`shortTextsOf`, `redactShortText`): never one
-   * the write matches on, the target holds unique, or a constant mapping
-   * writes.
+   * the write matches on, the target holds unique or as an External ID, or a
+   * constant mapping writes.
    */
   texts?: SyncAnonymizedField[];
   /** The External IDs among `fields`: their values change as any other's, and are said. */
@@ -451,10 +459,7 @@ export function withShortTextsApart<V extends { rewritten: SyncRewrittenObject[]
 }
 
 /** What the anonymization of an object reads of the target's describe. */
-type AnonymizedTarget = Pick<
-  TargetWriteFields,
-  'creatable' | 'fields' | 'upsertKeys' | 'externalIds'
->;
+type AnonymizedTarget = Pick<TargetWriteFields, 'creatable' | 'fields' | 'externalIds'>;
 
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
 let detector: PIIDetector | undefined;
@@ -536,9 +541,12 @@ export function syncAnonymizedFieldsOf(
     objectApiName,
     candidates.map((field) => ({ ...field, type: field.type ?? '' })),
     [...named, ...keys, ...kept],
-    // Every field an upsert may match on, an External ID among them, which
-    // the describe's fields do not mark: a later run may match on it.
-    [...matched, ...(target.upsertKeys ?? [])],
+    // What this configuration matches on, and the External IDs, which the
+    // describe's fields do not mark: keys a load finds its records by. Not
+    // every field an upsert may match on (`idLookup`): an opportunity's name
+    // is one, and the person it names went as read in a run that never
+    // matched on it.
+    [...matched, ...(target.externalIds ?? [])],
   );
   if (texts.length > 0) {
     result.texts = texts.map((field) => ({
@@ -823,9 +831,7 @@ export class SyncRunAnonymizer {
    */
   namesOf(
     objects: readonly SyncObjectConfig[],
-    describe: (
-      objectApiName: string,
-    ) => Promise<Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null>,
+    describe: (objectApiName: string) => Promise<AnonymizedTarget | null>,
     stopped: () => boolean,
   ): void {
     const { source } = this;
@@ -870,7 +876,7 @@ export class SyncRunAnonymizer {
    */
   async namesFor(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    target: AnonymizedTarget | null | undefined,
     rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
     sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
   ): Promise<void> {
@@ -1007,7 +1013,7 @@ export class SyncRunAnonymizer {
 
   private choose(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    target: AnonymizedTarget | null | undefined,
     matchField: string | readonly string[],
   ): SyncObjectAnonymization {
     if (!target?.fields || target.fields.length === 0) {
