@@ -1031,6 +1031,8 @@ export const dataOpsRollbackPayloadSchema = z.object({
     .optional(),
   /** Restore a copy kept before a subject erasure all the same: the person comes back. */
   acceptErased: z.boolean().optional(),
+  /** When the last erasure of the list accepted ended; one that ended later refuses the restore. */
+  erasedShownAt: z.iso.datetime({ offset: true }).optional(),
   ...dataOpsWriteAccordShape,
   ...dataOpsAskedFromShape,
 });

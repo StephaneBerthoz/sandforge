@@ -114,6 +114,16 @@ describe('restoreErasureRefusal', () => {
     );
   });
 
+  it('says, of an erasure made after the list accepted, that the new list is to be accepted', () => {
+    expect(restoreErasureRefusal('SANDBOX', since, 'page', true).message).toBe(
+      "DataOps erased a person's records from SANDBOX (Contact) on 2026-12-03 14:42 UTC, " +
+        'after the list you accepted was read: this backup still holds them too, and the restore ' +
+        'would bring them back from the recycle bin or give them their values back. Restore ' +
+        `refused; ask for it again, then tick “${ERASED_BOX}” under the new list to restore all ` +
+        'the same. Nothing was written.',
+    );
+  });
+
   it('names --accept-erased at the command line, and both ways elsewhere', () => {
     expect(restoreErasureRefusal('SANDBOX', since, 'command line').message).toContain(
       'Restore refused; give --accept-erased to restore all the same. Nothing was written.',

@@ -458,7 +458,32 @@ describe('BackupPanel', () => {
       expect(onRestore).toHaveBeenCalledWith('op-9', {
         rewriteAll: false,
         includeChanged: false,
-        acceptErased: true,
+        erasedShownAt: '2026-12-03T14:42:47.871Z',
+      });
+    });
+
+    it('unticks the box when a person was erased since it was ticked: the new list is asked about', () => {
+      const erasedOn = (at: string) => ({ ...two, erasedSince: { objects: ['Contact'], at } });
+      const onRestore = vi.fn();
+      const panel = (backup: BackupSummary) => (
+        <BackupPanel backups={[backup]} orgName="dev1" onRestore={onRestore} />
+      );
+      const { rerender } = render(panel(erasedOn('2026-12-03T14:42:47.871Z')));
+      fireEvent.click(screen.getByTestId('restore-btn-op-9'));
+      fireEvent.click(screen.getByTestId('restore-accept-erased'));
+
+      // The list is read again as another erasure ends, the question open.
+      rerender(panel(erasedOn('2026-12-03T14:50:00.000Z')));
+
+      expect((screen.getByTestId('restore-accept-erased') as HTMLInputElement).checked).toBe(false);
+      expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.click(screen.getByTestId('restore-accept-erased'));
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(onRestore).toHaveBeenCalledWith('op-9', {
+        rewriteAll: false,
+        includeChanged: false,
+        erasedShownAt: '2026-12-03T14:50:00.000Z',
       });
     });
 
@@ -913,7 +938,7 @@ describe('BackupPanel', () => {
 
       expect(onRestoreSet).toHaveBeenCalledWith('set-1', undefined, {
         rewriteAll: false,
-        acceptErased: true,
+        erasedShownAt: '2026-12-03T14:42:47.871Z',
       });
     });
 

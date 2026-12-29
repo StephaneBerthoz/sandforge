@@ -584,6 +584,20 @@ describe('dataops payload schemas', () => {
     expect(asked({ wheres: { Contact: 'Name = null LIMIT 1' } })).toBe(false);
   });
 
+  it('dataOpsRollbackPayloadSchema takes when the last erasure of the list accepted ended, a date alone', () => {
+    const accepted = (erasedShownAt: unknown) =>
+      dataOpsRollbackPayloadSchema.safeParse({
+        orgId: 'org-1',
+        operationId: 'op-1',
+        acceptErased: true,
+        erasedShownAt,
+      });
+    expect(accepted('2026-12-03T14:42:47.871Z').data?.erasedShownAt).toBe(
+      '2026-12-03T14:42:47.871Z',
+    );
+    expect(accepted('yesterday').success).toBe(false);
+  });
+
   it('dataOpsRollbackPayloadSchema takes the slices of a set to restore, by number', () => {
     const asked = (slices: unknown) =>
       dataOpsRollbackPayloadSchema.safeParse({ orgId: 'o', operationId: 'run-1', slices }).success;

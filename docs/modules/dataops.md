@@ -233,9 +233,13 @@ What a restore does, in order:
   bin with their values. A person account is erased through its account, so
   an erasure of accounts holds a restore of contacts too. The restore's
   question says it under **Erased since this backup**, the objects and when,
-  and waits until **Bring back the people erased since** is ticked;
-  `sandforge backup --restore` and `sandforge dataops anonymize --restore`
-  refuse it, exit 1, unless `--accept-erased` is given. The erasure counts
+  and waits until **Bring back the people erased since** is ticked. The box
+  answers for the list above it alone: a person erased after that list was
+  read refuses the restore too, and the question asked again shows the new
+  list, its box unticked. `sandforge backup --restore` and
+  `sandforge dataops anonymize --restore` refuse such a backup, exit 1,
+  unless `--accept-erased` is given, which answers for every erasure ended by
+  the time the command starts. The erasure counts
   when it ended after the backup was kept, both on this machine's clock --
   an erasure that ended while a backup still read may fall on either side --,
   and one made from another machine is not known here. A checkpoint's rewind,

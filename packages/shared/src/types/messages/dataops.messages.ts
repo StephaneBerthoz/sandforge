@@ -694,6 +694,13 @@ export interface DataOpsRollbackRequest extends BaseMessage {
      * (`RESTORE_PREDATES_ERASURE`) before anything is written.
      */
     acceptErased?: boolean;
+    /**
+     * With {@link acceptErased}, when the last erasure of the list accepted
+     * ended (`BackupSummary.erasedSince.at`): the restore is refused, under
+     * the same code, once one ended after it. Absent, every erasure ended by
+     * the time it starts is accepted, as a command line's flag says.
+     */
+    erasedShownAt?: string;
   } & DataOpsWriteAccord &
     DataOpsAskedFrom;
 }

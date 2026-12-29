@@ -64,6 +64,14 @@ import { useKeptPanels } from './useKeptPanels';
 import { formatNumber } from '../../utils/formatters';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 
+/** The erasures a restore's question accepted, as they are sent: those of the list shown, by its date. */
+function erasedAcceptedOf({ erasedShownAt }: Pick<RestoreOptions, 'erasedShownAt'>): {
+  acceptErased?: true;
+  erasedShownAt?: string;
+} {
+  return erasedShownAt !== undefined ? { acceptErased: true, erasedShownAt } : {};
+}
+
 /**
  * The snapshot a masking run's answer names, which Restore puts back, or
  * none: a run asked for without one, or that masked nothing.
@@ -810,7 +818,7 @@ export const DataOpsPage: React.FC = () => {
       operationId,
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
       ...(options.includeChanged ? { includeChanged: true } : {}),
-      ...(options.acceptErased === true ? { acceptErased: true } : {}),
+      ...erasedAcceptedOf(options),
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
     });
@@ -822,7 +830,7 @@ export const DataOpsPage: React.FC = () => {
   const handleRestoreSet = (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll' | 'acceptErased'>,
+    options: Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'>,
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
@@ -833,7 +841,7 @@ export const DataOpsPage: React.FC = () => {
       operationId: setId,
       ...(slices ? { slices } : {}),
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
-      ...(options.acceptErased === true ? { acceptErased: true } : {}),
+      ...erasedAcceptedOf(options),
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
     });

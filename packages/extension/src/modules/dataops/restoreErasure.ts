@@ -107,19 +107,29 @@ function liftedBy(voice: RestoreVoice): string {
 
 /**
  * The refusal of a restore whose copy was kept before an erasure, not
- * accepted: the person's records would come back.
+ * accepted: the person's records would come back. `afterList` of one made
+ * once the list accepted was read (`checkpoint/sinceAccepted.ts`): a box
+ * ticked under that list says nothing of it.
  */
 export function restoreErasureRefusal(
   orgName: string,
   erasedSince: RewindErasedSince,
   voice: RestoreVoice,
+  afterList = false,
 ): { code: typeof RESTORE_PREDATES_ERASURE; message: string } {
   return {
     code: RESTORE_PREDATES_ERASURE,
     message:
       `DataOps erased a person's records from ${orgName} (${erasedSince.objects.join(', ')}) on ` +
-      `${minuteOf(erasedSince.at)}, after this backup was taken: it still holds them, and the ` +
-      'restore would bring them back from the recycle bin or give them their values back. ' +
-      `Restore refused; ${liftedBy(voice)}. Nothing was written.`,
+      `${minuteOf(erasedSince.at)}, after ` +
+      (afterList
+        ? 'the list you accepted was read: this backup still holds them too'
+        : 'this backup was taken: it still holds them') +
+      ', and the restore would bring them back from the recycle bin or give them their values ' +
+      'back. Restore refused; ' +
+      (afterList
+        ? `ask for it again, then tick “${ERASED_BOX}” under the new list to restore all the same`
+        : liftedBy(voice)) +
+      '. Nothing was written.',
   };
 }

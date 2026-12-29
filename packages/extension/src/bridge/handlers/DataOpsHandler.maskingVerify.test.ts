@@ -939,6 +939,53 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(last('dataops:rollback:response')?.payload.totalRestored).toBe(3);
     });
 
+    it('takes the box for the list it was ticked under alone: a person erased after that list was read refuses the restore', async () => {
+      // The box answered for whatever had been erased by the time the restore
+      // was sent: a person erased in between came back too, on a yes said to
+      // another list.
+      const contacts = contactsOf(3);
+      const bin: string[] = [];
+      const org = orgOf(contacts, bin);
+      const snapshotId = await maskKept();
+      const kept = Date.now();
+      const erasedAt = (minutes: number): Promise<void> =>
+        markDataChange(
+          ORGANIZATION,
+          { kind: 'erased', objects: ['Contact'] },
+          { now: new Date(kept + minutes * 60_000) },
+        );
+      const shown = async (): Promise<string | undefined> => {
+        await send(handler, 'backup:list', { orgId: 'org-1' });
+        return (last('backup:list:result')?.payload.backups as BackupSummary[])[0]?.erasedSince?.at;
+      };
+      bin.push(String(contacts[0]?.Id));
+      await erasedAt(1);
+      const first = await shown();
+      bin.push(String(contacts[1]?.Id));
+      await erasedAt(2);
+      const writesBefore = org.update.mock.calls.length;
+
+      await restore(snapshotId, { acceptErased: true, erasedShownAt: first, fromPage: true });
+
+      const refused = last('dataops:error')?.payload;
+      expect(refused?.code).toBe('RESTORE_PREDATES_ERASURE');
+      expect(String(refused?.message)).toContain('after the list you accepted was read');
+      expect(refused?.erasedSince).toMatchObject({
+        at: new Date(kept + 2 * 60_000).toISOString(),
+      });
+      expect(org.undelete).not.toHaveBeenCalled();
+      expect(org.update.mock.calls.length).toBe(writesBefore);
+      expect(last('dataops:rollback:response')).toBeUndefined();
+
+      // The list read again, and its box ticked: it goes.
+      const erased = await shown();
+      expect(erased).not.toBe(first);
+      await restore(snapshotId, { acceptErased: true, erasedShownAt: erased, fromPage: true });
+
+      expect(bin).toEqual([]);
+      expect(last('dataops:rollback:response')?.payload.totalRestored).toBe(3);
+    });
+
     it('restores as before a snapshot taken after the erasure, or one of objects the erasure did not write', async () => {
       orgOf(contactsOf(2));
       await markDataChange(

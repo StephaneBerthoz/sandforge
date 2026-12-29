@@ -257,6 +257,7 @@ import {
   erasuresOf,
   restoreErasureRefusal,
 } from '../../modules/dataops/restoreErasure.js';
+import { erasedAccepted } from '../../modules/checkpoint/sinceAccepted.js';
 import type {
   MaskingCheckpoint,
   MaskingProgress,
@@ -4072,18 +4073,21 @@ export class DataOpsHandler implements DomainHandler {
       // of a checkpoint taken at the same moment was refused: refused the
       // same way here, before the org is read further, unless the question's
       // box or --accept-erased accepts it.
-      if (payload.acceptErased !== true) {
+      // Ticked in the page, the box answers for its list alone: a person
+      // erased since is asked about in a new one.
+      if (payload.acceptErased !== true || payload.erasedShownAt !== undefined) {
         const known = dataChangeOrgOfRegistry(this.deps, payload.orgId);
         const erasedSince = erasedSinceKept(
           await erasuresOf([backupMeta.organizationId, known.registered, known.refreshed]),
           backupMeta.timestamp,
           parts.map((part) => part.objectApiName),
         );
-        if (erasedSince !== undefined) {
+        if (erasedSince !== undefined && !erasedAccepted(payload, erasedSince)) {
           const refusal = restoreErasureRefusal(
             this.orgNameOf(payload.orgId),
             erasedSince,
             payload.fromPage === true ? 'page' : this.onCommandLine ? 'command line' : undefined,
+            payload.acceptErased === true,
           );
           recordWriteRun(this.deps, {
             ...run,

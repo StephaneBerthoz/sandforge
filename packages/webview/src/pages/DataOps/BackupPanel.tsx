@@ -69,9 +69,10 @@ export interface RestoreOptions {
   includeChanged: boolean;
   /**
    * Of a backup kept before DataOps erased a person, restore it all the
-   * same, the person brought back. Asked only of such a backup.
+   * same, the person brought back: when the last erasure of the list the box
+   * was ticked under ended. Another list, read since, finds it unticked.
    */
-  acceptErased?: boolean;
+  erasedShownAt?: string;
 }
 
 /** Rows a REST call writes back: a restore compares, then writes what differs, 200 a call. */
@@ -292,7 +293,7 @@ export interface BackupPanelProps {
   onRestoreSet?: (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll' | 'acceptErased'>,
+    options: Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'>,
     accord?: DataOpsAutomationAccord,
   ) => void;
   isRestoring?: boolean;
@@ -470,12 +471,14 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
     box: erasedSince ? (
       <RestoreErasedSince
         erasedSince={erasedSince}
-        accepted={options.acceptErased === true}
-        onAccept={(acceptErased) => setOptions((was) => ({ ...was, acceptErased }))}
+        accepted={options.erasedShownAt === erasedSince.at}
+        onAccept={(accepted) =>
+          setOptions((was) => ({ ...was, erasedShownAt: accepted ? erasedSince.at : undefined }))
+        }
       />
     ) : null,
     held:
-      erasedSince && options.acceptErased !== true
+      erasedSince && options.erasedShownAt !== erasedSince.at
         ? t('dataops.restoreConfirm.erasedSince.held')
         : undefined,
   });
@@ -939,7 +942,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             const asked = askingSet;
             const how = {
               rewriteAll: options.rewriteAll,
-              ...(options.acceptErased === true ? { acceptErased: true } : {}),
+              ...(options.erasedShownAt !== undefined
+                ? { erasedShownAt: options.erasedShownAt }
+                : {}),
             };
             const given = accord;
             closeQuestion();

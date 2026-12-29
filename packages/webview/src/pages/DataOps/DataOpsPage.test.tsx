@@ -1969,6 +1969,7 @@ describe('DataOpsPage', () => {
           orgId: 'org-1',
           operationId: 'op-1',
           acceptErased: true,
+          erasedShownAt: '2026-12-03T14:42:47.871Z',
           acceptAutomation: true,
           fromPage: true,
         });
