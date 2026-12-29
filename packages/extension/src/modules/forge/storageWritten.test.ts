@@ -593,6 +593,9 @@ describe('what runs from this machine wrote to an org that its /limits has not c
         expect(readdirSync(dir)).toEqual([]);
         expect(said).toHaveLength(1);
         expect(said[0]).toContain(`"${alias}" is not an Organization Id`);
+        // Ended, it is in the audit trail, which a removal reads; no storage check does.
+        expect(said[0]).toContain('A storage check of the org does not count them');
+        expect(said[0]).toContain('counts them only once they have ended');
         expect(said[0]).toContain('check by hand what was made meanwhile');
       },
     );

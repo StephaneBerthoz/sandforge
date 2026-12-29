@@ -149,7 +149,8 @@ export function noteOrgsUnder(now: (orgId: string) => string | undefined): void 
  * The file of an org, or nothing for what is not an Organization Id, which is
  * said. Passed over in silence, a restore that named its org by an alias was
  * noted nowhere: a removal deleted what was made while it wrote, and a storage
- * check read room it had taken.
+ * check read room it had taken. Once it has ended, the audit trail names it by
+ * that alias, which a removal reads too.
  */
 function fileOf(orgId: string, options: StorageWrittenOptions): string | undefined {
   const id = idNow(orgId) ?? orgId;
@@ -160,9 +161,10 @@ function fileOf(orgId: string, options: StorageWrittenOptions): string | undefin
       const named = orgId.includes('@') ? 'A username' : JSON.stringify(orgId);
       say(
         `${named} is not an Organization Id: what runs write to that org is not noted ` +
-          'on this machine. A storage check of the org, and the removal of a run that wrote to ' +
-          'it at the same time, do not count them: check by hand what was made meanwhile before ' +
-          'you delete what came late.',
+          'on this machine. A storage check of the org does not count them, and the removal of a ' +
+          'run that wrote to it at the same time counts them only once they have ended: beside ' +
+          'one still running, or killed, check by hand what was made meanwhile before you delete ' +
+          'what came late.',
       );
     }
     return undefined;

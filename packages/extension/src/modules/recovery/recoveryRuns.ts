@@ -252,9 +252,10 @@ export async function commandLineMaskingsOf(
   const runs: RecoveryMaskingRun[] = [];
   const own = await storeIn(join(journalDir, 'backups', DATAOPS_STORE_FILE));
   if (own !== undefined) {
-    // Its entries name the org by the alias of the line. A run names the org
-    // it ran on in its own entry (`maskingRunDetails`); one recorded before
-    // it did is the org's when its snapshot, or its set, was taken of it.
+    // Up to 1.95, its entries named the org by the alias of the line. A run
+    // names the org it ran on in its own entry (`maskingRunDetails`); one
+    // recorded before it did is the org's when its snapshot, or its set, was
+    // taken of it.
     const takenOf = (backup: string): boolean => {
       const meta =
         own.get<{ organizationId?: unknown }>(`backup:${backup}`) ??
