@@ -10193,7 +10193,7 @@
       "action": "Remove the run again once the time the message gives has passed, ten minutes after the call at most: the removal takes what it wrote."
     },
     "restoreCallUnderway": {
-      "explanation": "The Sync run this backup belongs to stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
+      "explanation": "A Sync run or a masking stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
       "action": "Restore again once the time the message gives has passed, or once the Bulk API job it names has ended."
     },
     "inFlightUnread": {

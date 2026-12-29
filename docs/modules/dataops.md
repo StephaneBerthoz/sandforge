@@ -276,6 +276,20 @@ What a restore does, in order:
   and one made from another machine is not known here. A checkpoint's rewind,
   the undo of a rewind and the replay of a checkpoint into another org keep
   the same rule (see the Checkpoint module)
+- Refuses, before it writes anything, while the org may still be masking
+  records the backup holds (`RESTORE_CALL_UNDERWAY`, exit 1 from `sandforge
+  backup --restore` and `sandforge dataops anonymize --restore`): a masking
+  killed, or cut off, during a write leaves the org to go on with it, and that
+  write would mask the restored values again. Ten minutes at most: the refusal
+  says how many records and from when to ask again, and there is none once the
+  org holds what the write sent. It holds for a masking given up, resumed or in
+  slices too. Before each write, a masking notes it in a file of
+  `masking-calls/`, beside the backups' folder, which goes once the org has
+  answered: the `Id` of each record, the fields, a digest of the masked values,
+  no value. A host that keeps no backups on its disk notes none, and waits for
+  the write its checkpoint names alone; the call of a masking run from another
+  machine, or from the editor when the restore is asked on the command line, is
+  not known here
 - Passes through Production Guard like every other write path: a blocked
   operation stops, and a write to a production org asks first
 - Asks before writing when the org now answers with another org id than the

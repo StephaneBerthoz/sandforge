@@ -7,7 +7,7 @@
  * the process.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -88,9 +88,10 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
 
 /**
  * An org of contacts read and written the way Salesforce does. The update
- * numbered `hangOn`, from 1, is taken whole and never answered.
+ * numbered `hangOn`, from 1, is taken whole and never answered; or, `held`,
+ * waits on a lock, and is run once `run` is called.
  */
-function orgOf(rows: Array<Record<string, unknown>>, hangOn: number) {
+function orgOf(rows: Array<Record<string, unknown>>, hangOn: number, held = false) {
   let sentOff: () => void = () => undefined;
   const hung = new Promise<void>((resolve) => {
     sentOff = resolve;
@@ -126,12 +127,16 @@ function orgOf(rows: Array<Record<string, unknown>>, hangOn: number) {
       .map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])));
     return { records, done: true, totalSize: records.length };
   });
-  const update = vi.fn(async (batch: Array<Record<string, unknown>>) => {
-    const answers = batch.map((sent) => {
+  const write = (batch: Array<Record<string, unknown>>) =>
+    batch.map((sent) => {
       Object.assign(rows.find((r) => r.Id === sent.Id) ?? {}, sent);
       return { success: true, id: sent.Id };
     });
-    if (update.mock.calls.length !== hangOn) return answers;
+  let run: () => void = () => undefined;
+  const update = vi.fn(async (batch: Array<Record<string, unknown>>) => {
+    if (update.mock.calls.length !== hangOn) return write(batch);
+    run = () => void write(batch);
+    if (!held) run();
     sentOff();
     return new Promise<never>(() => undefined);
   });
@@ -159,7 +164,7 @@ function orgOf(rows: Array<Record<string, unknown>>, hangOn: number) {
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: { undelete: vi.fn(async () => []) },
   } as never);
-  return { update, query, hung };
+  return { update, query, hung, run: () => run() };
 }
 
 describe('sandforge-dataops anonymize, killed outright and resumed', () => {
@@ -270,6 +275,43 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     expect(sentNow).toEqual(rows.slice(400).map((r) => r.Id));
     expect(rows.slice(200, 400)).toEqual(landed);
     expect(rows.filter((r, i) => r.Email === original(i + 1))).toEqual([]);
+  });
+
+  it('restores nothing with --restore while the org may still be masking the records of the call, and every value once it has', async () => {
+    const rows = contactsOf(600);
+    const before = rows.map((r) => ({ ...r }));
+    const { update, hung, run: orgRuns } = orgOf(rows, 2, true);
+    void main(['node', 'sandforge-dataops.ts', ...LINE, '--yes', '--store', store]).catch(
+      () => undefined,
+    );
+    await hung;
+    const kept = JSON.parse(readFileSync(join(store, 'snapshots.json'), 'utf8')) as object;
+    const [snapshot] = Object.keys(kept).filter((key) => /^backup:[^:]+$/.test(key));
+    const restore = [
+      'anonymize',
+      '--org',
+      'ORG',
+      '--restore',
+      snapshot.slice(7),
+      '--yes',
+      '--json',
+    ];
+
+    // Given up or not, the run is not what the org waits for.
+    for (const giveUp of [false, true]) {
+      process.exitCode = undefined;
+      if (giveUp) expect(await run(...LINE, '--abandon', '--yes')).toBeUndefined();
+      stdout = '';
+      expect(await run(...restore)).toBe(1);
+      expect(stdout).toContain('RESTORE_CALL_UNDERWAY');
+      expect(stdout).toMatch(/200 Contact record\(s\): .*ask again from /);
+    }
+    expect(update).toHaveBeenCalledTimes(2);
+
+    orgRuns();
+    process.exitCode = undefined;
+    expect(await run(...restore)).toBeUndefined();
+    expect(rows).toEqual(before);
   });
 
   it('resumes a run whose journal does not read from what the machine still holds of it, says so, and masks every record again', async () => {

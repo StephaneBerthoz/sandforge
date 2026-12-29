@@ -15,7 +15,10 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
-import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import {
+  MaskingCheckpointStore,
+  unconfirmedRowOf,
+} from '../../modules/dataops/MaskingCheckpointStore.js';
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
 
@@ -1073,6 +1076,56 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       }
       expect(org.sent).toEqual([]);
       expect(last('dataops:rollback:response')).toBeUndefined();
+    });
+
+    it('are not restored while the org may still be masking them for a run that stopped during a call, and are once it can no longer', async () => {
+      const { org, tasks } = await backedUp();
+      const masked = tasks.map(({ Id }) => ({ Id, Subject: 'masked' }));
+      const stoppedAgo = (minutes: number): void =>
+        new MaskingCheckpointStore(deps.configStore!).save({
+          id: 'mask-1',
+          orgId: 'org-1',
+          templateId: 'tpl-gdpr-standard',
+          fingerprint: 'a'.repeat(64),
+          savedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+          objects: [
+            {
+              objectApiName: 'Task',
+              done: true,
+              afterId: tasks[2].Id,
+              refused: [],
+              unconfirmed: masked.flatMap(unconfirmedRowOf),
+            },
+          ],
+        });
+
+      stoppedAgo(1);
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+      expect(last('dataops:error')).toMatchObject({
+        code: 'RESTORE_CALL_UNDERWAY',
+        message: expect.stringMatching(
+          /Nothing was restored\. 3 Task record\(s\): .*ask again from \S+, in about 9 minute\(s\)/,
+        ),
+      });
+      expect(last('dataops:rollback:response')).toBeUndefined();
+
+      // The org ran the call: what it sent is there, and is restored at once.
+      for (const task of tasks) task.Subject = 'masked';
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 3,
+      });
+      expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
+
+      // Never run by the org, ten minutes on: it can run it no more.
+      stoppedAgo(11);
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-3');
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalUnchanged: 3,
+      });
+      expect(org.sent).toHaveLength(1);
     });
   });
 });

@@ -14,11 +14,12 @@ import type { Connection } from 'jsforce';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
-import type { ClockedConnection } from './clockReadings.js';
+import { aheadAt, type ClockedConnection } from './clockReadings.js';
 import type { SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 import { landedLate, type LandedLate } from './landedLate.js';
 import { whoChanged, writtenUntil } from './SyncRunRemoval.js';
 import { runCallsNow } from './unansweredCalls.js';
+import { runEndOnOrgClock } from './SyncRunRestore.js';
 import type { WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The code of a restore refused while the org may still run a call of the run it takes back. */
@@ -84,5 +85,41 @@ export async function syncRunOfBackup(
       `The Sync run ${runId} stopped as it was writing over records this backup holds, and the ` +
       'org may still be writing them, which would put its values back over the restored ones. ' +
       `Nothing was restored. ${records.join('. ')}`,
+  };
+}
+
+/** What tells the records of a Sync run's backup changed since the run: see {@link changesSince}. */
+export interface ChangesSince {
+  /** When the run last wrote, by the org's clock, in epoch milliseconds: what is modified after it changed since. */
+  runEnd: number;
+  /** Set when the run is no longer kept here: every record reads as changed since. */
+  runNotKept: boolean;
+  /** What tells the run's own writes from someone's changes. */
+  of: { late?: LandedLate['stamps']; wroteOver?: WrittenOverChanges };
+  /** What is said of the updates of the run that landed after it; empty when none did. */
+  notes: readonly string[];
+}
+
+/**
+ * What a restore holds each record of a Sync run's backup to, unless it is
+ * asked to include the changed ones. Restored whole, the backup wrote the
+ * values from before the run over a record someone changed since, which
+ * removing the run leaves as it is: the same check holds here, against when
+ * the run last wrote, and whose a change made before that is.
+ */
+export async function changesSince(
+  { run, late, wroteOver }: SyncRunOfBackup,
+  conn: ClockedConnection,
+): Promise<ChangesSince> {
+  const lastWriteAt = run ? writtenUntil(run) : undefined;
+  return {
+    runEnd: await runEndOnOrgClock(
+      { serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp },
+      lastWriteAt,
+      aheadAt(run?.clock, lastWriteAt ?? ''),
+    ),
+    runNotKept: lastWriteAt === undefined,
+    of: { ...(late ? { late: late.stamps } : {}), ...(wroteOver ? { wroteOver } : {}) },
+    notes: late?.notes ?? [],
   };
 }

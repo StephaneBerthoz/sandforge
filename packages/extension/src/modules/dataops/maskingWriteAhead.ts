@@ -119,6 +119,7 @@ import {
   type MaskingRunKept,
   type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
+import { MaskingCalls } from './maskingCallsUnderway.js';
 import { rebuiltCheckpoint, type LeftOfRuns, type SnapshotsOfRuns } from './maskingRebuilt.js';
 import { FirstWrite, resumeRefusals, type MaskedRun } from './maskingResume.js';
 
@@ -511,7 +512,12 @@ export class MaskingJournals {
   /** The files a dry run took for where their run stopped, and left on the disk. */
   private readonly leftThere = new Set<string>();
 
-  constructor(private readonly deps: MaskingJournalsDeps) {}
+  /** The updates its runs send, each noted while it is out: what a restore waits for. */
+  readonly calls: MaskingCalls;
+
+  constructor(private readonly deps: MaskingJournalsDeps) {
+    this.calls = new MaskingCalls({ ...deps, journals: this });
+  }
 
   /** The folder the journals go in; none when the host keeps no backups on its disk. */
   private folder(): string | undefined {

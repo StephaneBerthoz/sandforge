@@ -143,8 +143,13 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       },
       nextId: () => String(++ids),
     } as unknown as HandlerDeps;
-    handler = new DataOpsHandler(deps);
-    handler.setBackupRecordStore(memoryBackups(files));
+    handler = handlerOver(memoryBackups(files));
+  });
+
+  /** A handler over the backups of `store`: one more is that of the next process. */
+  function handlerOver(store: BackupRecordStore): DataOpsHandler {
+    const handler = new DataOpsHandler(deps);
+    handler.setBackupRecordStore(store);
     handler.setDuplicatesSettle(0);
     handler.setOnCommandLine(true);
     handler.setTargetAutomation({
@@ -157,7 +162,8 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
         requests: 0,
       }),
     });
-  });
+    return handler;
+  }
 
   function orgOf(rows: SlicedRow[], options: ConstructorParameters<typeof SlicedOrg>[1] = {}) {
     const org = new SlicedOrg(rows, { fields: FIELDS, ...options });
@@ -384,6 +390,57 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(String(last('dataops:error')?.payload.message)).toContain(
       'Give it up first (--abandon)',
     );
+  });
+
+  it('waits, once a masking killed during a call is given up, for the call the org may still be running', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-slices-'));
+    try {
+      const store = new BackupRecordStore(nodeBackupFiles(dir));
+      handler.setBackupRecordStore(store);
+      const org = orgOf(contactsOf(500));
+      const conn = org.connection;
+      const sobject = conn.sobject as (name: string) => {
+        update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+      };
+      // The org takes the second update and is still to run it: the process that sent it is killed.
+      let sent = 0;
+      let runs: () => Promise<unknown> = async () => undefined;
+      await new Promise<void>((killed) => {
+        conn.sobject = (name: string) => ({
+          ...sobject(name),
+          update: async (batch: Array<Record<string, unknown>>) => {
+            if (++sent !== 2) return sobject(name).update(batch);
+            runs = () => sobject(name).update(batch);
+            killed();
+            return new Promise<never>(() => undefined);
+          },
+        });
+        vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+        const asked = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], snapshot: true };
+        void send('dataops:anonymize', { orgId: 'org-1', ...asked, slices: true }, 'run-1');
+      });
+      handler = handlerOver(store);
+      const giveUp = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], abandon: true };
+      await send('dataops:anonymize', { orgId: 'org-1', ...giveUp }, 'give-up');
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('abandoned');
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-1');
+      expect(last('dataops:error')?.payload).toMatchObject({
+        code: 'RESTORE_CALL_UNDERWAY',
+        message: expect.stringContaining('200 Contact record(s): their update got no answer'),
+      });
+      expect(org.journal.some((call) => call.kind === 'upsert')).toBe(false);
+
+      await runs();
+      expect(org.row(idOf(201))?.Email).not.toBe('person201@example.com');
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-2');
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      for (const row of contactsOf(500)) {
+        expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   describe('of a masking the previews of the org ask about', () => {

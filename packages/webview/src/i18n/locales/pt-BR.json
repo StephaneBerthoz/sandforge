@@ -10193,7 +10193,7 @@
       "action": "Remova a execução de novo quando passar o horário que a mensagem indica, no máximo dez minutos depois da chamada: a remoção leva o que ela gravou."
     },
     "restoreCallUnderway": {
-      "explanation": "A execução do Sync à qual este backup pertence parou enquanto gravava estes registros, e a org talvez ainda os esteja gravando: o que ela gravar depois de uma restauração substituiria os valores restaurados. Nada foi restaurado.",
+      "explanation": "Uma execução do Sync ou um mascaramento parou enquanto gravava estes registros, e a org talvez ainda os esteja gravando: o que ela gravar depois de uma restauração substituiria os valores restaurados. Nada foi restaurado.",
       "action": "Restaure de novo quando passar o horário que a mensagem indica, ou quando terminar o job da Bulk API que ela nomeia."
     },
     "inFlightUnread": {

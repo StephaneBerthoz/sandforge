@@ -10193,7 +10193,7 @@
       "action": "Entfernen Sie den Durchlauf erneut, sobald die in der Meldung genannte Zeit vorbei ist, höchstens zehn Minuten nach dem Aufruf: Das Entfernen nimmt mit, was er geschrieben hat."
     },
     "restoreCallUnderway": {
-      "explanation": "Der Sync-Lauf, zu dem diese Sicherung gehört, wurde angehalten, während er diese Datensätze schrieb, und die Org schreibt sie vielleicht noch: Was sie nach einer Wiederherstellung schreibt, würde die wiederhergestellten Werte ersetzen. Es wurde nichts wiederhergestellt.",
+      "explanation": "Ein Sync-Lauf oder eine Maskierung wurde angehalten, während diese Datensätze geschrieben wurden, und die Org schreibt sie vielleicht noch: Was sie nach einer Wiederherstellung schreibt, würde die wiederhergestellten Werte ersetzen. Es wurde nichts wiederhergestellt.",
       "action": "Stellen Sie erneut wieder her, sobald die in der Meldung genannte Zeit vorbei ist oder der genannte Bulk-API-Job beendet ist."
     },
     "inFlightUnread": {

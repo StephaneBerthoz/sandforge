@@ -1,0 +1,230 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
+import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
+
+const ORG = 'org-1';
+const TEMPLATE = 'tpl-1';
+const contact = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+const minutesAgo = (n: number): string => new Date(Date.now() - n * 60_000).toISOString();
+/** What a masking sends of the contacts 1 to 3. */
+const MASKED = [1, 2, 3].map((n) => ({ Id: contact(n), Email: `masked-${n}@example.invalid` }));
+
+let folder: string;
+let checkpoints: MaskingCheckpointStore;
+let logged: string[];
+
+beforeEach(() => {
+  folder = mkdtempSync(path.join(tmpdir(), 'sandforge-masking-calls-'));
+  const config = new ConfigStore(new InMemoryConfigStoreBackend());
+  config.initialize();
+  checkpoints = new MaskingCheckpointStore(config);
+  logged = [];
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+/** The journals of a handler of its own: the ones of the next process read what the last one left. */
+const journalsOf = (more: Partial<MaskingJournalsDeps> = {}): MaskingJournals =>
+  new MaskingJournals({
+    backups: () => path.join(folder, 'backups'),
+    checkpoints: () => checkpoints,
+    log: (line) => logged.push(line),
+    checks: { isAlive: () => false },
+    ...more,
+  });
+
+/** An org that holds `rows`, its clock `aheadMs` ahead of this machine's. */
+function orgOf(rows: ReadonlyArray<Record<string, unknown>>, aheadMs = 0) {
+  const getServerTimestamp = vi.fn(async () => ({
+    timestamp: new Date(Date.now() + aheadMs).toISOString(),
+  }));
+  const query = vi.fn(async (soql: string) => {
+    const records = rows.filter(({ Id }) => soql.includes(`'${String(Id)}'`));
+    return { records, done: true, totalSize: records.length };
+  });
+  return {
+    getServerTimestamp,
+    query,
+    conn: { query, queryMore: vi.fn(), soap: { getServerTimestamp } } as unknown as Parameters<
+      MaskingJournals['calls']['waitBefore']
+    >[1],
+  };
+}
+
+/** The contacts `ns` in a backup, one a batch. */
+const backupOf = (ns: number[], objectApiName = 'Contact') => ({
+  parts: [{ snapshotId: 'bk-1', objectApiName }],
+  batches: async () => ({
+    async *[Symbol.asyncIterator]() {
+      for (const n of ns) yield [{ Id: contact(n), Email: `person${n}@example.com` }];
+    },
+  }),
+});
+
+const ORIGINAL = [1, 2, 3].map((n) => ({ Id: contact(n), Email: `person${n}@example.com` }));
+const call = (runId = 'run-1') => ({ orgId: ORG, runId, objectApiName: 'Contact', rows: MASKED });
+
+/** Send a call whose process is killed during it: it never answers. */
+const killedDuring = (journals: MaskingJournals, runId?: string): void => {
+  void journals.calls.through(call(runId), () => new Promise<never>(() => undefined));
+};
+
+/** A masking stopped `minutes` ago, the answer of its last call never come. */
+const stopped = (minutes: number): void =>
+  checkpoints.save({
+    id: 'mask-1',
+    orgId: ORG,
+    templateId: TEMPLATE,
+    fingerprint: 'a'.repeat(64),
+    savedAt: minutesAgo(minutes),
+    objects: [
+      {
+        objectApiName: 'Contact',
+        done: true,
+        afterId: contact(3),
+        refused: [],
+        unconfirmed: MASKED.flatMap(unconfirmedRowOf),
+      },
+    ],
+  });
+
+describe('a restore after a masking stopped during a call', () => {
+  it('waits while the org may still run it, and says how many records and until when', async () => {
+    stopped(2);
+    const { conn } = orgOf(ORIGINAL);
+
+    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9]))).toMatch(
+      /^A masking of this org stopped as it was writing over records this backup holds, .*Nothing was restored\. 2 Contact record\(s\): their update got no answer: .*ask again from \S+, in about 8 minute\(s\)$/,
+    );
+  });
+
+  it('goes on once ten minutes have gone by, by the clock of the org', async () => {
+    stopped(11);
+    expect(
+      await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1, 2])),
+    ).toBeUndefined();
+    // The date is this machine's, whose clock stands five minutes behind the org's.
+    stopped(6);
+    const { conn } = orgOf(ORIGINAL, 5 * 60_000);
+    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2]))).toContain(
+      'in about 4 minute(s)',
+    );
+  });
+
+  it('goes on when the org holds what the call sent in every row of it, and waits when it does in some', async () => {
+    stopped(1);
+    const calls = journalsOf().calls;
+    expect(await calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2, 3]))).toBeUndefined();
+    const some = orgOf([MASKED[0], ...ORIGINAL.slice(1)]);
+    expect(await calls.waitBefore(ORG, some.conn, backupOf([1, 2, 3]))).toContain(
+      '3 Contact record(s)',
+    );
+  });
+
+  it('goes on when its backup holds none of the records of the call, and asks the org nothing when no masking stopped so', async () => {
+    const { conn, query, getServerTimestamp } = orgOf(ORIGINAL);
+    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    expect(getServerTimestamp).not.toHaveBeenCalled();
+
+    stopped(1);
+    const calls = journalsOf().calls;
+    expect(await calls.waitBefore(ORG, conn, backupOf([8, 9]))).toBeUndefined();
+    expect(await calls.waitBefore(ORG, conn, backupOf([1], 'Lead'))).toBeUndefined();
+    expect(await calls.waitBefore('org-2', conn, backupOf([1]))).toBeUndefined();
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('the calls of a masking', () => {
+  const notes = (): string[] => {
+    try {
+      return readdirSync(path.join(folder, 'masking-calls'));
+    } catch {
+      return [];
+    }
+  };
+
+  it('are noted while they are out, with no value, and not once the org answered or refused them whole', async () => {
+    const { calls } = journalsOf();
+    let held = '';
+    const answer = await calls.through(call(), async () => {
+      const [name, ...others] = notes();
+      expect(others).toEqual([]);
+      held = readFileSync(path.join(folder, 'masking-calls', name), 'utf8');
+      return 'answered';
+    });
+    expect(answer).toBe('answered');
+    expect(held).toContain(contact(1));
+    expect(held).not.toContain('example.invalid');
+    expect(notes()).toEqual([]);
+
+    const refused = Object.assign(new Error('INVALID_FIELD: no such column'), {
+      errorCode: 'INVALID_FIELD',
+    });
+    await expect(calls.through(call(), () => Promise.reject(refused))).rejects.toBe(refused);
+    expect(notes()).toEqual([]);
+
+    const broken = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    await expect(calls.through(call(), () => Promise.reject(broken))).rejects.toBe(broken);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it('hold a restore back whatever became of the run they are of: given up, or taken the place of', async () => {
+    const { conn } = orgOf(ORIGINAL);
+    killedDuring(journalsOf());
+
+    const next = journalsOf();
+    next.giveUp(ORG, TEMPLATE);
+    await next.calls.through(call('run-2'), async () => undefined);
+    expect(await next.calls.waitBefore(ORG, conn, backupOf([1, 2, 3]))).toContain(
+      '. 3 Contact record(s): their update got no answer: ',
+    );
+    expect(await next.calls.waitBefore('org-2', conn, backupOf([1, 2, 3]))).toBeUndefined();
+
+    // Named by the checkpoint of the run too, the call is counted once.
+    stopped(0);
+    expect((await next.calls.waitBefore(ORG, conn, backupOf([1])))?.split('got no')).toHaveLength(
+      2,
+    );
+  });
+
+  it('are waited for when the note does not read, and forgotten a day after', async () => {
+    killedDuring(journalsOf());
+    const file = path.join(folder, 'masking-calls', notes()[0]);
+    writeFileSync(file, 'not a note');
+    const { conn } = orgOf(ORIGINAL);
+    const { calls } = journalsOf();
+    expect(await calls.waitBefore(ORG, conn, backupOf([1]))).toMatch(
+      /Nothing was restored\. Records not known, the note of the call that names them not read \(.*\): .*ask again from /,
+    );
+
+    const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60_000);
+    utimesSync(file, twoDaysAgo, twoDaysAgo);
+    expect(await calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    killedDuring(journalsOf(), 'run-2');
+    expect(notes()).toHaveLength(1);
+    expect(readFileSync(path.join(folder, 'masking-calls', notes()[0]), 'utf8')).toContain(
+      'Contact',
+    );
+  });
+
+  it('go on where the note cannot be written, which the log says, and where no backup is kept on the disk', async () => {
+    writeFileSync(path.join(folder, 'masking-calls'), 'a file in the place of the folder');
+    const { calls } = journalsOf();
+    expect(await calls.through(call(), async () => 'answered')).toBe('answered');
+    expect(await calls.through(call(), async () => 'answered')).toBe('answered');
+    expect(logged).toEqual([expect.stringContaining('its calls are not noted as they go')]);
+
+    const none = journalsOf({ backups: () => undefined });
+    expect(await none.calls.through(call(), async () => 'answered')).toBe('answered');
+    expect(await none.calls.waitBefore(ORG, orgOf([]).conn, backupOf([1]))).toBeUndefined();
+  });
+});

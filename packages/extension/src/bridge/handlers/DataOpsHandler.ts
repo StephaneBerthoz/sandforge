@@ -174,10 +174,11 @@ import {
   type MaskingOfSnapshot,
 } from '../../modules/dataops/maskingVerification.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
-import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
-import { RESTORE_CALL_UNDERWAY, syncRunOfBackup } from '../../modules/sync/syncRunOfBackup.js';
-import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
-import { aheadAt } from '../../modules/sync/clockReadings.js';
+import {
+  RESTORE_CALL_UNDERWAY,
+  changesSince,
+  syncRunOfBackup,
+} from '../../modules/sync/syncRunOfBackup.js';
 import {
   viewsEncryptedDataOnce,
   maskedEncryptedFields,
@@ -4087,8 +4088,11 @@ export class DataOpsHandler implements DomainHandler {
         });
       };
       const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
-      if (ofRun.wait !== undefined) {
-        refuseBeforeWrite(RESTORE_CALL_UNDERWAY, ofRun.wait, run);
+      const records = { parts, batches: this.backupBatches.bind(this) };
+      const wait =
+        ofRun.wait ?? (await this.journals.calls.waitBefore(payload.orgId, conn, records));
+      if (wait !== undefined) {
+        refuseBeforeWrite(RESTORE_CALL_UNDERWAY, wait, run);
         return;
       }
       // A copy kept before a subject erasure still holds the person. Run for
@@ -4298,26 +4302,11 @@ export class DataOpsHandler implements DomainHandler {
       const restoreErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
-      // A Sync run's backup holds what the run wrote over. Restored whole from
-      // here, it wrote the values from before the run over a record someone
-      // changed since, which removing the run in Sync leaves as it is unless
-      // asked: the same check holds here, against when the run last wrote, and
-      // whose a change made before that is, read from the run kept on this
-      // machine — a run no longer kept reads every record as changed since.
-      const heldToRun = backupMeta.origin === 'sync' && payload.includeChanged !== true;
-      const late = heldToRun ? ofRun.late : undefined;
-      let runEnd = Number.NEGATIVE_INFINITY;
-      let runNotKept = false;
-      if (heldToRun) {
-        const kept = ofRun.run;
-        const lastWriteAt = kept ? writtenUntil(kept) : undefined;
-        runNotKept = lastWriteAt === undefined;
-        runEnd = await runEndOnOrgClock(
-          { serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp },
-          lastWriteAt,
-          aheadAt(kept?.clock, lastWriteAt ?? ''),
-        );
-      }
+      // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
+      const since =
+        backupMeta.origin === 'sync' && payload.includeChanged !== true
+          ? await changesSince(ofRun, conn)
+          : undefined;
       /** The maskings of the org that stopped part way, told of each record before it is put back. */
       const putBack = this.runsPutBack(payload.orgId);
       /** What the org's checkpoints learn of it: the values it gives back, and the masking it undoes. */
@@ -4365,13 +4354,12 @@ export class DataOpsHandler implements DomainHandler {
         // The records changed, or deleted, since the Sync run are left as
         // they are, before anything is brought back from the recycle bin or
         // written; listed with the result.
-        if (heldToRun && first !== undefined) {
+        if (since && first !== undefined) {
           const ids: string[] = [];
           for await (const batch of batches) {
             for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
           }
-          const of = { late: late?.stamps, wroteOver: ofRun.wroteOver };
-          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd, of);
+          const changed = await changedSinceRun(orgRows, safeObj, ids, since.runEnd, since.of);
           if (changed.size > 0) {
             keptChanged.push({ objectApiName: safeObj, count: changed.size });
             batches = withoutRecords(batches, changed);
@@ -4681,7 +4669,7 @@ export class DataOpsHandler implements DomainHandler {
           : '') +
         (totalKeptChanged > 0
           ? `; ${totalKeptChanged} changed or deleted since the Sync run were left as they are ` +
-            (runNotKept
+            (since?.runNotKept
               ? '(the run is no longer kept here, so every record reads as changed since it) '
               : '') +
             'unless the restore includes them'
@@ -4698,7 +4686,7 @@ export class DataOpsHandler implements DomainHandler {
       const duplicatesSaid = [
         leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
-        ...(late?.notes ?? []),
+        ...(since?.notes ?? []),
       ]
         .filter((said) => said)
         .join(' ');
@@ -4725,7 +4713,7 @@ export class DataOpsHandler implements DomainHandler {
               keptChanged: {
                 total: totalKeptChanged,
                 objects: keptChanged,
-                ...(runNotKept ? { runNotKept: true } : {}),
+                ...(since?.runNotKept ? { runNotKept: true } : {}),
               },
             }
           : {}),
@@ -4753,7 +4741,7 @@ export class DataOpsHandler implements DomainHandler {
         leaves !== undefined ||
         (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||
-        late !== undefined ||
+        (since?.notes.length ?? 0) > 0 ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(
@@ -7559,11 +7547,16 @@ export class DataOpsHandler implements DomainHandler {
               firstWrite?.before();
               // The whole batch, as it stands: killed here, a resume reads each row of it back.
               journal?.sent(progress, batch);
-              const answered = (await conn
-                .sobject(objectName)
-                .update(rows as Array<Record<string, unknown> & { Id: string }>, {
-                  headers: recordWriteHeaders(),
-                })) as unknown as UpdateAnswer | UpdateAnswer[];
+              const update = rows as Array<Record<string, unknown> & { Id: string }>;
+              const sent = {
+                orgId: payload.orgId,
+                runId: operationId,
+                objectApiName: safeObj,
+                rows,
+              };
+              const answered = (await this.journals.calls.through(sent, () =>
+                conn.sobject(objectName).update(update, { headers: recordWriteHeaders() }),
+              )) as unknown as UpdateAnswer | UpdateAnswer[];
               noteApiUsage(`dataops:anonymize update ${safeObj}`);
               return Array.isArray(answered) ? answered : [answered];
             };

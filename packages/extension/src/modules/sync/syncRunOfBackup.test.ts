@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncRunKept } from './SyncRunCreations.js';
-import { syncRunOfBackup } from './syncRunOfBackup.js';
+import { changesSince, syncRunOfBackup } from './syncRunOfBackup.js';
 
 const C1 = '003000000000001AAA';
 const JOB = '750000000000001AAA';
@@ -120,5 +120,38 @@ describe('syncRunOfBackup', () => {
     expect(late?.stamps).toEqual({ [C1]: landed });
     await wroteOver?.judge('Contact', [row(C2, ago(32), colleague)]);
     expect(wroteOver?.whose(C2)).toEqual({ by: 'someone' });
+  });
+});
+
+describe('changesSince', () => {
+  it('dates the end of the run by the org’s clock as it stood then, and reads every record as changed since one no longer kept', async () => {
+    const lastWriteAt = ago(30);
+    const run = {
+      runId: 'run-1',
+      startedAt: ago(35),
+      lastWriteAt,
+      clock: [{ at: ago(35), ahead: 60_000 }],
+      created: [],
+    } as unknown as SyncRunKept;
+    const since = await changesSince({ run }, connection());
+    expect(since.runEnd).toBeGreaterThanOrEqual(Date.parse(lastWriteAt) + 60_000);
+    expect(since.runEnd).toBeLessThan(Date.parse(lastWriteAt) + 2 * 60_000);
+    expect(since).toMatchObject({ runNotKept: false, of: {}, notes: [] });
+
+    const late = {
+      stamps: { [C1]: ago(26) },
+      notes: ['One record of an update that landed late.'],
+    };
+    expect(await changesSince({ run, late }, connection())).toMatchObject({
+      of: { late: late.stamps },
+      notes: late.notes,
+    });
+
+    expect(await changesSince({}, connection())).toEqual({
+      runEnd: Number.NEGATIVE_INFINITY,
+      runNotKept: true,
+      of: {},
+      notes: [],
+    });
   });
 });

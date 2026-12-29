@@ -74,7 +74,7 @@ const FIELD_NAME = z.string().min(1).max(255);
  * ({@link sentValuesDigest}) of the masked values, never the values themselves
  * nor the originals.
  */
-const unconfirmedSchema = z.object({
+export const unconfirmedSchema = z.object({
   id: z.string().regex(RECORD_ID),
   /** The fields the call sent, by API name. */
   fields: z.array(FIELD_NAME).min(1).max(800),
