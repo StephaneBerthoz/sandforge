@@ -465,9 +465,7 @@ export const SyncAlreadyCopiedLine: React.FC<SyncAlreadyCopiedLineProps> = ({
             : simulated
               ? t('sync.simulation.alreadyCopied', { count: held })
               : t('sync.alreadyCopied', { count: held })}
-          {anonymizes && !linked && (
-            <> {t('sync.alreadyCopiedNotAnonymized', { count: held })}</>
-          )}
+          {anonymizes && !linked && <> {t('sync.alreadyCopiedNotAnonymized', { count: held })}</>}
         </p>
       )}
       {copies.map(({ records, runAt }) => (

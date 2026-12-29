@@ -18,23 +18,23 @@ describe('the notes only a run of Sync writes', () => {
         `${who} hit a Salesforce limit on a call of 200: sent 100 at a time, 1 call more.`,
       );
     const held = {
-      hit: [{ key: 'sync.written.notes.aLimit', params: {} }],
+      hit: [{ key: 'syncNotes.run.aLimit', params: {} }],
       from: '200',
       size: '100',
       count: 1,
     };
     expect(said("The target's automation")).toEqual([
       {
-        key: 'sync.written.notes.limitSmaller',
-        params: { ...held, who: [{ key: 'sync.written.notes.someAutomation', params: {} }] },
+        key: 'syncNotes.run.limitSmaller',
+        params: { ...held, who: [{ key: 'syncNotes.run.someAutomation', params: {} }] },
       },
     ]);
     expect(said('Ledger_Trigger')).toEqual([
       {
-        key: 'sync.written.notes.limitSmaller',
+        key: 'syncNotes.run.limitSmaller',
         params: {
           ...held,
-          who: [{ key: 'sync.written.notes.named', params: { name: 'Ledger_Trigger' } }],
+          who: [{ key: 'syncNotes.run.named', params: { name: 'Ledger_Trigger' } }],
         },
       },
     ]);
@@ -46,6 +46,6 @@ describe('the notes only a run of Sync writes', () => {
         'Object is not in the target org, or the user the run writes as cannot see it: ' +
           'Lot__c. None of its records were sent. Left out of the run, as confirmed before it wrote.',
       )?.map(({ key }) => key),
-    ).toEqual(['sync.simulation.notes.notInTarget', 'sync.written.notes.leftOutAsConfirmed']);
+    ).toEqual(['syncNotes.notInTarget', 'syncNotes.run.leftOutAsConfirmed']);
   });
 });

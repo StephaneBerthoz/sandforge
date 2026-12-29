@@ -458,9 +458,9 @@ describe('SyncRunOutcome', () => {
 describe('SyncObjectNotes', () => {
   const NOTE = '3 tracked changes left out: the platform writes them itself.';
 
-  it('says what a run notes of an object, not as a refusal', () => {
+  it('says what a run notes of an object, not as a refusal', async () => {
     render(<SyncObjectNotes result={{ ...ACCOUNT, errors: [NOTE] }} testId="notes" />);
-    const notes = screen.getByTestId('notes');
+    const notes = await screen.findByTestId('notes');
     expect(notes.textContent).toBe(NOTE);
     expect(notes.querySelector('.text-status-error')).toBeNull();
   });
@@ -484,7 +484,9 @@ describe('SyncObjectNotes', () => {
           testId="notes"
         />,
       );
-      expect(within(screen.getByTestId('notes')).getAllByRole('listitem')[0].textContent).toBe(
+      expect(
+        within(await screen.findByTestId('notes')).getAllByRole('listitem')[0].textContent,
+      ).toBe(
         "Un déclencheur ou un Flow de l'org a dépassé Too many SOQL queries: 101 sur un appel de " +
           '116 : les enregistrements ont été envoyés par 58 à la fois, 3 appels de plus.',
       );
@@ -498,7 +500,7 @@ describe('SyncObjectNotes', () => {
     }
   });
 
-  it('explains a note whose code the panel knows', () => {
+  it('explains a note whose code the panel knows', async () => {
     render(
       <SyncObjectNotes
         result={{
@@ -508,7 +510,7 @@ describe('SyncObjectNotes', () => {
         testId="notes"
       />,
     );
-    expect(within(screen.getByTestId('notes')).getByTestId('error-hint')).toBeDefined();
+    expect(within(await screen.findByTestId('notes')).getByTestId('error-hint')).toBeDefined();
   });
 
   it.each<[string, Partial<SyncObjectResult>]>([

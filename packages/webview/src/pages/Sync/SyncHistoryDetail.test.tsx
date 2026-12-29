@@ -559,7 +559,7 @@ describe('SyncHistoryDetail', () => {
     expect(screen.getByText(/Row 72: required field missing/)).toBeDefined();
   });
 
-  it('says what a run noted of an object the target refused nothing of as notes, never as errors', () => {
+  it('says what a run noted of an object the target refused nothing of as notes, never as errors', async () => {
     const entry = makeMockEntry();
     const [account, contact] = entry.result.objectResults;
     const note = 'Emails and phone numbers: the run could not read which fields hold one.';
@@ -571,7 +571,7 @@ describe('SyncHistoryDetail', () => {
     });
     render(<SyncHistoryDetail />);
 
-    expect(screen.getByTestId('history-notes-Contact').textContent).toContain(note);
+    expect((await screen.findByTestId('history-notes-Contact')).textContent).toContain(note);
     // The refusals of the other object stay errors, and none of them a note.
     expect(screen.queryByTestId('history-notes-Account')).toBeNull();
     expect(screen.getByTestId('sync-history-errors-Account')).toBeDefined();

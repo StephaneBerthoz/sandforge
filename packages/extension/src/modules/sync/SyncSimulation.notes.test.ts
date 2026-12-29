@@ -760,7 +760,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
 
   it('knows what a run alone notes, its reasons as they came', () => {
     const run = (...notes: string[]) =>
-      wordsOf(...notes).map(({ key, params }) => [key.replace('sync.written.notes.', ''), params]);
+      wordsOf(...notes).map(({ key, params }) => [key.replace('syncNotes.run.', ''), params]);
     const why = 'ENOSPC: no space left on device, write';
 
     expect(
@@ -820,7 +820,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     const refusal = targetRefusalMessage('Invoice__c', 'notInTarget');
     expect(keysOf(RUN_NOTES.leftOutAsConfirmed(refusal))).toEqual([
       'notInTarget',
-      'sync.written.notes.leftOutAsConfirmed',
+      'run.leftOutAsConfirmed',
     ]);
   });
 
@@ -840,7 +840,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     };
     const named = [
       {
-        key: 'sync.written.notes.named',
+        key: 'syncNotes.run.named',
         params: { name: 'Ledger_Trigger (before insert)' },
       },
     ];
@@ -857,27 +857,25 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ),
     ).toEqual([
       {
-        key: 'sync.written.notes.limitSmaller',
+        key: 'syncNotes.run.limitSmaller',
         params: {
           who: named,
-          hit: [
-            { key: 'sync.written.notes.named', params: { name: 'Too many SOQL queries: 101' } },
-          ],
+          hit: [{ key: 'syncNotes.run.named', params: { name: 'Too many SOQL queries: 101' } }],
           from: '116',
           size: '58',
           count: 3,
         },
       },
       {
-        key: 'sync.written.notes.limitMore',
+        key: 'syncNotes.run.limitMore',
         params: {
-          who: [{ key: 'sync.written.notes.someAutomation', params: {} }],
-          hit: [{ key: 'sync.written.notes.aLimit', params: {} }],
+          who: [{ key: 'syncNotes.run.someAutomation', params: {} }],
+          hit: [{ key: 'syncNotes.run.aLimit', params: {} }],
           from: '116',
           count: 1,
         },
       },
-      expect.objectContaining({ key: 'sync.written.notes.limitHit' }),
+      expect.objectContaining({ key: 'syncNotes.run.limitHit' }),
     ]);
   });
 

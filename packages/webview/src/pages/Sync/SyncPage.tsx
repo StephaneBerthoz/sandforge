@@ -53,6 +53,7 @@ import {
   SyncSchedulePanel,
   SyncSimulationResults,
 } from './syncPanels';
+import { preloadNoteLines } from './syncNoteParts';
 import type { QuickSyncRunPhase } from './QuickSync/QuickSyncFlow';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { useConflictStore } from '../../stores/useConflictStore';
@@ -425,6 +426,7 @@ export const SyncPage: React.FC = () => {
     if (activeTab !== 'sync') return;
     preloadQuickSyncFlow();
     preloadSimulationResults();
+    preloadNoteLines();
   }, [activeTab]);
 
   if (orgs.length < 2) {

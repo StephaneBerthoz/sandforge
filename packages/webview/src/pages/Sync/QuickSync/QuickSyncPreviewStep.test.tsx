@@ -609,7 +609,7 @@ describe('QuickSyncPreviewStep', () => {
     expect(screen.queryByTestId('quick-sync-result-errors-PricebookEntry')).toBeNull();
   });
 
-  it('says on an object what the run notes of it, the target having refused none of its records', () => {
+  it('says on an object what the run notes of it, the target having refused none of its records', async () => {
     render(
       <QuickSyncPreviewStep
         {...defaultProps}
@@ -631,7 +631,7 @@ describe('QuickSyncPreviewStep', () => {
       />,
     );
 
-    expect(screen.getByTestId('quick-sync-result-notes-FeedItem').textContent).toBe(
+    expect((await screen.findByTestId('quick-sync-result-notes-FeedItem')).textContent).toBe(
       '3 tracked changes left out: the platform writes them itself.',
     );
     expect(screen.queryByTestId('quick-sync-result-refusals')).toBeNull();

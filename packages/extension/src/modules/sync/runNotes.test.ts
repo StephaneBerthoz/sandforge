@@ -21,7 +21,7 @@ describe('RUN_NOTES', () => {
       return;
     }
     expect(words, written).toHaveLength(1);
-    expect(words?.[0].key).toMatch(/^sync\.written\.notes\./);
+    expect(words?.[0].key).toMatch(/^syncNotes\.run\./);
   });
 
   it('says of a record deleted before the one it hung from what a removal cannot do', () => {

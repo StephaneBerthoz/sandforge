@@ -186,6 +186,8 @@ const schedulesUnreadable = vi.hoisted(() => ({ value: false }));
 const quickSyncPreloaded = vi.hoisted(() => ({ count: 0 }));
 /** A simulation's results fetched ahead, once the Sync tab has painted. */
 const simulationPreloaded = vi.hoisted(() => ({ count: 0 }));
+/** The notes of a run fetched ahead, as the results of a simulation are. */
+const notesPreloaded = vi.hoisted(() => ({ count: 0 }));
 /**
  * A stand-in for Quick Sync's flow, saying its run under way or not, which
  * breaks when its button is pressed; null draws the real flow.
@@ -202,6 +204,12 @@ vi.mock('./SyncRunControls', async (original) => {
     },
   };
 });
+vi.mock('./syncNoteParts', async (original) => ({
+  ...(await original<typeof import('./syncNoteParts')>()),
+  preloadNoteLines: () => {
+    notesPreloaded.count++;
+  },
+}));
 vi.mock('./syncPanels', async () => {
   const { SyncSchedulePanel } = await import('./SyncSchedulePanel');
   const { SyncHistoryPanel } = await import('./SyncHistoryPanel');
@@ -1614,7 +1622,7 @@ describe('SyncPage', () => {
       expect(line).toContain('The next run reads the changes since');
     });
 
-    it('says under an object whose deletions were not carried the notes its line sends to', () => {
+    it('says under an object whose deletions were not carried the notes its line sends to', async () => {
       draft.value = {
         currentStep: 5,
         direction: 'source_to_target',
@@ -1664,7 +1672,7 @@ describe('SyncPage', () => {
 
       const line = screen.getByTestId('sync-result-delta-Account');
       expect(line.textContent).toContain('the notes of this object say why');
-      const notes = screen.getByTestId('sync-result-notes-Account');
+      const notes = await screen.findByTestId('sync-result-notes-Account');
       expect(notes.textContent).toBe(why);
       expect(line.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.queryByTestId('sync-result-refusals')).toBeNull();
@@ -3314,10 +3322,12 @@ describe('SyncPage header while Quick Sync is open', () => {
     expect(quickSyncPreloaded.count).toBeGreaterThan(0);
   });
 
-  it('fetches what shows a simulation’s results once the Sync tab has painted, for them to show as it answers', () => {
+  it('fetches what shows a simulation’s results and the notes of a run once the Sync tab has painted, for them to show as each answers', () => {
     simulationPreloaded.count = 0;
+    notesPreloaded.count = 0;
     render(<SyncPage />);
     expect(simulationPreloaded.count).toBeGreaterThan(0);
+    expect(notesPreloaded.count).toBeGreaterThan(0);
   });
 
   /** The extension's word that it began the run of `operationId`, its guard past. */

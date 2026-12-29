@@ -2,13 +2,12 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
-import { translateError } from '@sandforge/shared';
-import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
-import { syncNoteText } from '../../utils/syncNotes';
 import { readCutOf } from './SyncReadCutLine';
+import { SyncNoteLines } from './syncNoteParts';
 
 /** The sum of one count over a run's objects. */
 function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
@@ -172,21 +171,12 @@ export interface SyncObjectNotesProps {
 
 /** The notes of one object ({@link syncNotesOf}), under its other lines, none of them an error. */
 export const SyncObjectNotes: React.FC<SyncObjectNotesProps> = ({ result, testId }) => {
-  const { t } = useTranslation();
   const notes = syncNotesOf(result);
   if (notes.length === 0) return null;
   return (
-    <ul className="mt-1 flex flex-col gap-1 text-xs text-text-primary" data-testid={testId}>
-      {notes.map((note, index) => {
-        const hint = translateError(note);
-        return (
-          <li key={index} className="wrap-break-word">
-            {syncNoteText(t, note)}
-            {hint && <ErrorExplanation hint={hint} />}
-          </li>
-        );
-      })}
-    </ul>
+    <PartSuspense fallback={null}>
+      <SyncNoteLines notes={notes} testId={testId} />
+    </PartSuspense>
   );
 };
 
