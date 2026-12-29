@@ -235,6 +235,10 @@ describe('a second rewind, once the org takes the relations it refused to the fi
     expect(result.status).toBe('success');
     expect(tasksOf(t.org)).toEqual(TYPED);
     expect(relationsOf(t.org)).toEqual(TIED);
+
+    // Its undo leaves in the recycle bin the tasks Salesforce wrote beside those.
+    await undone(t, result.rewindId);
+    expect(tasksOf(t.org)).toEqual(TYPED);
   });
 });
 

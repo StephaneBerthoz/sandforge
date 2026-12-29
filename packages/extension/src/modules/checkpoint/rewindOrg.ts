@@ -384,7 +384,7 @@ import {
   type RewindJournalRead,
 } from './rewindJournal.js';
 import { CHECKPOINT_VALUE_NOT_TAKEN, RefusedValues } from './refusedValues.js';
-import { datedByStamp, readingByStamp } from '../../core/common/readByStamp.js';
+import { readingByStamp } from '../../core/common/readByStamp.js';
 import { readerByStamp } from './readerByStamp.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
@@ -408,10 +408,12 @@ import {
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { EmailsMadeAgain } from './emailsMadeAgain.js';
 import { withoutTheirsOf } from './emailsTakenUp.js';
+import { EmailTasksTwice } from './emailTasksTwice.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { keepGivenBack } from './givenBack.js';
 import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
+import { undeleteStamps } from './undeleteStamps.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
 import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
@@ -1991,6 +1993,8 @@ class Rewind {
   private before = Number.NaN;
   /** When the rewind began, in milliseconds: before Tr, for one taken up after a stop. */
   private begun = Number.NaN;
+  /** The tasks Salesforce wrote beside others as it tied emails. */
+  private readonly twice = new EmailTasksTwice();
   /** What was changed before its first write, asked again just before it: never its own doing. */
   private early: ChangedBefore | undefined;
   /**
@@ -2533,6 +2537,7 @@ class Rewind {
     const prior = await journal.read();
     this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
     this.begun = Date.parse(prior.head.startedAt);
+    this.twice.takesUp(prior.did);
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
@@ -3046,6 +3051,7 @@ class Rewind {
     pass: 1 | 2,
   ): Promise<PassTally> {
     const tally = new PassTally();
+    this.twice.follows(plan);
     await this.readLeftFields(plan);
     const passStamps: Record<string, string> = {};
     const stamp = (stamps: Readonly<Record<string, string>>): void => {
@@ -3149,7 +3155,9 @@ class Rewind {
       // What waits for the next pass, which this one then calls for.
       if (deletes !== planned) tally.wrote = true;
       const outsideGoes = scope.mode !== 'picked' || this.request.acceptOutside;
-      await journal.deleting(deletes, outsideAlongOf(diff, plan, outsideGoes));
+      const { org, begun, notes } = this;
+      const twice = await this.twice.among(deletes, plan.bringBack, { org, begun, notes });
+      await journal.deleting(deletes, outsideAlongOf(diff, plan, outsideGoes), twice);
       // What goes with a record the removal is handed, named beside it before
       // the removal goes: its undo counts it brought back with that record.
       // Unnamed, an undo of a rewind that sent one account of six said it
@@ -4029,7 +4037,8 @@ class Rewind {
           const along = [...byParent.values()].flat();
           if (along.length > 0) await this.deps.alongside?.(along);
           const answer = await named(batch);
-          stamp(await this.undeleteStamps(objectApiName, batch, byParent));
+          const { org, notes } = this;
+          stamp(await undeleteStamps({ org, notes }, objectApiName, batch, byParent));
           for (const id of answeredNotInBin(answer, batch)) {
             answeredGone.set(keyOf(id), under.get(keyOf(id)) ?? []);
           }
@@ -4452,41 +4461,6 @@ class Rewind {
       this.cascadesOfObject.set(objectApiName, cascades);
     }
     return cascades;
-  }
-
-  /**
-   * What an undelete left on the records it brought back, by id, whoever the
-   * org names their last modifier, and on the children named as coming back
-   * with each: the org dated them in the same second. Best effort: a read that
-   * fails is said.
-   */
-  private async undeleteStamps(
-    objectApiName: string,
-    ids: readonly string[],
-    children: ReadonlyMap<string, readonly string[]>,
-  ): Promise<Record<string, string>> {
-    const stamps: Record<string, string> = {};
-    const object = assertSoqlIdentifier(objectApiName);
-    const dated = datedByStamp(this.org, objectApiName);
-    try {
-      for (const list of idLists(ids, RECORDS_PER_CALL)) {
-        const answer = await dated.query(
-          `SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`,
-        );
-        for (const row of answer.records) {
-          if (typeof row.Id !== 'string' || typeof row.LastModifiedDate !== 'string') continue;
-          stamps[row.Id] = row.LastModifiedDate;
-          for (const child of children.get(keyOf(row.Id)) ?? [])
-            stamps[child] = row.LastModifiedDate;
-        }
-      }
-    } catch (err: unknown) {
-      this.notes.push(
-        `What bringing back ${objectApiName} records left on them could not be read ` +
-          `(${extractErrorMessage(err)}): the second pass may read them as changed by someone else.`,
-      );
-    }
-    return stamps;
   }
 
   /**

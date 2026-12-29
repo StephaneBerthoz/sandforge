@@ -1756,6 +1756,15 @@ export function emailsRemadeCost(remade: {
 }
 
 /**
+ * What telling the tasks Salesforce wrote again as `relations` tied emails to
+ * their contacts costs (`emailTasksTwice.ts`), one a relation: those the
+ * rewind deletes, and those of the same contacts, 200 a read.
+ */
+export function emailTasksTwiceCost(relations: number): Cost {
+  return calls(2 * batches(relations), SECONDS_PER_READ);
+}
+
+/**
  * The fields the org stamps as an order or a contract is activated — when,
  * and by whom —, by API name in lower case: a record made again as a draft,
  * then given its status back, is stamped anew, and the read after the first
@@ -2076,6 +2085,13 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       relations: remadeOf(EMAIL_RELATION),
       tasks: remadeOf(TASK),
     }),
+    objects.some(({ objectApiName }) => objectApiName === TASK)
+      ? emailTasksTwiceCost(
+          objects
+            .filter(({ objectApiName }) => objectApiName === EMAIL_RELATION)
+            .reduce((written, object) => written + toRecreate(object) + givenBack(object), 0),
+        )
+      : NOTHING,
     statusBackCost(
       objects.map((object) => ({
         objectApiName: object.objectApiName,

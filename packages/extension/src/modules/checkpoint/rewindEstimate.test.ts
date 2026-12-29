@@ -24,6 +24,7 @@ import {
   fileStorageRefusal,
   linkWritesCost,
   emailsRemadeCost,
+  emailTasksTwiceCost,
   readBudget,
   relationshipsOf,
   recreateCost,
@@ -1000,7 +1001,12 @@ describe('rewindEstimate', () => {
     expect(
       remaking('EmailMessage', 'EmailMessageRelation', 'Task') -
         remaking('One__c', 'Two__c', 'Six__c'),
-    ).toBe(added);
+    ).toBe(added + emailTasksTwiceCost(300).apiRequests);
+    // Which tasks Salesforce wrote again, where the checkpoint holds tasks.
+    expect(emailTasksTwiceCost(300).apiRequests).toBe(2 * 2);
+    expect(remaking('One__c', 'EmailMessageRelation', 'Six__c')).toBe(
+      remaking('One__c', 'Two__c', 'Six__c'),
+    );
   });
 
   it('reads the org’s statuses of an order or a contract it makes again, once, and gives each its status back, 200 an update: it makes them as drafts', () => {

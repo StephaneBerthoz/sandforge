@@ -507,6 +507,42 @@ describe('the journal, read back', () => {
     ]);
   });
 
+  it('leaves out of what its undo brings back the tasks Salesforce wrote beside others', async () => {
+    const journal = await journalOpened();
+    const task = (n: number): string => id('00T', n);
+    await journal.deleting(
+      runRecordsOf([
+        { objectApiName: 'Task', ids: [task(1), task(2), task(3)] },
+        { objectApiName: 'Contact', ids: [contact(1)] },
+      ]),
+      { outside: ['Event'], unseen: [] },
+      { has: (one) => one === task(2) },
+    );
+    await journal.deleted(leaving([]));
+    await journal.close();
+
+    const plans = await undoPlansOf(folder, journal.rewindId, [
+      { objectApiName: 'Task', readOrder: 1 },
+      { objectApiName: 'Contact', readOrder: 0 },
+    ]);
+    const back: string[] = [];
+    for (const name of ['Task', 'Contact']) {
+      for await (const page of plans.bringBack.pages(name)) back.push(...page);
+    }
+    await plans.dispose();
+
+    expect(back).toEqual([task(1), task(3), contact(1)]);
+    // It was deleted all the same, and the first line names what goes unnamed.
+    const read = await readRewindJournal(folder, journal.rewindId);
+    expect(read.did.deleted[0].ids).toHaveLength(3);
+    const lines = linesOn(journal).filter((line) => line.kind === 'deleting');
+    expect(lines.map(({ outside, twice }) => [outside, twice])).toEqual([
+      [['Event'], undefined],
+      [undefined, true],
+      [undefined, undefined],
+    ]);
+  });
+
   it('holds what was given back once the deletes it waited for were through, with the objects that held it, and names nothing for an object held by none', async () => {
     const journal = await journalOpened();
     await journal.heldInPlace('Opportunity', ['OpportunityLineItem'], [id('006', 1), id('006', 2)]);

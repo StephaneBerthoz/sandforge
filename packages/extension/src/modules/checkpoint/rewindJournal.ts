@@ -243,7 +243,9 @@ const recreatedLineSchema = z.object({
  * Ids of one object a removal set out to delete, or left, in the step it was
  * journaled as. The first line of a removal names the objects of what goes
  * with its records unnamed (`outsideAlong.ts`): none there from a journal
- * written before it said so.
+ * written before it said so. `twice` marks tasks Salesforce wrote beside those
+ * there as the rewind tied their email (`emailTasksTwice.ts`): their undo
+ * leaves them in the recycle bin.
  */
 const stepIdsLineSchema = z.object({
   kind: z.enum(['deleting', 'deleteLeft']),
@@ -252,6 +254,7 @@ const stepIdsLineSchema = z.object({
   ids: idsSchema,
   outside: z.array(objectSchema).optional(),
   unseen: z.array(objectSchema).optional(),
+  twice: z.literal(true).optional(),
   at: instantSchema,
 });
 
@@ -673,11 +676,13 @@ export interface RewindJournal {
   ): Promise<void>;
   /**
    * Name what a removal sets out to delete, before it is handed the plan, and
-   * the objects of what goes with it `along` that no line names by Id.
+   * the objects of what goes with it `along` that no line names by Id. Its
+   * undo leaves those of `twice` in the recycle bin.
    */
   deleting(
     plan: readonly ForgeRunObjectRecords[] | RunRecords,
     along?: OutsideAlong,
+    twice?: Pick<RecordKeySet, 'has'>,
   ): Promise<void>;
   /**
    * Records of one object that go with a record the removal of the last
@@ -1077,14 +1082,23 @@ class JournalFile implements RewindJournal {
   async deleting(
     plan: readonly ForgeRunObjectRecords[] | RunRecords,
     along?: OutsideAlong,
+    twice?: Pick<RecordKeySet, 'has'>,
   ): Promise<void> {
     const step = ++this.step;
     this.openStep = step;
     let unnamed = along;
     for await (const { objectApiName, ids } of pagesOf(plan)) {
-      for (const chunk of chunksOf(ids)) {
-        await this.append({ kind: 'deleting', step, objectApiName, ids: chunk, ...unnamed });
-        unnamed = undefined;
+      const written = twice ? ids.filter((id) => twice.has(id)) : [];
+      const others = written.length > 0 ? ids.filter((id) => twice?.has(id) !== true) : ids;
+      for (const [records, marked] of [
+        [others, {}],
+        [written, { twice: true as const }],
+      ] as const) {
+        for (const chunk of chunksOf(records)) {
+          const line = { kind: 'deleting' as const, step, objectApiName, ids: chunk };
+          await this.append({ ...line, ...marked, ...unnamed });
+          unnamed = undefined;
+        }
       }
     }
   }
@@ -2508,6 +2522,7 @@ export async function spoolUndoPlans(
         if (left?.has(id) === true) continue;
         const key = recordKey(id);
         if (cameBack(key)) deleted.add(id);
+        else if (line.twice === true) continue;
         else if (undeleteLeft(key)) {
           await back.add(line.objectApiName, id);
           comesBackOf.add(line.step);
