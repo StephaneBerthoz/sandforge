@@ -27,9 +27,9 @@ When a connection still fails, the page links to [what to check](faq.md#cannot-c
 
 ## Reconnecting an org
 
-An org whose session ended says so on its card. **Try Reconnect** there, and **Reconnect \<alias\>** on the launcher and on Home, ask the Salesforce CLI for that org alone: when its login is still good, the org is back at once. When the login has ended, the page says it and opens **Log in with your browser** filled in with the org's own login URL and its alias. The org keeps its colour, tags and Staging mark.
+An org whose session ended says so on its card. **Try Reconnect** there, and **Reconnect \<alias\>** on the launcher and on Home, ask the Salesforce CLI for that org alone: when its login is still good, the org is back at once. When the login has ended, the page says it and opens **Log in with your browser** filled in with the org's own login URL and its alias. A scratch org that Salesforce deleted has no login left: the page says it is gone, and to create a new one. The org keeps its colour, tags and Staging mark.
 
-A session that ends in the middle of an operation, in any module, marks its card at once, and a notification names the org, the source or the target, with a **Reconnect** button. There is one for each org, which goes once the org is connected again.
+A session that ends in the middle of an operation, in any module, marks its card at once, and a notification names the org, the source or the target, with a **Reconnect** button. There is one for each org, which goes once the org is connected again. The health readings of **Monitor**, those of a pipeline's Pre-check and a **Real-Time** stream first ask the Salesforce CLI for a new session: the card says expired meanwhile, and the notification comes only when there is none to have.
 
 ## Login URL and My Domain
 

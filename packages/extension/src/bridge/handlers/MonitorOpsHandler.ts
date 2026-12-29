@@ -505,7 +505,9 @@ export class MonitorOpsHandler implements DomainHandler {
         if (options?.again === true) getConnectionPool().remove(orgId as UUID);
         return this.withSharedJobQuery(
           orgId,
-          await getJsforceConnection(orgId, deps.orgRegistry, deps.orgManager),
+          await getJsforceConnection(orgId, deps.orgRegistry, deps.orgManager, {
+            ...(options?.readsAgain === true ? { readsAgain: true } : {}),
+          }),
         );
       },
       // A refresh a production org's history shows completing is recorded on

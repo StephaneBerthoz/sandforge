@@ -55,7 +55,8 @@ const org = (): SalesforceOrg => ({
 });
 
 const session = (accessToken: string) => ({ loginUrl: url, instanceUrl: url, accessToken });
-const connect = () => getJsforceConnection('dev', orgRegistry, orgManager);
+const connect = (options?: Parameters<typeof getJsforceConnection>[3]) =>
+  getJsforceConnection('dev', orgRegistry, orgManager, options);
 const status = () => orgManager.getOrg('dev')?.status;
 /** What a refusal starts beside the call it fails is done. */
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
@@ -184,6 +185,44 @@ describe('an org that ends the session of a connection in use', () => {
 
     expect(status()).toBe('connected');
     expect((await orgRegistry.getCredentials('dev'))?.accessToken).toBe('second');
+  });
+
+  describe('met by who asks for the session again', () => {
+    /** What the org's changes said, of each refusal its caller asks again after. */
+    const refusedThenAsked = async (
+      refuse: (conn: Awaited<ReturnType<typeof connect>>) => Promise<unknown>,
+    ): Promise<string[]> => {
+      const told: string[] = [];
+      orgManager.onOrgChange(({ type }) => told.push(type));
+      const conn = await connect({ readsAgain: true });
+      takes = 'second';
+      await refuse(conn);
+      await vi.waitFor(() => expect(status()).toBe('expired'));
+      expect(told).toEqual(['statusChanged']);
+      await connect().catch(() => undefined);
+      return told;
+    };
+    const ways = [
+      ['a call', (conn) => expect(conn.query('SELECT Id FROM Account')).rejects.toThrow()],
+      ['a stream of events', async (conn) => sessionRefusedOn(conn)],
+    ] satisfies Array<[string, Parameters<typeof refusedThenAsked>[0]]>;
+
+    it.each(ways)('offers no Reconnect once it is renewed: %s', async (_way, refuse) => {
+      const told = await refusedThenAsked(refuse);
+
+      expect(status()).toBe('connected');
+      expect(told).not.toContain('sessionEnded');
+    });
+
+    it.each(ways)('offers it once, when it could not be renewed: %s', async (_way, refuse) => {
+      vi.mocked(askSf).mockRejectedValue(new Error('expired access/refresh token'));
+
+      const told = await refusedThenAsked(refuse);
+      await connect().catch(() => undefined);
+
+      expect(status()).toBe('expired');
+      expect(told.filter((type) => type === 'sessionEnded')).toHaveLength(1);
+    });
   });
 });
 

@@ -115,9 +115,14 @@ export interface MonitorOpsFactoryDeps {
    * Resolve an authenticated jsforce connection for an org. `again` asks once
    * more after a read met an expired session or a dropped connection: the
    * connection is checked anew, its session renewed through the CLI when the
-   * org refuses it, and never handed back from what was held.
+   * org refuses it, and never handed back from what was held. `readsAgain`
+   * says the read asks so when this one is refused: its session is not said
+   * ended before that.
    */
-  getConnection: (orgId: string, options?: { again?: boolean }) => Promise<Connection>;
+  getConnection: (
+    orgId: string,
+    options?: { again?: boolean; readsAgain?: boolean },
+  ) => Promise<Connection>;
   /**
    * Receives each sandbox refresh a production org's history shows completing
    * while SandForge watches it; the history already there is not reported.
@@ -189,7 +194,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
     read: (conn: Connection) => Promise<T>,
   ): Promise<T> => {
     try {
-      return await read(await deps.getConnection(orgId));
+      return await read(await deps.getConnection(orgId, { readsAgain: true }));
     } catch (first: unknown) {
       if (!readAgainAfter(first)) throw first;
       deps.log(

@@ -78,6 +78,40 @@ describe('OrgManager', () => {
     } satisfies OrgManagerEvent);
   });
 
+  it('offers no Reconnect while the session is asked to be renewed, and does once it could not be', () => {
+    const manager = new OrgManager();
+    const org = createMockOrg();
+    manager.addOrg(org);
+    const told: string[] = [];
+    manager.onOrgChange(({ type }) => told.push(type));
+
+    expect(manager.endSession(org.id, { renewing: true })).toBe(true);
+    expect(manager.endSession(org.id, { renewing: true })).toBe(false);
+    expect(manager.getOrg(org.id)?.status).toBe('expired');
+    expect(told).toEqual(['statusChanged']);
+
+    expect(manager.endSession(org.id)).toBe(true);
+    expect(manager.endSession(org.id)).toBe(false);
+    expect(manager.endSession(org.id, { renewing: true })).toBe(false);
+    expect(told).toEqual(['statusChanged', 'sessionEnded']);
+  });
+
+  it('forgets that a session was asked to be renewed once it was', () => {
+    const manager = new OrgManager();
+    const org = createMockOrg();
+    for (const renewed of [
+      () => manager.updateStatus(org.id, 'connected'),
+      () => manager.addOrg({ ...org, status: 'connected' }),
+    ]) {
+      manager.addOrg(org);
+      manager.endSession(org.id, { renewing: true });
+      renewed();
+      // Marked expired since by the check of every org, which offers nothing.
+      manager.updateStatus(org.id, 'expired');
+      expect(manager.endSession(org.id)).toBe(false);
+    }
+  });
+
   it('should remove an org and emit removed event', () => {
     const manager = new OrgManager();
     const org = createMockOrg();

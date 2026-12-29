@@ -20,6 +20,8 @@ export type OrgManagerListener = (event: OrgManagerEvent) => void;
 export class OrgManager {
   private orgs: Map<UUID, SalesforceOrg> = new Map();
   private listeners: Set<OrgManagerListener> = new Set();
+  /** The orgs marked expired while whoever met the refusal asks for their session again. */
+  private readonly renewing: Set<UUID> = new Set();
 
   /**
    * Register a listener for org change events.
@@ -53,12 +55,14 @@ export class OrgManager {
   addOrg(org: SalesforceOrg): void {
     const existing = this.orgs.has(org.id);
     this.orgs.set(org.id, org);
+    if (org.status !== 'expired') this.renewing.delete(org.id);
     this.emit({ type: existing ? 'updated' : 'added', orgId: org.id, org });
   }
 
   /** Remove an org by ID */
   removeOrg(orgId: UUID): boolean {
     const existed = this.orgs.delete(orgId);
+    this.renewing.delete(orgId);
     if (existed) {
       this.emit({ type: 'removed', orgId });
     }
@@ -84,9 +88,19 @@ export class OrgManager {
    * An org refused its session in the middle of an operation: it is expired
    * from here on, and whoever offers its Reconnect is told so. Said once: the
    * calls of the same operation are each refused.
+   *
+   * @param options.renewing - The operation asks for the session again, which
+   *   renews it: the org is marked expired, and its Reconnect is offered only
+   *   once the session is said ended without this, the renewal having failed.
    */
-  endSession(orgId: UUID): boolean {
-    if (this.orgs.get(orgId)?.status === 'expired') return false;
+  endSession(orgId: UUID, { renewing = false }: { renewing?: boolean } = {}): boolean {
+    const expired = this.orgs.get(orgId)?.status === 'expired';
+    if (renewing) {
+      if (expired || !this.setStatus(orgId, 'expired', 'statusChanged')) return false;
+      this.renewing.add(orgId);
+      return true;
+    }
+    if (expired && !this.renewing.delete(orgId)) return false;
     return this.setStatus(orgId, 'expired', 'sessionEnded');
   }
 
@@ -95,6 +109,7 @@ export class OrgManager {
     if (!org) return false;
     const updated = { ...org, status };
     this.orgs.set(orgId, updated);
+    if (status !== 'expired') this.renewing.delete(orgId);
     this.emit({ type, orgId, org: updated });
     return true;
   }
@@ -113,6 +128,7 @@ export class OrgManager {
   clear(): void {
     const orgIds = Array.from(this.orgs.keys());
     this.orgs.clear();
+    this.renewing.clear();
     for (const orgId of orgIds) {
       this.emit({ type: 'removed', orgId });
     }
