@@ -394,10 +394,8 @@ describe('a removal', () => {
             if (armed && kind === 'update' && object === 'User' && row['ProfileId']) {
               const at = armed;
               armed = undefined;
-              at.stamps.set(
-                ACME.users.paul,
-                new Date(ORG_BEGAN + (monotonicNow() - began)).toISOString(),
-              );
+              const second = new Date(ORG_BEGAN + (monotonicNow() - began)).toISOString();
+              at.stamps.set(ACME.users.paul, `${second.slice(0, 19)}.000+0000`);
               change(at);
             }
             return undefined;

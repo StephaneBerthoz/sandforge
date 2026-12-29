@@ -61,7 +61,6 @@ import {
   CHANGED_SINCE_REFUSAL,
   type WriteCondition,
 } from '../../core/common/updateUnlessChanged.js';
-import { conditionSent } from '../../test/memoryRemovalOrg.js';
 
 // ─── What the org holds ──────────────────────────────────────────────────────
 
@@ -521,8 +520,9 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
   const now = setup.now ?? (() => new Date('2026-11-20T08:14:00.000Z'));
   const stamps = new Map<string, string>();
   const stampOf = (id: string): string => stamps.get(id) ?? '2026-01-15T09:00:00.000+0000';
+  /** The org dates a write to its second. */
   const stamp = (id: string): void => {
-    stamps.set(id, now().toISOString().replace('Z', '+0000'));
+    stamps.set(id, `${now().toISOString().slice(0, 19)}.000+0000`);
   };
   let emails = 0;
   let created = 0;
@@ -763,6 +763,14 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     success: false,
     errors: [{ statusCode, message, fields }],
   });
+
+  /** The date the headers of an update hold it to, if any. */
+  const conditionSent = (options?: {
+    headers?: Readonly<Record<string, string>>;
+  }): WriteCondition | undefined => {
+    const date = options?.headers?.['If-Unmodified-Since'];
+    return date === undefined ? undefined : { unmodifiedSince: Date.parse(date) };
+  };
 
   /** An update of one `User` row: all of it, or nothing. */
   const updateUser = (row: Record<string, unknown>, condition?: WriteCondition): Answer => {
