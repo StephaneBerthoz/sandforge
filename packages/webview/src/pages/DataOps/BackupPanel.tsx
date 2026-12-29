@@ -20,6 +20,7 @@ import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { BackupNotes } from './BackupNotes';
+import { NotHere } from './NotHere';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
@@ -402,9 +403,14 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   // A backup deleted or gone from the list while its Restore asks takes the
   // question with it.
   const askedBackup =
-    asking === null ? undefined : backups.find((b) => b.operationId === asking && isRestorable(b));
+    asking === null
+      ? undefined
+      : backups.find((b) => b.operationId === asking && isRestorable(b) && b.nothingHere !== true);
   // So does a set gone, and the slices its question would restore.
-  const askedSet = askingSet === null ? undefined : sets.find((s) => s.setId === askingSet.setId);
+  const askedSet =
+    askingSet === null
+      ? undefined
+      : sets.find((s) => s.setId === askingSet.setId && s.nothingHere !== true);
   const askedSlices = askedSet
     ? slicesRestored(askedSet, askingSet?.slices, options.rewriteAll)
     : [];
@@ -492,6 +498,8 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         ? t('dataops.restoreConfirm.erasedSince.held')
         : undefined,
   });
+  /** The backups and sets listed whose records are on another host: deleted from here, those stay. */
+  const elsewhere = [...backups, ...sets].filter((one) => one.nothingHere === true).length;
   const backupErased = erasedAsked(askedBackup?.erasedSince);
   const setErased = erasedAsked(askedSet?.erasedSince);
   /** What a question waits on: the read of the org's automation first, then the box of an erasure. */
@@ -642,6 +650,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
 
       {backups.map((backup, place) => {
         const restorable = isRestorable(backup);
+        const notHereId = `${questionId}-not-here-${backup.operationId}`;
         return (
           <div
             key={backup.operationId}
@@ -688,7 +697,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                           setOptions(ASKED_NONE);
                           setAsking(backup.operationId);
                         }}
-                        disabled={isRestoring || isDeleting}
+                        // None of its records on this host: the note says where they are.
+                        disabled={isRestoring || isDeleting || backup.nothingHere === true}
+                        aria-describedby={backup.nothingHere ? notHereId : undefined}
                         // The keyboard stays on the row while a deletion or a
                         // restore runs: a disabled button drops the focus.
                         focusableWhenDisabled
@@ -702,6 +713,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                         variant="secondary"
                         size="sm"
                         onClick={() => onExport(backup.operationId)}
+                        disabled={backup.nothingHere === true}
+                        focusableWhenDisabled
+                        aria-describedby={backup.nothingHere ? notHereId : undefined}
                         data-testid={`export-backup-${backup.operationId}`}
                       >
                         {t('dataops.exportBackup')}
@@ -729,6 +743,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               />
               <CardBody>
                 <BackupObjects backup={backup} />
+                <NotHere
+                  id={notHereId}
+                  objects={backup.recordsNotHere}
+                  nothing={backup.nothingHere}
+                  className="mt-2"
+                  data-testid={`backup-not-here-${backup.operationId}`}
+                />
                 {/* What a Sync run wrote over, kept for its removal, which
                     gives it back: listed among the org's backups, it said
                     nothing of whose it was. */}
@@ -785,9 +806,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                   // A Sync run's: its removal gives these values back, and
                   // once the backup is deleted it no longer can.
                   question={
-                    backup.origin === 'sync'
-                      ? t('dataops.backupDeleteConfirmSync', { date: takenAt(backup, t) })
-                      : t('dataops.backupDeleteConfirm')
+                    backup.nothingHere
+                      ? t('dataops.notHere.deleteConfirm')
+                      : backup.origin === 'sync'
+                        ? t('dataops.backupDeleteConfirmSync', { date: takenAt(backup, t) })
+                        : t('dataops.backupDeleteConfirm')
                   }
                   onConfirm={() => {
                     const opener = deleteButtons.current.get(backup.operationId) ?? null;
@@ -868,9 +891,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             <DeleteQuestion
               id={questionId}
               confirmLabel={t('dataops.backupDeleteAll')}
-              question={t('dataops.backupDeleteAllConfirm', {
-                count: backups.length + sets.length,
-              })}
+              question={[
+                t('dataops.backupDeleteAllConfirm', { count: backups.length + sets.length }),
+                ...(elsewhere > 0 ? [t('dataops.notHere.deleteAll', { count: elsewhere })] : []),
+              ].join(' ')}
               onConfirm={() => {
                 afterDelete.current = {
                   gone: [...backups.map((b) => b.operationId), ...sets.map((s) => s.setId)],

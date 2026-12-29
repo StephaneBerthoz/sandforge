@@ -39,6 +39,8 @@ function createDeps(): HandlerDeps & { posted: Record<string, unknown>[] } {
     configStore: {
       get: <T>(key: string) => values.get(key) as T | undefined,
       set: (key: string, value: unknown) => values.set(key, value),
+      has: (key: string) => values.has(key),
+      delete: (key: string) => values.delete(key),
       getKeysByPrefix: (prefix: string) =>
         Array.from(values.keys()).filter((k) => k.startsWith(prefix)),
     } as unknown as HandlerDeps['configStore'],
@@ -231,6 +233,23 @@ describe('backup:export', () => {
     expect(error?.payload.message).toContain(
       'The backup of Contact is damaged at line 2 of its file',
     );
+  });
+
+  it('refuses to export a backup none of whose records is on this host, before any dialog', async () => {
+    // It saved a document with every object empty, and said it was saved.
+    const { store } = memoryStore();
+    deps.configStore.delete('backup:op-1:Account');
+    const { adapter, host } = dialog('/out/backup.json');
+    const handler = new DataOpsHandler(deps, adapter);
+    handler.setBackupRecordStore(store);
+
+    await handler.handle(msg('backup:export', { orgId: 'org-1', operationId: 'op-1' }));
+
+    expect(host.showSaveDialog).not.toHaveBeenCalled();
+    expect(deps.posted.at(-1)).toMatchObject({
+      type: 'dataops:error',
+      payload: { code: 'BACKUP_RECORDS_GONE' },
+    });
   });
 
   it('refuses to export a backup belonging to another org, before any dialog', async () => {

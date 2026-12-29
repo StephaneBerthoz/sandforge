@@ -751,6 +751,10 @@ export interface BackupSetSummary {
   wheres?: Record<string, string>;
   /** The objects a backup in slices has something to say of, beside their rows. */
   notes?: BackupObjectNotes[];
+  /** The slices whose records are not on this host, by number, as a backup's listing says its objects. */
+  slicesNotHere?: number[];
+  /** Set when no slice has its records on this host: nothing can be restored from it. */
+  nothingHere?: true;
   /** What DataOps erased of a person since the set began, as a backup's listing says it. */
   erasedSince?: RewindErasedSince;
   /**

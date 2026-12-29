@@ -10,7 +10,6 @@ import type {
   AnonymizePreviewValue,
   AuditObjectCounts,
   AutomaticMaskingPlan,
-  BackupExportObject,
   BackupObjectHeld,
   BackupSummary,
   DataOpsAct,
@@ -123,8 +122,16 @@ import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js';
 import { addNotes, countRows, notesOf, notesWords } from '../../modules/dataops/backupNotes.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { writeBackupDocument } from '../../modules/dataops/backupDocument.js';
 import { UnlistedBackups } from '../../modules/dataops/unlistedBackups.js';
 import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
+import {
+  notHereListed,
+  recordsGoneOf,
+  recordsGoneRefusal,
+  slicesGoneOf,
+  slicesNotHereListed,
+} from '../../modules/dataops/recordsGone.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import {
   NotHeldTally,
@@ -3465,6 +3472,8 @@ export class DataOpsHandler implements DomainHandler {
       );
       return [];
     });
+    // Listed on every host, its records on the one where it was taken: said of each.
+    const gone = await recordsGoneOf(this.deps.configStore, this.backupRecords);
     const backups: BackupSummary[] = [];
     for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
       if (key.slice('backup:'.length).includes(':')) continue;
@@ -3494,6 +3503,7 @@ export class DataOpsHandler implements DomainHandler {
         // A masking run's, which the Backups tab offers to verify.
         ...maskingListedOf(key.slice('backup:'.length), meta),
         ...(meta.readAs ? { readAs: meta.readAs } : {}),
+        ...notHereListed(gone.get(key.slice('backup:'.length))),
         ...erasedListedOf(
           erasures,
           meta.timestamp,
@@ -3508,6 +3518,7 @@ export class DataOpsHandler implements DomainHandler {
       .list(parsed.orgId)
       .map((set) => ({
         ...backupSetSummaryOf(set),
+        ...slicesNotHereListed(slicesGoneOf(set, gone)),
         ...erasedListedOf(
           erasures,
           set.startedAt,
@@ -3546,7 +3557,11 @@ export class DataOpsHandler implements DomainHandler {
     try {
       found = await readLocalCopies(
         orgNamesOf(parsed.orgId, this.deps.orgManager.getOrg(parsed.orgId), refreshed),
-        { journalRoot: journalRootOf(), window: this.deps.configStore },
+        {
+          journalRoot: journalRootOf(),
+          window: this.deps.configStore,
+          windowFiles: this.backupRecords,
+        },
         parsed.before,
       );
     } catch (err: unknown) {
@@ -3607,9 +3622,22 @@ export class DataOpsHandler implements DomainHandler {
       return;
     }
 
+    const gone = await recordsGoneRefusal(this.deps.configStore, this.backupRecords, {
+      id: parsed.operationId,
+      act: 'export',
+      parts: (meta.objects ?? []).map((o) => ({ snapshotId: parsed.operationId, ...o })),
+    });
+    if (gone) {
+      sendHandlerError(this.deps, msg.type, 'dataops:error', msg, gone, { code: gone.code });
+      return;
+    }
+
     const saved = await this.saveDialog.saveStream(
       `sandforge-backup-${parsed.operationId}.json`,
-      (append) => this.writeBackupDocument(parsed, meta, append),
+      (append) =>
+        writeBackupDocument(parsed, meta, append, (object) =>
+          this.backupBatches(parsed.operationId, object),
+        ),
       ['json'],
     );
     if (saved.status === 'error') {
@@ -3633,51 +3661,6 @@ export class DataOpsHandler implements DomainHandler {
     this.deps.broker.postToWebview(response);
     // Not the path: where a person keeps an export is theirs.
     this.deps.log(`[TX] ${response.type} id=${response.id} ${saved.status}`);
-  }
-
-  /**
-   * Write a backup's export document through `append`, a batch of records
-   * at a time: never more than one batch of the backup in memory.
-   *
-   * @param backup - The backup's id and the org it was taken from.
-   * @param meta - The backup's metadata.
-   * @returns Per object, the records written.
-   */
-  private async writeBackupDocument(
-    backup: { operationId: string; orgId: string },
-    meta: { timestamp?: string; totalRecords?: number; objects?: Array<{ objectApiName: string }> },
-    append: (text: string) => Promise<void>,
-  ): Promise<BackupExportObject[]> {
-    const { operationId } = backup;
-    const header: Array<[string, string | number]> = [
-      ['sandforgeBackupVersion', 1],
-      ['operationId', operationId],
-      ['orgId', backup.orgId],
-      ['timestamp', meta.timestamp ?? ''],
-      ['totalRecords', meta.totalRecords ?? 0],
-    ];
-    const fields = header.map(([key, value]) => `  "${key}": ${JSON.stringify(value)},\n`);
-    await append(`{\n${fields.join('')}  "objects": {`);
-    const written: BackupExportObject[] = [];
-    for (const { objectApiName } of meta.objects ?? []) {
-      // One key per object, as the document built whole had it.
-      if (written.some((w) => w.objectApiName === objectApiName)) continue;
-      await append(`${written.length > 0 ? ',' : ''}\n    ${JSON.stringify(objectApiName)}: [`);
-      let records = 0;
-      for await (const batch of await this.backupBatches(operationId, objectApiName)) {
-        if (batch.length === 0) continue;
-        await append(
-          batch
-            .map((record, i) => `${records + i > 0 ? ',' : ''}\n      ${JSON.stringify(record)}`)
-            .join(''),
-        );
-        records += batch.length;
-      }
-      await append(records > 0 ? '\n    ]' : ']');
-      written.push({ objectApiName, records });
-    }
-    await append(`${written.length > 0 ? '\n  ' : ''}}\n}\n`);
-    return written;
   }
 
   /**
@@ -3943,6 +3926,25 @@ export class DataOpsHandler implements DomainHandler {
             `belongs to the org that holds it: to bring these records from ${from} into ` +
             `${into}, copy them with Forge or Sync.`,
         );
+      }
+
+      // Before the org is read further, and before anything is asked: with
+      // none of its records here, a restore wrote nothing and said "completed".
+      const gone = await recordsGoneRefusal(this.deps.configStore, this.backupRecords, {
+        id: payload.operationId,
+        act: 'restore',
+        parts,
+        deleteLine: this.onCommandLine
+          ? `sandforge backup --delete ${payload.operationId}`
+          : undefined,
+      });
+      if (gone) {
+        sendHandlerError(this.deps, msg.type, 'dataops:error', msg, gone, { code: gone.code });
+        sendOperationFailed(this.deps, rollbackOpId, gone.message, false, {
+          context: failure,
+          authored: true,
+        });
+        return;
       }
 
       run = {

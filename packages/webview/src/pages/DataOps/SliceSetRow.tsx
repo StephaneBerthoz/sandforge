@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { BackupNotes } from './BackupNotes';
 import { DeleteQuestion } from './DeleteQuestion';
+import { NotHere } from './NotHere';
 
 /** The word for where a slice stands, in the interface language. */
 const SLICE_STATE_KEYS: Record<SliceState, string> = {
@@ -45,7 +46,20 @@ export const SliceTable: React.FC<{
   /** Why no slice can be restored now, by the id of the sentence that says it. */
   restoreHeldBy?: string;
   restoreDisabled?: boolean;
-}> = ({ slices, kind, testId, onRestore, restoreHeldBy, restoreDisabled = false }) => {
+  /** The slices whose records are not on this host, which no restore from here puts back. */
+  notHere?: readonly number[];
+  /** The id of the sentence that says so. */
+  notHereId?: string;
+}> = ({
+  slices,
+  kind,
+  testId,
+  onRestore,
+  restoreHeldBy,
+  restoreDisabled = false,
+  notHere = [],
+  notHereId,
+}) => {
   const { t } = useTranslation();
   const masking = kind === 'masking';
   return (
@@ -121,9 +135,13 @@ export const SliceTable: React.FC<{
                     variant="ghost"
                     size="sm"
                     onClick={() => onRestore(slice.index)}
-                    disabled={restoreDisabled}
-                    focusableWhenDisabled={restoreHeldBy !== undefined}
-                    aria-describedby={restoreHeldBy}
+                    disabled={restoreDisabled || notHere.includes(slice.index)}
+                    focusableWhenDisabled={
+                      restoreHeldBy !== undefined || notHere.includes(slice.index)
+                    }
+                    aria-describedby={
+                      restoreHeldBy ?? (notHere.includes(slice.index) ? notHereId : undefined)
+                    }
                     data-testid={`${testId}-${slice.index}-restore`}
                   >
                     {t('dataops.slices.set.restoreSlice', { index: formatNumber(slice.index) })}
@@ -170,6 +188,7 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
   const { t } = useTranslation();
   const slicesId = useId();
   const heldId = useId();
+  const notHereId = useId();
   const questionId = useId();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [askingDelete, setAskingDelete] = useState(false);
@@ -178,6 +197,8 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
   const state = SET_STATE[set.state];
   const filters = Object.entries(set.wheres ?? {});
   const restorable = set.slices.some((s) => s.state !== 'pending');
+  /** What holds a restore, by the id of the sentence that says it: its run still open, or its records elsewhere. */
+  const restoreHeldBy = openRun ? heldId : set.nothingHere ? notHereId : undefined;
   return (
     <div
       className="flex flex-col gap-2 rounded border border-subtle bg-surface-1 p-3"
@@ -214,6 +235,12 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
         </p>
       )}
       <BackupNotes id={set.setId} objects={set.notes ?? []} />
+      <NotHere
+        id={notHereId}
+        slices={set.slicesNotHere}
+        nothing={set.nothingHere}
+        data-testid={`${testId}-not-here`}
+      />
       {openRun && onRestore && (
         <p id={heldId} className="text-xs text-text-primary" data-testid={`${testId}-held`}>
           {t('dataops.slices.set.openHeld')}
@@ -242,9 +269,9 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
             variant="primary"
             size="sm"
             onClick={() => onRestore()}
-            disabled={busy || openRun}
-            focusableWhenDisabled={openRun}
-            {...(openRun ? { 'aria-describedby': heldId } : {})}
+            disabled={busy || restoreHeldBy !== undefined}
+            focusableWhenDisabled={restoreHeldBy !== undefined}
+            aria-describedby={restoreHeldBy}
             data-testid={`${testId}-all`}
           >
             {t('dataops.slices.set.restoreAll')}
@@ -268,7 +295,9 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
         <DeleteQuestion
           id={questionId}
           testId={`${testId}-delete`}
-          question={t('dataops.slices.set.deleteConfirm')}
+          question={t(
+            set.nothingHere ? 'dataops.notHere.deleteConfirm' : 'dataops.slices.set.deleteConfirm',
+          )}
           confirmLabel={t('dataops.slices.set.delete')}
           onConfirm={() => {
             setAskingDelete(false);
@@ -290,8 +319,9 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
             {...(onRestore
               ? {
                   onRestore: (index: number) => onRestore([index]),
-                  restoreDisabled: busy || openRun,
-                  ...(openRun ? { restoreHeldBy: heldId } : {}),
+                  restoreDisabled: busy || restoreHeldBy !== undefined,
+                  ...(restoreHeldBy !== undefined ? { restoreHeldBy } : {}),
+                  ...(set.slicesNotHere ? { notHere: set.slicesNotHere, notHereId } : {}),
                 }
               : {})}
           />

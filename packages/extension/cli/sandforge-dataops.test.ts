@@ -1061,6 +1061,27 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain('Rollback completed: 20 records restored');
     });
 
+    it('refuses a restore of a snapshot whose records are gone before it asks, and names the line that takes it off the list', async () => {
+      fileConfigStore(join(store, 'snapshots.json')).set(
+        'backup:gone-1',
+        {
+          operationId: 'gone-1',
+          orgId: 'ORG',
+          objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+        },
+        'backups',
+      );
+
+      const code = await run('anonymize', '--org', 'ORG', '--restore', 'gone-1', '--yes', '--json');
+
+      expect(code).toBe(1);
+      expect(stderr).toContain('refused (BACKUP_RECORDS_GONE)');
+      expect(stderr).toContain(
+        `${commandOf('backup')} --delete gone-1 --store ${typedWord(store)} takes it off the list`,
+      );
+      expect(JSON.parse(stdout)).toMatchObject({ refusal: { code: 'BACKUP_RECORDS_GONE' } });
+    });
+
     it('says that --yes answers no to a restore into a sandbox refreshed since, and to answer it in a terminal', async () => {
       // A CI step with --yes was told the restore "was not confirmed", and
       // the only flag it has to confirm with is the one that said no.

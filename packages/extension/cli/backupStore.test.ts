@@ -202,6 +202,11 @@ describe('what a restore and a listing read of a set of slices, from the store a
       words: 'set set-1 (the 2 slice(s) not put back yet, of 3)',
       objects: [{ objectApiName: 'Contact', records: 140 }],
       totalRecords: 140,
+      // What it reads: the snapshots of the slices still to put back.
+      parts: [
+        { snapshotId: 'set-1-s0001', objectApiName: 'Contact', recordCount: 100 },
+        { snapshotId: 'set-1-s0003', objectApiName: 'Contact', recordCount: 40 },
+      ],
       // When the set began: an erasure since is read against it.
       keptAt: '2026-11-01T08:00:00.000Z',
     });

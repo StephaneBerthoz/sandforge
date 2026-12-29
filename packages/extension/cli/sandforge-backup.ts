@@ -36,6 +36,7 @@ import {
   openBackupStore,
   restoredSliceLines,
   restoreErasedSince,
+  restoreGoneRefusal,
   restoreTargetOf,
   setExpiresAt,
   setLine,
@@ -65,7 +66,12 @@ import { refusedJson, refusedLine, type RunRefusal } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
 import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import { goneWords, recordsGoneOf, slicesGoneOf, type RecordsGone } from './recordsGone.js';
+import {
+  goneWords,
+  recordsGoneOf,
+  slicesGoneOf,
+  type RecordsGone,
+} from '../src/modules/dataops/recordsGone.js';
 import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { listedNotes, notesWords } from '../src/modules/dataops/backupNotes.js';
@@ -564,6 +570,28 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
     }
     return;
+  }
+
+  if (args.restoreId) {
+    // None of its records left in the store: refused before the org is
+    // reached, where it asked its question, read the org and wrote nothing.
+    const target = restoreTargetOf(configStore, args.restoreId, {
+      ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
+      rewriteAll: args.rewriteAll,
+    });
+    const gone =
+      target && (await restoreGoneRefusal(configStore, args.storeDir, args.restoreId, target));
+    if (gone) {
+      const refusal = { code: gone.code, message: gone.message };
+      process.stderr.write(`${refusedLine(refusal)}\n`);
+      process.exitCode = 1;
+      if (args.json) {
+        process.stdout.write(
+          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal }, null, 2)}\n`,
+        );
+      }
+      return;
+    }
   }
 
   const org = await loadOrg(args.org);

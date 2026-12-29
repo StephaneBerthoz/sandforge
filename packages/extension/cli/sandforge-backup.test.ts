@@ -61,7 +61,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { countsLine } from './sandforge-audit.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 
@@ -475,6 +475,39 @@ describe('against an org', () => {
         answered ? ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED'] : undefined,
       );
       expect(refused.posted.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('refuses to restore a snapshot whose records are gone, before the org is reached, and the line it names takes it off the list', async () => {
+    // It asked its question, read the org, wrote nothing and ended on "completed", exit 3.
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      const { upsert } = orgOf(contactsOf(2));
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      const id = snapshotOf(backup.posted);
+      rmSync(join(store, 'backups', `${id}__Contact.ndjson`));
+      vi.mocked(loadOrg).mockClear();
+      let said = '';
+      const stderr = vi
+        .spyOn(process.stderr, 'write')
+        .mockImplementation((chunk: string | Uint8Array) => {
+          said += String(chunk);
+          return true;
+        });
+
+      const refused = await run(store, '--org', 'ORG', '--restore', id, '--yes');
+
+      stderr.mockRestore();
+      const line = `${commandOf('backup')} --delete ${id} --store ${typedWord(store)}`;
+      expect(refused.code).toBe(1);
+      expect(said).toContain('refused (BACKUP_RECORDS_GONE)');
+      expect(said).toContain(`${line} takes it off the list`);
+      expect(loadOrg).not.toHaveBeenCalled();
+      expect(upsert).not.toHaveBeenCalled();
+
+      expect((await run(store, '--delete', id)).code).toBeUndefined();
+      const list = fileConfigStore(join(store, 'snapshots.json'));
+      expect(list.get(`backup:${id}`)).toBeUndefined();
     });
   });
 

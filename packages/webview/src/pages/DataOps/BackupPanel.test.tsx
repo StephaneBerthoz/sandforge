@@ -57,6 +57,79 @@ describe('BackupPanel', () => {
     expect(screen.getAllByTestId('masking-verify-btn')).toHaveLength(1);
   });
 
+  it('restores and exports nothing of a backup whose records are on another host, and says which window can', () => {
+    // It asked its question, put back nothing and said "completed".
+    const onRestore = vi.fn();
+    const onExport = vi.fn();
+    render(
+      <BackupPanel
+        orgName="dev1"
+        backups={[{ ...backups[0], recordsNotHere: ['Account'], nothingHere: true }]}
+        onRestore={onRestore}
+        onExport={onExport}
+        onDelete={vi.fn()}
+        onDeleteAll={vi.fn()}
+      />,
+    );
+
+    const note = screen.getByTestId('backup-not-here-op-1');
+    expect(note.textContent).toBe(en.dataops.notHere.all);
+    for (const id of ['restore-btn-op-1', 'export-backup-op-1']) {
+      const button = screen.getByTestId(id);
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.getAttribute('aria-describedby')).toBe(note.id);
+      fireEvent.click(button);
+    }
+    expect(screen.queryByTestId('danger-confirm-btn')).toBeNull();
+    expect(onExport).not.toHaveBeenCalled();
+
+    // Its deletion says that the records stay where they are.
+    fireEvent.click(screen.getByTestId('delete-backup-btn-op-1'));
+    expect(screen.getByTestId('delete-backup-question').textContent).toContain(
+      en.dataops.notHere.deleteConfirm,
+    );
+    expect(onRestore).not.toHaveBeenCalled();
+  });
+
+  it('restores a backup that lost one object to another host, and says which is left out', () => {
+    render(
+      <BackupPanel
+        orgName="dev1"
+        backups={[
+          {
+            ...backups[0],
+            objectResults: [
+              { objectApiName: 'Account', recordCount: 100 },
+              { objectApiName: 'Contact', recordCount: 5 },
+            ],
+            recordsNotHere: ['Contact'],
+          },
+        ]}
+        onRestore={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('backup-not-here-op-1').textContent).toContain(
+      'The records of Contact are not on this host',
+    );
+    expect(screen.getByTestId('restore-btn-op-1').getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('says, before a Delete all, how many of the backups have their records on another host', () => {
+    render(
+      <BackupPanel
+        orgName="dev1"
+        backups={[backups[0], { ...backups[0], operationId: 'op-far', nothingHere: true }]}
+        onDeleteAll={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('delete-all-backups-btn'));
+
+    expect(screen.getByTestId('delete-backup-question').textContent).toContain(
+      en.dataops.notHere.deleteAll_one.replace('{{count}}', '1'),
+    );
+  });
+
   it('should render the panel', () => {
     render(<BackupPanel />);
     expect(screen.getByTestId('backup-panel')).toBeDefined();

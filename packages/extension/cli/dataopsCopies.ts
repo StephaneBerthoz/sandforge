@@ -21,6 +21,7 @@ import {
   readLocalCopies,
   snapshotStoreOf,
 } from '../src/modules/dataops/localCopies.js';
+import { goneWords } from '../src/modules/dataops/recordsGone.js';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { commandOf, typedWord } from './invocation.js';
 
@@ -132,6 +133,14 @@ function goesWith(copy: LocalCopy): string | undefined {
   return undefined;
 }
 
+/** What of a copy is no longer in its folder, in the words of `sandforge backup --list`. */
+function goneOf(copy: LocalCopy): string | undefined {
+  const what =
+    copy.recordsGone?.join(', ') ??
+    (copy.slicesGone ? `slice(s) ${copy.slicesGone.join(', ')}` : undefined);
+  return what === undefined ? undefined : goneWords(what, copy.nothingLeft === true);
+}
+
 /** One copy, as a line. */
 function copyLine(copy: LocalCopy): string {
   const what = [
@@ -203,6 +212,8 @@ export async function runCopies(
   for (const copy of found.copies) {
     lines.push(copyLine(copy));
     if (copy.folder !== undefined) lines.push(`    in ${copy.folder}`);
+    const gone = goneOf(copy);
+    if (gone !== undefined) lines.push(`    ${gone}`);
     const line = deleteLineOf(copy, args.org, defaultStore);
     if (line !== undefined) lines.push(`    delete: ${line}`);
     const goes = goesWith(copy);

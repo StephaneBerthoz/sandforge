@@ -158,6 +158,40 @@ describe('LocalCopiesBefore', () => {
     );
   });
 
+  it('counts no copy whose records are not here, and says apart the backups whose records are on another host', () => {
+    // It counted them as copies kept here, and offered to delete them: the
+    // values stayed where they are, in no list.
+    found.data = {
+      ...EVERY_STORE,
+      copies: [
+        copy('backup', 'bk-1'),
+        { ...copy('backup', 'bk-far'), recordsGone: ['Contact'], nothingLeft: true },
+        { ...copy('snapshot', 'cli-op-1'), recordsGone: ['Contact'], nothingLeft: true },
+      ],
+    };
+    const { rerender } = render(
+      <LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />,
+    );
+
+    expect(screen.getByTestId('dsr-backups-kinds').querySelectorAll('li')).toHaveLength(1);
+    expect(screen.queryByTestId('dsr-backups-terminal')).toBeNull();
+    expect(screen.getByTestId('dsr-backups-elsewhere').textContent).toBe(
+      en.dataops.copies.elsewhere_one.replace('{{count}}', '1'),
+    );
+    fireEvent.click(screen.getByTestId('dsr-backups-delete'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
+    expect(mutations['backup:delete']?.mutate).toHaveBeenCalledWith({
+      orgId: 'org-1',
+      operationIds: ['bk-1'],
+    });
+
+    // The only one left: still said, with nothing to delete from here.
+    found.data = { ...found.data, copies: [found.data.copies[1]!] };
+    rerender(<LocalCopiesBefore orgId="org-1" after="masking" testId="dsr-backups" />);
+    expect(screen.getByTestId('dsr-backups-elsewhere')).toBeDefined();
+    expect(screen.queryByTestId('dsr-backups-delete')).toBeNull();
+  });
+
   it('names a folder that could not be read, its copies not counted', () => {
     found.data = {
       organizationIds: [],

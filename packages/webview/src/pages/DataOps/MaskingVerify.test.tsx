@@ -248,6 +248,34 @@ describe('MaskingVerify', () => {
     );
   });
 
+  it('says the values are on another host, or their file damaged, rather than an org that refused the read', () => {
+    const base = found();
+    const answered = (notReadCode: string): string => {
+      verify.data = found({
+        verdict: 'incomplete',
+        objects: [
+          { ...base.objects[0]!, fields: [], elsewhere: [], verified: 0, notRead: 3, notReadCode },
+        ],
+        totals: { ...base.totals, verified: 0, notRead: 3, valuesLeft: 0, foundElsewhere: 0 },
+      });
+      const { container, unmount } = render(
+        <MaskingVerify orgId="org-1" backupId="run-1-snapshot" />,
+      );
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+
+    expect(answered('NOT_ON_THIS_MACHINE')).toContain(
+      'Contact: the values this masking wrote over are not on this host, so there is nothing to ' +
+        'compare its records with. Verify it from a window on the host where the masking ran.',
+    );
+    expect(answered('SNAPSHOT_DAMAGED')).toContain('no longer gives them all back');
+    expect(answered('INSUFFICIENT_ACCESS')).toContain(
+      'the org refused the read (INSUFFICIENT_ACCESS)',
+    );
+  });
+
   it('says a clean verification, and its counts', () => {
     verify.data = found({
       verdict: 'clean',

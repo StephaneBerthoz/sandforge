@@ -29,6 +29,12 @@ export type MaskingVerifiedFrom = 'snapshot' | 'slices' | 'clone';
 export const FIELDS_NOT_RECORDED = 'FIELDS_NOT_RECORDED';
 
 /**
+ * Why the records of an object, or of a slice of it, were not compared: the
+ * values the masking wrote over are not on this machine.
+ */
+export const NOT_ON_THIS_MACHINE = 'NOT_ON_THIS_MACHINE';
+
+/**
  * What a verification concludes: `clean`, every record kept was read and none
  * holds a value it held before; `left`, some still hold one, in the masked
  * field, elsewhere in the record, or in the field history — of a clone, or a

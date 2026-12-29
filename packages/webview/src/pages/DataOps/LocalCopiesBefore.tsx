@@ -104,7 +104,12 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
     if (settled) refetch.current();
   }, [settled]);
 
-  const copies = found.data?.copies ?? [];
+  // One with none of its records left holds nothing to delete or to bring back
+  // here. Of the Backups tab, they can be on another host: said apart, as
+  // deleting it from here would leave them there, in no list.
+  const listed = found.data?.copies ?? [];
+  const copies = listed.filter((c) => c.nothingLeft !== true);
+  const elsewhere = listed.filter((c) => c.kind === 'backup' && c.nothingLeft === true).length;
   const unread = found.data?.unread ?? [];
   const counts = countsOf(copies);
   const deletable = copies.filter((c) => c.kind === 'backup' || c.kind === 'checkpoint');
@@ -127,7 +132,7 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
       )}
     </div>
   );
-  if (copies.length === 0 && unread.length === 0) return deleted || null;
+  if (copies.length === 0 && unread.length === 0 && elsewhere === 0) return deleted || null;
 
   const date =
     formatStoredDate(before, (d) =>
@@ -163,6 +168,11 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
           // its warning background in the light themes.
           <p data-testid={`${testId}-terminal`}>
             {t('dataops.copies.terminal', { count: atTerminal })}
+          </p>
+        )}
+        {elsewhere > 0 && (
+          <p data-testid={`${testId}-elsewhere`}>
+            {t('dataops.copies.elsewhere', { count: elsewhere })}
           </p>
         )}
         {unread.length > 0 && (

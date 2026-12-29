@@ -143,7 +143,16 @@ and **Delete**:
 - `sandforge backup --list` says of a backup, or of a set of slices, what is
   "no longer on this machine", and whether a restore still puts back the rest
   or there is nothing left to put back (`recordsGone`, `slicesGone` and
-  `nothingLeft` with `--json`)
+  `nothingLeft` with `--json`). `sandforge dataops copies` says the same of
+  each copy, over the line that deletes it
+- VS Code lists a backup in the windows of every host it opens -- this
+  computer, WSL, an SSH host, a container -- and keeps its records on the host
+  where it was taken. The Backups tab says of a backup, or of a set, what is
+  not on this host, by object or by slice. With none of it here, **Restore…**
+  and **Export** are off: a window on the host where it was taken restores it.
+  Deleted from another host, it leaves the list of them all, its records stay
+  where they are, and the question says so. A folder that cannot be read says
+  nothing: not known is not gone
 - A backup that reached the cap on an object says so on the Backups tab and
   in Apply's restore check, per object: the records it read,
   the records the object held, and that it stopped at the cap. A restore of
@@ -227,6 +236,13 @@ Restore data from a previously saved backup:
 What a restore does, in order:
 
 - Refuses a backup taken from a different org than the one selected
+- Refuses, before it asks anything, a backup or a set none of whose records is
+  here (`BACKUP_RECORDS_GONE`): `sandforge backup --restore` and `sandforge
+  dataops anonymize --restore` end on exit 1 with the line that takes it off
+  the list, and the Backups tab with the window that can restore it. Up to
+  1.95.0 it asked its question, wrote nothing and said "Rollback completed: 0
+  records restored". One that lost only some of its records puts back the
+  others, and says which it did not
 - Refuses, before it reads the org any further and writes anything, a backup
   or a set kept before a subject erasure DataOps made on this machine of an
   object the restore writes (`RESTORE_PREDATES_ERASURE`): the backup still
@@ -1709,6 +1725,11 @@ that cannot be read is named, and its copies are not counted.
   counted, and deleted from a terminal, which `sandforge dataops copies`
   gives the line for. The Backups tab asks for its list again once backups
   are deleted from either offer.
+- **A copy whose records are not here** is not counted among them, nor in
+  those **In this org** and `sandforge audit --left` count: it holds no value
+  on this machine. A backup of the Backups tab whose records are on another
+  host is said apart, and is not deleted by the offer: a window on that host
+  deletes it with its records.
 
 From the command line, without the editor and reaching no org:
 
@@ -1719,16 +1740,19 @@ npx sandforge dataops copies --org <alias|username|00D…> [--before 2026-11-20T
 It names each copy with when it was taken, its records and objects, its
 folder, and the line that deletes it: `sandforge backup --delete <id>` for a
 snapshot, with `--store` when it is not in the default store, and no `--org`:
-the id names the snapshot, of whatever alias it was taken under; `sandforge
-checkpoint delete --org <alias> --checkpoint <id>` for a checkpoint, the
-journals of its rewinds with it. An environment's snapshot goes with that
-environment's `sandforge env destroy`, or an apply once its resource is gone
-from the file. `--org` given an Organization Id names the copies of that org
-under any alias; `--before <instant>` keeps those taken up to it;
-`--store <dir>` reads that store in place of the default one; `--json` gives
-them, each with its `deleteLine`. The editor's own backups are not read from a
-terminal: the Backups tab lists them. It writes and deletes nothing: exit `0`,
-or `3` when a folder could not be read.
+the id names the snapshot, of whatever alias it was taken under. A snapshot
+that lost records of an object, or a slice, says so above that line, as
+`sandforge backup --list` does (`recordsGone`, `slicesGone`, `nothingLeft` with
+`--json`); with none left, it holds no value and that line takes it off the
+list. A checkpoint gets `sandforge checkpoint delete --org <alias> --checkpoint
+<id>`, the journals of its rewinds with it. An environment's snapshot goes with
+that environment's `sandforge env destroy`, or an apply once its resource is
+gone from the file. `--org` given an Organization Id names the copies of that
+org under any alias; `--before <instant>` keeps those taken up to it; `--store
+<dir>` reads that store in place of the default one; `--json` gives them, each
+with its `deleteLine`. The editor's own backups are not read from a terminal:
+the Backups tab lists them. It writes and deletes nothing: exit `0`, or `3`
+when a folder could not be read.
 
 ### Personal data (GDPR/CCPA)
 

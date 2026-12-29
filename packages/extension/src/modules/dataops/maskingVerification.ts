@@ -47,7 +47,7 @@ import type {
   MaskingVerifiedRule,
   MaskingVerifiedTotals,
 } from '@sandforge/shared';
-import { phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
+import { NOT_ON_THIS_MACHINE, phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
 
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
@@ -647,7 +647,7 @@ export async function verifyMasking(
     for (const part of parts) {
       const batches = await reads.kept(part.snapshotId, objectApiName, RECORDS_PER_CALL);
       if (!batches) {
-        notRead(part.records, 'NOT_ON_THIS_MACHINE');
+        notRead(part.records, NOT_ON_THIS_MACHINE);
         continue;
       }
       const comesBack = whatComesBack(batches, objectApiName, part.records, (missing) => {

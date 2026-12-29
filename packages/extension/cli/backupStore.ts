@@ -26,7 +26,13 @@ import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/Backu
 import { listedNotes } from '../src/modules/dataops/backupNotes.js';
 import { erasedSinceKept, erasuresOf } from '../src/modules/dataops/restoreErasure.js';
 import { fileRunKeys, type RunKeyStore } from '../src/modules/dataops/slices/runKeyStore.js';
+import {
+  recordsGoneRefusal,
+  type RecordsGoneError,
+  type RestoredPart,
+} from '../src/modules/dataops/recordsGone.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { commandOf, typedWord } from './invocation.js';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -224,6 +230,8 @@ export interface RestoreTarget {
   words: string;
   /** Per object, the records written back, as the read of what the org runs takes them. */
   objects: Array<{ objectApiName: string; records: number }>;
+  /** What it reads, each from its own snapshot: the snapshot's objects, or the set's slices. */
+  parts: RestoredPart[];
   totalRecords: number;
   /**
    * When the copy was kept — a snapshot's moment, the start of a set — and
@@ -269,6 +277,11 @@ export function restoreTargetOf(
           ? `slice ${meta.slice?.index ?? '?'} of set ${meta.setId}`
           : `snapshot ${id}`,
       objects,
+      parts: objects.map((o) => ({
+        snapshotId: id,
+        objectApiName: o.objectApiName,
+        recordCount: o.records,
+      })),
       totalRecords: meta.totalRecords ?? objects.reduce((sum, o) => sum + o.records, 0),
       ...(meta.timestamp !== undefined ? { keptAt: meta.timestamp } : {}),
       ...(meta.organizationId !== undefined ? { organizationId: meta.organizationId } : {}),
@@ -301,6 +314,11 @@ export function restoreTargetOf(
   return {
     words: `set ${id} (${which}, of ${taken.length})`,
     objects,
+    parts: chosen.map(({ objectApiName, slice }) => ({
+      snapshotId: slice.snapshotId,
+      objectApiName,
+      recordCount: slice.rows,
+    })),
     totalRecords: objects.reduce((sum, o) => sum + o.records, 0),
     keptAt: set.startedAt,
     ...(set.organizationId !== undefined ? { organizationId: set.organizationId } : {}),
@@ -422,4 +440,28 @@ export function setLine(set: BackupSet, days: number): string {
     `to ${set.size}  ${records} record(s)  ${set.kind}, ${listedSetStateOf(set)}  ` +
     (expires !== undefined ? `expires ${expires}` : 'kept (--max-age-days 0)')
   );
+}
+
+/** The line that takes a snapshot or a set off the list of a store, its files with it. */
+export function deleteSnapshotLine(id: string, storeDir: string): string {
+  const store = storeDir !== defaultBackupStoreOf() ? ` --store ${typedWord(storeDir)}` : '';
+  return `${commandOf('backup')} --delete ${id}${store}`;
+}
+
+/**
+ * Why a restore is refused before the org is read and before it asks
+ * anything: none of the records it would put back is in the store any more.
+ */
+export function restoreGoneRefusal(
+  store: ConfigStore,
+  storeDir: string,
+  id: string,
+  target: RestoreTarget,
+): Promise<RecordsGoneError | undefined> {
+  return recordsGoneRefusal(store, new BackupRecordStore(nodeBackupFiles(storeDir)), {
+    id,
+    act: 'restore',
+    parts: target.parts,
+    deleteLine: deleteSnapshotLine(id, storeDir),
+  });
 }

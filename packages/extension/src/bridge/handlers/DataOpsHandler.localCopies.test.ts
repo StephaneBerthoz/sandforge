@@ -37,7 +37,9 @@ function harness(
   const journal = mkdtempSync(join(tmpdir(), 'sandforge-copies-handler-test-'));
   made.push(journal);
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', journal);
-  mkdirSync(join(journal, 'backups'), { recursive: true });
+  // The snapshot's records beside its list, as the command line keeps them.
+  mkdirSync(join(journal, 'backups', 'backups'), { recursive: true });
+  writeFileSync(join(journal, 'backups', 'backups', 'cli-op-1__Contact.ndjson'), '');
   writeFileSync(
     join(journal, 'backups', 'snapshots.json'),
     JSON.stringify({

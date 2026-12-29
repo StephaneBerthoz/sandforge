@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { LocalCopy } from '@sandforge/shared';
@@ -171,6 +171,28 @@ describe('runCopies', () => {
       ],
       unread: [],
       notRead: ["the editor's backups, which its DataOps panel lists"],
+    });
+  });
+
+  it('says of a snapshot whose records are gone that there is nothing to put back, over the line that deletes it', async () => {
+    const root = journal();
+    const list = join(root, 'backups', 'snapshots.json');
+    const kept = JSON.parse(readFileSync(list, 'utf8')) as Record<string, unknown>;
+    delete kept['backup:cli-op-1:Contact'];
+    writeFileSync(list, JSON.stringify(kept));
+    const env = { SANDFORGE_JOURNAL_DIR: root };
+
+    const io = capture();
+    await runCopies({ org: ORG, json: false }, io, env);
+    expect(io.out.join('')).toContain(
+      '    no longer on this machine: Contact, nothing to put back\n' +
+        `    delete: ${commandOf('backup')} --delete cli-op-1\n`,
+    );
+
+    const asJson = capture();
+    await runCopies({ org: ORG, json: true }, asJson, env);
+    expect(JSON.parse(asJson.out.join(''))).toMatchObject({
+      copies: [{ id: 'cli-op-1', recordsGone: ['Contact'], nothingLeft: true }],
     });
   });
 

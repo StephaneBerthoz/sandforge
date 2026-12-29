@@ -47,6 +47,16 @@ export interface LocalCopy {
   environment?: { name: string; resource: string };
   /** Of a rewind's journal: the checkpoint it is kept in, and deleted with. */
   checkpointId?: string;
+  /**
+   * Of a snapshot, the objects whose records are no longer in its folder, by
+   * API name: deleted by hand, or, of a backup of the panel, kept on another
+   * host. Absent when every one is there, and when the folder was not read.
+   */
+  recordsGone?: string[];
+  /** Of a set of slices, the slices whose records are no longer there, by number. */
+  slicesGone?: number[];
+  /** Set when none of its records is there: it holds no value here, and a restore puts back nothing. */
+  nothingLeft?: true;
 }
 
 /** A place of this machine that could not be read: its copies are not counted. */

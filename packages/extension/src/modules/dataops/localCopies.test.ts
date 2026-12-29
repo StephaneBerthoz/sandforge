@@ -467,6 +467,68 @@ describe('copiesBefore', () => {
 });
 
 describe('readLocalCopies', () => {
+  it('says of a snapshot and of a set what of their records is no longer there, in each store', async () => {
+    const root = scratch();
+    const lost = (id: string): Record<string, unknown> => ({
+      value: JSON.stringify({
+        operationId: id,
+        orgId: 'DEV-SB',
+        timestamp: '2026-11-19T10:00:00.000Z',
+        objects: [
+          { objectApiName: 'Account', recordCount: 1 },
+          { objectApiName: 'Contact', recordCount: 2 },
+        ],
+      }),
+      category: 'backups',
+    });
+    for (const folder of [
+      join(root, 'backups'),
+      join(root, 'env', ORG, 'uat', 'dataops', 'mask'),
+    ]) {
+      mkdirSync(join(folder, 'backups'), { recursive: true });
+      writeFileSync(
+        join(folder, 'snapshots.json'),
+        JSON.stringify({ 'backup:part': lost('part'), 'backup:all': lost('all') }),
+      );
+      writeFileSync(join(folder, 'backups', 'part__Contact.ndjson'), '');
+    }
+    const window = memoryStore();
+    new BackupSetStore(window).save(setOf({ orgId: 'DEV-SB' }));
+    for (const id of ['set-1-s0001', 'set-1-s0002']) {
+      window.set(`backup:${id}`, {
+        operationId: id,
+        origin: 'slice',
+        objects: [{ objectApiName: 'Contact', recordCount: 100 }],
+      });
+    }
+
+    const found = await readLocalCopies(orgNamesOfLine('DEV-SB'), {
+      journalRoot: root,
+      window,
+      windowFiles: {
+        names: async () => new Set(['set-1-s0001__Contact.ndjson']),
+        namesOf: (id, object) => [`${id}__${object}.ndjson`],
+      },
+    });
+
+    const said = found.copies.map((copy) => ({
+      at: `${copy.kind} ${copy.id}`,
+      recordsGone: copy.recordsGone,
+      slicesGone: copy.slicesGone,
+      nothingLeft: copy.nothingLeft,
+    }));
+    expect(said).toHaveLength(5);
+    for (const kind of ['snapshot', 'environment']) {
+      expect(said).toContainEqual({ at: `${kind} part`, recordsGone: ['Account'] });
+      expect(said).toContainEqual({
+        at: `${kind} all`,
+        recordsGone: ['Account', 'Contact'],
+        nothingLeft: true,
+      });
+    }
+    expect(said).toContainEqual({ at: 'backup set-1', slicesGone: [2] });
+  });
+
   /** A journal folder holding a copy of the org in each store, and one of another org. */
   async function machine(): Promise<{ root: string; window: ConfigStore; checkpointDir: string }> {
     const root = scratch();

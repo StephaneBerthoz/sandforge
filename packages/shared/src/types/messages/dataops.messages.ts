@@ -154,6 +154,15 @@ export interface BackupSummary {
    */
   masking?: { templateId?: string; templateName?: string };
   /**
+   * The objects whose records are not on this host, by API name: VS Code
+   * lists a backup in the windows of every host, and its records are on the
+   * one where it was taken. Absent when every one is here, and when the
+   * folder could not be read.
+   */
+  recordsNotHere?: string[];
+  /** Set when none of its records is on this host: nothing can be restored or exported from it. */
+  nothingHere?: true;
+  /**
    * What DataOps on this machine erased of a person since the backup was
    * kept, on an object a restore of it writes: a restore would bring them
    * back, and is refused unless its question's box accepts it

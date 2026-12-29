@@ -141,6 +141,54 @@ describe('SliceSetRow', () => {
     expect(onRestore).not.toHaveBeenCalled();
   });
 
+  it('restores nothing of a set whose records are on another host, and says so to the keyboard and before its deletion', () => {
+    // It was restored: its question asked, nothing put back, and "completed".
+    const onRestore = vi.fn();
+    render(
+      <SliceSetRow
+        set={{ ...set, slicesNotHere: [1, 2, 3], nothingHere: true }}
+        expanded
+        onRestore={onRestore}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const all = screen.getByTestId('restore-set-set-1-all');
+    const one = screen.getByTestId('restore-set-set-1-slices-2-restore');
+    for (const button of [all, one]) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(
+        document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent,
+      ).toContain('Its records are not on this host');
+      fireEvent.click(button);
+    }
+    expect(onRestore).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('restore-set-set-1-delete'));
+    expect(screen.getByTestId('restore-set-set-1').textContent).toContain(
+      'they stay on the one where it was taken',
+    );
+  });
+
+  it('restores a set that lost a slice to another host, but not that slice', () => {
+    const onRestore = vi.fn();
+    render(<SliceSetRow set={{ ...set, slicesNotHere: [2] }} expanded onRestore={onRestore} />);
+
+    expect(screen.getByTestId('restore-set-set-1-not-here').textContent).toContain(
+      'The records of slice 2 are not on this host',
+    );
+    const gone = screen.getByTestId('restore-set-set-1-slices-2-restore');
+    expect(gone.getAttribute('aria-describedby')).toBe(
+      screen.getByTestId('restore-set-set-1-not-here').id,
+    );
+    fireEvent.click(gone);
+    expect(onRestore).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('restore-set-set-1-slices-3-restore'));
+    expect(onRestore).toHaveBeenLastCalledWith([3]);
+    fireEvent.click(screen.getByTestId('restore-set-set-1-all'));
+    expect(onRestore).toHaveBeenLastCalledWith();
+  });
+
   it('deletes the set only once its question is answered', () => {
     const onDelete = vi.fn();
     render(<SliceSetRow set={set} onDelete={onDelete} />);

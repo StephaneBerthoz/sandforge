@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import {
   FIELDS_NOT_RECORDED,
+  NOT_ON_THIS_MACHINE,
   type DataOpsAnonymizeVerifyExportResponse,
   type DataOpsAnonymizeVerifyOpenResponse,
   type MaskingAttestationFormat,
@@ -25,6 +26,16 @@ type ExportAnswer = DataOpsAnonymizeVerifyExportResponse['payload'];
 
 /** What the host answers the opening of a record with: what the browser did. */
 type OpenAnswer = DataOpsAnonymizeVerifyOpenResponse['payload'];
+
+/**
+ * Why records were not compared, when it was not the org that refused the
+ * read: the values the masking wrote over are on another host, or their file
+ * no longer gives them all back.
+ */
+const NOT_READ_KEYS: Readonly<Record<string, string>> = {
+  [NOT_ON_THIS_MACHINE]: 'dataops.verify.notHere',
+  SNAPSHOT_DAMAGED: 'dataops.verify.damaged',
+};
 
 /** The color each verdict is said in. */
 const VERDICT_CLASS: Record<MaskingVerdict, string> = {
@@ -349,7 +360,7 @@ export const VerificationResult: React.FC<{
           ) : (
             object.notReadCode !== undefined && (
               <p className="text-status-warning">
-                {t('dataops.verify.notRead', {
+                {t(NOT_READ_KEYS[object.notReadCode] ?? 'dataops.verify.notRead', {
                   object: object.objectApiName,
                   code: object.notReadCode,
                 })}

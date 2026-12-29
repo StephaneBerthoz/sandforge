@@ -491,6 +491,20 @@ describe('nodeBackupFiles', () => {
     },
   );
 
+  it('names what its folder holds, none before a first backup, and nothing at all when it does not read', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
+    const store = new BackupRecordStore(nodeBackupFiles(dir));
+    expect(await store.names()).toEqual(new Set());
+
+    await store.begin('op-1', 'Contact');
+    expect(await store.names()).toEqual(new Set(['op-1__Contact.ndjson']));
+
+    // A file where the folder should be: not known is not empty.
+    await rm(path.join(dir, 'backups'), { recursive: true });
+    await writeFile(path.join(dir, 'backups'), '');
+    expect(await store.names()).toBeUndefined();
+  });
+
   it('lists no file in a storage no backup has written to yet', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
 

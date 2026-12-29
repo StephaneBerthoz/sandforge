@@ -10,7 +10,11 @@
  */
 
 import { z } from 'zod';
-import { FIELDS_NOT_RECORDED, type MaskingVerification } from '@sandforge/shared';
+import {
+  FIELDS_NOT_RECORDED,
+  NOT_ON_THIS_MACHINE,
+  type MaskingVerification,
+} from '@sandforge/shared';
 
 import {
   CLONE_VERDICT_WORDS,
@@ -65,6 +69,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
         : `  ${object.objectApiName}: ${object.kept} kept, ${object.verified} verified, ` +
             `${object.gone} gone since, ${notRead}`,
     );
+    if (object.notReadCode === NOT_ON_THIS_MACHINE) {
+      lines.push(
+        `    the values the ${kept} kept of these records are no longer on this machine: there is ` +
+          'nothing to compare them with',
+      );
+    }
     if (object.notKept !== undefined && object.notKept > 0) {
       lines.push(
         `    not masked by this run: ${object.notKept} record(s) the snapshot holds no copy of, ` +

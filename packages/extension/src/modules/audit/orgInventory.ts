@@ -1616,9 +1616,10 @@ function notTrackedOf(trail: readonly AuditLogEntry[], org: InventoryOrg): Inven
   });
 }
 
-/** The copies the machine keeps, counted by kind. */
+/** The copies the machine keeps, counted by kind; one with none of its records left here is none. */
 function localCopiesOf(found: LocalCopiesFound): InventoryLocalCopies {
-  const count = (kind: string): number => found.copies.filter((copy) => copy.kind === kind).length;
+  const count = (kind: string): number =>
+    found.copies.filter((copy) => copy.kind === kind && copy.nothingLeft !== true).length;
   return {
     checkpoints: count('checkpoint'),
     rewinds: count('rewind'),

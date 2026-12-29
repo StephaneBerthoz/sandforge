@@ -1356,6 +1356,71 @@ describe('DataOpsHandler backup record storage', () => {
       });
     });
 
+    it('is refused before anything is asked when none of its records is on this host, and says which window puts them back', async () => {
+      // It asked its question, read the org, wrote nothing and said "completed".
+      const { handler, deps, config, files } = createHarness();
+      keepMeta(config, 'bk-gone', [{ objectApiName: 'Contact', recordCount: 3 }]);
+      const { upsert, order } = restoringOrg();
+
+      await handler.handle(rollbackMsg('bk-gone'));
+
+      const [refused] = postedOf(deps, 'dataops:error');
+      expect(refused?.payload).toMatchObject({ code: 'BACKUP_RECORDS_GONE' });
+      expect(JSON.stringify(refused?.payload)).toContain('from a window on that host');
+      expect(postedOf(deps, 'dataops:rollback:response')).toEqual([]);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(order).toEqual([]);
+
+      // Its file here, as in a window on that host, it goes.
+      await files.store.begin('bk-gone', 'Contact');
+      await files.store.append('bk-gone', 'Contact', contactsOf(3));
+      await handler.handle({ ...rollbackMsg('bk-gone'), id: 'rb-again' } as InboundRequest);
+      expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
+        totalRestored: 3,
+      });
+    });
+
+    it('is told from the list: the objects whose records are not here, of a backup and of a set', async () => {
+      const { handler, deps, config, files } = createHarness();
+      await files.store.begin('bk-part', 'Contact');
+      await files.store.begin('bk-whole', 'Contact');
+      const both = [
+        { objectApiName: 'Account', recordCount: 5 },
+        { objectApiName: 'Contact', recordCount: 3 },
+      ];
+      keepMeta(config, 'bk-part', both);
+      keepMeta(config, 'bk-gone', both);
+      keepMeta(config, 'bk-whole', [both[1]!]);
+      const listed = async (): Promise<Array<Record<string, unknown>>> => {
+        await handler.handle(
+          inboundRequest({
+            id: `list-${Math.random()}`,
+            type: 'backup:list',
+            timestamp: Date.now(),
+            payload: { orgId: 'org-1' },
+          } as BaseMessage),
+        );
+        return postedOf(deps, 'backup:list:result').at(-1)?.payload.backups as Array<
+          Record<string, unknown>
+        >;
+      };
+      const of = (all: Array<Record<string, unknown>>, id: string) =>
+        all.find((b) => b.operationId === id);
+
+      const all = await listed();
+      expect(of(all, 'bk-whole')).not.toHaveProperty('recordsNotHere');
+      expect(of(all, 'bk-part')).toMatchObject({ recordsNotHere: ['Account'] });
+      expect(of(all, 'bk-part')).not.toHaveProperty('nothingHere');
+      expect(of(all, 'bk-gone')).toMatchObject({
+        recordsNotHere: ['Account', 'Contact'],
+        nothingHere: true,
+      });
+
+      // The folder not read says nothing of any: not known is not gone.
+      vi.spyOn(files.store, 'names').mockResolvedValue(undefined);
+      expect(of(await listed(), 'bk-gone')).not.toHaveProperty('recordsNotHere');
+    });
+
     it('still reads backups written before the file store existed', async () => {
       const { handler, deps, config } = createHarness();
       keepMeta(config, 'bk-old', [{ objectApiName: 'Contact', recordCount: 2 }]);
@@ -1737,9 +1802,13 @@ describe('DataOpsHandler backup record storage', () => {
     });
 
     it('says so when an object’s records are no longer on disk', async () => {
-      const { handler, deps, config } = createHarness();
+      const { handler, deps, config, files } = createHarness();
+      await files.store.begin('bk-gone', 'Account');
+      await files.store.append('bk-gone', 'Account', [{ Id: '001-1', Name: 'Kept' }]);
+      // The other object's records are here: it is put back, and what is not is said.
       keepMeta(config, 'bk-gone', [
         { objectApiName: 'Contact', recordCount: 450, orgCount: 450, truncated: false },
+        { objectApiName: 'Account', recordCount: 1, orgCount: 1, truncated: false },
       ]);
       restoringOrg();
 

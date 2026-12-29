@@ -1915,3 +1915,27 @@ describe('publicInventoryOf', () => {
     expect(sent.rows[0]?.objects).toEqual([{ objectApiName: 'Account', left: 1 }]);
   });
 });
+
+describe('readOrgInventory: the copies this machine keeps', () => {
+  it('counts none of a snapshot whose records are gone: it holds no value of the org', async () => {
+    const inventory = await read({
+      localCopies: {
+        organizationIds: [ORG],
+        copies: [
+          { kind: 'snapshot', id: 'cli-op-1', objects: ['Contact'] },
+          { kind: 'snapshot', id: 'cli-op-2', objects: ['Contact', 'Lead'], recordsGone: ['Lead'] },
+          {
+            kind: 'snapshot',
+            id: 'cli-op-3',
+            objects: ['Contact'],
+            recordsGone: ['Contact'],
+            nothingLeft: true,
+          },
+        ],
+        unread: [],
+      },
+    });
+
+    expect(publicInventoryOf(inventory).localCopies).toMatchObject({ snapshots: 2, backups: 0 });
+  });
+});

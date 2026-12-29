@@ -29,6 +29,11 @@ export interface BackupRecordStoreDeps {
   rm: (filePath: string) => Promise<void>;
   /** The files directly in a directory, each with when it was last written; none when it is not there. */
   listFiles: (dirPath: string) => Promise<StoredFile[]>;
+  /**
+   * The names directly in a directory, links to files elsewhere among them;
+   * none when it is not there. Those of {@link listFiles} when absent.
+   */
+  names?: (dirPath: string) => Promise<ReadonlySet<string>>;
   /** Set for a dry run: the store removes no file, whatever it is asked. */
   readOnly?: true;
 }
@@ -81,6 +86,7 @@ export function nodeBackupFiles(storagePath: string): BackupRecordStoreDeps {
     },
     rm: (filePath) => rm(filePath, { force: true }),
     listFiles: (dirPath) => filesIn(dirPath),
+    names: (dirPath) => namesIn(dirPath),
   };
 }
 
@@ -108,7 +114,7 @@ async function appendWhole(filePath: string, content: string): Promise<void> {
  * link to a file on another disk is read by a restore like any other. None
  * when the directory is not there.
  */
-export async function namesIn(dirPath: string): Promise<ReadonlySet<string>> {
+async function namesIn(dirPath: string): Promise<ReadonlySet<string>> {
   try {
     return new Set(await readdir(dirPath));
   } catch (err: unknown) {
@@ -183,6 +189,16 @@ export class BackupRecordStore {
   /** The folder the backups' files go in: what a run in slices asks the disk's room of. */
   get directory(): string {
     return this.dir;
+  }
+
+  /** What the backups' folder holds, by name; undefined when it cannot be read: not known is not gone. */
+  async names(): Promise<ReadonlySet<string> | undefined> {
+    try {
+      if (this.deps.names) return await this.deps.names(this.dir);
+      return new Set((await this.deps.listFiles(this.dir)).map((file) => file.name));
+    } catch {
+      return undefined;
+    }
   }
 
   /** The names one object's records can be kept under, in one form or the other. */

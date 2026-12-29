@@ -35,6 +35,13 @@ import {
   defaultCheckpointLocksDir,
   defaultCheckpointStoreRoot,
 } from '../checkpoint/OrgCheckpointStore.js';
+import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
+import {
+  recordsGoneOf,
+  slicesGoneOf,
+  type RecordsGone,
+  type SnapshotFiles,
+} from './recordsGone.js';
 import { BackupSetStore, backupSetSummaryOf } from './slices/backupSet.js';
 
 /** The file a DataOps store lists its snapshots in: a command line's, an environment's. */
@@ -142,6 +149,8 @@ interface StorePlace {
   environment?: { name: string; resource: string };
   /** The Organization Id the folder is filed under, for a snapshot that names none. */
   organizationId?: string;
+  /** Per snapshot, what of its records is no longer in the folder. */
+  gone?: ReadonlyMap<string, RecordsGone>;
 }
 
 /**
@@ -160,6 +169,7 @@ export function copiesOfStore(
     ...(place.folder !== undefined ? { folder: place.folder } : {}),
     ...(place.environment !== undefined ? { environment: place.environment } : {}),
   };
+  const gone = place.gone ?? new Map<string, RecordsGone>();
   const held: HeldCopy[] = [];
   for (const key of store.getKeysByPrefix('backup:')) {
     const id = key.slice('backup:'.length);
@@ -171,6 +181,7 @@ export function copiesOfStore(
     const organizationId = meta.organizationId ?? place.organizationId;
     const origin =
       meta.masking !== undefined ? 'masking' : meta.origin === 'sync' ? 'sync' : undefined;
+    const lost = gone.get(id);
     held.push({
       names: meta.orgId !== undefined ? [meta.orgId] : [],
       copy: {
@@ -182,11 +193,14 @@ export function copiesOfStore(
         ...(origin !== undefined ? { origin } : {}),
         ...(organizationId !== undefined ? { organizationId } : {}),
         ...where,
+        ...(lost ? { recordsGone: lost.objects } : {}),
+        ...(lost?.all === true ? { nothingLeft: true as const } : {}),
       },
     });
   }
   for (const set of new BackupSetStore(store).list()) {
     const organizationId = set.organizationId ?? place.organizationId;
+    const lost = slicesGoneOf(set, gone);
     held.push({
       names: [set.orgId],
       copy: {
@@ -198,6 +212,8 @@ export function copiesOfStore(
         origin: set.kind === 'masking' ? 'masking' : 'slices',
         ...(organizationId !== undefined ? { organizationId } : {}),
         ...where,
+        ...(lost ? { slicesGone: lost.slices } : {}),
+        ...(lost?.all === true ? { nothingLeft: true as const } : {}),
       },
     });
   }
@@ -339,6 +355,8 @@ export interface LocalCopiesPlaces {
   journalRoot: string;
   /** The panel's own backups, in the editor's storage; absent from a command line, which cannot read them. */
   window?: ConfigStore;
+  /** Where the records of those are on this host: what of them is on another is said. */
+  windowFiles?: SnapshotFiles | undefined;
   /** The stores of `sandforge dataops` and `sandforge backup`: `backups/` of the journal root unless named. */
   snapshotStores?: readonly string[];
 }
@@ -387,6 +405,11 @@ async function storeIn(folder: string): Promise<ConfigStore | undefined> {
   return store;
 }
 
+/** What of the snapshots a store's folder lists is no longer in it. */
+function goneIn(folder: string, store: ConfigStore): Promise<ReadonlyMap<string, RecordsGone>> {
+  return recordsGoneOf(store, new BackupRecordStore(nodeBackupFiles(folder)));
+}
+
 /**
  * What this machine keeps of the org `org` names, newest first, read from
  * every store; only those taken up to `before` when it is given.
@@ -411,11 +434,15 @@ export async function readLocalCopies(
     }
   };
 
-  if (places.window) held.push(...copiesOfStore(places.window, 'backup'));
+  if (places.window) {
+    const gone = await recordsGoneOf(places.window, places.windowFiles);
+    held.push(...copiesOfStore(places.window, 'backup', { gone }));
+  }
   for (const folder of places.snapshotStores ?? [snapshotStoreOf(places.journalRoot)]) {
     await read(folder, async () => {
       const store = await storeIn(folder);
-      if (store) held.push(...copiesOfStore(store, 'snapshot', { folder }));
+      if (!store) return;
+      held.push(...copiesOfStore(store, 'snapshot', { folder, gone: await goneIn(folder, store) }));
     });
   }
 
@@ -433,6 +460,7 @@ export async function readLocalCopies(
             held.push(
               ...copiesOfStore(store, 'environment', {
                 folder,
+                gone: await goneIn(folder, store),
                 environment: { name, resource },
                 ...(ORGANIZATION_ID.test(organizationId) ? { organizationId } : {}),
               }),

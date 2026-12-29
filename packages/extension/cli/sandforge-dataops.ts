@@ -39,6 +39,7 @@ import {
   restoredSliceLines,
   maskingStore,
   restoreErasedSince,
+  restoreGoneRefusal,
   restoreTargetOf,
   settingsOf,
   slicesNamed,
@@ -1960,6 +1961,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     });
     if (!target) {
       fail(`No snapshot or set of slices "${restoreId}" in ${args.storeDir}.`);
+      return;
+    }
+    // None of its records left in the store: it asked its question, read the
+    // org and wrote nothing.
+    const gone = await restoreGoneRefusal(configStore, args.storeDir, restoreId, target);
+    if (gone) {
+      const refusal = { code: gone.code, message: gone.message };
+      emit('restore', { refusal });
+      fail(refusedLine(refusal));
       return;
     }
     // A copy kept before a subject erasure still holds the person: run for

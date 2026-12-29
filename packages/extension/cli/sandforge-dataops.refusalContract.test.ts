@@ -7,7 +7,7 @@
  * production.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -39,6 +39,7 @@ import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationRea
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { main } from './sandforge-dataops.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
@@ -243,29 +244,61 @@ describe('sandforge-dataops anonymize, refused before its first write, the four 
   });
 });
 
-/**
- * A restore takes no dry run (`--restore … --dry-run` is a line refused,
- * exit 2): its refusal of a production org is played the two ways a real
- * run is, against the same memory org. It was the guard's question answered
- * no, said as the user's cancel, under no code.
- */
-const RESTORE_INTO_PRODUCTION: RefusalRow = {
-  name: 'a restore into a production org',
-  code: 'PRODUCTION_TARGET',
+/** What the line of a restore, and its end without a dry run, share. */
+const RESTORE = {
   line: ['anonymize', '--org', 'TGT', '--restore', 'snap-1', '--store', '<store>', '--yes'],
   exit: FAILED_EXIT,
   dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
   coded: true,
-};
+} as const satisfies Partial<RefusalRow>;
+
+/**
+ * A restore takes no dry run (`--restore … --dry-run` is a line refused,
+ * exit 2): its refusals are played the two ways a real run is, against the
+ * same memory org. That of a production org was the guard's question
+ * answered no, said as the user's cancel, under no code; that of a snapshot
+ * whose records are gone, a restore of nothing said "completed".
+ */
+const RESTORES: Array<RefusalRow & { org?: MaskedOrg; kept?: (store: string) => void }> = [
+  {
+    ...RESTORE,
+    name: 'a production org',
+    code: 'PRODUCTION_TARGET',
+    org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
+  },
+  {
+    ...RESTORE,
+    name: 'a snapshot whose records are no longer on this machine',
+    code: 'BACKUP_RECORDS_GONE',
+    refusalClass: 'RecordsGoneError',
+    // Listed, and no file of its records in the folder.
+    kept: (store) => {
+      mkdirSync(store, { recursive: true });
+      fileConfigStore(join(store, 'snapshots.json')).set(
+        'backup:snap-1',
+        {
+          operationId: 'snap-1',
+          orgId: 'TGT',
+          objects: [{ objectApiName: 'Contact', recordCount: 2, truncated: false }],
+          totalRecords: 2,
+          timestamp: '2026-11-20T08:00:00.000Z',
+        },
+        'backups',
+      );
+    },
+  },
+];
 
 describe('sandforge-dataops anonymize --restore, refused before its first write, the two ways a pipeline runs it', () => {
-  it.each<PlayMode>(['real run', 'real run --json'])('a production org: %s', async (mode) => {
+  it.each(
+    RESTORES.flatMap((row) =>
+      (['real run', 'real run --json'] as PlayMode[]).map((mode) => ({ ...row, mode })),
+    ),
+  )('$name, $mode: $code', async ({ mode, org, kept, ...asked }) => {
     const store = join(dir, 'store');
-    const row = {
-      ...RESTORE_INTO_PRODUCTION,
-      line: RESTORE_INTO_PRODUCTION.line.map((word) => (word === '<store>' ? store : word)),
-    };
-    const orgs = maskedOrg({ world: { sandbox: false, edition: 'Enterprise Edition' } });
+    const row = { ...asked, line: asked.line.map((word) => (word === '<store>' ? store : word)) };
+    kept?.(store);
+    const orgs = maskedOrg(org);
     forgetNotedRefusals();
     const argv = lineOf(row, mode);
     const ran = await ranToItsExit(() => main(['node', 'sandforge-dataops.ts', ...argv]));

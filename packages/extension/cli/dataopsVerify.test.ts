@@ -367,6 +367,32 @@ describe('sandforge dataops verify', () => {
       );
     });
 
+    it('says of a snapshot whose records are gone that there is nothing to compare them with', () => {
+      // A code alone read as an org that refused the read.
+      const [object] = verificationOf().objects;
+      const lines = verificationLines(
+        verificationOf({
+          verdict: 'incomplete',
+          objects: [
+            {
+              ...object!,
+              verified: 0,
+              notRead: 2,
+              notReadCode: 'NOT_ON_THIS_MACHINE',
+              fields: [],
+              elsewhere: [],
+            },
+          ],
+        }),
+      );
+
+      expect(lines).toContain(
+        '    the values the snapshot kept of these records are no longer on this machine: there is ' +
+          'nothing to compare them with',
+      );
+      expect(verificationLines(verificationOf()).join('\n')).not.toContain('nothing to compare');
+    });
+
     it('says what the field history still holds, per object', () => {
       const lines = verificationLines(
         verificationOf({
