@@ -53,6 +53,7 @@ import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.j
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import {
   removalAuditObjects,
@@ -277,9 +278,13 @@ export class SeedRemovalHandler implements DomainHandler {
   /**
    * What a run kept, as the page reads it, and why no removal can run when
    * none can; with `jobStates`, what the org said of each Bulk API job of it
-   * no line answers.
+   * no line answers. `byFile` is read once for the runs of a list.
    */
-  private infoOf(run: SyncRunKept, jobStates?: JobStates): SeedRunRemovalInfo {
+  private infoOf(
+    run: SyncRunKept,
+    jobStates?: JobStates,
+    byFile = stoppedByFile(this.deps.configStore),
+  ): SeedRunRemovalInfo {
     const plan = syncRemovalPlan(run);
     const writing = !run.end && (this.isRunning(run.runId) || this.elsewhere(run));
     const [broken] = run.brokenCalls ?? [];
@@ -307,6 +312,9 @@ export class SeedRemovalHandler implements DomainHandler {
           : this.elsewhere(run)
             ? { runningElsewhere: true as const }
             : { unfinished: true as const }),
+      // Why, when its own file stopped it: said by the audit trail alone, the
+      // file taking no more lines.
+      ...(!writing && byFile.run(run.runId) ? { stoppedByFile: true as const } : {}),
       // The call it had under way: a stop with a call in flight listed two
       // records created when the org held three. Or one that broke once out,
       // which a run that went on and ended names too (`brokenCalls`).
@@ -663,8 +671,9 @@ export class SeedRemovalHandler implements DomainHandler {
         runs.push(await this.jobsReadBack(run));
       }
       const infos: SeedRunRemovalInfo[] = [];
+      const byFile = stoppedByFile(this.deps.configStore);
       for (const { run, states } of runs) {
-        infos.push(await this.withScenario(this.infoOf(run, states)));
+        infos.push(await this.withScenario(this.infoOf(run, states, byFile)));
       }
       const response = buildResponse(this.deps, msg, 'seed:removal:list:response', {
         runs: infos,

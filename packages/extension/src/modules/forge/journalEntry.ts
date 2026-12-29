@@ -5,11 +5,12 @@
  * read or kept by this module but the journal it is handed.
  */
 
-import type {
-  ForgeExecutionResult,
-  ForgeGraph,
-  ForgeRemovalLeftCount,
-  ForgeRemovalPlan,
+import {
+  saysRunFileStop,
+  type ForgeExecutionResult,
+  type ForgeGraph,
+  type ForgeRemovalLeftCount,
+  type ForgeRemovalPlan,
 } from '@sandforge/shared';
 import {
   heardAnswersOf,
@@ -22,6 +23,7 @@ import {
   type ForgeRunJournal,
   type ForgeRunJournalIds,
   type ForgeRunJournalRead,
+  type ForgeRunPartEnd,
 } from './ForgeRunJournal.js';
 import { createdTogether, unattributedTogether } from './idsTogether.js';
 import { writtenByThePlatformOf } from './runResult.js';
@@ -291,4 +293,35 @@ export function planWithRowsFound(
   if (!inJournal) return kept;
   const left = withRowsCounted(inJournal.left, [...found, ...(newlyUnattributed ?? [])]);
   return { ...kept, inJournal: { ...inJournal, left } };
+}
+
+/**
+ * The history's entry of the last part of a journal that says no end of it,
+ * and the end the entry says, or undefined when the history holds none. A
+ * disk that takes no more of a run's journal takes no end of it either: read
+ * as a run a closed window stopped, the run was listed a second time,
+ * interrupted, and once more at each listing while the disk stayed full.
+ */
+export function entryOfLastPart(
+  history: readonly ForgeExecutionResult[],
+  read: Pick<ForgeRunJournalRead, 'journalId' | 'parts'>,
+): { forgeId: string; end: ForgeRunPartEnd } | undefined {
+  const part = Math.max(0, read.parts - 1);
+  const entry = history.find(
+    ({ journalId, journalPart }) => journalId === read.journalId && (journalPart ?? 0) === part,
+  );
+  if (!entry) return undefined;
+  const itsJournalStoppedIt = (entry.errors ?? []).some(({ samples }) =>
+    samples.some(({ messages }) => messages.some(saysRunFileStop)),
+  );
+  return {
+    forgeId: entry.forgeId,
+    end: entry.interrupted
+      ? 'interrupted'
+      : entry.cancelled
+        ? 'cancelled'
+        : entry.status === 'failure' || itsJournalStoppedIt
+          ? 'failure'
+          : 'success',
+  };
 }

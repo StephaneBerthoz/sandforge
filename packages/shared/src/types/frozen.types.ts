@@ -1758,7 +1758,7 @@ export interface FrozenLastVerifyInfo {
 
 /**
  * The newest load into an org that stopped before its end — its window or
- * its process killed —, as the sas of this machine still tells it, read
+ * its process killed, or its journal refused by the disk —, as the sas of this machine still tells it, read
  * without asking the org. Told until a load, or a removal of it, writes the
  * mapping again, and as long as the call it was killed during stays open.
  */
@@ -1774,6 +1774,11 @@ export interface FrozenLoadCutShort {
   loadedAt?: string;
   /** The call it was killed during, that nothing settled yet. */
   call?: { objectApiName: string; rows: number };
+  /**
+   * Set for a load its own journal stopped, as the audit trail says it: the
+   * disk took no more lines of it, and nobody closed its window.
+   */
+  stoppedByFile?: true;
 }
 
 /**

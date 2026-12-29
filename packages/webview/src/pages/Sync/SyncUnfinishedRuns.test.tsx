@@ -97,6 +97,26 @@ describe('SyncUnfinishedRuns', () => {
     expect(screen.queryByTestId('sync-unfinished-in-flight-run-9')).toBeNull();
   });
 
+  it('says its own file stopped a run, and what to do before it is run again', () => {
+    render(<SyncUnfinishedRuns />);
+
+    answer('sync:removal:list', 'sync:removal:list:response', {
+      runs: [
+        { ...STOPPED, stoppedByFile: true },
+        { ...STOPPED, runId: 'run-10' },
+      ],
+    });
+
+    const said = screen.getByTestId('sync-unfinished-stopped-by-file-run-9').textContent;
+    expect(said).toContain('It stopped by itself');
+    expect(said).toContain('Free some disk space, or restore the right to write there');
+    // The note over them all names both causes: one closed window is no cause of the first.
+    expect(screen.getByTestId('sync-unfinished-runs').textContent).toContain(
+      'or the disk took no more of their file',
+    );
+    expect(screen.queryByTestId('sync-unfinished-stopped-by-file-run-10')).toBeNull();
+  });
+
   it('says a run another window is writing is running there, and offers no removal of it', () => {
     render(<SyncUnfinishedRuns />);
 

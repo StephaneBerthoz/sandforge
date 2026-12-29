@@ -114,6 +114,29 @@ describe('loadsOfStatus', () => {
     expect(loadRecords.map((load) => load.orgId)).toEqual(['org-between']);
   });
 
+  it('says its own journal stopped the load, when what is told of the runs says so', async () => {
+    const dir = makeSas();
+    killed(dir, 'org-full', [ACCOUNT_CREATED]);
+    killed(dir, 'org-closed', [ACCOUNT_CREATED]);
+    const asked: string[][] = [];
+
+    const { loadsCutShort } = await loadsOfStatus(dir, guard, 200, {
+      load: (orgId, startedAt) => {
+        asked.push([orgId, startedAt]);
+        return orgId === 'org-full';
+      },
+    });
+
+    expect(loadsCutShort.map(({ orgId, stoppedByFile }) => [orgId, stoppedByFile]).sort()).toEqual([
+      ['org-closed', undefined],
+      ['org-full', true],
+    ]);
+    expect(asked.sort()).toEqual([
+      ['org-closed', KILLED],
+      ['org-full', KILLED],
+    ]);
+  });
+
   it('names it no more once a removal took it back', async () => {
     const dir = makeSas();
     killed(dir, 'org-cut', [ACCOUNT_CREATED]);

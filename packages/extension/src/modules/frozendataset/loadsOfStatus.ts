@@ -8,6 +8,7 @@ import type {
   FrozenLoadCutShort,
   FrozenLoadRecordsInfo,
 } from '@sandforge/shared';
+import type { StoppedByFile } from '../audit/stoppedByFile.js';
 import { callInfoOf } from './loadCallSettle.js';
 import { loadRecordsInfo, loadToRemove } from './loadRecords.js';
 import {
@@ -67,11 +68,15 @@ export function sinceVerified(
 /**
  * The loads a sas records, per org, for the status: a mapping that cannot be
  * read hides no other org's, and a sas that cannot be read has none.
+ *
+ * @param byFile - What tells a load its own journal stopped from one whose
+ *   window closed: the journal the disk refused cannot.
  */
 export async function loadsOfStatus(
   sasDir: string,
   guard: SasPathGuard,
   bulkThreshold: number,
+  byFile?: Pick<StoppedByFile, 'load'>,
 ): Promise<LoadsOfStatus> {
   const loadRecords: FrozenLoadRecordsInfo[] = [];
   const loadsCutShort: FrozenLoadCutShort[] = [];
@@ -93,6 +98,7 @@ export async function loadsOfStatus(
             orgId,
             ...cut,
             ...(call ? { call: { objectApiName: call.objectApiName, rows: call.rows } } : {}),
+            ...(byFile?.load(orgId, cut.startedAt) ? { stoppedByFile: true as const } : {}),
           });
         }
       } catch {

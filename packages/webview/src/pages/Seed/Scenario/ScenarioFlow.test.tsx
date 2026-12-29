@@ -354,7 +354,8 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     expect(summary).not.toContain('Cancelled');
     expect(screen.getByTestId('scenario-result-stopped-by-file').textContent).toContain('ENOSPC');
     // Said once, for the run: no record of the object was refused for it.
-    expect(screen.getAllByText(why)).toHaveLength(1);
+    expect(screen.getAllByText(/^The call of Contact was not sent/)).toHaveLength(1);
+    expect(screen.queryByText(why)).toBeNull();
   });
 
   it('says before the run that the bodies go to Summary and the articles are published and linked, then what was, and the article left a draft in the org’s words', () => {

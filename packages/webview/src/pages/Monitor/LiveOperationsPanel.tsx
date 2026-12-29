@@ -19,6 +19,7 @@ import { cn } from '../../theme';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
 import { uiLocale } from '../../utils/formatters';
 import { operationText } from '../../utils/operationWords';
+import { runFileStopWords } from '../../utils/runFileStop';
 
 /**
  * Props for the LiveOperationsPanel component.
@@ -251,7 +252,7 @@ const OperationRow: React.FC<{
             operation.status === 'partial' ? 'text-text-secondary' : 'text-status-error'
           }`}
         >
-          {operation.error}
+          {runFileStopWords(t, operation.error)}
         </div>
       )}
 

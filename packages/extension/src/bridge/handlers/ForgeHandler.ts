@@ -423,6 +423,7 @@ import {
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
 import {
+  entryOfLastPart,
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
@@ -6916,6 +6917,12 @@ export class ForgeHandler implements DomainHandler {
           const store = this.removalPlans;
           if (plan && store) await store.putIfAbsent(plan);
           if (!plan || store) await journal.forget(read.journalId);
+          continue;
+        }
+        // In the history already, its end refused by a full disk: told it again.
+        const listed = entryOfLastPart(this.loadHistory(), read);
+        if (listed) {
+          await journal.stop(read.journalId, listed.end, listed.forgeId);
           continue;
         }
         // A window closed during the run's first insert call left no record

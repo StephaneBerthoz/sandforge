@@ -7,6 +7,7 @@ import {
   forgeRunCountsLeft,
   forgeRunHasLeft,
   orgDisplayName,
+  saysRunFileStop,
 } from '@sandforge/shared';
 import type {
   ForgeConfig,
@@ -65,6 +66,13 @@ const STATUS_CLASSES: Record<ForgeExecutionResult['status'], string> = {
  */
 function shown(iso: string): string | null {
   return formatStoredDate(iso, 'yyyy-MM-dd HH:mm');
+}
+
+/** Whether the run stopped because its journal took no more lines, as its errors say. */
+function stoppedByItsJournal(run: ForgeExecutionResult): boolean {
+  return (run.errors ?? []).some(({ samples }) =>
+    samples.some(({ messages }) => messages.some(saysRunFileStop)),
+  );
 }
 
 /**
@@ -514,6 +522,16 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                     {[modeKey && t(modeKey), subject, depthKey && t(depthKey)]
                       .filter(Boolean)
                       .join(' · ')}
+                  </span>
+                )}
+                {/* A run its own journal stopped read as one that ended
+                    partial, with no word of why. */}
+                {stoppedByItsJournal(entry) && (
+                  <span
+                    data-testid={`forge-history-stopped-by-file-${entry.forgeId}`}
+                    className="block text-[11px] text-status-warning"
+                  >
+                    {t('forge.history.stoppedByFile')}
                   </span>
                 )}
                 {/* Which sample of the whole org it copied: the entry read as

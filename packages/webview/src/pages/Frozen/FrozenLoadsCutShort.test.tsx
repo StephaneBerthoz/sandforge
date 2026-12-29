@@ -63,6 +63,24 @@ describe('FrozenLoadsCutShort', () => {
     expect(noRecord).toContain('A load into QA is refused while that call is open');
   });
 
+  it('says its own journal stopped a load, and what to do before the next, of that load alone', () => {
+    render(
+      <FrozenLoadsCutShort
+        loads={[
+          { ...CUT, stoppedByFile: true },
+          { ...CUT, orgId: 'org-1' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('frozen-load-cut-short-file-org-2').textContent).toBe(
+      'It stopped by itself: its journal, in the sas, took no more lines, and nothing was sent ' +
+        'after that. Free some disk space, or restore the right to write in the sas, before ' +
+        'you load again.',
+    );
+    expect(screen.queryByTestId('frozen-load-cut-short-file-org-1')).toBeNull();
+  });
+
   it('says nothing where no load stopped, nor of an org this machine no longer holds', () => {
     const { container, rerender } = render(<FrozenLoadsCutShort loads={undefined} />);
     expect(container.innerHTML).toBe('');

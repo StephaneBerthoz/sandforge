@@ -673,8 +673,13 @@ export interface SyncRunRemovalInfo {
   targetOrgId: string;
   /** When the run started, by this machine's clock. */
   startedAt: ISODateString;
-  /** When it ended; absent from a run a closed window stopped part way. */
+  /** When it ended; absent from a run that stopped part way. */
   endedAt?: ISODateString;
+  /**
+   * Set for a run its own file stopped, as the audit trail says it: the disk
+   * took no more lines of it, so the file cannot say why it has no end.
+   */
+  stoppedByFile?: true;
   /**
    * Of a run a closed window stopped part way, the REST call it had under
    * way: the rows of it that the target took are in the org and not in

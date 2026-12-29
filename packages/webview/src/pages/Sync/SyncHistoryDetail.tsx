@@ -6,6 +6,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
 import { formatStoredDate } from '../../utils/formatters';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
@@ -165,7 +166,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
               {t('sync.history.failureReason')}
             </h5>
             <p className="text-[11px] text-text-primary" data-testid="history-failure-reason">
-              {result.error}
+              {runFileStopWords(t, result.error)}
             </p>
           </CardBody>
         </Card>

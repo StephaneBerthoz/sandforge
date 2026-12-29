@@ -283,6 +283,16 @@
       "inUse": "Es wurde nichts gespeichert: Ein anderes Programm hält {{path}} geöffnet. Schließen Sie die Datei dort, oder speichern Sie unter einem anderen Namen.",
       "notOnDisk": "Es wurde nichts gespeichert: {{path}} liegt nicht auf dem Datenträger des Rechners, auf dem SandForge läuft. Wählen Sie dort einen Ordner.",
       "other": "Es wurde nichts gespeichert: Der Datenträger hat {{path}} abgelehnt ({{reason}}). Speichern Sie erneut in einem anderen Ordner."
+    },
+    "runFileStop": {
+      "call": "Der Aufruf wurde nicht gesendet, auch keiner danach: Die Datei auf diesem Rechner, die festhält, was der Lauf schreibt, nahm keine Zeile mehr an.",
+      "callOf": "Der Aufruf für {{object}} wurde nicht gesendet, auch keiner danach: Die Datei auf diesem Rechner, die festhält, was der Lauf schreibt, nahm keine Zeile mehr an.",
+      "full": "Der Datenträger ist voll ({{reason}}).",
+      "denied": "Ihr Benutzer darf dort nicht schreiben ({{reason}}).",
+      "tooBig": "Die Datei hat die hier zulässige Höchstgröße erreicht ({{reason}}).",
+      "other": "Der Datenträger meldete: {{reason}}.",
+      "file": "Die Datei: {{path}}",
+      "wayOut": "Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im Speicherordner von SandForge wieder her, bevor Sie den Lauf erneut starten."
     }
   },
   "status": {
@@ -1476,7 +1486,8 @@
       "historyPartlyRemoved": "teilweise entfernt am {{date}}: der Rest kann entfernt werden",
       "historyNothingLeft": "nichts mehr zu entfernen",
       "historyRefused": "kann von hier aus nicht entfernt werden",
-      "historyUnfinished": "unvollständig: der Seed hielt vor seinem Ende an — sein Fenster wurde geschlossen oder die Erweiterung angehalten — und listet, was die Org bis dahin bestätigt hatte: Datensätze eines noch laufenden Aufrufs können ungelistet in der Org sein",
+      "historyUnfinished": "unvollständig: der Seed hielt vor seinem Ende an — sein Fenster wurde geschlossen, die Erweiterung angehalten, oder der Datenträger nahm nichts mehr von seiner Datei an — und listet, was die Org bis dahin bestätigt hatte: Datensätze eines noch laufenden Aufrufs können ungelistet in der Org sein",
+      "historyStoppedByFile": "unvollständig: er hat von selbst angehalten — die Datei auf diesem Rechner, die auflistet, was er erstellt, nahm keine Zeile mehr an — und danach nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht wieder her. Die zuletzt geschriebenen Datensätze fehlen hier möglicherweise: Entfernen Sie ihn mit aktiviertem „Zuerst aufräumen“, das nach ihnen sucht",
       "historyInFlight_one": "Er hielt an, während er {{formatted}} {{object}}-Datensatz schrieb: Hat die Org ihn übernommen, ist er nicht in dieser Zählung, und eine Entfernung erfasst ihn erst, wenn der Aufruf geantwortet hat.",
       "historyInFlight_other": "Er hielt an, während er {{formatted}} {{object}}-Datensätze schrieb: Die von der Org übernommenen sind nicht in dieser Zählung, und eine Entfernung erfasst sie erst, wenn der Aufruf geantwortet hat.",
       "historyInFlightCall_one": "Er hielt an, während er {{formatted}} {{object}}-Datensatz schrieb: Hat die Org ihn übernommen, ist er nicht in dieser Zählung. Entfernen Sie diesen Seed mit aktiviertem „Zuerst aufräumen“: Das Aufräumen sucht ihn im Zeitfenster des Aufrufs und klärt den Aufruf, sobald dort nichts mehr davon übrig ist.",
@@ -3739,7 +3750,7 @@
       }
     },
     "backupDeleteConfirmSync": "Diese Sicherung löschen? Sie enthält, was der Sync-Lauf vom {{date}} überschrieben hat: Diesen Lauf in Sync zu entfernen, stellt diese Werte dann nicht mehr wieder her, und sie sind endgültig von diesem Rechner weg.",
-    "restoreSyncPartial": "Der Sync-Lauf schreibt noch, oder er hat vor seinem Ende angehalten — sein Fenster wurde geschlossen oder die Erweiterung hat angehalten: Diese Sicherung enthält, was er bis dahin aufbewahrt hatte.",
+    "restoreSyncPartial": "Der Sync-Lauf schreibt noch, oder er hat vor seinem Ende angehalten — sein Fenster wurde geschlossen, die Erweiterung hat angehalten, oder der Datenträger nahm nichts mehr von seiner Datei an: Diese Sicherung enthält, was er bis dahin aufbewahrt hatte.",
     "orgPicker": "Org, die die Registerkarten unten lesen und schreiben",
     "backupStatus": {
       "pending": "Ausstehend",
@@ -5550,6 +5561,7 @@
       "statusSuccess": "Erfolgreich",
       "statusPartial": "Teilweise",
       "statusInterrupted": "Unterbrochen",
+      "stoppedByFile": "Er hat von selbst angehalten: Sein Journal auf diesem Rechner nahm keine Zeile mehr an, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht wieder her, bevor Sie ihn fortsetzen, entfernen, was er erstellt hat, oder ihn erneut starten.",
       "statusFailure": "Fehlgeschlagen",
       "remove": "Die von diesem Durchlauf erstellten Datensätze entfernen",
       "removeLeft": "Die verbliebenen Datensätze dieses Durchlaufs entfernen",
@@ -7775,6 +7787,7 @@
       "stopped": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an.",
       "stoppedDuring_one": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an, während eines Aufrufs mit {{formatted}} {{object}}-Zeile.",
       "stoppedDuring_other": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an, während eines Aufrufs mit {{formatted}} {{object}}-Zeilen.",
+      "byFile": "Er hat von selbst angehalten: Sein Journal im sas nahm keine Zeile mehr an, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im sas wieder her, bevor Sie erneut laden.",
       "card": "Mit {{org}} als Ziel nennt „Laden“, was er dort hinterlassen hat, und nimmt es zurück.",
       "noRecord": "Keine Datei nennt einen Datensatz, den er erstellt hat. Ein Ladevorgang in {{org}} wird abgelehnt, solange dieser Aufruf offen ist, und sagt, wie er geklärt wird.",
       "show": "„Laden“ mit {{org}} als Ziel öffnen"
@@ -8440,6 +8453,9 @@
         "explanation": "{{org}} führt Automatisierungen aus, wenn der Ladevorgang seine Datensätze schreibt ({{named}}), und nichts wurde geschrieben.",
         "explanationUnread": "Was {{org}} beim Schreiben des Ladevorgangs ausführt, konnte nicht gelesen werden, und nichts wurde geschrieben.",
         "action": "Haken Sie „Laden, auch wenn {{org}} beim Eingang der Datensätze Automatisierungen ausführt“ an, um trotzdem zu laden, haken Sie das Stummschalten der Automatisierung an, um still zu halten, was die Umgehung der Org prüft, oder deaktivieren Sie diese Automatisierungen in {{org}}."
+      },
+      "loadJournalRefused": {
+        "action": "Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im sas wieder her. Was der Ladevorgang vorher geschrieben hat, ist im Ziel: Die Karte dieses Tabs nennt es und nimmt es zurück. Laden Sie dann erneut."
       }
     },
     "replay": {
@@ -8709,7 +8725,8 @@
       "filesForgotten_one": "{{config}} zählt {{formatted}} Datei nicht mehr als kopiert: Das nächste vollständige Lesen kopiert sie erneut.",
       "filesForgotten_other": "{{config}} zählt {{formatted}} Dateien nicht mehr als kopiert: Das nächste vollständige Lesen kopiert sie erneut.",
       "unfinishedTitle": "Läufe, die im Verlauf fehlen",
-      "unfinishedNote": "Während dieser Läufe wurde ein Fenster geschlossen, oder der Verlauf führt sie nicht mehr. Was sie erstellt haben, wird aufbewahrt, sobald jeder Aufruf an das Ziel beantwortet war, und kann entfernt werden.",
+      "unfinishedNote": "Diese Läufe hielten vor ihrem Ende an — ein Fenster wurde währenddessen geschlossen, oder der Datenträger nahm nichts mehr von ihrer Datei an — oder der Verlauf führt sie nicht mehr. Was sie erstellt haben, wird aufbewahrt, sobald jeder Aufruf an das Ziel beantwortet war, und kann entfernt werden.",
+      "unfinishedByFile": "Er hat von selbst angehalten: Die Datei auf diesem Rechner, die festhält, was er schreibt, nahm keine Zeile mehr an, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht wieder her, bevor Sie ihn erneut starten. Die zuletzt geschriebenen Datensätze fehlen hier möglicherweise: „Zuerst aufräumen“ sucht nach ihnen.",
       "unfinishedRun": "{{config}}, gestartet am {{date}}",
       "unfinishedInFlight_one": "Sein Aufruf von {{formatted}} {{object}}-Zeile hat nie eine Antwort erhalten: Hat das Ziel sie übernommen, ist sie in der Org, aber hier nicht aufgeführt.",
       "unfinishedInFlight_other": "Sein Aufruf von {{formatted}} {{object}}-Zeilen hat nie eine Antwort erhalten: Die vom Ziel übernommenen sind in der Org, aber hier nicht aufgeführt.",

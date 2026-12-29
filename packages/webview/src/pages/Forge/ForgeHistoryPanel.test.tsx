@@ -370,6 +370,40 @@ describe('ForgeHistoryPanel', () => {
     expect(screen.getByTestId('forge-history-entry-forge-legacy').textContent).toContain('Failed');
   });
 
+  it('says its own journal stopped a run and what to do, and nothing of a run its org refused rows of', () => {
+    const [refused] = RECORD_RUN.errors ?? [];
+    const stopped: ForgeExecutionResult = {
+      ...RECORD_RUN,
+      forgeId: 'forge-full',
+      errors: [
+        {
+          objectApiName: '',
+          stage: 'scope',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [
+            {
+              recordSummary: '(the run stopped)',
+              messages: [
+                "The run's journal could not take a line (ENOSPC: no space left on device, " +
+                  'write): the run stopped there, and sent no call after it.',
+              ],
+            },
+          ],
+        },
+        refused,
+      ],
+    };
+    render(
+      <ForgeHistoryPanel entries={[stopped, RECORD_RUN]} error={null} onReuseConfig={vi.fn()} />,
+    );
+
+    expect(screen.getByTestId('forge-history-stopped-by-file-forge-full').textContent).toContain(
+      'It stopped by itself: its journal on this machine took no more lines',
+    );
+    expect(screen.queryByTestId('forge-history-stopped-by-file-forge-record')).toBeNull();
+  });
+
   it('reads a run a cancel stopped as cancelled, not as the partial status it was stored with', () => {
     render(
       <ForgeHistoryPanel

@@ -77,6 +77,7 @@ import {
   noteRunBegun,
   recordWriteRun,
 } from '../../modules/audit/auditTrail.js';
+import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import {
   NOTHING_REMOVED,
   objectsRemovedOf,
@@ -181,6 +182,7 @@ import {
   refusedForItsJobs,
   type LoadJobRead,
 } from '../../modules/frozendataset/loadJobs.js';
+import { LoadLineRefusedError } from '../../core/engine/callLines.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   removalAuditObjects,
@@ -2626,6 +2628,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     // the same: take the load back first.
     if (err instanceof ReloadTakesAlongError) return REPLACE_LEAVES_RECORDS;
     if (err instanceof FrozenEarlierLoadOpenError) return err.code;
+    if (err instanceof LoadLineRefusedError) return err.code;
     if (err instanceof TimeoutError) return 'TIMEOUT';
     if (err instanceof ReplayRefused) return err.code;
     // A replay's checkpoint or folder named by an id of another shape.
@@ -5009,7 +5012,9 @@ export class FrozenDatasetHandler implements DomainHandler {
         stopped || wroteNothing ? 'stopped' : 'failure',
         failed ? frozenAuditObjects(failed.written) : undefined,
         undefined,
-        refusedFirst?.code ?? (wroteNothing ? code : undefined),
+        // The code of a journal the disk refused is what tells the page why the load stopped.
+        refusedFirst?.code ??
+          (wroteNothing || cause instanceof LoadLineRefusedError ? code : undefined),
       );
       // Production Guard's refusal once batches went through is a failure
       // with records written, which the host's words alone name: the panel's
@@ -7642,6 +7647,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       sasDir,
       guard,
       robustnessConfigOf(this.deps).bulk.threshold,
+      stoppedByFile(this.deps.configStore),
     );
 
     const status: FrozenStatusInfo = {

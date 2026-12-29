@@ -3,6 +3,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { withRunFileStops } from '@sandforge/shared';
 import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 
 /** A run under way, listed wherever a run is: the registry, Live Operations and Home. */
@@ -49,6 +50,12 @@ const SAID =
   "SandForge's storage folder, before you run it again.";
 
 describe('withTheWayOut', () => {
+  it('is read back by the page, which says what to do in its language', () => {
+    expect(withRunFileStops(withTheWayOut('The disk is full.'), ({ kind }) => `[${kind}]`)).toBe(
+      'The disk is full. [wayOut]',
+    );
+  });
+
   it('says after why a run stopped what to do before the next one', () => {
     expect(withTheWayOut('The disk is full.')).toBe(SAID);
   });

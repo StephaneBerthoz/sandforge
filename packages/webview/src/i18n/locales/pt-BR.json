@@ -283,6 +283,16 @@
       "inUse": "Nada foi salvo: outro programa mantém {{path}} aberto. Feche o arquivo nesse programa ou salve com outro nome.",
       "notOnDisk": "Nada foi salvo: {{path}} não está no disco da máquina em que o SandForge é executado. Escolha uma pasta desse disco.",
       "other": "Nada foi salvo: o disco recusou {{path}} ({{reason}}). Salve de novo em outra pasta."
+    },
+    "runFileStop": {
+      "call": "A chamada não foi enviada, nem nenhuma depois dela: o arquivo desta máquina que guarda o que a execução grava não aceitou mais linhas.",
+      "callOf": "A chamada de {{object}} não foi enviada, nem nenhuma depois dela: o arquivo desta máquina que guarda o que a execução grava não aceitou mais linhas.",
+      "full": "O disco está cheio ({{reason}}).",
+      "denied": "Seu usuário não pode gravar ali ({{reason}}).",
+      "tooBig": "O arquivo atingiu o tamanho máximo permitido aqui ({{reason}}).",
+      "other": "O disco respondeu: {{reason}}.",
+      "file": "O arquivo: {{path}}",
+      "wayOut": "Libere espaço em disco, ou restaure a permissão de gravação na pasta de armazenamento do SandForge, antes de executá-la de novo."
     }
   },
   "status": {
@@ -1476,7 +1486,8 @@
       "historyPartlyRemoved": "removido em parte em {{date}}: o que resta pode ser removido",
       "historyNothingLeft": "nada mais a remover",
       "historyRefused": "não pode ser removido daqui",
-      "historyUnfinished": "parcial: o seed parou antes de terminar — a janela foi fechada ou a extensão parou — e lista o que a org tinha confirmado até então: os registros de uma chamada ainda em andamento podem estar na org sem aparecer",
+      "historyUnfinished": "parcial: o seed parou antes de terminar — a janela foi fechada, a extensão parou ou o disco não aceitou mais nada do arquivo dele — e lista o que a org tinha confirmado até então: os registros de uma chamada ainda em andamento podem estar na org sem aparecer",
+      "historyStoppedByFile": "parcial: ele parou sozinho — o arquivo desta máquina que lista o que ele cria não aceitou mais linhas — e não enviou nada depois disso. Libere espaço em disco ou restaure a permissão de gravação. Os últimos registros que ele gravou podem estar faltando aqui: remova-o com “Varrer primeiro” marcado, que procura por eles",
       "historyInFlight_one": "Ele parou enquanto gravava {{formatted}} registro de {{object}}: se a org o aceitou, ele não está nesta contagem, e uma remoção só o inclui depois que a chamada responder.",
       "historyInFlight_other": "Ele parou enquanto gravava {{formatted}} registros de {{object}}: os que a org aceitou não estão nesta contagem, e uma remoção só os inclui depois que a chamada responder.",
       "historyInFlightCall_one": "Ele parou enquanto gravava {{formatted}} registro de {{object}}: se a org o aceitou, ele não está nesta contagem. Remova este seed com “Varrer primeiro” marcado: a varredura o procura na janela da chamada e resolve a chamada quando nada dela resta lá.",
@@ -3739,7 +3750,7 @@
       }
     },
     "backupDeleteConfirmSync": "Excluir este backup? Ele guarda o que a execução do Sync de {{date}} sobrescreveu: remover essa execução no Sync não devolverá mais esses valores, e eles somem de vez desta máquina.",
-    "restoreSyncPartial": "A execução do Sync ainda está gravando, ou parou antes de terminar — a janela foi fechada ou a extensão parou: este backup guarda o que ela tinha guardado até então.",
+    "restoreSyncPartial": "A execução do Sync ainda está gravando, ou parou antes de terminar — a janela foi fechada, a extensão parou ou o disco não aceitou mais nada do arquivo dela: este backup guarda o que ela tinha guardado até então.",
     "orgPicker": "Org que as abas abaixo leem e gravam",
     "backupStatus": {
       "pending": "Pendente",
@@ -5550,6 +5561,7 @@
       "statusSuccess": "Bem-sucedida",
       "statusPartial": "Parcial",
       "statusInterrupted": "Interrompida",
+      "stoppedByFile": "Ela parou sozinha: o diário dela nesta máquina não aceitou mais linhas, e nada foi enviado depois disso. Libere espaço em disco ou restaure a permissão de gravação antes de retomá-la, de remover o que ela criou ou de executá-la de novo.",
       "statusFailure": "Falhou",
       "remove": "Remover os registros que esta execução criou",
       "removeLeft": "Remover o que resta dos registros desta execução",
@@ -7775,6 +7787,7 @@
       "stopped": "A carga em {{org}} iniciada em {{date}} parou antes do fim.",
       "stoppedDuring_one": "A carga em {{org}} iniciada em {{date}} parou antes do fim, durante uma chamada de {{formatted}} linha de {{object}}.",
       "stoppedDuring_other": "A carga em {{org}} iniciada em {{date}} parou antes do fim, durante uma chamada de {{formatted}} linhas de {{object}}.",
+      "byFile": "Ela parou sozinha: o diário dela, no sas, não aceitou mais linhas, e nada foi enviado depois disso. Libere espaço em disco, ou restaure a permissão de gravação no sas, antes de carregar de novo.",
       "card": "Com {{org}} como destino, Carregar nomeia o que ela deixou lá e o remove.",
       "noRecord": "Nenhum arquivo nomeia um registro que ela tenha criado. Uma carga em {{org}} é recusada enquanto essa chamada estiver aberta, e diz como resolvê-la.",
       "show": "Abrir Carregar com {{org}} como destino"
@@ -8440,6 +8453,9 @@
         "explanation": "{{org}} executa automações quando a carga grava seus registros ({{named}}), e nada foi gravado.",
         "explanationUnread": "Não foi possível ler o que {{org}} executa quando a carga grava, e nada foi gravado.",
         "action": "Marque “Carregar mesmo que {{org}} execute automações na entrada dos registros” para carregar assim mesmo, marque o silêncio da automação para calar o que testa o bypass da org, ou desative essas automações em {{org}}."
+      },
+      "loadJournalRefused": {
+        "action": "Libere espaço em disco, ou restaure a permissão de gravação no sas. O que a carga gravou antes disso está no destino: o cartão desta aba o nomeia e o remove. Depois carregue de novo."
       }
     },
     "replay": {
@@ -8709,7 +8725,8 @@
       "filesForgotten_one": "{{config}} não conta mais {{formatted}} arquivo como copiado: sua próxima leitura completa o copia de novo.",
       "filesForgotten_other": "{{config}} não conta mais {{formatted}} arquivos como copiados: sua próxima leitura completa os copia de novo.",
       "unfinishedTitle": "Execuções fora do histórico",
-      "unfinishedNote": "Uma janela foi fechada durante estas execuções, ou o histórico não as lista mais. O que elas criaram é guardado à medida que cada chamada ao destino respondia, e pode ser removido.",
+      "unfinishedNote": "Estas execuções pararam antes de terminar — uma janela foi fechada durante elas, ou o disco não aceitou mais nada do arquivo delas — ou o histórico não as lista mais. O que elas criaram é guardado à medida que cada chamada ao destino respondia, e pode ser removido.",
+      "unfinishedByFile": "Ela parou sozinha: o arquivo desta máquina que guarda o que ela grava não aceitou mais linhas, e nada foi enviado depois disso. Libere espaço em disco ou restaure a permissão de gravação antes de executá-la de novo. Os últimos registros que ela gravou podem estar faltando aqui: “Varrer primeiro” procura por eles.",
       "unfinishedRun": "{{config}}, iniciada em {{date}}",
       "unfinishedInFlight_one": "Sua chamada de {{formatted}} linha de {{object}} nunca recebeu resposta: se o destino a aceitou, ela está na org mas não aparece aqui.",
       "unfinishedInFlight_other": "Sua chamada de {{formatted}} linhas de {{object}} nunca recebeu resposta: as que o destino aceitou estão na org mas não aparecem aqui.",

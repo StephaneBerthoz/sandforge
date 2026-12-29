@@ -283,6 +283,16 @@
       "inUse": "Rien n'a été enregistré : un autre programme tient {{path}} ouvert. Fermez-le dans ce programme, ou enregistrez sous un autre nom.",
       "notOnDisk": "Rien n'a été enregistré : {{path}} n'est pas sur le disque de la machine où tourne SandForge. Choisissez-y un dossier.",
       "other": "Rien n'a été enregistré : le disque a refusé {{path}} ({{reason}}). Enregistrez de nouveau dans un autre dossier."
+    },
+    "runFileStop": {
+      "call": "L'appel n'est pas parti, ni aucun après lui : le fichier de cette machine qui garde ce que l'exécution écrit n'a plus pris de ligne.",
+      "callOf": "L'appel de {{object}} n'est pas parti, ni aucun après lui : le fichier de cette machine qui garde ce que l'exécution écrit n'a plus pris de ligne.",
+      "full": "Le disque est plein ({{reason}}).",
+      "denied": "Votre utilisateur ne peut pas y écrire ({{reason}}).",
+      "tooBig": "Le fichier a atteint la taille maximale permise ici ({{reason}}).",
+      "other": "Le disque a répondu : {{reason}}.",
+      "file": "Le fichier : {{path}}",
+      "wayOut": "Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le dossier de stockage de SandForge, avant de la relancer."
     }
   },
   "status": {
@@ -1476,7 +1486,8 @@
       "historyPartlyRemoved": "retiré en partie le {{date}} : le reste peut être retiré",
       "historyNothingLeft": "plus rien à retirer",
       "historyRefused": "ne peut pas être retiré d'ici",
-      "historyUnfinished": "partiel : le seed s'est arrêté avant sa fin — sa fenêtre fermée, ou l'extension arrêtée — et liste ce que l'org avait confirmé jusque-là : les enregistrements d'un appel encore en cours peuvent être dans l'org sans être listés",
+      "historyUnfinished": "partiel : le seed s'est arrêté avant sa fin — sa fenêtre fermée, l'extension arrêtée, ou le disque n'ayant plus rien pris de son fichier — et liste ce que l'org avait confirmé jusque-là : les enregistrements d'un appel encore en cours peuvent être dans l'org sans être listés",
+      "historyStoppedByFile": "partiel : il s'est arrêté de lui-même — le fichier de cette machine qui liste ce qu'il crée n'a plus pris de ligne — et n'a rien envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire. Les derniers enregistrements qu'il a écrits manquent peut-être ici : retirez-le en cochant « Balayer d'abord », qui les cherche",
       "historyInFlight_one": "Il s'est arrêté pendant l'écriture de {{formatted}} enregistrement {{object}} : si l'org l'a pris, il n'est pas dans ce compte, et un retrait ne le prend qu'une fois que l'appel a répondu.",
       "historyInFlight_other": "Il s'est arrêté pendant l'écriture de {{formatted}} enregistrements {{object}} : ceux que l'org a pris ne sont pas dans ce compte, et un retrait ne les prend qu'une fois que l'appel a répondu.",
       "historyInFlightCall_one": "Il s'est arrêté pendant l'écriture de {{formatted}} enregistrement {{object}} : si l'org l'a pris, il n'est pas dans ce compte. Retirez ce seed en cochant « Balayer d'abord » : le balayage le cherche dans la fenêtre de l'appel, et tranche l'appel une fois que plus rien n'en reste.",
@@ -3739,7 +3750,7 @@
       }
     },
     "backupDeleteConfirmSync": "Supprimer cette sauvegarde ? Elle contient ce que l'exécution Sync du {{date}} a écrasé : retirer cette exécution dans Sync ne remettra plus ces valeurs, et elles disparaissent définitivement de cette machine.",
-    "restoreSyncPartial": "L'exécution Sync écrit encore, ou s'est arrêtée avant la fin — sa fenêtre s'est fermée, ou l'extension s'est arrêtée : cette sauvegarde contient ce qu'elle avait conservé jusque-là.",
+    "restoreSyncPartial": "L'exécution Sync écrit encore, ou s'est arrêtée avant la fin — sa fenêtre s'est fermée, l'extension s'est arrêtée, ou le disque n'a plus rien pris de son fichier : cette sauvegarde contient ce qu'elle avait conservé jusque-là.",
     "orgPicker": "Org que lisent et écrivent les onglets ci-dessous",
     "backupStatus": {
       "pending": "En attente",
@@ -5550,6 +5561,7 @@
       "statusSuccess": "Réussie",
       "statusPartial": "Partielle",
       "statusInterrupted": "Interrompue",
+      "stoppedByFile": "Elle s'est arrêtée d'elle-même : son journal sur cette machine n'a plus pris de ligne, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire, avant de la reprendre, de retirer ce qu'elle a créé ou de la relancer.",
       "statusFailure": "Échec",
       "remove": "Supprimer les enregistrements créés par cette exécution",
       "removeLeft": "Supprimer ce qui reste des enregistrements de cette exécution",
@@ -7775,6 +7787,7 @@
       "stopped": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin.",
       "stoppedDuring_one": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin, pendant un appel de {{formatted}} ligne {{object}}.",
       "stoppedDuring_other": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin, pendant un appel de {{formatted}} lignes {{object}}.",
+      "byFile": "Il s'est arrêté de lui-même : son journal, dans le sas, n'a plus pris de ligne, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le sas, avant de charger à nouveau.",
       "card": "Avec {{org}} pour cible, Charger nomme ce qu'il y a laissé et le retire.",
       "noRecord": "Aucun fichier ne nomme d'enregistrement qu'il aurait créé. Un chargement dans {{org}} est refusé tant que cet appel est ouvert, et dit comment le régler.",
       "show": "Ouvrir Charger avec {{org}} pour cible"
@@ -8440,6 +8453,9 @@
         "explanation": "{{org}} exécute des automatisations quand le chargement écrit ses enregistrements ({{named}}), et rien n'a été écrit.",
         "explanationUnread": "Ce que {{org}} exécute quand le chargement écrit n'a pas pu être lu, et rien n'a été écrit.",
         "action": "Cochez « Charger même si {{org}} exécute des automatisations à l'entrée des enregistrements » pour charger malgré tout, cochez la coupure de l'automatisation pour faire taire ce qui teste le contournement de l'org, ou désactivez ces automatisations dans {{org}}."
+      },
+      "loadJournalRefused": {
+        "action": "Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le sas. Ce que le chargement a écrit avant est dans la cible : la carte de cet onglet le nomme et le retire. Chargez ensuite à nouveau."
       }
     },
     "replay": {
@@ -8709,7 +8725,8 @@
       "filesForgotten_one": "{{config}} ne compte plus {{formatted}} fichier comme copié : sa prochaine lecture complète le copie à nouveau.",
       "filesForgotten_other": "{{config}} ne compte plus {{formatted}} fichiers comme copiés : sa prochaine lecture complète les copie à nouveau.",
       "unfinishedTitle": "Exécutions absentes de l'historique",
-      "unfinishedNote": "Une fenêtre s'est fermée pendant ces exécutions, ou l'historique ne les liste plus. Ce qu'elles ont créé est conservé à mesure que chaque appel à la cible répondait, et peut être retiré.",
+      "unfinishedNote": "Ces exécutions se sont arrêtées avant leur fin — une fenêtre fermée pendant qu'elles tournaient, ou le disque n'ayant plus rien pris de leur fichier — ou l'historique ne les liste plus. Ce qu'elles ont créé est conservé à mesure que chaque appel à la cible répondait, et peut être retiré.",
+      "unfinishedByFile": "Elle s'est arrêtée d'elle-même : le fichier de cette machine qui garde ce qu'elle écrit n'a plus pris de ligne, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire, avant de la relancer. Les derniers enregistrements qu'elle a écrits manquent peut-être ici : « Balayer d'abord » les cherche.",
       "unfinishedRun": "{{config}}, lancée le {{date}}",
       "unfinishedInFlight_one": "Son appel de {{formatted}} ligne {{object}} n'a jamais reçu sa réponse : si la cible l'a prise, elle est dans l'org sans être listée ici.",
       "unfinishedInFlight_other": "Son appel de {{formatted}} lignes {{object}} n'a jamais reçu sa réponse : celles que la cible a prises sont dans l'org sans être listées ici.",

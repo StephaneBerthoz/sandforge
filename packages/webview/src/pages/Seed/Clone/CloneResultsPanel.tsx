@@ -26,6 +26,7 @@ import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
+import { runFileStopWords } from '../../../utils/runFileStop';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -373,8 +374,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                       ? t('seed.clone.results.cancelled', { count: result.totalInserted })
                       : t('seed.clone.results.cancelledNothing')}
                 </p>
-                {/* What the disk said, as the run was told it. */}
-                {fileStoppedIt && <p className="mt-1">{result.stoppedByFile}</p>}
+                {/* Which call it was, and what the disk said. */}
+                {result.stoppedByFile !== undefined && (
+                  <p className="mt-1">{runFileStopWords(t, result.stoppedByFile)}</p>
+                )}
               </div>
             )}
 

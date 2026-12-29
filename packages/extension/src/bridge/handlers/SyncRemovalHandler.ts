@@ -57,6 +57,7 @@ import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.j
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { maskingsSaid, type MaskingsTold } from '../../modules/dataops/maskingsTold.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import {
@@ -355,6 +356,7 @@ export class SyncRemovalHandler implements DomainHandler {
     run: SyncRunKept,
     runs: readonly SyncRunKept[] = [],
     jobStates?: JobStates,
+    byFile = stoppedByFile(this.deps.configStore),
   ): SyncRunRemovalInfo {
     const plan = syncRemovalPlan(run);
     const callOpen = restCallUnderWay(run);
@@ -374,6 +376,9 @@ export class SyncRemovalHandler implements DomainHandler {
       targetOrgId: run.targetOrgId,
       startedAt: run.startedAt,
       ...(run.end ? { endedAt: run.end.at } : {}),
+      // Why, when its own file stopped it: said by the audit trail alone, the
+      // file taking no more lines.
+      ...(byFile.run(run.runId) ? { stoppedByFile: true as const } : {}),
       // The REST call alone, under way or broken once out: its sweep settles
       // it. A Bulk API job is read back by its id, or accepted from the
       // command line (`jobs`).
@@ -772,8 +777,9 @@ export class SyncRemovalHandler implements DomainHandler {
             (!run.end && run.inFlight !== undefined) ||
             restCallUnderWay(run) !== undefined),
       );
+      const byFile = stoppedByFile(this.deps.configStore);
       const response = buildResponse(this.deps, msg, 'sync:removal:list:response', {
-        runs: unlisted.map((run) => this.infoOf(run, runs, states.get(run.runId))),
+        runs: unlisted.map((run) => this.infoOf(run, runs, states.get(run.runId), byFile)),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${unlisted.length}`);

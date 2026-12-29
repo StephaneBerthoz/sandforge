@@ -6,6 +6,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { readCutOf } from './SyncReadCutLine';
 import { SyncNoteLines } from './syncNoteParts';
 
@@ -210,7 +211,7 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
     short + owed.length + leftOut.length + countsOf(result).failed === 0;
   return (
     <>
-      {why !== undefined && line('why', why)}
+      {why !== undefined && line('why', runFileStopWords(t, why))}
       {owed.length > 0 &&
         line(
           'deletions',

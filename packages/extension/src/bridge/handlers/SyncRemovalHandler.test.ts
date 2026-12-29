@@ -274,6 +274,32 @@ describe('SyncRemovalHandler', () => {
       expect(response.payload.runs.map((run) => run.runId)).toEqual(['run-2']);
     });
 
+    it('says its own file stopped a run no history entry holds, as the audit trail tells it', async () => {
+      await ran('run-2');
+      new AuditTrailStore(store).append({
+        id: 'entry-1',
+        action: 'sync_execute',
+        module: 'sync',
+        orgId: TARGET,
+        operationId: 'run-2',
+        outcome: 'partial',
+        details: { code: 'RUN_FILE_UNWRITTEN' },
+        timestamp: new Date().toISOString(),
+      });
+
+      await handler.handle(buildMsg('sync:removal:list'));
+
+      const [response] = posted<BaseMessage & { payload: { runs: SyncRunRemovalInfo[] } }>(
+        'sync:removal:list:response',
+      );
+      expect(
+        response.payload.runs.map(({ runId, stoppedByFile }) => [runId, stoppedByFile]).sort(),
+      ).toEqual([
+        ['run-1', undefined],
+        ['run-2', true],
+      ]);
+    });
+
     it('lists a run stopped during a call with the call it had under way, and not one that ended having created nothing', async () => {
       const start = {
         configId: 'cfg-1',

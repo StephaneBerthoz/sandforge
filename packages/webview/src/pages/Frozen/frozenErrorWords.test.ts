@@ -55,6 +55,27 @@ describe('frozenErrorWords', () => {
     );
   });
 
+  it('says a load its own journal stopped by the call, the disk and the way out, none in the host’s English', () => {
+    const payload = {
+      code: 'RUN_FILE_UNWRITTEN',
+      message:
+        "The load's journal could not take the line of a call of 200 Case row(s) (ENOSPC: no " +
+        'space left on device, write): the call was not sent, nor any after it, and the load ' +
+        'stopped there.\nThe load failed after it had created 2 record(s) (Account: 2).',
+    };
+
+    const words = frozenErrorWords(payload, t, aliasOf);
+    expect(words).toContain('The call of Case was not sent, nor any after it');
+    expect(words).toContain('The disk is full (ENOSPC).');
+    expect(words).toContain('restore the right to write in the sas');
+    expect(words).not.toContain('The load failed after');
+    // A replay keeps no sas of the person's: the way out names the storage folder.
+    expect(frozenErrorWords(payload, t, aliasOf, 'replay')).toContain(
+      "restore the right to write in SandForge's storage folder",
+    );
+    expect(frozenErrorWords({ code: 'RUN_FILE_UNWRITTEN' }, t, aliasOf)).toBeUndefined();
+  });
+
   it('names the source a load was refused into by the name the panel gives it', () => {
     expect(
       frozenErrorWords(

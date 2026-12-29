@@ -26,6 +26,21 @@ describe('ErrorBanner', () => {
     expect(screen.getByText('Something went wrong')).toBeDefined();
   });
 
+  it('says a run its own file stopped in the words of the page, and copies the message as it came', async () => {
+    const writeText = stubClipboard(() => Promise.resolve());
+    const message =
+      "The run's file could not take the line of a call of Case (EACCES): the call was not sent, " +
+      'nor any after it, and the run stopped there.';
+    render(<ErrorBanner message={message} />);
+
+    expect(screen.getByText(/^The call of Case was not sent/).textContent).toContain(
+      'Your user may not write there (EACCES).',
+    );
+
+    fireEvent.click(screen.getByTestId('error-banner-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(message));
+  });
+
   it('should have role alert', () => {
     render(<ErrorBanner message="Error" />);
     expect(screen.getByRole('alert')).toBeDefined();

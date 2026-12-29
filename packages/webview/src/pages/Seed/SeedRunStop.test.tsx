@@ -28,7 +28,10 @@ describe('SeedStoppedByFile', () => {
     expect(said).toHaveLength(3);
     expect(said[0]).toContain('Free some disk space, or restore the right to write there.');
     expect(said[1]).toContain('remove it there with “Sweep first” ticked');
-    expect(said[2]).toBe(WHY);
+    expect(said[2]).toBe(
+      'The call of Contact was not sent, nor any after it: the file on this machine that keeps ' +
+        'what the run writes took no more lines. The disk is full (ENOSPC).',
+    );
   });
 
   it('says it in Japanese', async () => {
@@ -36,7 +39,10 @@ describe('SeedStoppedByFile', () => {
     await i18n.changeLanguage('ja');
     render(<SeedStoppedByFile result={{ stoppedByFile: WHY }} testId="stop" />);
 
-    expect(screen.getByTestId('stop').textContent).toContain('ディスクの空き容量を増やすか');
+    const said = screen.getByTestId('stop').textContent;
+    expect(said).toContain('ディスクの空き容量を増やすか');
+    expect(said).toContain('Contact の呼び出しも');
+    expect(said).not.toContain("The run's file");
   });
 
   it('says nothing of a seed its file did not stop', () => {

@@ -5,6 +5,7 @@ import { bannerHintOf, type ErrorHintModule } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 import type { RunReportFacts } from '../../utils/issueUrl';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { ErrorExplanation } from './ErrorExplanation';
 import { ReportRunLink } from './runReportParts';
 
@@ -113,8 +114,11 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
       >
         {/* whitespace-pre-wrap keeps the line breaks of a multi-row Bulk API
             failure; wrap-break-word keeps a long unbroken id or URL inside the
-            banner instead of spilling out of the sidebar. */}
-        <span className="flex-1 min-w-0 whitespace-pre-wrap wrap-break-word">{message}</span>
+            banner instead of spilling out of the sidebar. The copy keeps the
+            message as it came: a bug report is read in English. */}
+        <span className="flex-1 min-w-0 whitespace-pre-wrap wrap-break-word">
+          {runFileStopWords(t, message)}
+        </span>
         {/* flex-row-reverse: the dismiss cross keeps its far-right position while
             staying the first button in the DOM, so callers that reach for the
             banner's first button still find dismiss. */}

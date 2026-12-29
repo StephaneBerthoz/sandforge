@@ -15,7 +15,7 @@ export interface FrozenLoadsCutShortProps {
 
 /**
  * The loads that stopped before their end — their window closed or killed
- * part way —, named as the page opens, each with its org and the way to its
+ * part way, or their journal refused by the disk, said as such —, named as the page opens, each with its org and the way to its
  * card. Until its org was picked as the target, the page said nothing of
  * one: it showed the last verification, of the load before.
  *
@@ -30,7 +30,7 @@ export const FrozenLoadsCutShort: React.FC<FrozenLoadsCutShortProps> = ({ loads 
   const targetOrgId = useFrozenStore((s) => s.targetOrgId);
   const setTargetOrgId = useFrozenStore((s) => s.setTargetOrgId);
 
-  return (loads ?? []).map(({ orgId, startedAt, loadedAt, call }) => {
+  return (loads ?? []).map(({ orgId, startedAt, loadedAt, call, stoppedByFile }) => {
     const target = orgs.find((one) => one.id === orgId);
     if (!target) return null;
     const org = orgDisplayName(target, orgId);
@@ -53,6 +53,11 @@ export const FrozenLoadsCutShort: React.FC<FrozenLoadsCutShortProps> = ({ loads 
               })
             : t('frozen.loadCutShort.stopped', { org, date })}
         </p>
+        {stoppedByFile && (
+          <p className="wrap-break-word" data-testid={`frozen-load-cut-short-file-${orgId}`}>
+            {t('frozen.loadCutShort.byFile')}
+          </p>
+        )}
         <p className="text-text-secondary wrap-break-word">
           {t(loadedAt === undefined ? 'frozen.loadCutShort.noRecord' : 'frozen.loadCutShort.card', {
             org,

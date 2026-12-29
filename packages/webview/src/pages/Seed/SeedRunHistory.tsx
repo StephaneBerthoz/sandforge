@@ -205,14 +205,25 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                       })}
                     </span>
                     {/* A seed is kept as it writes: one whose window closed
-                        under it lists what it wrote until then, and no end. */}
-                    {run.unfinished && (
+                        under it lists what it wrote until then, and no end.
+                        One its own file stopped has none either: read as one
+                        a closed window left, it said a cause that never was. */}
+                    {run.stoppedByFile ? (
                       <span
                         className="text-status-warning"
-                        data-testid={`seed-run-history-unfinished-${run.runId}`}
+                        data-testid={`seed-run-history-stopped-by-file-${run.runId}`}
                       >
-                        {t('seed.removal.historyUnfinished')}
+                        {t('seed.removal.historyStoppedByFile')}
                       </span>
+                    ) : (
+                      run.unfinished && (
+                        <span
+                          className="text-status-warning"
+                          data-testid={`seed-run-history-unfinished-${run.runId}`}
+                        >
+                          {t('seed.removal.historyUnfinished')}
+                        </span>
+                      )
                     )}
                     {run.inFlight && (
                       <span

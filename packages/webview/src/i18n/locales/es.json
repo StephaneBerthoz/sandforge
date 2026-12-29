@@ -283,6 +283,16 @@
       "inUse": "No se guardó nada: otro programa tiene abierto {{path}}. Ciérrelo en ese programa o guarde con otro nombre.",
       "notOnDisk": "No se guardó nada: {{path}} no está en el disco del equipo en el que se ejecuta SandForge. Elija una carpeta de ese disco.",
       "other": "No se guardó nada: el disco rechazó {{path}} ({{reason}}). Guarde de nuevo en otra carpeta."
+    },
+    "runFileStop": {
+      "call": "La llamada no se envió, ni ninguna después: el archivo de este equipo que guarda lo que escribe la ejecución no admitió más líneas.",
+      "callOf": "La llamada de {{object}} no se envió, ni ninguna después: el archivo de este equipo que guarda lo que escribe la ejecución no admitió más líneas.",
+      "full": "El disco está lleno ({{reason}}).",
+      "denied": "Su usuario no puede escribir ahí ({{reason}}).",
+      "tooBig": "El archivo alcanzó el tamaño máximo permitido aquí ({{reason}}).",
+      "other": "El disco respondió: {{reason}}.",
+      "file": "El archivo: {{path}}",
+      "wayOut": "Libere espacio en disco, o restablezca el permiso de escritura en la carpeta de almacenamiento de SandForge, antes de volver a ejecutarla."
     }
   },
   "status": {
@@ -1476,7 +1486,8 @@
       "historyPartlyRemoved": "quitado en parte el {{date}}: lo que queda se puede quitar",
       "historyNothingLeft": "no queda nada que quitar",
       "historyRefused": "no se puede quitar desde aquí",
-      "historyUnfinished": "parcial: el seed se detuvo antes de terminar — se cerró su ventana o se detuvo la extensión — y lista lo que la org había confirmado hasta entonces: los registros de una llamada aún en curso pueden estar en la org sin aparecer",
+      "historyUnfinished": "parcial: el seed se detuvo antes de terminar — se cerró su ventana, se detuvo la extensión o el disco no admitió más de su archivo — y lista lo que la org había confirmado hasta entonces: los registros de una llamada aún en curso pueden estar en la org sin aparecer",
+      "historyStoppedByFile": "parcial: se detuvo por sí solo — el archivo de este equipo que enumera lo que crea no admitió más líneas — y no envió nada después. Libere espacio en disco o restablezca el permiso de escritura. Es posible que falten aquí los últimos registros que escribió: quítelo con «Barrer primero» marcado, que los busca",
       "historyInFlight_one": "Se detuvo mientras escribía {{formatted}} registro de {{object}}: si la org lo aceptó, no está en este recuento, y una eliminación solo lo quita cuando la llamada haya respondido.",
       "historyInFlight_other": "Se detuvo mientras escribía {{formatted}} registros de {{object}}: los que la org aceptó no están en este recuento, y una eliminación solo los quita cuando la llamada haya respondido.",
       "historyInFlightCall_one": "Se detuvo mientras escribía {{formatted}} registro de {{object}}: si la org lo aceptó, no está en este recuento. Quite este seed con «Barrer primero» marcado: el barrido lo busca en la ventana de la llamada y resuelve la llamada cuando ya no queda nada de ella.",
@@ -3739,7 +3750,7 @@
       }
     },
     "backupDeleteConfirmSync": "¿Eliminar este respaldo? Guarda lo que sobrescribió la ejecución de Sync del {{date}}: quitar esa ejecución en Sync ya no devolverá estos valores, y desaparecen para siempre de este equipo.",
-    "restoreSyncPartial": "La ejecución de Sync sigue escribiendo, o se detuvo antes de terminar — su ventana se cerró o la extensión se detuvo: este respaldo guarda lo que había conservado hasta entonces.",
+    "restoreSyncPartial": "La ejecución de Sync sigue escribiendo, o se detuvo antes de terminar — su ventana se cerró, la extensión se detuvo o el disco no admitió más de su archivo: este respaldo guarda lo que había conservado hasta entonces.",
     "orgPicker": "Org que leen y escriben las pestañas de abajo",
     "backupStatus": {
       "pending": "Pendiente",
@@ -5550,6 +5561,7 @@
       "statusSuccess": "Correcta",
       "statusPartial": "Parcial",
       "statusInterrupted": "Interrumpida",
+      "stoppedByFile": "Se detuvo por sí sola: su diario en este equipo no admitió más líneas, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura antes de reanudarla, de quitar lo que creó o de volver a ejecutarla.",
       "statusFailure": "Fallida",
       "remove": "Eliminar los registros que creó esta ejecución",
       "removeLeft": "Eliminar lo que queda de los registros de esta ejecución",
@@ -7775,6 +7787,7 @@
       "stopped": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar.",
       "stoppedDuring_one": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar, durante una llamada de {{formatted}} fila de {{object}}.",
       "stoppedDuring_other": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar, durante una llamada de {{formatted}} filas de {{object}}.",
+      "byFile": "Se detuvo por sí sola: su diario, en el sas, no admitió más líneas, y no se envió nada después. Libere espacio en disco, o restablezca el permiso de escritura en el sas, antes de volver a cargar.",
       "card": "Con {{org}} como destino, Cargar nombra lo que dejó allí y lo retira.",
       "noRecord": "Ningún archivo nombra un registro que haya creado. Una carga en {{org}} se rechaza mientras esa llamada siga abierta, y dice cómo resolverla.",
       "show": "Abrir Cargar con {{org}} como destino"
@@ -8440,6 +8453,9 @@
         "explanation": "{{org}} ejecuta automatizaciones cuando la carga escribe sus registros ({{named}}), y no se escribió nada.",
         "explanationUnread": "No se pudo leer lo que {{org}} ejecuta cuando la carga escribe, y no se escribió nada.",
         "action": "Marque «Cargar aunque {{org}} ejecute automatizaciones al entrar los registros» para cargar de todos modos, marque el silencio de la automatización para callar lo que prueba la omisión de la org, o desactive esas automatizaciones en {{org}}."
+      },
+      "loadJournalRefused": {
+        "action": "Libere espacio en disco, o restablezca el permiso de escritura en el sas. Lo que la carga escribió antes está en el destino: la tarjeta de esta pestaña lo nombra y lo retira. Después vuelva a cargar."
       }
     },
     "replay": {
@@ -8709,7 +8725,8 @@
       "filesForgotten_one": "{{config}} ya no cuenta {{formatted}} archivo como copiado: su próxima lectura completa lo copia de nuevo.",
       "filesForgotten_other": "{{config}} ya no cuenta {{formatted}} archivos como copiados: su próxima lectura completa los copia de nuevo.",
       "unfinishedTitle": "Ejecuciones que no están en el historial",
-      "unfinishedNote": "Una ventana se cerró durante estas ejecuciones, o el historial ya no las lista. Lo que crearon se conserva a medida que cada llamada al destino respondía, y se puede quitar.",
+      "unfinishedNote": "Estas ejecuciones se detuvieron antes de terminar — una ventana se cerró mientras corrían, o el disco no admitió más de su archivo — o el historial ya no las lista. Lo que crearon se conserva a medida que cada llamada al destino respondía, y se puede quitar.",
+      "unfinishedByFile": "Se detuvo por sí sola: el archivo de este equipo que guarda lo que escribe no admitió más líneas, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura antes de volver a ejecutarla. Es posible que falten aquí los últimos registros que escribió: «Barrer primero» los busca.",
       "unfinishedRun": "{{config}}, iniciada el {{date}}",
       "unfinishedInFlight_one": "Su llamada de {{formatted}} fila de {{object}} nunca recibió respuesta: si el destino la aceptó, está en la org pero no aparece aquí.",
       "unfinishedInFlight_other": "Su llamada de {{formatted}} filas de {{object}} nunca recibió respuesta: las que el destino aceptó están en la org pero no aparecen aquí.",

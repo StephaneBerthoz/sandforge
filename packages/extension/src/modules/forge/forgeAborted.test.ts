@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { saysRunFileStop } from '@sandforge/shared';
 import {
   ForgeAbortedError,
   ForgeJournalRefusedError,
@@ -17,6 +18,8 @@ describe('what stops a clone between two calls', () => {
       "The run's journal could not take a line (ENOSPC: no space left on device, write): the run " +
         'stopped there, and sent no call after it.',
     );
+    // Read back by the page, which says it in its language.
+    expect(saysRunFileStop(stop.message)).toBe(true);
     expect(journalRefusedNote(stop)).toMatchObject({
       failedCount: 0,
       samples: [{ messages: [stop.message] }],

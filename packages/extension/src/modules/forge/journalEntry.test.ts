@@ -12,7 +12,9 @@ import {
   type ForgeRunJournalIds,
   type ForgeRunJournalRead,
 } from './ForgeRunJournal.js';
+import { journalRefusedNote, ForgeJournalRefusedError } from './forgeAborted.js';
 import {
+  entryOfLastPart,
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
@@ -47,6 +49,40 @@ function journalRead(alike: number): ForgeRunJournalRead {
       : {}),
   };
 }
+
+describe('entryOfLastPart', () => {
+  const kept = (entry: Partial<ForgeExecutionResult>): ForgeExecutionResult[] => [
+    {
+      forgeId: 'forge-1',
+      status: 'partial',
+      graph: GRAPH,
+      duration: 0,
+      timestamp: '2026-12-27T08:00:00.000Z',
+      idRemapCount: 0,
+      idRemapTable: {},
+      journalId: 'forge-run',
+      journalPart: 0,
+      ...entry,
+    },
+  ];
+  const refused = journalRefusedNote(new ForgeJournalRefusedError('ENOSPC: no space left'));
+
+  it.each([
+    ['its journal stopped it', { errors: [refused] }, 'failure'],
+    ['it failed', { status: 'failure' as const }, 'failure'],
+    ['a cancel stopped it', { cancelled: true as const }, 'cancelled'],
+    ['a closed window stopped it', { interrupted: true as const }, 'interrupted'],
+    ['it ended, some of its rows refused', {}, 'success'],
+  ])('gives the end the history says of the part: %s', (_how, entry, end) => {
+    expect(entryOfLastPart(kept(entry), journalRead(0))).toEqual({ forgeId: 'forge-1', end });
+  });
+
+  it('finds none for another part of the journal, or another run', () => {
+    expect(entryOfLastPart(kept({}), { ...journalRead(0), parts: 2 })).toBeUndefined();
+    expect(entryOfLastPart(kept({ journalId: 'other' }), journalRead(0))).toBeUndefined();
+    expect(entryOfLastPart([], journalRead(0))).toBeUndefined();
+  });
+});
 
 describe('interruptedRunOf', () => {
   it('keeps the records a job wrote that no row was matched to, and says nothing of none', () => {

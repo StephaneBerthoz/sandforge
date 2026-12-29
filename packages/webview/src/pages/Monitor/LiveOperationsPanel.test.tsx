@@ -72,7 +72,11 @@ describe('LiveOperationsPanel', () => {
       />,
     );
 
-    const said = screen.getByText(why);
+    const said = screen.getByText(/^The call was not sent, nor any after it/);
+    // In the words of the page: the sentence stood in English beside them.
+    expect(said.textContent).toContain('The disk is full (ENOSPC).');
+    expect(said.textContent).toContain('Free some disk space, or restore the right to write');
+    expect(said.textContent).not.toContain('could not take the line');
     // Cut to one line, it said that the file refused a line, and neither that
     // the run stopped there nor what to do before the next one.
     expect(said.className).not.toContain('truncate');

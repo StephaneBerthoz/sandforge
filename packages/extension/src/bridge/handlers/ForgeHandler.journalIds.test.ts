@@ -1112,6 +1112,32 @@ describe('a run whose ids are in its journal', () => {
     });
   });
 
+  it('lists a run its disk stopped once while the disk stays full, and to take up once it has room', async () => {
+    const full = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    const noRoom = vi.spyOn(disk.journal, 'stop').mockRejectedValue(full);
+    execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+      const store = (options as ExecuteOptions | undefined)?.stream?.store;
+      writeTheRun(store, 3);
+      const error = new ForgeJournalRefusedError('ENOSPC: no space left on device, write');
+      keepPartialSummary(error, summaryOf(store!, undefined));
+      throw error;
+    });
+    await send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+
+    // Each listing added it once more, as a run a closed window had stopped.
+    for (let listing = 0; listing < 2; listing++) {
+      const { history } = await listed();
+      expect(history).toHaveLength(1);
+      expect(history[0]).not.toHaveProperty('interrupted');
+      expect(history[0]).not.toHaveProperty('resumable');
+    }
+
+    noRoom.mockRestore();
+    const { history } = await listed();
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ status: 'partial', resumable: true });
+  });
+
   describe('removed once its window closed while an insert call was under way', () => {
     /** The contact the call sent, as it sent it and as the target holds it once written. */
     const SENT = { LastName: 'Marked', Email: 'marked@example.com.invalid' };

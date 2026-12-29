@@ -8,8 +8,9 @@ import { SyncRunRemoval } from './SyncRunRemoval';
 /**
  * The runs whose creations are kept that no entry of the history holds: a
  * run a closed window stopped before it ended — the history keeps a run once
- * it ends — or one the history no longer lists. What they created stays
- * removable, from here. Nothing is shown while there are none.
+ * it ends —, one its own file stopped, said as such, or one the history no
+ * longer lists. What they created stays removable, from here. Nothing is
+ * shown while there are none.
  *
  * What a run created is kept as each call to the target answers; a call under
  * way when the window closed is named, since what it wrote is in the target
@@ -55,6 +56,14 @@ export const SyncUnfinishedRuns: React.FC = () => {
               data-testid={`sync-unfinished-elsewhere-${run.runId}`}
             >
               {t('runRemoval.sync.unfinishedElsewhere')}
+            </p>
+          )}
+          {run.stoppedByFile && !run.runningElsewhere && (
+            <p
+              className="text-[11px] text-status-warning"
+              data-testid={`sync-unfinished-stopped-by-file-${run.runId}`}
+            >
+              {t('runRemoval.sync.unfinishedByFile')}
             </p>
           )}
           {run.inFlight && !run.runningElsewhere && (

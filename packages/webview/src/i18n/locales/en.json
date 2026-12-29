@@ -283,6 +283,16 @@
       "inUse": "Nothing was saved: another program holds {{path}} open. Close it there, or save under another name.",
       "notOnDisk": "Nothing was saved: {{path}} is not on the disk of the machine SandForge runs on. Pick a folder there.",
       "other": "Nothing was saved: the disk refused {{path}} ({{reason}}). Save it again in another folder."
+    },
+    "runFileStop": {
+      "call": "The call was not sent, nor any after it: the file on this machine that keeps what the run writes took no more lines.",
+      "callOf": "The call of {{object}} was not sent, nor any after it: the file on this machine that keeps what the run writes took no more lines.",
+      "full": "The disk is full ({{reason}}).",
+      "denied": "Your user may not write there ({{reason}}).",
+      "tooBig": "The file has reached the largest size it may have here ({{reason}}).",
+      "other": "The disk said: {{reason}}.",
+      "file": "The file: {{path}}",
+      "wayOut": "Free some disk space, or restore the right to write in SandForge's storage folder, before you run it again."
     }
   },
   "status": {
@@ -1476,7 +1486,8 @@
       "historyPartlyRemoved": "partly removed on {{date}}: what is left can be removed",
       "historyNothingLeft": "nothing left to remove",
       "historyRefused": "cannot be removed from here",
-      "historyUnfinished": "partial: the seed stopped before it ended — its window closed, or the extension stopped — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted",
+      "historyUnfinished": "partial: the seed stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted",
+      "historyStoppedByFile": "partial: it stopped by itself — the file on this machine that lists what it creates took no more lines — and sent nothing after that. Free some disk space, or restore the right to write there. The last records it wrote may be missing here: remove it with “Sweep first” ticked, which looks for them",
       "historyInFlight_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count, and a removal takes it only once the call has answered.",
       "historyInFlight_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count, and a removal takes them only once the call has answered.",
       "historyInFlightCall_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count. Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
@@ -3739,7 +3750,7 @@
       }
     },
     "backupDeleteConfirmSync": "Delete this backup? It holds what the Sync run of {{date}} wrote over: removing that run in Sync will no longer put these values back, and they are gone for good from this machine.",
-    "restoreSyncPartial": "The Sync run is still writing, or stopped before it ended — its window closed, or the extension stopped: this backup holds what it had kept by then.",
+    "restoreSyncPartial": "The Sync run is still writing, or stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file: this backup holds what it had kept by then.",
     "orgPicker": "Org the tabs below read and write",
     "backupStatus": {
       "pending": "Pending",
@@ -5550,6 +5561,7 @@
       "statusSuccess": "Success",
       "statusPartial": "Partial",
       "statusInterrupted": "Interrupted",
+      "stoppedByFile": "It stopped by itself: its journal on this machine took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write there, before you resume it, remove what it created or run it again.",
       "statusFailure": "Failed",
       "remove": "Remove the records this run created",
       "removeLeft": "Remove what is left of this run's records",
@@ -7775,6 +7787,7 @@
       "stopped": "The load into {{org}} begun on {{date}} stopped before its end.",
       "stoppedDuring_one": "The load into {{org}} begun on {{date}} stopped before its end, during a call of {{formatted}} {{object}} row.",
       "stoppedDuring_other": "The load into {{org}} begun on {{date}} stopped before its end, during a call of {{formatted}} {{object}} rows.",
+      "byFile": "It stopped by itself: its journal, in the sas, took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write in the sas, before you load again.",
       "card": "With {{org}} as the target, Load names what it left there and takes it back.",
       "noRecord": "No file names a record it created. A load into {{org}} is refused while that call is open, and says how to settle it.",
       "show": "Open Load with {{org}} as the target"
@@ -8440,6 +8453,9 @@
         "explanation": "{{org}} runs automation as the load writes its records ({{named}}), and nothing was written.",
         "explanationUnread": "What {{org}} runs as the load writes could not be read, and nothing was written.",
         "action": "Tick “Load although {{org}} runs automation as the records go in” to load all the same, tick Mute automation to keep quiet what tests the org's bypass, or turn that automation off in {{org}}."
+      },
+      "loadJournalRefused": {
+        "action": "Free some disk space, or restore the right to write in the sas. What the load wrote before that is in the target: the card of this tab names it and takes it back. Then load again."
       }
     },
     "replay": {
@@ -8709,7 +8725,8 @@
       "filesForgotten_one": "{{config}} no longer counts {{formatted}} file as copied: its next full read copies it again.",
       "filesForgotten_other": "{{config}} no longer counts {{formatted}} files as copied: its next full read copies them again.",
       "unfinishedTitle": "Runs the history does not list",
-      "unfinishedNote": "A window closed under these runs, or the history no longer lists them. What they created is kept as each call to the target answered, and can be removed.",
+      "unfinishedNote": "These runs stopped before they ended — a window closed under them, or the disk took no more of their file — or the history no longer lists them. What they created is kept as each call to the target answered, and can be removed.",
+      "unfinishedByFile": "It stopped by itself: the file on this machine that keeps what it writes took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write there, before you run it again. The last records it wrote may be missing here: “Sweep first” looks for them.",
       "unfinishedRun": "{{config}}, started {{date}}",
       "unfinishedInFlight_one": "Its call of {{formatted}} {{object}} row never got its answer back: if the target took it, it is in the org but not listed here.",
       "unfinishedInFlight_other": "Its call of {{formatted}} {{object}} rows never got its answer back: those the target took are in the org but not listed here.",

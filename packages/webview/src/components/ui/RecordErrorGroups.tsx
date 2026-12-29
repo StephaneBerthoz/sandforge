@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { groupRecordErrors, translateError, type ErrorHintModule } from '@sandforge/shared';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { ErrorExplanation } from './ErrorExplanation';
 
 /** Groups shown open; the others are one click away. */
@@ -69,7 +70,7 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
           <summary className="cursor-pointer text-status-error">
             {t('common.recordErrors.group', {
               n: group.count,
-              reason: group.code ?? group.example,
+              reason: group.code ?? runFileStopWords(t, group.example),
             })}
             {group.fields.length > 0 && (
               <span className="text-text-primary"> ({group.fields.join(', ')})</span>

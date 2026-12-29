@@ -278,6 +278,37 @@ describe('SeedRemovalHandler', () => {
       expect(info()?.scenario).toEqual({ packId: 'retail-orders', agent: 'Support_Agent' });
     });
 
+    // A seed on a disk that filled up read "its window closed, or the
+    // extension stopped": its file, full, could not say otherwise.
+    it('says its own file stopped a seed, as the audit trail tells it, and of no other run that has no end', async () => {
+      for (const [n, runId] of ['op-full', 'op-closed'].entries()) {
+        const cut = runs.recorder({ runId, targetOrgId: TARGET });
+        cut.note('Contact', [fakeId('003', 21 + n)]);
+        await cut.unwritten?.();
+      }
+      new AuditTrailStore(store).append({
+        id: 'entry-1',
+        action: 'seed_execute',
+        module: 'seed',
+        orgId: TARGET,
+        operationId: 'op-full',
+        outcome: 'partial',
+        details: { code: 'RUN_FILE_UNWRITTEN' },
+        timestamp: new Date().toISOString(),
+      });
+
+      await handler.handle(buildMsg('seed:removal:list', {}));
+      await handler.handle(buildMsg('seed:removal:info', { runId: 'op-full' }));
+
+      const [listed] = lists();
+      const of = (runId: string) => listed.find((run) => run.runId === runId);
+      expect(of('op-full')).toMatchObject({ unfinished: true, stoppedByFile: true });
+      expect(of('op-closed')).toMatchObject({ unfinished: true });
+      expect(of('op-closed')).not.toHaveProperty('stoppedByFile');
+      expect(of('op-1')).not.toHaveProperty('stoppedByFile');
+      expect(info()).toMatchObject({ runId: 'op-full', stoppedByFile: true });
+    });
+
     it('lists the runs kept, newest first, and says which can still be removed', async () => {
       await runs.record({
         runId: 'op-2',

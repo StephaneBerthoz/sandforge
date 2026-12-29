@@ -38,6 +38,7 @@ import type {
   ForgeUndoMark,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
+import { LoadLineRefusedError } from '../../core/engine/callLines.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import type { JobCreatedRead } from '../sync/inFlightJob.js';
@@ -1152,10 +1153,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         }).then((notKept) => {
           if (notKept !== undefined) {
             calls.notSent();
-            throw new Error(
-              `The load's journal could not take the line of a call of ${rows} ` +
-                `${objectApiName} row(s): ${notKept}`,
-            );
+            throw new LoadLineRefusedError(objectApiName, rows, notKept);
           }
         });
         // Waited on by the writer before the call goes; one that does not wait

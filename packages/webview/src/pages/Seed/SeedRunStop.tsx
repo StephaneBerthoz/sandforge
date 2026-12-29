@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
+import { runFileStopWords } from '../../utils/runFileStop';
 
 /**
  * What the org refused of an object's records: its errors, the reason its
@@ -34,8 +35,8 @@ export const SeedStoppedByFile: React.FC<{
     >
       <p className="text-(--sf-text-primary)">{t('seed.results.stoppedByFile')}</p>
       <p>{t('seed.results.stoppedByFileNext')}</p>
-      {/* What the disk said, as the run was told it. */}
-      <p className="wrap-break-word">{result.stoppedByFile}</p>
+      {/* Which call it was, and what the disk said. */}
+      <p className="wrap-break-word">{runFileStopWords(t, result.stoppedByFile)}</p>
     </div>
   );
 };

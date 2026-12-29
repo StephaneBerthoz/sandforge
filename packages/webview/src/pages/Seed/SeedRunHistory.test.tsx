@@ -328,10 +328,26 @@ describe('SeedRunHistory', () => {
     });
 
     expect(screen.getByTestId('seed-run-history-unfinished-op-cut').textContent).toBe(
-      'partial: the seed stopped before it ended — its window closed, or the extension stopped — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted',
+      'partial: the seed stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted',
     );
     expect(screen.getByTestId('seed-run-history-state-op-cut').textContent).toBe('can be removed');
     expect(screen.queryByTestId('seed-run-history-unfinished-op-1')).toBeNull();
+  });
+
+  it('says its own file stopped a seed and what to do, not that a window closed under it', () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [{ ...RUNS[0], runId: 'op-full', unfinished: true, stoppedByFile: true }],
+    });
+
+    const said = screen.getByTestId('seed-run-history-stopped-by-file-op-full').textContent;
+    expect(said).toContain('it stopped by itself');
+    expect(said).toContain('Free some disk space, or restore the right to write there.');
+    expect(said).toContain('remove it with “Sweep first” ticked');
+    expect(screen.getByTestId('seed-run-history-op-full').textContent).not.toContain(
+      'its window closed',
+    );
+    expect(screen.queryByTestId('seed-run-history-unfinished-op-full')).toBeNull();
   });
 
   it('says the REST call a seed had under way when it stopped is settled by its removal with Sweep first ticked, as no answer ever comes', () => {

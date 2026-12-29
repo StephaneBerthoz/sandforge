@@ -46,6 +46,25 @@ export class RunFileLineError extends Error {
 }
 
 /**
+ * The line of a call a Frozen load's journal could not take: the call is not
+ * sent, and the load fails there, what it wrote before in the org. Said as a
+ * plain error, the page showed the disk's English under the code of any other
+ * failure, and the trail kept no word of why.
+ */
+export class LoadLineRefusedError extends Error {
+  readonly code = RUN_FILE_UNWRITTEN;
+
+  /** @param why - What the disk said. */
+  constructor(objectApiName: string, rows: number, why: string) {
+    super(
+      `The load's journal could not take the line of a call of ${rows} ${objectApiName} row(s) ` +
+        `(${why}): the call was not sent, nor any after it, and the load stopped there.`,
+    );
+    this.name = 'LoadLineRefusedError';
+  }
+}
+
+/**
  * What a run its file stopped says of it, as a run's result says why it
  * ended: that the call was not sent, nor any after it, and why.
  *

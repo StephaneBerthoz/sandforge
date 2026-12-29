@@ -1807,8 +1807,12 @@ describe('SasReferenceIdMappingStore', () => {
       // One nobody waits on raises nothing: a writer that does not wait yet
       // ignores it.
       void journal.sending('Account', 1);
-      await expect(journal.sending('Contact', 2)).rejects.toThrow(
-        /The load's journal could not take the line of a call of 2 Contact row\(s\): /,
+      const refused: unknown = await Promise.resolve(journal.sending('Contact', 2)).catch(
+        (err: unknown) => err,
+      );
+      expect(refused).toMatchObject({ code: 'RUN_FILE_UNWRITTEN' });
+      expect((refused as Error).message).toMatch(
+        /^The load's journal could not take the line of a call of 2 Contact row\(s\) \(.+\): the call was not sent, nor any after it, and the load stopped there\.$/,
       );
       await expect(journal.flush()).resolves.toMatch(/EISDIR|EPERM|EACCES/);
       fs.rmdirSync(path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`));

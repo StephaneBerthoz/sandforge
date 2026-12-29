@@ -1,3 +1,5 @@
+import { saysRunFileStop } from '@sandforge/shared';
+import { runFileStopWords } from '../../utils/runFileStop';
 import { storageCountedWords } from '../../utils/storageCounted';
 
 /** A `frozen:*:error` payload: the host's English, its code, and what it names beside them. */
@@ -168,6 +170,7 @@ export function frozenErrorWords(
   aliasOf: (orgId: string) => string,
   run: FrozenRun = 'load',
 ): string | undefined {
+  if (payload?.code === 'RUN_FILE_UNWRITTEN') return journalRefusedWords(payload.message, t, run);
   if (run === 'replay') return replayErrorWords(payload, t, aliasOf);
   switch (payload?.code) {
     case 'CONFIG_MISSING':
@@ -282,6 +285,22 @@ export function frozenErrorWords(
     default:
       return undefined;
   }
+}
+
+/**
+ * A load, or a replay, its own journal stopped: the call that was not sent and
+ * why, which the first line of the host's message holds, then what to do.
+ */
+function journalRefusedWords(
+  message: string | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  run: FrozenRun,
+): string | undefined {
+  const [said] = (message ?? '').split('\n');
+  if (!said || !saysRunFileStop(said)) return undefined;
+  return `${runFileStopWords(t, said)} ${t(
+    run === 'replay' ? 'common.runFileStop.wayOut' : 'frozen.refusal.loadJournalRefused.action',
+  )}`;
 }
 
 /** MB as the host says them: rounded up, two decimals under 10 MB. */

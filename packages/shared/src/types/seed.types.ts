@@ -694,10 +694,15 @@ export interface SeedRunRemovalInfo {
   endedAt: ISODateString;
   /**
    * Set for a run kept with no end: it stopped part way — its window closed,
-   * or the extension stopped under it — and what is kept is what it had
-   * written until then, removable as any run's.
+   * the extension stopped under it, or its file took no more lines — and what
+   * is kept is what it had written until then, removable as any run's.
    */
   unfinished?: true;
+  /**
+   * Set for a run its own file stopped, as the audit trail says it: the disk
+   * took no more lines of it, so the file cannot say why it has no end.
+   */
+  stoppedByFile?: true;
   /**
    * Of a run that stopped part way, the call it had under way, which no line
    * of its file answers: the rows of it the target took are in the org and

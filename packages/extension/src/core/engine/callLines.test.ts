@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { saysRunFileStop, withRunFileStops } from '@sandforge/shared';
 import type { BulkApiConnection } from './BulkApiExecutor.js';
-import { bothLines, closedOnceNamed, heldLine, writeStops } from './callLines.js';
+import {
+  LoadLineRefusedError,
+  RunFileLineError,
+  bothLines,
+  closedOnceNamed,
+  heldLine,
+  lineRefusedNote,
+  runFileStoppedWords,
+  writeStops,
+} from './callLines.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 
 /** A connection whose one job says each gesture it is sent, its id once opened. */
@@ -143,6 +153,33 @@ describe('the lines of a call', () => {
 const STOP_WHY =
   "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
   'device, write): the call was not sent, nor any after it, and the run stopped there.';
+
+describe('the sentences of a run its own file stopped', () => {
+  const FULL = 'ENOSPC: no space left on device, write';
+
+  it.each([
+    ['the error itself', new RunFileLineError(FULL).message, undefined],
+    ['the run', runFileStoppedWords(FULL), undefined],
+    ['the object', lineRefusedNote('Contact', new RunFileLineError(FULL)), 'Contact'],
+    ['a load', new LoadLineRefusedError('Case', 200, FULL).message, 'Case'],
+  ])(
+    'are read back whole by the page, which says them in its language: %s',
+    (_of, said, object) => {
+      expect(saysRunFileStop(said)).toBe(true);
+      expect(
+        withRunFileStops(said, (read) => (read.kind === 'call' ? JSON.stringify(read) : '')),
+      ).toBe(
+        JSON.stringify({
+          kind: 'call',
+          ...(object ? { objectApiName: object } : {}),
+          ...(object === 'Case' ? { rows: 200 } : {}),
+          why: 'full',
+          reason: 'ENOSPC',
+        }),
+      );
+    },
+  );
+});
 
 describe('writeStops', () => {
   const stoppedShort = () => new WriteCancelledError('Contact', [], [STOP_WHY]);

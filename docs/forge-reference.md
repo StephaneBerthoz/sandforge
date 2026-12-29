@@ -452,7 +452,8 @@ and **Resume** in Live Operations while it is listed there: the clone runs
 again as it was set up — a clone of whole tables reads each object after the
 last record it wrote, a clone of one record reads its records again and
 links to those it wrote — the lookups and statuses it still owed are filled
-in, and nothing it wrote is written again. A run its target left says what to do
+in, and nothing it wrote is written again. A run its journal stopped says so under
+**History** too, with what to do first. A run its target left says what to do
 first: connect to the target org again when its session is over, or wait until it
 answers, or gives API requests, again. A call the journal names no answer
 of — VS Code closed, or the process was killed, while it was under way — is

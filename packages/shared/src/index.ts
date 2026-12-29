@@ -555,6 +555,12 @@ export {
 } from './utils/contact-points.js';
 export { HAND_WORK_OBJECTS, isHandWorkObject } from './utils/hand-work.js';
 export {
+  saysRunFileStop,
+  withRunFileStops,
+  type RunFileStopSaid,
+  type RunFileStopWhy,
+} from './utils/run-file-stop.js';
+export {
   LINK_TEMPLATE_PARAM,
   clickableLink,
   editorLinkBase,

@@ -23,6 +23,7 @@ import {
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { auditedLoadsOf } from '../../modules/frozendataset/otherSasLoads.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { LoadLineRefusedError } from '../../core/engine/callLines.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { FrozenDatasetHandler, toLoadReportInfo } from './FrozenDatasetHandler.js';
@@ -1824,6 +1825,45 @@ describe('FrozenDatasetHandler', () => {
         expect(String(error.payload.message)).toContain(
           'The load failed after it had created 2 record(s) (Account: 2).',
         );
+      });
+
+      it('records a load its own journal stopped under the code that names why, and says so on its error', async () => {
+        const { config } = writeDataset();
+        const store = wire(config);
+        loaderLoad.mockImplementation(
+          async (options: { onGuardDecision?: (d: string) => void }) => {
+            options.onGuardDecision?.('allowed');
+            throw new FrozenLoadFailedError(
+              new LoadLineRefusedError('Contact', 200, 'ENOSPC: no space left on device, write'),
+              {
+                perObject: [
+                  {
+                    objectApiName: 'Account',
+                    fromFiles: 2,
+                    inserted: 2,
+                    reused: 0,
+                    skippedDuplicates: [],
+                    failed: [],
+                  },
+                ],
+                placeholders: [],
+                purge: { deleted: {}, deactivated: {}, failures: [] },
+              },
+            );
+          },
+        );
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        const [entry] = new AuditTrailStore(store).list().entries;
+        expect(entry).toMatchObject({
+          outcome: 'failure',
+          details: { code: 'RUN_FILE_UNWRITTEN', startedAt: expect.any(String) },
+        });
+        expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+          code: 'RUN_FILE_UNWRITTEN',
+          message: expect.stringContaining('(ENOSPC: no space left on device, write)'),
+        });
       });
 
       it('says what a load left unnamed in the target, then whose session it was, when the org ends the session part way', async () => {
