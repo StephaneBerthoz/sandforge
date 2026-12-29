@@ -106,6 +106,42 @@ test.describe('DataOps — every personal field, by default', () => {
     expect(results.violations.length, formatViolations(results.violations)).toBe(0);
   });
 
+  test('lists beside Resume the rules the run that stopped kept, and names in each confirmation the fields it overwrites, axe at 0', async ({
+    page,
+  }) => {
+    await openMasking(page, 'everything');
+    await expect.poll(() => requestIds(page, 'dataops:anonymize:coverage')).not.toEqual([]);
+    await answerAll(page, 'dataops:anonymize:coverage', 'dataops:anonymize:coverage:response', {
+      templateId: 'tpl-auto-personal',
+      objects: [{ objectApiName: 'Contact', count: 12, backedUp: 12, truncated: false }],
+      automatic: PLAN,
+      checkpoint: {
+        id: 'run-1',
+        savedAt: '2026-12-01T10:00:00.000Z',
+        automatic: {
+          ...PLAN,
+          objects: ['Contact'],
+          rules: [{ fieldPattern: 'Contact.Badge__c', ruleType: 'hash' }],
+          frozen: true,
+        },
+      },
+    });
+
+    await expect(page.getByTestId('resume-rules')).toContainText('Contact.Badge__c: Hash');
+    await expect(page.getByTestId('automatic-plan')).not.toContainText('Contact.Badge__c');
+    const results = await checkAccessibility(page);
+    expect(results.violations.length, formatViolations(results.violations)).toBe(0);
+
+    await page.getByTestId('resume-btn').click();
+    await expect(page.getByRole('dialog')).toContainText(
+      'in the records the stopped run left: Contact.Badge__c (Hash).',
+    );
+    await page.getByTestId('danger-dismiss-btn').click();
+    await page.getByTestId('apply-btn').click();
+    await expect(page.getByRole('dialog')).toContainText('wherever a record holds a value: ');
+    await expect(page.getByRole('dialog')).not.toContainText('Contact.Badge__c');
+  });
+
   test('asks at the first Preview while the setting is unset, and previews every personal field once the answer is yes', async ({
     page,
   }) => {
