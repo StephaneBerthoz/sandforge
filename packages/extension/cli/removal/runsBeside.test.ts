@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
@@ -146,9 +147,36 @@ describe('earlierRunsBeside', () => {
     ]) {
       const { earlierRuns, runs: store } = await earlierRunsBeside(subject);
       expect(earlierRuns?.map(({ runId }) => runId)).toEqual(['run-1']);
-      expect(store?.pathOf('run-1')).toBe(runs.pathOf('run-1'));
+      await store?.updateRemoval('run-1', () => ({ restoredAt: '2026-12-01T13:00:00.000Z' }));
+      expect((await runs.get('run-1'))?.removal).toMatchObject({
+        restoredAt: '2026-12-01T13:00:00.000Z',
+      });
     }
     expect(await earlierRunsBeside({ run, beside: { why: 'gone' } })).toEqual({});
+  });
+
+  it('gives the seeds kept in the folder next to its own, each noted where Seed keeps it', async () => {
+    const seeds = nodeSeedRunCreations(dir);
+    await seeds.record({
+      runId: 'seed-1',
+      targetOrgId: 'TGT',
+      startedAt: '2026-12-01T09:00:00.000Z',
+      status: 'success',
+      objectResults: [{ objectApiName: 'Account', createdIds: [A1] }],
+    });
+    runs = nodeSyncRunCreations(dir);
+    mkdirSync(dirname(runs.pathOf('run-2')));
+    const file = keep('run-2', A1, '2026-12-01T11:00:00.000Z');
+
+    const { earlierRuns, runs: store } = await earlierRunsBeside({
+      run: (await runs.get('run-2')) as SyncRunKept,
+      beside: await runsBesideSummary(file, 'run-2'),
+    });
+
+    expect(earlierRuns?.map(({ runId }) => runId)).toEqual(['seed-1']);
+    const removalStamps = { [A1]: '2026-12-01T13:00:00.000Z' };
+    await store?.updateRemoval('seed-1', (state) => ({ ...state, removalStamps }));
+    expect((await seeds.get('seed-1'))?.removal).toMatchObject({ removalStamps });
   });
 });
 

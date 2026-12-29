@@ -23,7 +23,10 @@ import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
+  type SyncRunKept,
 } from '../../modules/sync/SyncRunCreations.js';
+import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
+import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
@@ -1084,6 +1087,35 @@ describe('SyncRemovalHandler', () => {
         await handler.handle(buildMsg('sync:remove', { runId }));
         expect(errors()[0]?.payload.code).toBe('ALREADY_REMOVED');
       }
+    });
+
+    it('notes what it gives back of a seed on the seed, whose own removal then takes it', async () => {
+      // The copy, created by a seed this time, and written over by the second run.
+      const seeds = nodeSeedRunCreations(dir);
+      await seeds.record({
+        runId: 'seed-1',
+        targetOrgId: TARGET,
+        startedAt: minutesAgo(41),
+        finishedAt: minutesAgo(40),
+        status: 'success',
+        objectResults: [{ objectApiName: 'Account', createdIds: [COPY] }],
+      });
+      handler.setSeedRuns(seeds);
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-second' }));
+
+      const seed = (await seeds.get('seed-1')) as SyncRunKept;
+      expect(Object.keys(seed.removal?.removalStamps ?? {})).toEqual([COPY]);
+      const { result } = await removeSyncRun({
+        run: seed,
+        org: target,
+        store: seeds,
+        includeChanged: false,
+      });
+      expect(result).toMatchObject({
+        status: 'success',
+        objects: [{ objectApiName: 'Account', planned: 1, deleted: 1, keptChanged: 0 }],
+      });
     });
   });
 

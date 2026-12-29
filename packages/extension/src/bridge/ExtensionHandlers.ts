@@ -771,6 +771,8 @@ export class ExtensionHandlers {
     this.seedCloneHandler.setRunCreations(store);
     this.seedRemovalHandler.setRunCreations(store);
     this.seedVerifyHandler.setRunCreations(store);
+    // A Sync's removal notes there what it gives back of a seed's records.
+    this.syncRemovalHandler.setSeedRuns(store);
     this.checkpointHandler.setRunFiles('seed', store);
   }
 

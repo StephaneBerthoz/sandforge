@@ -65,12 +65,12 @@ import {
   removalStatusWithSweep,
 } from '../../modules/forge/removalOutcome.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
+import { earlierRunsOfTarget, type RunsOfAModule } from '../../modules/sync/earlierRunsOfTarget.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
 import {
   createdCount,
   deletedCount,
-  earlierRunsOf,
   overwrittenCount,
   SYNC_FILE_OBJECTS,
   syncRemovalPlan,
@@ -202,6 +202,8 @@ const RUNNING_ELSEWHERE =
  */
 export class SyncRemovalHandler implements DomainHandler {
   private creations?: SyncRunCreations;
+  /** The Seed page's runs on an org, whose records a Sync may write over; none until set. */
+  private seedRuns?: RunsOfAModule;
   /** The runs of the other modules on an org, for a sweep to be told of them; none until set. */
   private otherModuleRuns: OtherModuleRuns = () => Promise.resolve([]);
   /** The DataOps maskings left stopped on an org, which a removal tells; none until set. */
@@ -259,6 +261,11 @@ export class SyncRemovalHandler implements DomainHandler {
   /** Where every run keeps what it created. */
   setRunCreations(store: SyncRunCreations): void {
     this.creations = store;
+  }
+
+  /** Where the seeds, CSV imports and copies keep theirs, noted what a removal gives back to them. */
+  setSeedRuns(store: RunsOfAModule): void {
+    this.seedRuns = store;
   }
 
   /** The DataOps backup store: a run's removal gives back from it what the run wrote over. */
@@ -1533,6 +1540,14 @@ export class SyncRemovalHandler implements DomainHandler {
         const what = `sync:remove ${operationId}`;
         await keepDataChange(target, heldBeforeTheRun(run), this.deps.log, what);
       };
+      const { earlierRuns, updateRemoval } = await earlierRunsOfTarget(
+        run,
+        {
+          list: () => store.list().catch(() => []),
+          updateRemoval: (id, change) => store.updateRemoval(id, change),
+        },
+        this.seedRuns ? [this.seedRuns] : [],
+      );
       const {
         result: removed,
         notes,
@@ -1543,14 +1558,14 @@ export class SyncRemovalHandler implements DomainHandler {
         org,
         includeChanged,
         ...(again ? { again } : {}),
-        store,
+        store: { updateRemoval },
         configs: this.configs,
         // What it took leaves the configuration's pairs, kept beside the runs.
         links: store.idMap(),
         // What the run wrote over gets back the values it kept of them.
         ...(this.backups ? { backups: this.backups } : {}),
         // What it gives back of the records an earlier run wrote too is that run's again.
-        earlierRuns: earlierRunsOf(run, await store.list().catch(() => [])),
+        earlierRuns,
         // What it deleted, as the source had deleted them, comes back from the recycle bin.
         undelete: (ids) => conn.soap.undelete(ids),
         ...(maskings ? { maskings } : {}),

@@ -16,10 +16,15 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import type { SyncRemovalResult } from '@sandforge/shared';
+import { nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
 import {
-  earlierRunsOf,
+  earlierRunsOfTarget,
+  type EarlierRunsOfTarget,
+} from '../../src/modules/sync/earlierRunsOfTarget.js';
+import {
+  SYNC_RUNS_DIR,
   nodeSyncRunCreations,
   readRunFile,
   type SyncRunCreations,
@@ -138,11 +143,12 @@ interface Subject {
 /**
  * The earlier runs of the target a removal notes what it gives back on, and
  * the store that keeps the note: those beside the run's file, whether the
- * removal was given the file or a summary that names it.
+ * removal was given the file or a summary that names it, and the runs
+ * `sandforge seed` keeps in the folder next to theirs, each noted in its own.
  */
 export async function earlierRunsBeside(
   subject: Subject,
-): Promise<{ earlierRuns?: SyncRunKept[]; runs?: SyncRunCreations }> {
+): Promise<{ earlierRuns?: SyncRunKept[]; runs?: Pick<EarlierRunsOfTarget, 'updateRemoval'> }> {
   const { beside } = subject;
   const from = subject.runs
     ? { run: subject.run, runs: subject.runs }
@@ -150,7 +156,10 @@ export async function earlierRunsBeside(
       ? beside
       : undefined;
   if (!from) return {};
-  return { runs: from.runs, earlierRuns: earlierRunsOf(from.run, await from.runs.list()) };
+  const folder = dirname(resolve(from.runs.pathOf(from.run.runId)));
+  const seeds = basename(folder) === SYNC_RUNS_DIR ? [nodeSeedRunCreations(dirname(folder))] : [];
+  const { earlierRuns, updateRemoval } = await earlierRunsOfTarget(from.run, from.runs, seeds);
+  return { runs: { updateRemoval }, earlierRuns };
 }
 
 /**

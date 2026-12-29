@@ -293,7 +293,9 @@ describe('ExtensionHandlers', () => {
           isRunning: (runId: string) => boolean;
         };
         seedRemovalHandler: { isRunning: (runId: string) => boolean };
+        syncRemovalHandler: { setSeedRuns: (store: unknown) => void };
       };
+      const syncRemoval = vi.spyOn(inner.syncRemovalHandler, 'setSeedRuns');
       const csv = vi.spyOn(inner.seedCsvHandler, 'setRunCreations');
       const clone = vi.spyOn(inner.seedCloneHandler, 'setRunCreations');
       const store = {} as Parameters<ExtensionHandlers['setSeedRunCreations']>[0];
@@ -302,6 +304,8 @@ describe('ExtensionHandlers', () => {
 
       expect(csv).toHaveBeenCalledWith(store);
       expect(clone).toHaveBeenCalledWith(store);
+      // What a Sync's removal gives back of a seed's records is noted on the seed.
+      expect(syncRemoval).toHaveBeenCalledWith(store);
       // Still writing in this window: its removal is refused until it ends.
       vi.spyOn(inner.seedCsvHandler, 'isRunning').mockImplementation((id) => id === 'csv-1');
       vi.spyOn(inner.seedCloneHandler, 'isRunning').mockImplementation((id) => id === 'clone-1');
