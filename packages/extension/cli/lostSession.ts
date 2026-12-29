@@ -30,6 +30,7 @@ import {
 } from '../src/core/connection/refusedSession.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import {
+  FAILED,
   KeptTail,
   SESSION_REFUSED,
   STDERR_KEPT,
@@ -80,6 +81,43 @@ export function lostSessionRefusal(
   return refused !== undefined && REFUSED_WORDS.test(said)
     ? { code: SESSION_REFUSED, message: lostSessionWords(refused) }
     : undefined;
+}
+
+/** A refusal, as its line and its JSON say it. */
+interface Refused {
+  code: string;
+  message: string;
+}
+
+/**
+ * What refuses a run that wrote nothing, the session an org stopped taking
+ * before the rest. A guard asks for its flag when it could not read the org,
+ * and one that could not for want of a session named that flag alone: given
+ * it, a job was refused again, or told nothing. Left as they are when nothing
+ * was refused, once the session was renewed, or when the first says it. A
+ * failure that quotes the org's own words of it is said once, by its code.
+ *
+ * @param stopped - Whether the run stopped on what it could not read or
+ *   write, no refusal saying so: the session is then what refused it.
+ */
+export function lostSessionFirst<R extends Refused>(
+  refusals: readonly R[],
+  stopped = false,
+): Array<R | Refused> {
+  const lost = refusedSession();
+  if (
+    lost === undefined ||
+    lost.renewed ||
+    hasWritten() ||
+    (refusals.length === 0 && !stopped) ||
+    refusals[0]?.message.includes(signsInTo(lost.alias))
+  ) {
+    return [...refusals];
+  }
+  const others = refusals.filter(
+    ({ code, message }) => code !== FAILED || !REFUSED_WORDS.test(message),
+  );
+  return [{ code: SESSION_REFUSED, message: lostSessionWords(lost) }, ...others];
 }
 
 /** The processes already heard: a command that asks twice says it once. */

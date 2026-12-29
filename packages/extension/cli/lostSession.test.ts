@@ -9,7 +9,12 @@ import {
 } from '../src/core/connection/refusedSession.js';
 import { signInLine } from '../src/core/connection/signInLine.js';
 import { answerFailuresInJson, noteRefusal, type ExitingProcess } from './jsonFailure.js';
-import { lostSessionRefusal, lostSessionWords, sayLostSession } from './lostSession.js';
+import {
+  lostSessionFirst,
+  lostSessionRefusal,
+  lostSessionWords,
+  sayLostSession,
+} from './lostSession.js';
 import { sessionRenewedWords } from './sfFailure.js';
 
 /** A stream that keeps what it is given. */
@@ -214,5 +219,45 @@ describe('the refusal of an error, for a command that answers its own', () => {
     expect(lostSessionRefusal(new Error('No such column'))).toBeUndefined();
     forgetRefusedSessions();
     expect(lostSessionRefusal(error)).toBeUndefined();
+  });
+});
+
+describe('lostSessionFirst', () => {
+  const EMAILS = {
+    code: 'EMAILS_NOT_ACCEPTED',
+    message: 'TGT could not say. Add --accept-emails.',
+  };
+  const LOST = { code: 'SESSION_REFUSED', message: lostSessionWords(refusedBy('TGT')) };
+
+  it('puts the session an org stopped taking before what its guards refuse, which could not read it', () => {
+    expect(lostSessionFirst([EMAILS])).toEqual([EMAILS]);
+
+    noteRefusedSession(refusedBy('TGT'));
+
+    expect(lostSessionFirst([EMAILS])).toEqual([LOST, EMAILS]);
+  });
+
+  it('is what refused a run that stopped with no refusal, and nothing of one that did not stop', () => {
+    noteRefusedSession(refusedBy('TGT'));
+
+    expect(lostSessionFirst([], true)).toEqual([LOST]);
+    expect(lostSessionFirst([])).toEqual([]);
+  });
+
+  it('leaves the refusals as they are once the session was renewed, or records were written', () => {
+    noteRefusedSession(refusedBy('TGT'));
+    noteTakenSession('TGT');
+    expect(lostSessionFirst([EMAILS], true)).toEqual([EMAILS]);
+
+    noteRefusedSession(refusedBy('TGT'));
+    noteWrite();
+    expect(lostSessionFirst([EMAILS], true)).toEqual([EMAILS]);
+  });
+
+  it('says it once: a refusal that names the line which signs in again stays the first', () => {
+    noteRefusedSession(refusedBy('TGT'));
+    const said = { code: 'NOT_CONNECTED', message: LOST.message };
+
+    expect(lostSessionFirst([said, EMAILS])).toEqual([said, EMAILS]);
   });
 });

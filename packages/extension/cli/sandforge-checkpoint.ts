@@ -170,6 +170,7 @@ import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { rewindVerdict } from './moduleVerdicts.js';
 import { madeUpLines, remadeRequiredLines } from './remadeRequiredLines.js';
+import { lostSessionFirst } from './lostSession.js';
 import { refusedLine } from './runRefused.js';
 import { removalStepsWrites, remadeRefused } from '@sandforge/shared';
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
@@ -4025,6 +4026,13 @@ function refusalJson(stop: Stop): Record<string, unknown> {
   };
 }
 
+/** `stop`, the session an org stopped taking before what else refused it (`lostSessionFirst`). */
+function withTheLostSession(stop: Stop): Stop {
+  if (stop.code !== FAILED_EXIT) return stop;
+  const [refusal, ...also] = lostSessionFirst([stop.refusal, ...stop.also]);
+  return refusal === stop.refusal ? stop : new Stop(refusal, stop.code, also);
+}
+
 /** The payload of an answer, as an object. */
 function payloadOf(answer: PanelAnswer): Record<string, unknown> {
   return (answer.message?.payload ?? {}) as Record<string, unknown>;
@@ -4333,7 +4341,7 @@ export async function main(
         return;
     }
   } catch (err: unknown) {
-    const stop =
+    const stop = withTheLostSession(
       err instanceof Stop
         ? err
         : err instanceof ReplayStop
@@ -4341,10 +4349,11 @@ export async function main(
           : new Stop({
               code: 'FAILED',
               message: err instanceof Error ? err.message : String(err),
-            });
+            }),
+    );
     // A replay's, with its code, as the refusals of the Frozen load it runs say theirs.
     process.stderr.write(
-      `${err instanceof ReplayStop ? refusedLine(err.refusal) : saidLine(stop.message)}\n`,
+      `${err instanceof ReplayStop ? refusedLine(stop.refusal) : saidLine(stop.message)}\n`,
     );
     // Each other refusal on a line of its own, its code named, as a clone
     // refused for several says them.

@@ -76,7 +76,7 @@ const NO_TERMINAL = 'NO_TERMINAL';
 /** A Ctrl-C, a SIGTERM or a SIGHUP stopped the run. */
 const STOPPED = 'STOPPED';
 /** Any other failure: its message is the reason the command gave. */
-const FAILED = 'FAILED';
+export const FAILED = 'FAILED';
 
 /** A code a common helper notes as it ends the run. */
 export type NotedCode =

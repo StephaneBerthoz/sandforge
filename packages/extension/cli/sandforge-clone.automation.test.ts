@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +19,9 @@ vi.mock('./beforeRunCheckpoint.js', async (importOriginal) => {
 });
 
 import type { RunCheckpointEstimate, RunCheckpointTaken } from '@sandforge/shared';
+import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { endingSession } from './testing/endedSession.js';
 import {
   commandCheckpoints,
   type CommandCheckpointAsk,
@@ -715,6 +717,34 @@ describe('sandforge-clone target automation', () => {
           'its rows first, and is refused without --accept-automation and --accept-emails, ' +
           'nothing written, only when it holds a record of one',
       );
+    });
+
+    it('is refused for the session the target stopped taking, before what it could not be asked about', async () => {
+      // A flow of the root itself: refused before a row is read, no read after
+      // the emails' fails the run on the session's own words.
+      withOrgs(
+        fakeOrg({
+          moreFlows: [ACCOUNT_FLOW],
+          flowActions: [{ name: 'Alert', label: 'Alert', actionType: 'emailAlert' }],
+          deliverability: 'all',
+        }),
+      );
+      orgs.TGT.conn = endingSession(orgs.TGT.conn, (call) => call.includes('executeAnonymous'));
+      onTestFinished(forgetRefusedSessions);
+
+      expect(await run(argv('--skip-preflight', '--accept-automation', '--json'))).toBe(1);
+
+      expect(orgs.TGT.written).toEqual([]);
+      const answer = JSON.parse(stdout) as {
+        refused: { code: string; message: string };
+        alsoRefused?: Array<{ code: string }>;
+      };
+      expect(answer.refused).toEqual({
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining('sf org login web --alias TGT') as string,
+      });
+      expect(answer.alsoRefused?.map(({ code }) => code)).toEqual(['EMAILS_NOT_ACCEPTED']);
+      expect(stderr).toMatch(/^refused \(SESSION_REFUSED\): TGT stopped taking /);
     });
 
     it('refuses it once its rows hold one, both refusals at once, nothing written', async () => {

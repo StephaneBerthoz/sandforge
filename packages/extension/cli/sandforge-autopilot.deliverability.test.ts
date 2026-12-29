@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
@@ -25,7 +25,9 @@ import {
   writePathOrderDefects,
   type WritePathStep,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
+import { endingSession } from './testing/endedSession.js';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
 import {
   answeringDeliverability,
@@ -294,6 +296,28 @@ describe('sandforge-autopilot --accept-emails', () => {
       target: 'TGT',
       dryRun: false,
       refused: { code: 'EMAILS_NOT_ACCEPTED' },
+    });
+  });
+
+  it('is refused for the session the target stopped taking, before the emails it could not be asked about', async () => {
+    orgs([], 'all');
+    const target = vi.mocked(makeConn)({ alias: 'TGT' } as never);
+    const source = vi.mocked(makeConn)({ alias: 'SRC' } as never);
+    const ended = endingSession(target, (call) => call.includes('executeAnonymous'));
+    vi.mocked(makeConn).mockImplementation((org) => (org.alias === 'SRC' ? source : ended));
+    onTestFinished(forgetRefusedSessions);
+
+    await expect(main(argv('--json'))).rejects.toThrow(
+      /^refused \(SESSION_REFUSED\): TGT stopped taking [^\n]*\nrefused \(EMAILS_NOT_ACCEPTED\): /,
+    );
+
+    const said = out.join('');
+    expect(JSON.parse(said.slice(said.lastIndexOf('\n{\n') + 1))).toMatchObject({
+      refused: {
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining('sf org login web --alias TGT') as string,
+      },
+      alsoRefused: [{ code: 'EMAILS_NOT_ACCEPTED' }],
     });
   });
 

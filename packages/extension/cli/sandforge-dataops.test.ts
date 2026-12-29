@@ -1,4 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+} from '../src/core/connection/refusedSession.js';
+import { sessionRenewedWords } from './sfFailure.js';
 import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -2287,6 +2292,25 @@ describe('sandforge-dataops', () => {
       expect(accepted).toBeUndefined();
       expect(update).toHaveBeenCalledTimes(1);
       expect(stdout).toContain('Anonymization completed: 3 records processed.');
+    });
+
+    it('is refused for the session the org stopped taking, before what it could not be asked about', async () => {
+      orgIs('Developer Edition');
+      orgRuns.objects = [notifyOwner];
+      const { update } = orgOf(contactsOf(3, 3));
+      noteRefusedSession({ org: 'ORG', alias: 'ORG', renewal: sessionRenewedWords('ORG') });
+      onTestFinished(forgetRefusedSessions);
+
+      expect(await run(...masking, '--yes', '--json')).toBe(1);
+
+      expect(update).not.toHaveBeenCalled();
+      expect(JSON.parse(stdout)).toMatchObject({
+        refused: { code: 'SESSION_REFUSED' },
+        alsoRefused: [{ code: 'AUTOMATION_NOT_ACCEPTED' }],
+      });
+      expect(stderr).toMatch(
+        /refused \(SESSION_REFUSED\): ORG stopped taking [^\n]*\nrefused \(AUTOMATION_NOT_ACCEPTED\): /,
+      );
     });
 
     it('names no --mute-automation in its refusal to the reader of an environment, whose mask resources never mute', async () => {

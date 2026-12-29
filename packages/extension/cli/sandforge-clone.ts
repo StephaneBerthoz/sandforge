@@ -62,6 +62,7 @@ import {
   personalFieldsCopiedOf,
   type CloneAnonymization,
 } from './anonymizationWords.js';
+import { lostSessionFirst } from './lostSession.js';
 import {
   envWords,
   ownOptionWords,
@@ -6233,14 +6234,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ? recordNotThereStop(discovered.nodes[0], args.objectSoqlFilters)
       : undefined;
   // All at once: told of one, then of the other, a CI job runs twice.
-  const refusedHere: RunRefusal[] = notThere
-    ? [{ code: notThere.code, message: notThere.message }]
-    : args.dryRun
-      ? []
-      : namesRefused.map(({ code, message }) => ({
-          code,
-          message: `${message} Nothing was read or written.`,
-        }));
+  const refusedHere: RunRefusal[] = lostSessionFirst(
+    notThere
+      ? [{ code: notThere.code, message: notThere.message }]
+      : args.dryRun
+        ? []
+        : namesRefused.map(({ code, message }) => ({
+            code,
+            message: `${message} Nothing was read or written.`,
+          })),
+  );
   if (refusedHere.length > 0) {
     const [refused, ...alsoRefused] = refusedHere;
     recordClone({ outcome: 'stopped', code: refused.code, context: runAudit().context() });
@@ -6667,8 +6670,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     exitCode = 1,
   ): never => {
     // An environment's reader is told the keys of its file, not the draw's flags.
-    const refused = { ...asRefused, message: fitKeyWords(asRefused.message) };
-    const also = asAlso.map((refusal) => ({ ...refusal, message: fitKeyWords(refusal.message) }));
+    const [refused, ...also] = lostSessionFirst([asRefused, ...asAlso]).map((refusal) => ({
+      ...refusal,
+      message: fitKeyWords(refusal.message),
+    }));
     for (const refusal of [refused, ...also]) process.stderr.write(`${refusedLine(refusal)}\n`);
     if (args.json) {
       process.stdout.write(

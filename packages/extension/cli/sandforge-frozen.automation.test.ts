@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+} from '../src/core/connection/refusedSession.js';
+import { sessionRenewedWords } from './sfFailure.js';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1145,6 +1150,24 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         expect(answered().refused?.code).toBe('EMAILS_NOT_ACCEPTED');
         expect(answered().refused?.message).toContain('Add --accept-emails to load all the same');
         expect(org.ids('Asset')).toEqual([ASSET]);
+      });
+
+      it('is refused for the session the target stopped taking, before the emails it could not be asked about', async () => {
+        noteRefusedSession({ org: 'TGT', alias: 'TGT', renewal: sessionRenewedWords('TGT') });
+        onTestFinished(forgetRefusedSessions);
+
+        expect(
+          await reloadStep(
+            '--sweep',
+            '--mute-automation',
+            '--accept-automation',
+            '--yes',
+            '--json',
+          ),
+        ).toBe(1);
+
+        expect(answered().refused?.code).toBe('SESSION_REFUSED');
+        expect(answered().refused?.message).toContain('sf org login web --alias TGT');
       });
 
       it('says with --dry-run that a load would be refused, and why', async () => {

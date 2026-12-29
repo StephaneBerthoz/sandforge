@@ -6,7 +6,7 @@
  * the flag, which `--accept-automation` never stands for; the read counted
  * with the seed's requests; each step counted in the order it was made.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
 import { mutePlanOf, stillRunningOf } from '@sandforge/shared';
@@ -51,7 +51,9 @@ import {
   writePathOrderDefects,
   type WritePathStep,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
+import { endingSession } from './testing/endedSession.js';
 import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
 
 /** A field as the fake org describes it. */
@@ -399,6 +401,28 @@ describe('sandforge-seed --accept-emails', () => {
       'SEED_EMAILS_EXCEEDED',
       'EMAILS_NOT_ACCEPTED',
     ]);
+  });
+
+  it('is refused for the session the org stopped taking, before the emails it could not be asked about', async () => {
+    fakeOrg(ALL_EMAIL);
+    const conn = vi.mocked(makeConn)({} as never);
+    vi.mocked(makeConn).mockReturnValue(
+      endingSession(conn, (call) => call.includes('executeAnonymous')),
+    );
+    onTestFinished(forgetRefusedSessions);
+
+    await expect(main(argv('--json'))).rejects.toThrow(
+      /^refused \(SESSION_REFUSED\): TGT stopped taking [^\n]*\nrefused \(EMAILS_NOT_ACCEPTED\): /,
+    );
+
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      refused: {
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining('sf org login web --alias TGT') as string,
+      },
+      alsoRefused: [{ code: 'EMAILS_NOT_ACCEPTED' }],
+    });
+    expect(writes()).toEqual([]);
   });
 
   it('gives no alsoRefused to a run refused for one reason', async () => {

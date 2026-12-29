@@ -62,6 +62,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
+import { lostSessionFirst } from './lostSession.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -1554,7 +1555,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
    * checkpoint's take, its lease, or the lease read back —, a run said a
    * sentence on stderr alone and left stdout empty.
    */
-  const refuse = (refused: RunRefusal, also: readonly RunRefusal[] = []): never => {
+  const refuse = (asRefused: RunRefusal, asAlso: readonly RunRefusal[] = []): never => {
+    const [refused, ...also] = lostSessionFirst([asRefused, ...asAlso]);
     if (args.json) {
       process.stdout.write(
         refusedSummary(

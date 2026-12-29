@@ -132,6 +132,7 @@ import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from '.
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
 import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
+import { lostSessionFirst } from './lostSession.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -2286,7 +2287,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
    *   under `alsoRefused`, as Autopilot and a clone give them: refused for the
    *   first alone, a CI job told of it was refused again for the next.
    */
-  const refuse = (refused: RunRefusal, also: readonly RunRefusal[] = []): never => {
+  const refuse = (asRefused: RunRefusal, asAlso: readonly RunRefusal[] = []): never => {
+    const [refused, ...also] = lostSessionFirst([asRefused, ...asAlso]);
     if (args.json) {
       process.stdout.write(
         refusedSummary(

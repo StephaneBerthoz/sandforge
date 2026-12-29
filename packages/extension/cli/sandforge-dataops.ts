@@ -52,6 +52,7 @@ import { anonymizationSettingRefusal, lineRunMode } from './anonymizationSetting
 import { confirm } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
+import { lostSessionFirst } from './lostSession.js';
 import {
   BACKUP_CAP_MAX,
   BACKUP_CAP_MIN,
@@ -1669,7 +1670,7 @@ function productionMasking(
 
 /** What a run's `--json` says of the refusals it ended on: the first under `refused`, the others beside it. */
 function refusedJson(refusals: readonly RunRefusal[]): Record<string, unknown> {
-  const [first, ...also] = refusals;
+  const [first, ...also] = lostSessionFirst(refusals);
   return first ? { refused: first, ...(also.length > 0 ? { alsoRefused: also } : {}) } : {};
 }
 
@@ -1970,7 +1971,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     if (restoreAutomation.refusals.length > 0) {
       emit('restore');
-      for (const refusal of restoreAutomation.refusals) fail(refusedLine(refusal));
+      for (const refusal of lostSessionFirst(restoreAutomation.refusals))
+        fail(refusedLine(refusal));
       return;
     }
     if (
@@ -2470,7 +2472,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   if (automation.refusals.length > 0) {
     emit(args.mode, refusedJson(automation.refusals));
-    for (const refusal of automation.refusals) fail(refusedLine(refusal));
+    for (const refusal of lostSessionFirst(automation.refusals)) fail(refusedLine(refusal));
     return;
   }
   if (!args.yes) {

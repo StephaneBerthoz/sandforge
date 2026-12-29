@@ -236,6 +236,7 @@ import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
+import { lostSessionFirst } from './lostSession.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -3411,11 +3412,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     noteWritten();
     // Stopped while it took the checkpoint first, it ends as a stopped run ends.
     const stopped = err.code === RUN_CANCELLED;
-    const also = stopped ? [] : alsoRefusedAtGate;
+    const [refused, ...also] = stopped
+      ? [err]
+      : lostSessionFirst<RunRefusal>([err, ...alsoRefusedAtGate]);
     if (args.json) {
       // Each reason on its line on stderr too, as a refused Seed run says
       // them: a log that keeps stderr alone shows why nothing was written.
-      if (!stopped) process.stderr.write(`${[err, ...also].map(refusedLine).join('\n')}\n`);
+      if (!stopped) process.stderr.write(`${[refused, ...also].map(refusedLine).join('\n')}\n`);
       process.stdout.write(
         `${JSON.stringify(
           {
@@ -3425,7 +3428,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             dryRun: false,
             ...sfdmuJson(exported),
             ...syncAnonymizationJson(args.anonymizationMode, anonymizes),
-            refused: { code: err.code, message: err.message },
+            refused: { code: refused.code, message: refused.message },
             ...(also.length > 0 ? { alsoRefused: also } : {}),
             ...(gateCheck ? { writeCheck: gateCheck } : {}),
             ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
@@ -3438,7 +3441,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       );
     } else {
       log('');
-      for (const line of stopped ? [err.message] : [err, ...also].map(refusedLine)) log(line);
+      for (const line of stopped ? [err.message] : [refused, ...also].map(refusedLine)) log(line);
     }
     process.exit(stopped ? stopExitCode(interrupted ?? 'SIGINT') : 1);
   } finally {

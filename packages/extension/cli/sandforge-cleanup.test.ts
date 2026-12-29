@@ -25,6 +25,12 @@ vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal)
     }
   },
 }));
+// What takes the mute's lease stays the real one unless a test refuses it.
+vi.mock('../src/modules/dataops/dataOpsAutomation.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../src/modules/dataops/dataOpsAutomation.js')>();
+  return { ...actual, holdDataOpsMute: vi.fn(actual.holdDataOpsMute) };
+});
 // The session stays the real one unless a test gives the org it runs against.
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
@@ -34,7 +40,9 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import type { Connection } from 'jsforce';
 import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { SfSessionError } from './sfFailure.js';
+import { endingSession } from './testing/endedSession.js';
 import {
   cleanupExitCode,
   cleanupSoql,
@@ -42,6 +50,7 @@ import {
   sinceClause,
   type CleanupObject,
 } from './sandforge-cleanup';
+import { holdDataOpsMute } from '../src/modules/dataops/dataOpsAutomation.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
 const mockAskSf = vi.mocked(askSf);
@@ -530,6 +539,23 @@ describe('sandforge-cleanup', () => {
         ).toEqual([['cleanup_delete', 'stopped', 'AUTOMATION_NOT_ACCEPTED', []]]);
       });
 
+      it('answers --json with the refusal of its mute, met as it takes its lease: the line alone said it', async () => {
+        const { destroyed } = org({ IsSandbox: true });
+        const refused = {
+          code: 'MUTE_FAILED',
+          message: 'TGT refused the permission set of the mute.',
+        };
+        vi.mocked(holdDataOpsMute).mockResolvedValueOnce({ refused });
+
+        await run(argv('--objects', 'Case', '--json'));
+
+        expect(process.exitCode).toBe(1);
+        process.exitCode = undefined;
+        expect(destroyed).not.toHaveBeenCalled();
+        expect(JSON.parse(stdout)).toMatchObject({ refused });
+        expect(stderr).toContain('refused (MUTE_FAILED): ');
+      });
+
       it('deletes with --accept-automation, and a dry run says a real run would be refused: exit 1', async () => {
         orgRuns.objects = [caseTrigger];
         const { destroyed } = org({ IsSandbox: true });
@@ -543,6 +569,132 @@ describe('sandforge-cleanup', () => {
         await run(argv('--objects', 'Case', '--accept-automation'));
         expect(process.exitCode).toBeUndefined();
         expect(destroyed).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('a session the org stops taking as the cleanup reads', () => {
+      /*
+       * On a real org, cut after its first read: `--json` said
+       * EMAILS_NOT_ACCEPTED, "Add --accept-emails to delete all the same", or,
+       * with that flag, gave no `refused` at all.
+       */
+      const LOST = {
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining('sf org login web --alias TGT') as string,
+      };
+      /** A flow that sends one email as a case goes. */
+      const emailsAsItGoes = {
+        objectApiName: 'Case',
+        flows: [
+          {
+            label: 'Case closed notice',
+            apiName: 'Case_closed_notice',
+            timing: 'beforeDelete',
+            startsOn: 'delete',
+            condition: 'read',
+            permissions: [],
+            messages: [{ kind: 'email', name: 'Send', limit: 'SingleEmail' }],
+          },
+        ],
+        triggers: [],
+      };
+
+      /** {@link org} whose session ends at the first call `at` picks. */
+      function cutAt(at: (call: string) => boolean) {
+        const of = org({ IsSandbox: true });
+        const conn = vi.mocked(makeConn)({} as never);
+        vi.mocked(makeConn).mockReturnValue(endingSession(conn, at));
+        return of;
+      }
+
+      /** What `--json` answered. */
+      const answered = () =>
+        JSON.parse(stdout) as {
+          refused?: { code: string; message: string };
+          alsoRefused?: Array<{ code: string }>;
+          wouldBeRefused?: string[];
+          wouldBeRefusedCodes?: string[];
+          objects: CleanupObject[];
+          deleted: number;
+        };
+
+      beforeEach(() => {
+        forgetRefusedSessions();
+        orgRuns.objects = [emailsAsItGoes];
+      });
+      afterEach(() => {
+        forgetRefusedSessions();
+        orgRuns.objects = [];
+        process.exitCode = undefined;
+      });
+
+      const CASES_THEN_CONTACTS = ['--objects', 'Case,Contact', '--accept-automation', '--json'];
+      const atContacts = (call: string): boolean => call.includes('FROM Contact');
+
+      it('is what refuses it, before the emails the org could not be asked about: the code, the line and the audit entry', async () => {
+        const { destroyed } = cutAt(atContacts);
+        const before = trail().length;
+
+        await run(argv(...CASES_THEN_CONTACTS));
+
+        expect(process.exitCode).toBe(1);
+        expect(destroyed).not.toHaveBeenCalled();
+        expect(answered().refused).toEqual(LOST);
+        expect(answered().alsoRefused).toEqual([
+          expect.objectContaining({ code: 'EMAILS_NOT_ACCEPTED' }),
+        ]);
+        expect(stderr.split('\n')[0]).toMatch(/^refused \(SESSION_REFUSED\): TGT stopped taking/);
+        expect(
+          trail()
+            .slice(before)
+            .map((e) => [e.outcome, e.details['code']]),
+        ).toEqual([['stopped', 'SESSION_REFUSED']]);
+      });
+
+      it('is what refuses it with every accord given, which left no reason at all', async () => {
+        const { destroyed } = cutAt(atContacts);
+
+        await run(argv(...CASES_THEN_CONTACTS, '--accept-emails'));
+
+        expect(process.exitCode).toBe(1);
+        expect(destroyed).not.toHaveBeenCalled();
+        expect(answered().refused).toEqual(LOST);
+        expect(answered()).not.toHaveProperty('alsoRefused');
+      });
+
+      it('is what refuses it when it ends at the first delete, nothing deleted', async () => {
+        orgRuns.objects = [];
+        const { destroyed } = cutAt((call) => call.startsWith('DELETE '));
+
+        await run(argv(...CASES_THEN_CONTACTS));
+
+        expect(process.exitCode).toBe(1);
+        expect(destroyed).not.toHaveBeenCalled();
+        expect(answered().refused).toEqual(LOST);
+        expect(stderr).toContain('refused (SESSION_REFUSED): TGT stopped taking');
+      });
+
+      it('refuses nothing once records went: the objects say what became of theirs', async () => {
+        orgRuns.objects = [];
+        const { destroyed } = cutAt((call) => call === 'DELETE Contact');
+
+        await run(argv(...CASES_THEN_CONTACTS));
+
+        expect(process.exitCode).toBe(1);
+        expect(destroyed).toHaveBeenCalledTimes(1);
+        expect(answered()).not.toHaveProperty('refused');
+        expect(answered().deleted).toBe(2);
+        expect(answered().objects[1]?.error).toContain('Session expired');
+      });
+
+      it('leads what a dry run says a real run would be refused for', async () => {
+        cutAt(atContacts);
+
+        await run(argv(...CASES_THEN_CONTACTS, '--dry-run'));
+
+        expect(process.exitCode).toBe(1);
+        expect(answered().wouldBeRefusedCodes).toEqual(['SESSION_REFUSED', 'EMAILS_NOT_ACCEPTED']);
+        expect(answered()).not.toHaveProperty('refused');
       });
     });
 

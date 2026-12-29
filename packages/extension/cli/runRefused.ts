@@ -113,6 +113,20 @@ export function wouldBeRefusedJson(refusals: readonly RunRefusal[]): {
     : {};
 }
 
+/**
+ * What a run's `--json` says of what refused it: the first under `refused`,
+ * the others beside it. Nothing for a run refused nothing.
+ */
+export function refusedJson(refusals: readonly RunRefusal[]): {
+  refused?: RunRefusal;
+  alsoRefused?: RunRefusal[];
+} {
+  const [refused, ...also] = refusals;
+  return refused === undefined
+    ? {}
+    : { refused, ...(also.length > 0 ? { alsoRefused: also } : {}) };
+}
+
 /** What the summary of a refused run names. */
 export interface RefusedRun {
   tool: string;

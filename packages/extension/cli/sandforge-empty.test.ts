@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+} from '../src/core/connection/refusedSession.js';
+import { sessionRenewedWords } from './sfFailure.js';
 import type {
   DataOpsEmptyRunResult,
   DataOpsEmptyUndoResult,
@@ -1165,6 +1170,19 @@ describe('sandforge-empty: a run', () => {
     expect(code).toBe(1);
     expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'AUTOMATION_NOT_ACCEPTED' } });
     expect(h.org.sent).toEqual([]);
+
+    // Its session ended meanwhile, that is what refused it: the accord asked
+    // for would have been refused again.
+    noteRefusedSession({ org: 'DEV', alias: 'DEV', renewal: sessionRenewedWords('DEV') });
+    onTestFinished(forgetRefusedSessions);
+    const ended = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+
+    expect(ended.code).toBe(1);
+    expect(JSON.parse(ended.stdout)).toMatchObject({
+      refused: { code: 'SESSION_REFUSED' },
+      alsoRefused: [{ code: 'AUTOMATION_NOT_ACCEPTED' }],
+    });
+    expect(ended.stderr).toContain('refused (SESSION_REFUSED): DEV stopped taking');
   });
 });
 

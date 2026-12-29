@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+} from '../src/core/connection/refusedSession.js';
+import { sessionRenewedWords } from './sfFailure.js';
 import type { ForgeTargetAutomation, OrgCheckpoint } from '@sandforge/shared';
 
 import { createPanelHost, orgFromIdentity } from './panelHost.js';
@@ -1492,6 +1497,16 @@ describe('sandforge-checkpoint rewind', () => {
     // preview said them not counted, and so does the refusal.
     const answered = JSON.parse(stdout) as { refusal: { code: string; message: string } };
     expect(answered.refusal.code).toBe('AUTOMATION');
+    // The session of the org ended meanwhile, that is what refuses it.
+    noteRefusedSession({ org: 'DEV-SB', alias: 'DEV-SB', renewal: sessionRenewedWords('DEV-SB') });
+    onTestFinished(forgetRefusedSessions);
+    const ended = await h.run('rewind', '--org', 'DEV-SB', '--json');
+    expect(ended.code).toBe(1);
+    expect(JSON.parse(ended.stdout)).toMatchObject({
+      refusal: { code: 'SESSION_REFUSED' },
+      wouldBeRefusedCodes: ['SESSION_REFUSED', 'AUTOMATION'],
+    });
+    expect(ended.stderr).toContain('DEV-SB stopped taking the session');
     expect(answered.refusal.message).toMatch(
       /^DEV-SB: what runs as the rewind writes could not all be read, so automation may run\. The emails it sends as the rewind writes were not counted against its daily limits, as what sends them was not read \(the org's flows: .*; the org's workflow rules: .*\)\. Rewind refused; give --accept-automation to rewind all the same\. No record was written\.$/,
     );

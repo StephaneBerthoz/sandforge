@@ -5,6 +5,7 @@ import {
   previewNextLine,
   refusalOfDryRun,
   refusalOfSummary,
+  refusedJson,
   refusedLine,
   refusedLines,
   refusedRemovalSummary,
@@ -85,6 +86,16 @@ describe('wouldBeRefusedJson', () => {
 
   it('gives nothing when a real run would go', () => {
     expect(wouldBeRefusedJson([])).toEqual({});
+  });
+});
+
+describe('refusedJson', () => {
+  it('gives the first under refused, the others beside it, and nothing of a run refused nothing', () => {
+    const storage = { code: 'STORAGE_EXCEEDED', message: 'TGT is full.' };
+
+    expect(refusedJson([EMAILS, storage])).toEqual({ refused: EMAILS, alsoRefused: [storage] });
+    expect(refusedJson([EMAILS])).toEqual({ refused: EMAILS });
+    expect(refusedJson([])).toEqual({});
   });
 });
 

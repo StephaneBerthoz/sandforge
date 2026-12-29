@@ -133,6 +133,7 @@ import {
   previewObjectLines,
 } from './removal/previewWords.js';
 import { namedIn } from './removal/redatedByAutomation.js';
+import { lostSessionFirst } from './lostSession.js';
 import { relayTakes, relayedBy, startedByTheServer } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { frozenLoadVerdict } from './moduleVerdicts.js';
@@ -3459,6 +3460,7 @@ export async function runFrozen(
   ): Promise<void> => {
     if (!args.json) return;
     const refused = [...refusals, ...removalRefusals];
+    const [firstRefused] = lostSessionFirst(stepRefused ? [stepRefused] : []);
     const answered = await frozenAnswer(args.step, posted, {
       ...(datasetDir !== undefined ? { datasetDir } : {}),
       sasDir,
@@ -3478,7 +3480,7 @@ export async function runFrozen(
           ...replay.answer(answer, {
             exit,
             ...(ended ? { ended } : {}),
-            ...(stepRefused ? { refused: stepRefused } : {}),
+            ...(firstRefused ? { refused: firstRefused } : {}),
             ...(targetOrgId ? { targetOrgId } : {}),
           }),
           ...(notSwept ? { notSwept } : {}),
@@ -3491,7 +3493,7 @@ export async function runFrozen(
           ...(args.step === 'load' && args.dryRun ? wouldBeRefusedJson(refusals) : {}),
           ...(notSwept ? { notSwept } : {}),
           ...callsJson(),
-          ...(stepRefused ? { refused: stepRefused } : {}),
+          ...(firstRefused ? { refused: firstRefused } : {}),
           ...(ended ? { ended } : {}),
         };
     process.stdout.write(`${JSON.stringify(shown, null, 2)}\n`);

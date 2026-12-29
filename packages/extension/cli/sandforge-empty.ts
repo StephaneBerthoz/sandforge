@@ -72,7 +72,8 @@ import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { emptyVerdict } from './moduleVerdicts.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
 import { relayedBy } from './relayWords.js';
-import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
+import { lostSessionFirst } from './lostSession.js';
+import { refusedJson, refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
 import { saidLine, saidThrown } from './saidLine.js';
@@ -1253,8 +1254,8 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     if (previewed.outcome !== 'answered') throw stopOf(previewed, 'The dry run');
     const preview = payloadOf(previewed) as unknown as EmptyPreviewAnswer;
     for (const line of previewLines(args.target, preview)) say(line);
-    const refusals = preview.refusals.map((each) =>
-      refusalWords(each, preview.checkpoint?.refusal),
+    const refusals = lostSessionFirst(
+      preview.refusals.map((each) => refusalWords(each, preview.checkpoint?.refusal)),
     );
     const summary = {
       dryRun: args.dryRun,
@@ -1290,15 +1291,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       endWith(dryRunExit(refusals));
       return;
     }
-    const [first, ...also] = refusals;
-    if (first) {
-      process.stderr.write(`${refusedLine(first)}\n`);
-      for (const each of also) process.stderr.write(`${refusedLine(each)}\n`);
+    if (refusals.length > 0) {
+      for (const each of refusals) process.stderr.write(`${refusedLine(each)}\n`);
       answerJson({
         ...summary,
         ...apiRequestsJson(estimate, connecting(), preview.requestsSent),
-        refused: first,
-        ...(also.length > 0 ? { alsoRefused: also } : {}),
+        ...refusedJson(refusals),
       });
       endWith(FAILED_EXIT);
       return;
@@ -1339,12 +1337,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       err instanceof Stop
         ? err
         : new Stop({ code: 'FAILED', message: err instanceof Error ? err.message : String(err) });
-    process.stderr.write(`${refusedLine(stop.refusal)}\n`);
-    for (const each of stop.also) process.stderr.write(`${refusedLine(each)}\n`);
-    answerJson({
-      refused: stop.refusal,
-      ...(stop.also.length > 0 ? { alsoRefused: [...stop.also] } : {}),
-    });
+    const refusals =
+      stop.code === FAILED_EXIT
+        ? lostSessionFirst([stop.refusal, ...stop.also])
+        : [stop.refusal, ...stop.also];
+    for (const each of refusals) process.stderr.write(`${refusedLine(each)}\n`);
+    answerJson(refusedJson(refusals));
     endWith(stop.code);
   } finally {
     registry.dispose();

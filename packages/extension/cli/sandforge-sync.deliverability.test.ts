@@ -6,7 +6,7 @@
  * read only when something sends, refused without the flag, said in a dry
  * run, and read before the lease, each step counted in the order it was made.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { Connection } from 'jsforce';
 import type {
   ForgeTargetAutomation,
@@ -45,7 +45,9 @@ import {
   writePathOrderDefects,
   type WritePathStep,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
+import { endingSession } from './testing/endedSession.js';
 import {
   answeringDeliverability,
   type DeliverabilityLevel,
@@ -458,6 +460,30 @@ describe('sandforge-sync --accept-emails', () => {
       /refused \(SYNC_EMAILS_EXCEEDED\): [^\n]*\nrefused \(EMAILS_NOT_ACCEPTED\): TGT delivers every email/,
     );
     expect(out.join('')).not.toContain('run file:');
+    expect(events).not.toContain('write');
+  });
+
+  it('is refused for the session the target stopped taking, before the emails it could not be asked about', async () => {
+    const events: string[] = [];
+    orgs(events, 'all', false, DESCRIBED);
+    const target = vi.mocked(makeConn)({ alias: 'TGT' } as never);
+    const source = vi.mocked(makeConn)({ alias: 'SRC' } as never);
+    const ended = endingSession(target, (call) => call.includes('executeAnonymous'));
+    vi.mocked(makeConn).mockImplementation((org) => (org.alias === 'SRC' ? source : ended));
+    onTestFinished(forgetRefusedSessions);
+
+    expect(await exitOf(argv('--json'))).toBe(1);
+
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      refused: {
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining('sf org login web --alias TGT') as string,
+      },
+      alsoRefused: [{ code: 'EMAILS_NOT_ACCEPTED' }],
+    });
+    expect(err.join('')).toMatch(
+      /refused \(SESSION_REFUSED\): TGT stopped taking [^\n]*\nrefused \(EMAILS_NOT_ACCEPTED\): /,
+    );
     expect(events).not.toContain('write');
   });
 

@@ -53,7 +53,8 @@ import {
   DATAOPS_AUTOMATION_SWITCHES,
   wouldBeRefusedLines,
 } from './dataOpsAutomationCli.js';
-import { refusedLine, wouldBeRefusedJson } from './runRefused.js';
+import { lostSessionFirst } from './lostSession.js';
+import { refusedJson, refusedLine, wouldBeRefusedJson } from './runRefused.js';
 import {
   dataOpsAutomationOrgOf,
   holdDataOpsMute,
@@ -167,9 +168,10 @@ or the cleanup was refused for what the target runs as it deletes, without
 --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it delivers, without
 --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it has left today
 (EMAILS_EXCEEDED), or a mute refused — a --dry-run that saw a real run would be
-refused among them; 2 a bad command line; 3 the target refused to delete some
-of the records found, or an object holds more than --max of them, the rest
-left (with --dry-run too).
+refused among them —, or its session ended before it deleted anything
+(SESSION_REFUSED, said before the others); 2 a bad command line; 3 the target
+refused to delete some of the records found, or an object holds more than
+--max of them, the rest left (with --dry-run too).
 `;
 
 /** What the line reads. */
@@ -516,8 +518,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   });
   /** What the summary carries of it. */
   const automation: DataOpsAutomationAnswer = read.answer;
-  /** Why the real run would delete nothing, or this one does not: its org first, then what the org runs. */
-  const refusals = [...(orgRefused ? [orgRefused] : []), ...automation.refusals];
+  /** Whether an object could not be read, or its delete stopped, on an error of the org. */
+  const stopped = (): boolean => objects.some((object) => object.error !== undefined);
+  /**
+   * Why the real run would delete nothing, or this one does not: a session the
+   * org stopped taking first, then its org, then what the org runs.
+   */
+  let refusals = lostSessionFirst(
+    [...(orgRefused ? [orgRefused] : []), ...automation.refusals],
+    stopped(),
+  );
   say('');
   for (const line of automation.lines) say(line);
   // What the target deletes along with the records it deletes itself goes
@@ -547,8 +557,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       args.accord.acceptEmails === true,
     );
     if ('refused' in holding) {
-      process.stderr.write(`${refusedLine(holding.refused)}\n`);
-      if (found.size > 0) refused = { code: holding.refused.code };
+      refusals = lostSessionFirst([holding.refused]);
+      for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+      if (found.size > 0 && refusals[0]) refused = { code: refusals[0].code };
       found.clear();
       process.exitCode = FAILED_EXIT;
     } else {
@@ -567,6 +578,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (held) {
       muted = await held.release();
       for (const line of muteLines(muted, args.target)) say(`  ${line}`);
+    }
+  }
+  // Ended at the first delete, the session is what refused the run, which
+  // deleted nothing: its objects alone said it, under no code.
+  if (!args.dryRun && refusals.length === 0) {
+    refusals = lostSessionFirst(refusals, stopped());
+    if (refusals[0]) {
+      if (found.size > 0) refused = { code: refusals[0].code };
+      process.stderr.write(`${refusedLine(refusals[0])}\n`);
     }
   }
   // Its entry in this machine's audit trail, which Reports, Home, the
@@ -649,7 +669,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           automation,
           // What a real run would be refused for, by code, as every dry run says it.
           ...(args.dryRun ? wouldBeRefusedJson(refusals) : {}),
-          ...(!args.dryRun && refusals[0] ? { refused: refusals[0] } : {}),
+          ...(!args.dryRun ? refusedJson(refusals) : {}),
           found: foundTotal,
           deleted,
           failed,

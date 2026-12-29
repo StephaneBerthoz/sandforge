@@ -60,6 +60,7 @@ import {
   dataOpsAutomationHelp,
   DATAOPS_AUTOMATION_SWITCHES,
 } from './dataOpsAutomationCli.js';
+import { lostSessionFirst } from './lostSession.js';
 import { refusedLine } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
 import { readOrgRecord } from './targetKind.js';
@@ -647,7 +648,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const automation = read.payload as DataOpsAutomationAnswer;
     for (const line of automation.lines) log(line);
     if (automation.refusals.length > 0) {
-      for (const refusal of automation.refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+      for (const refusal of lostSessionFirst(automation.refusals)) {
+        process.stderr.write(`${refusedLine(refusal)}\n`);
+      }
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
