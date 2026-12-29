@@ -9928,6 +9928,10 @@
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: eliminada sin ellas, los registros que escribieron esas llamadas se quedarían. No se eliminó nada.",
       "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) si su sesión expiró, y elimine de nuevo la ejecución: la eliminación busca primero esas llamadas."
     },
+    "jobUnderway": {
+      "explanation": "La ejecución se detuvo mientras uno de sus trabajos de Bulk API seguía en curso: Salesforce escribe ese trabajo hasta el final, y lo que escriba después de una eliminación se quedaría. No se eliminó nada.",
+      "action": "Espere a que termine el trabajo: la Configuración de la org muestra sus trabajos de Bulk API. Luego elimine de nuevo la ejecución: la eliminación se lleva todo lo que escribió el trabajo. Un trabajo que quedó abierto lo cancela una eliminación hecha una hora después de abrirse."
+    },
     "runOrgUnregistered": {
       "explanation": "La org en la que escribió esta ejecución ya no está registrada en SandForge. No se leyó nada.",
       "action": "Vuelva a añadir la misma org en la página Organizaciones y pruebe de nuevo: se registra con el mismo identificador. Un sandbox actualizado desde entonces es otra org, y no contiene nada de lo que escribió esta ejecución."

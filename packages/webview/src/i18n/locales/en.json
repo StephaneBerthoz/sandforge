@@ -9928,6 +9928,10 @@
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: removed without them, the records those calls wrote would stay behind. Nothing was deleted.",
       "action": "Reconnect the org on the Organizations page (Try Reconnect on its card) if its session expired, then remove the run again: the removal looks for those calls first."
     },
+    "jobUnderway": {
+      "explanation": "The run was stopped while a Bulk API job of it was still going: Salesforce writes that job to its end, and what it writes after a removal would stay behind. Nothing was deleted.",
+      "action": "Wait for the job to end: Setup in the org lists its Bulk API jobs. Then remove the run again: the removal takes everything the job wrote. A job left open is aborted by a removal made an hour after it was opened."
+    },
     "runOrgUnregistered": {
       "explanation": "The org this run wrote to is no longer registered in SandForge. Nothing was read.",
       "action": "Add the same org again on the Organizations page, then try again: it is registered under the same id. A sandbox refreshed since is another org, and holds nothing this run wrote."

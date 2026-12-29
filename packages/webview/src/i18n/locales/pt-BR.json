@@ -9928,6 +9928,10 @@
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: removida sem elas, os registros que essas chamadas gravaram ficariam para trás. Nada foi excluído.",
       "action": "Reconecte a org na página Organizações (Tentar reconectar, no cartão dela) se a sessão expirou, e remova a execução de novo: a remoção procura essas chamadas primeiro."
     },
+    "jobUnderway": {
+      "explanation": "A execução foi interrompida enquanto um job da Bulk API dela ainda estava em andamento: o Salesforce grava esse job até o fim, e o que ele gravar depois de uma remoção ficaria para trás. Nada foi excluído.",
+      "action": "Espere o job terminar: a Configuração da org lista os jobs da Bulk API dela. Depois remova a execução de novo: a remoção leva tudo o que o job gravou. Um job deixado aberto é cancelado por uma remoção feita uma hora depois da abertura."
+    },
     "runOrgUnregistered": {
       "explanation": "A org em que esta execução gravou não está mais registrada no SandForge. Nada foi lido.",
       "action": "Adicione de novo a mesma org na página Organizações e tente outra vez: ela é registrada com o mesmo identificador. Uma sandbox atualizada desde então é outra org, e não contém nada do que esta execução gravou."

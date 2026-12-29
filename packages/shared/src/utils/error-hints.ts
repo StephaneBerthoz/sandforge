@@ -1068,6 +1068,12 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.inFlightUnread.explanation', 'errors.inFlightUnread.action'],
     severity: 'warning',
   },
+  // A removal asked while a Bulk API job of the run is still writing: what it
+  // writes after the removal would stay.
+  JOB_UNDERWAY: {
+    keys: ['errors.jobUnderway.explanation', 'errors.jobUnderway.action'],
+    severity: 'warning',
+  },
   // The org a past run wrote to, no longer registered. The same org added
   // again is registered under the same id, its Salesforce org id; a sandbox
   // refreshed since is another org.

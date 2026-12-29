@@ -1515,9 +1515,13 @@ describe('a run whose ids are in its journal', () => {
         return (await listed()).history[0];
       }
 
+      /** The state the org gives of the job. */
+      let jobState = 'JobComplete';
+
       beforeEach(() => {
+        jobState = 'JobComplete';
         const job = {
-          check: vi.fn(async () => ({ id: JOB, state: 'JobComplete', numberRecordsProcessed: 2 })),
+          check: vi.fn(async () => ({ id: JOB, state: jobState, numberRecordsProcessed: 2 })),
           getAllResults: vi.fn(async () => ({
             successfulResults: ALIKE.map((id) => ({ sf__Id: id, sf__Created: 'true', ...SENT })),
             failedResults: [],
@@ -1546,6 +1550,33 @@ describe('a run whose ids are in its journal', () => {
         // What a removal asked to take them all again counts.
         expect(countOf(forgeRunCountsCreated(stored()[0]))).toBe(contacts + 2);
         expect(stored()[0]?.undo).toMatchObject({ deleted: contacts + 3 });
+      });
+
+      it('removes nothing while the job is still writing, names it, and takes what it wrote once it has ended', async () => {
+        const entry = await closedDuringTheJob();
+        jobState = 'InProgress';
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(removals).toEqual([]);
+        expect(answerTo('wv-undo', 'forge:undo:response')).toBeUndefined();
+        expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
+          code: 'JOB_UNDERWAY',
+          message: expect.stringMatching(
+            new RegExp(
+              `^Bulk API job ${JOB} is still writing \\d+ Contact row\\(s\\), 2 processed so far: ` +
+                'remove the run again once it has ended, which takes what it wrote\\. Nothing was deleted\\.$',
+            ),
+          ),
+        });
+        // Unmarked, the run is still one to remove.
+        expect(stored()[0]?.undo).toBeUndefined();
+
+        jobState = 'JobComplete';
+        await send('wv-undo-again', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(contactsOf(removals[0])).toHaveLength(contacts + 2);
+        expect(contactsOf(removals[0])).toEqual(expect.arrayContaining(ALIKE));
       });
 
       it('tells the sweep those records are the run’s, never its automation’s, and keeps nothing', async () => {

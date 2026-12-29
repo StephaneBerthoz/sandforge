@@ -53,3 +53,15 @@ export function jobsStillWritingWords(jobs: readonly ForgeJobUnderway[], again: 
         'has ended, which takes what it wrote.',
   );
 }
+
+/** The code of a removal the panel refuses while a job of the run is not ended. */
+export const JOB_UNDERWAY = 'JOB_UNDERWAY';
+
+/**
+ * Why the panel removes nothing of a run while a job of it is not ended. Its
+ * removal marks the run, and the next one looks for no call again: made now,
+ * what the job writes after it would stay in the org, out of its reach.
+ */
+export function removalWaitsForJobs(jobs: readonly ForgeJobUnderway[]): string {
+  return [...jobsStillWritingWords(jobs, 'remove the run again'), 'Nothing was deleted.'].join(' ');
+}

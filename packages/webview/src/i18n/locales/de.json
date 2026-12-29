@@ -9928,6 +9928,10 @@
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie entfernt, blieben die Datensätze dieser Aufrufe zurück. Es wurde nichts gelöscht.",
       "action": "Verbinden Sie die Org auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte), falls ihre Sitzung abgelaufen ist, und entfernen Sie den Durchlauf dann erneut: Das Entfernen sucht zuerst nach diesen Aufrufen."
     },
+    "jobUnderway": {
+      "explanation": "Der Durchlauf wurde gestoppt, während einer seiner Bulk-API-Jobs noch lief: Salesforce schreibt diesen Job zu Ende, und was er nach einem Entfernen schreibt, bliebe zurück. Es wurde nichts gelöscht.",
+      "action": "Warten Sie, bis der Job beendet ist: Das Setup der Org listet ihre Bulk-API-Jobs auf. Entfernen Sie den Durchlauf dann erneut: Das Entfernen nimmt alles mit, was der Job geschrieben hat. Ein offen gebliebener Job wird von einem Entfernen eine Stunde nach seinem Öffnen abgebrochen."
+    },
     "runOrgUnregistered": {
       "explanation": "Die Org, in die dieser Durchlauf geschrieben hat, ist nicht mehr in SandForge registriert. Es wurde nichts gelesen.",
       "action": "Fügen Sie dieselbe Org auf der Seite Organisationen erneut hinzu und versuchen Sie es dann noch einmal: Sie wird unter derselben ID registriert. Eine seitdem aktualisierte Sandbox ist eine andere Org und enthält nichts, was dieser Durchlauf geschrieben hat."

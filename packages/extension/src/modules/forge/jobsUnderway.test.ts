@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { jobsStillWriting, jobsStillWritingWords, removalStatusWithJobs } from './jobsUnderway.js';
+import {
+  jobsStillWriting,
+  jobsStillWritingWords,
+  removalStatusWithJobs,
+  removalWaitsForJobs,
+} from './jobsUnderway.js';
 
 const RUNNING = {
   objectApiName: 'Product2',
@@ -48,6 +53,14 @@ describe('the Bulk API jobs of a run the org has not ended, as its removal says 
     const { openUntil: _, ...unknownEnd } = OPEN;
     expect(jobsStillWritingWords([unknownEnd], 'run this line again')[0]).toContain(
       'run this line again an hour after it was opened, which aborts it',
+    );
+  });
+
+  it('hold the panel’s removal back, which says when to remove the run again', () => {
+    expect(removalWaitsForJobs([RUNNING])).toBe(
+      'Bulk API job 750000000000001AAA is still writing 2100 Product2 row(s), 600 processed so ' +
+        'far: remove the run again once it has ended, which takes what it wrote. Nothing was ' +
+        'deleted.',
     );
   });
 });

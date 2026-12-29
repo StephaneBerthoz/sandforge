@@ -415,6 +415,11 @@ import {
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
 import {
+  JOB_UNDERWAY,
+  jobsStillWriting,
+  removalWaitsForJobs,
+} from '../../modules/forge/jobsUnderway.js';
+import {
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
@@ -6374,6 +6379,11 @@ export class ForgeHandler implements DomainHandler {
         if (reconciled && tookSome(reconciled)) {
           if (entry) entry = await this.withRowsFoundAfterStop(entry, reconciled);
           else if (kept) kept = await this.planWithRowsFoundAfterStop(kept, reconciled);
+        }
+        const jobs = jobsStillWriting(reconciled);
+        if (jobs.length > 0) {
+          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY);
+          return;
         }
       } finally {
         this.removing.delete(forgeId);

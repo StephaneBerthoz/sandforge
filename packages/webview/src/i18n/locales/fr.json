@@ -9928,6 +9928,10 @@
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : supprimée sans eux, les enregistrements écrits par ces appels resteraient. Rien n'a été supprimé.",
       "action": "Reconnectez l'org depuis la page Organisations (Reconnecter, sur sa carte) si sa session a expiré, puis supprimez de nouveau l'exécution : la suppression cherche d'abord ces appels."
     },
+    "jobUnderway": {
+      "explanation": "L'exécution a été arrêtée alors qu'un de ses jobs Bulk API était encore en cours : Salesforce écrit ce job jusqu'au bout, et ce qu'il écrirait après une suppression resterait dans l'org. Rien n'a été supprimé.",
+      "action": "Attendez la fin du job : la Configuration de l'org liste ses jobs Bulk API. Puis supprimez de nouveau l'exécution : la suppression prend tout ce que le job a écrit. Un job resté ouvert est abandonné par une suppression faite une heure après son ouverture."
+    },
     "runOrgUnregistered": {
       "explanation": "L'org dans laquelle cette exécution a écrit n'est plus enregistrée dans SandForge. Rien n'a été lu.",
       "action": "Ajoutez de nouveau la même org depuis la page Organisations, puis réessayez : elle est enregistrée sous le même identifiant. Une sandbox rafraîchie depuis est une autre org, et ne contient rien de ce que l'exécution a écrit."
