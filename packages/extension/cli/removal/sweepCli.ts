@@ -1013,7 +1013,7 @@ export function sweepUnsaid(
  * contact, which went with the contact.
  *
  * Before them, those it kept for anything else, and what takes them, of a
- * removal not asked to (`heldLines`).
+ * removal not asked to (`heldLines`), in the word of what wrote them (`of`).
  *
  * @param asked - Whether the removal had a sweep: what it left of them, it
  *   left for a reason its listing says; whether a sweep could not tell the
@@ -1025,10 +1025,10 @@ export function automationHeldLines(
   objects: ReadonlyArray<
     HeldByAutomation & Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>
   >,
-  asked: AskedOfHeld & { includeChanged?: boolean },
+  asked: AskedOfHeld & { includeChanged?: boolean; of?: string },
 ): string[] {
   return [
-    ...(asked.includeChanged === false ? heldLines(objects) : []),
+    ...(asked.includeChanged === false ? heldLines(objects, { of: asked.of }) : []),
     ...byAutomationLines(objects, asked),
   ];
 }

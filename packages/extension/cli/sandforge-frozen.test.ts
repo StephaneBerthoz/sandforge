@@ -1483,7 +1483,51 @@ describe('messageLines', () => {
       '  Order: 1 refused of 1',
       '      DELETE_FAILED: activated order',
       'not checked, deleted with their parent: ActionableListMember',
+      '1 record(s) of the load kept for records that stay (Case): --include-changed takes them, ' +
+        'with what was added or changed under them since the load; one that a record older than ' +
+        'the load hangs from stays',
     ]);
+  });
+
+  it('says what takes the records a removal kept for records that stay, unless it was asked to, in the word of what wrote them', () => {
+    const removal = (includeChanged: boolean) => ({
+      type: 'frozen:remove:response',
+      payload: {
+        operationId: 'frozen-remove-1',
+        result: {
+          status: 'partial',
+          includeChanged,
+          finishedAt: '2026-09-24T11:00:00.000Z',
+          objects: [
+            {
+              objectApiName: 'Case',
+              planned: 2,
+              deleted: 0,
+              alreadyGone: 0,
+              keptChanged: 0,
+              keptDependents: 2,
+              refused: 0,
+              heldBy: ['Task'],
+              unchecked: [],
+              reasons: [],
+            },
+          ],
+        },
+      },
+    });
+    const counts = ['removal: PARTIAL', '  Case: 2 kept for records that stay (Task) of 2'];
+
+    expect(messageLines(removal(false))).toEqual([
+      ...counts,
+      '2 record(s) of the load kept for records that stay (Task): --include-changed takes them, ' +
+        'with what was added or changed under them since the load; one that a record older than ' +
+        'the load hangs from stays',
+    ]);
+    expect(messageLines(removal(false), {}, { ...DATASET_WORDS, run: 'replay' }).at(-1)).toMatch(
+      /^2 record\(s\) of the replay kept .* since the replay; one that a record older than the replay /,
+    );
+    // Asked to take them, it kept them for a record older than the load: the option is not said again.
+    expect(messageLines(removal(true))).toEqual(counts);
   });
 
   it('says what the sweep asked with a removal did, before what the removal did', () => {

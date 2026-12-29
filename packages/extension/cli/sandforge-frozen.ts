@@ -2621,9 +2621,13 @@ export function messageLines(
           : []),
         // Never sent to be deleted, and never counted refused.
         ...keptByThePlatformLine(r.keptByThePlatform),
-        // What kept records of the load for records the automation likely
-        // made under them, and what takes them.
-        ...automationHeldLines(r.objects, { sweep: r.sweep !== undefined }),
+        // What kept records of the load for records that stay, or for some the
+        // automation likely made under them, and what takes them.
+        ...automationHeldLines(r.objects, {
+          sweep: r.sweep !== undefined,
+          includeChanged: r.includeChanged,
+          of: words.run,
+        }),
         ...(r.mutedAutomation ? muteLines(r.mutedAutomation, 'the target') : []),
       ];
     }
