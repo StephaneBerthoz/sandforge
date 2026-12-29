@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { Badge } from '../../components/ui/Badge';
-import { ruleTypeLabel } from './AnonymizationTemplateEditor';
+import { ruleTypeLabel } from './ruleTypeLabel';
 
 /** Props of {@link ResumeRules}. */
 export interface ResumeRulesProps {

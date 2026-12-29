@@ -1,6 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import {
   SAVED_TEMPLATE_METHODS,
   TEMPLATE_FIELD_PATTERN,
@@ -17,6 +16,7 @@ import type {
 } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { ruleTypeLabel } from './ruleTypeLabel';
 
 /**
  * What the editor hands over on Save: a name, and each rule's field, method
@@ -29,25 +29,6 @@ export interface AnonymizationTemplateDraft {
     ruleType: SavedTemplateMethod;
     config?: SavedTemplateRuleConfig;
   }>;
-}
-
-/** The label key of each masking method a template rule can name. */
-const RULE_TYPE_LABELS: Record<string, string> = {
-  mask: 'dataops.ruleTypes.mask',
-  hash: 'dataops.ruleTypes.hash',
-  fake: 'dataops.ruleTypes.fake',
-  nullify: 'dataops.ruleTypes.nullify',
-  shuffle: 'dataops.ruleTypes.shuffle',
-  truncate: 'dataops.ruleTypes.truncate',
-  constant: 'dataops.ruleTypes.constant',
-  preserve_format: 'dataops.ruleTypes.preserve_format',
-  redact: 'dataops.ruleTypes.redact',
-};
-
-/** A method in the reader's language; one no label names stays as the host wrote it. */
-export function ruleTypeLabel(t: TFunction, method: string): string {
-  const key = RULE_TYPE_LABELS[method];
-  return key ? t(key) : method;
 }
 
 /**

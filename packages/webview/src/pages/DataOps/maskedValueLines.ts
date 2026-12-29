@@ -5,7 +5,7 @@ import type {
   DataOpsAnonymizeResponse,
 } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import { ruleTypeLabel } from './AnonymizationTemplateEditor';
+import { ruleTypeLabel } from './ruleTypeLabel';
 
 type AnsweredObject = DataOpsAnonymizeResponse['payload']['objects'][number];
 
