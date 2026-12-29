@@ -2432,7 +2432,7 @@ export const TOOLS: readonly ServedTool[] = [
           .optional()
           .describe(
             'Objects and how many records each gets, in insert order, their fields drawn by the ' +
-              'faker; or give template, or scenario.',
+              'faker, one given twice written twice; or give template, or scenario.',
           ),
         dryRun: z
           .boolean()

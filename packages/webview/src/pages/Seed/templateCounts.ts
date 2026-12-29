@@ -1,7 +1,13 @@
 import type { SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
-import { plannedChildCount, seedDependencies } from '@sandforge/shared';
+import {
+  plannedChildCount,
+  seedDependencies,
+  seedEntriesByObject,
+  seedObjectRecords,
+  seedObjectsAtCounts,
+} from '@sandforge/shared';
 
-/** Record counts by object API name. */
+/** Record counts by object API name: of an object given more than once, its entries' together. */
 export type TemplateCounts = Record<string, number>;
 
 /** A count as typed: a whole number, 0 or more; anything else is 0. */
@@ -10,13 +16,22 @@ export function typedCount(typed: string): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+/** The rows an object's entries give, when each gives its own; undefined as soon as one is drawn. */
+export function rowsOfEntries(entries: readonly SeedObjectConfig[]): number | undefined {
+  return entries.length > 0 && entries.every((entry) => entry.rows)
+    ? entries.reduce((sum, entry) => sum + (entry.rows?.length ?? 0), 0)
+    : undefined;
+}
+
 /**
- * The records an object is written with: its count, but one per row for an
- * object that gives its own rows, which the run refuses at any other number.
- * 0 leaves it out all the same.
+ * The records an object is written with, all its entries together: its count,
+ * but one per row for an entry that gives its own rows, which the run refuses
+ * at any other number. 0 leaves it out all the same.
  */
-export function writtenCount(object: SeedObjectConfig | undefined, count: number): number {
-  return count > 0 && object?.rows ? object.rows.length : count;
+function writtenCount(entries: readonly SeedObjectConfig[], count: number): number {
+  if (count <= 0) return count;
+  const rows = entries.reduce((sum, entry) => sum + (entry.rows?.length ?? 0), 0);
+  return rowsOfEntries(entries) ?? Math.max(count, rows);
 }
 
 /**
@@ -33,11 +48,11 @@ export function withCount(
   objectApiName: string,
   count: number,
 ): TemplateCounts {
-  const objectOf = (name: string): SeedObjectConfig | undefined =>
-    template.objects.find((o) => o.objectApiName === name);
+  const entries = seedEntriesByObject(template.objects);
+  const entriesOf = (name: string): SeedObjectConfig[] => entries.get(name) ?? [];
   const next: TemplateCounts = {
     ...counts,
-    [objectApiName]: writtenCount(objectOf(objectApiName), count),
+    [objectApiName]: writtenCount(entriesOf(objectApiName), count),
   };
   const changed = [objectApiName];
   while (changed.length > 0) {
@@ -47,7 +62,7 @@ export function withCount(
       // Placed by key, the children are the child's rows, however many parents there are.
       if (relation.distribution.mode === 'byKey') continue;
       const planned = writtenCount(
-        objectOf(relation.childObject),
+        entriesOf(relation.childObject),
         plannedChildCount(relation.distribution, next[parent] ?? 0),
       );
       if (next[relation.childObject] === planned) continue;
@@ -66,7 +81,7 @@ export function withCount(
  */
 export function templateWithCounts(template: SeedTemplate, counts: TemplateCounts): SeedTemplate {
   const left = new Set(
-    template.objects
+    seedObjectRecords(template.objects)
       .filter((o) => (counts[o.objectApiName] ?? o.recordCount) <= 0)
       .map((o) => o.objectApiName),
   );
@@ -95,4 +110,19 @@ export function templateWithCounts(template: SeedTemplate, counts: TemplateCount
         }
       : {}),
   };
+}
+
+/**
+ * What a seed writes with these counts, entry by entry: the objects
+ * `templateWithCounts` keeps, the entries of one given more than once sharing
+ * its count as the template shares it. Each took the whole count.
+ */
+export function entriesAtCounts(
+  template: SeedTemplate,
+  counts: TemplateCounts,
+): SeedObjectConfig[] {
+  return seedObjectsAtCounts(
+    templateWithCounts(template, counts).objects,
+    (objectApiName) => counts[objectApiName],
+  );
 }

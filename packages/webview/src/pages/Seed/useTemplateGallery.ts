@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedTemplate, SeedTemplateLoadResponse } from '@sandforge/shared';
-import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
+import { PREBUILT_SEED_TEMPLATES, seedObjectNames } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 
@@ -102,7 +102,7 @@ export function useTemplateGallery(): TemplateGalleryState {
         id: tpl.id,
         name: tpl.name,
         description: tpl.description,
-        objectCount: tpl.objects.length,
+        objectCount: seedObjectNames(tpl.objects).length,
         totalRecords: tpl.objects.reduce((sum, o) => sum + o.recordCount, 0),
         tags: tpl.tags,
         isPrebuilt: true,

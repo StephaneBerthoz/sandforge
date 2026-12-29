@@ -188,15 +188,13 @@ describe('the file', () => {
     ).toEqual(['resources.x.relations: Relations go with objects: a template brings its own']);
   });
 
-  it('refuses an object listed twice in one resource, whose count would be ambiguous', () => {
+  it('takes an object listed twice in one resource, each entry with its own count', () => {
     const twice = exampleWith(['resources', 'accounts', 'objects', 1], {
       object: 'Account',
       count: 5,
     });
 
-    expect(refusalsOf(twice)).toEqual([
-      'resources.accounts.objects.1.object: Account is listed twice: an object is listed once, with its count',
-    ]);
+    expect(refusalsOf(twice)).toEqual([]);
   });
 
   it('refuses a range of children per parent that starts above its end', () => {

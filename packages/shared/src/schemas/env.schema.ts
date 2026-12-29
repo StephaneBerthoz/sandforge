@@ -448,6 +448,7 @@ const fieldRuleFileSchema = strictObject('a field rule', {
   }),
 });
 
+/** An object given twice is two entries, each written with its own count and rules. */
 const seedObjectFileSchema = strictObject('an object of a seed resource', {
   object: apiNameSchema,
   count: z.number().int().positive().max(SEED_MAX_RECORDS_PER_OBJECT),
@@ -638,17 +639,6 @@ export const envSeedResourceSchema = strictObject('a seed resource', {
       message: 'Relations go with objects: a template brings its own',
     });
   }
-  const seen = new Set<string>();
-  (resource.objects ?? []).forEach((object, index) => {
-    if (seen.has(object.object)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['objects', index, 'object'],
-        message: `${object.object} is listed twice: an object is listed once, with its count`,
-      });
-    }
-    seen.add(object.object);
-  });
 });
 
 // ─── The file: the forge kind ────────────────────────────────────────────────

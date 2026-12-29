@@ -31,12 +31,12 @@ import { SeedLocalePicker } from './SeedLocalePicker';
 import { TemplateContactPointsOption } from './TemplateContactPointsOption';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
 import type { QuickSeedState } from './useQuickSeed';
-import { typedCount, templateWithCounts } from './templateCounts';
+import { entriesAtCounts, rowsOfEntries, typedCount } from './templateCounts';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
 import { ReportRunLink, ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
-import { orgDisplayName } from '@sandforge/shared';
+import { orgDisplayName, seedEntriesByObject, seedObjectRecords } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { cn } from '../../theme';
 
@@ -75,22 +75,21 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
   const countOf = (objectApiName: string, recordCount: number): number =>
     quickSeed.customizedCounts[objectApiName] ?? recordCount;
   // What the run writes: an object set to 0 is left out, with what needs it.
-  const written = template ? templateWithCounts(template, quickSeed.customizedCounts).objects : [];
-  const totalRecords = written.reduce(
-    (sum, obj) => sum + countOf(obj.objectApiName, obj.recordCount),
-    0,
-  );
+  const entries = template ? entriesAtCounts(template, quickSeed.customizedCounts) : [];
+  // Counted by object, as its results are: one given twice is one line, its entries together.
+  const written = seedObjectRecords(entries);
+  const templateObjects = template ? seedObjectRecords(template.objects) : [];
+  const templateEntries = seedEntriesByObject(template?.objects ?? []);
+  const totalRecords = written.reduce((sum, obj) => sum + obj.recordCount, 0);
   const runOrg = orgs.find((org) => org.id === quickSeed.selectedOrgId);
   const runOrgName = runOrg ? orgDisplayName(runOrg) : '';
   // What the org runs as the records are created, read once per org and
   // template: a count changed is counted from the same read.
   const automation = useSeedAutomation(
     quickSeed.phase === 'confirm' ? quickSeed.selectedOrgId : '',
-    template ? template.objects.map((obj) => obj.objectApiName) : [],
+    templateObjects.map((obj) => obj.objectApiName),
   );
-  const records = Object.fromEntries(
-    written.map((obj) => [obj.objectApiName, countOf(obj.objectApiName, obj.recordCount)]),
-  );
+  const records = Object.fromEntries(written.map((obj) => [obj.objectApiName, obj.recordCount]));
   const refused = refusedForEmails(automation, records, quickSeed.muteAutomation);
   // The email and phone fields by the types of the org: a name does not tell each.
   const contactPointFields = automation.preview?.contactPointFields;
@@ -104,10 +103,9 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
    */
   const countsId = useId();
   const [countsOpen, setCountsOpen] = useState(false);
-  const countsChanged =
-    template?.objects.some(
-      (obj) => countOf(obj.objectApiName, obj.recordCount) !== obj.recordCount,
-    ) ?? false;
+  const countsChanged = templateObjects.some(
+    (obj) => countOf(obj.objectApiName, obj.recordCount) !== obj.recordCount,
+  );
   const phaseBefore = useRef(quickSeed.phase);
   const backFromRun = phaseBefore.current !== 'confirm' && quickSeed.phase === 'confirm';
   useEffect(() => {
@@ -134,15 +132,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
 
   const result = quickSeed.executionResult;
   /** The records the run set out to create, which the page and the announcer both say. */
-  const planned = result
-    ? seedPlannedOf(
-        written.map((obj) => ({
-          objectApiName: obj.objectApiName,
-          recordCount: countOf(obj.objectApiName, obj.recordCount),
-        })),
-        result,
-      )
-    : 0;
+  const planned = result ? seedPlannedOf(written, result) : 0;
   /*
    * The run's end, said from the results: the execution screen's announcer
    * unmounts in the pass that draws them, and its last word was a percentage.
@@ -196,10 +186,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                   <span className="font-medium">{t('common.recordCountLabel')}</span>{' '}
                   <span className="text-(--sf-text-secondary)">
                     {written
-                      .map(
-                        (obj) =>
-                          `${obj.objectApiName} ${formatNumber(countOf(obj.objectApiName, obj.recordCount))}`,
-                      )
+                      .map((obj) => `${obj.objectApiName} ${formatNumber(obj.recordCount)}`)
                       .join(' · ')}
                   </span>
                 </p>
@@ -221,33 +208,36 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                 {/* Hidden rather than left out: aria-controls names it, and
                     the counts typed are kept while it is closed. */}
                 <div id={countsId} className="flex flex-col gap-1" hidden={!countsOpen}>
-                  {template.objects.map((obj) => (
-                    <div key={obj.objectApiName} className="flex items-center gap-3 text-xs">
-                      <span className="w-40 truncate text-(--sf-text-primary)">
-                        {obj.objectApiName}
-                      </span>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={obj.rows?.length}
-                        value={countOf(obj.objectApiName, obj.recordCount)}
-                        onChange={(e) =>
-                          quickSeed.setCount(obj.objectApiName, typedCount(e.target.value))
-                        }
-                        className="w-24"
-                        aria-label={t('a11y.recordCountFor', { object: obj.objectApiName })}
-                        data-testid={`quick-seed-count-${obj.objectApiName}`}
-                      />
-                      {obj.rows && (
-                        <span
-                          className="text-(--sf-text-secondary)"
-                          data-testid={`quick-seed-rows-${obj.objectApiName}`}
-                        >
-                          {t('seed.quickSeed.countIsRows')}
+                  {templateObjects.map((obj) => {
+                    const rows = rowsOfEntries(templateEntries.get(obj.objectApiName) ?? []);
+                    return (
+                      <div key={obj.objectApiName} className="flex items-center gap-3 text-xs">
+                        <span className="w-40 truncate text-(--sf-text-primary)">
+                          {obj.objectApiName}
                         </span>
-                      )}
-                    </div>
-                  ))}
+                        <Input
+                          type="number"
+                          min={0}
+                          max={rows}
+                          value={countOf(obj.objectApiName, obj.recordCount)}
+                          onChange={(e) =>
+                            quickSeed.setCount(obj.objectApiName, typedCount(e.target.value))
+                          }
+                          className="w-24"
+                          aria-label={t('a11y.recordCountFor', { object: obj.objectApiName })}
+                          data-testid={`quick-seed-count-${obj.objectApiName}`}
+                        />
+                        {rows !== undefined && (
+                          <span
+                            className="text-(--sf-text-secondary)"
+                            data-testid={`quick-seed-rows-${obj.objectApiName}`}
+                          >
+                            {t('seed.quickSeed.countIsRows')}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -273,13 +263,13 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               <SeedContactPointRulesNotice
                 automation={automation}
                 orgName={runOrgName}
-                written={writtenBy(written, quickSeed.keepContactPoints, contactPointFields)}
+                written={writtenBy(entries, quickSeed.keepContactPoints, contactPointFields)}
               />
 
               {/* The addresses and numbers the template sets itself, and the
                   choice to keep them: the run replaced them unsaid. */}
               <TemplateContactPointsOption
-                objects={written}
+                objects={entries}
                 {...(contactPointFields ? { described: contactPointFields } : {})}
                 replacedBefore={quickSeed.contactPointsReplaced}
                 checked={quickSeed.keepContactPoints}

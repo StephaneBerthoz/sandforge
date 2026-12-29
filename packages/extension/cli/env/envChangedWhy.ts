@@ -21,7 +21,9 @@ import {
 } from './envEverything.js';
 import { fingerprintOf, type EnvFileResource } from './envFile.js';
 import { modeNow, type RunModes } from './envModeLeft.js';
+import { canonicalJson, sha256 } from './kinds/common.js';
 import type { ReplayOfRun } from './kinds/replay.js';
+import { objectsGivenTwice, seedWritten } from './kinds/seed.js';
 
 /** What it writes changed where the file says it. */
 export const CHANGED_IN_FILE = 'what it writes changed in the file since it was applied';
@@ -122,6 +124,7 @@ export function changedWhys(
 ): string[] {
   if (applied === resource.fingerprint || applied === fingerprintOf(resource, dependsOn)) return [];
   if (resource.kind === 'replay') return replayWhys(resource, applied, dependsOn, replayed);
+  if (resource.kind === 'seed') return [seedWhy(resource, applied, dependsOn)];
   if (resource.kind !== 'forge') return [CHANGED_IN_FILE];
   // The state keeps the fingerprint alone, of the source as of the file: it
   // tells nothing of a source not read, nor which of the two it was.
@@ -136,6 +139,24 @@ export function changedWhys(
     'what it clones changed since it was applied: in the file, or in ' +
       (byQuery ? `what its query chooses in the ${role} org` : `the org its ${role} role reaches`),
   ];
+}
+
+/**
+ * That of a seed: its file, unless all that moved is that each entry of an
+ * object given twice is now written, which sent its reader to a file nobody
+ * had touched.
+ */
+function seedWhy(
+  resource: EnvFileResource & { kind: 'seed' },
+  applied: string,
+  dependsOn: Readonly<Record<string, string | undefined>>,
+): string {
+  const { everyEntry, ...lastEntry } = seedWritten(resource.run);
+  if (everyEntry === undefined || sha256(canonicalJson({ ...lastEntry, dependsOn })) !== applied) {
+    return CHANGED_IN_FILE;
+  }
+  const given = objectsGivenTwice(resource.run).join(', ');
+  return `only the last entry of ${given} was written when it was applied: each is written now`;
 }
 
 /** Those of a replay: its file, held to the checkpoint its last run replayed, then its checkpoint. */

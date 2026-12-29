@@ -37,6 +37,7 @@ import {
   readSeedTemplateFile,
   SEED_RELATION_LIMITS,
   seedDependencies,
+  seedEntriesByObject,
   seedObjectRecords,
   type EnvDocumentPath,
   type EnvSeedDraw,
@@ -495,7 +496,17 @@ export function seedWritten(run: EnvSeedRun): Record<string, unknown> {
     ...(run.fit !== undefined ? { fit: run.fit } : {}),
     // The same: asked to keep them, the records hold other values.
     ...(template.keepContactPoints === true ? { keepContactPoints: true } : {}),
+    // Only for an object given twice: applied before each entry was written,
+    // it holds the records of the last one alone, and is not what it says.
+    ...(objectsGivenTwice(run).length > 0 ? { everyEntry: true } : {}),
   };
+}
+
+/** The objects a seed resource gives more than once, by name. */
+export function objectsGivenTwice({ template }: EnvSeedRun): string[] {
+  return [...seedEntriesByObject(template.objects)]
+    .filter(([, entries]) => entries.length > 1)
+    .map(([objectApiName]) => objectApiName);
 }
 
 /** The objects a seed resource writes, with the file's count of each: what `validate` lists. */

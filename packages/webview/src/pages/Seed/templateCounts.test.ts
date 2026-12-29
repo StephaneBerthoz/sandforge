@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CRM_STARTER, LEADS_ACTIVITIES_STARTER } from '@sandforge/shared';
-import { typedCount, templateWithCounts, withCount } from './templateCounts';
+import { entriesAtCounts, typedCount, templateWithCounts, withCount } from './templateCounts';
 
 const countsOf = (template: typeof CRM_STARTER): Record<string, number> =>
   Object.fromEntries(template.objects.map((o) => [o.objectApiName, o.recordCount]));
@@ -96,5 +96,55 @@ describe('template counts', () => {
     };
     const counts = withCount(keyed, countsOf(keyed), 'Account', 4);
     expect(counts['Contact']).toBe(countsOf(keyed)['Contact']);
+  });
+
+  describe('of an object given twice', () => {
+    const [account, contact] = CRM_STARTER.objects;
+    const twice = {
+      ...CRM_STARTER,
+      objects: [
+        { ...account, recordCount: 20 },
+        { ...account, recordCount: 10 },
+        { ...contact, recordCount: 90 },
+      ],
+      relations: (CRM_STARTER.relations ?? []).filter((r) => r.childObject === 'Contact'),
+    };
+    const written = (counts: Record<string, number>) =>
+      entriesAtCounts(twice, counts).map((o) => [o.objectApiName, o.recordCount]);
+
+    it('writes each entry with its own count, and shares a count typed as the template shares it', () => {
+      expect(written({})).toEqual([
+        ['Account', 20],
+        ['Account', 10],
+        ['Contact', 90],
+      ]);
+      expect(written({ Account: 6 })).toEqual([
+        ['Account', 4],
+        ['Account', 2],
+        ['Contact', 90],
+      ]);
+    });
+
+    it('places the children under the accounts of both entries, and leaves both out at 0', () => {
+      expect(withCount(twice, {}, 'Account', 6)).toEqual({ Account: 6, Contact: 18 });
+      expect(written({ Account: 0 })).toEqual([]);
+    });
+
+    it('keeps an entry of rows at its rows, the other taking what is left', () => {
+      const rows = [
+        { key: 'north', values: { Name: 'North' } },
+        { key: 'south', values: { Name: 'South' } },
+      ];
+      const template = {
+        ...twice,
+        objects: [
+          { ...account, recordCount: 2, rows },
+          { ...account, recordCount: 10 },
+        ],
+        relations: [],
+      };
+      expect(withCount(template, {}, 'Account', 1)).toEqual({ Account: 2 });
+      expect(entriesAtCounts(template, { Account: 7 }).map((o) => o.recordCount)).toEqual([2, 5]);
+    });
   });
 });

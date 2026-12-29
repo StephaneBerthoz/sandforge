@@ -53,6 +53,13 @@ describe('rulesMet', () => {
     // What the run draws stays unreachable whatever is kept.
     expect(rulesMet([rule()], writtenBy(DRAWN, true))).toHaveLength(1);
   });
+
+  it('reads each entry of an object given twice: what one keeps or leaves empty, the other may draw', () => {
+    const none = contacts([{ fieldApiName: 'LastName', ruleType: 'faker', config: {} }]);
+    expect(rulesMet([rule()], writtenBy([...DRAWN, ...none], false))).toHaveLength(1);
+    expect(rulesMet([rule()], writtenBy([...DRAWN, ...SET], true))).toHaveLength(1);
+    expect(rulesMet([rule()], writtenBy([...none, ...SET], true))).toEqual([]);
+  });
 });
 
 describe('writesContactPoints', () => {

@@ -5,9 +5,8 @@ import type {
   SeedTemplate,
   SeedExecutionResult,
   SeedFitProposal,
-  SeedObjectConfig,
 } from '@sandforge/shared';
-import { isDevelopmentOrg } from '@sandforge/shared';
+import { isDevelopmentOrg, seedEntriesByObject } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
@@ -17,7 +16,7 @@ import { useSendMessage } from '../../hooks/useMessageBus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { useOrgStore } from '../../stores/useOrgStore';
 import type { ObjectProgress } from './Step7_Execute';
-import { templateWithCounts, withCount, writtenCount } from './templateCounts';
+import { entriesAtCounts, templateWithCounts, withCount } from './templateCounts';
 import type { TemplateCounts } from './templateCounts';
 import { contactPointFieldsReplaced, withContactPointsKept } from './templateContactPoints';
 import { fittedRunOf, useSeedFitRefusal, type FittedSeedRun } from './SeedFitProposal';
@@ -315,10 +314,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
       // Each object as the template holds it, but for its count. Listed key by
       // key, it lost what a file gives and the list did not name: its rows, so
       // the run was refused, or wrote drawn values in their place.
-      const objects: SeedObjectConfig[] = kept.objects.map((obj) => ({
-        ...obj,
-        recordCount: writtenCount(obj, counts[obj.objectApiName] ?? obj.recordCount),
-      }));
+      const objects = entriesAtCounts(selectedTemplate, counts);
 
       const template: SeedTemplate = withContactPointsKept({ ...kept, objects }, keepContactPoints);
 
@@ -424,15 +420,24 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
   /* Derive object progress from the template and the live figures */
   const objectProgress: ObjectProgress[] = useMemo(() => {
     if (!selectedTemplate) return [];
-    // The objects the run writes: one set to 0 is not among them.
-    const { objects: written } = templateWithCounts(selectedTemplate, customizedCounts);
-    const totals = written.map((obj) => customizedCounts[obj.objectApiName] ?? obj.recordCount);
-    const currentIndex = progress
-      ? written.findIndex((obj) => progress.currentStep.endsWith(` ${obj.objectApiName}`))
-      : -1;
+    // What the run writes, entry by entry: an object set to 0 is not among them.
+    const written = entriesAtCounts(selectedTemplate, customizedCounts);
+    const starts: number[] = [];
     let before = 0;
-    return written.map((obj, index): ObjectProgress => {
-      const total = totals[index];
+    for (const { recordCount } of written) {
+      starts.push(before);
+      before += recordCount;
+    }
+    // The step names an object: of one given twice, the entry the records written have come to.
+    const named = written.flatMap((obj, index) =>
+      progress?.currentStep.endsWith(` ${obj.objectApiName}`) ? [index] : [],
+    );
+    const currentIndex =
+      named.filter((index) => starts[index] <= (progress?.processedRecords ?? 0)).at(-1) ??
+      named[0] ??
+      -1;
+    const ofEntries = written.map((obj, index): ObjectProgress => {
+      const total = obj.recordCount;
       let status: ObjectProgress['status'] = isRunning ? 'running' : 'pending';
       let completed = 0;
       if (currentIndex !== -1 && progress) {
@@ -440,14 +445,25 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
           status = 'done';
           completed = total;
         } else if (index === currentIndex) {
-          completed = Math.min(total, Math.max(0, progress.processedRecords - before));
+          completed = Math.min(total, Math.max(0, progress.processedRecords - starts[index]));
         } else {
           status = 'pending';
         }
       }
-      before += total;
       return { objectApiName: obj.objectApiName, total, completed, failed: 0, status };
     });
+    // One line per object, as its results are: under way until its last entry is written.
+    return [...seedEntriesByObject(ofEntries).values()].map(([first, ...others]) =>
+      others.reduce(
+        (sum, entry) => ({
+          ...sum,
+          total: sum.total + entry.total,
+          completed: sum.completed + entry.completed,
+          status: entry.status === sum.status ? sum.status : 'running',
+        }),
+        first,
+      ),
+    );
   }, [selectedTemplate, customizedCounts, isRunning, progress]);
 
   const overallPercent = progress ? progress.percentage : executionResult ? 100 : 0;

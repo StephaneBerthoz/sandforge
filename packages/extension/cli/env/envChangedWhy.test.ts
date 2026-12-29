@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { appliedFrom, CHANGED_IN_FILE, changedWhys, modeMovedWhy } from './envChangedWhy.js';
 import { readEnvFile, type EnvFileResource } from './envFile.js';
 import type { EnvSourceRead } from './kinds/forge.js';
+import { canonicalJson, sha256 } from './kinds/common.js';
 import type { EnvReplayCheckpointRead } from './kinds/replay.js';
+import { seedWritten } from './kinds/seed.js';
 
 /*
  * Why a resource applied before runs again, where its fingerprint alone says
@@ -37,6 +39,10 @@ function resourceOf(
   return one;
 }
 
+const runOf = (resource: EnvFileResource) => {
+  if (resource.kind !== 'seed') throw new Error('a seed resource');
+  return resource.run;
+};
 const byName = (over: Record<string, unknown> = {}) => ({
   kind: 'replay',
   checkpoint: { name: 'nightly' },
@@ -114,6 +120,32 @@ describe('why a resource applied before would write something else', () => {
       'what it clones changed since it was applied: in the file, or in the org its uat role ' +
         'reaches',
     ]);
+  });
+
+  it('is, for a seed that gives an object twice, that only its last entry was written, and its file for any other', () => {
+    const accounts = (count: number, ...more: number[]) =>
+      resourceOf({
+        kind: 'seed',
+        objects: [count, ...more].map((each) => ({
+          object: 'Account',
+          count: each,
+          fields: [
+            { fieldApiName: 'Name', ruleType: 'faker', config: { fakerMethod: 'company.name' } },
+          ],
+        })),
+      });
+    const twice = accounts(20, 10);
+    // As the release that wrote the last entry alone kept it: with no word of the entries.
+    const { everyEntry, ...before } = seedWritten(runOf(twice));
+    const applied = sha256(canonicalJson({ ...before, dependsOn: {} }));
+
+    expect(everyEntry).toBe(true);
+    expect(changedWhys(twice, applied, {})).toEqual([
+      'only the last entry of Account was written when it was applied: each is written now',
+    ]);
+    expect(changedWhys(accounts(20, 5), applied, {})).toEqual([CHANGED_IN_FILE]);
+    expect(seedWritten(runOf(accounts(20)))).not.toHaveProperty('everyEntry');
+    expect(changedWhys(accounts(20), accounts(10).fingerprint, {})).toEqual([CHANGED_IN_FILE]);
   });
 
   it('is nothing for a clone whose source the plan did not read', () => {

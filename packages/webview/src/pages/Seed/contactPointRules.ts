@@ -30,8 +30,10 @@ export function writtenBy(
   keep: boolean,
   described: readonly SeedContactPointFields[] = [],
 ): WrittenObject[] {
-  const kept = keep ? contactPointFieldsSet(objects, described) : [];
-  return objects.map(({ objectApiName, fieldRules, rows }) => {
+  return objects.map((object) => {
+    const { objectApiName, fieldRules, rows } = object;
+    // Told of each entry by itself: an object given twice may set a field in one, and draw it in the other.
+    const kept = keep ? contactPointFieldsSet([object], described) : [];
     const ruleTypes = new Map(fieldRules.map((rule) => [rule.fieldApiName, rule.fieldType]));
     const typeOf = typesOf(objectApiName, described);
     const fields = [
@@ -47,9 +49,7 @@ export function writtenBy(
       objectApiName,
       fields,
       points: fields.filter((field) => contactPointOf(field, typeOf(field, ruleTypes.get(field)))),
-      kept: kept
-        .filter((field) => field.startsWith(`${objectApiName}.`))
-        .map((field) => field.slice(objectApiName.length + 1)),
+      kept: kept.map((field) => field.slice(objectApiName.length + 1)),
     };
   });
 }
@@ -74,15 +74,20 @@ export function rulesMet(
   rules: readonly SeedContactPointRule[],
   written: readonly WrittenObject[],
 ): SeedContactPointRule[] {
-  const objects = new Map(written.map((object) => [key(object.objectApiName), object]));
+  // Each entry of an object by itself: a field one of them keeps, another may draw.
+  const entries = written.map((object) => ({
+    objectKey: key(object.objectApiName),
+    fields: new Set(object.fields.map(key)),
+    kept: new Set((object.kept ?? []).map(key)),
+  }));
   return rules.flatMap((rule) => {
-    const object = objects.get(key(rule.objectApiName));
-    if (!object) return [];
-    const fields = new Set(object.fields.map(key));
-    const kept = new Set((object.kept ?? []).map(key));
+    const ofObject = entries.filter(({ objectKey }) => objectKey === key(rule.objectApiName));
     const required = new Set((rule.required ?? []).map(key));
-    const reads = rule.reads.filter(
-      (field) => !kept.has(key(field)) && (fields.has(key(field)) || required.has(key(field))),
+    const reads = rule.reads.filter((field) =>
+      ofObject.some(
+        ({ fields, kept }) =>
+          !kept.has(key(field)) && (fields.has(key(field)) || required.has(key(field))),
+      ),
     );
     return reads.length > 0 ? [{ ...rule, reads }] : [];
   });

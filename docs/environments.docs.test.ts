@@ -1591,7 +1591,11 @@ describe('docs/environments.md', () => {
         "accept: { automation: true } is the file's --accept-automation for that resource",
         '`true`: the `--accept-automation` of the line, for this resource',
       ],
-      [SCHEMA, 'an object is listed once', 'an object, listed once'],
+      [
+        SCHEMA,
+        'An object given twice is two entries, each written with its own count and rules.',
+        'an object, given twice for two entries written each with its own count and rules',
+      ],
       [
         SCHEMA,
         'Record types by DeveloperName; several take turns at random.',

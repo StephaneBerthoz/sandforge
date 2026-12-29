@@ -5,6 +5,7 @@ import type {
   SeedTemplate,
   SeedTemplateSaveResponse,
 } from '@sandforge/shared';
+import { seedObjectRecords } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { Button } from '../../components/ui/Button';
@@ -47,7 +48,10 @@ export function buildSeedResultsCsv(
   template: SeedTemplate | null,
 ): string {
   const requested = new Map(
-    (template?.objects ?? []).map((object) => [object.objectApiName, object.recordCount]),
+    seedObjectRecords(template?.objects ?? []).map((object) => [
+      object.objectApiName,
+      object.recordCount,
+    ]),
   );
   const rows = [
     [

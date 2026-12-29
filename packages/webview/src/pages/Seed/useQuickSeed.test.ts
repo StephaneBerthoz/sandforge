@@ -297,6 +297,61 @@ describe('useQuickSeed', () => {
     expect(contactObj?.recordCount).toBe(100);
   });
 
+  it('sends each entry of an object given twice with its own count, and shows them as one line', () => {
+    const [account, contact] = mockTemplate.objects;
+    const twice = {
+      ...mockTemplate,
+      objects: [
+        { ...account, recordCount: 30 },
+        contact,
+        { ...account, recordCount: 10, batchSize: 50 },
+      ],
+    };
+    const { result, rerender } = renderHook(() => useQuickSeed());
+    act(() => {
+      result.current.startQuickSeed(twice, {});
+      result.current.selectOrg('org-456');
+    });
+    act(() => {
+      result.current.setCount('Account', 20);
+    });
+    act(() => {
+      result.current.execute();
+    });
+
+    const { template } = mockMutate.mock.calls[0][0] as { template: SeedTemplate };
+    expect(template.objects.map((o) => [o.objectApiName, o.recordCount, o.batchSize])).toEqual([
+      ['Account', 15, 200],
+      ['Contact', 100, 200],
+      ['Account', 5, 50],
+    ]);
+
+    const progressAt = (processedRecords: number, objectApiName: string) => {
+      mockMutationState = { ...mockMutationState, loading: true, requestId: 'op-twice' };
+      progressStream.byId.set('op-twice', {
+        operationId: 'op-twice',
+        percentage: 50,
+        processedRecords,
+        totalRecords: 120,
+        currentStep: `Insert ${objectApiName}`,
+      });
+      rerender();
+      return result.current.objectProgress.map((o) => [
+        o.objectApiName,
+        `${o.completed}/${o.total}`,
+        o.status,
+      ]);
+    };
+    expect(progressAt(40, 'Contact')).toEqual([
+      ['Account', '15/20', 'running'],
+      ['Contact', '25/100', 'running'],
+    ]);
+    expect(progressAt(117, 'Account')).toEqual([
+      ['Account', '17/20', 'running'],
+      ['Contact', '100/100', 'done'],
+    ]);
+  });
+
   it('draws in the org’s own locale unless one is chosen, and in the one chosen then', () => {
     // The panel sent no locale and offered none: a seed drew in the org's
     // default locale, whatever test data the org was wanted with.

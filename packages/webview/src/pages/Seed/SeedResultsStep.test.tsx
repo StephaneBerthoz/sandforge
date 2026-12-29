@@ -10,7 +10,7 @@ import i18n from '../../i18n';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
-import { SeedResultsStep } from './SeedResultsStep';
+import { buildSeedResultsCsv, SeedResultsStep } from './SeedResultsStep';
 
 const saveTemplateMutate = vi.hoisted(() => vi.fn());
 const openRecordMutate = vi.hoisted(() => vi.fn());
@@ -617,6 +617,23 @@ describe('SeedResultsStep', () => {
     expect(header[6]).toBe('Linked to a record the platform wrote');
     expect(opportunities[6]).toBe('0');
     expect(roles).toEqual(['OpportunityContactRole', '3', '0', '0', '', '0', '3']);
+  });
+
+  it('says as requested of an object given twice what both of its entries ask for', () => {
+    const template = seedTemplate();
+    const [object] = template.objects;
+    template.objects = [
+      { ...object, objectApiName: 'Contact', recordCount: 20 },
+      { ...object, objectApiName: 'Contact', recordCount: 10 },
+    ];
+    const csv = buildSeedResultsCsv(
+      executionResult([objectResult({ recordsCreated: 30 })]),
+      template,
+    );
+    expect(csv.split('\n').map((line) => line.split(',').slice(0, 3).join())).toEqual([
+      '"Object","Requested","Created"',
+      '"Contact","30","30"',
+    ]);
   });
 
   it('says how a limit made the run cut its calls as a note of the card, never as a refusal', () => {

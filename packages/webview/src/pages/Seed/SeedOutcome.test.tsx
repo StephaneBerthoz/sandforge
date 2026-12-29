@@ -103,6 +103,20 @@ describe('seedPlannedOf', () => {
     ).toBe(170);
   });
 
+  it('counts the two entries of an object given twice once, as its one result does', () => {
+    const twice = [
+      { objectApiName: 'Account', recordCount: 20 },
+      { objectApiName: 'Account', recordCount: 10 },
+    ];
+    expect(
+      seedPlannedOf(twice, {
+        objectResults: [object({ recordsCreated: 30 })],
+        totalRecordsCreated: 30,
+        totalRecordsFailed: 0,
+      }),
+    ).toBe(30);
+  });
+
   it('leaves out an optional object the org did not take, which leaves the seed a success', () => {
     expect(
       seedPlannedOf(COUNTS, {

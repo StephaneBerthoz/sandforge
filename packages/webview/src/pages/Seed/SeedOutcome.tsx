@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
+import { seedObjectRecords } from '@sandforge/shared';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
@@ -68,7 +69,7 @@ export function seedPlannedOf(
   >,
 ): number {
   const results = new Map(result.objectResults.map((object) => [object.objectApiName, object]));
-  const planned = objects.reduce((sum, { objectApiName, recordCount }) => {
+  const planned = seedObjectRecords(objects).reduce((sum, { objectApiName, recordCount }) => {
     const reached = results.get(objectApiName);
     if (reached?.optional === true) return sum;
     return !reached || result.cancelled === true || wasSkipped(reached)

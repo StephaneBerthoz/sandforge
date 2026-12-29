@@ -444,9 +444,9 @@ describe('checking the file', () => {
     expect(runs['contacts']).toMatchObject({
       recordTypes: { 'Contact:1': ['Customer', 'Partner'], 'Contact:2': ['Partner'] },
     });
-    expect(refusedWith(contacts({ fields: undefined }))).toEqual([
-      'resources.contacts.objects[1]: Contact asks for 10 record(s) and names no field to fill: ' +
-        'add at least one field rule',
+    const noValues = { fieldApiName: 'LeadSource', ruleType: 'picklist_random', config: {} };
+    expect(refusedWith(contacts({ fields: [noValues] }))).toEqual([
+      'resources.contacts.objects[1].fields[0]: Picklist rule requires at least one value',
     ]);
   });
 

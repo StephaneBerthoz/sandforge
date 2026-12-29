@@ -443,6 +443,37 @@ describe('QuickSeedFlow', () => {
       expect(screen.queryByTestId('quick-seed-rows-Contact')).toBeNull();
     });
 
+    it('counts an object given twice on one line, the records of both entries together', () => {
+      const [account, contact] = mockTemplate.objects;
+      const setCount = vi.fn();
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...baseQuickSeed,
+            phase: 'confirm',
+            selectedTemplate: {
+              ...mockTemplate,
+              objects: [
+                { ...account, recordCount: 20 },
+                { ...account, recordCount: 10 },
+                { ...contact, recordCount: 5 },
+              ],
+            },
+            setCount,
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(screen.getByTestId('quick-seed-counts-line').textContent).toContain(
+        'Account 30 · Contact 5',
+      );
+      const typed = screen.getAllByTestId<HTMLInputElement>('quick-seed-count-Account');
+      expect(typed.map((input) => input.value)).toEqual(['30']);
+      expect(screen.getByTestId('quick-seed-confirm').textContent).toContain('35');
+      fireEvent.change(typed[0], { target: { value: '12' } });
+      expect(setCount).toHaveBeenCalledWith('Account', 12);
+    });
+
     it('takes 0 for an object, counts no record of it, and starts nothing once all are 0', () => {
       // The count stopped at 1, and an object could not be left out.
       const setCount = vi.fn();
