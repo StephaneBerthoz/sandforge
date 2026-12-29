@@ -48,7 +48,8 @@ import { rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { rewindStepsOf } from './rewindBounds.js';
 import { readRewindJournal, undoPlansOf } from './rewindJournal.js';
-import { NOT_REMADE_WORDS, type RewindDeps } from './rewindOrg.js';
+import { NOT_REMADE_WORDS } from './notRemade.js';
+import { type RewindDeps } from './rewindOrg.js';
 import { undoCheckpoint } from './undoCheckpoint.js';
 import { undoRewind } from './undoRewind.js';
 

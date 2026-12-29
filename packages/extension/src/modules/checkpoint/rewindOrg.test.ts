@@ -56,9 +56,8 @@ import { removeRunRecords } from '../forge/ForgeRunRemoval.js';
 import { latestRewindOf, rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { readRewindJournal } from './rewindJournal.js';
+import { NOT_REMADE_ALONE_WORDS, NOT_REMADE_WORDS } from './notRemade.js';
 import {
-  NOT_REMADE_ALONE_WORDS,
-  NOT_REMADE_WORDS,
   REWIND_RESIDUAL_IDS,
   RewindStopped,
   counted,
