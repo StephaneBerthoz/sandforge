@@ -96,6 +96,7 @@ import type { ApprovalAsk, PipelineStepRunners, RewindCheckpoint } from './pipel
 import { RewindGrants, digestOf } from '../../modules/automation/RewindGrants.js';
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { ApprovalGate } from '../../modules/automation/ApprovalGate.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { AuditTrailStore, auditUserKey } from '../../modules/audit/auditTrail.js';
 
 /**
@@ -599,7 +600,8 @@ export class AutomationHandler implements DomainHandler {
           ? { name: orgDisplayName(org, org.id), sandbox: org.orgType === 'Sandbox' }
           : undefined;
       },
-      start: (pipeline, triggeredBy) => this.startTriggeredRun(pipeline, triggeredBy),
+      start: (pipeline, triggeredBy) =>
+        inItsOwnRun(() => this.startTriggeredRun(pipeline, triggeredBy)),
       record: (entry) => this.recordEntry(entry),
       store: this.deps.configStore,
       claims: {

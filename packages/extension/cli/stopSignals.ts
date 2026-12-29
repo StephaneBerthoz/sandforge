@@ -18,6 +18,7 @@
  * then ended on 130 with no summary.
  */
 
+import { stopsTheCommand } from '../src/core/engine/runStop.js';
 import { endQuestionLine } from './prompt.js';
 
 /**
@@ -150,12 +151,15 @@ export const STOP_CHANNEL_VARIABLE = 'SANDFORGE_STOP_CHANNEL';
  * commands heard Ctrl-C. Started with an IPC channel for it
  * ({@link STOP_CHANNEL_VARIABLE}), the run hears {@link STOP_MESSAGE} as
  * Ctrl-C too; the channel is let go of at once, so it never keeps alive a
- * run whose work is done.
+ * run whose work is done. From the stop on, no call the network broke goes
+ * again ({@link stopsTheCommand}).
  *
  * @returns What lets them go, once the run is over.
  */
 export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
   stoppedByItsCommand = false;
+  let stopped = false;
+  stopsTheCommand(() => stopped);
   const listeners = new Map<StopSignal, () => void>();
   /**
    * Of each signal, what takes its relay once a stop came on it, and does
@@ -205,6 +209,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
       if (typeof timer === 'object') timer.unref();
       if (relayOf === held) held.timer = timer;
       stoppedByItsCommand = process.env[STOP_CHANNEL_VARIABLE] === 'signal';
+      stopped = true;
       stop(signal);
     };
     listeners.set(signal, listener);
@@ -215,6 +220,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
       if (sent !== STOP_MESSAGE) return;
       release();
       stoppedByItsCommand = true;
+      stopped = true;
       stop('SIGINT');
     };
     process.on('message', message);

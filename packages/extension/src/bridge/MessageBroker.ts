@@ -3,6 +3,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { EnvelopedMessageSchema, PROTOCOL_VERSION, isVersionCompatible } from '@sandforge/shared';
 import { extractErrorMessage } from '../core/common/extractErrorMessage.js';
 import { RateLimiter } from '../core/common/RateLimiter.js';
+import { inItsOwnRun } from '../core/engine/runStop.js';
 
 /** Handler function for a specific message type */
 export type MessageHandler = (message: BaseMessage) => void | Promise<void>;
@@ -409,7 +410,8 @@ export class MessageBroker {
     }
     for (const handler of handlerSet) {
       try {
-        const result = handler(message);
+        // A message may start a run: what its Cancel stops is told within it.
+        const result = inItsOwnRun(() => handler(message));
         if (result && typeof (result as Promise<void>).catch === 'function') {
           (result as Promise<void>).catch((err: unknown) => {
             this.logError(message.type, err);

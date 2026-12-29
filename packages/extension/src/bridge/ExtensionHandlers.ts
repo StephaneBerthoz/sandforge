@@ -132,6 +132,7 @@ import { SeedTemplateStore } from '../modules/seed/SeedTemplateStore.js';
 import { AnonymizationTemplateStore } from '../modules/dataops/AnonymizationTemplateStore.js';
 import { everyMaskingTold, type MaskingsTold } from '../modules/dataops/maskingsTold.js';
 import { ANONYMIZATION_TEMPLATES } from './templates/anonymizationTemplates.js';
+import { inItsOwnRun } from '../core/engine/runStop.js';
 
 /**
  * Thenable-returning command executor — mirrors `vscode.commands.executeCommand`
@@ -1126,7 +1127,7 @@ export class ExtensionHandlers {
    */
   startSyncScheduler(claims?: Pick<TriggerClaims, 'claim' | 'prune'>): void {
     this.syncScheduleHandler.startScheduler(
-      (config) => this.syncHandler.executeScheduled(config),
+      (config) => inItsOwnRun(() => this.syncHandler.executeScheduled(config)),
       claims,
     );
   }

@@ -9,11 +9,13 @@ import {
   type Drop,
 } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { sendUntilAnswered } from '../engine/sameSentTwice.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';
 const PARENT = '001000000000009AAA';
+const realTimeout = globalThis.setTimeout;
 
 describe('an update or a delete the network breaks', () => {
   let close: (() => void) | undefined;
@@ -229,6 +231,32 @@ describe('an update or a delete the network breaks', () => {
     org.drops = ['before'];
     await update();
     expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
+  });
+
+  it.each([
+    ['an update', (conn: Connection) => conn.sobject('Account').update([{ Id: A, Name: 'New' }])],
+    ['a delete', (conn: Connection) => conn.sobject('Account').destroy([A])],
+    ['an undelete', (conn: Connection) => conn.soap.undelete([B])],
+  ])('sends %s no more once the run it is of was stopped as it waited', async (_, write) => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.bin.set(B, { Id: B });
+    const conn = await connectedTo(org);
+    const stop = new AbortController();
+
+    // The wait before it goes again is where the stop comes.
+    vi.stubGlobal('setTimeout', ((then: () => void, ms = 0) => {
+      if (ms >= 1_000 && ms < 60_000) stop.abort();
+      return shortWaits(realTimeout)(then, ms);
+    }) as typeof setTimeout);
+    org.drops = ['before', 'before'];
+    await inItsOwnRun(async () => {
+      stopsThisRun(() => stop.signal.aborted);
+      await expect(write(conn)).rejects.toThrow('socket hang up');
+      expect(org.calls).toHaveLength(1);
+      // What a stopped run gives back, it sends on purpose.
+      await write(conn);
+    });
+    expect(org.drops).toEqual([]);
   });
 
   it('is left to the sender that sends it again itself, and still looks at what it writes over', async () => {

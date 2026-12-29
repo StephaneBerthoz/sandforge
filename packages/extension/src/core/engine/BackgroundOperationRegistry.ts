@@ -1,4 +1,5 @@
 import type { ActiveOperation, BackgroundOperationStatus } from '@sandforge/shared';
+import { stopsThisRun } from './runStop.js';
 
 /** Internal representation of a registered background operation. */
 export interface RegisteredOperation {
@@ -69,7 +70,9 @@ export class BackgroundOperationRegistry {
    * Register a new background operation.
    *
    * The promise is monitored for completion/failure. The operation is stored
-   * with status 'running' and events are emitted on state transitions.
+   * with status 'running' and events are emitted on state transitions. Its
+   * controller stops the run this is called within: once aborted, no call of
+   * it goes again (`runStop.ts`).
    *
    * @param operationId - Unique identifier for this operation
    * @param module - Module that initiated the operation (sync, seed, clone)
@@ -96,6 +99,7 @@ export class BackgroundOperationRegistry {
       notifiedNatively: false,
     };
 
+    stopsThisRun(() => abortController.signal.aborted);
     this.pendingStarts.delete(operationId);
     this.operations.set(operationId, operation);
     this.emit(operationId, 'started', operation);

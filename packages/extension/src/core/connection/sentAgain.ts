@@ -18,6 +18,7 @@
  * the send whose answer was lost did of the other calls: `doneBefore.ts`.
  */
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { stoppedFromNow } from '../engine/runStop.js';
 import {
   RESENDS_OF_A_BROKEN_CALL,
   sendUnderWay,
@@ -325,7 +326,8 @@ export interface SendingAgain {
  * send that goes again itself is left to it, and looks at what it writes over
  * all the same. Once a call went as often as it may in vain, the next ones go
  * once, until any call of the connection is answered, a read or an insert as
- * well: a network gone for good costs one wait.
+ * well: a network gone for good costs one wait. Nor does one go again once the
+ * run it is of was stopped (`runStop.ts`).
  */
 export function sendingAgain(carry: Carry): SendingAgain {
   let goneForGood = false;
@@ -346,6 +348,7 @@ export function sendingAgain(carry: Carry): SendingAgain {
     };
     const around = sendUnderWay();
     if (around) return send(around);
+    const stopped = stoppedFromNow();
     try {
       return await sendUntilAnswered(
         async (before) => {
@@ -353,10 +356,15 @@ export function sendingAgain(carry: Carry): SendingAgain {
           if (fromTheEdge(given)) throw new AnsweredByTheEdge(given);
           return given;
         },
-        { sameTwice: true, most: goneForGood ? 0 : RESENDS_OF_A_BROKEN_CALL },
+        {
+          sameTwice: true,
+          most: goneForGood ? 0 : RESENDS_OF_A_BROKEN_CALL,
+          stopped,
+        },
       );
     } catch (err: unknown) {
-      goneForGood = whatTheWriteLeft(err) !== 'not-written';
+      // A stop ends the waits early: they say nothing of the network.
+      if (!stopped()) goneForGood = whatTheWriteLeft(err) !== 'not-written';
       // Its status says it to every reader, as when it came on the first send.
       if (err instanceof AnsweredByTheEdge) return err.answer;
       throw err;

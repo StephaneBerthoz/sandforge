@@ -10,6 +10,7 @@ import {
   isRetiredPipelineStepType,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { inItsOwnRun, stopsThisRun } from '../../core/engine/runStop.js';
 import { conditionDefect, evaluateCondition } from './ConditionalRouter.js';
 
 /** Runtime context passed to step handlers during execution */
@@ -493,7 +494,10 @@ export class StepExecutor {
           }, timeout)
         : undefined;
 
-    const work = handler(step, { ...context, signal: stop.signal });
+    const work = inItsOwnRun(() => {
+      stopsThisRun(() => stop.signal.aborted);
+      return handler(step, { ...context, signal: stop.signal });
+    });
     try {
       const outcome = await Promise.race([work, stopped]);
       if (outcome !== STOPPED) {

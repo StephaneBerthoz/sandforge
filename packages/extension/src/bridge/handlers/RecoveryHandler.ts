@@ -43,6 +43,7 @@ import type { UsersOrg } from '../../modules/users/usersOrg.js';
 import type { UsersOrgSummary, UsersRefusal } from '../../modules/users/usersPlan.js';
 import type { UsersRunStore } from '../../modules/users/usersRunStore.js';
 import { usersWritesOf } from '../../modules/users/usersWrites.js';
+import { stopsThisRun } from '../../core/engine/runStop.js';
 import { validatePayload } from '../validatePayload.js';
 import {
   PRODUCTION_GUARD_MISSING,
@@ -507,6 +508,7 @@ export class RecoveryHandler implements DomainHandler {
       return;
     }
     const stop = new AbortController();
+    stopsThisRun(() => stop.signal.aborted);
     this.running.set(orgId, stop);
     try {
       const m = await this.modules();

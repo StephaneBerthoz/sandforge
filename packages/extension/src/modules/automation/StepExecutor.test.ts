@@ -7,6 +7,7 @@ import {
   waitedWords,
 } from './StepExecutor';
 import type { StepContext } from './StepExecutor';
+import { stoppedFromNow } from '../../core/engine/runStop.js';
 import type { PipelineStep, PipelineStepResult, PipelineStepType } from '@sandforge/shared';
 
 function createStep(overrides?: Partial<PipelineStep>): PipelineStep {
@@ -284,6 +285,23 @@ describe('StepExecutor', () => {
       expect(result.error).toBe('Step "Load" timed out after 100 ms.');
       expect(mostAtOnce).toBe(1);
       expect(running).toBe(0);
+    });
+
+    it('has the calls of a timed-out try told of its stop, and none of the next try', async () => {
+      const calls: Array<() => boolean> = [];
+      executor.registerHandler('seed', () => {
+        calls.push(stoppedFromNow());
+        return new Promise<never>(() => {});
+      });
+
+      void executor.execute(
+        createStep({ type: 'seed', retries: 1, timeout: 100 }),
+        createContext(),
+      );
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(calls.map((stopped) => stopped())).toEqual([true, false]);
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     it('leaves no timer behind when a step ends within its timeout', async () => {

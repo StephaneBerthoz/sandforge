@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PassThrough, Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stoppedFromNow } from '../src/core/engine/runStop.js';
 import { confirm } from './prompt.js';
 import {
   heardUntilOver,
@@ -30,6 +31,17 @@ describe('the signals that stop a run', () => {
       const release = onStopSignal(stop);
       process.emit(signal);
       expect(stop).toHaveBeenCalledWith(signal);
+      release();
+    }
+  });
+
+  it('tells the calls under way that they go again no more', () => {
+    for (const signal of STOP_SIGNALS) {
+      const release = onStopSignal(() => undefined);
+      const stopped = stoppedFromNow();
+      expect(stopped()).toBe(false);
+      process.emit(signal);
+      expect(stopped()).toBe(true);
       release();
     }
   });
