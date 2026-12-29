@@ -1337,6 +1337,100 @@ describe('SyncRunCreations — what a run wrote over, named as it goes', () => {
   });
 });
 
+describe('SyncRunCreations — what a run deletes, named before each call', () => {
+  const [G1, G2, G3] = [fakeId('001', 21), fakeId('001', 22), fakeId('001', 23)];
+  const fileOf = (files: Map<string, string>): string =>
+    files.get(path.join(DIR, 'run-1.ndjson')) ?? '';
+
+  it('begins the file before the first call goes, and reads back what it deleted, those the org refused left out', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const COLLEAGUE = fakeId('005', 42);
+
+    recorder.toDelete?.(
+      'Account',
+      [G1, G2],
+      [{ id: G1, at: '2026-10-14T07:30:00.000+0000', by: COLLEAGUE }],
+    );
+    expect(files.size).toBe(0);
+    await recorder.deleting?.('Account', [G1, G2]);
+
+    expect(fileOf(files)).toContain(`{"deleting":{"object":"Account","ids":["${G1}","${G2}"]`);
+    recorder.deleteAnswered?.('Account', [G2]);
+    // Told once more by the write as it returned: named already.
+    recorder.deleted?.('Account', [G1]);
+    await recorder.end({ status: 'partial' });
+
+    expect(fileOf(files)).not.toContain('"deleted"');
+    const run = await store.get('run-1');
+    expect(run?.deleted).toEqual([{ objectApiName: 'Account', ids: [G1] }]);
+    expect(run?.heldBefore).toEqual({
+      [G1.slice(0, 15)]: { at: '2026-10-14T07:30:00.000+0000', by: COLLEAGUE },
+    });
+    expect(run?.firstWrittenAt).toBeDefined();
+  });
+
+  it('keeps named the records of a call it never read the answer of, killed or broken once out', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+
+    recorder.toDelete?.('Account', [G1, G2, G3]);
+    await recorder.deleting?.('Account', [G1]);
+    recorder.deleteAnswered?.('Account', []);
+    await recorder.deleting?.('Account', [G2]);
+
+    expect((await store.get('run-1'))?.deleted).toEqual([
+      { objectApiName: 'Account', ids: [G1, G2] },
+    ]);
+    // The second broke, and the run went on: the third's answer takes back the third alone.
+    recorder.deleteBroke?.('Account', 1);
+    recorder.writing?.('Account', 1);
+    await recorder.deleting?.('Account', [G3]);
+    recorder.deleteAnswered?.('Account', [G3]);
+    await recorder.flush();
+    expect((await store.get('run-1'))?.deleted).toEqual([
+      { objectApiName: 'Account', ids: [G1, G2] },
+    ]);
+  });
+
+  it('names none of a delete its removal does not bring back, dated as before', async () => {
+    const { files, deps } = memoryDisk();
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+
+    recorder.toDelete?.('Account', [G1]);
+
+    expect(recorder.deleting?.('Account', [G2])).toBeUndefined();
+    expect(recorder.deleting?.('ContentDocumentLink', [G1])).toBeUndefined();
+    await recorder.end({ status: 'success' });
+    expect(files.size).toBe(0);
+  });
+
+  it('refuses the line of a call the disk does not take, and names every record of one past what a line holds', async () => {
+    const full = memoryDisk({
+      appendFile: async () => {
+        throw new Error('ENOSPC: no space left on device, write');
+      },
+    });
+    const refused = new SyncRunCreations(full.deps).recorder(start('run-1'));
+    refused.toDelete?.('Account', [G1]);
+    await expect(refused.deleting?.('Account', [G1])).rejects.toThrow('ENOSPC');
+
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const many = Array.from({ length: IDS_PER_LINE + 10 }, (_, n) => fakeId('001', 1_000 + n));
+    recorder.toDelete?.('Account', many);
+    await recorder.deleting?.('Account', many);
+    recorder.deleteAnswered?.('Account', many.slice(5));
+    await recorder.flush();
+    expect((await store.get('run-1'))?.deleted).toEqual([
+      { objectApiName: 'Account', ids: many.slice(0, 5) },
+    ]);
+  });
+});
+
 describe('SyncRunCreations — the encrypted fields a run could not keep', () => {
   it('reads back, per object and once each, the encrypted fields whose values from before it read masked', async () => {
     const { deps } = memoryDisk();

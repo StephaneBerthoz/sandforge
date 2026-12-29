@@ -194,6 +194,8 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
           );
           const held =
             ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
+          // Named in the session's file before each call of the delete goes.
+          if (operation === 'delete') recorder.toDelete?.(objectApiName, ids, held);
           const answer = await inner(config, records, contactPoints);
           noteAnswer(objectApiName, operation, records, answer.outcomes, held);
           return answer;

@@ -1514,6 +1514,94 @@ describe('syncWriterCalls', () => {
     expect(said).toEqual(['writing Account 2', 'writing Account 2', 'writing Account 1']);
   });
 
+  /** A recorder that names the records of a delete before it goes. */
+  function naming() {
+    const { said, recorder } = told();
+    return {
+      said,
+      calls: syncWriterCalls({
+        ...recorder,
+        deleting: (object, ids) => {
+          said.push(`deleting ${object} ${ids.join(',')}`);
+          return Promise.resolve();
+        },
+        deleteAnswered: (object, notDeleted) => {
+          said.push(`deleteAnswered ${object} ${notDeleted.join(',')}`);
+        },
+        deleteBroke: (object, rows) => {
+          said.push(`deleteBroke ${object} ${rows}`);
+        },
+      }),
+    };
+  }
+
+  it('names the records of a delete before it goes, and those the org did not delete once it answered', () => {
+    const { said, calls } = naming();
+
+    calls.sending('Account', 'delete', 2, ['001000000000001AAA', '001000000000002AAA']);
+    calls.answered('Account', 'delete', [
+      { id: '001000000000001AAA', success: true, errors: [] },
+      { success: false, errors: ['DELETE_FAILED'] },
+    ]);
+    // Cancelled before it was tried again: none of it was deleted.
+    calls.sending('Account', 'delete', 1, ['001000000000003AAA']);
+    calls.answered('Account', 'delete', []);
+
+    expect(said).toEqual([
+      'deleting Account 001000000000001AAA,001000000000002AAA',
+      'deleteAnswered Account 001000000000002AAA',
+      'deleting Account 001000000000003AAA',
+      'deleteAnswered Account 001000000000003AAA',
+    ]);
+  });
+
+  it('takes back no record of a delete that broke once out: each may be deleted', () => {
+    const { said, calls } = naming();
+
+    calls.sending('Account', 'delete', 1, ['001000000000001AAA']);
+    calls.broken?.('Account', 'delete', 1);
+    calls.answered('Account', 'delete', [{ success: false, errors: ['ECONNRESET'] }]);
+
+    expect(said).toEqual([
+      'deleting Account 001000000000001AAA',
+      'deleteBroke Account 1',
+      'writing Account 1',
+    ]);
+  });
+
+  it('hands the ids of a delete to the line of each of its calls, by REST and as a job', async () => {
+    const ids = ['001000000000001AAA', '001000000000002AAA', '001000000000003AAA'];
+    const named: Array<readonly string[] | undefined> = [];
+    const over = (job: boolean) =>
+      new BulkDataWriter({
+        connection: {
+          sobject: () => ({
+            destroy: async (rows: string[]) => rows.map((id) => ({ id, success: true })),
+          }),
+        } as unknown as Connection,
+        bulkExecutor: {
+          shouldUseBulkApi: () => job,
+          executeBulk: async () => ({
+            outcomes: ids.map((id) => ({ id, success: true })),
+            unmatchedIds: [],
+          }),
+        } as unknown as BulkApiExecutor,
+        bulkManager: {} as unknown as BulkApiManager,
+        retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+        onProgress: () => {},
+        log: () => {},
+        calls: {
+          sending: (_object, _operation, _rows, sent) => void named.push(sent),
+          answered: () => {},
+        },
+      });
+
+    await over(false).delete('Account', ids, 2);
+    await over(true).delete('Account', ids, 2);
+
+    expect(named).toEqual([ids.slice(0, 2), ids.slice(2), ids]);
+  });
+
   it('asks the keeper of what the run writes over before each call, and tells it every answer', async () => {
     const { recorder } = told();
     const keeper = {

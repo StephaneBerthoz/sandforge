@@ -3343,6 +3343,8 @@ export class SyncOrchestrator {
       creations?.deleted && queryTargetRows
         ? await stampsBeforeDelete(queryTargetRows, objectConfig.objectApiName, ids)
         : [];
+    // Each call names its records in the run's file before it goes.
+    creations?.toDelete?.(objectConfig.objectApiName, ids, held);
     let answered: { outcomes: OperationOutcome[]; notes: string[] };
     try {
       answered = await this.deps.dataSync.write(

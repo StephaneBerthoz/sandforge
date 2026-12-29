@@ -77,6 +77,16 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       settled++;
       broke++;
     },
+    // So is a delete, of which nothing else here says it went when the org
+    // deleted none of its records.
+    deleteAnswered: () => {
+      settled++;
+      lastWrite = new Date().toISOString();
+    },
+    deleteBroke: () => {
+      settled++;
+      broke++;
+    },
     note: (objectApiName, ids) => {
       if (ids.length === 0) return;
       // Each id once, as the panel's file reads a run back (`readRunFile`):
@@ -195,6 +205,24 @@ export function bothRecorders(
       summary.overwrote?.(objectApiName, notWritten);
       file.overwrote?.(objectApiName, notWritten);
     },
+    // Each record a delete is sent, named in the run's file before the call
+    // goes: the summary dates the call, and keeps the records once deleted.
+    toDelete: (objectApiName, ids, held) => {
+      file.toDelete?.(objectApiName, ids, held);
+    },
+    deleting: (objectApiName, ids) => {
+      const named = file.deleting?.(objectApiName, ids);
+      if (named !== undefined) summary.writing?.(objectApiName, ids.length);
+      return named;
+    },
+    deleteAnswered: (objectApiName, notDeleted) => {
+      summary.deleteAnswered?.(objectApiName, notDeleted);
+      file.deleteAnswered?.(objectApiName, notDeleted);
+    },
+    deleteBroke: (objectApiName, rows) => {
+      summary.deleteBroke?.(objectApiName, rows);
+      file.deleteBroke?.(objectApiName, rows);
+    },
     // Kept in the run's file, which --remove brings them back from.
     deleted: (objectApiName, ids, held) => {
       summary.deleted?.(objectApiName, ids);
@@ -246,7 +274,8 @@ export function watchingCalls(calls: WriterCalls): WriterCalls & {
   };
   return {
     ...calls,
-    sending: (objectName, operation, rows) => watched(calls.sending(objectName, operation, rows)),
+    sending: (objectName, operation, rows, ids) =>
+      watched(calls.sending(objectName, operation, rows, ids)),
     ...(calls.opened
       ? {
           opened: (objectName, operation, rows, jobId) =>

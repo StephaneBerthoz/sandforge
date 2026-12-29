@@ -614,14 +614,41 @@ const unkeptSchema = z.object({
 });
 
 /**
- * A line once a call deleted records of the target — a delta run's carrying
- * of what the source deleted (`SyncOrchestrator.carryDeletions`) — naming the
- * ones it deleted, and when: ids alone. The records can be ones the target
- * held before any run, tied by the write's key; they go to its recycle bin,
- * and the run's removal brings them back from it while they are there. Its
- * file named none of them: the removal reported success, and the records
- * stayed deleted, unmentioned, until the bin was emptied. `held` says what
- * that of {@link overwritingSchema} does, as read before the call.
+ * A line before a call that deletes records of the target — a delta run's
+ * carrying of what the source deleted (`SyncOrchestrator.carryDeletions`) —
+ * naming them, and when: ids alone, written, and on disk, before the call
+ * goes. The records can be ones the target held before any run, tied by the
+ * write's key; they go to its recycle bin, and the run's removal brings them
+ * back from it while they are there. One the call did not delete is said by
+ * its answer ({@link deleteAnsweredSchema}); one a call cut short names may be
+ * deleted, and the removal looks for it in the bin. `held` says what that of
+ * {@link overwritingSchema} does, as read before the call.
+ */
+const deletingSchema = z.object({
+  deleting: z.object({
+    object: objectSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+    held: heldSchema,
+    at: dateSchema,
+  }),
+});
+
+/**
+ * The answer of a call a `deleting` line named records of: the ones the org
+ * did not delete, none when it deleted them all; and when.
+ */
+const deleteAnsweredSchema = z.object({
+  deleteAnswered: z.object({
+    object: objectSchema,
+    notDeleted: z.array(idSchema).max(IDS_PER_LINE),
+    at: dateSchema,
+  }),
+});
+
+/**
+ * A line once records were deleted that no line named before their call:
+ * every deletion of a run kept before 1.96.0, written once the object's last
+ * call had answered.
  */
 const deletedSchema = z.object({
   deleted: z.object({
@@ -986,7 +1013,9 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
   /**
    * The records of the target it deleted, per object in the order it first
    * deleted some, as the source had deleted them: what its removal brings
-   * back from the recycle bin. Absent when it deleted none.
+   * back from the recycle bin. Those of a call it never read the answer of
+   * are among them: they may be deleted, and the removal looks for each in
+   * the bin. Absent when it deleted none.
    */
   deleted?: Array<{ objectApiName: string; ids: string[] }>;
   /**
@@ -1125,8 +1154,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const byObject = new Map<string, string[]>();
   const seen = new Set<string>();
   const overwrites = new OverwritesRead();
-  /** What it deleted, per object, each record once by its first fifteen characters. */
-  const deletedByObject = new Map<string, Map<string, string>>();
+  /** What it deleted, named before each call and answered after, as what it wrote over is. */
+  const deletions = new OverwritesRead();
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
@@ -1199,9 +1228,23 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const { object, ids, at, held } = deleted.data.deleted;
       wrote(at);
       noteHeld(held);
-      const ofObject = deletedByObject.get(object) ?? new Map<string, string>();
-      for (const id of ids) if (!ofObject.has(id.slice(0, 15))) ofObject.set(id.slice(0, 15), id);
-      deletedByObject.set(object, ofObject);
+      deletions.candidates(object, '', ids);
+      deletions.answer(object, []);
+      continue;
+    }
+    const deleting = deletingSchema.safeParse(value);
+    if (deleting.success) {
+      const { object, ids, at, held } = deleting.data.deleting;
+      wrote(at);
+      noteHeld(held);
+      deletions.candidates(object, '', ids);
+      continue;
+    }
+    const deleteAnswered = deleteAnsweredSchema.safeParse(value);
+    if (deleteAnswered.success) {
+      const { object, notDeleted, at } = deleteAnswered.data.deleteAnswered;
+      wrote(at, false);
+      deletions.answer(object, notDeleted);
       continue;
     }
     const sending = sendingSchema.safeParse(value);
@@ -1316,6 +1359,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   delete (run as SyncRunHead).answersNameJobs;
   delete (run as SyncRunHead).namesNotAsRead;
   const overwritten = overwrites.read();
+  const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1353,14 +1397,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
           ),
         }
       : {}),
-    ...(deletedByObject.size > 0
-      ? {
-          deleted: [...deletedByObject].map(([objectApiName, ids]) => ({
-            objectApiName,
-            ids: [...ids.values()],
-          })),
-        }
-      : {}),
+    ...(deleted.length > 0 ? { deleted } : {}),
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
@@ -1719,10 +1756,41 @@ export interface SyncCreationRecorder {
    */
   overwrote?(objectApiName: string, notWritten: readonly string[]): void;
   /**
-   * A call has just deleted `ids` of `objectApiName`, records of the target
-   * the source had deleted: written at once, dated now. Like what it writes
-   * over, it begins the run's file: a run that only deletes keeps what its
-   * removal brings back.
+   * The run is about to have its writer delete `ids` of `objectApiName`,
+   * records of the target the source had deleted, which its removal brings
+   * back: each call of them is then named before it goes ({@link deleting}).
+   * In place of what it was last told of the object; writes nothing itself.
+   *
+   * @param held - When the org last dated each modified, and by whom, as read
+   *   before the calls: see {@link overwriting}.
+   */
+  toDelete?(objectApiName: string, ids: readonly string[], held?: readonly HeldStamp[]): void;
+  /**
+   * A call is about to delete `ids` of `objectApiName`: those {@link toDelete}
+   * was told of are named in the run's file, which the first begins, so that
+   * a run that only deletes keeps what its removal brings back, killed during
+   * a call included.
+   *
+   * @returns The promise of that line, which the call waits for: refused, it
+   *   is not sent. Nothing when it names none of them.
+   */
+  deleting?(objectApiName: string, ids: readonly string[]): CallLine;
+  /**
+   * The call {@link deleting} named records of answered: `notDeleted` are
+   * those it did not delete, none when it deleted them all. Never told of a
+   * call that broke once out ({@link deleteBroke}).
+   */
+  deleteAnswered?(objectApiName: string, notDeleted: readonly string[]): void;
+  /**
+   * The call of `rows` {@link deleting} named records of broke once it was
+   * out: each may be deleted. A run's file needs no line for it, the records
+   * staying named there until an answer takes some back.
+   */
+  deleteBroke?(objectApiName: string, rows: number): void;
+  /**
+   * The run deleted `ids` of `objectApiName`, records of the target the source
+   * had deleted: written at once, dated now, for those no line named before
+   * their call ({@link deleting}).
    *
    * @param held - When the org last dated each modified, and by whom, as read
    *   before the call: see {@link overwriting}.
@@ -1955,16 +2023,23 @@ export class SyncRunCreations {
     const sentAt = new Map<string, string>();
     /** The records written over so far, as the file reads them back. */
     const overwrites = new OverwritesRead();
+    /** Per object, the records about to be deleted, and what a line naming some says of them. */
+    const toDelete = new Map<
+      string,
+      { keys: ReadonlySet<string>; heldOf: ReturnType<typeof heldInLines> }
+    >();
+    /** The records a line named before their delete went, by their first fifteen characters. */
+    const deleteNamed = new Set<string>();
     let begun = false;
     let writes: Promise<void> = Promise.resolve();
     let failure: string | undefined;
     /** Whether a line has gone to the file, or is on its way: the run's first write is dated. */
     let queued = false;
     /**
-     * The run's first write, an update or a delete before any line: written
-     * with the file's first line, and never alone — a run that only updates
-     * records the target does not hold, or deletes, creates nothing and
-     * writes over nothing, and leaves no file.
+     * The run's first write, an update before any line, or a delete of
+     * records its removal does not bring back: written with the file's first
+     * line, and never alone — a run that only updates records the target does
+     * not hold creates nothing and writes over nothing, and leaves no file.
      */
     let held: unknown;
     /**
@@ -2148,9 +2223,47 @@ export class SyncRunCreations {
           });
         }
       },
+      toDelete: (objectApiName, ids, held) => {
+        if (!objectSchema.safeParse(objectApiName).success) return;
+        const keys = new Set(
+          ids.filter((id) => idSchema.safeParse(id).success).map((id) => id.slice(0, 15)),
+        );
+        toDelete.set(objectApiName, { keys, heldOf: heldInLines(held) });
+      },
+      deleting: (objectApiName, ids) => {
+        const told = toDelete.get(objectApiName);
+        const named = ids.filter((id) => told?.keys.has(id.slice(0, 15)) === true);
+        if (!told || named.length === 0) return undefined;
+        for (const id of named) deleteNamed.add(id.slice(0, 15));
+        const at = new Date().toISOString();
+        let line: CallLine = undefined;
+        // Each waits for those before it: the last says whether all are written.
+        for (let from = 0; from < named.length; from += IDS_PER_LINE) {
+          const lineIds = named.slice(from, from + IDS_PER_LINE);
+          line = append({
+            deleting: { object: objectApiName, ids: lineIds, ...told.heldOf(lineIds), at },
+          });
+        }
+        return line;
+      },
+      deleteAnswered: (objectApiName, notDeleted) => {
+        const kept = notDeleted.filter((id) => deleteNamed.has(id.slice(0, 15)));
+        const at = new Date().toISOString();
+        for (let from = 0; from === 0 || from < kept.length; from += IDS_PER_LINE) {
+          append({
+            deleteAnswered: {
+              object: objectApiName,
+              notDeleted: kept.slice(from, from + IDS_PER_LINE),
+              at,
+            },
+          });
+        }
+      },
       deleted: (objectApiName, ids, held) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
-        const valid = ids.filter((id) => idSchema.safeParse(id).success);
+        const valid = ids.filter(
+          (id) => idSchema.safeParse(id).success && !deleteNamed.has(id.slice(0, 15)),
+        );
         const heldOf = heldInLines(held);
         const at = new Date().toISOString();
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {

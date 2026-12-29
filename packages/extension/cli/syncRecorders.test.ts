@@ -109,6 +109,39 @@ function refusingFile(): SyncCreationRecorder {
   };
 }
 
+describe('bothRecorders, of a delete', () => {
+  const ACCOUNT = '001000000000001AAA';
+
+  it("waits for the line of the run's file that names its records, and counts the call in the summary once answered or broken", async () => {
+    const summary = memoryCreations('run-1');
+    const told: string[] = [];
+    let written!: () => void;
+    const both = bothRecorders(summary, {
+      ...memoryCreations('run-1'),
+      toDelete: (_object, ids) => void told.push(`toDelete ${ids.join(',')}`),
+      deleting: () => new Promise<void>((resolve) => (written = resolve)),
+      deleteAnswered: (_object, notDeleted) => void told.push(`answered ${notDeleted.join(',')}`),
+    });
+
+    both.toDelete?.('Account', [ACCOUNT]);
+    const line = both.deleting?.('Account', [ACCOUNT]);
+    let gone = false;
+    void line?.then(() => (gone = true));
+    await Promise.resolve();
+    expect(gone).toBe(false);
+    written();
+    await line;
+
+    expect(summary.firstWrittenAt()).toBeDefined();
+    expect(summary.callsSettled()).toBe(0);
+    both.deleteAnswered?.('Account', [ACCOUNT]);
+    both.deleteBroke?.('Account', 1);
+    expect(told).toEqual([`toDelete ${ACCOUNT}`, `answered ${ACCOUNT}`]);
+    expect(summary.callsSettled()).toBe(2);
+    expect(summary.callsBroken()).toBe(1);
+  });
+});
+
 describe('watchingCalls', () => {
   it('says a call was refused once the line a call awaits was', async () => {
     const calls = watchingCalls(

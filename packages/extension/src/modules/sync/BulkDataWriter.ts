@@ -293,8 +293,14 @@ export interface WriterCalls {
    * @returns The promise of the line that names it in the run's file, which
    *   the writer waits for before the call goes — each try of a REST call,
    *   before a Bulk API job is created —; nothing for a hook that keeps none.
+   * @param ids - Of a delete, the records it is sent, in their order.
    */
-  sending(objectName: string, operation: BulkOperation, rows: number): CallLine;
+  sending(
+    objectName: string,
+    operation: BulkOperation,
+    rows: number,
+    ids?: readonly string[],
+  ): CallLine;
   /**
    * The call {@link sending} announced is a Bulk API job, which the org has
    * just opened under `jobId`, before anything of it is closed: the job runs
@@ -360,6 +366,12 @@ export interface WriterCalls {
   ): Promise<OperationOutcome[]>;
 }
 
+/** Of a delete, the records its rows name, by their ids or as rows of one: none of another call. */
+function deletedIds(operation: BulkOperation, rows: readonly unknown[]): string[] | undefined {
+  if (operation !== 'delete') return undefined;
+  return rows.map((row) => String(typeof row === 'string' ? row : (row as { Id?: unknown }).Id));
+}
+
 /**
  * A write stopped because the run's file refused the line of a call: a stop
  * as a cancel's is (`WriteCancelledError`), what it wrote before held, which
@@ -395,10 +407,10 @@ function bothCalls(
       (await own.before?.(objectName, operation, rows, externalIdField)) ??
       (await more.before?.(objectName, operation, rows, externalIdField)),
     // The call goes once each hook's line is written.
-    sending: (objectName, operation, rows) =>
+    sending: (objectName, operation, rows, ids) =>
       bothLines(
-        own.sending(objectName, operation, rows),
-        more.sending(objectName, operation, rows),
+        own.sending(objectName, operation, rows, ids),
+        more.sending(objectName, operation, rows, ids),
       ),
     opened: (objectName, operation, rows, jobId) =>
       bothLines(
@@ -436,7 +448,10 @@ function bothCalls(
  * An upsert says so: only the rows the org created are the run's. An update
  * or a delete creates nothing of the run's, but it is a write, dated as it
  * goes and as it answers: the sweep of the run's removal looks from its first
- * write to its last.
+ * write to its last. A delete of records its removal brings back
+ * (`SyncCreationRecorder.toDelete`) names them before it goes, and those the
+ * org did not delete once it answered: named after the object's last call
+ * alone, a full disk stopped none of the calls, and a killed run named none.
  *
  * Given the run's keeper of what it writes over (`syncOverwrites`), each call
  * that writes records asks it first, and tells it how it answered: an update
@@ -444,11 +459,16 @@ function bothCalls(
  * before it goes, and is not sent when they could not be kept.
  */
 export function syncWriterCalls(
-  recorder: Pick<SyncCreationRecorder, 'sending' | 'answered' | 'writing' | 'broken'>,
+  recorder: Pick<
+    SyncCreationRecorder,
+    'sending' | 'answered' | 'writing' | 'broken' | 'deleting' | 'deleteAnswered' | 'deleteBroke'
+  >,
   overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'>,
 ): WriterCalls {
   const creates = (operation: BulkOperation): boolean =>
     operation === 'insert' || operation === 'upsert';
+  /** Per object, the records of the delete under way that the recorder named, in their order. */
+  const deleting = new Map<string, readonly string[]>();
   return {
     ...(overwrites
       ? {
@@ -457,14 +477,19 @@ export function syncWriterCalls(
         }
       : {}),
     // Each line handed back to the writer, which sends the call once it is written.
-    sending: (objectName, operation, rows) =>
-      creates(operation)
-        ? recorder.sending?.(
-            objectName,
-            rows,
-            operation === 'upsert' ? { upsert: true } : undefined,
-          )
-        : recorder.writing?.(objectName, rows),
+    sending: (objectName, operation, rows, ids) => {
+      if (creates(operation)) {
+        return recorder.sending?.(
+          objectName,
+          rows,
+          operation === 'upsert' ? { upsert: true } : undefined,
+        );
+      }
+      const named = ids && recorder.deleting?.(objectName, ids);
+      if (named === undefined) return recorder.writing?.(objectName, rows);
+      deleting.set(objectName, ids ?? []);
+      return named;
+    },
     opened: (objectName, operation, rows, jobId) =>
       creates(operation)
         ? recorder.sending?.(objectName, rows, {
@@ -474,10 +499,22 @@ export function syncWriterCalls(
         : undefined,
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
+      // Its answer never came back: each record it names may be deleted, and stays named.
+      else if (deleting.delete(objectName)) recorder.deleteBroke?.(objectName, rows);
     },
     answered: (objectName, operation, outcomes) => {
-      if (creates(operation)) recorder.answered?.(objectName, createdIds(operation, outcomes));
-      else if (outcomes.length > 0) recorder.writing?.(objectName, outcomes.length);
+      const named = operation === 'delete' ? deleting.get(objectName) : undefined;
+      if (creates(operation)) {
+        recorder.answered?.(objectName, createdIds(operation, outcomes));
+      } else if (named) {
+        deleting.delete(objectName);
+        recorder.deleteAnswered?.(
+          objectName,
+          named.filter((_, at) => outcomes[at]?.success !== true),
+        );
+      } else if (outcomes.length > 0) {
+        recorder.writing?.(objectName, outcomes.length);
+      }
       overwrites?.answered(objectName, operation, outcomes);
     },
   };
@@ -1105,7 +1142,7 @@ export class BulkDataWriter {
       externalIdField,
     );
     if (refused) return refused;
-    await calls?.sending(objectName, operation, records.length);
+    await calls?.sending(objectName, operation, records.length, deletedIds(operation, records));
     const bulkResult = await this.deps.bulkExecutor.executeBulk(
       bulkDeps,
       objectName,
@@ -1652,7 +1689,7 @@ export class BulkDataWriter {
       // run killed as the call went names it, and the next run of the
       // configuration is refused rather than copying its rows again.
       const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
-        await calls?.sending(objectName, operation, batch.length);
+        await calls?.sending(objectName, operation, batch.length, deletedIds(operation, batch));
         return call(batch);
       });
       // Its line refused, the try was not sent: no call goes after it.

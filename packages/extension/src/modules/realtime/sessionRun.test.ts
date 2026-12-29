@@ -292,6 +292,26 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     expect((await store.get(SESSION))?.heldBefore).toEqual({ [GONE.slice(0, 15)]: { at, by } });
   });
 
+  it('names a record in its file before the call that deletes it goes', async () => {
+    const { files, store, run } = session();
+    const { sent, write } = writerOver({
+      ...run.calls,
+      sending: async (...call) => {
+        await run.calls.sending(...call);
+        sent.push(files.get(path.join(DIR, `${SESSION}.ndjson`)) ?? '');
+      },
+    });
+
+    await run.write(write)({ ...LEAD, operation: 'delete' }, [{ Id: GONE }]);
+
+    // Its line, then the call: a window closed during it left nothing of it.
+    expect(sent).toEqual([
+      expect.stringContaining(`{"deleting":{"object":"Lead","ids":["${GONE}"]`),
+      `delete ${GONE}`,
+    ]);
+    expect((await store.get(SESSION))?.deleted).toEqual([{ objectApiName: 'Lead', ids: [GONE] }]);
+  });
+
   it('does not bring back from the recycle bin a record it created and deleted after', async () => {
     const { store, run, write } = session();
 
