@@ -43,8 +43,14 @@ describe('LateEdits', () => {
   };
   const row = { Ext__c: 'K1', Name: 'Read', Phone: '01', Fax: null };
   const held = { Id: fakeId('001', 1), Ext__c: 'K1', Name: 'Held', Phone: '01', Fax: null };
-  const compared = (strategy: SyncConflictStrategy): LateEdits | undefined =>
-    LateEdits.of({ strategy, keyField: 'Ext__c', unsettled: [read], conflicts: [conflict] });
+  const compared = (strategy: SyncConflictStrategy, runUser?: string): LateEdits | undefined =>
+    LateEdits.of({
+      strategy,
+      keyField: 'Ext__c',
+      unsettled: [read],
+      conflicts: [conflict],
+      runUser,
+    });
 
   it('is nothing under source wins, which writes over what the target holds', () => {
     expect(compared('source_wins')).toBeUndefined();
@@ -76,6 +82,28 @@ describe('LateEdits', () => {
     expect(late?.leaves(row, edited)).toEqual([]);
     // The platform dated the record anew, and changed no field the row carries.
     expect(late?.leaves(row, { ...held, LastModifiedDate: at(12) })).toEqual([]);
+  });
+
+  it('under newest wins, writes over what the run set off in the target, by its user', () => {
+    const late = compared('newest_wins', RUN_USER);
+    const later = { ...held, Name: 'By a flow', LastModifiedDate: at(12) };
+
+    expect(late?.leaves(row, { ...later, LastModifiedById: RUN_USER })).toEqual([]);
+    expect(late?.leaves(row, { ...later, LastModifiedById: RUN_USER.slice(0, 15) })).toEqual([]);
+    expect(late?.leaves(row, { ...later, LastModifiedById: COLLEAGUE })).toEqual(['Name']);
+    // Not told who the run writes as, nor who changed it: by the date alone.
+    expect(compared('newest_wins')?.leaves(row, { ...later, LastModifiedById: RUN_USER })).toEqual([
+      'Name',
+    ]);
+    expect(late?.leaves(row, later)).toEqual(['Name']);
+  });
+
+  it('under target wins, leaves what the run set off there too: the target has the last word', () => {
+    const late = compared('target_wins', RUN_USER);
+
+    expect(late?.leaves(row, { ...held, Name: 'By a flow', LastModifiedById: RUN_USER })).toEqual([
+      'Name',
+    ]);
   });
 
   it('under merge, leaves it where the source has no value alone', () => {
@@ -153,6 +181,11 @@ describe('a run that settles its conflicts, a record changed in the target while
   /** The colleague's edit of the third account, minutes after the run compared it. */
   const edits = (changes: Row) => (): void => {
     Object.assign(target[2], changes, { LastModifiedDate: at(9), LastModifiedById: COLLEAGUE });
+  };
+
+  /** The same field changed by a flow of the target, which an earlier call of the run set off. */
+  const setsOff = (changes: Row) => (): void => {
+    Object.assign(target[2], changes, { LastModifiedDate: at(9), LastModifiedById: RUN_USER });
   };
 
   function run(
@@ -269,6 +302,7 @@ describe('a run that settles its conflicts, a record changed in the target while
         return held;
       },
       describeTargetFields: async () => ACCOUNT,
+      runUser: async () => RUN_USER,
     }).execute(config);
   }
 
@@ -300,6 +334,16 @@ describe('a run that settles its conflicts, a record changed in the target while
 
     // The source's own edit goes, on the field nobody changed in the target.
     expect(target[2]).toMatchObject({ Phone: '02', Name: 'Renamed in the source' });
+  });
+
+  it('writes the newer value of the source over what a flow the run set off gave the field', async () => {
+    source[2].Phone = '03';
+    meanwhile = setsOff({ Phone: '99' });
+
+    const result = await run('newest_wins');
+
+    expect(target[2].Phone).toBe('03');
+    expect(result.objectResults[0].conflictsSettled).toMatchObject({ kept: 0 });
   });
 
   it('keeps under merge what a colleague wrote where the source has no value', async () => {

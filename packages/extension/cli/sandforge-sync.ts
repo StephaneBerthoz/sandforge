@@ -2445,13 +2445,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     matchFields: syncMatchFieldsOf(config.objects),
   });
   // Who the run writes as, for the sweep of its removal: its file takes it
-  // whenever the target says, and nothing waits for it, not even the end of
-  // the process, which goes as `main` returns. Its summary says it too, once
+  // whenever the target says, and only an object settled by date waits for it,
+  // not the end of the process, as `main` returns. Its summary says it too, once
   // the target has said it by then: the file kept it and the summary did
   // not, and a removal from the summary read nothing of the duplicate record
   // sets it deletes with the records.
   let runUserSaid: string | undefined;
-  keepRunUser(
+  const runUser = keepRunUser(
     runFile && {
       runUser: (userId) => {
         runUserSaid = userId;
@@ -3017,7 +3017,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     readCuts.size > 0 ? { readCut: [...readCuts.values()] } : {};
 
   const orchestrator = new SyncOrchestrator({
-    ...(args.dryRun ? {} : { creations: recorder }),
+    ...(args.dryRun ? {} : { creations: recorder, runUser }),
     // What it deletes of the relations of contacts goes for good: kept for its removal to make again.
     ...keepingRelations(overwrites, recorder),
     // The personal data of the rows anonymized in the mode everything, or as

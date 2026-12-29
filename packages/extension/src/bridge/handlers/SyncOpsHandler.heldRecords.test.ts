@@ -12,6 +12,7 @@ import { SyncOpsHandler } from './SyncOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { answeringDeliverability } from '../../test/deliverabilityOrg.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { SyncOrchestrator } from '../../modules/sync/SyncOrchestrator.js';
 import type { SyncOrchestratorDeps } from '../../modules/sync/SyncOrchestrator.js';
@@ -51,18 +52,32 @@ function selected(rows: readonly Row[], soql: string): Row[] {
   });
 }
 
-/** Two sandboxes holding `source` and `target`: the rows the target is sent by an upsert. */
-function mockOrgs(source: readonly Row[], target: readonly Row[]): Row[] {
+/**
+ * Two sandboxes holding `source` and `target`: the rows the target is sent by
+ * an upsert. `user` is who the target says the session is; `onceCompared`
+ * runs once the target's records have been read a first time.
+ */
+function mockOrgs(
+  source: readonly Row[],
+  target: readonly Row[],
+  { user, onceCompared }: { user?: string; onceCompared?: () => void } = {},
+): Row[] {
   const sent: Row[] = [];
+  let compared = false;
   vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
     const rows = orgId === 'src-org' ? source : target;
     return {
       query: vi.fn(async (soql: string) => {
         const ofContacts = / FROM Contact\b/.test(soql) && !soql.includes('IsPersonAccount');
         const records = ofContacts ? selected(rows, soql).map((row) => ({ ...row })) : [];
+        if (records.length > 0 && rows === target && !compared) {
+          compared = true;
+          onceCompared?.();
+        }
         return { done: true, totalSize: records.length, records };
       }),
       queryMore: vi.fn(),
+      identity: vi.fn(async () => ({ user_id: user })),
       describe: vi.fn(async (name: string) => ({
         name,
         createable: true,
@@ -157,6 +172,7 @@ describe('a Sync run from the panel under “target wins”', () => {
       }),
     });
     handler.setRunCreations(nodeSyncRunCreations(dir));
+    handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
     return handler.executeScheduled(config, 'schedule');
   }
 
@@ -206,4 +222,29 @@ describe('a Sync run from the panel under “target wins”', () => {
     expect(sent[0].LastName).not.toBe('SourceValue');
     expect(sent[0].Status__c).not.toBe('Open');
   });
+
+  it.each([
+    ['the target’s automation, as the run’s user', fakeId('005', 1), 'SourceValue'],
+    ['a colleague', fakeId('005', 2), undefined],
+  ])(
+    'settles by date, under “newest wins”, a name given in the target as the run goes by %s',
+    async (_, by, name) => {
+      const at = (minute: number): string => `2026-10-01T10:0${minute}:00.000+0000`;
+      const held = { ...edited, LastModifiedDate: at(1), LastModifiedById: fakeId('005', 9) };
+      const sent = mockOrgs([{ ...source, LastModifiedDate: at(2) }], [held], {
+        user: fakeId('005', 1),
+        onceCompared: () =>
+          Object.assign(held, {
+            LastName: 'Given meanwhile',
+            LastModifiedDate: at(5),
+            LastModifiedById: by,
+          }),
+      });
+
+      await run({ ...contacts(), conflictStrategy: 'newest_wins' });
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].LastName).toBe(name);
+    },
+  );
 });

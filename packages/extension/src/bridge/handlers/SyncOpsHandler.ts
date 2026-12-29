@@ -2951,8 +2951,8 @@ export class SyncOpsHandler implements DomainHandler {
       const readers = await this.readersFor(config, abortController.signal);
       const { sourceConn, targetConn } = readers;
       // The user it writes as, kept in its file for the sweep of its removal:
-      // asked as the run begins, and waited for by nothing.
-      keepRunUser(creations, () => targetConn.identity(), `sync ${operationId}`);
+      // asked as the run begins, and waited for only by an object settled by date.
+      const runUser = keepRunUser(creations, () => targetConn.identity(), `sync ${operationId}`);
       keepOrgClock(creations, () => targetConn, `sync ${operationId}`);
       const targetRows = readers.queryTargetRows;
       const keeper =
@@ -3175,7 +3175,7 @@ export class SyncOpsHandler implements DomainHandler {
             this.liveTracker?.updateProgress(operationId, percent, 0, 0, label);
           },
         },
-        ...(creations ? { creations } : {}),
+        ...(creations ? { creations, runUser } : {}),
         ...keepingRelations(overwrites, creations),
         // Which record of the target each record of a saved configuration's
         // runs became: an earlier run's copy is what a lookup at it names. A

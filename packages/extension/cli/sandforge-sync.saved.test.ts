@@ -178,6 +178,22 @@ describe('sandforge-sync --config-file', () => {
     });
   });
 
+  it('tells the engine who the run writes as, which a run settled by date holds the changes of its target to', async () => {
+    const identity = vi.fn(async () => ({ user_id: fakeId('005', 1) }));
+    Object.assign(vi.mocked(makeConn)('any' as never), { identity });
+    let said: string | undefined;
+    engine.run = async (deps, config) => {
+      said = await deps.runUser?.();
+      return answered(config);
+    };
+
+    await run();
+
+    expect(said).toBe(fakeId('005', 1));
+    // The one read its file takes it from.
+    expect(identity).toHaveBeenCalledTimes(1);
+  });
+
   /** Both connections, the target saying what it is, as `typeTarget` asks it. */
   function orgSays(org: { IsSandbox: boolean; OrganizationType?: string }) {
     const destroy = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, success: true })));

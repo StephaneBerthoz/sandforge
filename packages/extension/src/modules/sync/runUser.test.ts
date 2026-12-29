@@ -68,12 +68,22 @@ describe('keepRunUser', () => {
     expect(runUser).toHaveBeenCalledTimes(1);
   });
 
+  it('hands the same answer to the run that asks for it, read once', async () => {
+    const identity = vi.fn(async () => ({ user_id: USER }));
+
+    const said = keepRunUser({ runUser: vi.fn() }, identity, 'run');
+
+    await expect(said()).resolves.toBe(USER);
+    await expect(said()).resolves.toBe(USER);
+    expect(identity).toHaveBeenCalledTimes(1);
+  });
+
   it('returns at once on a silent target, and tells the recorder nothing', async () => {
     const runUser = vi.fn();
     const silent = vi.fn(() => new Promise<{ user_id: string }>(() => undefined));
 
-    // Synchronous: there is nothing a run could be held by.
-    expect(keepRunUser({ runUser }, silent, 'run')).toBeUndefined();
+    // Synchronous: nothing holds a run up but its own asking.
+    expect(keepRunUser({ runUser }, silent, 'run')).toBeTypeOf('function');
 
     await Promise.resolve();
     expect(silent).toHaveBeenCalledTimes(1);
@@ -89,11 +99,11 @@ describe('keepRunUser', () => {
     expect(runUser).not.toHaveBeenCalled();
   });
 
-  it('asks nothing for a run that keeps no file, or a recorder that takes no user', () => {
+  it('asks nothing for a run that keeps no file, or a recorder that takes no user', async () => {
     const identity = vi.fn(async () => ({ user_id: USER }));
 
-    keepRunUser(undefined, identity, 'run');
-    keepRunUser({}, identity, 'run');
+    await expect(keepRunUser(undefined, identity, 'run')()).resolves.toBeUndefined();
+    await expect(keepRunUser({}, identity, 'run')()).resolves.toBeUndefined();
 
     expect(identity).not.toHaveBeenCalled();
   });

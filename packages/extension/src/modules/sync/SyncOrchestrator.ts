@@ -554,6 +554,13 @@ export interface SyncOrchestratorDeps {
    */
   ownWrites?: SyncOwnWritesStore;
   /**
+   * The user the run writes as, once the target said (`keepRunUser`): what
+   * tells, under newest wins, a value the run's own writes set off in the
+   * target from an edit made there while it goes (`LateEdits`). Without it,
+   * the later date wins, whoever made the change.
+   */
+  runUser?: () => Promise<string | undefined>;
+  /**
    * What a configuration that copies files reads and writes beside its
    * records, and where it keeps which file it copied where: see `SyncFiles`.
    * Without it, such a configuration is refused before anything is read.
@@ -6344,6 +6351,7 @@ export class SyncOrchestrator {
             keyField: prepared.matchField,
             unsettled: prepared.unsettled,
             conflicts: prepared.conflicts,
+            ...(settlesByDate(config) ? { runUser: await this.deps.runUser?.() } : {}),
           })
         : undefined;
     const writeRun: SyncWriteRun = {

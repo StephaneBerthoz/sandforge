@@ -50,14 +50,19 @@ export async function readRunUser(
  * Tell a run's recorder who the run writes as, once its target says: one
  * bounded read, started here and awaited by nothing, so a silent target
  * lengthens no run. A recorder that takes no user reads nothing.
+ *
+ * @returns What waits for that read, for the run that needs its answer to
+ *   write (`LateEdits`): undefined when the target did not say, or was not asked.
  */
 export function keepRunUser(
   recorder: { runUser?(userId: string): void } | undefined,
   identity: RunIdentity,
   context: string,
-): void {
-  if (!recorder?.runUser) return;
-  void readRunUser(identity, context).then((userId) => {
+): () => Promise<string | undefined> {
+  if (!recorder?.runUser) return async () => undefined;
+  const said = readRunUser(identity, context);
+  void said.then((userId) => {
     if (userId !== undefined) recorder.runUser?.(userId);
   });
+  return () => said;
 }
