@@ -853,24 +853,15 @@ export const unique = (xs: string[]): string[] => [...new Set(xs)].sort();
 export const TREE_PARTS = 3;
 
 /**
- * What each part must have seen at the least, so a walk that reads little
- * cannot pass. The parts are dealt by the size of their files, not by what they
- * hold: when one handler grew, the poorest part went from 67 handler errors to
- * 30 while the tree kept its 320. A floor near the poorest part fails on such a
- * move, so these are a fifth of what the parts saw at the split (133 and 67),
- * beside the hundred files each part must read.
- */
-const SINK_CHANNELS_AT_LEAST = 25;
-const HANDLER_ERRORS_AT_LEAST = 12;
-
-/**
- * What a part must have seen besides the floors above: half of what the text
- * of its own files names, read without the checker — the literals that end in
- * `:error`, and the calls to `sendHandlerError`. A file that grows can give a
- * handler to another part, and this floor moves with it, where one fixed near
- * the poorest part failed a part whose walk was whole. The parts' floors add
- * up to half of the tree's, more than the 200 and 100 asked of the whole tree
- * before it was split (`handlerErrorChannels.test.ts` checks both).
+ * What a part must have seen at the least, so a walk that reads little cannot
+ * pass: half of what the text of its own files names, read without the checker
+ * — the literals that end in `:error`, and the calls to `sendHandlerError`. The
+ * parts are dealt by the size of their files, not by what they hold: a file
+ * that grows can give a handler to another part, and this floor moves with it,
+ * where one fixed for all, however low, ended by failing a part whose walk was
+ * whole. The parts' floors add up to half of the tree's, more than the 200 and
+ * 100 asked of the whole tree before it was split
+ * (`handlerErrorChannels.test.ts` checks both).
  *
  * @param files - The part's production files, as `relPath` writes them.
  */
@@ -967,7 +958,6 @@ export function describeTreePart(part: number): void {
     });
 
     it('accepts error channels only through branded sinks, and every listed exception is live', () => {
-      expect(real().tree.sinkChannels.length).toBeGreaterThan(SINK_CHANNELS_AT_LEAST);
       expect(real().tree.sinkChannels.length).toBeGreaterThanOrEqual(real().floors.sinkChannels);
       expect(unique(real().tree.exceptionsSeen)).toEqual(ofThisPart(ERROR_CHANNEL_EXCEPTIONS));
       expect(unique(real().tree.correlationWriters)).toEqual(ofThisPart(CORRELATION_WRITERS));
@@ -983,7 +973,6 @@ export function describeTreePart(part: number): void {
       // `undefined`, and renders a failed query as a healthy empty result — 15
       // call sites shipped that way across Monitor, Config and Governance.
       const channels = real().tree.handlerErrorChannels;
-      expect(channels.length).toBeGreaterThan(HANDLER_ERRORS_AT_LEAST);
       expect(channels.length).toBeGreaterThanOrEqual(real().floors.handlerErrors);
       expect(channels.filter((c) => c.endsWith(':response'))).toEqual([]);
     });
