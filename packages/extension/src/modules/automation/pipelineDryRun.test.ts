@@ -506,6 +506,31 @@ describe('applyDryRun', () => {
     for (const spy of writes(flows)) expect(spy).not.toHaveBeenCalled();
   });
 
+  it('fails a Sync step while another run of its configuration goes on, as the run is refused', async () => {
+    const flows = runners({
+      simulateSync: vi.fn(async () =>
+        simulation({ runningNow: { startedAt: '2026-11-14T01:58:00.000Z', from: 'commandLine' } }),
+      ),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    // It said "Would sync", and the step of the run was refused.
+    expect(said(run)['Copy']).toEqual({
+      status: 'failed',
+      text:
+        'Sync step "Copy" would be refused: A run of this configuration into this org, started ' +
+        'at 2026-11-14T01:58:00.000Z from the command line, has not ended, and both would create ' +
+        'the same records. Run this one once that run ends, or cancel that run first: with ' +
+        'Ctrl+C where it runs.',
+    });
+    expect(run.stepResults.find((step) => step.stepName === 'Copy')?.output).toMatchObject({
+      configId: 'cfg-1',
+      code: 'SYNC_ALREADY_RUNNING',
+    });
+    expect(run.status).toBe('failed');
+  });
+
   it('fails a Sync step whose simulation finds records the target would refuse, as the run fails its step', async () => {
     const flows = runners({
       simulateSync: vi.fn(async () =>

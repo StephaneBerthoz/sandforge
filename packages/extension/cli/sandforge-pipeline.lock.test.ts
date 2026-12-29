@@ -118,6 +118,40 @@ describe('the run lock of sandforge pipeline run', () => {
     held.lock.release();
   });
 
+  it('refuses in a plan too, under its code and exit 2 as the run, a pipeline another run of holds', async () => {
+    const pipelines = world();
+    const held = acquirePipelineRunLock(
+      root(),
+      'pipe-nightly',
+      { pipelineName: 'Nightly reset', ranFrom: 'editor', triggeredBy: 'schedule' },
+      { self: RUNNING },
+    );
+    if (!('lock' in held)) throw new Error('the lock was not taken');
+    const file = pipelines.file({ orgs: ORGS, steps: [COMPARE] });
+
+    const plan = await pipelines.run(['plan', '--file', file, '--json']);
+
+    // It was a note of a plan that passed, exit 0, and the run was refused.
+    expect(plan.code).toBe(2);
+    const answer = JSON.parse(plan.stdout) as {
+      refusals: Array<{ code: string; message: string }>;
+      notes: string[];
+      steps: unknown[];
+    };
+    expect(answer.refusals).toEqual([
+      {
+        code: 'PIPELINE_RUNNING',
+        message: expect.stringContaining('Pipeline "Nightly reset" is already running'),
+      },
+    ]);
+    expect(answer.notes.join()).not.toContain('already running');
+    // The rest of the plan is said all the same.
+    expect(answer.steps).toHaveLength(1);
+
+    held.lock.release();
+    expect((await pipelines.run(['plan', '--file', file])).code).toBe(0);
+  });
+
   it('takes over the lock of a run whose process ended, and says so', async () => {
     const pipelines = world();
     vi.spyOn(CompareHandler.prototype, 'compareOrgs').mockResolvedValue({

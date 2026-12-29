@@ -27,6 +27,7 @@ import { archivedWords } from '../dataops/archivedActivities.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
+import { runGoingOnRefusal } from '../sync/syncRunLock.js';
 import { grantRefusalWords } from './RewindGrants.js';
 import {
   StepCancelledError,
@@ -284,6 +285,16 @@ function drySync(runners: PipelineStepRunners) {
     if (result.cancelled) {
       throw new StepCancelledError(
         `${who} was stopped before its simulation read every object. Nothing was written.`,
+      );
+    }
+    // The first thing its run is refused for, before it reads anything.
+    if (result.runningNow) {
+      const { code, message } = runGoingOnRefusal(result.runningNow);
+      return wouldFail(
+        step,
+        startTime,
+        { configId: config.id, code },
+        `${who} would be refused: ${message}`,
       );
     }
     const output: Record<string, unknown> = {

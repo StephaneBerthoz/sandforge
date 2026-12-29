@@ -116,7 +116,11 @@ import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.j
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
-import { runGoingOnLine, syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
+import {
+  runGoingOnLine,
+  runGoingOnRefusal,
+  syncRunLockIn,
+} from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
@@ -1889,17 +1893,19 @@ export function alreadyLinkedWords(count: number): string {
 
 /**
  * The refusals a simulation names of itself, each with the code a real run
- * is refused with, in the order a real run meets them before its gate: its
- * files that do not fit in the target, then the refusal it stopped on — its
- * files refused, what earlier runs copied unread. A dry run said the one as
+ * is refused with, in the order a real run meets them before its gate:
+ * another run of its configuration going on, its files that do not fit in the
+ * target, then the refusal it stopped on — its files refused, what earlier
+ * runs copied unread. A dry run said the one as
  * an error under `simulation`, ended on 0 with `wouldBeRefused` null, and the
  * real run was refused.
  */
 export function simulationRefusals(
-  simulation: Pick<SyncSimulationResult, 'error' | 'errorCode' | 'files'>,
+  simulation: Pick<SyncSimulationResult, 'error' | 'errorCode' | 'files' | 'runningNow'>,
 ): RunRefusal[] {
   const shortfall = simulation.files?.shortfall;
   return [
+    ...(simulation.runningNow ? [runGoingOnRefusal(simulation.runningNow)] : []),
     ...(shortfall !== undefined
       ? [{ code: FILE_STORAGE_EXCEEDED, message: fileStorageShortfallRefusal(shortfall) }]
       : []),

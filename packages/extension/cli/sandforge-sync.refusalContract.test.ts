@@ -37,7 +37,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
-import { FAILED_EXIT, DONE_EXIT } from './exitCodes.js';
+import { FAILED_EXIT } from './exitCodes.js';
 import { main } from './sandforge-sync.js';
 import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import {
@@ -437,8 +437,8 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
       'TGT',
     ],
     exit: FAILED_EXIT,
-    // It writes nothing the other run writes too.
-    dryRun: { as: 'goes', exit: DONE_EXIT },
+    // Both orgs read all the same: a run started now would be refused.
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {

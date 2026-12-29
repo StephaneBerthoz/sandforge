@@ -1406,7 +1406,14 @@ async function planOrRun(
     if (taken.tookOver) base.notes.push(pipelineLockTakenOverLine(taken.tookOver));
   } else {
     const holder = pipelineRunLockHolder(root, file.pipeline.id);
-    if (holder !== undefined) base.notes.push(pipelineRunningRefusal(holder, file.pipeline.name));
+    // What a run started now is refused for: a note of a plan that passed, it
+    // let a job go on to a run that was refused.
+    if (holder !== undefined) {
+      base.refusals.push({
+        code: 'PIPELINE_RUNNING',
+        message: pipelineRunningRefusal(holder, file.pipeline.name),
+      });
+    }
   }
 
   const stop = new AbortController();

@@ -98,27 +98,45 @@ export function syncRunLockFileOf(storagePath: string, configId: string, target:
   return path.join(storagePath, SYNC_LINKS_DIR, `run-${digest}.lock`);
 }
 
+/** Where the run that holds the lock runs, as a sentence says it. */
+const placeOf = (from: SyncRunPlace): string =>
+  from === 'editor' ? 'in VS Code' : 'from the command line';
+
+/** What cancels the run that holds the lock, from where it runs. */
+const cancelOf = (from: SyncRunPlace): string =>
+  from === 'editor' ? 'in Live Operations on the Monitor page' : 'with Ctrl+C where it runs';
+
 /** Why a run does not start: another run of its configuration into the org goes on. */
 export function syncRunningRefusal(holder: SyncRunLockHolder, configName: string): string {
-  const editor = holder.ranFrom === 'editor';
   return (
-    `"${configName}" is already running into this org: a run ` +
-    `${editor ? 'in VS Code' : 'from the command line'} started at ` +
-    `${holder.acquiredAt} (process ${holder.pid} on ${holder.host}) has not ended, and both ` +
+    `"${configName}" is already running into this org: a run ${placeOf(holder.ranFrom)} started ` +
+    `at ${holder.acquiredAt} (process ${holder.pid} on ${holder.host}) has not ended, and both ` +
     'would create the same records. Nothing was written. Run this one again once that ' +
-    `run ends, or cancel that run first: ${
-      editor ? 'in Live Operations on the Monitor page' : 'with Ctrl+C where it runs'
-    }.`
+    `run ends, or cancel that run first: ${cancelOf(holder.ranFrom)}.`
   );
+}
+
+/**
+ * What a dry run says a run started now would be refused for, while another
+ * run of its configuration goes on: the code of that refusal, and what lets
+ * the run go. A dry run said the other run and that "a real run would go".
+ */
+export function runGoingOnRefusal(running: SyncRunGoingOn): { code: string; message: string } {
+  return {
+    code: SYNC_ALREADY_RUNNING,
+    message:
+      `A run of this configuration into this org, started at ${running.startedAt} ` +
+      `${placeOf(running.from)}, has not ended, and both would create the same records. Run ` +
+      `this one once that run ends, or cancel that run first: ${cancelOf(running.from)}.`,
+  };
 }
 
 /** What a dry run says of another run of its configuration going on (`SyncRunLock.goingOn`). */
 export function runGoingOnLine(running: SyncRunGoingOn): string {
   return (
     `another run of this configuration into this org is going on, started at ` +
-    `${running.startedAt} ${running.from === 'editor' ? 'in VS Code' : 'from the command line'}: ` +
-    'the counts below are what the target held as they were read, before that run ends, and a ' +
-    `run started meanwhile is refused (${SYNC_ALREADY_RUNNING})`
+    `${running.startedAt} ${placeOf(running.from)}: ` +
+    'the counts below are what the target held as they were read, before that run ends'
   );
 }
 

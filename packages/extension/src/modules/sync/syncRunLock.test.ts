@@ -6,6 +6,7 @@ import type { SyncConfig } from '@sandforge/shared';
 import type { LockSelf } from '../checkpoint/linkedLock.js';
 import {
   runGoingOnLine,
+  runGoingOnRefusal,
   syncRunLockFileOf,
   syncRunLockIn,
   type SyncRunLockPlace,
@@ -136,7 +137,18 @@ describe('the run lock of a saved configuration', () => {
 
     expect(running).toEqual({ startedAt: '2026-11-20T02:00:00.000Z', from: 'commandLine' });
     expect(runGoingOnLine(running!)).toMatch(
-      /^another run of this configuration into this org is going on, started at 2026-11-20T02:00:00\.000Z from the command line: .+ refused \(SYNC_ALREADY_RUNNING\)$/,
+      /^another run of this configuration into this org is going on, started at 2026-11-20T02:00:00\.000Z from the command line: .+ before that run ends$/,
+    );
+    // What it refuses a run for, as a dry run says it, with the way out a run is told.
+    expect(runGoingOnRefusal(running!)).toEqual({
+      code: 'SYNC_ALREADY_RUNNING',
+      message:
+        'A run of this configuration into this org, started at 2026-11-20T02:00:00.000Z from ' +
+        'the command line, has not ended, and both would create the same records. Run this one ' +
+        'once that run ends, or cancel that run first: with Ctrl+C where it runs.',
+    });
+    expect(runGoingOnRefusal({ ...running!, from: 'editor' }).message).toMatch(
+      /in VS Code, has not ended.+ first: in Live Operations on the Monitor page\.$/,
     );
     // Neither a run that keeps none, nor one whose process is gone.
     expect(asks.goingOn?.(config({}, 'update'))).toBeUndefined();

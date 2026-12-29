@@ -1334,7 +1334,7 @@ describe('the read of an object', () => {
 });
 
 describe('what a dry run prints', () => {
-  it('says first another run of the configuration going on', () => {
+  it('says first another run of the configuration going on, and that a run started now would be refused for it', () => {
     const lines = simulationLines({
       configId: 'cli-1',
       operationId: 'sync-simulation-1',
@@ -1349,6 +1349,10 @@ describe('what a dry run prints', () => {
     expect(lines[1]).toMatch(
       /^ {2}another run of this configuration .+ started at 2026-10-06T09:30:00\.000Z in VS Code: /,
     );
+    expect(lines[2]).toMatch(
+      /^ {2}a run would be refused before it writes \(SYNC_ALREADY_RUNNING\): .+ in Live Operations on the Monitor page\.$/,
+    );
+    expect(lines.join('\n').match(/SYNC_ALREADY_RUNNING/g)).toHaveLength(1);
   });
 
   it("lists beside the prediction the target's validation rules, which it cannot evaluate", () => {
