@@ -553,6 +553,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             const stamps = { ...run.removal?.removalStamps, ...restamped };
             const lastWriteAt = writtenUntil(run);
             const orgAheadMs = aheadAt(run.clock, lastWriteAt ?? '');
+            // Whoever else changes a record between its read and its update keeps it.
+            const own = await writerOnce(input.org)();
             restored = await restoreOverwrites({
               org: told.org,
               plan: back,
@@ -560,6 +562,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
               ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
               includeChanged,
+              ...(own !== undefined ? { readAgainBut: [own] } : {}),
               ...(wroteOver ? { meanwhile: wroteOver } : {}),
               ...(Object.keys(stamps).length > 0 ? { stamps } : {}),
               ...(run.unkept ? { unkept: run.unkept } : {}),

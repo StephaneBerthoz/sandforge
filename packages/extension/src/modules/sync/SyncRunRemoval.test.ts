@@ -402,6 +402,52 @@ describe('removeSyncRun, of a run that wrote over records of the target', () => 
     expect(store.state.restoreLeft).toEqual([]);
   });
 
+  it('leaves a record a colleague changes while the removal gives the others back', async () => {
+    const COLLEAGUE = fakeId('005', 9);
+    const held = Array.from({ length: 201 }, (_, i) => fakeId('003', 100 + i));
+    const LAST = held[200];
+    const org = new MemoryRestoreOrg({});
+    for (const Id of held) {
+      org.add('Contact', { Id, LastName: 'After', CreatedDate: minutesAgo(600) }, minutesAgo(10));
+    }
+    // Read with the others, it goes in the second of two calls.
+    const update = org.update.bind(org);
+    let calls = 0;
+    org.update = async (...call) => {
+      const answer = await update(...call);
+      if (++calls === 1) org.edit('Contact', LAST, { LastName: 'By a colleague' }, COLLEAGUE);
+      return answer;
+    };
+    const store = stateStore();
+
+    const { result } = await removeSyncRun({
+      run: {
+        ...overwriting(),
+        created: [],
+        overwritten: [{ objectApiName: 'Contact', backup: BACKUP, ids: held }],
+      },
+      org,
+      includeChanged: false,
+      store,
+      backups: {
+        batches: async () => ({
+          async *[Symbol.asyncIterator]() {
+            yield held.map((Id) => ({ Id, LastName: 'Before' }));
+          },
+        }),
+      },
+    });
+
+    expect(result.status).toBe('partial');
+    expect(result.restored).toEqual([
+      expect.objectContaining({ planned: 201, restored: 200, keptChanged: 1 }),
+    ]);
+    const names = new Map(org.all('Contact').map((row) => [row.Id, row.LastName]));
+    expect(names.get(LAST)).toBe('By a colleague');
+    expect(names.get(held[0])).toBe('Before');
+    expect(store.state.restoreLeft).toEqual([LAST]);
+  });
+
   it('removes a run that only wrote over records, and leaves one changed since to the next removal', async () => {
     const org = written();
     org.touch('Contact', HELD, new Date(Date.now() + 60_000).toISOString());

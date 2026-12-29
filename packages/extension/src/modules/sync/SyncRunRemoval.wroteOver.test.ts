@@ -314,7 +314,8 @@ describe('the removal of a run whose overwritten records someone changed while i
 
     const statements = asked.mock.calls.map(([soql]) => soql);
     expect(statements.filter((soql) => soql.includes('FROM User'))).toEqual([]);
-    expect(statements.filter((soql) => soql.includes('FROM Account'))).toHaveLength(1);
+    // Read once, then again right before the call that writes them.
+    expect(statements.filter((soql) => soql.includes('FROM Account'))).toHaveLength(2);
   });
 
   it('tells an earlier run of the target when it ran, not what it counted: those are its own run’s records', async () => {

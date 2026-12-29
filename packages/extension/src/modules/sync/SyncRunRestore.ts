@@ -569,6 +569,8 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       for (const field of Object.keys(values)) named.add(assertSoqlIdentifier(field));
     }
     const now = new Map<string, Record<string, unknown>>();
+    /** Whether the object says who last changed its records. */
+    let saysWho = true;
     const read = async (statement: string): Promise<Array<Record<string, unknown>>> => {
       if (input.signal?.aborted) throw new RestoreStopped();
       const answer = await org.query(statement);
@@ -598,6 +600,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         // An object that does not say who changed its records is read without.
         const words = extractErrorMessage(err);
         if (owners || !meanwhile || !words.includes('LastModifiedById')) throw err;
+        saysWho = false;
         await readNow(false);
         tally.reason(whoChangedUnread(words));
       }
@@ -798,7 +801,9 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       recordOf: (item: T) => { Id: string },
     ): Promise<T[] | undefined> => {
       if (input.signal?.aborted) return undefined;
-      if (!input.readAgainBut || input.includeChanged) return [...items];
+      // Of an object that does not say who, a date moved since may be the
+      // restore's own doing: nothing told apart, as its reason says already.
+      if (!input.readAgainBut || input.includeChanged || !saysWho) return [...items];
       const records = items.map(recordOf);
       let changed: ReadonlySet<string>;
       try {
