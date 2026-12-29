@@ -2208,6 +2208,8 @@
       "historyRemoved": "Datensätze gelöscht am {{date}}",
       "historyPartlyRemoved": "Datensätze teilweise gelöscht am {{date}}: Der Rest kann gelöscht werden",
       "historyNothingLeft": "nichts mehr zu löschen",
+      "historyCallOpen": "ein gesendeter Aufruf ist noch zu klären: von ihm geschriebene Datensätze können noch in der Org sein",
+      "historyRemovedCallOpen": "entfernt am {{date}}; ein gesendeter Aufruf ist noch zu klären: von ihm geschriebene Datensätze können noch in der Org sein",
       "historyRefused": "seine Datensätze können von hier aus nicht gelöscht werden",
       "historyUnfinished": "unvollständig: der Seed hielt vor seinem Ende an — sein Fenster wurde geschlossen, die Erweiterung angehalten, oder die Festplatte nahm nichts mehr von seiner Datei an — und listet, was die Org bis dahin bestätigt hatte: Datensätze eines noch laufenden Aufrufs können ungelistet in der Org sein",
       "historyStoppedByFile": "unvollständig: er hat von selbst angehalten — die Datei auf diesem Rechner, die auflistet, was er erstellt, nahm keine Zeile mehr an — und danach nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht wieder her. Die zuletzt geschriebenen Datensätze fehlen hier möglicherweise: Löschen Sie die Datensätze dieses Seeds mit aktiviertem „Zuerst aufräumen“, das nach ihnen sucht",
@@ -2235,7 +2237,7 @@
       "callProductionWord": "{{call}} bleibt genannt: Kein Aufräumen löscht in {{org}}, einer Produktions-Org, und keine Liste kann suchen, was der Benutzer des Seeds erstellt hat, da der Seed diesen Benutzer weder festgehalten noch einen Datensatz geschrieben hat, der ihn verrät. Sobald Sie sicher sind, dass vom Aufruf nichts mehr in {{org}} ist, klärt die Befehlszeile ihn auf Ihr Wort, ohne etwas zu löschen:",
       "nothingLeftToConfirm": "Die Liste oben hat den Aufruf geklärt, und von diesem Seed gibt es nichts mehr zu löschen. Schließen Sie dieses Fenster: Nichts wurde gelöscht.",
       "resultLeftOpen": "Jeder Datensatz, den die Datei dieses Seeds nennt, wurde aus {{org}} gelöscht; was oben steht, kann noch dort sein.",
-      "callHandWork": "Bei {{object}} zählt das Aufräumen die Datensätze, die nichts mit diesem Seed verbindet, löscht sie aber nie: Jemand kann sie von Hand angelegt haben. Sehen Sie sich in der Org die ab {{since}} erstellten an, löschen Sie dort die, die dieser Seed geschrieben hat, und löschen Sie dann die Datensätze des Seeds erneut mit aktiviertem „Zuerst aufräumen“. Bleiben dort andere, nennt diese Entfernung den Befehl, der den Aufruf auf Ihr Wort klärt."
+      "callHandWork": "Bei {{object}} löscht das Aufräumen die Datensätze, die es an den vom Aufruf gesendeten Werten erkennt, sobald der Aufruf nicht mehr laufen kann, und listet die übrigen, ab {{since}} erstellten, die nichts mit diesem Seed verbindet, ohne sie zu löschen: Jemand kann sie von Hand angelegt haben. Sehen Sie sich diese in der Org an und löschen Sie dort nur, was sicher dieser Seed geschrieben hat. Diese Entfernung nennt dann den Befehl, der den Aufruf auf Ihr Wort erledigt."
     },
     "start": {
       "otherWays": "Weitere Wege, eine Org zu befüllen",
@@ -10224,6 +10226,7 @@
       "leftInPlace": "Bleiben, was auch immer vom Aufräumen verlangt wird — Datensätze eines Objekts, das die Konfiguration deaktiviert und nie löscht, und was nur an ihnen hängt: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Laufs im Zeitfenster erstellt hat, ohne Verbindung zum Lauf, bleibt: Handarbeit, oder was der Lauf selbst in einem unbeantworteten Aufruf geschrieben hat",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Laufs im Zeitfenster erstellt hat, ohne Verbindung zum Lauf, bleiben: Handarbeit, oder, bei höchstens {{ofCalls}} davon, was der Lauf selbst in einem unbeantworteten Aufruf geschrieben hat",
+      "handWorkAlike": "{{record}} mit den Werten einer Zeile, die der Aufruf gesendet hat",
       "unread": "Nicht angesehen, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "Die Org lässt keine Abfrage darauf zu.",
@@ -10292,6 +10295,8 @@
       "classMade_other": "{{formatted}} für den Lauf erstellt",
       "classSameSave_one": "{{formatted}} davon innerhalb von zwei Sekunden nach seinem Datensatz, am sichersten",
       "classSameSave_other": "{{formatted}} davon innerhalb von zwei Sekunden nach ihrem Datensatz, am sichersten",
+      "classOfCall_one": "{{formatted}} vom unbeantworteten Aufruf des Durchlaufs geschrieben, erkannt an den Werten, die der Aufruf gesendet hat",
+      "classOfCall_other": "{{formatted}} vom unbeantworteten Aufruf des Durchlaufs geschrieben, erkannt an den Werten, die der Aufruf gesendet hat",
       "classMadeOver_one": "{{formatted}} auf einem Datensatz erstellt, den er überschrieben hat",
       "classMadeOver_other": "{{formatted}} auf Datensätzen erstellt, die er überschrieben hat",
       "classLate_one": "{{formatted}} kam spät, bleibt, wenn nicht ausgewählt",
@@ -10306,6 +10311,7 @@
       "ownWorkLate": "Da Sie auch spät Gekommenes löschen, gelten Datensätze, die Sie selbst als Benutzer des Laufs unter dessen Datensätzen innerhalb einer Viertelstunde erstellt haben, als Werk der Automatisierung, und ein Datensatz, den Sie vor dem letzten Schreiben des Laufs geändert haben, gilt als unverändert: Prüfen Sie die Namen, bevor Sie bestätigen.",
       "ownWorkUntied": "Da Sie auch löschen, was keine Verbindung zum Lauf hat, gelten Datensätze, die Sie selbst als Benutzer des Laufs während des Laufs oder unter dessen Datensätzen innerhalb einer Minute erstellt haben, als Werk der Automatisierung, und ein Datensatz, den Sie vor dem letzten Schreiben des Laufs geändert haben, gilt als unverändert: Prüfen Sie die Namen, bevor Sie bestätigen.",
       "ownWorkLateUntied": "Da Sie auch spät Gekommenes und was keine Verbindung zum Lauf hat löschen, gelten Datensätze, die Sie selbst als Benutzer des Laufs während des Laufs oder unter dessen Datensätzen innerhalb einer Viertelstunde erstellt haben, als Werk der Automatisierung, und ein Datensatz, den Sie vor dem letzten Schreiben des Laufs geändert haben, gilt als unverändert: Prüfen Sie die Namen, bevor Sie bestätigen.",
+      "ownWorkOfCall": "Ein Datensatz wird an seinen Werten und an seinem Erstellungszeitpunkt als der des Aufrufs erkannt. Haben Sie dieselben Zeilen als Benutzer des Durchlaufs innerhalb von zehn Minuten nach dem Aufruf mit einem anderen Werkzeug erneut geladen, lässt sich beides nicht unterscheiden: Prüfen Sie die Namen, bevor Sie bestätigen.",
       "tickLate_one": "Auch {{formatted}} spät gekommenen Datensatz löschen ({{objects}}): den Datensätzen des Laufs zugeordnet, aber mehr als eine Minute nach ihnen erstellt, oder vom Automated-Process-Benutzer der Org",
       "tickLate_other": "Auch {{formatted}} spät gekommene Datensätze löschen ({{objects}}): den Datensätzen des Laufs zugeordnet, aber mehr als eine Minute nach ihnen erstellt, oder vom Automated-Process-Benutzer der Org",
       "tickUntied_one": "Auch {{formatted}} Datensatz ohne Verbindung zum Lauf löschen ({{objects}}): Der Benutzer des Laufs hat ihn währenddessen erstellt, und nichts verbindet ihn mit dessen Datensätzen",

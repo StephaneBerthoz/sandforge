@@ -2213,7 +2213,9 @@ export interface ForgeSweepFound {
  * - `made`: it points at a record the run created, or such a record points
  *   at it, or it points at one that does, three links at most; created as
  *   the run's user at most a minute after that record. Swept with the sweep;
- *   `sameSave`, of them, those created within two seconds of it;
+ *   `sameSave`, of them, those created within two seconds of it; `ofCall`,
+ *   the records of a call of the run no answer came for, which nothing names
+ *   and the values it sent tell, whatever they point at;
  * - `madeOver`: tied the same way to a record the run only wrote over — a
  *   Sync run's update or matched upsert —, and to none it created. Swept with
  *   the sweep;
@@ -2238,6 +2240,7 @@ export interface ForgeSweepFound {
 export interface ForgeSweepClasses {
   made: number;
   sameSave?: number;
+  ofCall?: number;
   madeOver: number;
   late: number;
   untied: number;
@@ -2760,7 +2763,8 @@ export interface ForgeSweepHandWork extends ForgeRemovalLeftCount {
   /**
    * Of `count`, the most the run itself can have written: the rows of its
    * calls and of its Bulk API jobs no answer came for, whose records nothing
-   * names. Absent when every row it sent was answered.
+   * names. Absent when every row it sent was answered; 0 when the sweep told
+   * the record of every row that was not, and none of these can be the run's.
    */
   ofCalls?: number;
   /**
@@ -2775,6 +2779,12 @@ export interface ForgeSweepHandWork extends ForgeRemovalLeftCount {
 export interface ForgeSweepHandWorkRecord {
   id: string;
   name?: string;
+  /**
+   * Set when it holds every value of a row the run's call sent, with nothing
+   * to say whether the call wrote it or a person typed the same: one record
+   * alone, or one of several alike.
+   */
+  alike?: true;
 }
 
 /**

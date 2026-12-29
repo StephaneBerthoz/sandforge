@@ -56,6 +56,7 @@ import {
   endsAt,
   mayStillRunWords,
 } from '../../core/common/callStillRunning.js';
+import { CALL_PRINTS, printsOfCall } from '../../core/common/callPrints.js';
 import { unseenIn, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
@@ -475,8 +476,9 @@ const RECORDS_DATING_STATEMENTS = 2;
  * {@link orgClock} keeps it; of a run that stopped during a REST call, with
  * the call's object among those it looks at (`SweepInput.calledObjects`),
  * the rows it carried, which the run may have written there itself
- * (`SweepInput.unansweredRows`), and the run's records dated for the call to be settled by
- * ({@link callAfterSweep}). The object of a Bulk API job no line of the
+ * (`SweepInput.unansweredRows`), the prints of those rows when the run kept them,
+ * which tell the call's records (`callRowsRecognized.ts`), and the run's records
+ * dated for the call to be settled by ({@link callAfterSweep}). The object of a Bulk API job no line of the
  * run's file answers is looked at too, in the run's own window: what a
  * listing shows of it is for the person to judge before settling a job the
  * org can no longer be asked about (`acceptUnreadJobs`), which no sweep does.
@@ -525,7 +527,13 @@ export async function sweepInputOfRun(
       ? {
           calls: calls.map(({ objectApiName, at }) => {
             const ahead = aheadAt(run.clock, at);
-            return { objectApiName, at, ...(ahead !== undefined ? { ahead } : {}) };
+            const prints = printsOfCall(run[CALL_PRINTS], { objectApiName, at });
+            return {
+              objectApiName,
+              at,
+              ...(ahead !== undefined ? { ahead } : {}),
+              ...(prints ? { prints } : {}),
+            };
           }),
         }
       : {}),
@@ -756,7 +764,13 @@ function callLeft(
   listing: ForgeSweepListing,
   sweep: ForgeSweepResult | undefined,
 ): CallStaysLeft {
-  const handWork = countOf((sweep ?? listing).handWork, object);
+  const mostOfCall = (sweep ?? listing).handWork.find((entry) =>
+    holds([entry.objectApiName], object),
+  )?.ofCalls;
+  const ofCall = mostOfCall ? { ofCall: mostOfCall } : {};
+  // A record told for every row the call sent: what else is there is
+  // someone's, and says nothing of the call.
+  const handWork = mostOfCall === 0 ? 0 : countOf((sweep ?? listing).handWork, object);
   if (sweep) {
     const left = (kind: 'late' | 'untied'): number =>
       countOf(
@@ -771,7 +785,7 @@ function callLeft(
         (sum, result) => sum + Math.max(0, result.found - result.deleted - result.alreadyGone),
         0,
       );
-    return { tied: 0, late: left('late'), untied: left('untied'), handWork, kept };
+    return { tied: 0, late: left('late'), untied: left('untied'), handWork, ...ofCall, kept };
   }
   const found = listing.found.find((entry) => holds([entry.objectApiName], object));
   const classes = found?.classes;
@@ -780,6 +794,7 @@ function callLeft(
     late: classes?.late ?? 0,
     untied: classes?.untied ?? 0,
     handWork,
+    ...ofCall,
     kept: found && !classes ? found.count : 0,
   };
 }
@@ -828,6 +843,7 @@ function callLeftWords(
 ): (CallStays & { unchecked?: CallUnchecked }) | undefined {
   const object = call.objectApiName;
   const judged = leftToJudge(left);
+  const mostOfCall = left.ofCall ?? mostMade(call);
   const total = left.tied + left.late + left.untied + left.handWork + left.kept;
   if (total === 0) return undefined;
   const deletedBy = (option: string): string =>
@@ -842,7 +858,7 @@ function callLeftWords(
     left.handWork > 0
       ? `${left.handWork} the call or a person made, which no sweep deletes` +
         `, created from ${window.from} to ${window.to}` +
-        (left.handWork > mostMade(call) ? `, at most ${mostMade(call)} of them the call's` : '')
+        (left.handWork > mostOfCall ? `, at most ${mostOfCall} of them the call's` : '')
       : '',
     left.kept > 0 ? `${left.kept} the sweep kept or the org refused` : '',
   ].filter(Boolean);

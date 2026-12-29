@@ -79,12 +79,21 @@ function objectsSaid(t: TFunction, run: SeedRunRemovalInfo): string | undefined 
       });
 }
 
-/** What a run's line says of its removal: whether it can still be taken back. */
+/**
+ * What a run's line says of its removal: whether it can still be taken back.
+ * One that holds a call no answer came for has never "nothing left": its card
+ * said thirty accounts might be in the org under a line that said so.
+ */
 function removalState(t: TFunction, run: SeedRunRemovalInfo): string {
   const removedOn = run.removed
     ? (formatStoredDate(run.removed.removedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'))
     : undefined;
   if (run.left.length === 0) {
+    if (run.inFlight) {
+      return removedOn !== undefined
+        ? t('seed.removal.historyRemovedCallOpen', { date: removedOn })
+        : t('seed.removal.historyCallOpen');
+    }
     return removedOn !== undefined
       ? t('seed.removal.historyRemoved', { date: removedOn })
       : t('seed.removal.historyNothingLeft');

@@ -7,11 +7,12 @@
  * `success`, the page read as if the seed were taken back whole.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   BaseMessage,
+  ForgeSweepListing,
   ForgeTargetAutomation,
   SeedRemovalResult,
   SeedRunRemovalInfo,
@@ -84,7 +85,9 @@ function targetOrg() {
   const session = { viewAllData: true };
   const pick = (row: Row, columns: string): Record<string, unknown> =>
     Object.fromEntries(columns.split(', ').map((c) => [c, row[c]]));
-  const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+  const query = vi.fn(async (asked: string, options?: { scanAll?: boolean }) => {
+    // Tasks and events are read with those the org archived, the bin left out.
+    const soql = asked.replace(/WHERE \((.*)\) AND IsDeleted = false/, 'WHERE $1');
     const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
     // Read as a user who holds View All Data, unless a test says not.
     if (soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess') {
@@ -183,7 +186,7 @@ function targetOrg() {
       ),
     }),
   };
-  return { conn, rows, session };
+  return { conn, rows, session, lookups };
 }
 
 /** Nothing of the target's automation runs on the seed's objects. */
@@ -469,6 +472,153 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     expect(removed()?.sweep?.handWork).toEqual([
       { objectApiName: 'Account', count: 2, ofCalls: 2 },
     ]);
+  });
+
+  describe('of an import whose first and only call it was, its rows printed before the call went', () => {
+    const NAMES = Array.from({ length: 30 }, (_, i) => `Imported Account ${i + 1}`);
+    const printsFile = () => join(storage, SEED_RUNS_DIR, 'seed-killed.prints.json');
+    /** The import as a window killed three seconds after its call went leaves it. */
+    const killedInItsCall = async (names = NAMES): Promise<void> => {
+      rmSync(join(storage, SEED_RUNS_DIR, 'seed-killed.ndjson'));
+      vi.setSystemTime(Date.parse(CALL_AT));
+      const recorder = runs.recorder({
+        runId: 'seed-killed',
+        origin: 'csv',
+        templateName: 'accounts.csv',
+        targetOrgId: TARGET_ORG,
+        runUserId: USER,
+      } as never);
+      await recorder.sending('Account' as never, names.length, {
+        sent: names.map((Name) => ({ Name })),
+      });
+      org.rows.set('Contact', []);
+      org.rows.set('Account', []);
+    };
+    /** What the org wrote of the call, forty seconds after it went. */
+    const written = (names = NAMES, from = 100): Row[] =>
+      names.map((Name, i) =>
+        rec(id('001', from + i), USER, '2026-09-20T10:02:45.000+0000', { Name }),
+      );
+    const later = (): void => {
+      vi.setSystemTime(Date.parse('2026-09-20T10:14:00.000Z'));
+    };
+    const sweepListed = async () => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('seed:remove:sweep', { runId: 'seed-killed' }));
+      return posted('seed:remove:sweep:response')[0] as {
+        listing: ForgeSweepListing;
+        call?: unknown;
+      };
+    };
+
+    it('takes the thirty accounts the org wrote after the window was killed, tied to nothing else', async () => {
+      await killedInItsCall();
+      expect(existsSync(printsFile())).toBe(true);
+      expect(readFileSync(printsFile(), 'utf8')).not.toContain('Imported');
+      expect(readFileSync(runs.pathOf('seed-killed'), 'utf8')).not.toContain('prints');
+
+      org.rows.set('Account', written());
+      later();
+      const { listing } = await sweepListed();
+      expect(listing.handWork).toEqual([]);
+      expect(listing.found).toEqual([
+        expect.objectContaining({
+          objectApiName: 'Account',
+          count: 30,
+          classes: { made: 30, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+        }),
+      ]);
+      expect(org.rows.get('Account')).toHaveLength(30);
+
+      await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+      expect(org.rows.get('Account')).toEqual([]);
+      expect(removed()).toMatchObject({
+        status: 'success',
+        inFlightCall: { objectApiName: 'Account', rows: 30, settled: true },
+      });
+      // Settled, the key and the prints are gone with the call.
+      expect(existsSync(printsFile())).toBe(false);
+      expect((await runs.get('seed-killed'))?.inFlight).toBeUndefined();
+    });
+
+    it('takes them after a first removal that began before the org wrote them, with the task its flow opened', async () => {
+      await killedInItsCall();
+      vi.setSystemTime(Date.parse('2026-09-20T10:02:30.000Z'));
+      await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+      expect(removed()).toMatchObject({ inFlightCall: { settled: false } });
+      expect(existsSync(printsFile())).toBe(true);
+
+      org.rows.set('Account', written());
+      org.rows.set('Task', [
+        rec(id('00T', 1), USER, '2026-09-20T10:02:46.000+0000', { WhatId: id('001', 100) }),
+        // Someone's own, under nothing of the import.
+        rec(id('00T', 2), USER, '2026-09-20T10:02:46.000+0000'),
+      ]);
+      org.lookups.set('Task', { WhatId: ['Account'] });
+      later();
+      await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+      expect(org.rows.get('Account')).toEqual([]);
+      expect(org.rows.get('Task')?.map((row) => row.Id)).toEqual([id('00T', 2)]);
+      expect(removed()).toMatchObject({ status: 'success', inFlightCall: { settled: true } });
+    });
+
+    it('leaves what someone made meanwhile, and says which of it holds the values of a row', async () => {
+      await killedInItsCall();
+      // The call wrote them; a person typed two of them again by hand, and an account of their own.
+      org.rows.set('Account', [
+        ...written(),
+        rec(id('001', 1), USER, '2026-09-20T10:05:00.000+0000', { Name: NAMES[0] }),
+        rec(id('001', 2), USER, '2026-09-20T10:05:20.000+0000', { Name: NAMES[1] }),
+        rec(id('001', 3), USER, '2026-09-20T10:06:00.000+0000', { Name: 'My own account' }),
+      ]);
+      later();
+      const { listing } = await sweepListed();
+      expect(listing.found[0]).toMatchObject({ count: 28, classes: { made: 28, ofCall: 28 } });
+      expect(listing.handWork).toEqual([
+        {
+          objectApiName: 'Account',
+          count: 5,
+          ofCalls: 2,
+          records: expect.arrayContaining([
+            { id: id('001', 1), name: NAMES[0], alike: true },
+            { id: id('001', 2), name: NAMES[1], alike: true },
+            { id: id('001', 100), name: NAMES[0], alike: true },
+            { id: id('001', 101), name: NAMES[1], alike: true },
+            { id: id('001', 3), name: 'My own account' },
+          ]),
+        },
+      ]);
+
+      await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+      expect(
+        org.rows
+          .get('Account')
+          ?.map((row) => row.Id)
+          .sort(),
+      ).toEqual([1, 2, 3, 100, 101].map((n) => id('001', n)));
+      expect(removed()).toMatchObject({
+        status: 'partial',
+        inFlightCall: { settled: false, unchecked: { why: 'handWork' } },
+      });
+    });
+
+    it('takes nothing a person typed by hand when the org wrote nothing of the call', async () => {
+      await killedInItsCall(NAMES.slice(0, 2));
+      org.rows.set('Account', [
+        rec(id('001', 1), USER, '2026-09-20T10:05:00.000+0000', { Name: NAMES[0] }),
+        rec(id('001', 2), USER, '2026-09-20T10:05:20.000+0000', { Name: NAMES[1] }),
+      ]);
+      later();
+
+      await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+      expect(org.rows.get('Account')).toHaveLength(2);
+      expect(removed()).toMatchObject({ inFlightCall: { settled: false } });
+      expect(existsSync(printsFile())).toBe(true);
+    });
   });
 
   it('settles by the confirmation’s list a call that broke once out, finding nothing of it, deleting nothing', async () => {

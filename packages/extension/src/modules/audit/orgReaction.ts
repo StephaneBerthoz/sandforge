@@ -390,7 +390,7 @@ export async function observeOrgReaction(
       handWork: listing.handWork.map(({ objectApiName, count, ofCalls }) => ({
         objectApiName,
         count,
-        ...(ofCalls !== undefined ? { ofCalls } : {}),
+        ...(ofCalls ? { ofCalls } : {}),
       })),
       ...jobs,
       looked: listing.looked.length,

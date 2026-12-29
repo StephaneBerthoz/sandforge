@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
+import { CALL_PRINTS } from '../../core/common/callPrints.js';
 import {
   callAfterSweep,
   callWrites,
@@ -162,6 +163,45 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
 
     expect(settled.settled).toBe(true);
     expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
+  });
+});
+
+describe('settleCoveredCall, of a call whose records are known by the values it sent', () => {
+  const run = { runId: 'run-1', created: [] };
+  const call = { objectApiName: 'Contact', rows: 2, at: AT };
+  const settle = async (handWork: ForgeSweepResult['handWork']) => {
+    const store = { settleInFlight: vi.fn(async () => true) };
+    return settleCoveredCall({
+      store,
+      run,
+      call,
+      listing: listing(2),
+      sweep: {
+        status: 'success',
+        objects: [{ objectApiName: 'Contact', found: 2, deleted: 2, alreadyGone: 0, kept: 0 }],
+        unread: [],
+        handWork,
+      } as never,
+      clock: await clockReadNow(),
+      by: 'sweep',
+    });
+  };
+
+  it('is settled once one was deleted for each row it sent, whatever someone made beside them', async () => {
+    // Told to look at a colleague's contact, one person was kept from the
+    // next run by a call none of whose rows was left.
+    const settled = await settle([{ objectApiName: 'Contact', count: 3, ofCalls: 0 }]);
+    expect(settled.settled).toBe(true);
+  });
+
+  it('says of the others no more than the rows left can have made', async () => {
+    const settled = await settle([{ objectApiName: 'Contact', count: 3, ofCalls: 1 }]);
+    expect(settled).toMatchObject({
+      settled: false,
+      unchecked: 'handWork',
+      why: { code: 'left', left: { handWork: 3, ofCall: 1 } },
+    });
+    expect(settled.line).toContain("at most 1 of them the call's");
   });
 });
 
@@ -426,6 +466,33 @@ describe('an upsert some of whose records are gone', () => {
     });
     expect(settled.settled).toBe(false);
     expect(settled.line).toContain("at most 2 of them the call's");
+  });
+});
+
+describe('sweepInputOfRun, of a run that kept the prints of its call’s rows', () => {
+  const prints = { key: 'k'.repeat(43), fields: ['LastName'], shapes: [] };
+  const kept = (at: string): SyncRunKept =>
+    ({
+      runId: 'run-1',
+      created: [],
+      notAsRead: {},
+      runUserId: '005000000000001AAA',
+      inFlight: { objectApiName: 'Contact', rows: 2, at: AT },
+      [CALL_PRINTS]: [{ ...prints, objectApiName: 'Contact', at }],
+    }) as unknown as SyncRunKept;
+  const input = async (at: string) => {
+    const clock = await clockReadNow();
+    const org = { ...readAs(true), queryDeleted: vi.fn(), serverTime: async () => AT };
+    const built = { writtenBetween: { first: AT, last: AT } } as unknown as SweepInput;
+    return sweepInputOfRun(kept(at), clock, org as never, async () => built);
+  };
+
+  it('hands the sweep those of the call it names, and none of another', async () => {
+    expect((await input(AT)).calls).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', at: AT, prints }),
+    ]);
+    const [other] = (await input('2026-09-20T09:00:00.000Z')).calls ?? [];
+    expect(other).not.toHaveProperty('prints');
   });
 });
 

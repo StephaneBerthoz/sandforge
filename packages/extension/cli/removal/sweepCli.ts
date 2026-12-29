@@ -778,7 +778,7 @@ function sweepNoteLines(
       (count) =>
         "  created by the run's user in the window, tied to nothing of the run: " +
         `${handWorkCounts([count])} (left): ` +
-        (count.ofCalls === undefined
+        (!count.ofCalls
           ? 'hand work, likely'
           : 'hand work, or what the run wrote in a call no answer came for: look at them in the ' +
             "org, and delete there the run's own"),
@@ -807,7 +807,13 @@ function handWorkRecordLines(listing: Pick<ForgeSweepListing, 'handWork'>): stri
     records.length > 0
       ? [
           `    ${objectApiName}: ` +
-            someOf(records.map(({ id, name }) => (name === undefined ? id : `${name} (${id})`))),
+            someOf(
+              records.map(
+                ({ id, name, alike }) =>
+                  (name === undefined ? id : `${name} (${id})`) +
+                  (alike ? ' with the values of a row the call sent' : ''),
+              ),
+            ),
         ]
       : [],
   );
@@ -859,9 +865,14 @@ function classWords(classes: ForgeSweepClasses, take: SweepClassArgs): string {
   const during = classes.changedDuring ?? 0;
   const changed = (classes.changed ?? 0) - during;
   const kept = take.includeChanged === true ? '' : ', kept';
+  const ofCall = classes.ofCall ?? 0;
+  const made = classes.made - ofCall;
   return [
-    classes.made > 0
-      ? `${classes.made} made for the run` +
+    ofCall > 0
+      ? `${ofCall} written by the run's call that got no answer, known by the values it sent`
+      : '',
+    made > 0
+      ? `${made} made for the run` +
         ((classes.sameSave ?? 0) > 0 ? ` (${classes.sameSave} in the same save)` : '')
       : '',
     classes.madeOver > 0 ? `${classes.madeOver} under records the run wrote over` : '',
@@ -1033,7 +1044,12 @@ function handWorkTakenLines(listing: ForgeSweepListing, take: SweepClassArgs): s
   // An object past the most a sweep counts is not swept: the page says
   // nothing of it either.
   const holds = (name: 'made' | 'madeOver' | 'late' | 'untied'): boolean =>
-    listing.found.some((object) => !object.overBound && (object.classes?.[name] ?? 0) > 0);
+    listing.found.some(
+      ({ overBound, classes }) =>
+        !overBound &&
+        // A record of a call is told by its values, never by what it hangs from.
+        (classes?.[name] ?? 0) - (name === 'made' ? (classes?.ofCall ?? 0) : 0) > 0,
+    );
   const made = holds('made') || holds('madeOver');
   const where = [
     made ? MADE_WHERE : '',
@@ -1045,12 +1061,22 @@ function handWorkTakenLines(listing: ForgeSweepListing, take: SweepClassArgs): s
       ? "anywhere in the run's window with --sweep-untied"
       : '',
   ].filter(Boolean);
-  if (where.length === 0) return [];
+  const ofCall = listing.found.some(({ classes }) => (classes?.ofCall ?? 0) > 0)
+    ? [LOADED_AGAIN]
+    : [];
+  if (where.length === 0) return ofCall;
   return [
+    ...ofCall,
     `${handWorkWords(`${where.join(', or ')}${where.length > 1 ? ',' : ''}`)}: check the ` +
       'names before a --sweep',
   ];
 }
+
+/** What a sweep cannot tell from the records of a call it knows by their values. */
+const LOADED_AGAIN =
+  "a record is known as the call's by its values and by when it was created: the same rows " +
+  "loaded again with another tool, as the run's user, within ten minutes of the call read the " +
+  'same: check the names before a --sweep';
 
 /** Where a sweep takes what the target's automation made for the run, asked nothing more. */
 const MADE_WHERE = "under the run's records within a minute of them";

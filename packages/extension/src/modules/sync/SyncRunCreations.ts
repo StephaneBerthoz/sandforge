@@ -13,7 +13,9 @@
  * names the run, then a line per write of an object or file, then a line once
  * the run ends — so a window that closes under the run leaves what it created
  * so far removable, and a line cut short by it is left out when the file is
- * read. Ids and dates alone: never a value of a record.
+ * read. Ids and dates alone: never a value of a record. What tells the rows
+ * of a call that never answered is kept beside it (`.prints.json`), a keyed
+ * print of each, until the call is settled (`core/common/callPrints.ts`).
  *
  * What the removals of a run did, and what they left on its records for the
  * next one, is kept beside its file (`.removal.json`), written whole.
@@ -59,6 +61,8 @@ import {
 } from '../../core/storage/ownerOnlyFiles.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
+import { CALL_PRINTS, CALL_PRINTS_SUFFIX, CallPrintsOfRun, readCallPrints, type WithCallPrints } from '../../core/common/callPrints.js';
+import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
@@ -1098,7 +1102,8 @@ export interface UpsertNamed extends SyncRunCall {
 }
 
 /** What a run kept, read back from its file. */
-export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'> {
+export interface SyncRunKept
+  extends Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'>, WithCallPrints {
   /** How the run ended; absent from one a closed window stopped part way. */
   end?: z.infer<typeof endSchema>['end'];
   /** When the run last wrote something it created, on this machine's clock. */
@@ -2081,13 +2086,38 @@ export function syncUndeletePlan(
 }
 
 /**
+ * Whether a run holds a REST call no answer came for and nothing settled: the
+ * one it stopped during, or one that broke once out. A Bulk API job is read
+ * back by its id.
+ */
+export function holdsAnOpenCall(
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+): boolean {
+  return (
+    (run.brokenCalls ?? []).length > 0 ||
+    (run.end === undefined && run.inFlight !== undefined && run.inFlight.job === undefined)
+  );
+}
+
+/**
+ * Whether what tells the records of a run's calls may still be of use: one is
+ * open, or an upsert is still to look for, which the org may have made anew
+ * ({@link SyncRunKept.upsertsNamed}).
+ */
+function needsPrints(
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'upsertsNamed'>,
+): boolean {
+  return holdsAnOpenCall(run) || (run.upsertsNamed ?? []).length > 0;
+}
+
+/**
  * A run removed with nothing left behind: nothing more of it to remove,
  * nothing more of it to put back, nothing more to bring back.
  */
 export function settled(run: SyncRunKept): boolean {
   if (syncRemovalPlan(run).length > 0 || syncRestorePlan(run).length > 0) return false;
-  // A call that broke once out may have left records no line names.
-  if ((run.brokenCalls ?? []).length > 0) return false;
+  // A call no answer came for may have left records no line names.
+  if (holdsAnOpenCall(run)) return false;
   if (syncUndeletePlan(run).length > 0) return false;
   return (
     run.removal?.undo !== undefined ||
@@ -2548,6 +2578,11 @@ export interface SendingCall {
   job?: string;
   /** Whether it upserts. */
   upsert?: boolean;
+  /**
+   * The rows of a REST call, as it sends them: kept as prints, never as
+   * values (`callPrints`), to know their records by if no answer comes.
+   */
+  sent?: readonly PrintedRow[];
 }
 
 /** What a run's recorder is told of the run when it begins. */
@@ -2591,6 +2626,11 @@ export class SyncRunCreations {
     return path.join(this.dir, `${fileSegment(runId)}.removal.json`);
   }
 
+  /** The prints of a run's calls no answer came for: see `core/common/callPrints.ts`. */
+  printsPathOf(runId: string): string {
+    return path.join(this.dir, `${fileSegment(runId)}${CALL_PRINTS_SUFFIX}`);
+  }
+
   private scenarioPath(runId: string): string {
     return path.join(this.dir, `${fileSegment(runId)}${SCENARIO_COMPANION_SUFFIX}`);
   }
@@ -2630,6 +2670,8 @@ export class SyncRunCreations {
     const jobOf = new Map<string, string>();
     /** When each object's last call went, as its `sending` line dates it. */
     const sentAt = new Map<string, string>();
+    /** The prints of the rows of the calls out, which their own file holds. */
+    const prints = new CallPrintsOfRun();
     /** The records written over so far, as the file reads them back. */
     const overwrites = new OverwritesRead();
     /** Per object, the records about to be deleted, and what a line naming some says of them. */
@@ -2672,8 +2714,12 @@ export class SyncRunCreations {
      * the file has it, refused (`RunFileLineError`) once it could not take it
      * or a line before it, which {@link flush} says too. A line no call waits
      * for is left to the queue: refused, it ends no process (`heldLine`).
+     *
+     * @param printed - Of the line of a call, what the file of prints holds
+     *   before it goes: on the disk with the line, so that a run killed as
+     *   the call went has both.
      */
-    const append = (line: unknown): CallLine => {
+    const append = (line: unknown, printed?: string): CallLine => {
       if (!queued) {
         queued = true;
         void noteClock();
@@ -2700,6 +2746,7 @@ export class SyncRunCreations {
           }
           for (const each of said) await this.deps.appendFile(file, `${JSON.stringify(each)}\n`);
           if (before !== undefined) await this.deps.appendFile(file, `${JSON.stringify(before)}\n`);
+          if (printed !== undefined) await this.keepPrints(start.runId, printed);
           await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
         } catch (err: unknown) {
           failure = err instanceof Error ? err.message : String(err);
@@ -2758,18 +2805,22 @@ export class SyncRunCreations {
         else jobOf.delete(objectApiName);
         const at = new Date().toISOString();
         sentAt.set(objectApiName, at);
-        return append({
-          sending: {
-            object: objectApiName,
-            rows,
-            at,
-            ...(job !== '' ? { job } : {}),
-            ...(call?.upsert ? { upsert: true } : {}),
+        return append(
+          {
+            sending: {
+              object: objectApiName,
+              rows,
+              at,
+              ...(job !== '' ? { job } : {}),
+              ...(call?.upsert ? { upsert: true } : {}),
+            },
           },
-        });
+          prints.sending(objectApiName, at, job === '' ? call?.sent : undefined),
+        );
       },
       broken: (objectApiName, rows) => {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
+        prints.broke(objectApiName);
         const brokeAt = new Date().toISOString();
         append({
           broken: {
@@ -2782,6 +2833,7 @@ export class SyncRunCreations {
       },
       answered: (objectApiName, ids, ofNoRow = []) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
+        prints.answered(objectApiName);
         const unnamed = ofNoRow.filter((id) => idSchema.safeParse(id).success).length;
         if (unnamed > 0) {
           createdOfNoRow.set(objectApiName, (createdOfNoRow.get(objectApiName) ?? 0) + unnamed);
@@ -3033,6 +3085,10 @@ export class SyncRunCreations {
           },
         });
         await writes;
+        // Every call that answered is named by its records: their prints go.
+        const left = prints.ended();
+        if (left === 'none') await this.dropPrints(start.runId);
+        else if (left !== undefined) await this.keepPrints(start.runId, left);
         // The end is on the disk: a window that closes now loses a reading alone.
         await Promise.all([clockRead, noteClock()]);
         await writes;
@@ -3074,6 +3130,7 @@ export class SyncRunCreations {
       );
     }
     if (!run || run.runId !== runId) return undefined;
+    await this.withPrints(run);
     const removal = await this.readRemoval(runId);
     return removal ? asMadeAgain({ ...run, removal }) : run;
   }
@@ -3091,6 +3148,38 @@ export class SyncRunCreations {
       .map((file) => file.join(' '))
       .sort()
       .join('\n');
+  }
+
+  /**
+   * Hand a run read back the prints of its calls no answer came for, kept in
+   * their own file: read for a run that has one alone.
+   */
+  private async withPrints(run: SyncRunKept): Promise<void> {
+    if (!needsPrints(run)) return;
+    const text = await this.deps.readFile(this.printsPathOf(run.runId)).catch(() => undefined);
+    const kept = text === undefined ? [] : readCallPrints(text);
+    if (kept.length > 0) run[CALL_PRINTS] = kept;
+  }
+
+  /**
+   * Write what a run's file of prints holds, whole, through a file beside it
+   * renamed over it. One that could not be written stops nothing: the call
+   * goes, and what it writes, if no answer comes, is told as tied to nothing.
+   */
+  private async keepPrints(runId: string, text: string): Promise<void> {
+    const file = this.printsPathOf(runId);
+    const written = `${file}.${process.pid}.tmp`;
+    try {
+      await this.deps.writeFile(written, text);
+      await this.deps.rename(written, file);
+    } catch {
+      await this.deps.rm(written).catch(() => undefined);
+    }
+  }
+
+  /** Take away a run's file of prints: nothing of its calls is left to know by them. */
+  private async dropPrints(runId: string): Promise<void> {
+    await this.deps.rm(this.printsPathOf(runId)).catch(() => undefined);
   }
 
   /**
@@ -3127,6 +3216,7 @@ export class SyncRunCreations {
         if (text.includes('\n')) onUnread?.(filePath, 'it does not read as the file of a run');
         continue;
       }
+      await this.withPrints(run);
       let removal: SyncRunRemovalState | undefined;
       try {
         removal = await this.readRemoval(run.runId);
@@ -3254,7 +3344,15 @@ export class SyncRunCreations {
     });
     if (!line.success) return false;
     // On a line of its own, as an answer read back is.
-    return this.addToRunFile(runId, [JSON.stringify(line.data)]);
+    const added = await this.addToRunFile(runId, [JSON.stringify(line.data)]);
+    if (added) await this.dropPrintsDone(runId);
+    return added;
+  }
+
+  /** Drop the prints of a run once the last of its calls is settled: they tell nothing more. */
+  private async dropPrintsDone(runId: string): Promise<void> {
+    const run = await this.get(runId);
+    if (run && !needsPrints(run)) await this.dropPrints(runId);
   }
 
   /**
@@ -3280,13 +3378,19 @@ export class SyncRunCreations {
             callSettled: { object, at, by: 'found', settledAt: readAt },
           });
     if (!line.success) return false;
-    return this.addToRunFile(runId, [JSON.stringify(line.data)]);
+    const added = await this.addToRunFile(runId, [JSON.stringify(line.data)]);
+    if (added) await this.dropPrintsDone(runId);
+    return added;
   }
 
-  /** Forget a run: its file, what its removals did, and a scenario's companion file. */
+  /**
+   * Forget a run: its file, what its removals did, the prints of its calls,
+   * and a scenario's companion file.
+   */
   async forget(runId: string): Promise<void> {
     await this.deps.rm(this.runPath(runId));
     await this.deps.rm(this.removalPath(runId));
+    await this.deps.rm(this.printsPathOf(runId));
     await this.deps.rm(this.scenarioPath(runId));
   }
 
@@ -3336,6 +3440,7 @@ export class SyncRunCreations {
     const bytesOf = (run: SyncRunKept): number =>
       (sizes.get(path.basename(this.runPath(run.runId))) ?? 0) +
       (sizes.get(path.basename(this.removalPath(run.runId))) ?? 0) +
+      (sizes.get(path.basename(this.printsPathOf(run.runId))) ?? 0) +
       (sizes.get(path.basename(this.scenarioPath(run.runId))) ?? 0);
     const drop = async (run: SyncRunKept): Promise<void> => {
       await this.forget(run.runId);

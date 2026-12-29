@@ -36,9 +36,12 @@ export function seedWriterCalls(
 ): WriterCalls {
   const calls: WriterCalls = {
     // Each line handed back to the writer, which sends the call once it is written.
-    sending: (objectName, operation, rows) =>
+    sending: (objectName, operation, rows, _ids, _again, sent) =>
       creates(operation)
-        ? recorder.sending(objectName, rows, operation === 'upsert' ? { upsert: true } : undefined)
+        ? recorder.sending(objectName, rows, {
+            ...(operation === 'upsert' ? { upsert: true } : {}),
+            ...(sent ? { sent } : {}),
+          })
         : undefined,
     opened: (objectName, operation, rows, jobId) =>
       creates(operation)

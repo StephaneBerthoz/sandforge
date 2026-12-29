@@ -340,6 +340,30 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-unfinished-op-1')).toBeNull();
   });
 
+  it('never says nothing is left of a seed that holds a call no answer came for', () => {
+    // Its card said thirty accounts of the call might be in the org, under a
+    // line that said nothing was left to delete.
+    const nothing = { created: 0, left: [], inFlight: { objectApiName: 'Account', rows: 30 } };
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        { ...RUNS[0], ...nothing, runId: 'op-alone', unfinished: true },
+        { ...RUNS[1], ...nothing, runId: 'op-half' },
+        { ...RUNS[0], created: 0, left: [], runId: 'op-settled', unfinished: true },
+      ],
+    });
+
+    expect(screen.getByTestId('seed-run-history-state-op-alone').textContent).toBe(
+      'a call it sent is not settled: records it wrote may still be in the org',
+    );
+    expect(screen.getByTestId('seed-run-history-state-op-half').textContent).toMatch(
+      /^records deleted on 2026-10-17 .*; a call it sent is not settled: records it wrote may still be in the org$/,
+    );
+    expect(screen.getByTestId('seed-run-history-state-op-settled').textContent).toBe(
+      'nothing left to delete',
+    );
+  });
+
   it('says its own file stopped a seed and what to do, not that a window closed under it', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {
@@ -384,10 +408,10 @@ describe('SeedRunHistory', () => {
 
     // The sweep leaves the contacts and cases nothing ties to the seed.
     expect(screen.getByTestId('seed-run-history-hand-work-op-cut').textContent).toContain(
-      'Of Contact, the sweep counts but never deletes the records nothing ties to this seed',
+      'Of Contact, the sweep deletes the records it knows by the values the call sent',
     );
     expect(screen.getByTestId('seed-run-history-hand-work-op-more').textContent).toContain(
-      'delete there the ones this seed wrote',
+      'delete there only what you know this seed wrote',
     );
     expect(screen.queryByTestId('seed-run-history-hand-work-op-own')).toBeNull();
     expect(screen.getByTestId('seed-run-history-in-flight-op-cut').textContent).toBe(

@@ -41,6 +41,11 @@
  *   and is never taken unasked;
  * - later still, it is no longer told from hand work: tied to nothing.
  *
+ * A record of a call the run never had the answer of, told by the values the
+ * call sent (`callRowsRecognized.ts`), is `made` too, whenever it came: it is
+ * the run's own, named by none of its lines. It ties what is under it as the
+ * records the run names do, a removal already begun or not.
+ *
  * What the run's user created in the run's window tied to nothing is
  * `untied`: listed, kept unless asked for. Anything else found — tied to
  * nothing outside the window, or by Automated Process — is in no class.
@@ -163,6 +168,12 @@ export interface SweepAnchor {
    * `to` is then no later than when that call went, not when the org saved it.
    */
   cut?: true;
+  /**
+   * Set of a record the sweep found and told, by its values, to be one of a
+   * call the run never had the answer of: `created` by the run, and deleted
+   * by the sweep, not by the removal of the records the run names.
+   */
+  ofCall?: true;
 }
 
 /** A lookup of a record found, to a record a sweep knows. */
@@ -230,7 +241,14 @@ export interface SweepTie {
   class: SweepClass;
   /** Of `made`, created within {@link SAME_SAVE_MS} of its record. */
   sameSave: boolean;
+  /** Of `made`, a record of a call of the run no answer came for ({@link SweepAnchor.ofCall}). */
+  ofCall?: true;
   turn: SweepTurn;
+}
+
+/** Whether the removal deletes the record itself: one a sweep tells to be a call's is the sweep's to delete. */
+function deletedByTheRemoval(anchor: SweepAnchor | undefined): boolean {
+  return anchor?.kind === 'created' && !anchor.ofCall;
 }
 
 /** The rank of a class among those a record's ties give it: the best wins. */
@@ -330,7 +348,7 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
     const goes = candidate.references.some(
       (reference) =>
         reference.cascade &&
-        (input.anchors.get(reference.key)?.kind === 'created' ||
+        (deletedByTheRemoval(input.anchors.get(reference.key)) ||
           withCreated(reference.key, links + 1, seen)),
     );
     seen.delete(key);
@@ -349,16 +367,20 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
     // A record created once the removal was under way is its doing, unless a
     // call of the run may have written it since: tied to nothing then.
     const since = !(candidate.created < input.removalBegan);
-    if (since && !candidate.mayBeOfCall) continue;
-    let best: { class: Exclude<SweepClass, 'untied'>; sameSave: boolean } | undefined;
-    for (const root of since ? [] : (roots.get(candidate.key)?.keys() ?? [])) {
+    const ofCall = input.anchors.get(candidate.key)?.ofCall === true;
+    let best: { class: Exclude<SweepClass, 'untied'>; sameSave: boolean } | undefined = ofCall
+      ? { class: 'made', sameSave: false }
+      : undefined;
+    for (const root of ofCall ? [] : (roots.get(candidate.key)?.keys() ?? [])) {
       const anchor = input.anchors.get(root);
-      if (!anchor) continue;
+      // Since the removal began, only what a call that wrote after it brought.
+      if (!anchor || (since && !anchor.ofCall)) continue;
       const told = classFrom(candidate, anchor, input);
       if (!told) continue;
       if (!best || RANK[told.class] > RANK[best.class]) best = told;
       else if (told.class === best.class && told.sameSave) best = told;
     }
+    if (since && !candidate.mayBeOfCall && !best) continue;
     if (!best && input.madeEarlier?.has(candidate.key) && !candidate.automatedProcess) {
       best = { class: 'made', sameSave: false };
     }
@@ -371,7 +393,7 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
           ? 'after'
           : 'before';
     if (best) {
-      ties.set(candidate.key, { ...best, turn });
+      ties.set(candidate.key, { ...best, ...(ofCall ? { ofCall: true as const } : {}), turn });
       continue;
     }
     const inWindow = candidate.created >= input.window.from && candidate.created <= input.window.to;

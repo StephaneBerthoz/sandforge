@@ -59,7 +59,7 @@ function leftLines(
     ...line('runRemoval.sweep.callStays.untied', left.untied),
     ...line('runRemoval.sweep.callStays.handWork', left.handWork, {
       ...span(window),
-      rows: formatNumber(Math.min(call.rows, left.handWork)),
+      rows: formatNumber(Math.min(left.ofCall ?? call.rows, left.handWork)),
     }),
     ...line('runRemoval.sweep.callStays.kept', left.kept),
   ];

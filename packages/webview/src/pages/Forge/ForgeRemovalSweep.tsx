@@ -117,9 +117,11 @@ function perObject(counts: readonly ForgeRemovalLeftCount[]): string {
 
 /** How one object's records fall in the classes the extension put them in, those it found. */
 function classParts(t: TFunction, classes: ForgeSweepClasses): string[] {
-  const { made, sameSave = 0, madeOver, late, untied, changedDuring: during = 0 } = classes;
+  const { sameSave = 0, ofCall = 0, madeOver, late, untied, changedDuring: during = 0 } = classes;
+  const made = classes.made - ofCall;
   const changed = (classes.changed ?? 0) - during;
   return [
+    ofCall > 0 ? counted(t, 'runRemoval.sweep.classOfCall', ofCall) : '',
     made > 0 ? counted(t, 'runRemoval.sweep.classMade', made) : '',
     sameSave > 0 ? counted(t, 'runRemoval.sweep.classSameSave', sameSave) : '',
     madeOver > 0 ? counted(t, 'runRemoval.sweep.classMadeOver', madeOver) : '',
@@ -188,8 +190,11 @@ function ownWorkKey(
   }
   if (late) return 'runRemoval.sweep.ownWorkLate';
   // What it ties to the run, changed since or not: what a person made by
-  // hand under the run's records reads as the automation's all the same.
-  return holds(tiedOf) ? 'runRemoval.sweep.ownWork' : undefined;
+  // hand under the run's records reads as the automation's all the same. A
+  // record of a call is told by its values, never by what it hangs from.
+  return holds((classes) => tiedOf(classes) - (classes.ofCall ?? 0))
+    ? 'runRemoval.sweep.ownWork'
+    : undefined;
 }
 
 /** What a sweep's result says of what went along with the run's records, by class. */
@@ -458,7 +463,7 @@ function refusalReason(t: TFunction, reason: ForgeSweepRefusalReason): string {
       return [t(key), ...unendedWords(t, reason.unended)].join(' ');
     case 'handWork':
       return t(
-        reason.objects.some((object) => object.ofCalls !== undefined)
+        reason.objects.some((object) => (object.ofCalls ?? 0) > 0)
           ? 'runRemoval.sweep.refusalReason.handWorkOfCalls'
           : key,
         { objects: perObject(reason.objects) },
@@ -508,8 +513,11 @@ const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
   if (records.length === 0) return null;
   const named = records
     .slice(0, HAND_WORK_NAMED)
-    .map(({ id, name }) => (name === undefined ? id : `${name} (${id})`))
-    .join(', ');
+    .map(({ id, name, alike }) => {
+      const record = name === undefined ? id : `${name} (${id})`;
+      return alike ? t('runRemoval.sweep.handWorkAlike', { record }) : record;
+    })
+    .join(records.some(({ alike }) => alike) ? '; ' : ', ');
   return (
     <details className="ml-3">
       <summary className="cursor-pointer text-text-secondary">
@@ -578,7 +586,7 @@ const SweepNotes: React.FC<{
           <p>
             {/* The run's own calls that got no answer may have written them:
                 said to be made by hand, they were left as someone's. */}
-            {count.ofCalls === undefined
+            {!count.ofCalls
               ? counted(t, 'runRemoval.sweep.handWork', count.count, {
                   object: count.objectApiName,
                 })
@@ -807,6 +815,11 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
       {ownWork !== undefined && (
         <p data-testid="forge-sweep-own-work" className="text-status-warning">
           {t(ownWork)}
+        </p>
+      )}
+      {listing.found.some(({ classes }) => (classes?.ofCall ?? 0) > 0) && (
+        <p data-testid="forge-sweep-own-work-of-call" className="text-status-warning">
+          {t('runRemoval.sweep.ownWorkOfCall')}
         </p>
       )}
       {ticks && onTicksChange && listing.refusal === undefined && (

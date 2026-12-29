@@ -228,6 +228,18 @@ describe('watchingCalls', () => {
     expect(calls.callRefused()).toBe(true);
   });
 
+  it('hands on the rows each call sends, which its records are known by if no answer comes', () => {
+    const handed: unknown[] = [];
+    const calls = watchingCalls({
+      sending: (_object, _operation, _rows, ids, _again, sent) => void handed.push([ids, sent]),
+      answered: () => undefined,
+    });
+
+    void calls.sending('Contact', 'insert', 1, undefined, undefined, [{ LastName: 'One' }]);
+
+    expect(handed).toEqual([[undefined, [{ LastName: 'One' }]]]);
+  });
+
   it('says none was refused for the line an update is given once it answered, which no call awaits', async () => {
     const calls = watchingCalls(
       syncWriterCalls(bothRecorders(memoryCreations('run-1'), refusingFile())),

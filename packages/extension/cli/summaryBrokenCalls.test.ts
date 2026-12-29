@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CALL_PRINTS } from '../src/core/common/callPrints.js';
 import { readRunFile, type SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 
@@ -87,6 +88,20 @@ describe('withBrokenCallsOfRunFile', () => {
       expect.objectContaining({ objectApiName: 'Contact', rows: 1, ids: [held], broke: true }),
     ]);
     expect(callStore).toBeDefined();
+  });
+
+  it('reads what tells the records of those calls, kept beside the file', () => {
+    const file = fileOf(join(dir, 'runs', 'run-1.ndjson'), 'run-1');
+    const call = { at: AT, fields: ['LastName'], shapes: [{ of: [0], prints: ['abcdefghijkl'] }] };
+    const key = 'k'.repeat(43);
+    writeFileSync(
+      join(dir, 'runs', 'run-1.prints.json'),
+      JSON.stringify({ version: 1, key, calls: [{ object: 'Contact', ...call }] }),
+    );
+
+    const { run } = withBrokenCallsOfRunFile(fromSummary('run-1'), file);
+
+    expect(run[CALL_PRINTS]).toEqual([{ objectApiName: 'Contact', key, ...call }]);
   });
 
   it('reads how far the org’s clock stood as the run wrote, of a run no call of which broke', () => {

@@ -360,8 +360,7 @@ export function watchingCalls(calls: WriterCalls): WriterCalls & {
   };
   return {
     ...calls,
-    sending: (objectName, operation, rows, ids, again) =>
-      watched(calls.sending(objectName, operation, rows, ids, again)),
+    sending: (...call) => watched(calls.sending(...call)),
     ...(calls.opened
       ? {
           opened: (objectName, operation, rows, jobId) =>

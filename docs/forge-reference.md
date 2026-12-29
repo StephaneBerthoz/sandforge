@@ -484,6 +484,22 @@ What it cannot tell:
 - **A change of an object that does not say who changed its records**: told until the first delete only.
 - **What goes along with a deleted record**, where parents go first, as in an emptying: a contact someone changes as its account is deleted goes with the account.
 
+### The records of a call no answer came for
+
+A sync or a seed killed while a call to the org was out, or cut off from the network during one, leaves up to 200 records it cannot name: the org wrote them and gave their Ids to no one. Before each such call goes, the run keeps beside its file one print of each row it sends: a keyed digest of the row's values taken together, under a key drawn for that run, never a value and never a digest of one field. A few kilobytes whatever the size of the run, the key and the prints are deleted once every call answered, or once the call is settled.
+
+Once the org can no longer be running the call, ten minutes after it went, the run's sweep reads back the records the run's user created in those ten minutes and has not changed since, and takes as the run's own, with what the org's automation made under them, those that hold the values of a row the call sent. What the org does to a value as it saves it, blanks trimmed, an address in lower case, a date in another zone, does not hide a record; a field the call did not send is not looked at. The sweep's list counts them apart, **written by the run's call that got no answer**, before anything is deleted.
+
+What stays, listed with its name and its Id for you to look at:
+
+- a record whose values are those of no row, or whose row the org's automation changed as it saved it;
+- a record found alone: a person who types again the one row an import seemed to have lost leaves the same record as the call would. The list says that it holds the values of a row the call sent;
+- a row the call wrote and a person typed again: neither is taken, both are named so;
+- rows that tell nothing: two alike in one call, or one with no text of its own, a record type, a lookup or a tick alone;
+- the records of an object of which a field the call sent cannot be read, or is encrypted or computed by the org.
+
+**What it cannot tell.** The same rows loaded a second time in one save by another tool, as the run's user, within ten minutes of a call that wrote nothing, read as the call's. The runs of SandForge on this machine are told apart by their own files; another tool is not, and the list says so: check the names before you confirm. Records are deleted into the recycle bin.
+
 ## Resume a run that stopped
 
 Every clone that writes keeps a journal of what it writes as it goes — the

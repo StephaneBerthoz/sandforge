@@ -1,7 +1,8 @@
 import type { Connection } from 'jsforce';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
-import type { BulkDataWriterDeps } from './BulkDataWriter.js';
+import type { BulkDataWriterDeps, SentAgainOfItself, WriterCalls } from './BulkDataWriter.js';
+import { tellOneMoreSend } from '../../core/engine/sameSentTwice.js';
 import {
   BulkApiExecutor as RealBulkApiExecutor,
   type BulkApiExecutor,
@@ -745,6 +746,69 @@ describe('BulkDataWriter', () => {
         'sending insert Account 1',
         'call 1',
         'answered insert Account 001002',
+      ]);
+    });
+
+    it('hands the run the rows of a REST call as it sends them, and none of a job or a delete', async () => {
+      const handed: Array<[string, number | undefined]> = [];
+      const calls: WriterCalls = {
+        sending: (_object, operation, _rows, _ids, _again, sent) => {
+          handed.push([operation, sent?.length]);
+        },
+        answered: () => undefined,
+      };
+      const rest = createHarness();
+      rest.sobject.create.mockResolvedValue(okResults(2, 0));
+      await new BulkDataWriter({ ...rest.deps, calls }).insert('Account', makeRecords(2), 200);
+      const bulk = createHarness({ useBulkApi: true });
+      bulk.executeBulk.mockResolvedValue({
+        outcomes: [{ recordIndex: 0, id: '001BULK', success: true }],
+      });
+      await new BulkDataWriter({ ...bulk.deps, calls }).insert('Account', makeRecords(1), 200);
+
+      expect(handed).toEqual([
+        ['insert', 2],
+        ['insert', undefined],
+      ]);
+    });
+
+    it('hands them again with the line of a call that goes again, whose records are known by it alone', async () => {
+      const handed: Array<[SentAgainOfItself | undefined, number | undefined]> = [];
+      const calls: WriterCalls = {
+        sending: (_object, _operation, _rows, _ids, again, sent) => {
+          handed.push([again, sent?.length]);
+        },
+        answered: () => undefined,
+      };
+      const { sobject, deps } = createHarness();
+      sobject.create.mockImplementation(async () => {
+        await tellOneMoreSend();
+        return okResults(2, 0);
+      });
+
+      await new BulkDataWriter({ ...deps, calls }).insert('Account', makeRecords(2), 200);
+
+      expect(handed).toEqual([
+        [undefined, 2],
+        [{ answerLost: false }, 2],
+      ]);
+    });
+
+    it('has a run keep those rows as prints with the line of their call', () => {
+      const handed: unknown[] = [];
+      const calls = syncWriterCalls({
+        note: () => undefined,
+        sending: (_object: string, _rows: number, call: unknown) => void handed.push(call),
+      } as never);
+
+      void calls.sending('Account', 'insert', 1, undefined, undefined, [{ Name: 'One' }]);
+      void calls.sending('Account', 'upsert', 1, undefined, undefined, [{ Name: 'One' }]);
+      void calls.sending('Account', 'insert', 300);
+
+      expect(handed).toEqual([
+        { sent: [{ Name: 'One' }] },
+        { upsert: true, sent: [{ Name: 'One' }] },
+        {},
       ]);
     });
 

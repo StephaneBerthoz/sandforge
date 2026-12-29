@@ -2208,6 +2208,8 @@
       "historyRemoved": "records deleted on {{date}}",
       "historyPartlyRemoved": "records deleted in part on {{date}}: what is left can be deleted",
       "historyNothingLeft": "nothing left to delete",
+      "historyCallOpen": "a call it sent is not settled: records it wrote may still be in the org",
+      "historyRemovedCallOpen": "records deleted on {{date}}; a call it sent is not settled: records it wrote may still be in the org",
       "historyRefused": "its records cannot be deleted from here",
       "historyUnfinished": "partial: the seed stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted",
       "historyStoppedByFile": "partial: it stopped by itself — the file on this machine that lists what it creates took no more lines — and sent nothing after that. Free some disk space, or restore the right to write there. The last records it wrote may be missing here: delete this seed's records with “Sweep first” ticked, which looks for them",
@@ -2235,7 +2237,7 @@
       "callProductionWord": "{{call}} stays named: no sweep deletes in {{org}}, a production org, and no list can look for what the seed's user created, the seed having neither kept that user nor written a record that tells it. Once you are sure nothing of the call is left in {{org}}, the command line settles it at your word, deleting nothing:",
       "nothingLeftToConfirm": "The list above settled the call, and nothing else is left of this seed for a removal to delete. Close this window: nothing was deleted.",
       "resultLeftOpen": "Every record this seed's file names was deleted from {{org}}; what is said above may still be there.",
-      "callHandWork": "Of {{object}}, the sweep counts but never deletes the records nothing ties to this seed: they may be someone's work. Look in the org at those created from {{since}} on, delete there the ones this seed wrote, then delete the seed's records again with “Sweep first” ticked. Should others stay there, that removal gives the command that settles the call at your word."
+      "callHandWork": "Of {{object}}, the sweep deletes the records it knows by the values the call sent, once the call can no longer run, and lists without deleting them the others created from {{since}} on that nothing ties to this seed: they may be someone's work. Look at those in the org, and delete there only what you know this seed wrote. That removal then gives the command that settles the call at your word."
     },
     "start": {
       "otherWays": "Other ways to seed",
@@ -10224,6 +10226,7 @@
       "leftInPlace": "Left, whatever the sweep is asked — records of an object the configuration deactivates and never deletes, and what hangs from them alone: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, or what the run itself wrote in a call no answer came for",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, or, for {{ofCalls}} of them at most, what the run itself wrote in a call no answer came for",
+      "handWorkAlike": "{{record}}, which holds the values of a row the call sent",
       "unread": "Not looked at, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "The org does not let it be queried.",
@@ -10292,6 +10295,8 @@
       "classMade_other": "{{formatted}} made for the run",
       "classSameSave_one": "{{formatted}} of them within two seconds of its record, the surest",
       "classSameSave_other": "{{formatted}} of them within two seconds of their record, the surest",
+      "classOfCall_one": "{{formatted}} written by the run's call that got no answer, known by the values the call sent",
+      "classOfCall_other": "{{formatted}} written by the run's call that got no answer, known by the values the call sent",
       "classMadeOver_one": "{{formatted}} made on a record it wrote over",
       "classMadeOver_other": "{{formatted}} made on records it wrote over",
       "classLate_one": "{{formatted}} came late, kept unless asked",
@@ -10306,6 +10311,7 @@
       "ownWorkLate": "As you also delete what came late, records you created yourself as the run's user under the run's records within a quarter of an hour of them read as the automation's, and a record you changed before the run's last write reads as unchanged: check the names before you confirm.",
       "ownWorkUntied": "As you also delete what is tied to nothing of the run, records you created yourself as the run's user during the run, or under its records within a minute of them, read as the automation's, and a record you changed before the run's last write reads as unchanged: check the names before you confirm.",
       "ownWorkLateUntied": "As you also delete what came late and what is tied to nothing of the run, records you created yourself as the run's user during the run, or under its records within a quarter of an hour of them, read as the automation's, and a record you changed before the run's last write reads as unchanged: check the names before you confirm.",
+      "ownWorkOfCall": "A record is known as the call's by its values and by when it was created. Had you loaded the same rows again with another tool, as the run's user, within ten minutes of the call, the two could not be told apart: check the names before you confirm.",
       "tickLate_one": "Also delete {{formatted}} record that came late ({{objects}}): tied to the run's records, but created more than a minute after them, or by the org's Automated Process user",
       "tickLate_other": "Also delete {{formatted}} records that came late ({{objects}}): tied to the run's records, but created more than a minute after them, or by the org's Automated Process user",
       "tickUntied_one": "Also delete {{formatted}} record tied to nothing of the run ({{objects}}): the run's user created it during the run, and nothing links it to the run's records",

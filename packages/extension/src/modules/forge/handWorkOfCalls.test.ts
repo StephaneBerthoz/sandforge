@@ -37,6 +37,28 @@ describe('hand work, told apart from what the run’s own calls may have written
     expect(handWorkFound('Account', found(2))).toEqual(answered);
   });
 
+  it('leaves to the calls no more than the rows none of whose records were told, and none once all were', () => {
+    const calls = [{ objectApiName: 'Lead', rows: 25 }];
+
+    expect(handWorkFound('Lead', found(5), calls, 23).ofCalls).toBe(2);
+    // One was told for each row sent: what else is there is someone's.
+    const typed = handWorkFound('Lead', found(5), calls, 25);
+    expect(typed.ofCalls).toBe(0);
+    expect(mayBeOfCalls([typed])).toBe(false);
+    expect(handWorkCounts([typed])).toBe('Lead: 5');
+  });
+
+  it('names first, and marks, those that hold the values of a row a call sent', () => {
+    const { records } = handWorkFound('Lead', [
+      { id: 'id-1', name: 'My own lead' },
+      { id: 'id-2', name: 'Riverside Clinic', alike: true },
+    ]);
+    expect(records).toEqual([
+      { id: 'id-2', name: 'Riverside Clinic', alike: true },
+      { id: 'id-1', name: 'My own lead' },
+    ]);
+  });
+
   it('gives the Id and the name of each, a name that is its Id left out, and only counts them once swept', () => {
     // Counted alone, the person told to look at them had nothing to find them by.
     const listed = handWorkFound('Case', [

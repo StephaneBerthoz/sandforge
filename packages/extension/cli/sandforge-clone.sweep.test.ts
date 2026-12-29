@@ -901,6 +901,47 @@ describe('sweepListingLines', () => {
     expect(lines.at(-1)).toContain('check the names before a --sweep');
   });
 
+  it('says apart what it knows as the call’s by the values sent, and what that cannot tell', () => {
+    const lines = sweepListingLines(
+      {
+        ...TIED,
+        found: [
+          {
+            objectApiName: 'Account',
+            count: 31,
+            names: ['Riverside Clinic'],
+            classes: { made: 31, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+          },
+        ],
+        untied: undefined,
+        late: undefined,
+        handWork: [
+          {
+            objectApiName: 'Account',
+            count: 2,
+            ofCalls: 0,
+            records: [
+              { id: '001000000000001AAA', name: 'Harbour School', alike: true },
+              { id: '001000000000002AAA', name: 'Mine' },
+            ],
+          },
+        ],
+      },
+      'TGT',
+    );
+
+    expect(lines).toContain(
+      "  Account: 31 — 30 written by the run's call that got no answer, known by the values it sent, " +
+        '1 made for the run (Riverside Clinic, …)',
+    );
+    const said = lines.join('\n');
+    expect(said).toContain('the same rows loaded again with another tool');
+    expect(said).toContain('Account: 2 (left): hand work, likely');
+    expect(said).toContain(
+      'Harbour School (001000000000001AAA) with the values of a row the call sent',
+    );
+  });
+
   it('takes what came late and what is tied to nothing when asked, and says no more that they are kept', () => {
     const lines = sweepListingLines(TIED, 'TGT', { sweepLate: true, sweepUntied: true });
 

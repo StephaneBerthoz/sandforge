@@ -15,11 +15,14 @@ const CONTACT_FIELDS: ReadonlyArray<readonly [string, string, string?]> = [
 /**
  * Contacts described as a real org describes them, records that may be read
  * and deleted among them, for a sweep of `org` to look at them.
+ *
+ * @param texts - Fields of text beside those: what a call sent, read back.
  */
-export function describeContacts(org: MemoryRemovalOrg): void {
+export function describeContacts(org: MemoryRemovalOrg, texts: readonly string[] = []): void {
+  const written = texts.map((name): readonly [string, string, string?] => [name, 'string']);
   org.changeSchema(
     'Contact',
-    CONTACT_FIELDS.map(([name, type, to]) => ({
+    [...CONTACT_FIELDS, ...written].map(([name, type, to]) => ({
       name,
       label: name,
       type,

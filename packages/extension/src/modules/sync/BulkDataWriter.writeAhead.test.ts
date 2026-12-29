@@ -21,6 +21,7 @@ import path, { join, resolve } from 'node:path';
 import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { CALL_PRINTS } from '../../core/common/callPrints.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { MAY_HAVE_BEEN_DONE } from '../../core/engine/brokenCall.js';
 import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
@@ -114,6 +115,10 @@ describe('a Sync run killed the moment its writer sends', () => {
       expect(run.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 2 });
       expect(restCallsOpen(run)).toEqual([
         { objectApiName: 'Contact', rows: 2, at: run.inFlight?.at },
+      ]);
+      // And what tells the records of that call, were the org to write them.
+      expect(run[CALL_PRINTS]).toEqual([
+        expect.objectContaining({ objectApiName: 'Contact', at: run.inFlight?.at }),
       ]);
       expect(run.created).toEqual([{ objectApiName: 'Contact', ids: expect.any(Array) }]);
       expect(await openForTheNextRun()).toEqual([

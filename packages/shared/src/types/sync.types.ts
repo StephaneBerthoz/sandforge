@@ -938,6 +938,12 @@ export interface CallStaysLeft {
   untied: number;
   /** Tied to nothing, on an object people fill by hand: the call's, or someone's, which no sweep takes. */
   handWork: number;
+  /**
+   * Of `handWork`, how many the call can have written at most: its rows, less
+   * the records told to be its own (`ForgeSweepClasses.ofCall`). Absent, as
+   * many as its rows.
+   */
+  ofCall?: number;
   /** Kept by the sweep, or refused by the org. */
   kept: number;
 }

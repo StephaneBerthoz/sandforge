@@ -67,6 +67,24 @@ describe('seedWriterCalls', () => {
   });
 });
 
+describe('the rows of a call, handed on for its records to be known by', () => {
+  const sent = [{ LastName: 'One' }, { LastName: 'Two' }];
+
+  it('hands the recorder those of a REST call that creates, a seed’s own insert included', () => {
+    const handed: unknown[] = [];
+    const kept: Pick<SeedRunRecorder, 'sending' | 'answered'> = {
+      sending: (_object, _rows, call) => void handed.push(call),
+      answered: () => undefined,
+    };
+
+    seedWriterCalls(kept).sending('Contact', 'insert', 2, undefined, undefined, sent);
+    seedWriterCalls(kept).sending('Contact', 'upsert', 2, undefined, undefined, sent);
+    seedInsertCalls(kept).sending('Contact', 2, { sent });
+
+    expect(handed).toEqual([{ sent }, { upsert: true, sent }, { sent }]);
+  });
+});
+
 describe('the line each call waits for', () => {
   /** A recorder whose every `sending` hands back the promise of its line, kept in order. */
   function lineKeeping() {

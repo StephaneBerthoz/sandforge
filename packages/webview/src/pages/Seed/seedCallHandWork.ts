@@ -5,9 +5,10 @@ import { formatStoredDate } from '../../utils/formatters';
 
 /**
  * What the sweep that settles a seed's call leaves to delete by hand, for an
- * object people fill by hand: of accounts or contacts nothing ties to the
- * seed, it gives a count, and deletes none. Undefined for any other object,
- * whose records of the call the sweep takes.
+ * object people fill by hand: of the accounts or contacts nothing ties to the
+ * seed, it deletes those it knows by the values the call sent, and lists the
+ * others. Undefined for any other object, whose records of the call the sweep
+ * takes.
  *
  * @param startedAt - When the seed began: what its records are looked for from, when its file dates no call.
  */

@@ -250,12 +250,16 @@ export interface SeedInsertDeps {
 export interface SeedInsertCalls {
   /**
    * A call of `rows` records of an object is about to go; `call.job` once the
-   * org opened its job.
+   * org opened its job, `call.sent` the records a REST call sends.
    *
    * @returns The promise of its line in the run's file: the call goes, or the
    *   job is closed, once it is written; nothing for a hook that keeps none.
    */
-  sending(objectApiName: string, rows: number, call?: { job?: string }): CallLine;
+  sending(
+    objectApiName: string,
+    rows: number,
+    call?: { job?: string; sent?: ReadonlyArray<Record<string, unknown>> },
+  ): CallLine;
   /** The call answered: the records it created, none included. */
   answered(objectApiName: string, ids: readonly string[]): void;
   /**
@@ -554,7 +558,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           // queue and left, the line came after the call, and a run killed
           // in between named nothing of it.
           try {
-            await deps.calls?.sending(objectApiName, batch.length);
+            await deps.calls?.sending(objectApiName, batch.length, { sent: batch });
           } catch (err: unknown) {
             // Its line refused, the call is not sent, nor any after it.
             if (!(err instanceof RunFileLineError)) throw err;
@@ -568,7 +572,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
             // of a run killed during it looks a minute past that. Dated by
             // its first try alone, a call tried again after a wait wrote past
             // the window the sweep looked through, and was settled all the same.
-            if (tries++ > 0) await deps.calls?.sending(objectApiName, batch.length);
+            if (tries++ > 0) {
+              await deps.calls?.sending(objectApiName, batch.length, { sent: batch });
+            }
             // Seeded rows are invented and land in an org that may already
             // hold rows like them — a duplicate rule stops exactly that. Forge
             // learnt it in 1.25.3 and Sync in 1.28.0; a hundred seeded

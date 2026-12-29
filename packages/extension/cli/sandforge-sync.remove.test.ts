@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeSweepListing, ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
+import { CALL_PRINTS_SUFFIX } from '../src/core/common/callPrints.js';
+import { newPrintKey, printsOf } from '../src/core/common/rowPrints.js';
 import { describeContacts } from '../src/test/describedContacts.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
@@ -2242,6 +2244,66 @@ describe('sandforge-sync --remove', () => {
         });
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(org.deletes).toEqual([]);
+      });
+
+      it('deletes with the run the contacts it knows by the values the call sent, and settles the call', async () => {
+        // Forty seconds after the run was killed, the org wrote them, tied to
+        // nothing: called someone's, they stayed, and the next run wrote them again.
+        const after = new Date(Date.parse(at) + 40_000).toISOString();
+        const names = ['Imported One', 'Imported Two', 'Imported Three'];
+        names.forEach((LastName, n) =>
+          org.add(
+            'Contact',
+            { Id: fakeId('003', n + 7), LastName, CreatedById: MEMORY_ORG_USER },
+            after,
+          ),
+        );
+        org.add(
+          'Contact',
+          { Id: fakeId('003', 10), LastName: 'Typed', CreatedById: MEMORY_ORG_USER },
+          after,
+        );
+        describeContacts(org, ['LastName']);
+        const key = newPrintKey();
+        const prints = printsOf(
+          key,
+          'Contact',
+          names.map((LastName) => ({ LastName })),
+        );
+        const printsFile = runFile.replace(/\.ndjson$/, CALL_PRINTS_SUFFIX);
+        writeFileSync(
+          printsFile,
+          JSON.stringify({
+            version: 1,
+            key,
+            calls: [{ object: 'Contact', at, fields: prints?.fields, shapes: prints?.shapes }],
+          }),
+        );
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        expect(JSON.parse(stdout).listing.found).toEqual([
+          expect.objectContaining({
+            objectApiName: 'Contact',
+            count: 3,
+            classes: { made: 3, ofCall: 3, madeOver: 0, late: 0, untied: 0 },
+          }),
+        ]);
+        expect(org.deletes).toEqual([]);
+        stdout = '';
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+        // The account of the run and the three of its call; not the one typed.
+        expect(org.all('Account').some((row) => row.Id === A2)).toBe(false);
+        expect(org.all('Contact').map((row) => row.Id)).toContain(fakeId('003', 10));
+        expect(org.all('Contact').map((row) => row.LastName)).not.toContain('Imported One');
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'sweep' });
+        expect(process.exit).not.toHaveBeenCalled();
+        expect(exit.stderr()).toContain('known by the values it sent');
+        expect(existsSync(printsFile)).toBe(false);
+        // Neither the key nor a print is said anywhere.
+        expect(stdout + exit.stderr()).not.toContain(key);
       });
     });
 

@@ -18,6 +18,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CALL_PRINTS } from '../../core/common/callPrints.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import { restCallsOpen } from '../sync/inFlightCall.js';
@@ -87,6 +88,10 @@ describe('a seed killed the moment its insert sends', () => {
       expect(run.created).toEqual([{ objectApiName: 'Contact', ids: expect.any(Array) }]);
       expect(restCallsOpen(run)).toEqual([
         { objectApiName: 'Contact', rows: 2, at: run.inFlight?.at },
+      ]);
+      // And what tells the records of that call, were the org to write them.
+      expect(run[CALL_PRINTS]).toEqual([
+        expect.objectContaining({ objectApiName: 'Contact', at: run.inFlight?.at }),
       ]);
     }
   });

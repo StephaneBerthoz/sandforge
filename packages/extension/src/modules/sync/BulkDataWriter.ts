@@ -430,6 +430,9 @@ export interface WriterCalls {
    * @param again - Given when the call the last line named goes again of
    *   itself, the network having broken it (`sameSentTwice.ts`): this line
    *   dates it by that send, from which the org may run it ten minutes more.
+   * @param sent - Of a REST call that writes records, its rows as it sends
+   *   them: what the run's file knows their records by if no answer comes
+   *   (`SendingCall.sent`).
    */
   sending(
     objectName: string,
@@ -437,6 +440,7 @@ export interface WriterCalls {
     rows: number,
     ids?: readonly string[],
     again?: SentAgainOfItself,
+    sent?: ReadonlyArray<Record<string, unknown>>,
   ): CallLine;
   /**
    * The call {@link sending} announced is a Bulk API job, which the org has
@@ -557,11 +561,7 @@ function bothCalls(
       (await more.before?.(objectName, operation, rows, externalIdField, leaving)),
     ...(leaves ? { leaves } : {}),
     // The call goes once each hook's line is written.
-    sending: (objectName, operation, rows, ids, again) =>
-      bothLines(
-        own.sending(objectName, operation, rows, ids, again),
-        more.sending(objectName, operation, rows, ids, again),
-      ),
+    sending: (...call) => bothLines(own.sending(...call), more.sending(...call)),
     opened: (objectName, operation, rows, jobId) =>
       bothLines(
         own.opened?.(objectName, operation, rows, jobId),
@@ -678,13 +678,12 @@ export function syncWriterCalls(
         }
       : {}),
     // Each line handed back to the writer, which sends the call once it is written.
-    sending: (objectName, operation, rows, ids, again) => {
+    sending: (objectName, operation, rows, ids, again, sent) => {
       if (creates(operation)) {
-        return recorder.sending?.(
-          objectName,
-          rows,
-          operation === 'upsert' ? { upsert: true } : undefined,
-        );
+        return recorder.sending?.(objectName, rows, {
+          ...(operation === 'upsert' ? { upsert: true } : {}),
+          ...(sent ? { sent } : {}),
+        });
       }
       const named = ids && recorder.deleting?.(objectName, ids);
       if (named === undefined) return recorder.writing?.(objectName, rows);
@@ -2125,8 +2124,10 @@ export class BulkDataWriter {
       // line refused then keeps it from going again, and the call is broken,
       // which its first send may have written.
       const ids = deletedIds(operation, batch);
+      const sent =
+        operation === 'delete' ? undefined : (batch as unknown as Array<Record<string, unknown>>);
       const say = async (again?: SentAgainOfItself): Promise<void> => {
-        await calls?.sending(objectName, operation, batch.length, ids, again);
+        await calls?.sending(objectName, operation, batch.length, ids, again, sent);
       };
       const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
         await say();

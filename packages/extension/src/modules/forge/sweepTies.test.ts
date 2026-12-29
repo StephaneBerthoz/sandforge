@@ -401,6 +401,45 @@ describe('objectsMaybeTied: what a lookup that could not be read may tie', () =>
   });
 });
 
+describe('sweepTiesOf: a record a call that never answered wrote, told by its values', () => {
+  const account = key('001', 1);
+  const task = key('00T', 1);
+  /** Eight minutes after the run's case, once a first removal was under way. */
+  const CAME = 8 * 60_000;
+  const cut = (overrides: Partial<SweepTieInput> = {}): Partial<SweepTieInput> => ({
+    anchors: new Map<string, SweepAnchor>([
+      [CASE, created()],
+      [account, { ...created(RUN_CASE_AT + CAME), ofCall: true }],
+    ]),
+    window: { from: RUN_FIRST, to: RUN_LAST + 60_000 },
+    removalBegan: RUN_CASE_AT + 100_000,
+    ...overrides,
+  });
+
+  it('is made for the run whenever it came, and said to be the call’s', () => {
+    const ties = sweepTiesOf(input([{ ...found(account, CAME), mayBeOfCall: true }], cut()));
+    expect(ties.get(account)).toEqual({
+      class: 'made',
+      sameSave: false,
+      ofCall: true,
+      turn: 'before',
+    });
+  });
+
+  it('ties what is under it, a removal begun or not, which goes on its own as the sweep deletes both', () => {
+    const ties = sweepTiesOf(
+      input([found(account, CAME), found(task, CAME + 1_000, [under(account, true)])], cut()),
+    );
+    expect(ties.get(task)).toEqual({ class: 'made', sameSave: true, turn: 'before' });
+  });
+
+  it('ties nothing that came long after it, nor what came as the removal ran under another record', () => {
+    const late = found(task, CAME + 16 * 60_000, [under(account)]);
+    const other = found(key('00T', 2), CAME, [under(CASE)]);
+    expect(sweepTiesOf(input([found(account, CAME), late, other], cut())).size).toBe(1);
+  });
+});
+
 describe('madeKept: what the sweeps of a run found made for it', () => {
   const made = (prefix: string, n: number): string => `${key(prefix, n)}AAA`;
 

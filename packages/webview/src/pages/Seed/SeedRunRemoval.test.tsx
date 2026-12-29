@@ -670,8 +670,10 @@ describe('SeedRunRemoval', () => {
         "first” ticked: the sweep looks for it in the call's window, and settles the call once " +
         'nothing of it is left there.',
     );
-    // What that sweep leaves: contacts nothing ties to the seed.
-    expect(alone).toContain('Of Contact, the sweep counts but never deletes the records');
+    // What that sweep takes and leaves: contacts nothing ties to the seed.
+    expect(alone).toContain(
+      'Of Contact, the sweep deletes the records it knows by the values the call sent',
+    );
 
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
     expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(

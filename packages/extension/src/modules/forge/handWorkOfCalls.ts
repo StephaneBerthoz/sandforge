@@ -36,26 +36,36 @@ export function unansweredOf(
 /**
  * The hand work found of an object, which records it is, and how much of it
  * the run's unanswered calls can have made. Counted alone, the person told to
- * look at them had no way to find them.
+ * look at them had no way to find them. One that holds the values of a row a
+ * call sent, with nothing to say who wrote them, is marked (`alike`).
+ *
+ * @param told - How many records of the object were told to be the calls'
+ *   own (`callRowsRecognized.ts`): that many fewer of these can be.
  */
 export function handWorkFound(
   objectApiName: string,
   found: ReadonlyArray<ForgeSweepHandWorkRecord>,
   unanswered: readonly UnansweredRows[] = [],
+  told = 0,
 ): ForgeSweepHandWork {
   const count = found.length;
-  const rows = unanswered
+  const sent = unanswered
     .filter((one) => one.objectApiName.toLowerCase() === objectApiName.toLowerCase())
     .reduce((sum, one) => sum + one.rows, 0);
   return {
     objectApiName,
     count,
-    ...(rows > 0 ? { ofCalls: Math.min(rows, count) } : {}),
-    // A record without a name is named by its Id: said once.
-    records: found.map(({ id, name }) => ({
-      id,
-      ...(name !== undefined && name !== id ? { name } : {}),
-    })),
+    // None, once a record was told for every row sent: these are someone's.
+    ...(sent > 0 ? { ofCalls: Math.min(Math.max(0, sent - told), count) } : {}),
+    // A record without a name is named by its Id: said once. Those that hold
+    // a row's values come first: the ones the person has most to look at.
+    records: [...found.filter(({ alike }) => alike), ...found.filter(({ alike }) => !alike)].map(
+      ({ id, name, alike }) => ({
+        id,
+        ...(name !== undefined && name !== id ? { name } : {}),
+        ...(alike ? { alike } : {}),
+      }),
+    ),
   };
 }
 
@@ -79,7 +89,7 @@ export function handWorkCounts(counts: readonly ForgeSweepHandWork[]): string {
     .map(
       ({ objectApiName, count, ofCalls }) =>
         `${objectApiName}: ${count}` +
-        (ofCalls === undefined ? '' : ` (at most ${ofCalls} of them the run's own)`),
+        (!ofCalls ? '' : ` (at most ${ofCalls} of them the run's own)`),
     )
     .join(', ');
 }

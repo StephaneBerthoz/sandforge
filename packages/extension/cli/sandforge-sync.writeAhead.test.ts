@@ -189,6 +189,14 @@ function runFileLines(): string[] {
   );
 }
 
+/** What tells the records of the run's calls no answer came for, kept beside its file, as it is now. */
+function printsKept(): string[] {
+  const runs = join(dir, 'sync-runs');
+  return readdirSync(runs)
+    .filter((name) => name.endsWith('.prints.json'))
+    .map((name) => readFileSync(join(runs, name), 'utf8'));
+}
+
 /** The saved configuration the probe's run is of: the contacts, inserted. */
 function savedConfiguration(): string {
   const file = join(dir, 'write-ahead.sandforge-sync.json');
@@ -221,12 +229,21 @@ function savedConfiguration(): string {
 describe('sandforge-sync, the line of each call on the disk before the call goes', () => {
   it("has the run's file name each call as the target is sent it", async () => {
     const seen: string[][] = [];
-    orgs(() => seen.push(runFileLines()));
+    const printed: string[] = [];
+    orgs(() => {
+      seen.push(runFileLines());
+      printed.push(...printsKept());
+    });
 
     await main(lineOf('--source', 'SRC', '--target', 'TGT', '--object', 'Account', '--json'));
 
     expect(seen).toHaveLength(1);
     expect(seen[0]?.at(-1)).toMatch(/^\{"sending":\{"object":"Account","rows":2,/);
+    // And what tells the records of that call, until it answers.
+    expect(printed.map((text) => JSON.parse(text))).toEqual([
+      expect.objectContaining({ calls: [expect.objectContaining({ object: 'Account' })] }),
+    ]);
+    expect(printsKept()).toEqual([]);
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
   });
 

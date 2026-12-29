@@ -13,11 +13,14 @@
  * of any other file, or one that cannot be read, nothing.
  *
  * With them, how far the org's clock stood from this machine's as the run
- * wrote (`SyncRunKept.clock`), which the summary does not say either.
+ * wrote (`SyncRunKept.clock`), which the summary does not say either, and the
+ * prints of the rows of those calls, kept beside the file, which tell their
+ * records (`callPrints`).
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { CALL_PRINTS, readCallPrints, type CallPrints } from '../src/core/common/callPrints.js';
 import {
   nodeSyncRunCreations,
   readRunFile,
@@ -29,6 +32,15 @@ import {
 function dateOf(a: string | undefined, b: string | undefined, later: boolean): string | undefined {
   if (a === undefined || b === undefined) return a ?? b;
   return Date.parse(a) > Date.parse(b) === later ? a : b;
+}
+
+/** The prints of the rows of a run's calls, kept beside its file; none when there is none. */
+function printsKeptIn(file: string): CallPrints[] {
+  try {
+    return readCallPrints(readFileSync(file, 'utf8'));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -62,6 +74,7 @@ export function withBrokenCallsOfRunFile(
   if (store.pathOf(run.runId) !== resolve(file)) return { run };
   const firstWrittenAt = dateOf(run.firstWrittenAt, read.firstWrittenAt, false);
   const lastWriteAt = dateOf(run.lastWriteAt, read.lastWriteAt, true);
+  const prints = printsKeptIn(store.printsPathOf(run.runId));
   return {
     run: {
       ...run,
@@ -69,6 +82,7 @@ export function withBrokenCallsOfRunFile(
       ...(upsertsNamed.length > 0 ? { upsertsNamed } : {}),
       ...(firstWrittenAt !== undefined ? { firstWrittenAt } : {}),
       ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+      ...(prints.length > 0 ? { [CALL_PRINTS]: prints } : {}),
     },
     callStore: store,
   };

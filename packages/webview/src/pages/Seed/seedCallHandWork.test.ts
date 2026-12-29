@@ -18,10 +18,11 @@ describe('callHandWorkSaid', () => {
         STARTED,
       ),
     ).toBe(
-      'Of Contact, the sweep counts but never deletes the records nothing ties to this seed: they ' +
-        "may be someone's work. Look in the org at those created from 2026-10-17 08:05 on, delete " +
-        "there the ones this seed wrote, then delete the seed's records again with “Sweep first” ticked. " +
-        'Should others stay there, that removal gives the command that settles the call at your word.',
+      'Of Contact, the sweep deletes the records it knows by the values the call sent, once the call ' +
+        'can no longer run, and lists without deleting them the others created from 2026-10-17 08:05 on ' +
+        "that nothing ties to this seed: they may be someone's work. Look at those in the org, and delete " +
+        'there only what you know this seed wrote. That removal then gives the command that settles the ' +
+        'call at your word.',
     );
   });
 
@@ -29,7 +30,7 @@ describe('callHandWorkSaid', () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     expect(callHandWorkSaid(i18n.t, { objectApiName: 'Account', rows: 2 }, STARTED)).toContain(
-      'ceux créés à partir du 2026-10-17 08:00',
+      'créés à partir du 2026-10-17 08:00',
     );
   });
 

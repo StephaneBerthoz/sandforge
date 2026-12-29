@@ -178,6 +178,37 @@ describe('the write path of a seed', () => {
     ]);
   });
 
+  it('hands with each REST call the rows it sends, and none with a Bulk API job', async () => {
+    const org = fakeOrg({ ruled: ['Contact'] });
+    const handed: Array<[string, unknown]> = [];
+    const insert = seedInsert({
+      conn: org.conn,
+      bulkThreshold: 200,
+      bulkManager: new BulkApiManager(5),
+      retry: new RetryableOperation({ retryConfig: { maxRetries: 0 } }),
+      signal: new AbortController().signal,
+      label: 'seed:execute op-1',
+      log: () => {},
+      onProgress: () => {},
+      calls: {
+        sending: (object, _rows, call) => void handed.push([object, call?.sent]),
+        answered: () => undefined,
+      },
+    });
+    const rows = records(250);
+
+    await insert('org', 'Contact', rows, 200);
+    await insert('org', 'Asset', records(STREAMING_THRESHOLD + 1), 200);
+
+    expect(handed.slice(0, 2)).toEqual([
+      ['Contact', rows.slice(0, 200)],
+      ['Contact', rows.slice(200)],
+    ]);
+    expect(handed.slice(2).map(([object, sent]) => [object, sent])).toEqual(
+      handed.slice(2).map(() => ['Asset', undefined]),
+    );
+  });
+
   it('names a Bulk API job by its id once the org has opened it, before the job is closed', async () => {
     const org = fakeOrg({ jobIds: true });
     const told: string[] = [];

@@ -128,6 +128,16 @@ describe('the calls of a writer', () => {
     expect(left()).toEqual([]);
   });
 
+  it('hand the run’s own file the rows they send, which it knows their records by', () => {
+    const rows = [{ LastName: 'Lindqvist' }];
+    writerCallsNoted(inner, callsOut).sending('Contact', 'insert', 1, undefined, undefined, rows);
+    expect(inner.sending).toHaveBeenCalledWith('Contact', 'insert', 1, undefined, undefined, rows);
+
+    const own: SeedInsertCalls = { sending: vi.fn(), answered: vi.fn() };
+    insertCallsNoted(own, callsOut).sending('Lead', 1, { sent: rows });
+    expect(own.sending).toHaveBeenCalledWith('Lead', 1, { sent: rows });
+  });
+
   it('stay noted once broken, though the writer then answers their rows refused', () => {
     const calls = writerCallsNoted(inner, callsOut);
     calls.sending('Contact', 'update', 200);

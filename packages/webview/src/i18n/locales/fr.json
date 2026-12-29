@@ -2208,6 +2208,8 @@
       "historyRemoved": "enregistrements supprimés le {{date}}",
       "historyPartlyRemoved": "enregistrements supprimés en partie le {{date}} : le reste peut l'être",
       "historyNothingLeft": "plus rien à supprimer",
+      "historyCallOpen": "un appel qu'il a envoyé reste à trancher : des enregistrements écrits par cet appel peuvent être encore dans l'org",
+      "historyRemovedCallOpen": "retiré le {{date}} ; un appel qu'il a envoyé reste à trancher : des enregistrements écrits par cet appel peuvent être encore dans l'org",
       "historyRefused": "ses enregistrements ne peuvent pas être supprimés d'ici",
       "historyUnfinished": "partiel : le seed s'est arrêté avant sa fin — sa fenêtre fermée, l'extension arrêtée, ou le disque n'ayant plus rien accepté de son fichier — et liste ce que l'org avait confirmé jusque-là : les enregistrements d'un appel encore en cours peuvent être dans l'org sans être listés",
       "historyStoppedByFile": "partiel : il s'est arrêté de lui-même — le fichier de cette machine qui liste ce qu'il crée n'a plus accepté de ligne — et n'a rien envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire. Les derniers enregistrements qu'il a écrits manquent peut-être ici : supprimez ce que ce seed a créé en cochant « Balayer d'abord », qui les cherche",
@@ -2235,7 +2237,7 @@
       "callProductionWord": "{{call}} reste signalé : aucun balayage ne supprime dans {{org}}, une org de production, et aucune liste ne peut chercher ce que l'utilisateur du seed a créé, le seed n'ayant ni gardé cet utilisateur ni écrit un enregistrement qui le dise. Une fois que vous êtes sûr que rien de l'appel ne reste dans {{org}}, la ligne de commande le règle sur votre parole, sans rien supprimer, ni de l'appel ni du reste du seed :",
       "nothingLeftToConfirm": "La liste ci-dessus a réglé l'appel, et plus rien de ce seed ne reste à supprimer. Fermez cette fenêtre : rien n'a été supprimé.",
       "resultLeftOpen": "Chaque enregistrement que nomme le fichier de ce seed a été supprimé de {{org}} ; ce qui est dit plus haut peut encore s'y trouver.",
-      "callHandWork": "Pour {{object}}, le balayage compte mais ne supprime jamais les enregistrements que rien ne lie à ce seed : quelqu'un a pu les saisir. Regardez dans l'org ceux créés à partir du {{since}}, supprimez-y ceux que ce seed a écrits, puis relancez la suppression de ce que ce seed a créé en cochant « Balayer d'abord ». S'il en reste d'autres, cette suppression donne la commande qui règle l'appel sur votre parole."
+      "callHandWork": "Pour {{object}}, le balayage supprime les enregistrements qu'il reconnaît aux valeurs envoyées par l'appel, une fois que l'appel ne peut plus tourner, et liste sans les supprimer les autres, créés à partir du {{since}}, que rien ne lie à ce seed : quelqu'un a pu les saisir. Regardez ceux-là dans l'org, et n'y supprimez que ce que vous savez écrit par ce seed. Ce retrait donne ensuite la commande qui tranche l'appel sur votre parole."
     },
     "start": {
       "otherWays": "Autres façons d'alimenter une org",
@@ -10224,6 +10226,7 @@
       "leftInPlace": "Laissés, quoi qu'on demande au balayage — des enregistrements d'un objet que la configuration désactive et ne supprime jamais, et ce qui ne dépend que d'eux : {{objects}}",
       "handWorkOfCalls_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la plage horaire de celle-ci, sans lien avec elle, est laissé : travail à la main, ou ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
       "handWorkOfCalls_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la plage horaire de celle-ci, sans lien avec elle, sont laissés : travail à la main, ou, pour {{ofCalls}} d'entre eux au plus, ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
+      "handWorkAlike": "{{record}}, qui porte les valeurs d'une ligne envoyée par l'appel",
       "unread": "Non examiné, {{object}} : {{reason}}",
       "unreadReason": {
         "notQueryable": "l'org ne permet pas de l'interroger.",
@@ -10292,6 +10295,8 @@
       "classMade_other": "{{formatted}} faits pour l'exécution",
       "classSameSave_one": "{{formatted}} d'entre eux à moins de deux secondes de son enregistrement, le plus sûr",
       "classSameSave_other": "{{formatted}} d'entre eux à moins de deux secondes de leur enregistrement, les plus sûrs",
+      "classOfCall_one": "{{formatted}} écrit par l'appel de l'exécution resté sans réponse, reconnu aux valeurs que l'appel a envoyées",
+      "classOfCall_other": "{{formatted}} écrits par l'appel de l'exécution resté sans réponse, reconnus aux valeurs que l'appel a envoyées",
       "classMadeOver_one": "{{formatted}} fait sur un enregistrement qu'elle a écrasé",
       "classMadeOver_other": "{{formatted}} faits sur des enregistrements qu'elle a écrasés",
       "classLate_one": "{{formatted}} arrivé tard, gardé sauf demande",
@@ -10306,6 +10311,7 @@
       "ownWorkLate": "Comme vous supprimez aussi ce qui est arrivé tard, les enregistrements que vous avez créés vous-même, en tant qu'utilisateur de l'exécution, sous ses enregistrements et moins d'un quart d'heure après eux, se lisent comme ceux de l'automatisation, et un enregistrement que vous avez modifié avant sa dernière écriture se lit comme inchangé : vérifiez les noms avant de confirmer.",
       "ownWorkUntied": "Comme vous supprimez aussi ce qui est sans lien avec l'exécution, les enregistrements que vous avez créés vous-même, en tant qu'utilisateur de l'exécution, pendant celle-ci, ou sous ses enregistrements moins d'une minute après eux, se lisent comme ceux de l'automatisation, et un enregistrement que vous avez modifié avant sa dernière écriture se lit comme inchangé : vérifiez les noms avant de confirmer.",
       "ownWorkLateUntied": "Comme vous supprimez aussi ce qui est arrivé tard et ce qui est sans lien avec l'exécution, les enregistrements que vous avez créés vous-même, en tant qu'utilisateur de l'exécution, pendant celle-ci, ou sous ses enregistrements moins d'un quart d'heure après eux, se lisent comme ceux de l'automatisation, et un enregistrement que vous avez modifié avant sa dernière écriture se lit comme inchangé : vérifiez les noms avant de confirmer.",
+      "ownWorkOfCall": "Un enregistrement est reconnu comme celui de l'appel à ses valeurs et au moment de sa création. Si vous avez rechargé les mêmes lignes avec un autre outil, en tant qu'utilisateur de l'exécution, dans les dix minutes qui ont suivi l'appel, rien ne distingue les deux : vérifiez les noms avant de confirmer.",
       "tickLate_one": "Supprimer aussi {{formatted}} enregistrement arrivé tard ({{objects}}) : lié aux enregistrements de l'exécution, mais créé plus d'une minute après eux, ou par l'utilisateur Automated Process de l'org",
       "tickLate_other": "Supprimer aussi {{formatted}} enregistrements arrivés tard ({{objects}}) : liés aux enregistrements de l'exécution, mais créés plus d'une minute après eux, ou par l'utilisateur Automated Process de l'org",
       "tickUntied_one": "Supprimer aussi {{formatted}} enregistrement sans lien avec l'exécution ({{objects}}) : son utilisateur l'a créé pendant l'exécution, et rien ne le relie à ses enregistrements",

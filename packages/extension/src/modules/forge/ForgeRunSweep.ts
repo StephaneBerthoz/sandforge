@@ -88,6 +88,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { COPY_FLAG, EVENT } from '../../core/common/calendarRows.js';
 import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
+import type { RowPrints } from '../../core/common/rowPrints.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
@@ -127,6 +128,7 @@ import {
   duplicateSetsRead,
   keptAgainstTheEnd,
 } from './duplicateRecordSets.js';
+import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
 import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
@@ -452,8 +454,17 @@ export interface SweepInput {
    * is listed, past the run's window and an earlier removal included, and
    * when the list was read is said (`ForgeSweepListing.readAt`). A call that
    * landed two minutes after the run was killed was in no list, and settled.
+   *
+   * With the prints of its rows when the run kept them: once the org can no
+   * longer be running it, the records of the call are told by the values it
+   * sent (`callRowsRecognized.ts`), and taken with the run.
    */
-  calls?: ReadonlyArray<{ readonly objectApiName: string; readonly at: string; ahead?: number }>;
+  calls?: ReadonlyArray<{
+    readonly objectApiName: string;
+    readonly at: string;
+    ahead?: number;
+    prints?: RowPrints;
+  }>;
   /** Every record the run's id map holds — written, linked to or matched — by key: never swept. */
   remap: RecordKeys;
   /** What the target's automation creates, as {@link sweepAutomationOf} reads it. */
@@ -582,6 +593,8 @@ interface SweepRow {
   /** Its class, which says whether it is taken. */
   class: SweepClass;
   sameSave?: boolean;
+  /** Set of a record of a call no answer came for, told by its values. */
+  ofCall?: true;
   /** When it goes against the run's own records. */
   turn: SweepTurn;
   name?: string;
@@ -955,7 +968,7 @@ async function readSweep(
     epochOf(input.writtenBetween?.last),
   );
   listing.window = { from: soqlDate(window.from), to: soqlDate(window.to) };
-  const callEnds = await callEndsOf(org, input.calls, listing);
+  const { ends: callEnds, printed } = await callEndsOf(org, input.calls, listing);
 
   // A user told goes into the sweep's queries: an id, or nothing.
   const kept =
@@ -977,31 +990,46 @@ async function readSweep(
     return asItIs;
   }
   findings.user = told.user;
-  return findTied(org, input, input.ties, told.user, findings, window, removalSpans, callEnds);
+  return findTied(
+    org,
+    input,
+    input.ties,
+    told.user,
+    findings,
+    window,
+    removalSpans,
+    callEnds,
+    printed,
+  );
 }
 
 /**
  * Until when the org may run each of the calls no answer came for, by object,
- * epoch milliseconds on its clock, the last of an object's calls; its time
- * now is kept in `listing` (`readAt`), read before any record is.
+ * epoch milliseconds on its clock, the last of an object's calls; and those
+ * whose rows the run kept the prints of. Its time now is kept in `listing`
+ * (`readAt`), read before any record is.
  */
 async function callEndsOf(
   org: Pick<RemovalOrg, 'serverTime'>,
   calls: SweepInput['calls'],
   listing: ForgeSweepListing,
-): Promise<Map<string, number>> {
+): Promise<{ ends: Map<string, number>; printed: PrintedCall[] }> {
   const ends = new Map<string, number>();
-  if (!calls?.length) return ends;
+  const printed: PrintedCall[] = [];
+  if (!calls?.length) return { ends, printed };
   const before = Date.now();
   const orgNow = epochOf(await org.serverTime().catch(() => undefined));
   if (Number.isFinite(orgNow)) listing.readAt = new Date(orgNow).toISOString();
   const aheadNow = orgNow - (before + Date.now()) / 2;
-  for (const { objectApiName, at, ahead } of calls) {
-    const end = epochOf(at) + (ahead ?? aheadNow) + LONGEST_CALL_MS;
+  for (const { objectApiName, at, ahead, prints } of calls) {
+    const went = epochOf(at) + (ahead ?? aheadNow);
+    const end = went + LONGEST_CALL_MS;
     const key = objectApiName.toLowerCase();
-    if (Number.isFinite(end)) ends.set(key, Math.max(end, ends.get(key) ?? end));
+    if (!Number.isFinite(end)) continue;
+    ends.set(key, Math.max(end, ends.get(key) ?? end));
+    if (prints) printed.push({ objectApiName, prints, went, ended: end });
   }
-  return ends;
+  return { ends, printed };
 }
 
 // ─── What ties a record to the run ───────────────────────────────────────────
@@ -1233,6 +1261,8 @@ async function objectsToCount(
   stopped: () => boolean,
   bound: number = SWEEP_LOOK_BOUND,
   called: readonly string[] = [],
+  /** Those of the calls whose records may be told: what hangs from them is looked at too. */
+  told: readonly string[] = [],
 ): Promise<{ looked: string[]; notLooked: string[] } | undefined> {
   const listed = await objectsListed(org);
   const inOrg = (name: string): ListedObject | undefined =>
@@ -1267,7 +1297,7 @@ async function objectsToCount(
   for (const name of SWEEP_SIDE_OBJECTS) look(name, false);
   for (const name of creates) look(name, true);
   for (const name of HAND_WORK_OBJECTS) look(name, false);
-  for (const name of anchorObjects) {
+  for (const name of new Set([...anchorObjects, ...told])) {
     if (stopped()) return undefined;
     for (const relation of (await describes.now(name))?.childRelationships ?? []) {
       const child = inOrg(relation.childSObject);
@@ -1454,6 +1484,7 @@ function classify(
   unanswered: SweepInput['unansweredRows'],
   left: ReadonlySet<string>,
   ofTheRuns: ReadonlySet<string>,
+  alike: ReadonlySet<string>,
 ): void {
   const { listing } = findings;
   const handWorkKeys = new Set(HAND_WORK_OBJECTS.map((name) => name.toLowerCase()));
@@ -1506,18 +1537,27 @@ function classify(
         created: row.created,
         class: tie.class,
         sameSave: tie.sameSave,
+        ...(tie.ofCall ? { ofCall: true as const } : {}),
         turn: tie.turn,
         ...(row.modifiedBy !== undefined ? { modifiedBy: row.modifiedBy } : {}),
         ...(row.changedBy !== undefined ? { changedBy: row.changedBy } : {}),
         ...(row.name !== undefined ? { name: row.name } : {}),
       });
     }
-    if (handWork.length > 0)
-      listing.handWork.push(handWorkFound(objectApiName, handWork, unanswered));
+    if (handWork.length > 0) {
+      const told = kept.filter((row) => row.ofCall).length;
+      const judged = handWork.map(({ id, name }) => ({
+        id,
+        ...(name !== undefined ? { name } : {}),
+        ...(alike.has(recordKey(id)) ? { alike: true as const } : {}),
+      }));
+      listing.handWork.push(handWorkFound(objectApiName, judged, unanswered, told));
+    }
     if (inPlace > 0) (listing.leftInPlace ??= []).push({ objectApiName, count: inPlace });
     if (kept.length === 0) continue;
     const classes: ForgeSweepClasses = { made: 0, madeOver: 0, late: 0, untied: 0 };
     let sameSave = 0;
+    let ofCall = 0;
     let changed = 0;
     let changedDuring = 0;
     // By class: a list counted a task changed since among what --sweep-untied
@@ -1527,6 +1567,7 @@ function classify(
     for (const row of kept) {
       classes[row.class]++;
       if (row.sameSave) sameSave++;
+      if (row.ofCall) ofCall++;
       if (row.changedBy === 'automation') {
         redated[row.class] = redatedAlso(
           redated[row.class],
@@ -1551,6 +1592,7 @@ function classify(
       classes: {
         ...classes,
         ...(sameSave > 0 ? { sameSave } : {}),
+        ...(ofCall > 0 ? { ofCall } : {}),
         ...(changed > 0 ? { changed, changedIn } : {}),
         ...(changedDuring > 0 ? { changedDuring } : {}),
         ...(Object.keys(redated).length > 0 ? { redatedByAutomation: redated } : {}),
@@ -1615,6 +1657,7 @@ async function findTied(
   window: Window,
   removalSpans: readonly ForgeRemovalSpan[],
   callEnds: ReadonlyMap<string, number> = new Map(),
+  printed: readonly PrintedCall[] = [],
 ): Promise<SweepReading> {
   const { listing } = findings;
   const stopped = (): boolean => input.signal?.aborted === true;
@@ -1638,9 +1681,17 @@ async function findTied(
       .filter(Number.isFinite),
   );
   const lateEnd = Math.ceil((last + LATE_WITHIN_MS) / 1000) * 1000;
+  // What the automation of a call told by its rows brought came with it, a
+  // removal already begun or not.
+  const readAt = epochOf(listing.readAt);
+  const overCalls = printed.filter((call) => readAt >= call.ended);
   const span: Window = {
     from: window.from,
-    to: Math.max(window.to, Math.min(lateEnd, Math.floor(removalBegan / 1000) * 1000)),
+    to: Math.max(
+      window.to,
+      Math.min(lateEnd, Math.floor(removalBegan / 1000) * 1000),
+      ...overCalls.map((call) => Math.ceil((call.ended + MADE_WITHIN_MS) / 1000) * 1000),
+    ),
   };
   /** The span read of an object: carried to the end of a call of the run on it no answer came for. */
   const spanOf = (objectApiName: string): Window => {
@@ -1704,6 +1755,7 @@ async function findTied(
     stopped,
     Math.min(SWEEP_LOOK_BOUND, input.lookBound ?? SWEEP_LOOK_BOUND),
     input.calledObjects,
+    overCalls.map((call) => call.objectApiName),
   );
   if (!toCount) return halt();
   const { looked, notLooked } = toCount;
@@ -1807,6 +1859,36 @@ async function findTied(
     listing.otherParts = [...ofOtherParts].map(([part, objects]) => ({ part, objects }));
   }
 
+  // The records of the calls no answer came for, told by the values they
+  // hold: the run's own, though none of its lines names them.
+  const alike = new Set<string>();
+  /** The records of the run's, those among them. */
+  const tying = new Map<string, Anchor>(anchors);
+  for (const objectApiName of new Set(overCalls.map((call) => call.objectApiName))) {
+    if (stopped()) return halt();
+    const entry = [...found].find(([name]) => sameName(name, objectApiName));
+    const described = entry && (await describes.now(entry[0]));
+    if (!entry || !described) continue;
+    const mayBe = entry[1].filter(
+      (row) => row.creator === recordKey(user) && !platformWritten(row),
+    );
+    const told = await rowsOfCalls(org, overCalls, described, mayBe, readAt);
+    for (const id of told.alike) alike.add(recordKey(id));
+    for (const { id, created } of mayBe.filter((row) => told.ofCall.has(row.id))) {
+      tying.set(recordKey(id), {
+        kind: 'created',
+        objectApiName: entry[0],
+        id,
+        from: created,
+        to: created,
+        ofCall: true,
+      });
+    }
+  }
+  const tyingObjects = [
+    ...new Set([...anchorObjects, ...[...tying.values()].map((anchor) => anchor.objectApiName)]),
+  ];
+
   // The lookups of the records found, to the run's records and to one another.
   const reached = platformLinksReached(found);
   const read = (row: TiedRow): boolean => !platformWritten(row) || reached.has(recordKey(row.id));
@@ -1840,8 +1922,8 @@ async function findTied(
   }
   const pointed = await pointersOf(
     org,
-    anchorObjects,
-    anchors,
+    tyingObjects,
+    tying,
     new Map([...found].map(([objectApiName, rows]) => [objectApiName, rows.filter(read)])),
     describes,
     listing,
@@ -1859,7 +1941,7 @@ async function findTied(
   const never = neverDeletedAmong(found, input.leaves);
   const { ties: tied, left } = sweepTiesLeaving(
     {
-      anchors,
+      anchors: tying,
       candidates,
       pointers,
       runSpan,
@@ -1915,6 +1997,7 @@ async function findTied(
       input.unansweredRows,
       left,
       never.ofTheRuns,
+      alike,
     );
     const named = listing.found.flatMap(({ classes }) =>
       Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),

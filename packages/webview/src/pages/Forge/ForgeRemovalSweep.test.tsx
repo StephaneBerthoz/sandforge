@@ -443,6 +443,83 @@ describe('ForgeSweepListingView', () => {
     expect(screen.getByTestId('forge-sweep-hand-work-Asset').querySelector('details')).toBeNull();
   });
 
+  it('says which it knows as the call’s by the values sent, and what the match cannot tell', () => {
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...LISTING,
+          found: [
+            {
+              objectApiName: 'Account',
+              count: 32,
+              names: ['Riverside Clinic'],
+              classes: { made: 32, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+            },
+          ],
+        }}
+      />,
+    );
+
+    const said = screen.getByTestId('forge-sweep-found-Account').textContent ?? '';
+    expect(said).toContain(
+      "30 written by the run's call that got no answer, known by the values the call sent",
+    );
+    // The two others are its automation's, and warned about as such.
+    expect(said).toContain('2 made for the run');
+    expect(screen.getByTestId('forge-sweep-own-work')).toBeDefined();
+    expect(screen.getByTestId('forge-sweep-own-work-of-call').textContent).toContain(
+      'the two could not be told apart: check the names before you confirm',
+    );
+  });
+
+  it('warns of nothing made under the run’s records when all it takes is the call’s', () => {
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...LISTING,
+          found: [
+            {
+              objectApiName: 'Account',
+              count: 30,
+              names: [],
+              classes: { made: 30, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.queryByTestId('forge-sweep-own-work')).toBeNull();
+    expect(screen.getByTestId('forge-sweep-own-work-of-call')).toBeDefined();
+  });
+
+  it('marks, among what stays, a record that holds the values of a row the call sent', () => {
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...LISTING,
+          found: [],
+          handWork: [
+            {
+              objectApiName: 'Account',
+              count: 2,
+              ofCalls: 1,
+              records: [
+                { id: '001000000000001AAA', name: 'Riverside Clinic', alike: true },
+                { id: '001000000000002AAA', name: 'Harbour School' },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-sweep-hand-work-Account').textContent).toContain(
+      'Riverside Clinic (001000000000001AAA), which holds the values of a row the call sent; ' +
+        'Harbour School (001000000000002AAA)',
+    );
+  });
+
   it('says what of the automation it could not read, and the objects it could not look at', () => {
     render(
       <ForgeSweepListingView
