@@ -830,12 +830,16 @@ export async function settleCoveredCall(input: {
   if (listing?.readAt !== undefined && ahead !== undefined) {
     const leftMs = callRunningFor(listing, call, ahead);
     if (leftMs > 0) {
-      const now = input.now?.() ?? new Date();
-      const retryAt = endsAt(leftMs, now.getTime());
+      // What was left as the list began to read, from then on by this machine's
+      // clock: counted from now, the time given came later by as long as the
+      // list took to read, and later again at each list.
+      const readAt = Date.parse(listing.readAt) - (input.clock.ahead() ?? ahead);
+      const retryAt = endsAt(leftMs, readAt);
+      const now = (input.now?.() ?? new Date()).getTime();
       return {
         ...stays({
           why: { code: 'stillRunning', retryAt },
-          words: mayStillRunWords(retryAt, leftMs),
+          words: mayStillRunWords(retryAt, Math.max(0, readAt + leftMs - now)),
         }),
         retryAt,
       };

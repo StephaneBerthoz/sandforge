@@ -203,6 +203,24 @@ describe('settleCoveredCall, while the org may still be running the call', () =>
     expect((await settle({ listing: readAfter(600) })).settled).toBe(true);
   });
 
+  it('gives the same time however long the list took to read', async () => {
+    // Read a minute past the call, its objects then for four minutes more:
+    // the time given was four minutes late, and drifted with each list.
+    const settled = await settle({
+      listing: readAfter(60),
+      now: () => new Date(Date.parse(AT) + 300_000),
+    });
+    expect(settled.retryAt).toBe('2026-09-20T10:12:05Z');
+    expect(settled.line).toContain('ask again from 2026-09-20T10:12:05Z, in about 5 minute(s)');
+  });
+
+  it('gives it by this machine’s clock, the org’s some way ahead', async () => {
+    const clock = orgClock(() => Date.parse(AT) + 60_000);
+    await clock.of(async () => new Date(Date.parse(AT) + 90_000).toISOString())();
+    const settled = await settle({ listing: readAfter(90), clock });
+    expect(settled.retryAt).toBe('2026-09-20T10:12:05Z');
+  });
+
   it('counts the ten minutes by the org’s clock, as it stood when the call went', async () => {
     // The org five minutes ahead: read eleven minutes past the call's date as
     // the run's file gives it, only six had gone by there.
