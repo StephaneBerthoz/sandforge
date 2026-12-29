@@ -508,8 +508,8 @@ export class RealtimeSession {
       }
     });
 
-    const order = await batchOrder(batch, toWrite, (name) => this.takenAlong(name));
-    for (const { objectApiName, indexes } of order) {
+    const steps = await batchOrder(batch, toWrite, (name) => this.takenAlong(name));
+    for (const { objectApiName, indexes } of steps.flatMap(({ parts }) => parts)) {
       const applier = this.config.appliers.get(objectApiName);
       if (!applier) continue;
       try {
