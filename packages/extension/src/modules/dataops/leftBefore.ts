@@ -21,8 +21,8 @@ import { idKey } from '../forge/sample/sampleRank.js';
 import { asItsRuleWrites } from './maskingVerification.js';
 import { isFilledValue } from './personalDataFields.js';
 
-/** An address and nothing else where the ones a masking makes up are: nobody has it. */
-const MADE_UP_ADDRESS = /^[^\s@]+@example\.invalid$/i;
+/** Addresses and nothing else, one or a list, where the ones a masking makes up are: nobody has them. */
+const MADE_UP_ADDRESS = /^[^\s@;]+@example\.invalid(?:; [^\s@;]+@example\.invalid)*$/i;
 
 /** How many records a statement names by Id. */
 const IDS_PER_READ = 200;

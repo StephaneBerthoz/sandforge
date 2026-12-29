@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   contactPointOf,
+  holdsRecipients,
   isNumberOfPhoneField,
   isReservedEmailDomain,
   isShortOfAPhone,
@@ -9,6 +10,15 @@ import {
   namesAPhone,
   takesText,
 } from './contact-points.js';
+
+describe('holdsRecipients', () => {
+  it('names the fields of an email that take addresses alone, and no text named for one', () => {
+    expect(['ToAddress', 'CcAddress', 'BccAddress', 'RelationAddress'].every(holdsRecipients)).toBe(
+      true,
+    );
+    expect(holdsRecipients('Notification_Email__c')).toBe(false);
+  });
+});
 
 describe('contactPointOf', () => {
   it('tells an email or a phone field by its type, whatever its name', () => {

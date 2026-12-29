@@ -432,7 +432,7 @@ describe('FrozenDatasetHandler — rules drafted from the org', () => {
     expect(fields.Reference_Code__c).toBe('');
     // The description kept, the address it holds replaced.
     expect(String(fields.Description)).toMatch(
-      /^Write to redacted-[0-9a-f]{8}@example\.invalid before the renewal$/,
+      /^Write to user-[0-9a-f]{8}@example\.invalid before the renewal$/,
     );
   });
 

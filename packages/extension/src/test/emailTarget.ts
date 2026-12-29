@@ -1,8 +1,9 @@
 /**
  * A target org that takes emails and their relations as a real one does.
  *
- * As it takes an email it writes a relation to each address the email
- * carries, by address alone, and looks nobody up. A relation sent for an email
+ * It refuses a record whose email, or an email whose recipients, hold what is
+ * no address. As it takes an email it writes a relation to each address the
+ * email carries, by address alone, and looks nobody up. A relation sent for an email
  * already in is refused without a record or an address, and with an address
  * the email does not carry; one that names a record ties the relation of its
  * address when it gives one, and adds a relation when it gives none.
@@ -22,6 +23,17 @@ export interface Inserted {
 
 /** The fields of an email that hold addresses, and the kind of relation each makes. */
 const ADDRESSES = ['FromAddress', 'ToAddress', 'CcAddress', 'BccAddress'] as const;
+
+/** The fields of other objects that hold one address. */
+const EMAIL_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  Contact: ['Email'],
+  Lead: ['Email'],
+  Case: ['SuppliedEmail'],
+  EmailMessage: ADDRESSES,
+};
+
+/** An address, after the name of whoever has it or alone. */
+const ADDRESS = /^(?:[^<>@]*<)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/;
 
 const PREFIXES: Readonly<Record<string, string>> = {
   Account: '001',
@@ -80,6 +92,24 @@ export class EmailTarget {
   }
 
   protected add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
+    const refusals = (EMAIL_FIELDS[objectApiName] ?? []).flatMap((field) =>
+      addressesIn(row[field])
+        .filter((address) => !ADDRESS.test(address))
+        .map((address) => ({ field, message: `${address} is not a valid email address.` })),
+    );
+    if (refusals.length > 0) {
+      const statusCode = 'INVALID_EMAIL_ADDRESS';
+      return {
+        id: '',
+        success: false,
+        errors: refusals.map(({ field, message }) => `${statusCode}: ${message} [${field}]`),
+        errorDetails: refusals.map(({ field, message }) => ({
+          statusCode,
+          message,
+          fields: [field],
+        })),
+      };
+    }
     const id = this.idFor(objectApiName);
     const record: FakeRow = { Id: id };
     for (const [field, value] of Object.entries(row)) {

@@ -20,6 +20,7 @@
 import { createHash, createHmac } from 'node:crypto';
 
 import { ownNamesOf } from '../dataops/ownNames.js';
+import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import type { GeneralizingGenerator } from './generalForm.js';
 
@@ -334,8 +335,14 @@ export class DeterministicPseudonymizer {
    * `null`/`undefined` pass through untouched: an absent field stays
    * absent and a null stays null (tree exports omit null fields; absence
    * must not be confused with emptiness).
+   *
+   * A value that holds several addresses, or several numbers, is given one
+   * for each: an email's recipients were given one address for them all.
+   *
+   * @param maxLength - The most characters the field takes, when known: a
+   *   list is held to it by whole addresses or numbers.
    */
-  pseudonymize(generator: PseudonymGenerator, value: unknown): unknown {
+  pseudonymize(generator: PseudonymGenerator, value: unknown, maxLength?: number): unknown {
     if (value === null || value === undefined) {
       return value;
     }
@@ -350,10 +357,17 @@ export class DeterministicPseudonymizer {
         return this.pick(generator, String(value), LAST_NAMES);
       case 'companyName':
         return this.companyName(String(value));
-      case 'phoneE164':
-        return this.phoneE164(String(value));
-      case 'email':
-        return this.email(String(value));
+      case 'phoneE164': {
+        const each = (number: string): string => this.phoneE164(number);
+        return eachNumber(String(value), each, { maxLength }) ?? each(String(value));
+      }
+      case 'email': {
+        const each = (address: string): string => this.email(address);
+        const text = String(value);
+        return addressesOf(text).length > 1
+          ? eachAddress(text, each, { maxLength })
+          : each(addressesOf(text)[0] ?? text);
+      }
       case 'registrationSIV':
         return this.registrationSIV(String(value));
       case 'contractNumber':
@@ -392,6 +406,8 @@ export class DeterministicPseudonymizer {
       known,
       names: ownNamesOf(known),
       digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
+      // An address in a text is the one its field is given.
+      addressOf: (address) => this.email(address),
     });
   }
 
@@ -441,8 +457,14 @@ export class DeterministicPseudonymizer {
     });
   }
 
+  /** The pseudonym of one address or of one number, whatever else the value may read as. */
+  oneOf(generator: 'email' | 'phoneE164', value: string): string {
+    return generator === 'email' ? this.email(value) : this.phoneE164(value);
+  }
+
+  /** The same for an address whatever its case: an email field holds it in lower case, a text as typed. */
   private email(value: string): string {
-    const digest = this.digest('email', value);
+    const digest = this.digest('email', value.toLowerCase());
     return `user-${digest.subarray(0, 4).toString('hex')}@example.invalid`;
   }
 

@@ -183,6 +183,15 @@ export interface RedactionOptions {
    */
   digest: (input: string) => string;
   /**
+   * The made-up address the run gives one the record does not hold, so that a
+   * text and the record of whoever it names give the same; absent, each takes
+   * the one drawn from it.
+   *
+   * @param address - The address, lowercased.
+   * @param drawn - The one drawn from it.
+   */
+  addressOf?: ((address: string, drawn: string) => string) | undefined;
+  /**
    * The most characters the field it is written to takes, as the describe
    * gives it: the redacted text is held to it ({@link withinLength}).
    * Undefined or zero, no bound.
@@ -441,6 +450,8 @@ interface Known {
   phones: Map<string, { prefix: string; replacement: string }>;
   /** The other values, each found as whole words under each way they are written, and whether it is a first name. */
   words: Array<{ words: WordsAsWritten; replacement: string; first: boolean }>;
+  /** What the run gave the addresses the record does not hold ({@link RedactionOptions.addressOf}). */
+  addressOf: (address: string, drawn: string) => string;
   /** The names of the run's other records. */
   names?: NamesAround;
   /** Whom the text names, one part of a rich text after another. */
@@ -735,8 +746,14 @@ function isFirstName({ field }: KnownValue): boolean {
 }
 
 /** The record's values sorted by how each is found in a text. */
-function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): Known {
+function knownOf({
+  known: own = [],
+  names,
+  addresses = [],
+  addressOf = (_address, drawn) => drawn,
+}: RedactionOptions): Known {
   const known: Known = {
+    addressOf,
     emails: new Map(),
     phones: new Map(),
     words: [],
@@ -1196,13 +1213,9 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
 
   for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
     const lower = address.toLowerCase();
-    add(
-      index,
-      address.length,
-      0,
-      known.emails.get(lower) ??
-        `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`,
-    );
+    const drawn = (): string =>
+      `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`;
+    add(index, address.length, 0, known.emails.get(lower) ?? known.addressOf(lower, drawn()));
   }
   const plain = known.words.length > 0 ? withoutAccents(text) : '';
   for (const { start, end, replacement } of ownWordsIn(text, plain, known.words)) {

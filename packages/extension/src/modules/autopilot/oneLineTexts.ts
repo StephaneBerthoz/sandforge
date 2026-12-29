@@ -39,6 +39,7 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { idLists, inPool } from '../dataops/RecordRemoval.js';
+import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
 import { ForgeAnonymizer, type ForgeAnonymizeRequest } from '../forge/ForgeAnonymizer.js';
@@ -88,6 +89,8 @@ export interface OneLineTextsScope {
 export interface OneLineTextsRun extends OneLineTextsScope {
   /** The run's own: a name in a text is the one it writes on the record. */
   anonymizer: Pick<SmartAnonymizer, 'anonymize'>;
+  /** The made-up address the run writes in place of one of the source, as its record ends with. */
+  addressOf?: RedactionOptions['addressOf'];
   /** SOQL against the source: without it no name can be read, and the run says so. */
   query?: SoqlQuery;
   stopped: () => boolean;
@@ -360,7 +363,12 @@ export class OneLineTexts {
         // Each text as the run is about to write it: one the target types as a
         // phone or an email was made unreachable by now, and the source's value
         // would put the real number back.
-        redactShortTexts(texts, written, written, { values, names: around(at), digest });
+        redactShortTexts(texts, written, written, {
+          values,
+          names: around(at),
+          digest,
+          addressOf: this.run.addressOf,
+        });
       });
     };
   }

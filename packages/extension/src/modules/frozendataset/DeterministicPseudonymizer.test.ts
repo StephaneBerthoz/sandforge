@@ -116,6 +116,33 @@ describe('DeterministicPseudonymizer — formats', () => {
     );
   });
 
+  it('gives each address of a list its own, the one it has alone, names and case left out', () => {
+    const one = pA.pseudonymize('email', 'jean.dupont@example.com');
+    const two = pA.pseudonymize('email', 'ada@acme.com');
+    expect(pA.pseudonymize('email', '"Dupont, Jean" <Jean.Dupont@example.com>; ada@acme.com')).toBe(
+      `${one}; ${two}`,
+    );
+    expect(pA.pseudonymize('email', 'Jean <jean.dupont@example.com>')).toBe(one);
+    expect(pA.pseudonymize('redact', 'cc: jean.dupont@example.com')).toBe(`cc: ${one}`);
+    // What is no address is still given one.
+    expect(pA.pseudonymize('email', 'n/a')).toMatch(/^user-[0-9a-f]{8}@example\.invalid$/);
+  });
+
+  it('holds a list to its field by whole addresses', () => {
+    const list = Array.from({ length: 200 }, (_, i) => `p${i}@acme.com`).join('; ');
+    const held = String(pA.pseudonymize('email', list, 4000));
+    expect(held.length).toBeLessThanOrEqual(4000);
+    expect(held).toMatch(/^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invalid)+$/);
+    expect(held.split('; ').length).toBeGreaterThan(150);
+  });
+
+  it('gives each number of a list its own, and one to a number whatever its layout holds', () => {
+    expect(pA.pseudonymize('phoneE164', '06 12 34 56 78 / 07 11 22 33 44')).toMatch(
+      /^\+3363998\d{4}; \+3363998\d{4}$/,
+    );
+    expect(pA.oneOf('phoneE164', '0612345678 / 0711223344')).toMatch(/^\+3363998\d{4}$/);
+  });
+
   it('registrationSIV keeps the AA-123-BB shape (letters without I/O/Q)', () => {
     const out = String(pA.pseudonymize('registrationSIV', 'AB-123-CD'));
     expect(out).toMatch(/^[A-HJ-NPR-Z]{2}-\d{3}-[A-HJ-NPR-Z]{2}$/);
@@ -279,7 +306,7 @@ describe('DeterministicPseudonymizer — redact', () => {
     expect(redacted).not.toContain('12 34 56 78');
     expect(redacted).not.toContain('FR76');
     expect(redacted).toMatch(
-      /^Customer called from \+3363998\d{4}, wrote to redacted-[0-9a-f]{8}@example\.invalid, IBAN \[IBAN\]\.$/,
+      /^Customer called from \+3363998\d{4}, wrote to user-[0-9a-f]{8}@example\.invalid, IBAN \[IBAN\]\.$/,
     );
   });
 

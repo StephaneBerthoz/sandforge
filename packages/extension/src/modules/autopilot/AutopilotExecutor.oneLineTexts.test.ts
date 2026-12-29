@@ -334,6 +334,20 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(sentRow(ran, 'Case', 1)['Subject']).toBe('Call Jane back');
   });
 
+  it('gives the address of someone in a text the one written on their own record, met before or after', async () => {
+    const rows = {
+      ...ROWS,
+      Account: [{ ...ROWS['Account'][0], Site: 'jane.doe@corp.example' }],
+      Case: [{ ...ROWS['Case'][0], ContactId: null, Subject: 'From rose@corp.example' }],
+    };
+    const ran = await run({ rows });
+
+    const [jane, rose] = [0, 1].map((at) => String(sentRow(ran, 'Contact', at)['Email']));
+    expect(sentRow(ran, 'Account', 0)['Site']).toBe(jane);
+    expect(sentRow(ran, 'Case', 0)['Subject']).toBe(`From ${rose}`);
+    for (const address of [jane, rose]) expect(address).toMatch(/^[^@\s]+@[^@\s]+\.invalid$/);
+  });
+
   it('knows the people before the first record that may name them, whatever the order it writes in', async () => {
     const parentFirst = await run();
     const childFirst = await run({ waves: [['Case'], ['Account', 'Contact']] });

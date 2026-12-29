@@ -54,6 +54,7 @@ import type {
   ForgeContactPointRefusal,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
+import { PHONE_IN_TEXT } from '../../../core/common/contactPointLists.js';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -94,14 +95,6 @@ const ENDS_INVALID = NEUTRALIZED_ADDRESS;
  * more. A domain written with a trailing dot leaves the dot out.
  */
 const ADDRESS_IN_TEXT = /[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
-
-/**
- * A phone number within a text: seven digits or more, `+` before them or not,
- * with up to two separators between two digits — `+33 (0)6 12 34 56 78`,
- * `06.12.34.56.78`, `555-0100 1234`. A run that starts in the middle of a
- * longer one of digits is no number of its own.
- */
-const PHONE_IN_TEXT = /\+?(?<!\d)\d(?:[\s.()/-]{0,2}\d){6,}/g;
 
 /**
  * Whether a number is already one of the range kept for fiction, written with
@@ -680,8 +673,7 @@ export class ContactPointNeutralizer {
       this.exhausted += 1;
       return null;
     }
-    const draw = (input: string): string =>
-      String(this.pseudonymizer.pseudonymize('phoneE164', input));
+    const draw = (input: string): string => this.pseudonymizer.oneOf('phoneE164', input);
     let drawn = draw(digits);
     for (let attempt = 1; this.taken.has(drawn) && attempt <= REDRAWS; attempt += 1) {
       drawn = draw(`${digits}#${attempt}`);
@@ -702,7 +694,7 @@ export class ContactPointNeutralizer {
    */
   private shortAddress(address: string, key = false): string {
     if (key) return keyShortAddressOf(address);
-    return String(this.pseudonymizer.pseudonymize('email', address.toLowerCase()));
+    return this.pseudonymizer.oneOf('email', address);
   }
 
   private count(objectApiName: string, point: MadeUnreachable): void {

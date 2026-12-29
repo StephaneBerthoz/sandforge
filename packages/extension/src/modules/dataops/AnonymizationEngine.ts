@@ -6,10 +6,17 @@ import type {
   AnonymizationMethod,
 } from '@sandforge/shared';
 
-import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import {
+  NOWHERE,
+  addressesOf,
+  eachAddress,
+  eachNumber,
+} from '../../core/common/contactPointLists.js';
+import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
   keyedShuffle,
   namesHeldBy,
+  ownEmailFirst,
   personaPartOf,
   PersonaRegistry,
 } from '../autopilot/SmartAnonymizer.js';
@@ -120,17 +127,22 @@ function keptAtEnd(config: DataOpsAnonymizationRule['config'], length: number): 
 /** A value an Email field would hold: something, an @, something, and no space. */
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+$/;
 
-/**
- * Where every address the engine writes is, hashed or made up. `.invalid` is
- * reserved never to resolve (RFC 6761), so no mail sent from the masked org
- * reaches anybody.
- */
-const UNDELIVERABLE_EMAIL_DOMAIN = 'example.invalid';
-
-/** The local part of an address, kept, at {@link UNDELIVERABLE_EMAIL_DOMAIN}. */
+/** The local part of an address, kept, at {@link NOWHERE}. */
 function undeliverable(address: string): string {
   const at = address.lastIndexOf('@');
-  return `${at === -1 ? address : address.slice(0, at)}@${UNDELIVERABLE_EMAIL_DOMAIN}`;
+  return `${at === -1 ? address : address.slice(0, at)}${NOWHERE}`;
+}
+
+/**
+ * Whether a value is written over address by address: one address, whatever
+ * its field, or a text named for an email that holds some among other words.
+ * The rules of a masking say no type: a value is read as the text it is.
+ */
+function holdsAddresses(value: string, { fieldApiName }: DataOpsAnonymizationRule): boolean {
+  return (
+    EMAIL_ADDRESS.test(value) ||
+    (contactPointOf(fieldApiName, 'string') === 'email' && addressesOf(value).length > 0)
+  );
 }
 
 /** Thrown when a hash rule would produce an unkeyed, brute-forceable digest. */
@@ -269,6 +281,7 @@ export class AnonymizationEngine {
     lengths?: ReadonlyMap<string, number>,
     around?: NamesAround,
   ): Record<string, unknown>[] {
+    const ordered = ownEmailFirst(rules);
     return records.map((record) => {
       const copy = { ...record };
       // Every field of a record must draw from the same persona, or a "fake"
@@ -276,7 +289,7 @@ export class AnonymizationEngine {
       const recordId = String(record['Id'] ?? record['id'] ?? '');
       const names = namesHeldBy(record);
       const redacted: DataOpsAnonymizationRule[] = [];
-      for (const rule of rules) {
+      for (const rule of ordered) {
         if (!(rule.fieldApiName in copy)) continue;
         // Redact writes into a text what the other rules write in their
         // fields: it goes once they have, wherever the template lists it.
@@ -336,8 +349,8 @@ export class AnonymizationEngine {
    * @param rule - The anonymization rule to apply
    * @param recordId - Id of the record the value came from, when known. Only
    *   `fake` uses it, to keep one record's fields on one persona.
-   * @param length - The most characters the field takes, when known. Only
-   *   `preserve_format` uses it, for the address it writes.
+   * @param length - The most characters the field takes, when known: the
+   *   addresses written there are held to it.
    * @param names - The names the record holds, which `fake` does not give back
    *   to it: the value's own, by default.
    * @returns The anonymized value
@@ -353,14 +366,14 @@ export class AnonymizationEngine {
       Record<AnonymizationMethod, (v: unknown, r: DataOpsAnonymizationRule) => unknown>
     > = {
       mask: (v, r) => this.applyMask(v, r),
-      hash: (v, r) => this.applyHash(v, r),
-      fake: (v, r) => this.applyFake(v, r, recordId, names),
+      hash: (v, r) => this.applyHash(v, r, length),
+      fake: (v, r) => this.applyFake(v, r, recordId, names, length),
       // A checkbox is never empty: it is unticked, where the org refuses a null.
       nullify: (v) => (typeof v === 'boolean' ? false : null),
       shuffle: (v, r) => this.applyShuffle(v, r),
       truncate: (v, r) => this.applyTruncate(v, r),
       constant: (_v, r) => r.config.constantValue ?? '',
-      preserve_format: (v) => this.applyPreserveFormat(v, length),
+      preserve_format: (v, r) => this.applyPreserveFormat(v, r, length),
       redact: (v, r) => this.applyRedact(v, r, []),
     };
 
@@ -457,20 +470,25 @@ export class AnonymizationEngine {
    * An address is hashed into an address. An Email field takes an address or
    * nothing, and `sha256:…` is neither: the org refuses the whole record, so
    * its name and phone keep their real values along with the email. The digest
-   * becomes the local part at {@link UNDELIVERABLE_EMAIL_DOMAIN}, and the same
-   * address still gives the same pseudonym on every object it appears on.
+   * becomes the local part at {@link NOWHERE}, and the same address still
+   * gives the same pseudonym on every object it appears on. A text named for an
+   * email has each of its addresses hashed so.
    */
-  private applyHash(value: unknown, rule: DataOpsAnonymizationRule): string {
+  private applyHash(value: unknown, rule: DataOpsAnonymizationRule, maxLength?: number): string {
     const salt = rule.config.hashSalt;
     if (!salt) {
       throw new MissingHashSaltError(rule.fieldApiName);
     }
     const algo = rule.config.hashAlgorithm ?? 'sha256';
     const input = String(value ?? '');
-    const digest = createHmac(algo, salt).update(input).digest('hex').slice(0, 32);
-    return EMAIL_ADDRESS.test(input)
-      ? `${algo}-${digest}@${UNDELIVERABLE_EMAIL_DOMAIN}`
-      : `${algo}:${digest}`;
+    const digest = (of: string): string =>
+      createHmac(algo, salt).update(of).digest('hex').slice(0, 32);
+    if (EMAIL_ADDRESS.test(input)) return `${algo}-${digest(input)}${NOWHERE}`;
+    // An email field holds its address in lower case, a list as it was typed.
+    const list = holdsAddresses(input, rule)
+      ? eachAddress(input, (one) => `${algo}-${digest(one.toLowerCase())}${NOWHERE}`, { maxLength })
+      : '';
+    return list === '' ? `${algo}:${digest(input)}` : list;
   }
 
   /**
@@ -490,22 +508,31 @@ export class AnonymizationEngine {
    * {@link registryFor}.
    *
    * A made-up address goes where a hashed one does, at
-   * {@link UNDELIVERABLE_EMAIL_DOMAIN}. The persona's own is at `example.com`,
+   * {@link NOWHERE}. The persona's own is at `example.com`,
    * a registered domain that resolves and that nothing promises will never
    * take mail, while the masked org's alerts and flows go on sending it.
+   *
+   * One address of the source is given one made-up address, wherever the run
+   * meets it: a contact's email, the web form they opened a case by, a custom
+   * text that holds several (`AddressBook`).
    */
   private applyFake(
     value: unknown,
     rule: DataOpsAnonymizationRule,
     recordId: string,
     names: HeldNames,
+    maxLength?: number,
   ): string {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
     const registry = this.registryFor(rule);
     const persona = registry.getPersona(personaKey, names, this.ahead);
     const personaField = personaPartIn(rule, this.everything);
+    const { addresses } = registry;
     if (personaField === 'email') {
-      return undeliverable(persona.email);
+      const drawn = undeliverable(persona.email);
+      return typeof value === 'string' && value.trim() !== ''
+        ? addresses.own(value, personaKey, drawn)
+        : drawn;
     }
     if (personaField) {
       return registry.valueOver(persona, personaField, value);
@@ -513,13 +540,30 @@ export class AnonymizationEngine {
     // Unmapped field: a fixed-width opaque token, so nothing about the original
     // — its length least of all — survives in the shape of the replacement.
     const token = this.keyedDigest(`${rule.fieldApiName}:${personaKey}`, rule).slice(0, 8);
+    const text = String(value ?? '');
     // An address in a field the persona does not name — a second email field,
     // a custom one — is replaced by an address, as a hash replaces it: an Email
     // field takes an address or nothing, and refuses the whole record over
     // `fake_…`, its name and phone included.
-    return EMAIL_ADDRESS.test(String(value ?? ''))
-      ? `fake-${token}@${UNDELIVERABLE_EMAIL_DOMAIN}`
-      : `fake_${token}`;
+    if (holdsAddresses(text, rule)) {
+      const list = eachAddress(
+        text,
+        (one) => addresses.of(one, addresses.drawn(one).replace('_', '-')),
+        { maxLength },
+      );
+      if (list !== '') return list;
+    }
+    if (contactPointOf(rule.fieldApiName, 'string') === 'phone') {
+      const numbers = eachNumber(text, (one) => this.numberOver(one, rule), { maxLength });
+      if (numbers !== undefined && numbers !== '') return numbers;
+    }
+    return `fake_${token}`;
+  }
+
+  /** A number of the range kept for fiction, the same for the same digits. */
+  private numberOver(number: string, rule: DataOpsAnonymizationRule): string {
+    const drawn = this.keyedDigest(`phone:${number.replace(/\D/g, '')}`, rule).slice(0, 8);
+    return `+3363998${String(parseInt(drawn, 16) % 10_000).padStart(4, '0')}`;
   }
 
   /**
@@ -584,6 +628,7 @@ export class AnonymizationEngine {
       known,
       names: names ?? ownNamesOf(known),
       digest: (input) => this.keyedDigest(input, rule),
+      addressOf: (address, drawn) => this.registryFor(rule).addresses.of(address, drawn),
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
     });
   }
@@ -603,7 +648,7 @@ export class AnonymizationEngine {
    * letters of a French one stayed.
    *
    * An address keeps the shape of its local part alone, at
-   * {@link UNDELIVERABLE_EMAIL_DOMAIN} as `hash` and `fake` write theirs:
+   * {@link NOWHERE} as `hash` and `fake` write theirs:
    * `acme.com` became `xxxx.xxx`, and `.xxx` is a domain anyone can register
    * under. That domain can be longer than the one it replaces, and the org
    * refuses a value too long with its whole record: the local part is cut to
@@ -612,14 +657,24 @@ export class AnonymizationEngine {
    *
    * @param length - The most characters the field takes, when known.
    */
-  private applyPreserveFormat(value: unknown, length?: number): string {
+  private applyPreserveFormat(
+    value: unknown,
+    rule: DataOpsAnonymizationRule,
+    length?: number,
+  ): string {
     const text = String(value ?? '');
-    const shape = text.replace(/\p{L}\p{M}*/gu, 'x').replace(/\p{N}/gu, '0');
-    if (!EMAIL_ADDRESS.test(text)) return shape;
+    const shapeOf = (of: string): string =>
+      of.replace(/\p{L}\p{M}*/gu, 'x').replace(/\p{N}/gu, '0');
+    const shape = shapeOf(text);
+    if (!holdsAddresses(text, rule)) return shape;
+    if (!EMAIL_ADDRESS.test(text)) {
+      const list = eachAddress(text, (one) => undeliverable(shapeOf(one)), { maxLength: length });
+      return list === '' ? shape : list;
+    }
     const address = undeliverable(shape);
     if (length === undefined || length <= 0 || address.length <= length) return address;
-    const room = length - UNDELIVERABLE_EMAIL_DOMAIN.length - 1;
+    const room = length - NOWHERE.length;
     const local = shape.slice(0, Math.max(room, 0)).replace(/[^x0]+$/, '');
-    return local === '' ? shape : `${local}@${UNDELIVERABLE_EMAIL_DOMAIN}`;
+    return local === '' ? shape : `${local}${NOWHERE}`;
   }
 }

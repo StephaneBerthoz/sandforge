@@ -32,6 +32,10 @@ describe('holdsNothingToMask', () => {
   it('says it of no record one field of which may be a real value', () => {
     const masked = { Id: idOf(1), Email: 'a@example.invalid', LastName: 'Doe', Birthdate: null };
     expect(holdsNothingToMask({ ...masked, Email: 'ada@corp-sample.test' }, rules)).toBe(false);
+    // A list, each address of it made up, and one with an address left.
+    const [made, left] = ['fake-0a1b2c3d@example.invalid', 'ada@corp-sample.test'];
+    expect(holdsNothingToMask({ ...masked, Email: `${made}; ${made}` }, rules)).toBe(true);
+    expect(holdsNothingToMask({ ...masked, Email: `${made}; ${left}` }, rules)).toBe(false);
     expect(holdsNothingToMask({ ...masked, LastName: 'Lovelace' }, rules)).toBe(false);
     expect(holdsNothingToMask({ ...masked, Birthdate: '1984-03-09' }, rules)).toBe(false);
     // A made-up name reads as a name, and a text with an address in it is no address.

@@ -551,6 +551,7 @@ export {
   WRITTEN_PHONE,
   apiNameWords,
   contactPointOf,
+  holdsRecipients,
   isNumberOfPhoneField,
   isReservedEmailDomain,
   isShortOfAPhone,

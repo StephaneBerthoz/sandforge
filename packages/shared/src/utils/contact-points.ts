@@ -54,6 +54,14 @@ const RECIPIENT_FIELDS: ReadonlySet<string> = new Set([
   'RelationAddress',
 ]);
 
+/**
+ * Whether a field holds the recipients of an email: one that takes addresses
+ * and nothing else, whatever a text of another name takes.
+ */
+export function holdsRecipients(apiName: string): boolean {
+  return RECIPIENT_FIELDS.has(apiName);
+}
+
 /** Words of an API name that give a field to phone numbers. */
 const PHONE_WORDS: ReadonlySet<string> = new Set([
   'phone',

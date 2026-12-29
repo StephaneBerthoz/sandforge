@@ -231,6 +231,39 @@ describe('NonReidentificationControl — one failure per check', () => {
   });
 });
 
+describe('NonReidentificationControl — a field that holds a list', () => {
+  const listed = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: {
+      'Account.Name': { generator: 'companyName' },
+      'Account.Plate__c': { generator: 'email' },
+      'Account.Free__c': { generator: 'phoneE164' },
+    },
+  });
+  const lists = makeExtracted();
+  Object.assign(lists.objects[0].records[0].fields, {
+    Plate__c: 'jane@acme.com; bob@acme.com',
+    Free__c: '0612345678 / 0711223344',
+  });
+  const written = (fields: Record<string, unknown>) =>
+    checkByName(
+      control.run(lists, frozenWith({ Name: 'Aster SAS', ...fields }), listed, { now: () => NOW }),
+      'formats',
+    );
+
+  it('takes one pseudonym for each, and refuses one left among them', () => {
+    const Plate__c = pseudonymizer.pseudonymize('email', 'jane@acme.com; bob@acme.com');
+    const Free__c = pseudonymizer.pseudonymize('phoneE164', '0612345678 / 0711223344');
+    expect(written({ Plate__c, Free__c }).violations).toEqual([]);
+    expect(
+      written({
+        Plate__c: 'user-0a1b2c3d@example.invalid; bob@acme.com',
+        Free__c: '+33639981234; 0711223344',
+      }).violations.map(({ field }) => field),
+    ).toEqual(['Plate__c', 'Free__c']);
+  });
+});
+
 describe('NonReidentificationControl — a redacted text', () => {
   const redacting = parsePseudonymRules({
     rulesVersion: '1.0.0',

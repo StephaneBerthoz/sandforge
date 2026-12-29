@@ -12,7 +12,7 @@ import type { ForgeAnonymizationCategory } from '@sandforge/shared';
 
 import { composedNameOf } from './composedName.js';
 import { redactShortText } from './shortTextRedaction.js';
-import type { KnownValue, NamesAround } from './textRedaction.js';
+import type { KnownValue, NamesAround, RedactionOptions } from './textRedaction.js';
 
 /** The categories whose values a short text is read for: what the run writes a value over. */
 const SHORT_TEXT_KNOWN: ReadonlySet<ForgeAnonymizationCategory> = new Set([
@@ -93,6 +93,7 @@ export interface ShortText {
  * @param values - What the record holds of its own ({@link valuesOfTheRow}).
  * @param names - The names of the run's other records (`NamesOfTheRun`).
  * @param digest - What the replacements are drawn with, keyed.
+ * @param addressOf - The address the run gave one the record does not hold.
  */
 export function redactShortTexts(
   texts: readonly ShortText[],
@@ -102,15 +103,23 @@ export function redactShortTexts(
     values: { knownToShort: known, addresses },
     names,
     digest,
+    addressOf,
   }: {
     values: Pick<ValuesOfTheRow, 'knownToShort' | 'addresses'>;
     names: NamesAround | undefined;
-    digest: (input: string) => string;
-  },
+  } & Pick<RedactionOptions, 'digest' | 'addressOf'>,
 ): void {
   for (const { name, length } of texts) {
     const held = original[name];
     if (typeof held !== 'string') continue;
-    written[name] = redactShortText(held, { known, addresses, names, digest, length, field: name });
+    written[name] = redactShortText(held, {
+      known,
+      addresses,
+      names,
+      digest,
+      addressOf,
+      length,
+      field: name,
+    });
   }
 }

@@ -497,6 +497,141 @@ describe('SmartAnonymizer', () => {
       expect(records[0].Backup_Email__c).toMatch(/^fake_[0-9a-f]{8}@example\.invalid$/);
     });
 
+    describe('a field that holds addresses', () => {
+      const recipients = (over: Partial<AnonymizationRule> = {}): AnonymizationRule =>
+        makeRule({
+          objectApiName: 'EmailMessage' as ApiName,
+          fieldApiName: 'ToAddress',
+          fieldType: 'textarea',
+          fieldLength: 4000,
+          ...over,
+        });
+      const over = (
+        rules: AnonymizationRule[],
+        record: Record<string, unknown>,
+        by = anonymizer,
+      ): Record<string, unknown> =>
+        by.anonymize([{ Id: '02sxx000001', ...record }], rules, rules[0].objectApiName)[0];
+
+      it('writes one address for each recipient of an email, the one their record was given', () => {
+        const [jane] = anonymizer.anonymize(
+          [{ Id: '003xx000001', Email: 'jane@acme.com' }],
+          [makeRule({ fieldType: 'email' })],
+          'Contact' as ApiName,
+        );
+
+        const written = over([recipients(), recipients({ fieldApiName: 'CcAddress' })], {
+          ToAddress: 'Jane Doe <Jane@acme.com>; bob@acme.com',
+          CcAddress: 'bob@acme.com',
+        });
+
+        const [first, second, ...rest] = String(written['ToAddress']).split('; ');
+        expect(first).toBe(jane['Email']);
+        expect(second).toMatch(/^fake_[0-9a-f]{8}@example\.invalid$/);
+        expect(rest).toEqual([]);
+        expect(written['CcAddress']).toBe(second);
+      });
+
+      it('gives a contact met after an email the address that email gave them', () => {
+        const email = over([recipients()], { ToAddress: 'jane@acme.com' });
+        const contacts = anonymizer.anonymize(
+          ['003xx000001', '003xx000002'].map((Id) => ({ Id, Email: 'jane@acme.com' })),
+          [makeRule({ fieldType: 'email' })],
+          'Contact' as ApiName,
+        );
+
+        expect(contacts[0]['Email']).toBe(email['ToAddress']);
+        // Another record that shares it keeps an address of its own.
+        expect(contacts[1]['Email']).toMatch(/^[a-z]+\.[a-z]+\.[0-9a-f]{4}@example\.com$/);
+      });
+
+      it.each(['hash', 'mask', 'redact', 'shuffle', 'preserve_format', 'generalize'] as const)(
+        'writes an address for each whatever the method: %s',
+        (method) => {
+          const rules = [
+            recipients({ method }),
+            recipients({
+              fieldApiName: 'FromAddress',
+              fieldType: 'email',
+              fieldLength: 80,
+              method,
+            }),
+          ];
+          const written = over(rules, {
+            ToAddress: 'jane@acme.com; bob@acme.com',
+            FromAddress: 'jane@acme.com',
+          });
+
+          expect(String(written['ToAddress']).split('; ')).toHaveLength(2);
+          for (const address of `${written['ToAddress']}; ${written['FromAddress']}`.split('; ')) {
+            expect(address, method).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+          }
+        },
+      );
+
+      it('makes up a recipient that is no address, and empties the field where the method does', () => {
+        expect(
+          over([recipients()], { ToAddress: 'undisclosed-recipients:;' })['ToAddress'],
+        ).toMatch(/^fake_[0-9a-f]{8}@example\.invalid$/);
+        for (const [method, empty] of [
+          ['nullify', null],
+          ['constant', ''],
+        ] as const) {
+          const written = over([recipients({ method })], { ToAddress: 'jane@acme.com' });
+          expect(written['ToAddress']).toBe(empty);
+        }
+      });
+
+      it('holds 100 recipients to their field, once the run made each unreachable', () => {
+        const ToAddress = Array.from({ length: 100 }, (_, i) => `someone${i}@acme.com`).join('; ');
+        anonymizer.anonymize(
+          ToAddress.split('; ').map((Email, i) => ({ Id: `003xx${i}`, Email })),
+          [makeRule({ fieldType: 'email' })],
+          'Contact' as ApiName,
+        );
+
+        const written = String(over([recipients()], { ToAddress })['ToAddress']).split('; ');
+
+        expect(new Set(written).size).toBe(100);
+        const sent = written.map((one) => (one.endsWith('.invalid') ? one : `${one}.invalid`));
+        expect(sent.join('; ').length).toBeLessThanOrEqual(4000);
+      });
+
+      it('reads a custom text named for an email so, and leaves one that holds no address its token', () => {
+        const text = (fieldApiName: string, over_: Partial<AnonymizationRule> = {}) =>
+          recipients({ fieldApiName, fieldType: 'string', fieldLength: 255, ...over_ });
+        const rules = [
+          text('Emails__c'),
+          text('Email_Language__c'),
+          text('Unique_Email__c', { unique: true }),
+        ];
+        const written = over(rules, {
+          Emails__c: 'jane@acme.com, bob@acme.com',
+          Email_Language__c: 'French',
+          Unique_Email__c: 'jane@acme.com',
+        });
+
+        expect(String(written['Emails__c'])).toMatch(
+          /^fake_[0-9a-f]{8}@example\.invalid; fake_[0-9a-f]{8}@example\.invalid$/,
+        );
+        expect(written['Email_Language__c']).toMatch(/^fake_[0-9a-f]{8}$/);
+        expect(written['Unique_Email__c']).toMatch(/^fake_[0-9a-f]{8}$/);
+      });
+
+      it('writes one number for each a text named for a phone holds, and a token for one alone', () => {
+        const rules = ['Phones__c', 'SMS_Number__c'].map((fieldApiName) =>
+          recipients({ fieldApiName, fieldType: 'string', fieldLength: 255 }),
+        );
+        const written = over(rules, {
+          Phones__c: '06 12 34 56 78 / 07 11 22 33 44',
+          SMS_Number__c: '06 12 34 56 78',
+        });
+
+        expect(written['Phones__c']).toMatch(/^\+3363998\d{4}; \+3363998\d{4}$/);
+        expect(written['SMS_Number__c']).toMatch(/^fake_[0-9a-f]{8}$/);
+      });
+    });
+
     it('writes a number of the range kept for fiction into a phone field it has no persona value for', () => {
       const records = [
         { Id: '003xx000001', Astreinte__c: '06 12 34 56 78' },

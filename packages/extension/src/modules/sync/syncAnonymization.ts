@@ -270,6 +270,7 @@ export function syncTreatmentOf(
   const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
   if (everythingEmpties(kind, name)) return 'empty';
   if (kind === 'free_text') return 'redact';
+  if (kind === 'email') return { generator: 'email' };
   const category =
     kind === undefined
       ? (categories ??= new ForgeAnonymizer()).categorizeField(field.name, type, classification)
@@ -602,7 +603,7 @@ function pseudonymIn(
       ? null
       : (madeUpWhereRequired(requiredAs, digest(String(held)), length) ?? null);
   }
-  return fit(pseudonyms.pseudonymize(treatment.generator, held), length);
+  return fit(pseudonyms.pseudonymize(treatment.generator, held, length), length);
 }
 
 /**
@@ -631,6 +632,8 @@ export function anonymizeSyncRow(
   const addresses: KnownValue[] = [];
   const long: Array<[string, SyncAnonymizedField]> = [];
   let changed = 0;
+  /** An address in a text is the one an email field is given in its place. */
+  const addressOf = (address: string): string => pseudonyms.oneOf('email', address);
   for (const key of Object.keys(row)) {
     const field = byKey.get(key.toLowerCase());
     const held = row[key];
@@ -665,7 +668,14 @@ export function anonymizeSyncRow(
   for (const [key, field] of long) {
     const held = row[key];
     if (typeof held !== 'string') continue;
-    const now = redactText(held, { known, addresses, digest, length: field.length, names });
+    const now = redactText(held, {
+      known,
+      addresses,
+      digest,
+      addressOf,
+      length: field.length,
+      names,
+    });
     row[key] = now;
     if (now !== held) changed++;
   }
@@ -678,6 +688,7 @@ export function anonymizeSyncRow(
       known: knownToShort,
       addresses,
       digest,
+      addressOf,
       length: field.length,
       field: field.name,
       names,

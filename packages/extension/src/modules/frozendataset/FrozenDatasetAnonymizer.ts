@@ -229,7 +229,7 @@ export class FrozenDatasetAnonymizer {
         redacted.push(field);
         continue;
       }
-      out[field] = pseudonymizer.pseudonymize(generator, value);
+      out[field] = pseudonymizer.pseudonymize(generator, value, lengths.get(field));
     }
     if (redacted.length > 0) {
       const known = knownValuesOf(objectApiName, sourceFields, out, rules);

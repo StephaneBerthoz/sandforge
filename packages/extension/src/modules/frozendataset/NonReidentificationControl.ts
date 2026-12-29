@@ -84,8 +84,9 @@ export interface NonReidentificationControlOptions {
 }
 
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
-const E164_REGEX = /^\+3363998\d{4}$/;
-const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid$/;
+/** One, or one for each a list held. */
+const E164_REGEX = /^\+3363998\d{4}(?:; \+3363998\d{4})*$/;
+const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invalid)*$/;
 
 /**
  * Generators whose value is the field's own words, which the control does not

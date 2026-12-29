@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { runAnonymization } from './ForgeAnonymizer.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type {
   ExecuteOptions,
@@ -424,5 +425,76 @@ describe('the relations of an email a clone writes', () => {
 
     expect(target.sent['EmailMessageRelation']).toBeUndefined();
     expect(line).toContain('4 email relations left out: the platform writes them itself');
+  });
+
+  describe('of a clone that anonymizes', () => {
+    /** Two recipients who are contacts, one after her name, and one who is not. */
+    const written = (): Record<string, FakeRow[]> => {
+      const tables = source();
+      tables['EmailMessage'][0]['ToAddress'] =
+        '"Kim, Ada" <Kim@example.com>; lee@example.com; sales@acme.example';
+      tables['EmailMessageRelation'] = [
+        relation(1, 'FromAddress', null, 'help@example.com'),
+        relation(2, 'ToAddress', KIM, 'kim@example.com'),
+        relation(3, 'ToAddress', LEE, 'lee@example.com'),
+      ];
+      return tables;
+    };
+    const anonymizing = (mode: 'standard' | 'everything', email?: 'hash') => {
+      const drawn = graph();
+      const personal: Record<string, string[]> = {
+        Contact: ['LastName', 'Email'],
+        EmailMessage: ['FromAddress', 'ToAddress'],
+        EmailMessageRelation: ['RelationAddress'],
+      };
+      for (const each of drawn.nodes) {
+        each.anonymizeFields = personal[each.objectApiName] ?? [];
+      }
+      return {
+        drawn,
+        options: {
+          anonymization: runAnonymization(
+            true,
+            drawn,
+            email ? { email } : {},
+            () => [],
+            mode === 'everything' ? mode : undefined,
+          ),
+        },
+      };
+    };
+
+    it.each(['standard', 'everything'] as const)(
+      'writes one address for each recipient, that of their record, and ties them (%s)',
+      async (mode) => {
+        const { summary, target } = await run({ tables: written(), ...anonymizing(mode) });
+
+        expect(summary.failedCount).toBe(0);
+        const [email] = target.tables['EmailMessage'];
+        const [kim, lee] = target.tables['Contact'];
+        const recipients = String(email['ToAddress']).split('; ');
+        expect(recipients).toEqual([
+          kim['Email'],
+          lee['Email'],
+          expect.stringMatching(/^[^@\s]+@example\.invalid$/),
+        ]);
+        expect(new Set(recipients).size).toBe(3);
+        expect(JSON.stringify(target.sent)).not.toMatch(/kim|ada|lee@|acme|example\.com/i);
+        expect(target.tied()).toEqual([`ToAddress ${kim['Id']}`, `ToAddress ${lee['Id']}`].sort());
+        // Those its addresses make, and none beside them.
+        expect(target.tables['EmailMessageRelation']).toHaveLength(4);
+      },
+    );
+
+    it('writes the email whatever the method of its addresses', async () => {
+      const { summary, target } = await run({
+        tables: written(),
+        ...anonymizing('standard', 'hash'),
+      });
+
+      expect(summary.failedCount).toBe(0);
+      expect(target.tables['EmailMessage']).toHaveLength(1);
+      expect(target.tied()).toHaveLength(2);
+    });
   });
 });

@@ -2070,6 +2070,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           recordCounts,
           parentIds,
           anonymizer: this.deps.anonymizer,
+          addressOf: (address, drawn) => {
+            const made = this.deps.anonymizer.addressInText(address, drawn);
+            return this.contactPoints?.email(made) ?? made;
+          },
           ...(this.deps.describeFields ? { targetFields: this.deps.describeFields } : {}),
           ...(this.deps.querySource ? { query: this.deps.querySource } : {}),
           stopped: () => this.stopped(),

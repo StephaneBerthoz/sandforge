@@ -345,6 +345,124 @@ describe('AnonymizationEngine', () => {
       expect(result).not.toContain('mail.test');
     });
 
+    describe('the addresses of a run', () => {
+      const fake = (objectApiName: string, fieldApiName: string): DataOpsAnonymizationRule => ({
+        objectApiName,
+        fieldApiName,
+        method: 'fake',
+        config: {},
+      });
+      const masked = (
+        by: AnonymizationEngine,
+        rules: DataOpsAnonymizationRule[],
+        record: Record<string, unknown>,
+        lengths?: ReadonlyMap<string, number>,
+      ): Record<string, unknown> => by.anonymize([record], rules, lengths)[0];
+
+      it('gives one address of the org one made-up address, in a list and in a text too', () => {
+        const by = new AnonymizationEngine();
+        const jane = masked(by, [fake('Contact', 'Email')], { Id: '003A', Email: 'jane@acme.com' });
+
+        const met = masked(
+          by,
+          [
+            fake('Case', 'SuppliedEmail'),
+            fake('Case', 'Notify_Emails__c'),
+            { ...fake('Case', 'Description'), method: 'redact' },
+          ],
+          {
+            Id: '500A',
+            SuppliedEmail: 'jane@acme.com',
+            Notify_Emails__c: 'Jane <Jane@acme.com>, bob@acme.com',
+            Description: 'Opened by jane@acme.com',
+          },
+        );
+
+        expect(met['SuppliedEmail']).toBe(jane['Email']);
+        const [first, second, ...rest] = String(met['Notify_Emails__c']).split('; ');
+        expect(first).toBe(jane['Email']);
+        expect(second).toMatch(/^fake-[0-9a-f]{8}@example\.invalid$/);
+        expect(rest).toEqual([]);
+        expect(met['Description']).toBe(`Opened by ${jane['Email']}`);
+      });
+
+      it('gives the person of an address met before them that address, whatever the order of the rules', () => {
+        const by = new AnonymizationEngine();
+        const met = masked(by, [fake('Case', 'SuppliedEmail')], {
+          Id: '500A',
+          SuppliedEmail: 'jane@acme.com',
+        });
+        const rules = [fake('Contact', 'Other_Email__c'), fake('Contact', 'Email')];
+        const [jane, kim, same] = by.anonymize(
+          [
+            { Id: '003A', Email: 'jane@acme.com', Other_Email__c: null },
+            { Id: '003B', Email: 'kim@acme.com', Other_Email__c: 'kim@acme.com' },
+            { Id: '003C', Email: 'jane@acme.com' },
+          ],
+          rules,
+        );
+        expect(jane['Email']).toBe(met['SuppliedEmail']);
+        expect(kim['Email']).toMatch(/^[a-z]+\.[a-z]+\.[0-9a-f]{4}@example\.invalid$/);
+        expect(kim['Other_Email__c']).toBe(kim['Email']);
+        // Another record that shares the address keeps one of its own.
+        expect(same['Email']).not.toBe(jane['Email']);
+      });
+
+      it('gives a person named ahead of their turn the address their record then takes', () => {
+        const by = new AnonymizationEngine();
+        const rules = [fake('Contact', 'Email')];
+        const text = masked(by, [{ ...fake('Case', 'Description'), method: 'redact' }], {
+          Id: '500A',
+          Description: 'jane@acme.com',
+        });
+        const record = { Id: '003A', Email: 'jane@acme.com' };
+        const ahead = by.anonymizeAhead(record, rules);
+        by.forgetRecords();
+        expect(ahead['Email']).toBe(text['Description']);
+        expect(masked(by, rules, record)['Email']).toBe(ahead['Email']);
+      });
+
+      it.each([
+        [
+          'hash',
+          { hashSalt: 'salt', hashAlgorithm: 'sha256' as const },
+          /^sha256-[0-9a-f]{32}@example\.invalid$/,
+        ],
+        ['preserve_format', {}, /^x+@example\.invalid$/],
+      ] as const)(
+        'writes an address for each of a list with %s, held to its field',
+        (method, config, each) => {
+          const rule = { ...fake('Case', 'Notify_Emails__c'), method, config };
+          const by = new AnonymizationEngine();
+          const value = 'jane@acme.com; bob@acme.com';
+          const all = String(by.applyRule(value, rule)).split('; ');
+          expect(all).toHaveLength(2);
+          for (const one of all) expect(one).toMatch(each);
+          expect(all[0]).toBe(by.applyRule('jane@acme.com', rule));
+          expect(String(by.applyRule(value, rule, '', 30)).length).toBeLessThanOrEqual(30);
+        },
+      );
+
+      it('writes one number for each a text named for a phone holds', () => {
+        const by = new AnonymizationEngine();
+        const rule = fake('Contact', 'Phones__c');
+        expect(by.applyRule('0612345678 / 0711223344', rule)).toMatch(
+          /^\+3363998\d{4}; \+3363998\d{4}$/,
+        );
+        expect(by.applyRule('0612345678', rule)).toMatch(/^fake_[0-9a-f]{8}$/);
+      });
+
+      it('leaves a text that holds no address, or is named for none, its token', () => {
+        const by = new AnonymizationEngine();
+        for (const [field, value] of [
+          ['Email_Language__c', 'French'],
+          ['Notes__c', 'Ask jane@acme.com or bob@acme.com'],
+        ]) {
+          expect(by.applyRule(value, fake('Contact', field)), field).toMatch(/^fake_[0-9a-f]{8}$/);
+        }
+      });
+    });
+
     it('should not encode the original value length in a fake value', () => {
       const rule: DataOpsAnonymizationRule = {
         objectApiName: 'Contact',

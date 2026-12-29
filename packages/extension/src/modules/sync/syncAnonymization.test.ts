@@ -109,6 +109,9 @@ describe('syncTreatmentOf', () => {
     expect(syncTreatmentOf('Contact', { name: 'Email', type: 'email' })).toEqual({
       generator: 'email',
     });
+    expect(syncTreatmentOf('EmailMessage', { name: 'ToAddress', type: 'textarea' })).toEqual({
+      generator: 'email',
+    });
     expect(syncTreatmentOf('Contact', { name: 'MobilePhone', type: 'phone' })).toEqual({
       generator: 'phoneE164',
     });
@@ -668,6 +671,35 @@ describe('anonymizeSyncRow', () => {
     expect(row.Description).toBe(
       `Called ${String(row.LastName)} at ${String(row.Email)} about the renewal.`,
     );
+  });
+
+  it('gives each recipient of an email the pseudonym of their contact, in a text too', () => {
+    const of = (address: string): unknown => pseudonyms.pseudonymize('email', address);
+    const email = { generator: 'email' as const };
+    const row: Record<string, unknown> = {
+      ToAddress: 'Jane Doe <jane@acme.com>; bob@acme.com',
+      CcAddress: 'jane@acme.com; bob@acme.com',
+      TextBody: 'Forwarded by jane@acme.com.',
+    };
+    anonymizeSyncRow(
+      row,
+      [
+        { name: 'ToAddress', treatment: email, length: 4000 },
+        // Too short for two of them: the second goes in a shorter form, none is cut.
+        { name: 'CcAddress', treatment: email, length: 56 },
+        { name: 'TextBody', treatment: 'redact' },
+      ],
+      pseudonyms,
+      digest,
+    );
+
+    expect(row).toEqual({
+      ToAddress: `${of('jane@acme.com')}; ${of('bob@acme.com')}`,
+      CcAddress: expect.stringMatching(
+        /^user-[0-9a-f]{8}@example\.invalid; [0-9a-f]{8}@example\.invalid$/,
+      ),
+      TextBody: `Forwarded by ${of('jane@acme.com')}.`,
+    });
   });
 
   it('takes the row’s own address out of a long text, each part as its field now holds it', () => {

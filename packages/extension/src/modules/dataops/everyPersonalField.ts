@@ -26,7 +26,8 @@
  *   one;
  * - a date whose name says someone's birth, in the languages the detector reads
  *   a name in and in Italian, or a death; a text that is a birthdate by its name;
- * - a long text (text area, long text, rich text);
+ * - the recipients of an email, a long text of addresses and nothing else;
+ * - every other long text (text area, long text, rich text);
  * - a checkbox that says something of a person, by its name or its label,
  *   which a run unticks (`personalCheckboxes`).
  *
@@ -41,6 +42,7 @@
  * Pure: it reads the describe of one object, and neither the org nor the page.
  */
 
+import { holdsRecipients } from '@sandforge/shared';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { companyTraceOf } from './companyTraces.js';
@@ -55,6 +57,7 @@ import {
 
 /** What the mode `everything` adds a field for. */
 export type EveryPersonalFieldKind =
+  | 'email'
   | 'person_name'
   | 'company_name'
   | 'company_identifier'
@@ -397,6 +400,9 @@ export function everythingKindOf(
     return undefined;
   }
   const type = field.type.toLowerCase();
+  // The recipients of an email, kept as a long text: addresses, and no words
+  // to read for them. Redacted as a text, a name beside one stayed.
+  if (TEXT_TYPES.has(type) && holdsRecipients(field.name)) return 'email';
   if (TEXT_TYPES.has(type)) {
     if (PERSON_NAMES.has(field.name) || isPersonNameField(field.name)) return 'person_name';
     if (COMPANY_NAMES.has(field.name)) return 'company_name';
@@ -427,6 +433,7 @@ export function everythingEmpties(
 
 /** The detector's pattern each kind is listed under, which the rule a field gets is chosen by. */
 const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
+  email: 'email',
   person_name: 'person_name',
   company_name: 'company_name',
   company_identifier: 'company_identifier',

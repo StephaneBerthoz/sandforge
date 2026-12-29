@@ -339,6 +339,120 @@ describe('ForgeAnonymizer', () => {
       expect(generalized['Email']).toBe('***@source.com.invalid');
     });
 
+    describe('the addresses of a list', () => {
+      const write = (
+        by: ForgeAnonymizer,
+        objectApiName: string,
+        record: Record<string, unknown>,
+        fields: PIIFieldInfo[],
+        over: Partial<Parameters<ForgeAnonymizer['anonymize']>[0]> = {},
+      ): Record<string, unknown> =>
+        by.anonymize({
+          objectApiName,
+          records: [record],
+          sourceIds: ['02s000000000001'],
+          fields,
+          methods: {},
+          ...over,
+        })[0];
+      const RECIPIENTS: PIIFieldInfo = { name: 'ToAddress', type: 'textarea', length: 4000 };
+
+      it('gives each recipient the address their record was given, theirs made unreachable before or not', () => {
+        const by = new ForgeAnonymizer();
+        const jane = write(by, 'Contact', { Email: 'jane@acme.com.invalid' }, [
+          { name: 'Email', type: 'email', length: 80 },
+        ]);
+
+        const email = write(
+          by,
+          'EmailMessage',
+          { ToAddress: 'Jane <jane@acme.com.invalid>; bob@acme.com.invalid' },
+          [RECIPIENTS],
+        );
+
+        const [first, second, ...rest] = String(email['ToAddress']).split('; ');
+        expect(first).toBe(jane['Email']);
+        expect(second).toMatch(/^fake_[0-9a-f]{8}@example\.invalid$/);
+        expect(rest).toEqual([]);
+        // Whoever opened a case by web, and one relation of the email.
+        const met = { SuppliedEmail: 'JANE@acme.com', RelationAddress: 'jane@acme.com' };
+        expect(
+          write(by, 'Case', met, [
+            { name: 'SuppliedEmail', type: 'email' },
+            { name: 'RelationAddress', type: 'string' },
+          ]),
+        ).toEqual({ SuppliedEmail: first, RelationAddress: first });
+      });
+
+      it('reads the source of a list a stage before gave short addresses to', () => {
+        const by = new ForgeAnonymizer();
+        const jane = write(by, 'Contact', { Email: 'jane@acme.com.invalid' }, [
+          { name: 'Email', type: 'email' },
+        ]);
+        const email = write(
+          by,
+          'EmailMessage',
+          { ToAddress: 'user-0a1b2c3d@example.invalid' },
+          [RECIPIENTS],
+          { asRead: () => ['jane@acme.com'] },
+        );
+        expect(email['ToAddress']).toBe(jane['Email']);
+      });
+
+      it('holds 100 recipients to the 4,000 characters of their field', () => {
+        const by = new ForgeAnonymizer();
+        const people = Array.from({ length: 100 }, (_, i) => `someone${i}@acme.com`);
+        by.anonymize({
+          objectApiName: 'Contact',
+          records: people.map((Email) => ({ Email })),
+          sourceIds: people.map((_, i) => `003${i}`),
+          fields: [{ name: 'Email', type: 'email' }],
+          methods: {},
+        });
+        const written = String(
+          write(by, 'EmailMessage', { ToAddress: people.join('; ') }, [RECIPIENTS])['ToAddress'],
+        );
+        expect(written.length).toBeLessThanOrEqual(4000);
+        expect(new Set(written.split('; ')).size).toBe(100);
+        expect(written).toMatch(/^(?:[^\s@;]+@example\.invalid(?:; |$)){100}$/);
+      });
+
+      it('writes one number for each a text named for a phone holds', () => {
+        const by = new ForgeAnonymizer();
+        const row = write(by, 'Contact', { Phones__c: '06 12 34 56 78 / 07 11 22 33 44' }, [
+          { name: 'Phones__c', type: 'string', length: 255 },
+        ]);
+        expect(row['Phones__c']).toMatch(/^06 39 98 \d\d \d\d; 06 39 98 \d\d \d\d$/);
+      });
+
+      it('leaves a text named for an email that holds none what its method writes', () => {
+        const by = new ForgeAnonymizer();
+        const row = write(by, 'Contact', { Email_Language__c: 'French' }, [
+          { name: 'Email_Language__c', type: 'string', length: 40 },
+        ]);
+        expect(row['Email_Language__c']).toMatch(/^fake_[0-9a-f]{8}$/);
+      });
+
+      it('writes in a text the address the record of whoever it names was given, met before or after', () => {
+        const by = new ForgeAnonymizer();
+        const note = (text: string): string =>
+          String(
+            write(by, 'Case', { Description: text }, [], {
+              redact: ['Description'],
+            })['Description'],
+          );
+        const contact = (Email: string, id: string): unknown =>
+          write(by, 'Contact', { Email }, [{ name: 'Email', type: 'email' }], { sourceIds: [id] })[
+            'Email'
+          ];
+
+        const ahead = note('Ask bob@acme.com');
+        const jane = contact('jane@acme.com', '003A');
+        expect(note('Write to jane@acme.com.')).toBe(`Write to ${jane}.`);
+        expect(`Ask ${contact('bob@acme.com', '003B')}`).toBe(ahead);
+      });
+    });
+
     it('puts every address a method left in a text field of the category under .invalid', () => {
       const [generalized] = anonymizer.anonymize({
         objectApiName: 'Contact',
@@ -356,9 +470,9 @@ describe('ForgeAnonymizer', () => {
       });
 
       // `generalize` keeps what follows the `@`: the domain, delivered nowhere now.
-      expect(generalized['Backup_Email__c']).toBe('***@source.com.invalid>');
-      // A token is no address: left as the method wrote it.
-      expect(String(faked['Backup_Email__c'])).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(generalized['Backup_Email__c']).toBe('***@source.com.invalid');
+      // An address where one was.
+      expect(faked['Backup_Email__c']).toMatch(/^fake_[0-9a-f]{8}@example\.invalid$/);
     });
 
     it('writes a fictional number for every method that leaves one, the same for the same number', () => {

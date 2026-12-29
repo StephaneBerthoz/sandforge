@@ -6,8 +6,17 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
+import { contactPointOf, holdsRecipients } from '@sandforge/shared';
 import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sandforge/shared';
 
+import {
+  AddressBook,
+  NOWHERE,
+  addressesOf,
+  asAddress,
+  eachAddress,
+  eachNumber,
+} from '../../core/common/contactPointLists.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { namePartOf } from './namedPersonFields.js';
@@ -16,8 +25,8 @@ import { NamesDrawnAhead } from './namesDrawnAhead.js';
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
 
-/** Where an address invented for an email field goes: a domain no mail is ever delivered to. */
-const UNDELIVERABLE_DOMAIN = '@example.invalid';
+/** What a run adds after an address of a domain that resolves, to make it unreachable. */
+const UNREACHABLE_ENDING = '.invalid';
 
 /** The French numbers kept for fiction, +33 6 39 98 XX XX, in E.164. */
 const FICTION_PHONE_PREFIX = '+3363998';
@@ -279,6 +288,13 @@ export class PersonaRegistry {
   private readonly key: string;
 
   /**
+   * The made-up address each one of the source was given, a person's own
+   * among them, for the places that name them by it. Not kept from one run to
+   * the one that resumes it: the addresses it is kept by are the source's.
+   */
+  readonly addresses: AddressBook;
+
+  /**
    * @param key - HMAC key for choosing a record's persona. When omitted, a
    *   random per-instance key is generated: a record keeps its persona for the
    *   life of the registry, and gets another one in the next run. Pass the same
@@ -286,6 +302,7 @@ export class PersonaRegistry {
    */
   constructor(key?: string) {
     this.key = key ?? randomBytes(32).toString('hex');
+    this.addresses = new AddressBook(this.key);
   }
 
   private readonly cities = [
@@ -508,6 +525,7 @@ export class PersonaRegistry {
     this.personas.clear();
     this.timesGiven.fill(0);
     this.ahead.clear();
+    this.addresses.clear();
   }
 
   /**
@@ -531,6 +549,19 @@ function fitted(value: unknown, fieldLength: number | undefined): unknown {
   return typeof value === 'string' && fieldLength !== undefined && value.length > fieldLength
     ? value.slice(0, fieldLength)
     : value;
+}
+
+/** The characters a made-up address ends up with, once a run has made it unreachable. */
+const unreachableLength = (address: string): number =>
+  address.length + (address.endsWith(UNREACHABLE_ENDING) ? 0 : UNREACHABLE_ENDING.length);
+
+/** The rules of an object with those of its records' own email first: the others may hold it too. */
+export function ownEmailFirst<R extends { objectApiName: string; fieldApiName: string }>(
+  rules: readonly R[],
+): R[] {
+  const isOwn = ({ objectApiName, fieldApiName }: R): boolean =>
+    personaPartOf(objectApiName, fieldApiName) === 'email';
+  return [...rules.filter(isOwn), ...rules.filter((rule) => !isOwn(rule))];
 }
 
 /** A second given name for a persona, drawn by a record's token: never the first one again, nor the one held. */
@@ -592,7 +623,7 @@ export class SmartAnonymizer {
     rules: AnonymizationRule[],
     objectApiName: ApiName,
   ): Record<string, unknown>[] {
-    const objectRules = rules.filter((r) => r.objectApiName === objectApiName);
+    const objectRules = ownEmailFirst(rules.filter((r) => r.objectApiName === objectApiName));
     if (objectRules.length === 0) {
       return records;
     }
@@ -616,7 +647,7 @@ export class SmartAnonymizer {
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
             : null
-          : fitted(this.applyMethod(rule, String(value), recordId, names), rule.fieldLength);
+          : fitted(this.writtenOver(rule, String(value), recordId, names), rule.fieldLength);
         record[rule.fieldApiName] =
           written === null && rule.required === true ? this.madeUp(rule, recordId) : written;
       }
@@ -636,6 +667,79 @@ export class SmartAnonymizer {
     return createHmac('sha256', this.hashSalt)
       .update(`fake:${fieldApiName}:${recordId}`)
       .digest('hex');
+  }
+
+  /**
+   * The made-up address a text takes in place of one it holds: that of the
+   * record it is of, when the run met it.
+   *
+   * @param drawn - What one met for the first time is given.
+   */
+  addressInText(address: string, drawn: string): string {
+    return this.personaRegistry.addresses.of(address, drawn);
+  }
+
+  /**
+   * What a field takes of a value: the rule's method over the whole of it, but
+   * for a field that holds addresses, or several numbers, which takes one for
+   * each it holds. A rule that does not say its field's type is a clone's,
+   * whose addresses and numbers `ForgeAnonymizer` writes.
+   *
+   * Whatever the method, an address goes where one was: a digest or a mask in
+   * an email field had the record refused, as a token had an email refused for
+   * its recipients.
+   */
+  private writtenOver(
+    rule: AnonymizationRule,
+    value: string,
+    recordId: string,
+    names: HeldNames,
+  ): unknown {
+    const { fieldApiName, fieldType, fieldLength: maxLength, method } = rule;
+    const holds = fieldType === undefined ? undefined : contactPointOf(fieldApiName, fieldType);
+    const whole = (): unknown => this.applyMethod(rule, value, recordId, names);
+    if (holds === undefined || method === 'nullify') return whole();
+    if (fieldType?.toLowerCase() === 'email') {
+      return this.addressOver(rule, value, recordId, names);
+    }
+    // One the org holds unique takes a value of its record's, as any other.
+    if (rule.unique === true || fieldType?.toLowerCase() === 'phone') return whole();
+    if (holds === 'phone') {
+      const numbers =
+        method === 'fake'
+          ? eachNumber(value, (number) => this.numberOver(number), { maxLength })
+          : undefined;
+      return numbers ?? whole();
+    }
+    if (!holdsRecipients(fieldApiName) && addressesOf(value).length === 0) return whole();
+    const list = eachAddress(value, (one) => this.addressOver(rule, one, recordId, names), {
+      maxLength,
+      takes: unreachableLength,
+    });
+    return list === '' ? whole() : list;
+  }
+
+  /** What takes the place of one address: the same wherever the run meets it (`AddressBook`). */
+  private addressOver(
+    rule: AnonymizationRule,
+    address: string,
+    recordId: string,
+    names: HeldNames,
+  ): string {
+    const { addresses } = this.personaRegistry;
+    const isOwn = personaPartOf(rule.objectApiName, rule.fieldApiName) === 'email';
+    if (rule.method === 'fake' && !isOwn && rule.unique !== true) return addresses.of(address);
+    const made = asAddress(String(this.applyMethod(rule, address, recordId, names)));
+    if (made === '') return made;
+    if (isOwn) return addresses.own(address, recordId, made);
+    const given = addresses.of(address, made);
+    return rule.unique === true ? made : given;
+  }
+
+  /** A number of the range kept for fiction, the same for the same digits. */
+  private numberOver(number: string): string {
+    const seed = keyedSeed(this.hashSalt, `phone:${number.replace(/\D/g, '')}`);
+    return `${FICTION_PHONE_PREFIX}${String(seed % 10_000).padStart(4, '0')}`;
   }
 
   /** Apply a single anonymization method to a value. */
@@ -722,7 +826,7 @@ export class SmartAnonymizer {
     }
     switch (fieldType?.toLowerCase()) {
       case 'email':
-        return `fake_${token.slice(0, 8)}${UNDELIVERABLE_DOMAIN}`;
+        return `fake_${token.slice(0, 8)}${NOWHERE}`;
       case 'phone':
         // ARCEP's range for fiction, +33 6 39 98 XX XX: it neither calls nor
         // is called, the range the rest of the product writes.

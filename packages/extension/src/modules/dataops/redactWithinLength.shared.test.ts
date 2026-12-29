@@ -119,7 +119,7 @@ const frozen: Redactor = (text, length) => {
 };
 
 /** An address redact writes, with the punctuation a sentence puts after it. */
-const WRITTEN_ADDRESS = /^redacted-[0-9a-f]{8}@example\.invalid[,.;]?$/;
+const WRITTEN_ADDRESS = /^(?:redacted|user)-[0-9a-f]{8}@example\.invalid[,.;]?$/;
 
 describe.each([
   ['Forge', forge],

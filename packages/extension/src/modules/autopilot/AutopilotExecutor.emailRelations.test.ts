@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ApiName, AutopilotEdge, ExecutionPlan } from '@sandforge/shared';
+import type {
+  ApiName,
+  AutopilotAnonymizationRule,
+  AutopilotEdge,
+  ExecutionPlan,
+} from '@sandforge/shared';
 import {
   AutopilotExecutor,
   type AutopilotExecutorDeps,
@@ -8,7 +13,7 @@ import {
   type QueryFn,
 } from './AutopilotExecutor.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
-import type { SmartAnonymizer } from './SmartAnonymizer.js';
+import { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { FakeRow } from '../../test/fakeSoql.js';
@@ -85,7 +90,11 @@ function planOf(objects: string[]): ExecutionPlan {
 }
 
 /** The copy of `objects` into `target`, and what it says of the relations. */
-async function copy(objects: string[], target = new EmailTarget()) {
+async function copy(
+  objects: string[],
+  target = new EmailTarget(),
+  rules: AutopilotAnonymizationRule[] = [],
+) {
   const query: QueryFn = async (objectApiName, afterId, limit) => {
     const list = ROWS[objectApiName] ?? [];
     const start = afterId === undefined ? 0 : list.findIndex((row) => row['Id'] === afterId) + 1;
@@ -105,7 +114,7 @@ async function copy(objects: string[], target = new EmailTarget()) {
     insert,
     update: vi.fn(async () => []),
     queryTarget: async (soql) => target.query(soql),
-    anonymizer: { anonymize: (records: unknown[]) => records } as unknown as SmartAnonymizer,
+    anonymizer: new SmartAnonymizer(),
     remapper: new RecordIdRemapper(),
     batchSize: 200,
   };
@@ -116,7 +125,7 @@ async function copy(objects: string[], target = new EmailTarget()) {
   const result = await new AutopilotExecutor(deps).execute(
     planOf(objects),
     edges,
-    [],
+    rules,
     new Map(objects.map((name) => [name, ROWS[name].length])),
   );
   return { target, result, said: saidOf(result) };
@@ -166,6 +175,40 @@ describe('AutopilotExecutor — the relations of an email', () => {
       expect(result.objectOutcomes?.['EmailMessageRelation']?.failed).toBe(0);
       expect(result.lookups?.['EmailMessageRelation']).toBeUndefined();
     }
+  });
+
+  it('writes the email of a copy that anonymizes, an address for each recipient, and ties it', async () => {
+    const rule = (
+      objectApiName: string,
+      fieldApiName: string,
+      fieldType: string,
+    ): AutopilotAnonymizationRule => ({
+      objectApiName: objectApiName as ApiName,
+      fieldApiName,
+      fieldType,
+      method: 'fake',
+      piiCategory: 'PII',
+      aiConfidence: 1,
+      userOverridden: false,
+    });
+
+    const { target, result } = await copy(
+      ['Contact', 'EmailMessage', 'EmailMessageRelation'],
+      new EmailTarget(),
+      [
+        rule('Contact', 'Email', 'email'),
+        rule('EmailMessage', 'FromAddress', 'email'),
+        rule('EmailMessage', 'ToAddress', 'textarea'),
+        rule('EmailMessageRelation', 'RelationAddress', 'string'),
+      ],
+    );
+
+    const [contact] = target.tables['Contact'];
+    const [email] = target.tables['EmailMessage'];
+    expect(email['ToAddress']).toBe(contact['Email']);
+    expect(contact['Email']).not.toContain('kim');
+    expect(target.tied()).toEqual([`ToAddress ${String(contact['Id'])}`]);
+    expect(result.objectOutcomes?.['EmailMessage']).toMatchObject({ written: 1, failed: 0 });
   });
 
   it('sends no relation of a contact neither copied nor held by the target', async () => {

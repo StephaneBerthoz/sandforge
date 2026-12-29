@@ -443,7 +443,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     options.addresses ?? [],
   );
   if (spans.length === 0) return text;
-  const { digest } = options;
+  const { digest, addressOf } = options;
   let numbers: KnownValue[] | undefined;
   let redacted = '';
   let at = 0;
@@ -454,7 +454,8 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     // record's value. A number is given the values that hold one alone: every
     // name of the record was looked for in the digits of each phone.
     const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
-    redacted += text.slice(at, start) + (token ?? redactText(read, { known: values, digest }));
+    redacted +=
+      text.slice(at, start) + (token ?? redactText(read, { known: values, digest, addressOf }));
     at = end;
   }
   redacted += text.slice(at);

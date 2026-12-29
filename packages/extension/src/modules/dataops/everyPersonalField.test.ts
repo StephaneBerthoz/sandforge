@@ -64,6 +64,15 @@ describe('everythingKindOf', () => {
     expect(everythingKindOf('Project__c', field('Name', 'string'))).toBeUndefined();
   });
 
+  it('names the recipients of an email for the addresses they are, never a long text', () => {
+    for (const name of ['ToAddress', 'CcAddress', 'BccAddress']) {
+      expect(everythingKindOf('EmailMessage', field(name, 'textarea')), name).toBe('email');
+    }
+    expect(everythingKindOf('EmailMessage', field('TextBody', 'textarea'))).toBe('free_text');
+    // A long text people write in, whatever its name: words beside the addresses.
+    expect(everythingKindOf('Case', field('Email_Notes__c', 'textarea'))).toBe('free_text');
+  });
+
   it("names the names a quote and a delivery are for, a person's or a company's, and leaves the quote's own", () => {
     for (const name of ['QuoteToName', 'BillingName', 'ShippingName', 'AdditionalName']) {
       expect(everythingKindOf('Quote', field(name, 'string')), name).toBe('person_name');

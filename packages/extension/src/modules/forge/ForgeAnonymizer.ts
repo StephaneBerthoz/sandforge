@@ -18,8 +18,20 @@ import type {
   AutopilotAnonymizationRule,
   RunAnonymizationMode,
 } from '@sandforge/shared';
-import { FORGE_DEFAULT_ANONYMIZATION_RULES } from '@sandforge/shared';
-import { SmartAnonymizer, PersonaRegistry, takesNoText } from '../autopilot/SmartAnonymizer.js';
+import { FORGE_DEFAULT_ANONYMIZATION_RULES, holdsRecipients } from '@sandforge/shared';
+import {
+  NOWHERE,
+  addressesOf,
+  asAddress,
+  eachAddress,
+  eachNumber,
+} from '../../core/common/contactPointLists.js';
+import {
+  SmartAnonymizer,
+  PersonaRegistry,
+  personaPartOf,
+  takesNoText,
+} from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
@@ -379,17 +391,8 @@ function shortTextsOfRun(
 /** Whether a field held a value: an empty one stays empty. */
 const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
 
-/** What Salesforce takes as an address in an email field. */
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** The domain a persona's address is under. */
 const PERSONA_DOMAIN = /@example\.com$/i;
-
-/** Where a persona's address goes, and an anonymized value that is no address. */
-const UNDELIVERABLE_DOMAIN = '@example.invalid';
-
-/** The longest local part an address takes. */
-const LOCAL_PART_LENGTH = 64;
 
 /**
  * The methods whose output for a phone field still reads as a number: a fake
@@ -423,23 +426,15 @@ const NUMBER_TYPES: ReadonlySet<string> = new Set(['int', 'long', 'double', 'cur
  * any other under `.invalid` after its domain, as the contact point stage
  * writes it.
  *
- * @param maxLength - The most characters the field takes.
+ * @param maxLength - The most characters the field takes; absent, no bound.
  */
 function asUndeliverableAddress(
   value: unknown,
   contactPoints: ContactPointNeutralizer,
-  maxLength: number,
+  maxLength?: number,
 ): unknown {
   if (typeof value !== 'string' || value === '') return value;
-  if (!EMAIL_SHAPE.test(value)) {
-    const local =
-      value
-        .replace(/[^A-Za-z0-9._-]/g, '_')
-        .slice(0, LOCAL_PART_LENGTH)
-        .replace(/^[._]+|[._]+$/g, '') || 'anonymized';
-    return `${local}${UNDELIVERABLE_DOMAIN}`;
-  }
-  return contactPoints.email(value.replace(PERSONA_DOMAIN, UNDELIVERABLE_DOMAIN), maxLength);
+  return contactPoints.email(asAddress(value).replace(PERSONA_DOMAIN, NOWHERE), maxLength);
 }
 
 /**
@@ -636,7 +631,10 @@ export class ForgeAnonymizer {
       request.fields.filter(
         (field) => this.categoryOf(objectApiName, field, everything) === category,
       );
-    const emailFields = ofCategory('email');
+    // The email of the records themselves first: the others may hold it too.
+    const isOwn = ({ name }: PIIFieldInfo): boolean =>
+      personaPartOf(objectApiName, name) === 'email';
+    const emailFields = ofCategory('email').sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
     const numberFields = NUMBER_METHODS.has(rules.phone) ? ofCategory('phone') : [];
     const uniqueFields = request.fields.filter((field) => field.unique === true);
     return anonymized.map((row, index) => {
@@ -646,7 +644,12 @@ export class ForgeAnonymizer {
         written[field.name] = this.unique(request.objectApiName, field, original[field.name], row);
       }
       for (const field of emailFields) {
-        written[field.name] = this.undeliverable(written[field.name], field);
+        written[field.name] = this.addressesOver(
+          { ...field, objectApiName, isOwn: isOwn(field) },
+          { held: original[field.name], asRead: request.asRead?.(index, field.name) },
+          written[field.name],
+          { method: rules.email, sourceId: request.sourceIds[index] ?? '' },
+        );
       }
       for (const field of numberFields) {
         written[field.name] = this.fictionalNumber(
@@ -727,6 +730,11 @@ export class ForgeAnonymizer {
     });
     const { known, addresses } = values;
     const names = request.names?.(row);
+    // An address of someone else in a text is the one their record was given.
+    const book = this.smartAnonymizer.getPersonaRegistry().addresses;
+    const isFake = (request.methods.email ?? this.getDefaultMethod('email')) === 'fake';
+    const addressOf = (address: string, drawn: string): string =>
+      isFake ? book.of(address, drawn) : (book.known(address) ?? drawn);
     for (const name of texts) {
       const held = original[name];
       // Held to its field's length: the address redact writes is longer than
@@ -737,10 +745,10 @@ export class ForgeAnonymizer {
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] =
         typeof held === 'string'
-          ? redactText(held, { known, addresses, names, digest, length })
+          ? redactText(held, { known, addresses, names, digest, length, addressOf })
           : held;
     }
-    redactShortTexts(short, original, written, { values, names, digest });
+    redactShortTexts(short, original, written, { values, names, digest, addressOf });
   }
 
   /**
@@ -769,11 +777,88 @@ export class ForgeAnonymizer {
   }
 
   /**
+   * What an email field, or a text named for one, takes in place of what it
+   * held: for each address of it one under a domain no address is ever
+   * delivered to, the same wherever the clone meets that address
+   * (`AddressBook`). The recipients of an email were given one token for them
+   * all, which is no address, and the target refused the email; given
+   * addresses of their own, its relations tied it to nobody.
+   *
+   * An email field holds one address or none. A text that holds none keeps
+   * what the method made of it, but for the recipients of an email, which
+   * takes addresses alone; so does one the target holds unique, which
+   * {@link unique} wrote.
+   *
+   * @param read - What the row held, and what the source holds where a stage
+   *   before this one wrote over it: a list too long for the endings that
+   *   stage gives its addresses holds others in their place.
+   * @param now - What the method made of the whole value.
+   */
+  private addressesOver(
+    field: PIIFieldInfo & { objectApiName: string; isOwn: boolean },
+    read: { held: unknown; asRead?: readonly unknown[] | undefined },
+    now: unknown,
+    by: { method: AnonymizationMethod; sourceId: string },
+  ): unknown {
+    const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
+    const typed = field.type.toLowerCase() === 'email';
+    // One value of the source alone: a mapping may put a field onto another it also holds.
+    const [asRead, another] = new Set(read.asRead?.filter((value) => isHeld(value)));
+    const value = typeof asRead === 'string' && another === undefined ? asRead : read.held;
+    if (typeof value !== 'string' || value === '' || typeof now !== 'string') {
+      return this.undeliverable(now, field);
+    }
+    const { addresses } = this.smartAnonymizer.getPersonaRegistry();
+    if (typed) {
+      const made = this.undeliverable(now, field);
+      if (typeof made !== 'string' || made === '') return made;
+      if (field.isOwn) return addresses.own(value, by.sourceId, made);
+      if (by.method === 'fake' && field.unique !== true) return addresses.of(value);
+      const given = addresses.of(value, made);
+      return field.unique === true ? made : given;
+    }
+    const isList = addressesOf(value).length > 0 || holdsRecipients(field.name);
+    if (!isList || field.unique === true) return this.undeliverable(now, field);
+    const list = eachAddress(
+      value,
+      (address) =>
+        by.method === 'fake'
+          ? addresses.of(address)
+          : (addresses.known(address) ?? this.addressBy(by, field, address)),
+      { maxLength },
+    );
+    return list === '' && now !== '' ? this.undeliverable(now, field) : list;
+  }
+
+  /** One address of a text as a method other than a made-up one writes it. */
+  private addressBy(
+    { method, sourceId }: { method: AnonymizationMethod; sourceId: string },
+    { objectApiName, name }: PIIFieldInfo & { objectApiName: string },
+    address: string,
+  ): string {
+    const rule = {
+      objectApiName,
+      fieldApiName: name,
+      method,
+      piiCategory: 'PII' as const,
+      aiConfidence: 1,
+      userOverridden: false,
+    };
+    const [row] = this.smartAnonymizer.anonymize(
+      [{ Id: sourceId, [name]: address }],
+      [rule],
+      objectApiName,
+    );
+    const made = asUndeliverableAddress(row[name], this.contactPoints);
+    return typeof made === 'string' ? made : '';
+  }
+
+  /**
    * What an email field takes of its anonymized value: an address under a
    * domain no address is ever delivered to. An email field holds one address
-   * or none (`asUndeliverableAddress`); a text of the category — a backup
-   * address kept as text — has each address in it put under `.invalid`, a
-   * method that keeps the domain having kept a real one.
+   * or none (`asUndeliverableAddress`); a text of the category has each
+   * address in it put under `.invalid`, a method that keeps the domain having
+   * kept a real one.
    */
   private undeliverable(value: unknown, field: PIIFieldInfo): unknown {
     const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
@@ -782,7 +867,7 @@ export class ForgeAnonymizer {
     }
     if (typeof value !== 'string') return value;
     return this.contactPoints.addressesIn(
-      value.replace(/@example\.com(?![\w.-])/gi, UNDELIVERABLE_DOMAIN),
+      value.replace(/@example\.com(?![\w.-])/gi, NOWHERE),
       maxLength,
     );
   }
@@ -796,7 +881,12 @@ export class ForgeAnonymizer {
     if (typeof held !== 'string') return anonymized;
     if (!/\d/.test(held)) return held;
     const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
-    return this.contactPoints.phone(held, maxLength);
+    // A text holds as many numbers as were typed in it: one for each.
+    const several =
+      field.type.toLowerCase() === 'phone' || field.unique === true
+        ? undefined
+        : eachNumber(held, (number) => this.contactPoints.phone(number) ?? '', { maxLength });
+    return several ?? this.contactPoints.phone(held, maxLength);
   }
 
   /**
