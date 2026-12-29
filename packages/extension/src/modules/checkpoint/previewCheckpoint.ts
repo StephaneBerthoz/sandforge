@@ -103,6 +103,7 @@ import {
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
 import { maskedInDoubt } from './maskedInDoubt.js';
+import { keepMaskedShown } from './maskedShown.js';
 import { deletedOutsideOf } from './relationsOutside.js';
 import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { classFileOf, rewindDiff } from './rewindDiff.js';
@@ -477,6 +478,8 @@ export async function previewCheckpoint(
   });
   const maskedSince = maskedSinceSaid(masked, unmask);
   if (maskedSince) diff.maskedSince = maskedSince;
+  // The rewind holds to it, whatever changes in the org meanwhile.
+  await keepMaskedShown(previewDirOf(request.folder, previewId), marks, maskedSince);
   if (changed.erasedSince) diff.erasedSince = changed.erasedSince;
   // Of the records it counts to make again, those the org makes only with a
   // field the rewind sets aside: announced as the others, they were refused.

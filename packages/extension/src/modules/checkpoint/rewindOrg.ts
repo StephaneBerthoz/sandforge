@@ -343,7 +343,7 @@ import {
   type ChangedBefore,
 } from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
-import { maskedInDoubt } from './maskedInDoubt.js';
+import { maskedAsShown } from './maskedShown.js';
 import { outsideAlongOf } from './outsideAlong.js';
 import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
@@ -1896,12 +1896,15 @@ export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promi
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
-    // The fields masked since set aside, for every read and write of it, where
-    // it would write a value from before back, unless asked to.
+    // The fields masked since its preview set aside, for every read and write
+    // of it, unless it is asked to give them back.
     const unmask = asked.acceptUnmask === true;
     const reader = compositeReader(count.org, deps.signal);
-    const told = { ...asked, marks, ...changed, reader, org: count.org, now: deps.now };
-    const masked = unmask ? undefined : await maskedInDoubt(told);
+    const previewDir = previewDirOf(folder, asked.previewId);
+    const told = { ...asked, previewDir, marks, ...changed, reader, org: count.org, now: deps.now };
+    const shown = unmask ? {} : await maskedAsShown(told);
+    if ('refusal' in shown) return { rewound: false, refusal: shown.refusal };
+    const { masked } = shown;
     rewind = new Rewind(
       deps,
       { ...asked, checkpoint: withMaskedAside(checkpoint, masked, unmask) },
