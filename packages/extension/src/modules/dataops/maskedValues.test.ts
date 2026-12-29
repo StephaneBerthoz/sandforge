@@ -60,9 +60,15 @@ async function mask(
   originals: Row[],
   masked: Row,
   refuses: (row: Row) => UpdateAnswer | undefined,
-  options: { fields?: Field[]; objectApiName?: string; batch?: number } = {},
+  options: {
+    fields?: Field[];
+    objectApiName?: string;
+    batch?: number;
+    /** The calls after which the run is stopped. */
+    stopAfter?: number;
+  } = {},
 ) {
-  const { fields = FIELDS, objectApiName = 'Contact', batch = 200 } = options;
+  const { fields = FIELDS, objectApiName = 'Contact', batch = 200, stopAfter } = options;
   const rules: RuleOnItsField[] = Object.keys(masked).map((fieldApiName) => ({
     objectApiName,
     fieldApiName,
@@ -81,7 +87,7 @@ async function mask(
     values,
   );
   const calls: Row[][] = [];
-  const tally: Pick<MaskingTally, 'contactPoints' | 'values'> = {};
+  const tally: Pick<MaskingTally, 'contactPoints' | 'values' | 'sentAgain'> = {};
   const answer = (rows: Row[]): UpdateAnswer[] => {
     calls.push(rows.map((row) => ({ ...row })));
     return rows.map((row) => refuses(row) ?? { success: true, id: String(row.Id) });
@@ -96,7 +102,7 @@ async function mask(
       back,
       (id) => originals.find((row) => row.Id === id),
       async (sent) => answer(sent),
-      () => false,
+      () => stopAfter !== undefined && calls.length >= stopAfter,
       tally,
     );
     written.push(...rows);
@@ -255,6 +261,24 @@ describe('a masked record the org refuses for the value of one field', () => {
       );
       expect(answers[0].success).toBe(false);
       expect(calls).toHaveLength(1);
+    }
+  });
+
+  it('counts how many times a record left refused went again, or would have but for a stop', async () => {
+    const never = () => rule('No passport is changed here.', 'Passport__c');
+    const masked = { Passport__c: '***' };
+
+    const ran = await mask([PERSON], masked, never);
+    expect(ran.answers[0].success).toBe(false);
+    expect(ran.calls.length).toBeGreaterThan(2);
+    expect(ran.tally.sentAgain).toBe(ran.calls.length - 1);
+
+    // Stopped at once, or half way: as many times as the run left alone, and the row as it was sent.
+    for (const stopAfter of [1, 2]) {
+      const stopped = await mask([PERSON], masked, never, { stopAfter });
+      expect(stopped.calls).toHaveLength(stopAfter);
+      expect(stopped.tally.sentAgain).toBe(ran.tally.sentAgain);
+      expect(stopped.rows).toEqual(stopped.calls.at(-1));
     }
   });
 
