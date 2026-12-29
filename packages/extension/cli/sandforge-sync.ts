@@ -343,6 +343,7 @@ import { matchedLines } from './syncMatchedLines.js';
 import { relatedLines } from './syncRelatedLines.js';
 import { deltaLine } from './syncDeltaLine.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
+import { refusedObjectLines } from './syncRefusedObjects.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import {
   SFDMU_FLAG,
@@ -3558,6 +3559,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         2,
       )}\n`,
     );
+    const words = { counts: objectCountsLine, errors: objectErrorLines };
+    for (const line of refusedObjectLines(result.objectResults, words)) say(line);
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
     if (interrupted && !cut) say(stopCutNothingLine('the run'));
     endWith(exit);
