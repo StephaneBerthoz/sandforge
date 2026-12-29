@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { ListedAnonymizationTemplate, MaskingWaiting } from '@sandforge/shared';
 import { MaskingsWaiting, type MaskingsWaitingProps } from './MaskingsWaiting';
 
@@ -300,6 +301,32 @@ describe('the maskings that stopped, on the Masking tab', () => {
     rerender(panel());
     expect(screen.getByText(/another window resumed it, or gave it up/)).toBeInTheDocument();
     expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it('says why the resume is refused in the language of the page, never the sentence of the log', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      coverage = state({
+        templateId: 'tpl-1',
+        objects: [],
+        resumeRefused:
+          'No resume carries on the last masking run of tpl-1 on org-1: its journal was not read ' +
+          '(EACCES), so where it stopped is not known. The resume masked nothing; Apply masks ' +
+          'every record of its objects again.',
+      });
+      render(panel());
+      fireEvent.click(screen.getByTestId('waiting-resume-run-1'));
+      expect(
+        screen.getByText(
+          "L’exécution de ce masquage ne peut pas être reprise. Son journal n'a pas été lu " +
+            "(EACCES) : on ne sait donc pas où elle s'est arrêtée. Appliquer masque de nouveau " +
+            'chaque enregistrement de ses objets.',
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('gives up the one picked by its id, and says it once the list no longer holds it', () => {

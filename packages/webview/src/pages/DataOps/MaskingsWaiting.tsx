@@ -19,6 +19,7 @@ import { ruleTypeLabel } from './ruleTypeLabel';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
+import { resumeReasonShown } from './resumeRefusal';
 
 /** How long what a masking left may take to be counted in the org. */
 const COUNT_TIMEOUT_MS = 120_000;
@@ -86,9 +87,12 @@ const ResumeOne: React.FC<{
     },
   );
   const place = coverage.data?.checkpoint;
+  const { resumeRefused, resumeRefusedGaps } = coverage.data ?? {};
   const refused =
     coverage.error ??
-    coverage.data?.resumeRefused ??
+    (resumeRefused !== undefined
+      ? resumeReasonShown(resumeRefused, t, resumeRefusedGaps)
+      : undefined) ??
     (coverage.data && !place ? t('dataops.waiting.gone') : undefined);
   const held = refused
     ? t('dataops.waiting.refused', { reason: refused })

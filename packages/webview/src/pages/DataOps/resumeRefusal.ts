@@ -51,15 +51,19 @@ export function resumeRefusedWords(
 }
 
 /**
- * Why no Resume stands beside Apply, in the interface language: the reason
- * was shown as the host writes it for the command line, in English. One that
- * nothing recognizes still is.
+ * Why a resume is not offered, or is refused as it is asked for, in the
+ * interface language: the reason was shown as the host writes it for the
+ * command line, in English. One that nothing recognizes still is.
  *
  * @param said - The reason as the host writes it.
  * @param gaps - Of a resume refused for its fields, what it could not mask.
  */
-export function resumeNotOfferedWords(said: string, t: Translate, gaps?: MaskingGaps): string {
+export function resumeReasonShown(said: string, t: Translate, gaps?: MaskingGaps): string {
   const unmasked = gaps ? maskingGapWords(gaps, t) : '';
-  const reason = unmasked !== '' ? unmasked : (resumeReasonWords(said, t) ?? said);
-  return t('dataops.resumeRefused', { reason });
+  return unmasked !== '' ? unmasked : (resumeReasonWords(said, t) ?? said);
+}
+
+/** Why no Resume stands beside Apply, its reason as {@link resumeReasonShown} says it. */
+export function resumeNotOfferedWords(said: string, t: Translate, gaps?: MaskingGaps): string {
+  return t('dataops.resumeRefused', { reason: resumeReasonShown(said, t, gaps) });
 }
