@@ -477,13 +477,17 @@ export function unreachableRuleLines(
  * What a line says of a rule that reads fields the run makes unreachable, and
  * what the run does if the rule refuses them: tried again under other forms,
  * as unreachable, then written without the field unless the target requires
- * it, whatever field the rule shows its error on. Empty when it reads none. A
- * field of no kind named is said with the forms of both.
+ * it, whatever field the rule shows its error on. That field, `shownOn`, when
+ * it is another than those the rule reads, is the first a row goes without
+ * once each form is refused. Empty when the rule reads none. A field of no
+ * kind named is said with the forms of both.
  */
 export function contactPointRuleWords(
   read: ReadonlyArray<Pick<ForgeContactPointRead, 'field'> & { kind?: ForgeContactPointKind }>,
+  shownOn?: string,
 ): string {
   if (read.length === 0) return '';
+  const fields = read.map((r) => r.field);
   const kinds = new Set(read.map((r) => r.kind));
   const unknown = kinds.has(undefined);
   const forms = [
@@ -492,8 +496,13 @@ export function contactPointRuleWords(
       ? [`a phone number in up to ${PHONE_FORMS} other layouts of the same fictional number`]
       : []),
   ].join(', ');
+  const left =
+    shownOn === undefined || fields.includes(shownOn)
+      ? 'then without the field, unless the target requires it'
+      : `then without ${shownOn}, then without ${fields.join(', ')}, ` +
+        (fields.length > 1 ? 'except one the target requires' : 'unless the target requires it');
   return (
-    `reads ${read.map((r) => r.field).join(', ')}, which the run writes unreachable: ` +
-    `refused, a row goes again with another unreachable form — ${forms} — then without the field, unless the target requires it`
+    `reads ${fields.join(', ')}, which the run writes unreachable: ` +
+    `refused, a row goes again with another unreachable form — ${forms} — ${left}`
   );
 }

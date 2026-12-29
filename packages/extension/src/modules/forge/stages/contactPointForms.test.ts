@@ -252,6 +252,24 @@ describe('contactPointsReadBy and contactPointRuleWords', () => {
         'unreachable form — an address once under .test — then without the field, unless the target requires it',
     );
     expect(contactPointRuleWords([])).toBe('');
+    expect(contactPointRuleWords([], 'LastName')).toBe('');
+  });
+
+  it('says it goes without the field the rule shows its error on before those the rule reads', () => {
+    expect(contactPointRuleWords([{ field: 'Email', kind: 'email' }], 'LastName')).toBe(
+      'reads Email, which the run writes unreachable: refused, a row goes again with another ' +
+        'unreachable form — an address once under .test — then without LastName, then without ' +
+        'Email, unless the target requires it',
+    );
+    const both = [
+      { field: 'Email', kind: 'email' as const },
+      { field: 'Phone', kind: 'phone' as const },
+    ];
+    expect(contactPointRuleWords(both, 'LastName')).toMatch(
+      / — then without LastName, then without Email, Phone, except one the target requires$/,
+    );
+    // Shown on one it reads, it is as a rule shown on none.
+    expect(contactPointRuleWords(both, 'Phone')).toBe(contactPointRuleWords(both));
   });
 });
 

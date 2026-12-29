@@ -1872,14 +1872,15 @@ function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] =
         ...(detail.formula === 'notRead' ? ['formula not read'] : []),
         ...(detail.formula === 'unreadable' ? ['formula unreadable'] : []),
         ...(unreachable.length > 0 && !lifted
-          ? [contactPointRuleWords(unreachable.map((field) => ({ field })))]
-          : []),
-        ...(gap.field && !lifted && !unreachable.includes(gap.field)
           ? [
-              unreachable.length > 0
-                ? `once each form is refused, a row goes again without ${gap.field} first`
-                : `a row it refuses goes again without ${gap.field}`,
+              contactPointRuleWords(
+                unreachable.map((field) => ({ field })),
+                gap.field,
+              ),
             ]
+          : []),
+        ...(gap.field && !lifted && unreachable.length === 0
+          ? [`a row it refuses goes again without ${gap.field}`]
           : []),
       ];
       const message = text(detail.message) ? `: "${text(detail.message)}"` : '';

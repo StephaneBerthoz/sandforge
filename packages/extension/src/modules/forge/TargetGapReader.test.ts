@@ -2202,7 +2202,7 @@ describe('gapLines', () => {
     ]);
   });
 
-  it('says of a rule on another field than the number it reads that the row goes without that field after the other forms', async () => {
+  it('says in one sentence, in the order the run goes by, what a rule shown on another field than the number it reads has it try', async () => {
     const read = await readGaps([node('Account')], {
       rules: [rule(ruleId(1), 'Region_Phone', 'Account', 'Region__c')],
       formulas: { [ruleId(1)]: 'AND(ISBLANK(Region__c), ISBLANK(Phone))' },
@@ -2210,8 +2210,10 @@ describe('gapLines', () => {
     });
 
     expect(gapLines(read, 'TGT').join('\n')).toContain(
-      'then without the field, unless the target requires it; once each form is refused, a row ' +
-        'goes again without Region__c first)',
+      '(reads Phone, which the run writes unreachable: refused, a row goes again with another ' +
+        'unreachable form — an address once under .test, a phone number in up to 3 other ' +
+        'layouts of the same fictional number — then without Region__c, then without Phone, ' +
+        'unless the target requires it)',
     );
   });
 
