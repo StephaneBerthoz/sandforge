@@ -188,6 +188,45 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
     expect(result.status).toBe('success');
   });
 
+  it('counts together the relations of an object given twice, those linked with those written', async () => {
+    const target = relatingTarget();
+    const template = relationsTemplate();
+    const relation = template.objects[2];
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      {
+        ...template,
+        objects: [
+          ...template.objects.slice(0, 2),
+          { ...relation, recordCount: 1 },
+          {
+            ...relation,
+            recordCount: 1,
+            fieldRules: [
+              relation.fieldRules[0],
+              rule('Roles', { staticValue: 'Evaluator' }, 'static'),
+            ],
+          },
+        ],
+      },
+      'org',
+    );
+
+    expect(target.held[RELATION].map((r) => [r.IsDirect, r.Roles])).toEqual([
+      [true, 'Decision Maker'],
+      [false, 'Evaluator'],
+    ]);
+    const relations = result.objectResults.filter((r) => r.objectApiName === RELATION);
+    expect(relations).toEqual([
+      expect.objectContaining({
+        recordsCreated: 1,
+        recordsFailed: 0,
+        errors: [],
+        writtenByThePlatform: { records: 1, given: 1 },
+      }),
+    ]);
+    expect(result.status).toBe('success');
+  });
+
   it('leaves as it is a relation the org held of a contact it did not create, and says so', async () => {
     const target = relatingTarget();
     const contact = target.make('Contact', { LastName: 'Before', AccountId: null });
