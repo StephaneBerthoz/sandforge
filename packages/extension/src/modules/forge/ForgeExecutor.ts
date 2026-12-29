@@ -6068,7 +6068,7 @@ export class ForgeExecutor {
       namedByRowsHeldBack: new Map<string, HeldForExclusion>(),
       readAtItsTurn: new Map(),
       statusChildrenRead: new Map(),
-      shortOfRows: new ShortOfRows((id) => state.remapper.get(id)),
+      shortOfRows: new ShortOfRows((id) => state.remapper.get(id), store),
       anonymize,
       // An upsert matches by external id: one written neutralized is drawn the
       // same from one run to the next, or the next run matches nothing.
@@ -10900,6 +10900,7 @@ export class ForgeExecutor {
     // Past rows a call that threw never sent, a run that takes this one up
     // would leave them out: it reads from before them, and writes none twice.
     if (state.store && cursor.lastId !== undefined && !cursor.cutShort) {
+      state.shortOfRows.settle();
       state.store.checkpoint(
         node.objectApiName,
         { lastId: cursor.lastId, read: cursor.read },

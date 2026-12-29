@@ -10,8 +10,9 @@ import {
   textField,
 } from '../../test/keptTargetOrg.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
-import type { ExecuteOptions, ForgeProgressEvent } from './ForgeExecutor.js';
+import type { ExecuteOptions, ExecutionSummary, ForgeProgressEvent } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 
 vi.mock('../../logger.js', () => ({
@@ -319,6 +320,58 @@ describe('ForgeExecutor, an activated order one product of which was refused', (
       // The order is in the target with its status: neither failed nor a draft.
       expect(summary.failedCount).toBe(1);
       expect(finishedRunStatus(summary)).toBe('partial');
+    },
+  );
+
+  it.each<[string, ExecuteOptions]>([
+    ['of whole tables, which reads no refused product again', { stream: { everything: true } }],
+    ['of a record', { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' }],
+  ])(
+    'names it in the part that gives the status, a clone %s stopped between the products and the statuses',
+    async (_clone, { stream, ...root }) => {
+      const org = ordersOfTwoProducts(2, (line) => line === 'Line 4');
+      const part = async (before: string | undefined, stopAt?: string) => {
+        const file = memoryRunFile(before);
+        const store = ForgeRunStore.open(file);
+        const executor = new ForgeExecutor(org.deps);
+        const ended = await executor
+          .execute(
+            ordersAndLines,
+            'src',
+            'tgt',
+            ({ objectName, status }) => {
+              if (objectName === stopAt && status === 'done') executor.abort();
+            },
+            { ...root, stream: { ...stream, store } },
+          )
+          .catch((error: unknown) => {
+            const partial = partialSummaryOf(error);
+            if (!partial) throw error;
+            return partial;
+          });
+        store.close();
+        return { ended, journal: file.text() };
+      };
+      const named = ({ errors }: Pick<ExecutionSummary, 'errors'>) =>
+        errors.flatMap(({ samples }) =>
+          samples.flatMap(({ recordSummary, messages }) =>
+            messages.some((text) => text.startsWith('Given this status without 1 of the'))
+              ? [recordSummary]
+              : [],
+          ),
+        );
+
+      const cut = await part(undefined, 'OrderItem');
+      expect(org.rowsOf('OrderItem')).toHaveLength(3);
+      expect(org.rowsOf('Order').map((row) => row['Status'])).toEqual(['Draft', 'Draft']);
+      expect(named(cut.ended)).toEqual([]);
+
+      const takenUp = await part(cut.journal);
+      expect(org.rowsOf('OrderItem')).toHaveLength(3);
+      expect(org.rowsOf('Order').map((row) => row['Status'])).toEqual(['Activated', 'Activated']);
+      expect(named(takenUp.ended)).toEqual([
+        `Order ${String(org.rowsOf('Order')[1]?.['Id'])} Status=Activated`,
+      ]);
     },
   );
 });

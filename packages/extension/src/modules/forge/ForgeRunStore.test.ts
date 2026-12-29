@@ -350,6 +350,26 @@ describe('ForgeRunStore', () => {
     });
   });
 
+  it('keeps which rows did not go in, and under what, for the part that takes the run up', () => {
+    const file = memoryRunFile();
+    const first = ForgeRunStore.open(file);
+    first.beginPart(new Date('2026-10-14T08:00:00.000Z'));
+    expect([...first.rowsNotIn()]).toEqual([]);
+    first.rowNotIn('802000000000004AAA', '801000000000002AAA');
+    first.close();
+
+    const second = ForgeRunStore.open(memoryRunFile(file.text()));
+    second.beginPart(new Date('2026-10-14T09:00:00.000Z'));
+    second.rowNotIn('802000000000006AAA', '801000000000002AAA');
+    expect([...second.rowsNotIn()]).toEqual([
+      ['802000000000004AAA', '801000000000002AAA'],
+      ['802000000000006AAA', '801000000000002AAA'],
+    ]);
+    // Neither read nor mapped by it: a part that reads the row again writes it.
+    expect(second.mapping('802000000000004AAA')).toBeUndefined();
+    expect(second.wasRead('802000000000004AAA')).toBe(false);
+  });
+
   describe('how the target holds a record owed a status', () => {
     it('is a draft until a part says otherwise, and what was said last is kept for the parts after', () => {
       const { store, file } = freshStore();

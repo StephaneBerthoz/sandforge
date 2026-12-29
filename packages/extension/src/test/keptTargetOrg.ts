@@ -160,10 +160,14 @@ export function keptTargetOrg(
       fields[objectApiName] ?? [idField],
     queryRecords: async (org: string, soql: string): Promise<Record<string, unknown>[]> => {
       if (org === 'src') {
-        // A run of whole tables names no row: every one of the object's, in one page.
-        const whole = /^SELECT .+ FROM (\w+)(?: ORDER BY Id)?$/.exec(soql)?.[1];
+        // A run of whole tables names no row: every one of the object's, in one
+        // page, or those past the last id a run it takes up had read.
+        const [, whole, after = ''] =
+          /^SELECT .+ FROM (\w+)(?: WHERE Id > '(\w+)')?(?: ORDER BY Id)?$/.exec(soql) ?? [];
         return whole
-          ? (tables[whole] ?? []).map((row) => ({ ...row }))
+          ? (tables[whole] ?? [])
+              .filter((row) => String(row['Id']) > after)
+              .map((row) => ({ ...row }))
           : selectRows(tables, soql.replace(/ ORDER BY Id$/, ''));
       }
       asked.push(soql);

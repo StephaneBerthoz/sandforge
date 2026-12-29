@@ -17,25 +17,47 @@ interface GivenShort {
   samples: ExecutionErrorSample[];
 }
 
+/** A row, by its id in the source, and that of the record it goes under. */
+type RowUnder = readonly [row: string, parent: string];
+
+/** Where the rows that did not go in are kept until the statuses go back: a run's journal, `ForgeRunStore`. */
+export interface RowsNotIn {
+  rowNotIn(row: string, parent: string): void;
+  rowsNotIn(): Iterable<RowUnder>;
+}
+
+/** The same in memory, for a run that keeps no journal. */
+function inMemory(): RowsNotIn {
+  const rows: RowUnder[] = [];
+  return { rowNotIn: (row, parent) => void rows.push([row, parent]), rowsNotIn: () => rows };
+}
+
 /**
  * Counts, per record whose status needs rows under it, the rows read for the
  * clone that did not get to the target, and says which of those records the
  * run gave their status all the same.
  *
- * The rows of a page are looked at once the next one is read: they have been
- * written by then, or refused.
+ * The rows of a page are looked at once the next one is read, or its place in
+ * the read is kept: they have been written by then, or refused. Those refused
+ * are kept in the journal: a run of whole tables taken up between its products
+ * and its statuses reads after its last id, never the refused product again,
+ * and activated the order without a word of it.
  */
 export class ShortOfRows {
-  /** The rows last read: each one's id in the source, and that of the record it goes under. */
-  private last: Array<readonly [row: string, parent: string]> = [];
-  /** Per record, by its id in the source, how many of its rows are not in the target. */
-  private readonly missing = new Map<string, number>();
-  /** The same by its id in the target, once the statuses start going back. */
+  /** The rows last read. */
+  private last: RowUnder[] = [];
+  /** Per record, by its id in the target, how many of its rows are not there: once the statuses start going back. */
   private byTarget?: Map<string, number>;
   private readonly given = new Map<string, GivenShort>();
 
-  /** @param inTheTarget - The id in the target of a record of the source, once written or linked to. */
-  constructor(private readonly inTheTarget: (sourceId: string) => string | undefined) {}
+  /**
+   * @param inTheTarget - The id in the target of a record of the source, once written or linked to.
+   * @param kept - The run's journal, which holds those of the parts before it too.
+   */
+  constructor(
+    private readonly inTheTarget: (sourceId: string) => string | undefined,
+    private readonly kept: RowsNotIn = inMemory(),
+  ) {}
 
   /** Note the rows of `objectApiName` about to be written, those read before them being settled. */
   read(objectApiName: string, rows: readonly Record<string, unknown>[]): void {
@@ -52,15 +74,26 @@ export class ShortOfRows {
   /** Count a row of `objectApiName` the run took out of what it writes before writing any. */
   heldBack(objectApiName: string, row: Record<string, unknown>): void {
     const lookup = lookupOfAStatus(objectApiName);
-    const parent = lookup === undefined ? undefined : row[lookup];
-    if (typeof parent === 'string') this.miss(parent);
+    if (!lookup) return;
+    const id = row['Id'];
+    const parent = row[lookup];
+    if (typeof id === 'string' && typeof parent === 'string') this.kept.rowNotIn(id, parent);
+  }
+
+  /** Keep, of the rows last read, those that are not in the target. */
+  settle(): void {
+    for (const [row, parent] of this.last) {
+      if (this.inTheTarget(row) === undefined) this.kept.rowNotIn(row, parent);
+    }
+    this.last = [];
   }
 
   /** Told of each status given back: `id` names the record in the target. */
   gaveStatus(objectApiName: string, id: string, status: string): void {
-    const count = this.shortByTarget().get(id);
     const child = STATUS_NEEDS_CHILDREN[objectApiName];
-    if (count === undefined || !child) return;
+    if (!child) return;
+    const count = this.shortByTarget().get(id);
+    if (count === undefined) return;
     const of = this.given.get(objectApiName) ?? { count: 0, samples: [] };
     this.given.set(objectApiName, of);
     of.count++;
@@ -107,25 +140,17 @@ export class ShortOfRows {
     }));
   }
 
-  /** Count the rows last read that are not in the target. */
-  private settle(): void {
-    for (const [row, parent] of this.last) {
-      if (this.inTheTarget(row) === undefined) this.miss(parent);
-    }
-    this.last = [];
-  }
-
-  private miss(parent: string): void {
-    this.missing.set(parent, (this.missing.get(parent) ?? 0) + 1);
-  }
-
   private shortByTarget(): ReadonlyMap<string, number> {
     if (!this.byTarget) {
       this.settle();
       this.byTarget = new Map();
-      for (const [parent, count] of this.missing) {
+      // Kept twice when a part read it again, and kept though it went in since.
+      const counted = new Set<string>();
+      for (const [row, parent] of this.kept.rowsNotIn()) {
+        if (counted.has(row) || this.inTheTarget(row) !== undefined) continue;
+        counted.add(row);
         const target = this.inTheTarget(parent);
-        if (target !== undefined) this.byTarget.set(target, count);
+        if (target !== undefined) this.byTarget.set(target, (this.byTarget.get(target) ?? 0) + 1);
       }
     }
     return this.byTarget;

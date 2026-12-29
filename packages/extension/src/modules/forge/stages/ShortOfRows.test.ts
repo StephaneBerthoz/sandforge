@@ -68,6 +68,30 @@ describe('ShortOfRows', () => {
     expect(short.reports()[0]?.samples[0]?.messages[0]).toContain('writes them and gives it');
   });
 
+  it('settles a page when told to, and says of a run taken up what the part before it kept', () => {
+    const org = target('order-1', 'line-1');
+    const kept: Array<readonly [string, string]> = [];
+    const journal = {
+      rowNotIn: (row: string, parent: string) => void kept.push([row, parent]),
+      rowsNotIn: () => kept,
+    };
+    const first = new ShortOfRows(org.of, journal);
+    first.read('OrderItem', [line(1, 'order-1'), line(2, 'order-1'), line(3, 'order-1')]);
+    first.settle();
+    expect(kept).toEqual([
+      ['line-2', 'order-1'],
+      ['line-3', 'order-1'],
+    ]);
+
+    // Read again by the part that takes the run up: one refused again, counted once, one in.
+    const second = new ShortOfRows(org.of, journal);
+    second.read('OrderItem', [line(2, 'order-1'), line(3, 'order-1')]);
+    org.add('line-3');
+    second.gaveStatus('Order', 'order-1-in-target', 'Activated');
+
+    expect(second.reports()[0]?.samples[0]?.messages[0]).toContain('without 1 of the OrderItem');
+  });
+
   it('says nothing of an order that kept its draft, nor of an object whose status needs no rows', () => {
     const short = new ShortOfRows(target('order-1', 'contract-1').of);
     short.read('OrderItem', [line(1, 'order-1')]);

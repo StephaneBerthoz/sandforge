@@ -307,6 +307,8 @@ export const BY_THE_PLATFORM_TAG = 'b';
 export const CUT_OFF_TAG = 'z';
 /** The tag of a mark that says how the target holds a record owed a status: see {@link HeldAs}. */
 export const HELD_AS_TAG = 'k';
+/** The tag of a line that names a row that did not go in, under a record owed a status: see `ForgeRunStore.rowNotIn`. */
+export const NOT_IN_TAG = 'r';
 /** The tag of a line of an article's publication, sent or refused: see `ForgeRunStore.publishing`. */
 export const PUBLISHING_TAG = 'v';
 /**
@@ -682,6 +684,8 @@ export class ForgeRunStore {
   private readonly given = new Map<string, number>();
   /** Whether a part said how the target holds a record owed a status: see {@link noteHeldAs}. */
   private heldAsNoted = false;
+  /** Whether a part named a row that did not go in: see {@link rowNotIn}. */
+  private notInNoted = false;
   /**
    * The marks of what the run did once and must not do again when a part
    * takes it up — the lookups filled in, the statuses given back — under two
@@ -1427,6 +1431,26 @@ export class ForgeRunStore {
     }
   }
 
+  /**
+   * Keep that the row `sourceId` did not go in, under `parentId`, a record of
+   * the source whose status needs such rows: the part that gives that status
+   * says it is short of them, and may read none of them (`ShortOfRows`).
+   */
+  rowNotIn(sourceId: string, parentId: string): void {
+    this.write(JSON.stringify([NOT_IN_TAG, sourceId, parentId]));
+    this.notInNoted = true;
+  }
+
+  /** The rows named so, with what each goes under, in every part: the journal read from its start. */
+  *rowsNotIn(): Generator<readonly [row: string, parent: string]> {
+    if (!this.notInNoted) return;
+    for (const line of this.lines()) {
+      if (!line.text.startsWith(`["${NOT_IN_TAG}"`)) continue;
+      const value = parseLine(line.text);
+      if (value && value.length >= 3) yield [String(value[1]), String(value[2])];
+    }
+  }
+
   /* ---- the records the platform wrote with the run's ---- */
 
   /**
@@ -1840,6 +1864,10 @@ export class ForgeRunStore {
       const b = hashB(key);
       this.marks.put(this.marks.find(key, a, b), a, b, line.offset, line.length, code);
       this.heldAsNoted = true;
+      return;
+    }
+    if (tag === NOT_IN_TAG) {
+      this.notInNoted = true;
       return;
     }
     if (tag === UNATTRIBUTED_TAG) {

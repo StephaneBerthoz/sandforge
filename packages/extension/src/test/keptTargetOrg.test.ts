@@ -41,6 +41,18 @@ describe('an org pair whose target keeps what it is sent', () => {
     ).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
   });
 
+  it('reads a whole table of the source, and what is past an id as a run taken up asks it', async () => {
+    const [first, second] = ['801000000000001AAA', '801000000000002AAA'].map((Id) => ({ Id }));
+    const { deps } = keptTargetOrg(fields, { Order: [first, second] });
+
+    expect(await deps.queryRecords('src', 'SELECT Id FROM Order ORDER BY Id')).toEqual([
+      first,
+      second,
+    ]);
+    const past = `SELECT Id FROM Order WHERE Id > '${first.Id}' ORDER BY Id`;
+    expect(await deps.queryRecords('src', past)).toEqual([second]);
+  });
+
   it('refuses the update of a row it does not hold', async () => {
     const { deps } = keptTargetOrg(fields, {});
     expect(await deps.updateRecords('tgt', 'Order', [{ Id: '801', Status: 'Draft' }])).toEqual([
