@@ -353,16 +353,18 @@ export class BackFromTheBin {
 
   /**
    * What a restore did, for its message: the records it wrote back, and those
-   * it brought back. Nothing is said of a count of none when the other holds some.
+   * it brought back, with how many of these are among the first. Nothing is
+   * said of a count of none when the other holds some.
    */
   words(restored: number, noun: 'records ' | ''): string {
-    const { total } = this;
+    const { total, writtenOver } = this;
     const one = noun === '' ? '' : `${total === 1 ? 'record' : 'records'} `;
+    const back =
+      `${this.atLeast ? 'at least ' : ''}${total} ${one}brought back from the recycle bin` +
+      (writtenOver > 0 ? `, ${writtenOver} of them written over` : '');
     return [
       ...(restored > 0 || total === 0 ? [`${restored} ${noun}restored`] : []),
-      ...(total > 0
-        ? [`${this.atLeast ? 'at least ' : ''}${total} ${one}brought back from the recycle bin`]
-        : []),
+      ...(total > 0 ? [back] : []),
     ].join(', ');
   }
 

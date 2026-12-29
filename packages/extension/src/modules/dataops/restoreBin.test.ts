@@ -369,12 +369,14 @@ describe('BackFromTheBin', () => {
     expect(back.total).toBe(3);
     expect(back.among('Contact', rows(1, 2, 4, 5), rows(1, 4))).toBe(2);
     expect(back.among('Account', rows(1), [])).toBe(0);
-    expect(back.words(2, 'records ')).toBe(
-      '2 records restored, 3 records brought back from the recycle bin',
-    );
-    expect(back.words(2, '')).toBe('2 restored, 3 brought back from the recycle bin');
-    expect(back.unwrittenWords()).toBe(', 1 of them brought back');
     back.wroteOver('Contact', rows(1, 4));
+    expect(back.words(2, 'records ')).toBe(
+      '2 records restored, 3 records brought back from the recycle bin, 1 of them written over',
+    );
+    expect(back.words(2, '')).toBe(
+      '2 restored, 3 brought back from the recycle bin, 1 of them written over',
+    );
+    expect(back.unwrittenWords()).toBe(', 1 of them brought back');
     // Written over: 1 and 4. Brought back and not written: 2 and 3.
     expect(back.handled(2)).toBe(4);
   });

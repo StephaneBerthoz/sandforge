@@ -455,8 +455,8 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         totalBroughtBack: 2,
         totalUnchanged: 3,
         message:
-          'Rollback completed: 2 records restored, 2 records brought back from the recycle bin; ' +
-          "3 already held the backup's values and were not written, 1 of them brought back",
+          'Rollback completed: 2 records restored, 2 records brought back from the recycle bin, ' +
+          "1 of them written over; 3 already held the backup's values and were not written, 1 of them brought back",
       });
       // Three records were touched: the one that is both counts once.
       expect(last('operation:completed')).toMatchObject({ result: { totalRecords: 3 } });

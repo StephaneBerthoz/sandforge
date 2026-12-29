@@ -1274,7 +1274,8 @@ describe('DataOpsHandler backup record storage', () => {
       expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
         status: 'success',
         message:
-          'Rollback completed: 450 records restored, 1 record brought back from the recycle bin',
+          'Rollback completed: 450 records restored, 1 record brought back from the recycle bin, ' +
+          '1 of them written over',
         totalRestored: 450,
         totalBroughtBack: 1,
       });

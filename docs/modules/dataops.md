@@ -269,7 +269,8 @@ What a restore does, in order:
   cannot, and is reported as refused. The result counts those that came
   back apart from the rows it wrote -- `totalBroughtBack` in `--json`,
   `broughtBack` in the audit trail --: one that came back as the backup holds
-  it needs no write, and is among the unchanged too. One that came back with
+  it needs no write, and is among the unchanged too; one written over is among
+  the rows restored too, and the message says how many. One that came back with
   its parent counts when the backup holds it, and a masking left stopped masks
   it again; the rest, such as the tasks of a contact backed up alone, does
   not. That goes for a slice the restore leaves out too: the slice of the
