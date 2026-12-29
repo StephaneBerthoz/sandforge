@@ -129,11 +129,14 @@ async function relationsHolding(
 
 /** What Salesforce says, in English, of an account it refuses for such a relation. */
 const REFUSED_FOR_RELATIONS = /related to other accounts/i;
+/** How it begins, in English, when another record holds it: a case, an opportunity closed won. */
+const REFUSED_FOR_ANOTHER = /\byour attempt to delete\b/i;
 
 /**
  * Whether the org refused an account for one of `relations`, all of its
  * contacts: it says so, or, to a user of another language, names one of those
- * contacts by its last name.
+ * contacts by its last name. An opportunity may bear that name too, which the
+ * refusal for an opportunity lists the same way.
  */
 export function refusedForRelations(
   refusal: string,
@@ -141,6 +144,7 @@ export function refusedForRelations(
 ): boolean {
   if (relations.length === 0) return false;
   if (REFUSED_FOR_RELATIONS.test(refusal)) return true;
+  if (REFUSED_FOR_ANOTHER.test(refusal)) return false;
   const named = new Set(refusal.split(/[:,\n]/).map((part) => part.trim()));
   return relations.some(({ lastName }) => {
     const name = lastName?.trim();

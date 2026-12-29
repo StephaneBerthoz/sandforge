@@ -190,6 +190,14 @@ describe('refusedForRelations', () => {
     expect(refusedForRelations(french, names('Le Goff'))).toBe(true);
     expect(refusedForRelations(french, names('Goff', undefined, ' '))).toBe(false);
   });
+
+  it('takes no name for it in the refusal, in English, of an account held by another record of that name', () => {
+    const wonDeal =
+      'DELETE_FAILED: Your attempt to delete Durand could not be completed because some ' +
+      'opportunities in the account were closed won.: Durand\n';
+
+    expect(refusedForRelations(wonDeal, names('Durand'))).toBe(false);
+  });
 });
 
 it('keeps an account of another key out of what it frees', async () => {
