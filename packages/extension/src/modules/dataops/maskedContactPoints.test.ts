@@ -291,6 +291,26 @@ describe('a masked record the org refuses for its phone or its email', () => {
     expect(answers.every(({ success }) => success)).toBe(true);
   });
 
+  it('gives a number to every record, past the ten thousand kept for fiction too, and the same to the same number', async () => {
+    const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
+    const numbered = (from: number, count: number): Row[] =>
+      Array.from({ length: count }, (_, i) => ({
+        Id: contact(from + i),
+        Phone: `+33 1 2${Math.floor((from + i) / 10_000)} 45 ${pairs((from + i) % 10_000)}`,
+      }));
+
+    const taken: Row[] = [];
+    for (let from = 0; from < 10_400; from += 200) {
+      const { rows } = await mask(numbered(from, 200), stars, wantsFrench, { points });
+      taken.push(...rows);
+    }
+    const again = await mask(numbered(10_300, 1), stars, wantsFrench, { points });
+
+    expect(taken.filter(({ Phone }) => Phone === null)).toEqual([]);
+    expect(new Set(taken.map(({ Phone }) => Phone)).size).toBe(10_000);
+    expect(again.rows[0].Phone).toBe(taken[10_300].Phone);
+  });
+
   it('counts those taken before a call that breaks', async () => {
     const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
     const tally: Pick<MaskingTally, 'contactPoints'> = {};

@@ -218,7 +218,7 @@ import type { LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
 import {
   MaskedContactPoints,
   contactPointsSentence,
-  fictionalNumbersOf,
+  FictionalNumbers,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';
 import {
@@ -6900,7 +6900,7 @@ export class DataOpsHandler implements DomainHandler {
         : this.journals.firstWrite({ runId: operationId, carriesOn, orgId, templateId }, journal);
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
-      let fictionalNumbers: ReturnType<typeof fictionalNumbersOf> | undefined;
+      let fictionalNumbers: FictionalNumbers | undefined;
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
 
@@ -7320,7 +7320,7 @@ export class DataOpsHandler implements DomainHandler {
           (await described.describe(safeObj)).fields,
           new Set(maskedRules.map((rule) => rule.fieldApiName)),
           runKey,
-          (fictionalNumbers ??= fictionalNumbersOf(runKey)),
+          (fictionalNumbers ??= new FictionalNumbers(runKey)),
         );
         await copies?.of(tally);
         if (inSet) {

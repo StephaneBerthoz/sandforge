@@ -506,9 +506,11 @@ mask:
   the org takes at once is written as the template says, and a record refused
   for another field stays refused. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing
-  (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`). A dry run cannot
-  tell which will be: only the org's answer does. Each try is one more update
-  of the refused records, counted with the run's requests
+  (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`).
+  The range kept for fiction holds 10,000 numbers: past them it is gone through
+  again, and two records may hold the same one. A dry run cannot tell which
+  will be: only the org's answer does. Each try is one more update of the
+  refused records, counted with the run's requests
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's
   active duplicate rules then match the masked records with each other. Before

@@ -129,7 +129,7 @@ export class MaskedContactPoints {
     fields: readonly DescribedField[],
     masked: ReadonlySet<string>,
     private readonly key: string,
-    private readonly numbers: ContactPointNeutralizer = fictionalNumbersOf(key),
+    private readonly numbers = new FictionalNumbers(key),
   ) {
     for (const { name, type, length, nillable } of fields) {
       if ((type !== 'phone' && type !== 'email') || !masked.has(name)) continue;
@@ -293,7 +293,7 @@ export class MaskedContactPoints {
 
   private numberFor(original: string, { maxLength }: MaskedPoint): string | undefined {
     if (!/\d/.test(original)) return undefined;
-    return this.numbers.phone(original, maxLength) ?? undefined;
+    return this.numbers.numberFor(original, maxLength);
   }
 
   /** An address of the domain no mail reaches, the same for the same address throughout the run. */
@@ -389,11 +389,35 @@ function first({ form }: Step, { cure }: Known): number {
   return form !== undefined && form === cure ? 1 : 0;
 }
 
-/** Draws the fictional numbers of a run, with a key of their own derived from the run's. */
-export function fictionalNumbersOf(key: string): ContactPointNeutralizer {
-  return new ContactPointNeutralizer(
-    createHmac('sha256', key).update('fictional numbers').digest('hex'),
-  );
+/**
+ * The fictional numbers of a run, the same for the same number, drawn with a
+ * key of their own derived from the run's. The range holds ten thousand of
+ * them, and a run masks more contacts than that: once each is given, the range
+ * is gone through again, so that two records may hold one number rather than
+ * none, which a rule may refuse.
+ */
+export class FictionalNumbers {
+  /** One per time the range is gone through. */
+  private readonly rounds: ContactPointNeutralizer[] = [];
+
+  constructor(private readonly key: string) {}
+
+  /** Nothing when none fits the field. */
+  numberFor(original: string, maxLength?: number): string | undefined {
+    for (const round of this.rounds) {
+      const number = round.phone(original, maxLength);
+      if (number !== null) return number;
+    }
+    const round = new ContactPointNeutralizer(
+      createHmac('sha256', this.key)
+        .update(`fictional numbers ${this.rounds.length}`)
+        .digest('hex'),
+    );
+    const number = round.phone(original, maxLength);
+    if (number === null) return undefined;
+    this.rounds.push(round);
+    return number;
+  }
 }
 
 /** Add to an object's tally what a batch came to. */
