@@ -487,9 +487,9 @@ rewind shows its preview and asks you to type the org's alias exactly as --org g
 writes, then rewinds from that preview as it read the org: a record someone changes after it read
 is left as they made it, and said. Just before its first write it asks the org what changed
 since, so what the user it writes as changed while it waited for the alias is left too, and
-listed as changed since the preview, exit 3; what that user changes after that first write is
-taken for the rewind's own, and rewound. undo says what it takes back and asks the same before it
-writes. A take, a rewind or an undo of the org under way on this machine, in the editor or in
+listed as changed since the preview, exit 3, or 1 when that left nothing to rewind; what that user
+changes after that first write is taken for the rewind's own, and rewound. undo says what it takes
+back and asks the same before it writes. A take, a rewind or an undo of the org under way on this machine, in the editor or in
 another command line, refuses a rewind and an undo; other runs writing to the org are not seen
 here, and what one of them changes after the preview read the org is left and said the same way.
 Ctrl-C stops a take between two reads, and nothing of it is kept; a second Ctrl-C ends it at once,

@@ -1344,7 +1344,8 @@ describe('a rewind’s plan: the second pass (M3)', () => {
     // Of those the first read found, one changed since; of those the second
     // finds, one the first had found and nobody confirmed.
     const changedBefore = {
-      has: (id: string) => id === again,
+      has: (_: string, id: string) => id === again,
+      gone: () => false,
       mayHold: (_: string, id: string) => id === again || id === made2,
     };
 

@@ -388,6 +388,80 @@ describe('a rewind from the preview as read, of records changed again since', ()
     ]);
   });
 
+  it('leaves the records confirmed of an object it could not ask what changed in, and names them', async () => {
+    const t = await oneRenamed();
+    t.org.edit('Contact', contact(1), { LastName: 'Renamed' }, COLLEAGUE);
+    t.org.add('Account', { Id: account(9), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    const diff = await previewed(t);
+    whileAsked(() => {
+      t.org.edit('Account', account(1), { Name: 'Worked on' }, MEMORY_ORG_USER);
+      t.org.edit('Account', account(9), { Name: 'Worked on' }, MEMORY_ORG_USER);
+    });
+    const readAutomation: RewindDeps['readAutomation'] = () => {
+      t.org.refuseRead.set('Account', { errorCode: 'QUERY_TIMEOUT', message: 'Took too long' });
+      return automationOf()();
+    };
+    inAnswer(t, () => t.org.refuseRead.clear());
+
+    const { result, notes } = await rewind(t, diff, { readAutomation });
+
+    expect(row(t, 'Contact', contact(1)).LastName).toBe('One');
+    expect(row(t, 'Account', account(1)).Name).toBe('Worked on');
+    expect(row(t, 'Account', account(9)).Name).toBe('Worked on');
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual([
+      expect.objectContaining({
+        reason: 'changedSincePreview',
+        count: 2,
+        ids: expect.arrayContaining([account(1), account(9)]) as unknown,
+      }),
+    ]);
+    expect(notes).toEqual([expect.stringMatching(/^What changed in Account .*Took too long/)]);
+  });
+
+  it('keeps an account to delete for an older contact moved under it, that its own user changed again meanwhile', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.add('Account', { Id: account(9), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    t.org.edit('Contact', contact(1), { AccountId: account(9) }, COLLEAGUE);
+    const diff = await previewed(t);
+    whileAsked(() => t.org.edit('Contact', contact(1), { LastName: 'Worked on' }, MEMORY_ORG_USER));
+
+    const { result } = await rewind(t, diff);
+
+    expect(row(t, 'Contact', contact(1))).toMatchObject({
+      LastName: 'Worked on',
+      AccountId: account(9),
+    });
+    expect(liveIds(t.org, 'Account')).toContain(account(9));
+    expect(result.residual).toContainEqual(
+      expect.objectContaining({ reason: 'changedSincePreview', ids: [contact(1)] }),
+    );
+  });
+
+  it.each([
+    { by: 'its own user', who: MEMORY_ORG_USER },
+    { by: 'a colleague', who: COLLEAGUE },
+  ])('deletes an account though $by deleted the contact under it meanwhile', async ({ who }) => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.add('Account', { Id: account(9), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    t.org.add('Contact', {
+      Id: contact(9),
+      LastName: 'Made since',
+      AccountId: account(9),
+      LastModifiedById: COLLEAGUE,
+    });
+    const diff = await previewed(t);
+    whileAsked(() => t.org.trash('Contact', contact(9), who));
+
+    const { result } = await rewind(t, diff);
+
+    expect(liveIds(t.org, 'Account')).not.toContain(account(9));
+    expect(result.status).toBe('success');
+    expect(result.residual).toEqual([]);
+  });
+
   it('stopped as it asks what changed meanwhile, writes nothing and leaves nothing to undo', async () => {
     const t = await oneRenamed();
     const diff = await previewed(t);
@@ -403,5 +477,38 @@ describe('a rewind from the preview as read, of records changed again since', ()
     expect(stateOf(t.org)).toEqual(before);
     const kept = await t.store.read(t.checkpoint.checkpointId);
     expect(kept?.checkpoint?.lastRewind).toBeUndefined();
+  });
+});
+
+describe('a rewind that reads the org again', () => {
+  it('leaves a record confirmed that changed as that read went, though the read found it so', async () => {
+    const t = await oneRenamed();
+    const diff = await previewed(t);
+    // Its first act is to ask the org its time: the read counts from there.
+    const serverTime = t.org.serverTime.bind(t.org);
+    let begun = false;
+    t.org.serverTime = async () => {
+      const at = await serverTime();
+      if (!begun) {
+        begun = true;
+        clock.now += 3_000;
+        t.org.edit('Account', account(1), { Name: 'Worked on' }, MEMORY_ORG_USER);
+      }
+      return at;
+    };
+
+    const result = resultOf(await rewound(t, diff.previewId, { request: { acceptUnmask: true } }));
+
+    expect(row(t, 'Account', account(1)).Name).toBe('Worked on');
+    expect(result.status).toBe('unstable');
+    expect(result.residual).toEqual([
+      {
+        objectApiName: 'Account',
+        reason: 'changedDuringRewind',
+        by: MEMORY_ORG_USER,
+        count: 1,
+        ids: [account(1)],
+      },
+    ]);
   });
 });

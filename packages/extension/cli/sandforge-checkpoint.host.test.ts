@@ -2445,6 +2445,44 @@ describe('sandforge-checkpoint rewind', () => {
     expect(names.get(id('001', 77))).toBe('Made meanwhile');
   });
 
+  it('exits 1 when all it was to rewind was changed while it waited for the alias: nothing written, each record said', async () => {
+    const listed = [1, 2].map((n) => id('001', n));
+    const h = harness({
+      sending: (request) => {
+        if (request.type === 'checkpoint:rewind') {
+          clock += 5_000;
+          for (const each of listed) {
+            h.org.edit('Account', each, { Name: 'Masked meanwhile' }, MEMORY_ORG_USER);
+          }
+        }
+        return request;
+      },
+    });
+    await taken(h, '--name', 'Before UAT');
+    clock += 60_000;
+    for (const each of listed) h.org.edit('Account', each, { Name: 'Renamed' }, COLLEAGUE);
+
+    const { code, stdout, stderr } = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--checkpoint',
+      'Before UAT',
+      '--yes',
+      '--accept-automation',
+      '--json',
+    );
+
+    expect(code, stderr).toBe(1);
+    const answer = JSON.parse(stdout) as RewindJson;
+    expect(answer).toMatchObject({ status: 'failure' });
+    expect(answer.residual).toEqual([
+      expect.objectContaining({ object: 'Account', reason: 'changedSincePreview', count: 2 }),
+    ]);
+    const names = new Map(h.org.all('Account').map((row) => [row.Id, row.Name]));
+    expect(listed.map((each) => names.get(each))).toEqual(['Masked meanwhile', 'Masked meanwhile']);
+  });
+
   it('stops at Ctrl-C before its next call to the org, exit 130, leaving its journal; rewind again takes it up and finishes', async () => {
     const h = harness();
     const checkpoint = await taken(h, '--name', 'Before UAT');

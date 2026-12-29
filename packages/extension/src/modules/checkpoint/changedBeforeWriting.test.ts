@@ -108,8 +108,14 @@ describe('changedBeforeWriting', () => {
 
     const changed = await asked({ deleted: bin });
 
-    expect([1, 2, 3, 4].map((n) => changed?.has(account(n)))).toEqual([true, true, true, true]);
-    expect(changed?.has(contact(1))).toBe(false);
+    expect([1, 2, 3, 4].map((n) => changed?.has('Account', account(n)))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(changed?.has('Contact', contact(1))).toBe(false);
+    expect([1, 2, 3, 4].filter((n) => changed?.gone(account(n)))).toEqual([2]);
     expect(changed?.said(account(1), OWNERS)).toEqual(SAID_BY_READ);
     expect(changed?.said(account(4), OWNERS)).toEqual({ since: 'read', by: COLLEAGUE });
   });
@@ -134,8 +140,8 @@ describe('changedBeforeWriting', () => {
     org.edit('Account', account(1), { Name: 'Changed as it read' }, MEMORY_ORG_USER);
     const live = org.all('Account').map((row) => ({ ...row }));
 
-    expect((await asked({ live }, { asPreviewed: false }))?.has(account(1))).toBe(true);
-    expect((await asked({ live }))?.has(account(1))).toBe(false);
+    expect((await asked({ live }, { asPreviewed: false }))?.has('Account', account(1))).toBe(true);
+    expect((await asked({ live }))?.has('Account', account(1))).toBe(false);
   });
 
   it('never leaves to the second pass what the read found differing and the first does not act on, nor an object unread', async () => {
@@ -156,6 +162,9 @@ describe('changedBeforeWriting', () => {
 
     const changed = await asked();
 
+    expect(changed?.found).toBe(true);
+    expect(changed?.has('Account', account(1))).toBe(true);
+    expect(changed?.has('Contact', contact(1))).toBe(false);
     expect(changed?.mayHold('Account', account(1))).toBe(true);
     expect(changed?.mayHold('Contact', contact(1))).toBe(false);
     expect(changed?.notes()).toEqual([expect.stringContaining('Took too long')]);

@@ -44,6 +44,9 @@ export class ChangedBefore {
   private readonly since = new RecordKeySet();
   private readonly users: string[] = [];
 
+  /** Those of {@link since} the org holds in its recycle bin. */
+  private readonly deleted = new RecordKeySet();
+
   /** The objects this asked and could not read, each with why, said by {@link notes}. */
   private readonly failed = new Map<string, string>();
 
@@ -60,13 +63,17 @@ export class ChangedBefore {
     private readonly asPreviewed: boolean,
   ) {}
 
-  /** Whether it holds a record changed since the read the rewind acts on. */
+  /**
+   * Whether the first pass has something to leave: a record changed since the
+   * read the rewind acts on, or an object whose changes could not be read.
+   */
   get found(): boolean {
-    return this.since.size > 0;
+    return this.since.size > 0 || this.failed.size > 0;
   }
 
-  /** Hold a record `by` changed since the read the rewind acts on. */
-  add(id: string, by: string): void {
+  /** Hold a record `by` changed since the read the rewind acts on, `deleted` when that change deleted it. */
+  add(id: string, by: string, deleted = false): void {
+    if (deleted) this.deleted.add(id);
     let at = this.users.indexOf(by);
     if (at < 0) at = this.users.push(by) - 1;
     if (!this.since.has(id)) this.since.add(id, at + 1);
@@ -82,13 +89,22 @@ export class ChangedBefore {
     return [...this.failed].map(
       ([objectApiName, reason]) =>
         `What changed in ${objectApiName} just before the rewind wrote could not be read ` +
-        `(${reason}): what its user changed there meanwhile is left as it is, and named.`,
+        `(${reason}): what differs in it is left as it is, and named. Rewind again to take it.`,
     );
   }
 
-  /** Whether the record was changed since the read the rewind acts on: no pass acts on it. */
-  has(id: string): boolean {
-    return this.since.has(id);
+  /**
+   * Whether no pass acts on the record: it was changed since the read the
+   * rewind acts on, or it is of an object whose changes could not be read,
+   * where nothing tells that it was not.
+   */
+  has(objectApiName: string, id: string): boolean {
+    return this.since.has(id) || this.failed.has(objectApiName);
+  }
+
+  /** Whether the record was deleted since that read: nothing hangs from its parent by it any more. */
+  gone(id: string): boolean {
+    return this.deleted.has(id);
   }
 
   /** Whether a change of the record by the rewind's users may be another's: the second pass does not take it for its own. */
@@ -277,7 +293,11 @@ export async function changedBeforeWriting(
         // confirmed so.
         const whileReading = !asPreviewed && when > Date.parse(readAt);
         if (asRead && !whileReading) continue;
-        changed.add(id, typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '');
+        changed.add(
+          id,
+          typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '',
+          row.IsDeleted === true,
+        );
       }
     }
   } catch (err: unknown) {

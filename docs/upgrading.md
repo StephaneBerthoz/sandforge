@@ -2,6 +2,16 @@
 
 What a script, a CI job or an agent that runs SandForge may have to change, version by version. The [changelog](../changelog.md) says the rest.
 
+## To 1.95.1
+
+One thing moves: a rewind no longer takes back, without a word, what the user it writes as changed between its preview and its first write. Nothing to change in your scripts, unless one of them reads the exit code of a rewind on an org the same user goes on writing to.
+
+### Exit codes and refusals
+
+| Before (1.95.0)                                                                                                                                                                                                          | From 1.95.1                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkpoint rewind --yes`, a pipeline's Rewind step or `checkpoint_rewind` of the MCP server, where the user it writes as changed, created or masked records between the preview and the first write: undid them, exit 0 | leaves them, lists them under `residual` with the reason `changedSincePreview`, exit 3, or 1 when nothing else was to rewind. Run the rewind again to take them |
+
 ## To 1.95.0
 
 Two things move. Several runs that ended in success with something left now say so, exit `3` or `1`. And **Anonymize everything** (`--anonymize-everything`, `SANDFORGE_ANONYMIZATION=everything`) replaces more, in more places. The exit codes mean what they did: `1` a run or an org refused it, `2` the command line is to correct, `3` it ended with something to look at.
