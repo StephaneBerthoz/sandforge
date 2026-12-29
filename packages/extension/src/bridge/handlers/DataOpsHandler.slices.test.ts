@@ -382,7 +382,14 @@ describe('DataOpsHandler — masking in slices', () => {
       .map((c) => c[0] as Posted)
       .filter((m) => m.type === 'operation:progress')
       .map((m) => String(m.payload.currentStep ?? m.payload.step ?? ''));
-    expect(steps).toContain('Backing up Contact slice 2 of about 3');
+    // The read past the last one, which finds no row, is no slice: it was
+    // announced as "slice 4 of about 4".
+    expect(steps.filter((step) => step.startsWith('Backing up'))).toEqual([
+      'Backing up Contact slice 1 of about 3',
+      'Backing up Contact slice 2 of about 3',
+      'Backing up Contact slice 3 of about 3',
+    ]);
+    expect(steps.filter((step) => step.includes('slice 4'))).toEqual([]);
     expect(steps.some((step) => step.startsWith('Anonymized Contact slice 2 of about 3 ('))).toBe(
       true,
     );

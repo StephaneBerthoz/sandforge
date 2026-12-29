@@ -7193,23 +7193,32 @@ export class DataOpsHandler implements DomainHandler {
                 : {};
             // What its slices hold already is not masked twice.
             const held = behind ? await this.heldInRange(entry, behind) : undefined;
-            // Said as it goes: the slice is backed up before it is masked.
+            // Said as it goes, once it holds a row: the slice is backed up before it
+            // is masked. Said before its read, the empty one that ends an object in
+            // three slices was announced as "slice 4 of about 4".
             const about = slicesFor(Math.max(tally.total, doneWith(tally)), slice.sizeUsed);
-            sliceStep = `slice ${slice.index} of about ${Math.max(about, slice.index)}`;
-            const handledNow = tallies.reduce((sum, t) => sum + doneWith(t), 0);
-            const backingUp = `Backing up ${safeObj} ${sliceStep}`;
-            sendOperationProgress(
-              this.deps,
-              operationId,
-              Math.round((handledNow / Math.max(grandTotal, handledNow, 1)) * 100),
-              handledNow,
-              Math.max(grandTotal, handledNow),
-              backingUp,
-            );
+            const named = `slice ${slice.index} of about ${Math.max(about, slice.index)}`;
+            const sayBackingUp = (): void => {
+              if (sliceStep !== undefined) return;
+              sliceStep = named;
+              const handledNow = tallies.reduce((sum, t) => sum + doneWith(t), 0);
+              sendOperationProgress(
+                this.deps,
+                operationId,
+                Math.round((handledNow / Math.max(grandTotal, handledNow, 1)) * 100),
+                handledNow,
+                Math.max(grandTotal, handledNow),
+                `Backing up ${safeObj} ${named}`,
+              );
+            };
             const taken = await this.snapshotSlice(conn, payload.orgId, set, entry, slice, {
               select: fields,
               bounds,
-              ...(held ? { skip: (row: BackupRecord) => held.has(String(row.Id)) } : {}),
+              skip: (row: BackupRecord) => {
+                if (held?.has(String(row.Id)) === true) return true;
+                sayBackingUp();
+                return false;
+              },
               stop: stop.signal,
               onRequest: () => {
                 requestsSent++;
