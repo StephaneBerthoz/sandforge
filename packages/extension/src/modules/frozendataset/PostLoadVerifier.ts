@@ -21,7 +21,11 @@
 import * as fs from 'node:fs';
 import { personContactsOfAccounts } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  sanitizeSoqlValue,
+  soqlNumber,
+} from '../../core/common/soqlValidator.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { readCountingContract, type CountingContract } from './CountingContract.js';
 import type { DatasetNotChecked } from './datasetSince.js';
@@ -373,7 +377,8 @@ export class PostLoadVerifier {
    * record is in the org, its key empty on purpose. With a mapping, only the
    * keys of the records it holds are asked: a pilot is judged on what it
    * loaded. A plain field takes no alias outside a grouped query, so the key
-   * is read under its own name.
+   * is read under its own name. A number is a key as a text is: not asked, a
+   * customer number the org lacked was said to be there.
    */
   private async measurePresence(
     options: PostLoadVerifyOptions,
@@ -396,9 +401,12 @@ export class PostLoadVerifier {
         ...new Set(
           records
             .map((r) => r.fields[keyField])
-            .filter((v): v is string => typeof v === 'string' && v !== ''),
+            .filter(
+              (v): v is string | number =>
+                (typeof v === 'string' && v !== '') || typeof v === 'number',
+            ),
         ),
-      ].sort();
+      ].sort((a, b) => (String(a) < String(b) ? -1 : 1));
       if (keys.length === 0) {
         presence[objectApiName] = [];
         continue;
@@ -407,7 +415,7 @@ export class PostLoadVerifier {
       for (let i = 0; i < keys.length; i += ID_CHUNK) {
         const list = keys
           .slice(i, i + ID_CHUNK)
-          .map((k) => `'${sanitizeSoqlValue(k)}'`)
+          .map(presenceLiteral)
           .join(', ');
         const rows = await this.deps.orgAccess.query(
           options.orgId,
@@ -416,7 +424,7 @@ export class PostLoadVerifier {
         );
         for (const row of rows) found.add(String(row[keyField]));
       }
-      presence[objectApiName] = keys.filter((k) => !found.has(k));
+      presence[objectApiName] = keys.map(String).filter((k) => !found.has(k));
     }
     return presence;
   }
@@ -845,6 +853,12 @@ function objectVerdictsOf(
         ...(unlinked > 0 ? { personContactsUnlinked: unlinked } : {}),
       };
     });
+}
+
+/** A presence key as a statement compares it: a number bare, as the org's number field takes it. */
+function presenceLiteral(key: string | number): string {
+  const number = typeof key === 'number' ? soqlNumber(key) : undefined;
+  return number ?? `'${sanitizeSoqlValue(String(key))}'`;
 }
 
 /** Ids per SOQL `IN` list: short enough for any statement to stay well inside the limit. */

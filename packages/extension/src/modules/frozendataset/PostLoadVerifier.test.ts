@@ -466,6 +466,47 @@ describe('PostLoadVerifier — presence by key', () => {
     expect(presence?.detail).toContain('ACC-2');
   });
 
+  it('asks for a key held as a number, and lists the one the org lacks', async () => {
+    const sasDir = makeTmpDir();
+    const contractPath = writeContract(sasDir, ACCOUNT_CONTRACT);
+    const dataset: FrozenDataset = {
+      datasetVersion: '1.0.0',
+      objects: [
+        {
+          objectApiName: 'Account',
+          records: [
+            { referenceId: 'Account-000001', fields: { CustomerNumber__c: 1001 } },
+            // Past what a statement takes bare: written with its decimal.
+            { referenceId: 'Account-000002', fields: { CustomerNumber__c: 900_000_000_001 } },
+          ],
+        },
+      ],
+      recordTypes: {},
+      personContactSidecar: [],
+    };
+    const query = makeQuery([
+      { match: 'COUNT()', responses: [[{ cnt: 2 }]] },
+      { match: 'CustomerNumber__c FROM Account', responses: [[{ CustomerNumber__c: 1001 }]] },
+    ]);
+    const { deps, options } = makeOptions(contractPath, query, {
+      dataset,
+      presenceKeys: { Account: 'CustomerNumber__c' },
+    });
+
+    const verdict = await new PostLoadVerifier(deps).verify(options);
+
+    expect(query).toHaveBeenCalledWith(
+      '00D-target',
+      'SELECT CustomerNumber__c FROM Account WHERE CustomerNumber__c IN (1001, 900000000001.0)',
+    );
+    expect(verdict.checks.find((c) => c.name === 'presence')).toEqual({
+      name: 'presence',
+      passed: false,
+      detail: 'Missing keys — Account: 900000000001',
+    });
+    expect(verdict.objects.find((o) => o.objectApiName === 'Account')?.missingKeys).toBe(1);
+  });
+
   it('does not miss the key of a record the load wrote without it, the target having refused it there', async () => {
     const sasDir = makeTmpDir();
     const contractPath = writeContract(sasDir, {
