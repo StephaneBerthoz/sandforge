@@ -26,6 +26,7 @@ import {
   type UpsertCandidate,
 } from './uniquePersonalFields.js';
 import { fictionalNumberNote } from './fictionalNumberLink.js';
+import { waysToWriteApart } from './refusalWaysOut.js';
 import type { BatchWriteResult } from './stages/BatchWriter.js';
 import type { ForgeGraphNode } from '@sandforge/shared';
 
@@ -951,6 +952,8 @@ describe('collisionGapOf, of a number the run drew', () => {
 describe('anonymizedRepeat, of a number kept for fiction the source held', () => {
   const NUMBER = '06 39 98 12 34';
   const written = new Set(['LastName', 'Mobile__c']);
+  /** What the clone knows of the field: mapped to it, and optional in the target. */
+  const WAYS = { mayBeLeftOut: () => true, renamed: { MobilePhone: 'Mobile__c' } };
   const simulated = (LastName: string, drawn: string[] = []) => {
     const tally: Pick<BatchWriteResult, 'failureCount' | 'errorSamples'> = {
       failureCount: 0,
@@ -961,6 +964,7 @@ describe('anonymizedRepeat, of a number kept for fiction the source held', () =>
       objectApiName: 'Contact',
       tally,
       summarize: () => 'a contact',
+      waysOut: WAYS,
     });
     const refused = repeats.refused(
       { LastName, Mobile__c: NUMBER },
@@ -977,7 +981,11 @@ describe('anonymizedRepeat, of a number kept for fiction the source held', () =>
 
     expect(refused).toBe(true);
     expect(tally.failureCount).toBe(1);
-    expect(tally.errorSamples[0]?.messages[1]).toBe(fictionalNumberNote(['Mobile__c'], 'replaced'));
+    expect(tally.errorSamples[0]?.messages[1]).toBe(
+      `${fictionalNumberNote(['Mobile__c'], 'replaced')} ` +
+        waysToWriteApart('Contact', ['Mobile__c'], { byRule: false, nameReplaced: true, ...WAYS }),
+    );
+    expect(tally.errorSamples[0]?.messages[1]).toContain('--exclude Contact.MobilePhone');
     expect(said).toEqual([
       '[dry-run] Contact: 1 would be refused, the phone number kept for fiction in Mobile__c, ' +
         'written as read, meeting one the target would hold in a field it keeps unique: the run ' +

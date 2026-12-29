@@ -82,22 +82,32 @@ function leavingOut(
 /** What has a row a duplicate rule refused written all the same. */
 const RULE_OFF = "turn the target's duplicate rule off while the run writes";
 
+/** What clones again a record whose copy an earlier clone, which drew it another name, left in the target. */
+const CLONED_BEFORE =
+  'If that record is the copy an earlier clone made of it, remove that clone first, or match the ' +
+  'records by an External ID (--upsert).';
+
 /**
  * The ways to have a row refused on a phone number its source shares with
  * another person written: its own number in the source, which the run then
- * draws a fictional one of its own for, or none.
+ * draws a fictional one of its own for, or none. One whose name the run
+ * replaces (`nameReplaced`) may be cloned a second time, which nothing in the
+ * target tells: what clones it again is said too.
  */
 export function waysToWriteApart(
   objectApiName: string,
   fields: readonly string[],
-  facts: Omit<WaysOutFacts, 'drawn'>,
+  facts: Omit<WaysOutFacts, 'drawn'> & { nameReplaced?: boolean },
 ): string {
   const ways = [
     'give it another number in the source',
     ...leavingOut(objectApiName, fields, facts),
     ...(facts.byRule ? [RULE_OFF] : []),
   ];
-  return `To have it written as a new record, ${ways.join(', or ')}.`;
+  return (
+    `To have it written as a new record, ${ways.join(', or ')}.` +
+    (facts.nameReplaced === true ? ` ${CLONED_BEFORE}` : '')
+  );
 }
 
 /**

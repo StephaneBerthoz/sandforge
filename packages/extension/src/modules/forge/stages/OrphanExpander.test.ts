@@ -2614,6 +2614,7 @@ describe('OrphanExpander', () => {
       expect(second.linked).toBeUndefined();
       expect(second.messages[1]).toContain(fictionalNumberNote([MOBILE], 'replaced'));
       expect(second.messages[1]).toContain('give it another number in the source');
+      expect(second.messages[1]).toContain('remove that clone first');
       expect(plain.linked).toBe(canonicalRecordId(ANOTHERS));
     });
 

@@ -75,6 +75,16 @@ describe('waysToWriteApart', () => {
       'To have it written as a new record, give it another number in the source.',
     );
   });
+
+  it('says how to clone it again when the run replaces its name, as nothing tells the copy of an earlier clone', () => {
+    const facts = { byRule: false, mayBeLeftOut: optional };
+    expect(waysToWriteApart('Contact', ['Name'], { ...facts, nameReplaced: true })).toBe(
+      'To have it written as a new record, give it another number in the source. If that record ' +
+        'is the copy an earlier clone made of it, remove that clone first, or match the records ' +
+        'by an External ID (--upsert).',
+    );
+    expect(waysToWriteApart('Contact', ['Name'], facts)).not.toContain('--upsert');
+  });
 });
 
 describe('namedFields', () => {

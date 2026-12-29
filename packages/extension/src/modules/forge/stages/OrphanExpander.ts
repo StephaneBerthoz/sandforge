@@ -945,6 +945,7 @@ export class OrphanExpander {
               `${fictionalNumberNote(numbers, anothers)} ` +
                 waysToWriteApart(objectName, numbers, {
                   byRule: refusedByADuplicateRule(written.errors),
+                  nameReplaced: anothers === 'replaced',
                   mayBeLeftOut,
                   ...names,
                 }),

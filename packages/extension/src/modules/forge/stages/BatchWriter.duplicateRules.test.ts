@@ -490,6 +490,7 @@ describe('BatchWriter — a phone number kept for fiction the source held alread
         "out of Contact's fields (--exclude Contact.Phone).",
     );
     expect(said).not.toContain('John');
+    expect(said).not.toContain('--upsert');
   });
 
   it('links the row to its own copy, on a second clone, for one request', async () => {
@@ -538,7 +539,9 @@ describe('BatchWriter — a phone number kept for fiction the source held alread
       expect(said).toContain(fictionalNumberNote(['Phone'], 'replaced'));
       expect(said).toContain(
         'To have it written as a new record, give it another number in the source, or leave ' +
-          "Phone out of Contact's fields (--exclude Contact.Phone).",
+          "Phone out of Contact's fields (--exclude Contact.Phone). If that record is the copy an " +
+          'earlier clone made of it, remove that clone first, or match the records by an External ' +
+          'ID (--upsert).',
       );
       expect(said).not.toContain('anonymizes or cuts');
     });

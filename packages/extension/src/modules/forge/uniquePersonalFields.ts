@@ -51,7 +51,7 @@ import {
 } from './fictionalNumberLink.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
-import { namedFields, waysOut, type WaysOutFacts } from './refusalWaysOut.js';
+import { namedFields, waysOut, waysToWriteApart, type WaysOutFacts } from './refusalWaysOut.js';
 import { namesTheField } from './uniqueRefusal.js';
 
 /** A field as a describe gives it, with whether it is a key. */
@@ -650,11 +650,13 @@ export interface AnonymizedRepeat {
  * @param objectApiName - The object.
  * @param tally - Where the refusal is counted, with a sample.
  * @param summarize - What a sample says of the row.
+ * @param waysOut - What tells the ways out a sample names, as the run's own does.
  */
 export function anonymizedRepeat(options: {
   objectApiName: string;
   tally: Pick<BatchWriteResult, 'failureCount' | 'errorSamples'>;
   summarize: (payload: Record<string, unknown>) => string;
+  waysOut?: Omit<WaysOutFacts, 'byRule' | 'drawn'>;
 }): AnonymizedRepeat {
   const under = new Map<string, number>();
   /** Of them, the contact points the run drew, the field not anonymized. */
@@ -680,7 +682,12 @@ export function anonymizedRepeat(options: {
             ? [
                 `DUPLICATE_VALUE: the phone number kept for fiction in ${field}, written as read, ` +
                   'meets one the target would hold, and the target holds the field unique',
-                fictionalNumberNote([field], 'replaced'),
+                `${fictionalNumberNote([field], 'replaced')} ` +
+                  waysToWriteApart(options.objectApiName, [field], {
+                    byRule: false,
+                    nameReplaced: true,
+                    ...options.waysOut,
+                  }),
               ]
             : drawn
               ? [

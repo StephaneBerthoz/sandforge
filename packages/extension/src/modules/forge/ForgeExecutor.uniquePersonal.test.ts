@@ -661,7 +661,7 @@ describe('a phone number typed two ways, in a field the target alone holds uniqu
 });
 
 describe('a second clone that anonymizes a contact whose number is one kept for fiction', () => {
-  const PHONE = field('Phone', { type: 'phone', length: 40, unique: true });
+  const PHONE = field('Phone', { type: 'phone', length: 40, unique: true, nillable: true });
   const of: Contacts = {
     fields: [...contactFields(false), PHONE],
     rows: [{ Id: contactId('S', 1), LastName: 'Martinez', Phone: '06 39 98 11 22' }],
@@ -690,8 +690,9 @@ describe('a second clone that anonymizes a contact whose number is one kept for 
       const said = JSON.stringify(summary.errors);
       expect(said).toContain("this run replaces this one's name");
       expect(said).not.toContain('anonymizes or cuts');
+      expect(said).toContain('give it another number in the source, or leave Phone out of');
+      expect(said).toContain('remove that clone first, or match the records by an External ID');
     }
-    expect(JSON.stringify(again.summary.errors)).toContain('give it another number in the source');
     expect(dry.summary.gaps).toContainEqual(
       expect.objectContaining({
         kind: 'unique_value_collision',

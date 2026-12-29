@@ -2726,6 +2726,7 @@ export class BatchWriter {
               `${fictionalNumberNote(onANumber.fields, anothers)} ` +
                 waysToWriteApart(objectApiName, onANumber.fields, {
                   byRule: refusedByADuplicateRule(result.errors),
+                  nameReplaced: anothers === 'replaced',
                   mayBeLeftOut: write.mayBeLeftOut,
                   ...names,
                 }),

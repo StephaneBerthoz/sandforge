@@ -373,6 +373,7 @@ import {
   upsertKeyValue,
   writtenByTheRun,
 } from './uniquePersonalFields.js';
+import { mayBeLeftOutOf } from './duplicateRuleMatch.js';
 import type { InsertsAlone } from './ruledRows.js';
 import { keepPartialSummary } from './interruptedRun.js';
 import {
@@ -18592,6 +18593,8 @@ export class ForgeExecutor {
    *   holds (`uniqueValueGaps`).
    * @param written - The fields the run writes itself (`writtenByTheRun`): a
    *   row meeting a value on one of them is counted refused, never linked.
+   * @param sourceFields - The source's fields of the object, by which a
+   *   refusal names what to leave out.
    */
   private simulateWrite(
     state: ExecutionState,
@@ -18604,6 +18607,7 @@ export class ForgeExecutor {
     targetFields?: readonly FieldInfo[],
     linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string> = new Map(),
     written?: ReadonlySet<string>,
+    sourceFields: readonly FieldInfo[] = [],
   ): void {
     const { simulated } = state;
     if (!simulated) return;
@@ -18617,7 +18621,16 @@ export class ForgeExecutor {
     const repeatedUnder = new Set<string>();
     let linkedToOwn = 0;
     /** A unique value the run wrote, met again: no row is linked by it, as the writer links none. */
-    const repeats = anonymizedRepeat({ objectApiName, tally, summarize: summarizeRecordForError });
+    const repeats = anonymizedRepeat({
+      objectApiName,
+      tally,
+      summarize: summarizeRecordForError,
+      waysOut: {
+        mayBeLeftOut: mayBeLeftOutOf(targetFields),
+        renamed: state.config.fieldMappings[objectApiName],
+        sourceFields: new Set(sourceFields.map((field) => field.name.toLowerCase())),
+      },
+    });
     onProgress({
       objectName: objectApiName,
       status: 'running',
@@ -20150,6 +20163,7 @@ export class ForgeExecutor {
               targetFields,
               linkedByTheirValue,
               written,
+              fieldInfos,
             );
             continue;
           }
