@@ -561,6 +561,11 @@ export {
 } from './utils/run-operations.js';
 export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
 export { linkedPastCopies } from './utils/sync-linked-copies.js';
+export {
+  resumeRefusalKeys,
+  resumeRefusalWords,
+  type ResumeRefusalWords,
+} from './utils/resume-refusals.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';

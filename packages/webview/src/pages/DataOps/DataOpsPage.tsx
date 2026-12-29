@@ -58,6 +58,7 @@ import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import { valuesRefusedOf } from './RestoreValuesRefused';
 import { readMaskingEnded } from './MaskingEnded';
+import { resumeRefusedWords } from './resumeRefusal';
 import type { ResumedScope } from './MaskingsWaiting';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
@@ -758,6 +759,11 @@ export const DataOpsPage: React.FC = () => {
     resetPreview.current();
   }, [orgId, resetPreview]);
 
+  // A resume refused as it was asked, in the interface language: the host's sentence is English.
+  const maskingError =
+    resumeRefusedWords(anonymizeMutation.errorCode, anonymizeMutation.error, t) ??
+    anonymizeMutation.error;
+
   /** Show error notifications from bridge hooks. */
   useEffect(() => {
     const bridgeError =
@@ -768,7 +774,7 @@ export const DataOpsPage: React.FC = () => {
       rollbackMutation.error ??
       exportMutation.error ??
       deleteBackupsMutation.error ??
-      anonymizeMutation.error ??
+      maskingError ??
       abandonMutation.error ??
       previewMutation.error ??
       templatesQuery.error ??
@@ -788,7 +794,7 @@ export const DataOpsPage: React.FC = () => {
     rollbackMutation.error,
     exportMutation.error,
     deleteBackupsMutation.error,
-    anonymizeMutation.error,
+    maskingError,
     abandonMutation.error,
     previewMutation.error,
     templatesQuery.error,

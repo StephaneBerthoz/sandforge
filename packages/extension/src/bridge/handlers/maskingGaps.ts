@@ -5,6 +5,11 @@
 
 import type { MaskingResumeObject } from '@sandforge/shared';
 
+import {
+  CRUD_FLS_DENIED,
+  crudFlsDenials,
+  type CrudFlsDenial,
+} from '../../core/metadata/CrudFlsGuard.js';
 import { unseenFieldWay } from '../../modules/dataops/stoppedRun.js';
 import { PIPELINE_MASKING_REFUSAL } from './anonymizePipeline.js';
 
@@ -17,6 +22,22 @@ export interface MaskingGaps {
   fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }>;
   /** The objects with rows of which it could mask no field at all. */
   objectsNotCovered: string[];
+  /** What the user may not edit, `Object.Field`, or the object where it may edit none of it. */
+  notWritable?: string[];
+}
+
+/** Why a resume is refused for what the user may not edit, as {@link maskingNotCovered} says of a field hidden. */
+export function notEditable(denials: readonly CrudFlsDenial[]): MaskingNotCovered {
+  const notWritable = denials.flatMap(({ objectApiName, deniedFields }) =>
+    deniedFields.length === 0
+      ? [objectApiName]
+      : deniedFields.map((field) => `${objectApiName}.${field}`),
+  );
+  return {
+    code: CRUD_FLS_DENIED,
+    message: crudFlsDenials(denials),
+    gaps: { fieldsNotFound: [], objectsNotCovered: [], notWritable },
+  };
 }
 
 /** Why a masking run is refused before it writes: its code, its English and what it could not cover. */

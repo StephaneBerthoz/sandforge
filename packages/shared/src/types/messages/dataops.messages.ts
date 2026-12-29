@@ -498,6 +498,16 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     /** The code a resume is refused with for {@link resumeRefused}. */
     resumeRefusedCode?: string;
     /**
+     * Of a resume its run would be refused for, what it could not mask, for the
+     * page to word: the fields the org hides, the objects left with no field,
+     * and what the user may not edit, `Object.Field` or the object.
+     */
+    resumeRefusedGaps?: {
+      fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }>;
+      objectsNotCovered: string[];
+      notWritable?: string[];
+    };
+    /**
      * Set when no resume ever will: the snapshot the run held to left the
      * list. A resume refused for it leaves nothing of the run in the store.
      */

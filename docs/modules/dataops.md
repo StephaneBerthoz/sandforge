@@ -826,8 +826,8 @@ mask:
   checkpoint, and when nothing is left to start from: the note does not read
   and the snapshot is gone, or a version before 1.96.0 left them, which did
   not keep what the run is of. The Masking tab then offers no resume and says
-  why, and `--resume` and its dry run exit 1; Apply, or the same line without
-  `--resume`, masks every record again. A journal the system would not open --
+  why, in the language of the interface, and `--resume` and its dry run exit 1;
+  Apply, or the same line without `--resume`, masks every record again. A journal the system would not open --
   another program holds it, or its rights refuse it -- may be sound: it stays,
   with the run's note, and once it opens the resume starts from where the run
   stopped

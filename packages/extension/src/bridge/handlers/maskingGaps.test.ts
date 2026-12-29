@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { maskingNotCovered, writtenByResume, type MaskingCoverAsked } from './maskingGaps.js';
+import {
+  maskingNotCovered,
+  notEditable,
+  writtenByResume,
+  type MaskingCoverAsked,
+} from './maskingGaps.js';
 
 interface Work {
   tally: { objectApiName: string; total: number };
@@ -50,6 +55,23 @@ describe('what a masking would leave unmasked', () => {
     expect((await maskingNotCovered(drawn, hidden))?.message).toContain(
       'or mask every record again with the rules the org gives now (Apply). Nothing was masked.',
     );
+  });
+
+  it('names what the user may not edit, a field of an object or the object whole', () => {
+    expect(
+      notEditable([
+        { objectApiName: 'Contact', operation: 'update', deniedFields: ['Email', 'Phone'] },
+        { objectApiName: 'Lead', operation: 'update', deniedFields: [] },
+      ]),
+    ).toEqual({
+      code: 'CRUD_FLS_DENIED',
+      message: expect.stringContaining('fields [Email, Phone]') as string,
+      gaps: {
+        fieldsNotFound: [],
+        objectsNotCovered: [],
+        notWritable: ['Contact.Email', 'Contact.Phone', 'Lead'],
+      },
+    });
   });
 
   it('refuses a run that names no object, or masks no field of one', async () => {

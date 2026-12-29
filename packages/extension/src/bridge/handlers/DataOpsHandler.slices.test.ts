@@ -4,11 +4,12 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type {
-  BaseMessage,
-  ForgeTargetAutomation,
-  MaskingVerification,
-  SliceSetResult,
+import {
+  resumeRefusalWords,
+  type BaseMessage,
+  type ForgeTargetAutomation,
+  type MaskingVerification,
+  type SliceSetResult,
 } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
@@ -1693,6 +1694,14 @@ describe('DataOpsHandler — masking in slices', () => {
     const coverage = last('dataops:anonymize:coverage:response')?.payload;
     expect(coverage?.checkpoint).toBeUndefined();
     expect(coverage?.resumeRefusedCode).toBe('SLICE_KEY_LOST');
+    // Asked by the page, it is a reason the page knows, and says in the language of the interface.
+    second.setOnCommandLine(false);
+    await send('dataops:anonymize:coverage', asked, 'coverage-page', second);
+    second.setOnCommandLine(true);
+    const onPage = last('dataops:anonymize:coverage:response')?.payload.resumeRefused;
+    expect(resumeRefusalWords(String(onPage))).toEqual([
+      { key: 'dataops.noResume.sliceKeyLost', params: {} },
+    ]);
 
     await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2', second);
 

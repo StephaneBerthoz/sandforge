@@ -28,6 +28,8 @@ import type { BackupSet } from './slices/backupSet.js';
 export interface ResumeRefused {
   code: string;
   message: string;
+  /** What its run could not mask, for the page to word: of one refused for its fields. */
+  gaps?: DataOpsAnonymizeCoverageResponse['payload']['resumeRefusedGaps'];
   /** No resume ever will: what the run kept is of no use any more. */
   gone?: true;
 }
@@ -65,6 +67,7 @@ export type ResumeOffer = Pick<
   | 'resumeRefused'
   | 'resumeRefusedCode'
   | 'resumeRefusedRun'
+  | 'resumeRefusedGaps'
   | 'resumeGone'
   | 'stoppedRun'
 >;
@@ -97,6 +100,7 @@ export async function offerResume(
     resumeRefused: said.message,
     resumeRefusedCode: said.code,
     resumeRefusedRun: checkpoint.id,
+    ...(said.gaps ? { resumeRefusedGaps: said.gaps } : {}),
     ...(said.gone ? { resumeGone: true } : {}),
   });
   const lost = await reads.lost(checkpoint);

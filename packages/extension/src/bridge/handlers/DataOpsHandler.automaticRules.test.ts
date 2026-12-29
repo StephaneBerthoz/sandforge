@@ -292,6 +292,10 @@ describe('the rules of the automatic template after a run that stopped', () => {
     );
     expect(said).not.toHaveProperty('checkpoint');
     expect(said.resumeRefusedCode).toBe('MASKING_FIELDS_UNSEEN');
+    // Named for the page, which says it in the language of the interface.
+    expect(said.resumeRefusedGaps).toMatchObject({
+      fieldsNotFound: [{ objectApiName: 'Contact', fieldApiName: 'Phone' }],
+    });
     expect(said.resumeRefused).toContain('Contact.Phone');
     expect(said.resumeRefused).toContain(
       'or mask every record again with the rules the org gives now (the same line without --resume)',

@@ -47,6 +47,7 @@ import { TemplateGaps } from './TemplateGaps';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
+import { resumeNotOfferedWords } from './resumeRefusal';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
 import { ValuesAhead } from './ValuesAhead';
@@ -1052,7 +1053,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {/* Why no Resume stands beside Apply after a run that stopped. */}
                 {selectedCoverage?.resumeRefused !== undefined && !isApplying && (
                   <span className="text-xs text-text-primary" data-testid="resume-refused">
-                    {t('dataops.resumeRefused', { reason: selectedCoverage.resumeRefused })}
+                    {resumeNotOfferedWords(
+                      selectedCoverage.resumeRefused,
+                      t,
+                      selectedCoverage.resumeRefusedGaps,
+                    )}
                   </span>
                 )}
                 {/* Said where Apply is: it waits on the run left open, which

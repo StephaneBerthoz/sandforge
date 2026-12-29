@@ -335,7 +335,12 @@ import {
   type ResumeOffer,
   type ResumeRefused,
 } from '../../modules/dataops/resumeOffer.js';
-import { maskingNotCovered, writtenByResume, type MaskingNotCovered } from './maskingGaps.js';
+import {
+  maskingNotCovered,
+  writtenByResume,
+  type MaskingNotCovered,
+  notEditable,
+} from './maskingGaps.js';
 import { answerPiiScan } from './piiScan.js';
 import {
   MASKING_UNDER_WAY,
@@ -8454,7 +8459,7 @@ export class DataOpsHandler implements DomainHandler {
     if (work.length === 0) return undefined;
     const carriesOn = openSet ? 'set' : 'run';
     const uncovered = await this.uncoveredBy(described, template, planned, work, carriesOn);
-    if (uncovered) return { code: uncovered.code, message: uncovered.message };
+    if (uncovered) return uncovered;
     const denials = await maskingWritesDenied(
       described,
       work.map((w) => ({
@@ -8462,9 +8467,7 @@ export class DataOpsHandler implements DomainHandler {
         rules: [...w.objectRules, ...w.personRules],
       })),
     );
-    return denials.length > 0
-      ? { code: CRUD_FLS_DENIED, message: crudFlsDenials(denials) }
-      : undefined;
+    return denials.length > 0 ? notEditable(denials) : undefined;
   }
 
   /**

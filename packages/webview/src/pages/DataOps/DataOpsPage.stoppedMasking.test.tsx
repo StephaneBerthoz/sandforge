@@ -180,6 +180,31 @@ describe('DataOpsPage once a masking stopped part way', () => {
     });
   });
 
+  it('says in the interface language why a resume is refused once it is asked for', async () => {
+    await i18n.changeLanguage('fr');
+    stoppedShort = 'tpl-2';
+    await openPage();
+    fireEvent.click(screen.getByTestId('resume-btn'));
+    await confirm();
+    host.answerLast('dataops:anonymize', 'dataops:error', {
+      message:
+        'No resume carries on the last masking run of tpl-2 on org-1 while it goes on: run ' +
+        'run-1 is still written by process 4242, alive. Its end says where it stopped, or its ' +
+        'journal once that process is gone. The resume masked nothing.',
+      code: 'NOTHING_TO_RESUME',
+      retryable: false,
+      orgId: 'org-1',
+    });
+    await answerAll();
+
+    const said = screen.getByTestId('dataops-error');
+    expect(said).toHaveTextContent(
+      "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. L'exécution run-1 " +
+        'est encore écrite par le processus 4242',
+    );
+    expect(said).not.toHaveTextContent('No resume carries on');
+  });
+
   it('says at once that the place Resume goes on from was made again', async () => {
     await openPage();
     fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tpl-2' } });
