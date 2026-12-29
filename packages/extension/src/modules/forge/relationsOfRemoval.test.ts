@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   givesRelationsBack,
   relationsToEmptyOf,
+  removalJudgedAs,
   removalStepsOf,
+  removalWords,
   type RunThatFilled,
 } from './relationsOfRemoval.js';
 
@@ -105,5 +107,39 @@ describe('removalStepsOf', () => {
       delete: ['Contact', 'Order'],
     });
     expect(removalStepsOf(['Contact'], [], false)).not.toHaveProperty('giveBack');
+  });
+});
+
+describe('removalJudgedAs', () => {
+  const judged = (records: number, sets: boolean, relations: number) =>
+    removalJudgedAs({ records, sets, relations, objects: ['Contact', 'Account'] });
+
+  it('judges the delete of the records, or of the sets, and the update alone of one that deletes nothing', () => {
+    expect(judged(7, true, 2)).toEqual({
+      operation: 'delete',
+      objectName: 'Contact, Account',
+      recordCount: 7,
+    });
+    expect(judged(0, true, 2)).toEqual({
+      operation: 'delete',
+      objectName: 'DuplicateRecordSet',
+      recordCount: 'unknown',
+    });
+    expect(judged(0, false, 2)).toEqual({
+      operation: 'update',
+      objectName: 'AccountContactRelation',
+      recordCount: 2,
+    });
+  });
+});
+
+describe('removalWords', () => {
+  it('says what the removal takes, its records first', () => {
+    const words = (records: number, sets: boolean, relations: number): string =>
+      removalWords({ records, sets, relations });
+    expect(words(7, true, 2)).toBe('Removing 7 record(s) a Forge run created');
+    expect(words(0, true, 2)).toContain('duplicate record sets');
+    expect(words(0, false, 2)).toBe('Emptying again what a Forge run filled of 2 relation(s)');
+    expect(words(0, false, 0)).toContain('Sweeping what the target’s automation created');
   });
 });

@@ -286,7 +286,6 @@ import {
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
   inSweepWindow,
@@ -436,7 +435,9 @@ import {
 import {
   givesRelationsBack,
   relationsToEmptyOf,
+  removalJudgedAs,
   removalStepsOf,
+  removalWords,
   type RunThatFilled,
 } from '../../modules/forge/relationsOfRemoval.js';
 import { withCallsFound } from '../../modules/forge/withCallsFound.js';
@@ -7928,10 +7929,9 @@ export class ForgeHandler implements DomainHandler {
     const { includeChanged, again, relations } = asked;
     const { forgeId, targetOrgId } = entry;
     const total = recordsIn(plan);
-    /** Whether it deletes anything of the run's: its records, or its sets read again. */
-    const deletes = total > 0 || asked.setsAgain === true;
-    /** Whether it reads and writes anything of the run's: those, or the relations it filled. */
-    const takesRecords = deletes || relations.length > 0;
+    /** What it takes of the run's: its records, its sets read again, the relations it filled. */
+    const taken = { records: total, sets: asked.setsAgain === true, relations: relations.length };
+    const takesRecords = total > 0 || taken.sets || relations.length > 0;
     const refuse = (message: string, code: string): void => this.refuseUndo(msg, message, code);
 
     // Production Guard judges the delete before anything is read, as on every
@@ -7961,17 +7961,7 @@ export class ForgeHandler implements DomainHandler {
       ? await consultProductionGuard(guard, {
           orgId: targetOrgId,
           orgTier,
-          ...(deletes
-            ? {
-                operation: 'delete',
-                objectName: total > 0 ? objectsIn(plan).join(', ') : DUPLICATE_SET_OBJECT,
-                recordCount: total > 0 ? total : 'unknown',
-              }
-            : {
-                operation: 'update',
-                objectName: ACCOUNT_CONTACT_RELATION,
-                recordCount: relations.length,
-              }),
+          ...removalJudgedAs({ ...taken, objects: objectsIn(plan) }),
           module: 'forge',
         })
       : { check: undefined, decision: 'allowed' as const };
@@ -8030,14 +8020,7 @@ export class ForgeHandler implements DomainHandler {
     }
 
     const operationId = msg.id;
-    const description =
-      total > 0
-        ? `Removing ${total} record(s) a Forge run created`
-        : asked.setsAgain
-          ? 'Removing the duplicate record sets a Forge run’s records went in'
-          : takesRecords
-            ? `Emptying again what a Forge run filled of ${relations.length} relation(s)`
-            : 'Sweeping what the target’s automation created during a Forge run';
+    const description = removalWords(taken);
     const stop = new AbortController();
     sendOperationStarted(this.deps, operationId, 'forge', description);
     const releaseRun = this.trackRun(operationId, description, stop);

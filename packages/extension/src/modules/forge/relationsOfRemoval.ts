@@ -13,6 +13,8 @@ import type {
 } from '@sandforge/shared';
 import { forgeRunRelationsLeft } from '@sandforge/shared';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
+import { DUPLICATE_SET_OBJECT } from './duplicateRecordSets.js';
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
 
 /** What a run keeps of the relations it filled: its history entry, or the plan kept of it. */
@@ -67,4 +69,44 @@ export function removalStepsOf(
     setToDraft: drafted,
     delete: removed,
   };
+}
+
+/** What a removal takes of a run: how many of its records, its duplicate record sets, the relations it filled. */
+export interface TakenOfARun {
+  records: number;
+  sets: boolean;
+  relations: number;
+}
+
+/**
+ * The write Production Guard judges a removal on: the delete of the run's
+ * records, or of its sets, read again and their number unknown; for one that
+ * only empties relations the run filled, that update.
+ */
+export function removalJudgedAs(
+  taken: TakenOfARun & { objects: readonly string[] },
+): Pick<OperationRequest, 'operation' | 'objectName' | 'recordCount'> {
+  if (taken.records > 0) {
+    return {
+      operation: 'delete',
+      objectName: taken.objects.join(', '),
+      recordCount: taken.records,
+    };
+  }
+  return taken.sets
+    ? { operation: 'delete', objectName: DUPLICATE_SET_OBJECT, recordCount: 'unknown' }
+    : {
+        operation: 'update',
+        objectName: ACCOUNT_CONTACT_RELATION,
+        recordCount: taken.relations,
+      };
+}
+
+/** What a removal is listed as while it runs; the sweep it asks for when it takes nothing of the run's. */
+export function removalWords({ records, sets, relations }: TakenOfARun): string {
+  if (records > 0) return `Removing ${records} record(s) a Forge run created`;
+  if (sets) return 'Removing the duplicate record sets a Forge run’s records went in';
+  return relations > 0
+    ? `Emptying again what a Forge run filled of ${relations} relation(s)`
+    : 'Sweeping what the target’s automation created during a Forge run';
 }
