@@ -96,6 +96,7 @@ import {
   type FrozenReplayRun,
   type FrozenWords,
 } from './sandforge-frozen.js';
+import { ACCEPT_STAGING, stagingArgsOf, type StagingArgs } from './stagingGate.js';
 import { ACCEPT_FLAGS, acceptedArgsOf } from './unreadCalls.js';
 
 // ─── The line ────────────────────────────────────────────────────────────────
@@ -147,7 +148,7 @@ const REMOVAL_ALONE = [
 export type ReplayAction = 'replay' | 'dryRun' | 'verify' | 'remove';
 
 /** Everything the line of a replay settled. */
-export interface ReplayAsked {
+export interface ReplayAsked extends StagingArgs {
   action: ReplayAction;
   /** `--checkpoint`: its id, its name with `--from`, or `latest` with `--from`. */
   checkpoint?: string;
@@ -301,7 +302,7 @@ export function parseReplay(
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) refuse(`${classes.refusal} Nothing was run.`);
   if (action === 'verify') {
-    const muting = flagsGiven(['--mute-automation', '--accept-automation']);
+    const muting = flagsGiven(['--mute-automation', '--accept-automation', ACCEPT_STAGING]);
     if (muting.length > 0) {
       refuse(
         `${muting.join(', ')} goes with a replay or its removal: a verification only reads. Nothing was run.`,
@@ -436,6 +437,7 @@ export function parseReplay(
     sweepList: has('--sweep-list'),
     ...classes,
     ...acceptedArgsOf(args),
+    ...stagingArgsOf(args),
     includeChanged: has('--include-changed'),
     yes: has('--yes'),
   };
@@ -1158,6 +1160,7 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
       ...(asked.acceptErased ? { acceptErased: true } : {}),
     },
     stores,
+    storeRoot: context.storeRoot,
     folder,
     auditStore: join(replays.root, REPLAY_AUDIT_FILE),
     words: replayWordsOf(name),
@@ -1204,6 +1207,7 @@ function frozenArgsOf(asked: ReplayAsked, json: boolean): FrozenCliArgs {
     ...(asked.sweepUntied ? { sweepUntied: true } : {}),
     ...(asked.acceptUnreadCalls ? { acceptUnreadCalls: asked.acceptUnreadCalls } : {}),
     ...(asked.acceptUnreadJobs ? { acceptUnreadJobs: asked.acceptUnreadJobs } : {}),
+    ...(asked.acceptStaging ? { acceptStaging: true } : {}),
     preview: asked.preview,
     ...(asked.maxRecords !== undefined ? { maxTotal: asked.maxRecords } : {}),
     yes: asked.yes,
@@ -1551,6 +1555,7 @@ export function replayFlagsOf(asked: ReplayAsked): string {
     asked.acceptEmails ? ' --accept-emails' : '',
     asked.acceptUnmask ? ' --accept-unmask' : '',
     asked.acceptErased ? ' --accept-erased' : '',
+    asked.acceptStaging ? ` ${ACCEPT_STAGING}` : '',
     first !== undefined ? ' --checkpoint-first' : '',
     first?.keepDays !== undefined ? ` --checkpoint-keep-days ${first.keepDays}` : '',
     ...(first?.excluded ?? []).map((name) => ` --checkpoint-exclude-object ${name}`),

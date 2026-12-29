@@ -155,6 +155,11 @@ const ASKED_ACTS = {
     refused: 'Run',
     toGoOn: 'go on',
   },
+  replay: {
+    before: 'a replay writes there',
+    refused: 'Replay',
+    toGoOn: 'replay it',
+  },
   masking: {
     before: 'a masking writes over more than 10,000 records there',
     refused: 'Masking',

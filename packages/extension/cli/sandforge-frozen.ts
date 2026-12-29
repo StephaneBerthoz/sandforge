@@ -101,6 +101,7 @@ import type {
 } from '@sandforge/shared';
 import {
   checksNotMade,
+  orgDisplayName,
   orgTypeOf,
   refusalAdviceLines,
   removalStepsBypassesOf,
@@ -3130,6 +3131,8 @@ export interface FrozenReplayRun {
   request: FrozenReplayRequest;
   /** Where the checkpoint is looked for, and its replays kept. */
   stores: FrozenReplayStores;
+  /** The store its checkpoint is read from: a mark of the other org is read there too. */
+  storeRoot: string;
   /** The folder of the checkpoint's replays: its mapping, its counting contract. */
   folder: ReplayFolder;
   /** The file the audit trail of the replays is kept in. */
@@ -3257,7 +3260,7 @@ export async function runFrozen(
   // judges the step as it does for the panel.
   const known = targetOrgId === undefined ? undefined : orgs.get(targetOrgId);
   const staged =
-    !replay && known?.org.orgType === 'Sandbox' && (await orgMarkedStaging(known.org.id));
+    known?.org.orgType === 'Sandbox' && (await orgMarkedStaging(known.org.id, replay?.storeRoot));
   if (staged) known.org.staging = true;
 
   // What the panel would have received, printed instead of posted — but for
@@ -3486,6 +3489,11 @@ export async function runFrozen(
   /** What a removal that deletes in a sandbox marked Staging is refused for until it is answered. */
   const stagedRemoval = (): RunRefusal | undefined =>
     staged && !args.acceptStaging ? stagingRefusal(args.target ?? '', 'removal') : undefined;
+  /** The same of a replay, asked whatever it writes there, as the page has the org's name typed. */
+  const stagedReplay = (plan: FrozenLoadPlanInfo | undefined): RunRefusal | undefined =>
+    replay && staged && !args.acceptStaging && plan && loadPlanRecords(plan) > 0
+      ? stagingRefusal(args.target ?? '', 'replay')
+      : undefined;
   /** What refused the step itself before its first write, with its code. */
   let stepRefused: RunRefusal | undefined;
   /** Whether a --sweep-list said the sweep it lists would be refused, for one load or another. */
@@ -4378,6 +4386,8 @@ export async function runFrozen(
               failed,
             );
           }
+          const unanswered = stagedReplay(plan);
+          if (unanswered) wouldRefuse(unanswered);
           // A replay's line, once each refusal is said: none when one refused it.
           if (replay && !failed) for (const line of replay.dryRunEnd(refusals)) log(line);
           break;
@@ -4454,13 +4464,27 @@ export async function runFrozen(
             return stepRefused;
           });
         }
+        const unanswered = stagedReplay(replayPlan);
+        if (unanswered && args.yes) {
+          stepRefused = unanswered;
+          refusals.push(unanswered);
+          log(refusedLine(unanswered));
+          failed = true;
+          return 'ended';
+        }
         if (!args.yes) {
           asking = true;
-          const ok = await confirm(
-            replay && replayPlan
-              ? replay.question(replayPlan)
-              : `Load the frozen dataset into ${args.target}${args.reload ? `, purging first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
-          );
+          // Typed for a sandbox marked Staging, as the page asks it: the name of the other org.
+          const ok = await (unanswered && replay && replayPlan
+            ? typed(
+                `${stagingWords(args.target ?? '')} ${replay.question(replayPlan)} ` +
+                  `Type ${args.target} to replay it:`,
+              ).then((answer) => answer === args.target)
+            : confirm(
+                replay && replayPlan
+                  ? replay.question(replayPlan)
+                  : `Load the frozen dataset into ${args.target}${args.reload ? `, purging first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
+              ));
           asking = false;
           if (!ok) {
             log('Nothing written.');
@@ -4546,6 +4570,10 @@ export async function runFrozen(
         await send('frozen:load', {
           targetOrgId,
           ...sourceOf('load'),
+          // Answered above: the handler holds a replay there to the org's name.
+          ...(replay && staged
+            ? { replay: { ...replay.request, confirmStaging: orgDisplayName(known.org) } }
+            : {}),
           ...(args.pilot ? { pilot: true } : {}),
           ...(args.reload ? { reload: true } : {}),
           ...(args.writeEncrypted ? { writeEncrypted: true } : {}),

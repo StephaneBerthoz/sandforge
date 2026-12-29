@@ -667,11 +667,11 @@ const muteActFor = (act: string) =>
       'once the person using you has agreed to it.',
   );
 
-/** The answer to what a rewind or an undo of a sandbox marked Staging asks. */
-const stagingFor = (what: string) =>
+/** The answer to what a write to a sandbox marked Staging asks. */
+const stagingFor = (what: string, does = 'deletes records') =>
   acceptance(
     `${what} a sandbox marked Staging on the extension's Organizations page, which may hold real ` +
-      'data, although it deletes records there. Only once the person using you, told so, has agreed.',
+      `data, although it ${does} there. Only once the person using you, told so, has agreed.`,
   );
 
 /** The flags a rewind's refusals name, and the parameters of checkpoint_rewind each stands for. */
@@ -1154,6 +1154,7 @@ interface ReplayArgs extends ReplayValues {
   acceptEmails?: boolean | undefined;
   acceptUnmask?: boolean | undefined;
   acceptErased?: boolean | undefined;
+  acceptStaging?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
 }
@@ -1172,6 +1173,7 @@ const NOT_WITH_VERIFY = [
   'acceptEmails',
   'acceptUnmask',
   'acceptErased',
+  'acceptStaging',
   'muteAutomation',
   'checkpointFirst',
   'defaultValues',
@@ -1275,6 +1277,7 @@ export function checkpointReplayLine(args: ReplayArgs): string[] {
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
     ...(args.acceptErased === true ? ['--accept-erased'] : []),
+    ...(args.acceptStaging === true ? ['--accept-staging'] : []),
     ...checkpointFirstLine(args.checkpointFirst),
     ...(args.dryRun === false ? ['--max-records', String(args.maxRecords), '--yes'] : []),
     '--json',
@@ -3586,8 +3589,8 @@ export const TOOLS: readonly ServedTool[] = [
       'checkpoint what it would set up again, or erased a person from target, without ' +
       'acceptUnmask or acceptErased. defaultValues and placeholders give what target requires ' +
       'and the checkpoint leaves empty. checkpoint_replay_remove takes a replay back. A ' +
-      "production org and the checkpoint's own org are refused; the Staging mark the editor " +
-      'gives a sandbox is not read.',
+      "production org and the checkpoint's own org are refused, and a sandbox marked Staging " +
+      'without acceptStaging.',
     readOnly: false,
     destructive: true,
     args: z
@@ -3701,6 +3704,7 @@ export const TOOLS: readonly ServedTool[] = [
           'Replay although DataOps erased a person on this machine, since the checkpoint or from ' +
             'target: their records may go there. Only once the person using you has accepted it.',
         ),
+        acceptStaging: stagingFor('Replay into', 'writes'),
         muteAutomation: muteFor('the replay'),
         checkpointFirst: checkpointFirst('the replay'),
         ...REPLAY_VALUES,
@@ -3715,6 +3719,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-emails': 'acceptEmails',
       '--accept-unmask': 'acceptUnmask',
       '--accept-erased': 'acceptErased',
+      '--accept-staging': 'acceptStaging',
       '--mute-automation': 'muteAutomation',
     },
     named: {
@@ -3814,6 +3819,7 @@ export const TOOLS: readonly ServedTool[] = [
             'records go, or would not say what it runs: only once the person using you has ' +
             'accepted it.',
         ),
+        acceptStaging: stagingFor('Remove the replay from'),
         muteAutomation: muteActFor('the removal'),
       })
       .superRefine(refuseReplayOf)
@@ -3832,6 +3838,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--sweep-late': 'sweepLate',
       '--sweep-untied': 'sweepUntied',
       '--accept-automation': 'acceptAutomation',
+      '--accept-staging': 'acceptStaging',
       '--mute-automation': 'muteAutomation',
     },
     named: {
@@ -3856,6 +3863,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.includeChanged === true ? ['--include-changed'] : []),
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
         ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
+        ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         ...(listsOnly(args) ? [] : ['--yes']),
         '--json',
       ],

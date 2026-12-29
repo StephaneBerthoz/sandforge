@@ -4719,6 +4719,48 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
     await c.close();
   });
 
+  it('hands acceptStaging to a replay, its dry run and its removal, names it where they are refused in a sandbox marked Staging, and takes none of it for a verification', async () => {
+    const { code, message } = stagingRefusal('SB', 'replay');
+    const { ran, run } = scripts(() => ({
+      code: 1,
+      stdout: JSON.stringify({ command: 'replay', refused: { code, message } }),
+      stderr: `refused (${code}): ${message}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+    const replay = { checkpoint: CHECKPOINT, target: 'SB' };
+    const go = { ...replay, dryRun: false, maxRecords: 412, confirm: 'SB' };
+
+    const refused = await c.call('checkpoint_replay', go);
+    const removal = await c.call('checkpoint_replay_remove', { ...replay, confirm: 'SB' });
+    for (const result of [refused, removal]) {
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(
+        "--accept-staging, named above, is this tool's acceptStaging: true. Give it only once " +
+          'the person using you has accepted what it lets through.',
+      );
+    }
+    await c.call('checkpoint_replay', { ...replay, dryRun: true, acceptStaging: true });
+    await c.call('checkpoint_replay', { ...go, acceptStaging: true });
+    await c.call('checkpoint_replay_remove', { ...replay, confirm: 'SB', acceptStaging: true });
+    expect(ran.map(({ args }) => args.includes('--accept-staging'))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+
+    const verified = await c.call('checkpoint_replay', {
+      ...replay,
+      verify: true,
+      acceptStaging: true,
+    });
+    expect(verified.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+    expect(ran).toHaveLength(5);
+    await c.close();
+  });
+
   it('says after a dry run the replay that writes, with the count it said, and names the parameter of each flag its lines name', async () => {
     const dry = {
       command: 'replay',

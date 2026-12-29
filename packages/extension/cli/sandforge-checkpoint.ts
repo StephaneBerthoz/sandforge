@@ -395,8 +395,9 @@ replay:
                                  it until deleted)
   --target <alias>               the org the records go into: a sandbox, a scratch org or a
                                  Developer Edition org; never a production org nor the
-                                 checkpoint's own org, which rewind brings back. A replay does
-                                 not read the Staging mark the editor gives a sandbox
+                                 checkpoint's own org, which rewind brings back. Into a sandbox
+                                 the editor of this machine marks Staging, it asks for that org's
+                                 alias, and is refused where nobody answers (--accept-staging)
   --dry-run                      say what it would create, link, leave and refuse, and write
                                  nothing
   --objects <A,B>                replay these objects alone (default: every object it holds);
@@ -456,6 +457,10 @@ replay:
                                  org ended on this machine since it was read, or one was made in
                                  the other org: the checkpoint may still hold the person. Without
                                  it such a replay writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
+  --accept-staging               with --yes, replay into a sandbox marked Staging on this machine,
+                                 which may hold real data, or with --remove, delete there; without
+                                 it, exit 1 (STAGING_UNCONFIRMED), nothing written, and the dry run
+                                 and the removal's --preview say so
   --checkpoint-first             take a checkpoint of what the replay writes in the other org
                                  before its first write: a rewind to it takes the replay back, and
                                  the work of anyone else on those objects since
@@ -745,7 +750,8 @@ JSON (--json), one value on stdout:
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
 REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
-since not accepted: REWIND_PREDATES_ERASURE; with --again, records of the replays before it
+since not accepted: REWIND_PREDATES_ERASURE; with --yes, a sandbox marked Staging without
+--accept-staging: STAGING_UNCONFIRMED; with --again, records of the replays before it
 someone changed since: REPLACE_LEAVES_RECORDS) or failed; 2 a bad line or a question with no
 terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the
@@ -904,6 +910,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-emails',
       '--accept-unmask',
       '--accept-erased',
+      '--accept-staging',
       '--yes',
       ...CHECKPOINT_FIRST_FLAGS.switches,
     ],

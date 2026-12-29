@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -55,7 +56,14 @@ vi.mock('./beforeRunCheckpoint.js', async (importOriginal) => {
   };
 });
 
+/** A question on the terminal, answered by a test that expects one. */
+vi.mock('./prompt.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./prompt.js')>();
+  return { ...actual, typed: vi.fn(actual.typed) };
+});
+
 import { loadOrg, makeConn } from './sfSession.js';
+import { typed } from './prompt.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { noteStorageBegun, noteStorageSaid } from '../src/modules/forge/storageWritten.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
@@ -63,6 +71,8 @@ import { FrozenDatasetHandler } from '../src/bridge/handlers/FrozenDatasetHandle
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { stagingRefusal, stagingWords } from '../src/modules/checkpoint/stagingQuestion.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main, parseArgs } from './sandforge-checkpoint.js';
 import {
@@ -993,6 +1003,90 @@ describe('sandforge checkpoint replay', () => {
     expect(stdout).toContain('removal: SUCCESS');
   });
 
+  describe('into a sandbox the editor marks Staging', () => {
+    /** The world of a test, its other org marked as the editor marks it. */
+    async function marked(): Promise<ReplayWorld> {
+      const world = await made();
+      await keepStagingMark(TARGET_ORG_ID, true);
+      return world;
+    }
+    const refusal = stagingRefusal('DEV2', 'replay');
+
+    it('is refused with --yes until --accept-staging, exit 1, nothing written, and its dry run says so, with no line that would run it', async () => {
+      const world = await marked();
+
+      expect(await run(world, ...of(world, '--yes', '--json'))).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ refused: refusal, exit: 1 });
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+      expect(await run(world, ...of(world, '--dry-run'))).toBe(1);
+      expect(stdout).toContain(`would be refused (STAGING_UNCONFIRMED): ${refusal.message}`);
+      expect(stdout).not.toContain('To replay it:');
+
+      // Its way out: the line of the dry run told so, typed as it gives it.
+      expect(await run(world, ...of(world, '--dry-run', '--accept-staging'))).toBe(0);
+      const given = /^To replay it: .*?sandforge-checkpoint\.ts (.*)$/m.exec(stdout)?.[1] ?? '';
+      expect(given).toContain('--accept-staging');
+      expect(await run(world, ...wordsOf(given), '--yes')).toBe(0);
+      expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+    });
+
+    it('reads the mark in the store --store names too', async () => {
+      const world = await made();
+      const root = join(world.dir, 'elsewhere');
+      cpSync(join(world.dir, 'checkpoints'), root, { recursive: true });
+      await keepStagingMark(TARGET_ORG_ID, true, { root });
+
+      const code = await run(world, ...of(world, '--yes', '--store', root));
+
+      expect(code).toBe(1);
+      expect(stderr + stdout).toContain('refused (STAGING_UNCONFIRMED)');
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    });
+
+    it('asks its name typed at a terminal, as the page does, and writes nothing for any other answer', async () => {
+      const world = await marked();
+      const asked = vi.mocked(typed);
+      asked.mockResolvedValueOnce('dev').mockResolvedValueOnce('DEV2');
+
+      await run(world, ...of(world));
+      expect(asked).toHaveBeenLastCalledWith(
+        expect.stringMatching(
+          /^DEV2 is a sandbox marked Staging, which may hold real data\. Replay checkpoint .* Type DEV2 to replay it:$/,
+        ),
+      );
+      expect(stdout).toContain('Nothing written.');
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+      expect(await run(world, ...of(world))).toBe(0);
+      expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+    });
+
+    it('asks before its removal deletes there: refused with --yes until --accept-staging, and its preview says so', async () => {
+      const world = await marked();
+      expect(await run(world, ...of(world, '--yes', '--accept-staging'))).toBe(0);
+      const removal = stagingRefusal('DEV2', 'removal');
+
+      expect(await run(world, ...of(world, '--remove', '--preview'))).toBe(1);
+      expect(stdout).toContain(`would be refused (STAGING_UNCONFIRMED): ${removal.message}`);
+      expect(await run(world, ...of(world, '--remove', '--yes', '--json'))).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ refused: removal });
+      expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+
+      expect(await run(world, ...of(world, '--remove', '--yes', '--accept-staging'))).toBe(0);
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    });
+
+    it('is verified without a word of it: a verification only reads', async () => {
+      const world = await marked();
+      expect(await run(world, ...of(world, '--yes', '--accept-staging'))).toBe(0);
+
+      expect(await run(world, ...of(world, '--verify'))).toBe(0);
+      expect(stdout).not.toContain(stagingWords('DEV2'));
+      expect(await run(world, ...of(world, '--verify', '--accept-staging'))).toBe(2);
+    });
+  });
+
   it('asks the checkpoint it takes first in the other org as a replay’s, never as a Frozen load’s', async () => {
     const world = await made();
     checkpointsFor.splice(0);
@@ -1400,6 +1494,7 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
       '--accept-emails',
       '--accept-unmask',
       '--accept-erased',
+      '--accept-staging',
       '--again',
       '--max-records',
       '9',

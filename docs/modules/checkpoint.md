@@ -270,7 +270,7 @@ npx sandforge checkpoint replays --target <alias>
 - **A file a teammate sent**: `--file <x.sfcheckpoint>`, its key from `--key-env <VAR>` or typed without echo, replays it without its org, the key standing for its sender's consent. Its first line says before the key is read whether it may hold real data, and such a file is refused unmasked. Its checkpoint is kept on this machine apart from the ones it rewinds, 30 days unless `--keep-days` says otherwise.
 - **Dry run first**: `--dry-run` says what it would create, link, leave and refuse, writes nothing, and says every refusal a replay would meet under its code -- what the other org runs and sends, its API requests, and its data storage (`FROZEN_STORAGE_EXCEEDED`, which names `--objects` and `--exclude-object`), what DataOps masked or erased in the checkpoint's org since, or erased in the other org at any time (`REWIND_PREDATES_ERASURE`, which names `--accept-unmask` or `--accept-erased`, and `--mask` or `--exclude-object` where they are enough) --, then exits `1`. Refused by nothing, it gives the line that replays it, with every flag that changes what the replay does: its choices and the files `--owner-map` and `--replay-config` name, `--again`, its gates' answers, its checkpoint first and `--max-records`. Without it, the replay runs its dry run, asks -- with no terminal and no `--yes`, it stops there, exit `2` -- then creates no more than that dry run counted (`--max-records`).
 - **The choices**: `--objects` and `--exclude-object`; `--owners same|me`, or `--owner-map <file.json>` naming who owns each user's records; `--link <Object=Field[,Field]>` to link records the other org holds with the same values rather than create them; `--custom-settings`; `--mask`, `--anonymize-everything` to mask more, or `--no-real-data` for a sandbox's checkpoint taken before 1.81; `--keep-contact-points`; `--replay-config <file.json>`, the load's part of a Frozen project's configuration. The panel offers neither `--link`, `--owner-map` nor `--replay-config`.
-- **Its gates**: `--mute-automation`, `--accept-automation` and `--accept-emails`, as a Frozen load takes them, and its checkpoint first ([Before a run](#before-a-run)); a production org is refused before it is read. A replay from the command line types an org from the org itself and does not read the Staging mark the editor gives a sandbox, as a rewind and its undo do: it asks no typed name for one, and masks as the panel does.
+- **Its gates**: `--mute-automation`, `--accept-automation` and `--accept-emails`, as a Frozen load takes them, and its checkpoint first ([Before a run](#before-a-run)); a production org is refused before it is read. A replay from the command line types an org from the org itself, and reads the Staging mark the editor of this machine gives a sandbox, as a rewind and its undo do: it then asks for the other org's alias, typed, and with `--yes` is refused, nothing written, until the line gives `--accept-staging` (`STAGING_UNCONFIRMED`, exit `1`), which its dry run says; its masking is that of any other org. `--remove`, which deletes there, asks the same way.
 - **Again, verified, taken back**: `--again` replays over what the replays before created there, deleted first, what they linked kept; `--verify` counts what the last replay created against what it said; `--remove` deletes it, children first, the checkpoint kept or not -- `--preview` says what it would delete, `--sweep` takes too what the other org's automation made for it (`--sweep-late` and `--sweep-untied` what it lists as made late or tied to nothing, each refused beside any run of the extension that wrote by then, `--sweep-list` lists it and deletes nothing), `--include-changed` what was changed since, or by someone else while the replay was still writing. A duplicate rule of the other org that alerts reports a replayed record alike to one the org held in a set of its own: the removal takes that set too, with its items, and keeps the org's record; a set that still reports two records or more the org held stays. Each run ends on the line that takes it back.
 - **Where its replays are kept**: in `replays/` of the folder `SANDFORGE_JOURNAL_DIR` names, `~/.sandforge` by default, or `.replays` in the folder `--store` names, apart from the checkpoint: deleted or expired, the checkpoint takes nothing of them, and `delete` names the replays it leaves in place. `replays` lists them, and what each still holds in its org, without contacting any org.
 
@@ -521,8 +521,9 @@ replay:
                                  it until deleted)
   --target <alias>               the org the records go into: a sandbox, a scratch org or a
                                  Developer Edition org; never a production org nor the
-                                 checkpoint's own org, which rewind brings back. A replay does
-                                 not read the Staging mark the editor gives a sandbox
+                                 checkpoint's own org, which rewind brings back. Into a sandbox
+                                 the editor of this machine marks Staging, it asks for that org's
+                                 alias, and is refused where nobody answers (--accept-staging)
   --dry-run                      say what it would create, link, leave and refuse, and write
                                  nothing
   --objects <A,B>                replay these objects alone (default: every object it holds);
@@ -582,6 +583,10 @@ replay:
                                  org ended on this machine since it was read, or one was made in
                                  the other org: the checkpoint may still hold the person. Without
                                  it such a replay writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
+  --accept-staging               with --yes, replay into a sandbox marked Staging on this machine,
+                                 which may hold real data, or with --remove, delete there; without
+                                 it, exit 1 (STAGING_UNCONFIRMED), nothing written, and the dry run
+                                 and the removal's --preview say so
   --checkpoint-first             take a checkpoint of what the replay writes in the other org
                                  before its first write: a rewind to it takes the replay back, and
                                  the work of anyone else on those objects since
@@ -871,7 +876,8 @@ JSON (--json), one value on stdout:
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
 REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
-since not accepted: REWIND_PREDATES_ERASURE; with --again, records of the replays before it
+since not accepted: REWIND_PREDATES_ERASURE; with --yes, a sandbox marked Staging without
+--accept-staging: STAGING_UNCONFIRMED; with --again, records of the replays before it
 someone changed since: REPLACE_LEAVES_RECORDS) or failed; 2 a bad line or a question with no
 terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the

@@ -80,7 +80,7 @@ A run sets up 200 users at most. Its runs are kept where the command line keeps 
 
 ## Replay into a sandbox marked Staging
 
-A sandbox you marked **Staging** in its **Edit** dialog on Organizations may hold real data. Its replay of the checkpoint of before is allowed all the same: the step says so, and **Replay** asks you to type the sandbox's name under the simulation before it writes, as a rewind does; without it, the extension refuses the replay before it reads anything of the org. Masking is that of any replay: a checkpoint of a Partial Copy, a Full or a Staging sandbox goes into another org masked, but into that very sandbox refreshed, which held the same data ([Replay in another org](checkpoint.md#replay-in-another-org)). A Frozen Dataset load into a sandbox marked Staging stays refused.
+A sandbox you marked **Staging** in its **Edit** dialog on Organizations may hold real data. Its replay of the checkpoint of before is allowed all the same: the step says so, and **Replay** asks you to type the sandbox's name under the simulation before it writes, as a rewind does; without it, the extension refuses the replay before it reads anything of the org. `sandforge checkpoint replay` asks for its alias the same way, and with `--yes` writes nothing there without `--accept-staging`. Masking is that of any replay: a checkpoint of a Partial Copy, a Full or a Staging sandbox goes into another org masked, but into that very sandbox refreshed, which held the same data ([Replay in another org](checkpoint.md#replay-in-another-org)). A Frozen Dataset load into a sandbox marked Staging stays refused.
 
 ## Before the next refresh
 
