@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ConflictRecord, SyncObjectConfig } from '@sandforge/shared';
 import {
   keyBatches,
+  refusedOnTheirFields,
   refusedOnUniqueValues,
   repeatedKeysOf,
   simulateObjectOutcome,
@@ -13,6 +14,7 @@ import {
   type ObjectSimulationInput,
 } from './SyncSimulation';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import type { FieldInfo } from '../forge/ForgeExecutor.js';
 
 function objectConfig(overrides: Partial<SyncObjectConfig> = {}): SyncObjectConfig {
   return {
@@ -470,6 +472,48 @@ describe('refusedOnUniqueValues', () => {
     const { refusedFor } = refusedOnUniqueValues(rows, held);
 
     expect(refusedFor).toEqual([expect.objectContaining({ code: 'DUPLICATE_VALUE', rows: 1 })]);
+  });
+});
+
+describe('refusedOnTheirFields', () => {
+  /** Required of a contact, which an org with person accounts shows on every account. */
+  const birthDate: FieldInfo = {
+    name: 'Birth_Date__pc',
+    type: 'date',
+    queryable: true,
+    createable: true,
+    nillable: false,
+    isReference: false,
+  };
+  const row = (payload: Record<string, unknown>, person: boolean) => ({
+    payload,
+    source: { ...payload, IsPersonAccount: person },
+    creates: true,
+  });
+
+  it('counts the person accounts refused without a field the target requires of its contacts, and no company’s account', () => {
+    const { refused, refusedFor } = refusedOnTheirFields(
+      'Account',
+      [
+        row({ Name: 'Acme' }, false),
+        row({ LastName: 'Roe' }, true),
+        row({ LastName: 'Doe', Birth_Date__pc: '1980-02-03' }, true),
+        // The source may hold no person account at all, and say nothing of it.
+        { payload: { Name: 'Globex' }, source: { Name: 'Globex' }, creates: true },
+      ],
+      [birthDate],
+    );
+
+    expect([...refused]).toEqual([1]);
+    expect(refusedFor).toEqual([
+      {
+        code: 'REQUIRED_FIELD_MISSING',
+        rows: 1,
+        note:
+          '1 record(s) leave Birth_Date__pc empty, which the target requires: it refuses them ' +
+          '(REQUIRED_FIELD_MISSING).',
+      },
+    ]);
   });
 });
 
