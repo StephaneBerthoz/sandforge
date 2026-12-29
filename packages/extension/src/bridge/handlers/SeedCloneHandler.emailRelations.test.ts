@@ -133,15 +133,17 @@ describe('SeedCloneHandler — the relations of an email', () => {
     } as unknown as HandlerDeps;
   });
 
-  /** The clone of `objects`, after its preview, and its result. */
-  async function clone(...objects: string[]): Promise<CloneExecutionResult> {
+  /** The clone of `objects`, after its preview, and its result: its addresses unreachable unless kept. */
+  async function clone(
+    objects: string[],
+    { keepContactPoints = false } = {},
+  ): Promise<CloneExecutionResult> {
     const handler = new SeedCloneHandler(deps);
     const payload = {
       sourceOrgId: 'src-org',
       targetOrgId: 'tgt-org',
       objects: objects.map((objectApiName) => ({ objectApiName })),
-      // The addresses as read: what makes them unreachable is not what is told here.
-      keepContactPoints: true,
+      ...(keepContactPoints ? { keepContactPoints } : {}),
     };
     const ask = (type: string, over: object = {}) =>
       handler.handle(
@@ -164,25 +166,49 @@ describe('SeedCloneHandler — the relations of an email', () => {
   const relationsOf = (result: CloneExecutionResult) =>
     result.objectResults.find((o) => o.objectApiName === 'EmailMessageRelation');
 
-  it('ties the email to the contact it copied, picked after its relations or before, and counts the one it cannot tie', async () => {
-    const result = await clone('EmailMessageRelation', 'EmailMessage', 'Contact');
+  it.each([
+    ['made unreachable', {}, 'kim@example.com.invalid'],
+    ['kept as read', { keepContactPoints: true }, 'kim@example.com'],
+  ])(
+    'ties the email to the contact it copied, its addresses %s, and counts the one it cannot tie',
+    async (_, options, address) => {
+      const result = await clone(['EmailMessageRelation', 'EmailMessage', 'Contact'], options);
 
-    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][0]['Id'])}`]);
-    expect(target.tables['EmailMessageRelation']).toHaveLength(2);
-    expect(relationsOf(result)).toMatchObject({
-      sourceCount: 3,
-      insertedCount: 1,
-      failedCount: 0,
-      leftToThePlatform: 2,
-      emailRelationsUntied: 1,
-    });
-    expect(result.status).toBe('success');
+      const kim = target.tables['Contact'][0]['Id'];
+      expect(target.sent['EmailMessageRelation']).toEqual([
+        {
+          EmailMessageId: target.tables['EmailMessage'][0]['Id'],
+          RelationId: kim,
+          RelationType: 'ToAddress',
+          RelationAddress: address,
+        },
+      ]);
+      // The one the platform wrote for the address takes the contact: none is added.
+      expect(target.tied()).toEqual([`ToAddress ${String(kim)}`]);
+      expect(target.tables['EmailMessageRelation']).toHaveLength(2);
+      expect(relationsOf(result)).toMatchObject({
+        sourceCount: 3,
+        insertedCount: 1,
+        failedCount: 0,
+        leftToThePlatform: 2,
+        emailRelationsUntied: 1,
+      });
+      expect(result.status).toBe('success');
+    },
+  );
+
+  it('counts the address of a relation it made unreachable once', async () => {
+    const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
+
+    expect(
+      result.contactPoints?.fields.find(({ field }) => field === 'RelationAddress'),
+    ).toMatchObject({ objectApiName: 'EmailMessageRelation', values: 1 });
   });
 
   it('ties the email to a contact outside the clone the target holds under the same id', async () => {
     target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
 
-    const result = await clone('EmailMessage', 'EmailMessageRelation');
+    const result = await clone(['EmailMessage', 'EmailMessageRelation']);
 
     expect(target.tied()).toEqual([`CcAddress ${LEE}`]);
     expect(relationsOf(result)).toMatchObject({ insertedCount: 1, emailRelationsUntied: 1 });

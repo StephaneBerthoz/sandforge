@@ -1835,6 +1835,21 @@ export class SeedCloneHandler implements DomainHandler {
       };
 
       /**
+       * Make every email address and phone number of the rows unreachable: the
+       * fields are the target's, whose automation reads them. The clone's
+       * result says what was neutralized, field by field. A row done already
+       * is left as it is.
+       */
+      const makeUnreachable = (
+        objectApiName: string,
+        writeRecords: Record<string, unknown>[],
+      ): void => {
+        if (!contactPoints) return;
+        const fields = targetFields.get(objectApiName) ?? [];
+        neutralizeSyncRows(contactPoints, objectApiName, fields, writeRecords);
+      };
+
+      /**
        * Write rows of an object: its outcomes, one per row, and whether a
        * cancel stopped the write. An aborted upload wrote none of them, a REST
        * write stopped between two batches wrote the records before, which
@@ -1858,18 +1873,8 @@ export class SeedCloneHandler implements DomainHandler {
           writeRecords,
           sourceRecords,
         );
-        // Every row's email addresses and phone numbers are made unreachable
-        // as it goes, whatever else held it back or linked it before: the
-        // fields are the target's, whose automation reads them. The clone's
-        // result says what was neutralized, field by field.
-        if (contactPoints) {
-          neutralizeSyncRows(
-            contactPoints,
-            objectApiName,
-            targetFields.get(objectApiName) ?? [],
-            writeRecords,
-          );
-        }
+        // Whatever else held a row back or linked it before.
+        makeUnreachable(objectApiName, writeRecords);
         if (writeRecords.length > 0) wrote = true;
         const { outcomes, stoppedBy } = await insertCopies({
           objectApiName,
@@ -1993,9 +1998,13 @@ export class SeedCloneHandler implements DomainHandler {
       const relationsTheTargetHolds = async (
         objectApiName: string,
         sourceRecords: readonly Record<string, unknown>[],
-        writeRecords: readonly Record<string, unknown>[],
+        writeRecords: Record<string, unknown>[],
       ): Promise<Map<string, string>> => {
         if (ACTIVITY_OF_RELATION[objectApiName] === undefined) return new Map();
+        // The target's email holds its addresses made unreachable: as read,
+        // the address of its relation was found there no more, and the
+        // relation went without it, beside the one the platform wrote.
+        makeUnreachable(objectApiName, writeRecords);
         let held: Map<number, string>;
         try {
           held = await existingActivityRelations(readTarget, objectApiName, writeRecords);
