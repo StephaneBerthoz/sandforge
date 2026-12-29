@@ -952,7 +952,13 @@ function delta(extra: { deleted?: OrgRow[]; idsByKey?: Map<string, string[]> } =
     heldInSource: async () => new Set(),
     targetIdsByKey: async () => extra.idsByKey ?? new Map(),
   };
-  return { deltaStore, deltaReads, marks: () => state.entries.map((one) => one.objectApiName) };
+  return {
+    deltaStore,
+    deltaReads,
+    marks: () => state.entries.map((one) => one.objectApiName),
+    watermarkOf: (object: string) =>
+      state.entries.find((one) => one.objectApiName === object)?.watermark,
+  };
 }
 
 describe('SyncOrchestrator — the contact of a person account, on a delta configuration', () => {
@@ -979,6 +985,40 @@ describe('SyncOrchestrator — the contact of a person account, on a delta confi
       personContacts: { records: 1, given: 1 },
       delta: { recorded: '2026-10-13T09:00:00.000Z' },
     });
+  });
+
+  it('has its change read again by the next run when the target refused it to its account', async () => {
+    const target = new PersonAccountOrg();
+    const { deltaStore, deltaReads, watermarkOf } = delta();
+    const config = configOf(byKeys(), { mode: 'delta' });
+    await orchestrator(target, people(), { deltaStore, deltaReads }).execute(config);
+    const before = watermarkOf('Contact');
+
+    // Her contact alone changed at ten, and the last change of the object is of noon.
+    const extra: Partial<SyncOrchestratorDeps> = {
+      deltaStore,
+      deltaReads: { ...deltaReads, latestModstamp: async () => '2026-10-13T12:00:00.000Z' },
+      querySource: async (_org, { objectApiName }, read) =>
+        objectApiName === 'Contact' && (read?.changedSince ?? '') < '2026-10-13T10:00'
+          ? [contact({ Level__c: 'Platinum' })]
+          : [],
+    };
+    const refusing = Object.assign(Object.create(target) as PersonAccountOrg, {
+      update: async (_object: string, records: OrgRow[]) =>
+        records.map(() => ({ success: false, errors: ['UNABLE_TO_LOCK_ROW: busy'] })),
+    });
+    const refused = await orchestrator(refusing, {}, extra).execute(config);
+
+    expect(refused.status).toBe('partial');
+    expect(resultOf(refused, 'Contact').personContacts?.refusal).toContain('UNABLE_TO_LOCK_ROW');
+    expect(resultOf(refused, 'Contact').delta?.recorded).toBeUndefined();
+    expect(watermarkOf('Contact')).toBe(before);
+
+    const next = await orchestrator(target, {}, extra).execute(config);
+
+    expect(target.one('Account', 'LastName', 'Lovelace').Level__pc).toBe('Platinum');
+    expect(next.status).toBe('success');
+    expect(watermarkOf('Contact')).toBe('2026-10-13T12:00:00.000Z');
   });
 
   it('stays in the target when the source deleted it, and is said to go with its account', async () => {
