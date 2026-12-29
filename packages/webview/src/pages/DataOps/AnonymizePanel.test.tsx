@@ -1565,6 +1565,19 @@ describe('AnonymizePanel', () => {
       expect(screen.getByTestId('anonymize-progress-step').textContent).toBe(
         'Masking Contact, slice 2 of about 4: 412 of 1,000 records',
       );
+
+      rerender(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          isApplying
+          progress={{ percentage: 48, step: 'Anonymized Lead (401/831)' }}
+        />,
+      );
+      expect(screen.getByTestId('anonymize-progress-step').textContent).toBe(
+        'Masking Lead: 401 of 831 records',
+      );
     });
 
     it('lists what a run in slices left, the rows created late, and the way to its set', () => {

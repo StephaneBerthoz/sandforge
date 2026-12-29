@@ -537,9 +537,9 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
 };
 
 /**
- * Where a masking run is: the slice and its phase of a run in slices — backed
- * up, then masked —, in the interface language; the step as the extension
- * wrote it otherwise.
+ * Where a masking run is, in the interface language: the object it masks and
+ * how far into it, and of a run in slices the slice and its phase — backed
+ * up, then masked.
  */
 const AnonymizeProgress: React.FC<{ progress: { percentage: number; step: string } }> = ({
   progress,
@@ -549,29 +549,35 @@ const AnonymizeProgress: React.FC<{ progress: { percentage: number; step: string
   const said =
     slice === undefined
       ? progress.step
-      : slice.phase === 'backingUp'
-        ? t(
-            slice.about === undefined
-              ? 'dataops.slices.progress.backingUpResumed'
-              : 'dataops.slices.progress.backingUp',
-            {
-              object: slice.object,
-              index: formatNumber(slice.index),
-              about: formatNumber(slice.about ?? slice.index),
-            },
-          )
-        : t(
-            slice.about === undefined
-              ? 'dataops.slices.progress.maskingResumed'
-              : 'dataops.slices.progress.masking',
-            {
-              object: slice.object,
-              index: formatNumber(slice.index),
-              about: formatNumber(slice.about ?? slice.index),
-              done: formatNumber(slice.done),
-              total: formatNumber(slice.total),
-            },
-          );
+      : slice.phase === 'maskingWhole'
+        ? t('dataops.slices.progress.maskingWhole', {
+            object: slice.object,
+            done: formatNumber(slice.done),
+            total: formatNumber(slice.total),
+          })
+        : slice.phase === 'backingUp'
+          ? t(
+              slice.about === undefined
+                ? 'dataops.slices.progress.backingUpResumed'
+                : 'dataops.slices.progress.backingUp',
+              {
+                object: slice.object,
+                index: formatNumber(slice.index),
+                about: formatNumber(slice.about ?? slice.index),
+              },
+            )
+          : t(
+              slice.about === undefined
+                ? 'dataops.slices.progress.maskingResumed'
+                : 'dataops.slices.progress.masking',
+              {
+                object: slice.object,
+                index: formatNumber(slice.index),
+                about: formatNumber(slice.about ?? slice.index),
+                done: formatNumber(slice.done),
+                total: formatNumber(slice.total),
+              },
+            );
   return (
     <div className="flex flex-col gap-1" data-testid="anonymize-progress">
       <p className="text-xs text-text-primary" data-testid="anonymize-progress-step">

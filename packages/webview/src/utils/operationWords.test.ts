@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { syncOperationKeys } from '@sandforge/shared';
+import { runOperationKeys, syncOperationKeys } from '@sandforge/shared';
 import i18n from '../i18n';
 import de from '../i18n/locales/de.json';
 import en from '../i18n/locales/en.json';
@@ -11,9 +11,12 @@ import { operationText } from './operationWords';
 
 const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
 
-/** The words of Live Operations for a Sync, in one catalogue, by the key after its last dot. */
-const wordsOf = (catalogue: object): Record<string, string> =>
-  (catalogue as typeof en).monitor.liveOps.sync;
+/** The words one catalogue holds under a key, or nothing. */
+const wordsAt = (catalogue: object, key: string): string | undefined => {
+  let at: unknown = catalogue;
+  for (const name of key.split('.')) at = (at as Record<string, unknown> | undefined)?.[name];
+  return typeof at === 'string' ? at : undefined;
+};
 
 describe('operationText', () => {
   beforeAll(() => {
@@ -44,19 +47,40 @@ describe('operationText', () => {
     );
   });
 
+  it('says the runs of the other modules too, a count as the language writes it', async () => {
+    await i18n.changeLanguage('fr');
+    expect(operationText(i18n.t, 'CSV import 1 record(s) into Contact')).toBe(
+      'Import CSV de 1 enregistrement dans Contact',
+    );
+    expect(operationText(i18n.t, "Rewinding UAT to 'Before the demo'")).toBe(
+      'Retour arrière de UAT à Before the demo',
+    );
+    expect(operationText(i18n.t, 'Anonymized Lead (12401/20831)')).toBe(
+      `Masquage de Lead : ${(12401).toLocaleString('fr')} enregistrements sur ${(20831).toLocaleString('fr')}`,
+    );
+    await i18n.changeLanguage('ja');
+    expect(operationText(i18n.t, 'Clone 3 object(s)')).toBe('3 オブジェクトのクローン');
+  });
+
+  it('keeps in English a line the panel would say less of, and says it in short elsewhere', async () => {
+    const line = 'Skipped Case (parent failed): 3 failed';
+    expect(operationText(i18n.t, line)).toBe(line);
+    expect(operationText(i18n.t, 'Seed data generation')).toBe('Generation of test data');
+    await i18n.changeLanguage('fr');
+    expect(operationText(i18n.t, line)).toBe('Case ignoré');
+  });
+
   it('gives back as they came the words of a run nothing recognizes', () => {
-    expect(operationText(i18n.t, 'Clone 3 object(s)')).toBe('Clone 3 object(s)');
+    expect(operationText(i18n.t, 'Refreshing the shelf')).toBe('Refreshing the shelf');
   });
 
   it.each(Object.entries(LOCALES))('holds every wording in %s, with what each names', (_, held) => {
-    const words = wordsOf(held);
-    const english = wordsOf(en);
-    const holes = (text: string): string => (text.match(/\{\{\w+\}\}/g) ?? []).sort().join();
-    for (const key of syncOperationKeys()) {
-      const name = key.slice('monitor.liveOps.sync.'.length);
-      const forms = [name, `${name}_one`, `${name}_other`].filter((form) => form in words);
+    const holes = (text = ''): string => (text.match(/\{\{\w+\}\}/g) ?? []).sort().join();
+    for (const key of [...syncOperationKeys(), ...runOperationKeys()]) {
+      const forms = [key, `${key}_one`, `${key}_other`].filter((form) => wordsAt(held, form));
       expect(forms, key).not.toEqual([]);
-      for (const form of forms) expect(holes(words[form]), form).toBe(holes(english[form]));
+      for (const form of forms)
+        expect(holes(wordsAt(held, form)), form).toBe(holes(wordsAt(en, form)));
     }
   });
 });

@@ -455,6 +455,152 @@
         "copyingFile": "{{apiName}}: ファイル {{at}}/{{of}} をコピー中 ({{size}})",
         "copyingAttachment": "{{apiName}}: 添付ファイル {{at}}/{{of}} をコピー中 ({{size}})"
       },
+      "seed": {
+        "scenario": "シナリオ「{{label}}」の Seed",
+        "run": "テストデータの生成",
+        "pipeline": "パイプラインによる {{label}} の Seed",
+        "removal_other": "Seed の実行が作成したレコード {{count}} 件を削除中"
+      },
+      "clone": {
+        "run_other": "{{count}} オブジェクトのクローン",
+        "object": "{{apiName}} をクローン中"
+      },
+      "csv": {
+        "run_other": "{{apiName}} への CSV インポート ({{count}} 件)"
+      },
+      "autopilot": {
+        "run": "Autopilot の実行"
+      },
+      "frozen": {
+        "selection": "凍結データセットのレコードの選択",
+        "replay": "チェックポイント「{{name}}」の再生",
+        "pilot": "ルートフォルダー 1 件の試験ロード",
+        "load": "凍結データセットのロード",
+        "removal_other": "Frozen のロードが作成したレコード {{count}} 件を削除中",
+        "sweep": "Frozen のロードのためにターゲットの自動化が作成したものの一掃",
+        "phase": {
+          "guards": "安全確認",
+          "mapping": "以前のロードの対応表",
+          "pilot": "試験ロードのルートフォルダー",
+          "reload": "再ロード: 以前のロードが残したもの",
+          "catalog": "ターゲットに既にあるカタログ",
+          "align": "ターゲットのスキーマとの照合",
+          "placeholders": "必須項目とプレースホルダー",
+          "pass2": "2 回目の処理: リンクと状況",
+          "personcontact": "個人取引先の取引先責任者",
+          "persist": "ロードの対応表を保存中",
+          "done": "ロード終了"
+        },
+        "step": {
+          "inserted": "{{apiName}}: 挿入 {{done}}、再利用 {{number}}、拒否 {{failed}}"
+        }
+      },
+      "forge": {
+        "simulation": "クローンのシミュレーション (書き込みなし)",
+        "run": "Forge によるクローン",
+        "rehearsal": "ターゲットでのクローンのリハーサル",
+        "removal_other": "Forge の実行が作成したレコード {{count}} 件を削除中",
+        "sweep": "Forge の実行のためにターゲットの自動化が作成したものの一掃",
+        "step": {
+          "call": "呼び出し {{at}}/{{of}}",
+          "reading": "{{apiName}} のレコードを読み取り中",
+          "simulating": "{{apiName}} のレコード {{done}} 件の書き込みをシミュレーション中: 何も送信しません",
+          "written": "{{apiName}} 終了: 書き込み {{done}}、失敗 {{failed}}",
+          "done": "{{apiName}} 終了",
+          "simulated": "{{apiName}} のシミュレーション終了",
+          "linked": "{{apiName}} をターゲットのレコードに対応付け済み",
+          "files": "コピーしたファイル: {{done}}/{{of}}",
+          "skipped": "{{apiName}} をスキップ",
+          "failed": "{{apiName}} は失敗",
+          "stopped": "{{apiName}} は途中で停止",
+          "waiting": "呼び出しが届かなかったターゲットへの再送信を待機中",
+          "writing": "{{apiName}} のレコード {{done}} 件を書き込み中",
+          "batch": "バッチ {{at}}/{{of}}: {{number}} 件中 {{done}} 件",
+          "withoutFields": "ターゲットが拒否した項目を除いて {{apiName}} のレコード {{done}} 件を再度書き込み中",
+          "heldUnread": "ターゲットにある {{apiName}} のレコードを読み取れませんでした",
+          "afterTask": "{{apiName}}: ToDo を待っていたメール",
+          "page": "{{apiName}}: {{at}} ページ目が終了",
+          "copyingFile": "ファイル {{at}}/{{of}} をコピー中 ({{size}})",
+          "copyingOne": "ファイル {{at}} をコピー中 ({{size}})",
+          "prices": "カスタム価格のために追加した標準価格: {{done}} 件",
+          "currencies": "書き込む通貨で価格を決定済み",
+          "drafts": "{{apiName}} を書き込むため下書きに戻した親レコード: {{done}} 件",
+          "statuses": "下書きとして書き込んだ {{apiName}} のレコード {{of}} 件中 {{done}} 件の状況を復元済み",
+          "published": "下書きとして書き込んだ {{apiName}} の記事 {{of}} 件中 {{done}} 件を公開済み",
+          "links": "2 回目の処理: {{of}} 件中 {{done}} 件のリンクを設定済み",
+          "heldBack": "{{apiName}} は保留、何も書き込まれていません",
+          "heldRows": "{{apiName}}: 差異についての決定どおり {{done}} 件を保留",
+          "mostFailed": "{{apiName}}: {{of}} 件中 {{done}} 件が失敗"
+        },
+        "sets": "Forge の実行の重複レコードセットの削除"
+      },
+      "checkpoint": {
+        "first": "実行前の {{label}} のチェックポイント",
+        "pipeline": "パイプライン「{{pipeline}}」のための {{label}} のチェックポイント",
+        "take": "{{label}} のチェックポイント",
+        "undo": "{{label}} を「{{name}}」まで巻き戻した操作を元に戻す",
+        "rewind": "{{label}} を「{{name}}」まで巻き戻す操作",
+        "step": {
+          "changed": "読み取り中に {{label}} で変わったものを確認中",
+          "checking": "{{label}} を確認中",
+          "objects": "{{label}} のオブジェクトを読み取り中",
+          "counting_other": "{{count}} オブジェクトのレコードを数えています",
+          "bin": "チェックポイント時点のごみ箱を読み取り中",
+          "names": "{{label}} のレコードタイプ、ユーザー、キューを読み取り中",
+          "time": "組織の時刻を読み取り中",
+          "links": "ファイルとレコードのリンクを読み取り中",
+          "indexing": "保存したコピーの索引を作成中",
+          "indexed": "{{apiName}} の索引を作成済み",
+          "taken": "チェックポイント「{{name}}」を作成しました",
+          "rewindRead": "巻き戻しが行ったことを読み取り中",
+          "readAgain": "{{label}} を再度読み取り中",
+          "bringingBack": "以後に削除されたものを復元中",
+          "recreating": "ごみ箱にもうないものを再作成中",
+          "givingBack": "以後に変更された値を戻しています",
+          "givingBackHeld": "削除したレコードが固定していた値を戻しています",
+          "relinking": "ファイルとレコードのリンクを戻しています",
+          "deleting": "以後に作成されたものを削除中",
+          "deletingOf": "{{apiName}} を削除中: {{done}}/{{of}}",
+          "undoing": "巻き戻しが削除したものを復元し、上書きした値を戻しています",
+          "undoDeleting": "巻き戻しが復元したものをごみ箱に戻しています: {{apiName}}、{{done}}/{{of}}",
+          "undoDeletingAll": "巻き戻しが復元または再作成したものをごみ箱に戻しています: {{apiName}}、{{done}}/{{of}}"
+        }
+      },
+      "dataops": {
+        "backupInSlices_other": "{{count}} オブジェクトの分割バックアップ",
+        "backup_other": "{{count}} オブジェクトのバックアップ",
+        "restore_other": "{{count}} オブジェクトのリストア",
+        "masking": "{{label}} によるマスク",
+        "pipelineMasking": "パイプラインによる {{label}} でのマスク",
+        "cleanup_other": "クリーンアップが見つけた {{apiName}} のレコード {{count}} 件を削除中",
+        "erasure_other": "データ主体依頼によるレコード {{count}} 件の消去",
+        "emptyingUndo": "空にする操作を元に戻す",
+        "emptyingResumed": "停止した箇所から再開した空にする操作",
+        "emptying_other": "{{label}} の {{count}} オブジェクトを空にする操作",
+        "step": {
+          "removed": "{{apiName}}: 完了 {{done}}、拒否 {{failed}}",
+          "settled": "{{apiName}}: 約 {{of}} 件中 {{done}} 件を処理済み",
+          "broughtBack": "{{apiName}}: {{done}} 件を復元済み",
+          "read": "{{apiName}} を読み取り中: {{of}} 件中 {{done}} 件",
+          "kept": "{{apiName}} をバックアップ済み: {{done}} 件",
+          "keptSlice": "{{apiName}} をバックアップ済み、分割 {{at}}: {{done}} 件",
+          "restoredSlice": "{{apiName}} をリストア済み、分割 {{at}}: {{of}} 件中 {{done}} 件",
+          "restored": "{{apiName}} をリストア済み: {{of}} 件中 {{done}} 件",
+          "maskedSlice": "{{apiName}} をマスク中: 分割 {{at}} / 約 {{number}}、{{of}} 件中 {{done}} 件",
+          "maskedSliceAlone": "{{apiName}} をマスク中: 分割 {{at}}、{{of}} 件中 {{done}} 件",
+          "masked": "{{apiName}} をマスク中: {{of}} 件中 {{done}} 件"
+        }
+      },
+      "automation": {
+        "simulation": "パイプライン「{{label}}」のシミュレーション",
+        "run": "パイプライン「{{label}}」",
+        "step": {
+          "completed": "ステップ「{{label}}」: 完了",
+          "failed": "ステップ「{{label}}」: 失敗",
+          "skipped": "ステップ「{{label}}」: スキップ",
+          "stopped": "ステップ「{{label}}」: 停止"
+        }
+      },
       "handled_other": "{{done}} 件のレコードを処理",
       "handledOf_other": "{{of}} 件中 {{done}} 件のレコードを処理",
       "lastStep": "最後のステップ: {{step}}"
@@ -3383,7 +3529,8 @@
         "backingUp": "{{object}} をバックアップ中: 分割 {{index}} / 約 {{about}}",
         "backingUpResumed": "{{object}} をバックアップ中: 分割 {{index}}",
         "masking": "{{object}} をマスク中: 分割 {{index}} / 約 {{about}}、{{total}} 件中 {{done}} 件",
-        "maskingResumed": "{{object}} をマスク中: 分割 {{index}}、{{total}} 件中 {{done}} 件"
+        "maskingResumed": "{{object}} をマスク中: 分割 {{index}}、{{total}} 件中 {{done}} 件",
+        "maskingWhole": "{{object}} をマスク中: {{total}} 件中 {{done}} 件"
       },
       "result": {
         "summary_other": "最大 {{size}} 件の分割 {{formatted}} 個のうち {{done}} 個を処理しました。各分割はマスク直前にバックアップされています。",

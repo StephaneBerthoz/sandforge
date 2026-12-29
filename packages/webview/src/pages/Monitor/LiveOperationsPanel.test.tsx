@@ -321,10 +321,10 @@ describe('LiveOperationsPanel rows of every write run', () => {
 
       const row = screen.getByTestId('live-op-op-1');
       expect(within(row).getByText('1,250 of 2,500 records handled')).toBeTruthy();
-      expect(within(row).getByText('Last step: Insert Contact')).toBeTruthy();
-      // "9 rec/s · Insert Contact" read as a run going on.
+      expect(within(row).getByText('Last step: Inserting Contact records')).toBeTruthy();
+      // "9 rec/s · Inserting Contact records" read as a run going on.
       expect(row.textContent).not.toContain('rec/s');
-      expect(within(row).queryByText('Insert Contact')).toBeNull();
+      expect(within(row).queryByText('Inserting Contact records')).toBeNull();
     },
   );
 

@@ -32,8 +32,16 @@ describe('sliceProgressOf', () => {
     });
   });
 
-  it('reads nothing of a step of no slice, which the page says as written', () => {
-    expect(sliceProgressOf('Anonymized Contact (12/40)')).toBeUndefined();
+  it('reads how far a run in no slice is into its object', () => {
+    expect(sliceProgressOf('Anonymized Lead (401/831)')).toEqual({
+      phase: 'maskingWhole',
+      object: 'Lead',
+      done: 401,
+      total: 831,
+    });
+  });
+
+  it('reads nothing of another step, which the page says as written', () => {
     expect(sliceProgressOf('Reading Contact (800 of 2000 records)')).toBeUndefined();
     expect(sliceProgressOf(undefined)).toBeUndefined();
   });

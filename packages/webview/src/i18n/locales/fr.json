@@ -493,6 +493,164 @@
         "ruledAgain": "Nouvel envoi des enregistrements de {{apiName}} refusés par une règle de doublons",
         "copyingFile": "{{apiName}} : copie du fichier {{at}} sur {{of}} ({{size}})",
         "copyingAttachment": "{{apiName}} : copie de la pièce jointe {{at}} sur {{of}} ({{size}})"
+      },
+      "seed": {
+        "scenario": "Seed du scénario {{label}}",
+        "run": "Génération de données de test",
+        "pipeline": "Seed de {{label}} par un pipeline",
+        "removal_one": "Retrait de {{count}} enregistrement créé par une exécution de Seed",
+        "removal_other": "Retrait de {{count}} enregistrements créés par une exécution de Seed"
+      },
+      "clone": {
+        "run_one": "Clonage de {{count}} objet",
+        "run_other": "Clonage de {{count}} objets",
+        "object": "Clonage de {{apiName}}"
+      },
+      "csv": {
+        "run_one": "Import CSV de {{count}} enregistrement dans {{apiName}}",
+        "run_other": "Import CSV de {{count}} enregistrements dans {{apiName}}"
+      },
+      "autopilot": {
+        "run": "Exécution Autopilot"
+      },
+      "frozen": {
+        "selection": "Sélection des enregistrements d'un jeu de données figé",
+        "replay": "Rejeu du point de contrôle {{name}}",
+        "pilot": "Chargement pilote d'un seul dossier racine",
+        "load": "Chargement d'un jeu de données figé",
+        "removal_one": "Retrait de {{count}} enregistrement créé par un chargement Frozen",
+        "removal_other": "Retrait de {{count}} enregistrements créés par un chargement Frozen",
+        "sweep": "Balayage de ce que l'automatisation de la cible a créé pour un chargement Frozen",
+        "phase": {
+          "guards": "Contrôles de sécurité",
+          "mapping": "Correspondances des chargements précédents",
+          "pilot": "Dossier racine du chargement pilote",
+          "reload": "Rechargement : ce que les chargements précédents ont laissé",
+          "catalog": "Catalogue que la cible contient déjà",
+          "align": "Alignement sur le schéma de la cible",
+          "placeholders": "Champs obligatoires et substituts",
+          "pass2": "Seconde passe : liens et statuts",
+          "personcontact": "Contacts des comptes personnels",
+          "persist": "Enregistrement des correspondances du chargement",
+          "done": "Chargement terminé"
+        },
+        "step": {
+          "inserted": "{{apiName}} : {{done}} insérés, {{number}} réutilisés, {{failed}} refusés"
+        }
+      },
+      "forge": {
+        "simulation": "Simulation d'un clonage, sans rien écrire",
+        "run": "Clonage avec Forge",
+        "rehearsal": "Répétition d'un clonage dans la cible",
+        "removal_one": "Retrait de {{count}} enregistrement créé par une exécution de Forge",
+        "removal_other": "Retrait de {{count}} enregistrements créés par une exécution de Forge",
+        "sweep": "Balayage de ce que l'automatisation de la cible a créé pour une exécution de Forge",
+        "step": {
+          "call": "Appel {{at}} sur {{of}}",
+          "reading": "Lecture des enregistrements de {{apiName}}",
+          "simulating": "Simulation de l'écriture de {{done}} enregistrements de {{apiName}} : rien n'est envoyé",
+          "written": "{{apiName}} terminé : {{done}} écrits, {{failed}} en échec",
+          "done": "{{apiName}} terminé",
+          "simulated": "{{apiName}} simulé",
+          "linked": "{{apiName}} rapproché des enregistrements de la cible",
+          "files": "Fichiers copiés : {{done}} sur {{of}}",
+          "skipped": "{{apiName}} ignoré",
+          "failed": "{{apiName}} en échec",
+          "stopped": "{{apiName}} arrêté en cours de route",
+          "waiting": "En attente de la cible, qu'un appel n'a pas atteinte, pour le renvoyer",
+          "writing": "Écriture de {{done}} enregistrements de {{apiName}}",
+          "batch": "Lot {{at}} sur {{of}} : {{done}} enregistrements sur {{number}}",
+          "withoutFields": "Nouvelle écriture de {{done}} enregistrements de {{apiName}} sans les champs que la cible a refusés",
+          "heldUnread": "Les enregistrements de {{apiName}} que la cible contient n'ont pas pu être lus",
+          "afterTask": "{{apiName}} : les e-mails qui attendaient leur tâche",
+          "page": "{{apiName}} : page {{at}} terminée",
+          "copyingFile": "Copie du fichier {{at}} sur {{of}} ({{size}})",
+          "copyingOne": "Copie du fichier {{at}} ({{size}})",
+          "prices": "Prix standard ajoutés pour les prix personnalisés : {{done}}",
+          "currencies": "Prix réglés dans la devise écrite",
+          "drafts": "Enregistrements parents repassés en brouillon pour écrire {{apiName}} : {{done}}",
+          "statuses": "Statut rendu à {{done}} enregistrements de {{apiName}} sur {{of}} écrits en brouillon",
+          "published": "{{done}} articles {{apiName}} sur {{of}} écrits en brouillon publiés",
+          "links": "Seconde passe : {{done}} liens renseignés sur {{of}}",
+          "heldBack": "{{apiName}} retenu, rien n'a été écrit",
+          "heldRows": "{{apiName}} : {{done}} enregistrements retenus, comme décidé sur les écarts",
+          "mostFailed": "{{apiName}} : {{done}} enregistrements en échec sur {{of}}"
+        },
+        "sets": "Retrait des ensembles d'enregistrements en double d'une exécution de Forge"
+      },
+      "checkpoint": {
+        "first": "Point de contrôle de {{label}} avant l'exécution",
+        "pipeline": "Point de contrôle de {{label}} pour le pipeline {{pipeline}}",
+        "take": "Point de contrôle de {{label}}",
+        "undo": "Annulation du retour arrière de {{label}} à {{name}}",
+        "rewind": "Retour arrière de {{label}} à {{name}}",
+        "step": {
+          "changed": "Vérification de ce qui a changé dans {{label}} pendant sa lecture",
+          "checking": "Vérification de {{label}}",
+          "objects": "Lecture des objets de {{label}}",
+          "counting_one": "Comptage des enregistrements de {{count}} objet",
+          "counting_other": "Comptage des enregistrements de {{count}} objets",
+          "bin": "Lecture de la corbeille telle qu'elle était au point de contrôle",
+          "names": "Lecture des types d'enregistrement, utilisateurs et files de {{label}}",
+          "time": "Lecture de l'heure de l'org",
+          "links": "Lecture des liens entre fichiers et enregistrements",
+          "indexing": "Indexation de la copie conservée",
+          "indexed": "{{apiName}} indexé",
+          "taken": "Point de contrôle {{name}} pris",
+          "rewindRead": "Lecture de ce que le retour arrière a fait",
+          "readAgain": "Nouvelle lecture de {{label}}",
+          "bringingBack": "Rétablissement de ce qui a été supprimé depuis",
+          "recreating": "Recréation de ce que la corbeille ne contient plus",
+          "givingBack": "Remise des valeurs modifiées depuis",
+          "givingBackHeld": "Remise de ce que les enregistrements supprimés retenaient",
+          "relinking": "Rétablissement des liens entre fichiers et enregistrements",
+          "deleting": "Suppression de ce qui a été créé depuis",
+          "deletingOf": "Suppression de {{apiName}} : {{done}} sur {{of}}",
+          "undoing": "Rétablissement de ce que le retour arrière a supprimé et des valeurs qu'il a écrasées",
+          "undoDeleting": "Renvoi à la corbeille de ce que le retour arrière a rétabli : {{apiName}}, {{done}} sur {{of}}",
+          "undoDeletingAll": "Renvoi à la corbeille de ce que le retour arrière a rétabli ou recréé : {{apiName}}, {{done}} sur {{of}}"
+        }
+      },
+      "dataops": {
+        "backupInSlices_one": "Sauvegarde de {{count}} objet par tranches",
+        "backupInSlices_other": "Sauvegarde de {{count}} objets par tranches",
+        "backup_one": "Sauvegarde de {{count}} objet",
+        "backup_other": "Sauvegarde de {{count}} objets",
+        "restore_one": "Restauration de {{count}} objet",
+        "restore_other": "Restauration de {{count}} objets",
+        "masking": "Masquage avec {{label}}",
+        "pipelineMasking": "Masquage par un pipeline avec {{label}}",
+        "cleanup_one": "Suppression de {{count}} enregistrement de {{apiName}} trouvé par Nettoyage",
+        "cleanup_other": "Suppression de {{count}} enregistrements de {{apiName}} trouvés par Nettoyage",
+        "erasure_one": "Effacement de {{count}} enregistrement à la demande d'une personne",
+        "erasure_other": "Effacement de {{count}} enregistrements à la demande d'une personne",
+        "emptyingUndo": "Annulation d'un vidage",
+        "emptyingResumed": "Vidage repris là où il s'est arrêté",
+        "emptying_one": "Vidage de {{count}} objet de {{label}}",
+        "emptying_other": "Vidage de {{count}} objets de {{label}}",
+        "step": {
+          "removed": "{{apiName}} : {{done}} faits, {{failed}} refusés",
+          "settled": "{{apiName}} : {{done}} traités sur environ {{of}}",
+          "broughtBack": "{{apiName}} : {{done}} rétablis",
+          "read": "Lecture de {{apiName}} : {{done}} enregistrements sur {{of}}",
+          "kept": "{{apiName}} sauvegardé : {{done}} enregistrements",
+          "keptSlice": "{{apiName}} sauvegardé, tranche {{at}} : {{done}} enregistrements",
+          "restoredSlice": "{{apiName}} restauré, tranche {{at}} : {{done}} enregistrements sur {{of}}",
+          "restored": "{{apiName}} restauré : {{done}} enregistrements sur {{of}}",
+          "maskedSlice": "Masquage de {{apiName}}, tranche {{at}} sur environ {{number}} : {{done}} enregistrements sur {{of}}",
+          "maskedSliceAlone": "Masquage de {{apiName}}, tranche {{at}} : {{done}} enregistrements sur {{of}}",
+          "masked": "Masquage de {{apiName}} : {{done}} enregistrements sur {{of}}"
+        }
+      },
+      "automation": {
+        "simulation": "Simulation du pipeline {{label}}",
+        "run": "Exécution du pipeline {{label}}",
+        "step": {
+          "completed": "Étape {{label}} : terminée",
+          "failed": "Étape {{label}} : échouée",
+          "skipped": "Étape {{label}} : ignorée",
+          "stopped": "Étape {{label}} : arrêtée"
+        }
       }
     },
     "alerts": "Alertes",
@@ -3823,7 +3981,8 @@
         "backingUp": "Sauvegarde de {{object}}, tranche {{index}} sur environ {{about}}",
         "backingUpResumed": "Sauvegarde de {{object}}, tranche {{index}}",
         "masking": "Masquage de {{object}}, tranche {{index}} sur environ {{about}} : {{done}} enregistrements sur {{total}}",
-        "maskingResumed": "Masquage de {{object}}, tranche {{index}} : {{done}} enregistrements sur {{total}}"
+        "maskingResumed": "Masquage de {{object}}, tranche {{index}} : {{done}} enregistrements sur {{total}}",
+        "maskingWhole": "Masquage de {{object}} : {{done}} enregistrements sur {{total}}"
       },
       "result": {
         "summary_one": "{{done}} tranche parcourue sur {{formatted}}, de {{size}} enregistrements au plus, chacune sauvegardée juste avant d'être masquée.",

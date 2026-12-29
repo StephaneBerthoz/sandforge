@@ -67,6 +67,59 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
     expect(screen.getByText('Simulating Account')).toBeTruthy();
   });
 
+  it.each([
+    ['seed', 'Seed data generation', 'Account', 'Génération de données de test', 'Account'],
+    [
+      'csv',
+      'CSV import 12 record(s) into Lead',
+      'Lead',
+      'Import CSV de 12 enregistrements dans Lead',
+      'Lead',
+    ],
+    ['clone', 'Clone 3 object(s)', 'Cloning Case', 'Clonage de 3 objets', 'Clonage de Case'],
+    ['autopilot', 'Autopilot run', 'Account', 'Exécution Autopilot', 'Account'],
+    [
+      'frozen',
+      'Loading frozen dataset',
+      'Reading the mapping of earlier loads',
+      "Chargement d'un jeu de données figé",
+      'Correspondances des chargements précédents',
+    ],
+    [
+      'forge',
+      'Executing forge operation',
+      'Completed Account: 38 succeeded, 2 failed',
+      'Clonage avec Forge',
+      'Account terminé : 38 écrits, 2 en échec',
+    ],
+    [
+      'checkpoint',
+      'Taking a checkpoint of UAT',
+      'Reading the objects of UAT',
+      'Point de contrôle de UAT',
+      'Lecture des objets de UAT',
+    ],
+    [
+      'dataops',
+      'Anonymizing with Contacts',
+      'Anonymized Lead (401/831)',
+      'Masquage avec Contacts',
+      'Masquage de Lead : 401 enregistrements sur 831',
+    ],
+  ])(
+    'says a run of %s and its step in French',
+    async (module, description, currentStep, run, step) => {
+      await i18n.changeLanguage('fr');
+      render(
+        <LiveOperationsPanel operations={[operation({ module, description, currentStep })]} />,
+      );
+
+      const row = within(screen.getByTestId('live-op-op-1'));
+      expect(row.getByText(run)).toBeTruthy();
+      expect(row.getByText(step)).toBeTruthy();
+    },
+  );
+
   it('shows as it came the name of a run it has no words for', async () => {
     await i18n.changeLanguage('fr');
     render(
@@ -74,14 +127,14 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
         operations={[
           operation({
             module: 'forge',
-            description: 'Simulating forge operation',
+            description: 'Refreshing the shelf',
             currentStep: 'Reading 3 objects',
           }),
         ]}
       />,
     );
 
-    expect(screen.getByText('Simulating forge operation')).toBeTruthy();
+    expect(screen.getByText('Refreshing the shelf')).toBeTruthy();
     expect(screen.getByText('Reading 3 objects')).toBeTruthy();
   });
 });

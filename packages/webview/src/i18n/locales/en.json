@@ -493,6 +493,164 @@
         "ruledAgain": "Sending again the {{apiName}} records a duplicate rule refused",
         "copyingFile": "{{apiName}}: copying file {{at}} of {{of}} ({{size}})",
         "copyingAttachment": "{{apiName}}: copying attachment {{at}} of {{of}} ({{size}})"
+      },
+      "seed": {
+        "scenario": "Seed of the scenario {{label}}",
+        "run": "Generation of test data",
+        "pipeline": "Pipeline seed of {{label}}",
+        "removal_one": "Removing {{count}} record a Seed run created",
+        "removal_other": "Removing {{count}} records a Seed run created"
+      },
+      "clone": {
+        "run_one": "Clone of {{count}} object",
+        "run_other": "Clone of {{count}} objects",
+        "object": "Cloning {{apiName}}"
+      },
+      "csv": {
+        "run_one": "CSV import of {{count}} record into {{apiName}}",
+        "run_other": "CSV import of {{count}} records into {{apiName}}"
+      },
+      "autopilot": {
+        "run": "Autopilot run"
+      },
+      "frozen": {
+        "selection": "Selection of the records of a frozen dataset",
+        "replay": "Replay of the checkpoint {{name}}",
+        "pilot": "Pilot load of one root folder",
+        "load": "Load of a frozen dataset",
+        "removal_one": "Removing {{count}} record a Frozen load created",
+        "removal_other": "Removing {{count}} records a Frozen load created",
+        "sweep": "Sweep of what the target's automation made for a Frozen load",
+        "phase": {
+          "guards": "Safety checks",
+          "mapping": "Mapping of earlier loads",
+          "pilot": "Root folder of the pilot load",
+          "reload": "Reload: what earlier loads left",
+          "catalog": "Catalog the target already holds",
+          "align": "Alignment with the target's schema",
+          "placeholders": "Required fields and placeholders",
+          "pass2": "Second pass: links and statuses",
+          "personcontact": "Contacts of person accounts",
+          "persist": "Keeping the mapping of the load",
+          "done": "Load ended"
+        },
+        "step": {
+          "inserted": "{{apiName}}: {{done}} inserted, {{number}} reused, {{failed}} refused"
+        }
+      },
+      "forge": {
+        "simulation": "Simulation of a clone, writing nothing",
+        "run": "Clone with Forge",
+        "rehearsal": "Rehearsal of a clone in the target",
+        "removal_one": "Removing {{count}} record a Forge run created",
+        "removal_other": "Removing {{count}} records a Forge run created",
+        "sweep": "Sweep of what the target's automation made for a Forge run",
+        "step": {
+          "call": "Call {{at}} of {{of}}",
+          "reading": "Reading {{apiName}} records",
+          "simulating": "Simulating the write of {{done}} {{apiName}} records: nothing is sent",
+          "written": "{{apiName}} ended: {{done}} written, {{failed}} failed",
+          "done": "{{apiName}} ended",
+          "simulated": "{{apiName}} simulated",
+          "linked": "{{apiName}} matched to the records the target holds",
+          "files": "Files copied: {{done}} of {{of}}",
+          "skipped": "{{apiName}} skipped",
+          "failed": "{{apiName}} failed",
+          "stopped": "{{apiName}} stopped part way",
+          "waiting": "Waiting for the target, which a call did not reach, to send it again",
+          "writing": "Writing {{done}} {{apiName}} records",
+          "batch": "Batch {{at}} of {{of}}: {{done}} of {{number}} records",
+          "withoutFields": "Writing {{done}} {{apiName}} records again without the fields the target refused",
+          "heldUnread": "Which {{apiName}} records the target holds could not be read",
+          "afterTask": "{{apiName}}: the emails that waited for their task",
+          "page": "{{apiName}}: page {{at}} ended",
+          "copyingFile": "Copying file {{at}} of {{of}} ({{size}})",
+          "copyingOne": "Copying file {{at}} ({{size}})",
+          "prices": "Standard prices added for the custom prices: {{done}}",
+          "currencies": "Prices settled in the currency written",
+          "drafts": "Parent records set back to draft to write {{apiName}}: {{done}}",
+          "statuses": "Status given back to {{done}} of {{of}} {{apiName}} records written as drafts",
+          "published": "{{done}} of {{of}} {{apiName}} articles written as drafts published",
+          "links": "Second pass: {{done}} of {{of}} links filled in",
+          "heldBack": "{{apiName}} held back, nothing written",
+          "heldRows": "{{apiName}}: {{done}} records held back, as decided on the gaps",
+          "mostFailed": "{{apiName}}: {{done}} of {{of}} records failed"
+        },
+        "sets": "Removal of the duplicate record sets of a Forge run"
+      },
+      "checkpoint": {
+        "first": "Checkpoint of {{label}} before the run",
+        "pipeline": "Checkpoint of {{label}} for the pipeline {{pipeline}}",
+        "take": "Checkpoint of {{label}}",
+        "undo": "Undo of the rewind of {{label}} to {{name}}",
+        "rewind": "Rewind of {{label}} to {{name}}",
+        "step": {
+          "changed": "Checking what changed in {{label}} while it was read",
+          "checking": "Checking {{label}}",
+          "objects": "Reading the objects of {{label}}",
+          "counting_one": "Counting the records of {{count}} object",
+          "counting_other": "Counting the records of {{count}} objects",
+          "bin": "Reading the recycle bin as it was at the checkpoint",
+          "names": "Reading the record types, users and queues of {{label}}",
+          "time": "Reading the time on the org",
+          "links": "Reading the links between files and records",
+          "indexing": "Indexing the copy kept",
+          "indexed": "{{apiName}} indexed",
+          "taken": "Checkpoint {{name}} taken",
+          "rewindRead": "Reading what the rewind did",
+          "readAgain": "Reading {{label}} again",
+          "bringingBack": "Bringing back what was deleted since",
+          "recreating": "Making again what the recycle bin no longer holds",
+          "givingBack": "Giving back what was changed since",
+          "givingBackHeld": "Giving back what the deleted records held in place",
+          "relinking": "Putting back the links between files and records",
+          "deleting": "Deleting what was created since",
+          "deletingOf": "Deleting {{apiName}}: {{done}} of {{of}}",
+          "undoing": "Bringing back what the rewind deleted and giving back what it wrote over",
+          "undoDeleting": "Sending back to the recycle bin what the rewind brought back: {{apiName}}, {{done}} of {{of}}",
+          "undoDeletingAll": "Sending back to the recycle bin what the rewind brought back or made again: {{apiName}}, {{done}} of {{of}}"
+        }
+      },
+      "dataops": {
+        "backupInSlices_one": "Backup of {{count}} object in slices",
+        "backupInSlices_other": "Backup of {{count}} objects in slices",
+        "backup_one": "Backup of {{count}} object",
+        "backup_other": "Backup of {{count}} objects",
+        "restore_one": "Restore of {{count}} object",
+        "restore_other": "Restore of {{count}} objects",
+        "masking": "Masking with {{label}}",
+        "pipelineMasking": "Pipeline masking with {{label}}",
+        "cleanup_one": "Deleting {{count}} {{apiName}} record found by Cleanup",
+        "cleanup_other": "Deleting {{count}} {{apiName}} records found by Cleanup",
+        "erasure_one": "Erasure of {{count}} record on a subject request",
+        "erasure_other": "Erasure of {{count}} records on a subject request",
+        "emptyingUndo": "Undo of an emptying",
+        "emptyingResumed": "Emptying taken up where it stopped",
+        "emptying_one": "Emptying of {{count}} object of {{label}}",
+        "emptying_other": "Emptying of {{count}} objects of {{label}}",
+        "step": {
+          "removed": "{{apiName}}: {{done}} done, {{failed}} refused",
+          "settled": "{{apiName}}: {{done}} of about {{of}} settled",
+          "broughtBack": "{{apiName}}: {{done}} brought back",
+          "read": "Reading {{apiName}}: {{done}} of {{of}} records",
+          "kept": "{{apiName}} backed up: {{done}} records",
+          "keptSlice": "{{apiName}} backed up, slice {{at}}: {{done}} records",
+          "restoredSlice": "{{apiName}} restored, slice {{at}}: {{done}} of {{of}} records",
+          "restored": "{{apiName}} restored: {{done}} of {{of}} records",
+          "maskedSlice": "Masking {{apiName}}, slice {{at}} of about {{number}}: {{done}} of {{of}} records",
+          "maskedSliceAlone": "Masking {{apiName}}, slice {{at}}: {{done}} of {{of}} records",
+          "masked": "Masking {{apiName}}: {{done}} of {{of}} records"
+        }
+      },
+      "automation": {
+        "simulation": "Simulation of the pipeline {{label}}",
+        "run": "Pipeline {{label}}",
+        "step": {
+          "completed": "Step {{label}}: completed",
+          "failed": "Step {{label}}: failed",
+          "skipped": "Step {{label}}: skipped",
+          "stopped": "Step {{label}}: stopped"
+        }
       }
     },
     "alerts": "Alerts",
@@ -3823,7 +3981,8 @@
         "backingUp": "Backing up {{object}}, slice {{index}} of about {{about}}",
         "backingUpResumed": "Backing up {{object}}, slice {{index}}",
         "masking": "Masking {{object}}, slice {{index}} of about {{about}}: {{done}} of {{total}} records",
-        "maskingResumed": "Masking {{object}}, slice {{index}}: {{done}} of {{total}} records"
+        "maskingResumed": "Masking {{object}}, slice {{index}}: {{done}} of {{total}} records",
+        "maskingWhole": "Masking {{object}}: {{done}} of {{total}} records"
       },
       "result": {
         "summary_one": "{{done}} of {{formatted}} slice of up to {{size}} records gone through, each backed up just before it was masked.",

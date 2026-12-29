@@ -73,9 +73,10 @@ are listed too):
 - Each run's module, progress bar and current step, and its records and
   records per second where it counts them: a Frozen load goes by phases and
   shows none while it runs
-- What a Sync is called there and the step it is at, those of its simulation and
-  its removal included, in the language of the panel; the log and the audit
-  trail keep them in English
+- What each run is called and the step it is at, those of a simulation, a
+  rehearsal and a removal included, in the language of the panel; the log and
+  the audit trail keep them in English. In a language other than English a step
+  is said in short: the line whole is in the log
 - A Cancel control, which stops the run, scheduled syncs included. When the
   extension cannot find the run, a notification says so
 - How a run ended — succeeded, partial, failed with its error, or cancelled —

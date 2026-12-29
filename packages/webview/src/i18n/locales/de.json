@@ -493,6 +493,164 @@
         "ruledAgain": "Von einer Duplikatregel abgelehnte Datensätze von {{apiName}} werden erneut gesendet",
         "copyingFile": "{{apiName}}: Datei {{at}} von {{of}} wird kopiert ({{size}})",
         "copyingAttachment": "{{apiName}}: Anhang {{at}} von {{of}} wird kopiert ({{size}})"
+      },
+      "seed": {
+        "scenario": "Seed des Szenarios {{label}}",
+        "run": "Erzeugung von Testdaten",
+        "pipeline": "Seed von {{label}} durch eine Pipeline",
+        "removal_one": "Entfernen von {{count}} Datensatz, den ein Seed-Lauf erstellt hat",
+        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Seed-Lauf erstellt hat"
+      },
+      "clone": {
+        "run_one": "Klon von {{count}} Objekt",
+        "run_other": "Klon von {{count}} Objekten",
+        "object": "{{apiName}} wird geklont"
+      },
+      "csv": {
+        "run_one": "CSV-Import von {{count}} Datensatz in {{apiName}}",
+        "run_other": "CSV-Import von {{count}} Datensätzen in {{apiName}}"
+      },
+      "autopilot": {
+        "run": "Autopilot-Lauf"
+      },
+      "frozen": {
+        "selection": "Auswahl der Datensätze eines eingefrorenen Datasets",
+        "replay": "Wiedergabe des Prüfpunkts {{name}}",
+        "pilot": "Pilotladung eines einzigen Stammordners",
+        "load": "Laden eines eingefrorenen Datasets",
+        "removal_one": "Entfernen von {{count}} Datensatz, den ein Frozen-Ladevorgang erstellt hat",
+        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Frozen-Ladevorgang erstellt hat",
+        "sweep": "Aufräumen dessen, was die Automatisierung des Ziels für einen Frozen-Ladevorgang erstellt hat",
+        "phase": {
+          "guards": "Sicherheitsprüfungen",
+          "mapping": "Zuordnung früherer Ladevorgänge",
+          "pilot": "Stammordner der Pilotladung",
+          "reload": "Neuladen: was frühere Ladevorgänge hinterlassen haben",
+          "catalog": "Katalog, den das Ziel bereits enthält",
+          "align": "Abgleich mit dem Schema des Ziels",
+          "placeholders": "Pflichtfelder und Platzhalter",
+          "pass2": "Zweiter Durchgang: Verknüpfungen und Status",
+          "personcontact": "Kontakte von Personenaccounts",
+          "persist": "Zuordnung des Ladevorgangs wird gespeichert",
+          "done": "Ladevorgang beendet"
+        },
+        "step": {
+          "inserted": "{{apiName}}: {{done}} eingefügt, {{number}} wiederverwendet, {{failed}} abgelehnt"
+        }
+      },
+      "forge": {
+        "simulation": "Simulation eines Klons, ohne etwas zu schreiben",
+        "run": "Klon mit Forge",
+        "rehearsal": "Testlauf eines Klons im Ziel",
+        "removal_one": "Entfernen von {{count}} Datensatz, den ein Forge-Lauf erstellt hat",
+        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Forge-Lauf erstellt hat",
+        "sweep": "Aufräumen dessen, was die Automatisierung des Ziels für einen Forge-Lauf erstellt hat",
+        "step": {
+          "call": "Aufruf {{at}} von {{of}}",
+          "reading": "Datensätze von {{apiName}} werden gelesen",
+          "simulating": "Simulation des Schreibens von {{done}} Datensätzen von {{apiName}}: Es wird nichts gesendet",
+          "written": "{{apiName}} abgeschlossen: {{done}} geschrieben, {{failed}} fehlgeschlagen",
+          "done": "{{apiName}} abgeschlossen",
+          "simulated": "{{apiName}} simuliert",
+          "linked": "{{apiName}} den Datensätzen des Ziels zugeordnet",
+          "files": "Kopierte Dateien: {{done}} von {{of}}",
+          "skipped": "{{apiName}} übersprungen",
+          "failed": "{{apiName}} fehlgeschlagen",
+          "stopped": "{{apiName}} unterwegs gestoppt",
+          "waiting": "Warten auf das Ziel, das ein Aufruf nicht erreicht hat, um ihn erneut zu senden",
+          "writing": "{{done}} Datensätze von {{apiName}} werden geschrieben",
+          "batch": "Batch {{at}} von {{of}}: {{done}} von {{number}} Datensätzen",
+          "withoutFields": "{{done}} Datensätze von {{apiName}} werden ohne die vom Ziel abgelehnten Felder erneut geschrieben",
+          "heldUnread": "Welche Datensätze von {{apiName}} das Ziel enthält, konnte nicht gelesen werden",
+          "afterTask": "{{apiName}}: die E-Mails, die auf ihre Aufgabe gewartet haben",
+          "page": "{{apiName}}: Seite {{at}} abgeschlossen",
+          "copyingFile": "Datei {{at}} von {{of}} wird kopiert ({{size}})",
+          "copyingOne": "Datei {{at}} wird kopiert ({{size}})",
+          "prices": "Für die benutzerdefinierten Preise ergänzte Standardpreise: {{done}}",
+          "currencies": "Preise in der geschriebenen Währung festgelegt",
+          "drafts": "Übergeordnete Datensätze zum Schreiben von {{apiName}} auf Entwurf zurückgesetzt: {{done}}",
+          "statuses": "Status für {{done}} von {{of}} als Entwurf geschriebenen Datensätzen von {{apiName}} wiederhergestellt",
+          "published": "{{done}} von {{of}} als Entwurf geschriebenen Artikeln von {{apiName}} veröffentlicht",
+          "links": "Zweiter Durchgang: {{done}} von {{of}} Verknüpfungen gefüllt",
+          "heldBack": "{{apiName}} zurückgehalten, nichts geschrieben",
+          "heldRows": "{{apiName}}: {{done}} Datensätze zurückgehalten, wie zu den Abweichungen entschieden",
+          "mostFailed": "{{apiName}}: {{done}} von {{of}} Datensätzen fehlgeschlagen"
+        },
+        "sets": "Entfernen der Sätze doppelter Datensätze eines Forge-Laufs"
+      },
+      "checkpoint": {
+        "first": "Prüfpunkt von {{label}} vor dem Lauf",
+        "pipeline": "Prüfpunkt von {{label}} für die Pipeline {{pipeline}}",
+        "take": "Prüfpunkt von {{label}}",
+        "undo": "Zurücksetzen von {{label}} auf {{name}} rückgängig machen",
+        "rewind": "Zurücksetzen von {{label}} auf {{name}}",
+        "step": {
+          "changed": "Prüfen, was sich in {{label}} beim Lesen geändert hat",
+          "checking": "{{label}} wird geprüft",
+          "objects": "Objekte von {{label}} werden gelesen",
+          "counting_one": "Datensätze von {{count}} Objekt werden gezählt",
+          "counting_other": "Datensätze von {{count}} Objekten werden gezählt",
+          "bin": "Papierkorb wird im Stand des Prüfpunkts gelesen",
+          "names": "Datensatztypen, Benutzer und Queues von {{label}} werden gelesen",
+          "time": "Uhrzeit der Org wird gelesen",
+          "links": "Verknüpfungen zwischen Dateien und Datensätzen werden gelesen",
+          "indexing": "Die gespeicherte Kopie wird indiziert",
+          "indexed": "{{apiName}} indiziert",
+          "taken": "Prüfpunkt {{name}} erstellt",
+          "rewindRead": "Es wird gelesen, was das Zurücksetzen getan hat",
+          "readAgain": "{{label}} wird erneut gelesen",
+          "bringingBack": "Seither Gelöschtes wird wiederhergestellt",
+          "recreating": "Was der Papierkorb nicht mehr enthält, wird neu angelegt",
+          "givingBack": "Seither Geändertes erhält seine Werte zurück",
+          "givingBackHeld": "Was die gelöschten Datensätze festhielten, erhält seine Werte zurück",
+          "relinking": "Verknüpfungen zwischen Dateien und Datensätzen werden wiederhergestellt",
+          "deleting": "Seither Erstelltes wird gelöscht",
+          "deletingOf": "{{apiName}} wird gelöscht: {{done}} von {{of}}",
+          "undoing": "Was das Zurücksetzen gelöscht hat, wird wiederhergestellt, Überschriebenes erhält seine Werte zurück",
+          "undoDeleting": "Was das Zurücksetzen wiederhergestellt hat, geht zurück in den Papierkorb: {{apiName}}, {{done}} von {{of}}",
+          "undoDeletingAll": "Was das Zurücksetzen wiederhergestellt oder neu angelegt hat, geht zurück in den Papierkorb: {{apiName}}, {{done}} von {{of}}"
+        }
+      },
+      "dataops": {
+        "backupInSlices_one": "Sicherung von {{count}} Objekt in Abschnitten",
+        "backupInSlices_other": "Sicherung von {{count}} Objekten in Abschnitten",
+        "backup_one": "Sicherung von {{count}} Objekt",
+        "backup_other": "Sicherung von {{count}} Objekten",
+        "restore_one": "Wiederherstellung von {{count}} Objekt",
+        "restore_other": "Wiederherstellung von {{count}} Objekten",
+        "masking": "Maskierung mit {{label}}",
+        "pipelineMasking": "Maskierung durch eine Pipeline mit {{label}}",
+        "cleanup_one": "Löschen von {{count}} Datensatz von {{apiName}} aus der Bereinigung",
+        "cleanup_other": "Löschen von {{count}} Datensätzen von {{apiName}} aus der Bereinigung",
+        "erasure_one": "Löschung von {{count}} Datensatz auf Betroffenenanfrage",
+        "erasure_other": "Löschung von {{count}} Datensätzen auf Betroffenenanfrage",
+        "emptyingUndo": "Rückgängigmachen eines Leerens",
+        "emptyingResumed": "Leeren, fortgesetzt wo es stoppte",
+        "emptying_one": "Leeren von {{count}} Objekt von {{label}}",
+        "emptying_other": "Leeren von {{count}} Objekten von {{label}}",
+        "step": {
+          "removed": "{{apiName}}: {{done}} erledigt, {{failed}} abgelehnt",
+          "settled": "{{apiName}}: {{done}} von etwa {{of}} erledigt",
+          "broughtBack": "{{apiName}}: {{done}} wiederhergestellt",
+          "read": "{{apiName}} wird gelesen: {{done}} von {{of}} Datensätzen",
+          "kept": "{{apiName}} gesichert: {{done}} Datensätze",
+          "keptSlice": "{{apiName}} gesichert, Abschnitt {{at}}: {{done}} Datensätze",
+          "restoredSlice": "{{apiName}} wiederhergestellt, Abschnitt {{at}}: {{done}} von {{of}} Datensätzen",
+          "restored": "{{apiName}} wiederhergestellt: {{done}} von {{of}} Datensätzen",
+          "maskedSlice": "Maskieren von {{apiName}}, Abschnitt {{at}} von etwa {{number}}: {{done}} von {{of}} Datensätzen",
+          "maskedSliceAlone": "Maskieren von {{apiName}}, Abschnitt {{at}}: {{done}} von {{of}} Datensätzen",
+          "masked": "Maskieren von {{apiName}}: {{done}} von {{of}} Datensätzen"
+        }
+      },
+      "automation": {
+        "simulation": "Simulation der Pipeline {{label}}",
+        "run": "Ausführung der Pipeline {{label}}",
+        "step": {
+          "completed": "Schritt {{label}}: abgeschlossen",
+          "failed": "Schritt {{label}}: fehlgeschlagen",
+          "skipped": "Schritt {{label}}: übersprungen",
+          "stopped": "Schritt {{label}}: gestoppt"
+        }
       }
     },
     "alerts": "Warnungen",
@@ -3823,7 +3981,8 @@
         "backingUp": "Sicherung von {{object}}, Abschnitt {{index}} von etwa {{about}}",
         "backingUpResumed": "Sicherung von {{object}}, Abschnitt {{index}}",
         "masking": "Maskieren von {{object}}, Abschnitt {{index}} von etwa {{about}}: {{done}} von {{total}} Datensätzen",
-        "maskingResumed": "Maskieren von {{object}}, Abschnitt {{index}}: {{done}} von {{total}} Datensätzen"
+        "maskingResumed": "Maskieren von {{object}}, Abschnitt {{index}}: {{done}} von {{total}} Datensätzen",
+        "maskingWhole": "Maskieren von {{object}}: {{done}} von {{total}} Datensätzen"
       },
       "result": {
         "summary_one": "{{done}} von {{formatted}} Abschnitt mit höchstens {{size}} Datensätzen durchlaufen, jeder direkt vor dem Maskieren gesichert.",

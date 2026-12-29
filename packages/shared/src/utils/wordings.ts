@@ -41,12 +41,20 @@ const ITEMS = '(?:; | or )';
 const NEXT = ' ';
 
 /**
- * What may hold anything: an org's words, a record type's label. The other
- * names are of objects and fields, and stop at what separates two items.
+ * What may hold anything: an org's words, a record type's label, the name a
+ * user gave. The other names are of objects and fields, and stop at what
+ * separates two items.
  */
-const FREE_TEXT: ReadonlySet<string> = new Set(['why', 'refusal', 'type']);
-/** What holds a number and nothing else. */
-const NUMBERS: ReadonlySet<string> = new Set([
+const FREE_TEXT: ReadonlySet<string> = new Set([
+  'why',
+  'refusal',
+  'type',
+  'label',
+  'name',
+  'pipeline',
+]);
+/** What holds a number and nothing else, its thousands apart or not. */
+export const NUMBERS: ReadonlySet<string> = new Set([
   'count',
   'number',
   'limit',
@@ -56,7 +64,10 @@ const NUMBERS: ReadonlySet<string> = new Set([
   'done',
   'at',
   'of',
+  'failed',
 ]);
+/** A count a run wrote, its thousands apart or not. */
+export const countOf = (text: string): number => Number(text.replaceAll(',', ''));
 /** What holds the API name of one object, and no other word. */
 const API_NAME = 'apiName';
 
@@ -77,7 +88,7 @@ function patternOf(said: string, lists: WordingLists, named: boolean): string {
     let what = FREE_TEXT.has(name) ? '.+?' : '[^;]+?';
     if (list !== undefined) what = listPattern(lists[list], lists);
     else if (bracketed) what = '(?: \\(.+?\\))?';
-    else if (NUMBERS.has(name)) what = '\\d+';
+    else if (NUMBERS.has(name)) what = '\\d+(?:,\\d{3})*';
     else if (name === API_NAME) what = '\\w+';
     pattern += named && name !== '_' ? `(?<${name}>${what})` : what;
   }
@@ -144,7 +155,7 @@ function wordsOf(
         const list = reader.lists.get(name);
         const said = list === undefined ? undefined : wordsOf(value, lists[list], lists, ITEMS);
         if (list !== undefined && said === undefined) known = false;
-        params[name] = said ?? (name === 'count' ? Number(value) : (value ?? ''));
+        params[name] = said ?? (name === 'count' ? countOf(value) : (value ?? ''));
       }
       if (!known) continue;
       const words = reader.wording.keys.map((key) => ({ key, params }));

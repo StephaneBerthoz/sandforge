@@ -493,6 +493,164 @@
         "ruledAgain": "Reenviando los registros de {{apiName}} que rechazó una regla de duplicados",
         "copyingFile": "{{apiName}}: copiando el archivo {{at}} de {{of}} ({{size}})",
         "copyingAttachment": "{{apiName}}: copiando el archivo adjunto {{at}} de {{of}} ({{size}})"
+      },
+      "seed": {
+        "scenario": "Seed del escenario {{label}}",
+        "run": "Generación de datos de prueba",
+        "pipeline": "Seed de {{label}} por un pipeline",
+        "removal_one": "Eliminación de {{count}} registro creado por una ejecución de Seed",
+        "removal_other": "Eliminación de {{count}} registros creados por una ejecución de Seed"
+      },
+      "clone": {
+        "run_one": "Clonación de {{count}} objeto",
+        "run_other": "Clonación de {{count}} objetos",
+        "object": "Clonando {{apiName}}"
+      },
+      "csv": {
+        "run_one": "Importación CSV de {{count}} registro en {{apiName}}",
+        "run_other": "Importación CSV de {{count}} registros en {{apiName}}"
+      },
+      "autopilot": {
+        "run": "Ejecución de Autopilot"
+      },
+      "frozen": {
+        "selection": "Selección de los registros de un dataset congelado",
+        "replay": "Reproducción del punto de control {{name}}",
+        "pilot": "Carga piloto de una sola carpeta raíz",
+        "load": "Carga de un dataset congelado",
+        "removal_one": "Eliminación de {{count}} registro creado por una carga de Frozen",
+        "removal_other": "Eliminación de {{count}} registros creados por una carga de Frozen",
+        "sweep": "Barrido de lo que la automatización del destino creó para una carga de Frozen",
+        "phase": {
+          "guards": "Comprobaciones de seguridad",
+          "mapping": "Correspondencias de cargas anteriores",
+          "pilot": "Carpeta raíz de la carga piloto",
+          "reload": "Recarga: lo que dejaron las cargas anteriores",
+          "catalog": "Catálogo que el destino ya contiene",
+          "align": "Alineación con el esquema del destino",
+          "placeholders": "Campos obligatorios y marcadores de posición",
+          "pass2": "Segunda pasada: vínculos y estados",
+          "personcontact": "Contactos de cuentas personales",
+          "persist": "Guardando las correspondencias de la carga",
+          "done": "Carga terminada"
+        },
+        "step": {
+          "inserted": "{{apiName}}: {{done}} insertados, {{number}} reutilizados, {{failed}} rechazados"
+        }
+      },
+      "forge": {
+        "simulation": "Simulación de una clonación, sin escribir nada",
+        "run": "Clonación con Forge",
+        "rehearsal": "Ensayo de una clonación en el destino",
+        "removal_one": "Eliminación de {{count}} registro creado por una ejecución de Forge",
+        "removal_other": "Eliminación de {{count}} registros creados por una ejecución de Forge",
+        "sweep": "Barrido de lo que la automatización del destino creó para una ejecución de Forge",
+        "step": {
+          "call": "Llamada {{at}} de {{of}}",
+          "reading": "Leyendo registros de {{apiName}}",
+          "simulating": "Simulando la escritura de {{done}} registros de {{apiName}}: no se envía nada",
+          "written": "{{apiName}} terminado: {{done}} escritos, {{failed}} fallidos",
+          "done": "{{apiName}} terminado",
+          "simulated": "{{apiName}} simulado",
+          "linked": "{{apiName}} emparejado con los registros del destino",
+          "files": "Archivos copiados: {{done}} de {{of}}",
+          "skipped": "{{apiName}} omitido",
+          "failed": "{{apiName}} con error",
+          "stopped": "{{apiName}} detenido a medias",
+          "waiting": "Esperando al destino, que una llamada no alcanzó, para reenviarla",
+          "writing": "Escribiendo {{done}} registros de {{apiName}}",
+          "batch": "Lote {{at}} de {{of}}: {{done}} de {{number}} registros",
+          "withoutFields": "Escribiendo de nuevo {{done}} registros de {{apiName}} sin los campos que el destino rechazó",
+          "heldUnread": "No se pudo leer qué registros de {{apiName}} contiene el destino",
+          "afterTask": "{{apiName}}: los correos que esperaban su tarea",
+          "page": "{{apiName}}: página {{at}} terminada",
+          "copyingFile": "Copiando el archivo {{at}} de {{of}} ({{size}})",
+          "copyingOne": "Copiando el archivo {{at}} ({{size}})",
+          "prices": "Precios estándar añadidos para los precios personalizados: {{done}}",
+          "currencies": "Precios fijados en la moneda escrita",
+          "drafts": "Registros principales devueltos a borrador para escribir {{apiName}}: {{done}}",
+          "statuses": "Estado devuelto a {{done}} de {{of}} registros de {{apiName}} escritos como borrador",
+          "published": "{{done}} de {{of}} artículos {{apiName}} escritos como borrador publicados",
+          "links": "Segunda pasada: {{done}} de {{of}} vínculos completados",
+          "heldBack": "{{apiName}} retenido, no se escribió nada",
+          "heldRows": "{{apiName}}: {{done}} registros retenidos, según lo decidido sobre las discrepancias",
+          "mostFailed": "{{apiName}}: {{done}} de {{of}} registros fallidos"
+        },
+        "sets": "Eliminación de los conjuntos de registros duplicados de una ejecución de Forge"
+      },
+      "checkpoint": {
+        "first": "Punto de control de {{label}} antes de la ejecución",
+        "pipeline": "Punto de control de {{label}} para el pipeline {{pipeline}}",
+        "take": "Punto de control de {{label}}",
+        "undo": "Deshacer el retroceso de {{label}} a {{name}}",
+        "rewind": "Retroceso de {{label}} a {{name}}",
+        "step": {
+          "changed": "Comprobando qué cambió en {{label}} mientras se leía",
+          "checking": "Comprobando {{label}}",
+          "objects": "Leyendo los objetos de {{label}}",
+          "counting_one": "Contando los registros de {{count}} objeto",
+          "counting_other": "Contando los registros de {{count}} objetos",
+          "bin": "Leyendo la papelera tal como estaba en el punto de control",
+          "names": "Leyendo los tipos de registro, usuarios y colas de {{label}}",
+          "time": "Leyendo la hora de la org",
+          "links": "Leyendo los vínculos entre archivos y registros",
+          "indexing": "Indexando la copia guardada",
+          "indexed": "{{apiName}} indexado",
+          "taken": "Punto de control {{name}} tomado",
+          "rewindRead": "Leyendo lo que hizo el retroceso",
+          "readAgain": "Leyendo {{label}} de nuevo",
+          "bringingBack": "Recuperando lo que se eliminó desde entonces",
+          "recreating": "Volviendo a crear lo que la papelera ya no contiene",
+          "givingBack": "Devolviendo los valores cambiados desde entonces",
+          "givingBackHeld": "Devolviendo lo que retenían los registros eliminados",
+          "relinking": "Restableciendo los vínculos entre archivos y registros",
+          "deleting": "Eliminando lo que se creó desde entonces",
+          "deletingOf": "Eliminando {{apiName}}: {{done}} de {{of}}",
+          "undoing": "Recuperando lo que el retroceso eliminó y devolviendo lo que sobrescribió",
+          "undoDeleting": "Devolviendo a la papelera lo que el retroceso recuperó: {{apiName}}, {{done}} de {{of}}",
+          "undoDeletingAll": "Devolviendo a la papelera lo que el retroceso recuperó o volvió a crear: {{apiName}}, {{done}} de {{of}}"
+        }
+      },
+      "dataops": {
+        "backupInSlices_one": "Respaldo de {{count}} objeto por tramos",
+        "backupInSlices_other": "Respaldo de {{count}} objetos por tramos",
+        "backup_one": "Respaldo de {{count}} objeto",
+        "backup_other": "Respaldo de {{count}} objetos",
+        "restore_one": "Restauración de {{count}} objeto",
+        "restore_other": "Restauración de {{count}} objetos",
+        "masking": "Enmascaramiento con {{label}}",
+        "pipelineMasking": "Enmascaramiento por un pipeline con {{label}}",
+        "cleanup_one": "Eliminación de {{count}} registro de {{apiName}} encontrado por Limpieza",
+        "cleanup_other": "Eliminación de {{count}} registros de {{apiName}} encontrados por Limpieza",
+        "erasure_one": "Borrado de {{count}} registro por solicitud de interesado",
+        "erasure_other": "Borrado de {{count}} registros por solicitud de interesado",
+        "emptyingUndo": "Deshacer un vaciado",
+        "emptyingResumed": "Vaciado retomado donde se detuvo",
+        "emptying_one": "Vaciado de {{count}} objeto de {{label}}",
+        "emptying_other": "Vaciado de {{count}} objetos de {{label}}",
+        "step": {
+          "removed": "{{apiName}}: {{done}} hechos, {{failed}} rechazados",
+          "settled": "{{apiName}}: {{done}} de unos {{of}} resueltos",
+          "broughtBack": "{{apiName}}: {{done}} recuperados",
+          "read": "Leyendo {{apiName}}: {{done}} de {{of}} registros",
+          "kept": "{{apiName}} respaldado: {{done}} registros",
+          "keptSlice": "{{apiName}} respaldado, tramo {{at}}: {{done}} registros",
+          "restoredSlice": "{{apiName}} restaurado, tramo {{at}}: {{done}} de {{of}} registros",
+          "restored": "{{apiName}} restaurado: {{done}} de {{of}} registros",
+          "maskedSlice": "Enmascarando {{apiName}}, tramo {{at}} de unos {{number}}: {{done}} de {{of}} registros",
+          "maskedSliceAlone": "Enmascarando {{apiName}}, tramo {{at}}: {{done}} de {{of}} registros",
+          "masked": "Enmascarando {{apiName}}: {{done}} de {{of}} registros"
+        }
+      },
+      "automation": {
+        "simulation": "Simulación del pipeline {{label}}",
+        "run": "Ejecución del pipeline {{label}}",
+        "step": {
+          "completed": "Paso {{label}}: completado",
+          "failed": "Paso {{label}}: fallido",
+          "skipped": "Paso {{label}}: omitido",
+          "stopped": "Paso {{label}}: detenido"
+        }
       }
     },
     "alerts": "Alertas",
@@ -3823,7 +3981,8 @@
         "backingUp": "Respaldando {{object}}, tramo {{index}} de unos {{about}}",
         "backingUpResumed": "Respaldando {{object}}, tramo {{index}}",
         "masking": "Enmascarando {{object}}, tramo {{index}} de unos {{about}}: {{done}} de {{total}} registros",
-        "maskingResumed": "Enmascarando {{object}}, tramo {{index}}: {{done}} de {{total}} registros"
+        "maskingResumed": "Enmascarando {{object}}, tramo {{index}}: {{done}} de {{total}} registros",
+        "maskingWhole": "Enmascarando {{object}}: {{done}} de {{total}} registros"
       },
       "result": {
         "summary_one": "{{done}} de {{formatted}} tramo de {{size}} registros como máximo recorrido, cada uno respaldado justo antes de enmascararlo.",
