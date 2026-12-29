@@ -85,8 +85,9 @@ export interface SyncUndeleteOutcome {
   cancelled: boolean;
   /**
    * Of the records {@link SyncUndeleteInput.stampsFor} names, those it
-   * brought back, by id, with the `LastModifiedDate` the org gives them, last
-   * modified by its user since it began.
+   * brought back, or that came back with one it did, by id, with the
+   * `LastModifiedDate` the org gives them, last modified by its user since it
+   * began.
    */
   stamps: Record<string, string>;
 }
@@ -205,7 +206,6 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
   const objects: SyncUndeleteObjectResult[] = [];
   const left: string[] = [];
   const gone: string[] = [];
-  const stamps: Record<string, string> = {};
   let wrote = false;
   let cancelled = false;
   /** What the org answered its own undelete never brings back, per object of the plan and answer. */
@@ -220,6 +220,22 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       : Number.NaN;
   /** The delete of each record the org may still be running, by its first fifteen characters. */
   const running = callOfRecord(input.stillRunning);
+  /**
+   * The dates its undeletes left, read once they are all through: on what they
+   * brought back, on what came back with it, found live as its own turn came —
+   * a contact with its account —, and on a record a later one dated once more,
+   * giving it back a lookup. A date of anyone else, or from before, is none.
+   */
+  const stampsLeft = async (): Promise<Record<string, string>> => {
+    const stamps: Record<string, string> = {};
+    if (!stampsFor || !wrote || !Number.isFinite(from)) return stamps;
+    for (const { objectApiName, ids } of input.plan) {
+      const object = assertSoqlIdentifier(objectApiName);
+      const named = ids.filter((id) => stampsFor(id));
+      Object.assign(stamps, await stampsWritten(input.org, object, named, from, writerOf));
+    }
+    return stamps;
+  };
   for (const { objectApiName, ids: planned } of input.plan) {
     const result: SyncUndeleteObjectResult = {
       objectApiName,
@@ -310,11 +326,9 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         const words = extractErrorMessage(err);
         answers = back.map(() => ({ success: false, errors: [words] }));
       }
-      const brought: string[] = [];
       answers.forEach((answer, place) => {
         if (answer.success === true) {
           result.undeleted++;
-          if (stampsFor?.(back[place])) brought.push(back[place]);
           return;
         }
         const why = reasonOf(answer);
@@ -323,23 +337,14 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         left.push(back[place]);
         never.find(({ answer: said }) => said.test(why))?.ids.push(back[place]);
       });
-      if (brought.length > 0 && Number.isFinite(from)) {
-        Object.assign(stamps, await stampsWritten(input.org, object, brought, from, writerOf));
-      }
     }
     for (const each of never) if (each.ids.length > 0) answered.push({ result, ...each });
   }
   const count = answered.reduce((sum, { ids }) => sum + ids.length, 0);
   if (!input.settleNotInBin || count === 0 || cancelled || input.signal?.aborted) {
-    return { objects, left, gone, wrote, cancelled, stamps };
+    return { objects, left, gone, wrote, cancelled, stamps: await stampsLeft() };
   }
   const settled = await settleAnswered(input.org, answered, left.length > count);
-  for (const { result, ids } of settled.back) {
-    const stamped = ids.filter((id) => stampsFor?.(id));
-    if (stamped.length === 0 || !Number.isFinite(from)) continue;
-    const object = assertSoqlIdentifier(result.objectApiName);
-    Object.assign(stamps, await stampsWritten(input.org, object, stamped, from, writerOf));
-  }
   const through = new Set([...settled.back.flatMap(({ ids }) => ids), ...settled.gone]);
   return {
     objects,
@@ -347,7 +352,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
     gone: [...gone, ...settled.gone],
     wrote,
     cancelled,
-    stamps,
+    stamps: await stampsLeft(),
   };
 }
 
