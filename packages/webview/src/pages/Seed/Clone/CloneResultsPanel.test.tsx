@@ -514,6 +514,26 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says the tasks the platform wrote with their email', () => {
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'Task',
+          insertedCount: 0,
+          linkedCount: 2,
+          writtenByThePlatform: 2,
+        },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-object-written-by-the-platform').textContent).toBe(
+      'Written by the platform with their email: 2',
+    );
+  });
+
   it('shows no linked count for a clone the target held nothing of', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 

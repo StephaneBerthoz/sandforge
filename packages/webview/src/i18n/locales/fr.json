@@ -1382,6 +1382,7 @@
         "linked": "Rattachés à l'existant",
         "writtenByThePlatform": "Écrits par la plateforme avec leur opportunité, pour son contact",
         "writtenWithTheirPersonAccount": "Écrits par la plateforme avec leur compte personnel",
+        "writtenWithTheirEmail": "Écrites par la plateforme avec leur e-mail",
         "rolesRefused": "Laissés tels que la plateforme les a écrits, sans les champs de la source : {{records}}. Les mots de la cible :",
         "leftToThePlatform": "Laissés de côté (la plateforme les écrit elle-même, ou ce dont ils dépendent)",
         "secondPass": "Seconde passe — liens remplis une fois l'enregistrement désigné écrit : {{filled}}/{{owed}}",

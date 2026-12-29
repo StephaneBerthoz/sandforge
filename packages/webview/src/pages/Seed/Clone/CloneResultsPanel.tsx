@@ -181,7 +181,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           >
             {objResult.objectApiName === 'Contact'
               ? t('seed.clone.results.writtenWithTheirPersonAccount')
-              : t('seed.clone.results.writtenByThePlatform')}
+              : objResult.objectApiName === 'Task'
+                ? t('seed.clone.results.writtenWithTheirEmail')
+                : t('seed.clone.results.writtenByThePlatform')}
             : {objResult.writtenByThePlatform}
           </span>
         )}

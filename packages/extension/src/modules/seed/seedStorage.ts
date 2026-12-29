@@ -460,6 +460,8 @@ export function cloneRequestsEstimate(
       ? Math.ceil(relations.rows / RELATION_READS_PER_STATEMENT) +
         importRequestsEstimate([relations], path)
       : 0) +
+    // The tasks the target writes of its emails, read and given the source's fields.
+    emailTaskRequestsOfThePlan(objects) +
     runRequestsEstimate(secondPass) +
     (path.currencies === true ? CURRENCY_REQUESTS_MOST : 0) +
     (path.pricebooks === true ? STANDARD_PRICEBOOK_READ : 0) +
@@ -510,6 +512,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { startsAsDraft } from './cloneDraftStatuses.js';
+import { emailTaskRequestsOfThePlan } from '../forge/emailTasksAtTheGate.js';
 
 /**
  * The storage a seed's records take once written, by the sizes Salesforce

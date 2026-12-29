@@ -1007,7 +1007,9 @@ describe('SeedCloneHandler — the second pass', () => {
             soql.startsWith('SELECT Id, ActivityId FROM EmailMessage') &&
             soql.includes(inTarget(OFFER))
               ? [{ Id: inTarget(OFFER), ActivityId: PLATFORM_TASK }]
-              : [],
+              : / FROM Task WHERE Id IN /.test(soql)
+                ? [{ Id: PLATFORM_TASK, Subject: 'Email: The offer', WhatId: ACCOUNT }]
+                : [],
         })),
         sobject: vi.fn((name: string) => ({
           update: (records: unknown[], options: unknown) => targetUpdate(name, records, options),

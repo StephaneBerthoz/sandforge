@@ -1,0 +1,246 @@
+/**
+ * "Copy records from another org" of an email on a case, its relations, its
+ * contacts and its tasks: Salesforce deletes the task the email names as it
+ * ties it, and writes one a contact.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
+import { SeedCloneHandler } from './SeedCloneHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { EmailTarget } from '../../test/emailTarget.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { TASK_OF_KIM, tasksHeld, tiedEmail } from '../../test/tiedEmail.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnection: vi.fn() }));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({ checkApiLimits: vi.fn() }));
+
+/** The records written to the target org. */
+const writer = vi.hoisted(() => ({
+  insert: vi.fn(),
+  update: vi.fn(),
+  limitSmallerCallsBy: vi.fn(),
+  limitCost: vi.fn(),
+}));
+const fetcher = vi.hoisted(() => ({
+  fetchRecords: vi.fn(),
+  countRecords: vi.fn(async () => 1),
+  fetchSample: vi.fn(async () => []),
+  describe: vi.fn((conn: { describe: (name: string) => Promise<unknown> }, name: string) =>
+    conn.describe(name),
+  ),
+}));
+vi.mock('../../modules/sync/BulkDataWriter.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../modules/sync/BulkDataWriter.js')>()),
+  BulkDataWriter: vi.fn().mockImplementation(function () {
+    return writer;
+  }),
+}));
+vi.mock('../../modules/seed/CloneRecordFetcher.js', () => ({
+  CloneRecordFetcher: vi.fn().mockImplementation(function () {
+    return fetcher;
+  }),
+}));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+
+/** The rows of the source, as a test leaves them. */
+let rows: Record<string, FakeRow[]>;
+
+const field = (name: string, type = 'string') => ({
+  name,
+  type,
+  createable: true,
+  updateable: true,
+  nillable: true,
+});
+const lookup = (name: string, referenceTo: string[], nillable = true) => ({
+  ...field(name, 'reference'),
+  referenceTo,
+  nillable,
+});
+const FIELDS: Record<string, unknown[]> = {
+  Case: [field('Subject')],
+  Contact: [field('LastName'), field('Email', 'email')],
+  EmailMessage: [
+    field('Subject'),
+    field('FromAddress', 'email'),
+    field('ToAddress', 'textarea'),
+    field('CcAddress', 'textarea'),
+    lookup('ParentId', ['Case']),
+    { ...lookup('ActivityId', ['Task']), updateable: false },
+  ],
+  EmailMessageRelation: [
+    { ...lookup('EmailMessageId', ['EmailMessage'], false), updateable: false },
+    lookup('RelationId', ['Contact', 'Lead', 'User']),
+    field('RelationType', 'picklist'),
+    field('RelationAddress'),
+  ],
+  Task: [
+    field('Subject'),
+    field('Description', 'textarea'),
+    field('Status', 'picklist'),
+    { ...field('TaskSubtype', 'picklist'), updateable: false },
+    lookup('WhoId', ['Contact', 'Lead']),
+    lookup('WhatId', ['Account', 'Case']),
+  ],
+};
+const PREFIXES: Record<string, string> = {
+  Case: '500',
+  Contact: '003',
+  EmailMessage: '02s',
+  EmailMessageRelation: '0CZ',
+  Task: '00T',
+};
+const ALL = ['Task', 'EmailMessageRelation', 'EmailMessage', 'Contact', 'Case'];
+
+describe('SeedCloneHandler — the tasks of an email tied to its contacts', () => {
+  let target: EmailTarget;
+  let deps: HandlerDeps;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    target = new EmailTarget();
+    rows = tiedEmail();
+    const connection = (read: (soql: string) => FakeRow[]) => ({
+      describe: vi.fn(async (name: string) => ({
+        keyPrefix: PREFIXES[name],
+        createable: true,
+        fields: FIELDS[name] ?? [],
+        recordTypeInfos: [],
+      })),
+      query: vi.fn(async (soql: string) => {
+        const records = read(soql);
+        return { records, totalSize: records.length, done: true };
+      }),
+      sobject: vi.fn((name: string) => ({
+        update: async (records: Array<Record<string, unknown>>) => target.update(name, records),
+      })),
+      limitInfo: undefined,
+    });
+    const orgs: Record<string, unknown> = {
+      'src-org': connection((soql) => selectRows(rows, soql)),
+      'tgt-org': connection((soql) => target.query(soql)),
+    };
+    vi.mocked(getJsforceConnection).mockImplementation(
+      async (orgId) => orgs[String(orgId)] as Awaited<ReturnType<typeof getJsforceConnection>>,
+    );
+    fetcher.fetchRecords.mockImplementation(async (_conn: unknown, name: string) =>
+      (rows[name] ?? []).map((row) => ({ ...row })),
+    );
+    writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      target.insert(name, records),
+    );
+    writer.update.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      target.update(name, records),
+    );
+    let id = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      stateSync: {},
+      orgManager: { getOrg: vi.fn() },
+      orgRegistry: {},
+      configStore: { get: vi.fn(), set: vi.fn() },
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      infraServices: {
+        productionGuard: new ProductionGuard({ requestRunConfirmation: async () => true }),
+      },
+      nextId: () => String(++id),
+    } as unknown as HandlerDeps;
+  });
+
+  /** The clone of `objects`, after its preview, and its result. */
+  async function clone(objects = ALL): Promise<CloneExecutionResult> {
+    const handler = new SeedCloneHandler(deps);
+    const payload = {
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+      objects: objects.map((objectApiName) => ({ objectApiName })),
+      keepContactPoints: true,
+    };
+    const ask = (type: string, over: object = {}) =>
+      handler.handle(
+        inboundRequest({
+          id: `msg-${type}`,
+          type,
+          timestamp: 1,
+          payload: { ...payload, ...over },
+        } as BaseMessage),
+      );
+    await ask('seed:clone:preview');
+    await ask('seed:clone:execute', { previewId: 'msg-seed:clone:preview' });
+    const response = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: CloneExecutionResult })
+      .find(({ type }) => type === 'seed:clone:execute:response');
+    if (!response) throw new Error('no result posted');
+    return response.payload;
+  }
+  const tasksOf = (result: CloneExecutionResult) =>
+    result.objectResults.find((o) => o.objectApiName === 'Task');
+
+  const KIMS_OWN = 'Kim: In Progress, Called her back on Monday';
+  const LEES_OWN = 'Lee: Completed, To: kim@example.com\nCC: lee@example.com';
+
+  it('leaves each contact one task of the email, holding what the source’s holds', async () => {
+    // The first contact's was deleted with what a person had typed on it, and
+    // the second contact had the email twice.
+    const result = await clone();
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(target.sent['Task'] ?? []).toEqual([]);
+    expect(target.deleted).toEqual([]);
+    expect(tasksOf(result)).toMatchObject({
+      sourceCount: 2,
+      insertedCount: 0,
+      linkedCount: 2,
+      writtenByThePlatform: 2,
+    });
+    const theirs = tasksOf(result)?.idMappings.find(({ sourceId }) => sourceId === TASK_OF_KIM);
+    expect(target.tables['Task'].map((task) => task['Id'])).toContain(theirs?.targetId);
+    expect(result.secondPass).toBeUndefined();
+    expect(result.status).toBe('success');
+  });
+
+  it('names what the target refused of them, and is partial', async () => {
+    writer.update.mockImplementation(async (_name: string, records: Record<string, unknown>[]) =>
+      records.map(({ Id: id }) => ({ id, success: false, errors: ['STRING_TOO_LONG: Status'] })),
+    );
+
+    const result = await clone();
+
+    expect(tasksOf(result)?.linkedWithout).toContainEqual({
+      field: 'Status',
+      records: 1,
+      why: 'refused',
+      refusal: 'STRING_TOO_LONG: Status',
+    });
+    expect(result.status).toBe('partial');
+  });
+
+  it('writes the task first of an email it ties to nobody, and names it on the email', async () => {
+    const result = await clone(ALL.filter((name) => name !== 'EmailMessageRelation'));
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+    expect(result.status).toBe('success');
+  });
+
+  it('says the email left without its task where its relations were refused', async () => {
+    writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      name === 'EmailMessageRelation'
+        ? records.map(() => ({ id: '', success: false, errors: ['INVALID_OPERATION: no'] }))
+        : target.insert(name, records),
+    );
+
+    const result = await clone();
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(result.secondPass).toMatchObject({ owed: 1, filled: 0 });
+    expect(result.status).toBe('partial');
+  });
+});

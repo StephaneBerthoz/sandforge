@@ -1382,6 +1382,7 @@
         "linked": "Mit Vorhandenem verknüpft",
         "writtenByThePlatform": "Von der Plattform mit ihrer Opportunity für deren Kontakt geschrieben",
         "writtenWithTheirPersonAccount": "Von der Plattform mit ihrem Personenaccount geschrieben",
+        "writtenWithTheirEmail": "Von der Plattform mit ihrer E-Mail geschrieben",
         "rolesRefused": "So gelassen, wie die Plattform sie geschrieben hat, ohne die Felder der Quelle: {{records}}. Die Worte des Ziels:",
         "leftToThePlatform": "Ausgelassen (die Plattform schreibt sie oder das, wovon sie abhängen, selbst)",
         "secondPass": "Zweiter Durchlauf — Verknüpfungen ausgefüllt, sobald der Datensatz, auf den sie verweisen, vorhanden war: {{filled}}/{{owed}}",

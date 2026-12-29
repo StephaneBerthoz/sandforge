@@ -1382,6 +1382,7 @@
         "linked": "Linked to existing",
         "writtenByThePlatform": "Written by the platform with their opportunity, for its contact",
         "writtenWithTheirPersonAccount": "Written by the platform with their person account",
+        "writtenWithTheirEmail": "Written by the platform with their email",
         "rolesRefused": "Left as the platform wrote them, without the source's fields: {{records}}. The target's words:",
         "leftToThePlatform": "Left out (the platform writes them, or what they depend on, itself)",
         "secondPass": "Second pass — lookups filled in once the record they point at was in: {{filled}}/{{owed}}",

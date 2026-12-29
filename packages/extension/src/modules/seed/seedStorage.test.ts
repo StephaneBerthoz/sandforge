@@ -801,6 +801,15 @@ describe('cloneRequestsEstimate', () => {
     ).toBe(13 + 2 + importRunReads(1));
   });
 
+  it('counts the reads of the tasks the target writes of emails, and their updates', () => {
+    const rowsOf = (...names: string[]) =>
+      names.map((objectApiName) => ({ objectApiName, rows: 150 }));
+    const none = { ...path, ...rules({ EmailMessage: false, Task: false, Lead: false }) };
+    const inserted = cloneRequestsEstimate(rowsOf('Lead', 'Task'), none);
+
+    expect(cloneRequestsEstimate(rowsOf('EmailMessage', 'Task'), none)).toBe(inserted + 3);
+  });
+
   it('counts the reads of the relations the target makes with their contacts, and their updates', () => {
     const known = { ...path, ...rules({ AccountContactRelation: false, Account: false }) };
     const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);

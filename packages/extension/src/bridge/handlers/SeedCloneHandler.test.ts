@@ -1085,7 +1085,9 @@ describe('SeedCloneHandler', () => {
             soql.startsWith('SELECT Id, ActivityId FROM EmailMessage') &&
             soql.includes(OFFER_WRITTEN)
               ? [{ Id: OFFER_WRITTEN, ActivityId: PLATFORM_TASK }]
-              : [],
+              : / FROM Task WHERE Id IN /.test(soql)
+                ? [{ Id: PLATFORM_TASK, Subject: 'Email: Offer', WhatId: ACCOUNT }]
+                : [],
         }));
         mockGetConn.mockResolvedValue({
           describe: vi.fn(async (name: string) => ({

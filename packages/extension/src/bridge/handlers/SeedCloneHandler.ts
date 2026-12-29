@@ -98,12 +98,9 @@ import {
   isRequiredLookup,
   isUncopyableObject,
 } from '@sandforge/shared';
-import {
-  EMAIL_RELATION,
-  TIED_TO,
-  untiedRelations,
-  type SettledRelations,
-} from '../../core/common/emailRelations.js';
+import { EMAIL_RELATION, TIED_TO, untiedRelations, type SettledRelations } from '../../core/common/emailRelations.js';
+import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
+import { EmailTaskLinks, type EmailTasksLinked } from '../../core/common/emailTaskLinks.js';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -121,7 +118,6 @@ import {
   rolesMadeAlikeWords,
   rolesThePlatformWrote,
   rowsACopySends,
-  tasksWrittenWithEmails,
   waitsForItsTask,
   type PlatformRolesFound,
   type RequiredLookup,
@@ -1735,8 +1731,10 @@ export class SeedCloneHandler implements DomainHandler {
        * object went on being read and written after the run was cancelled.
        */
       let cancelled = false;
-      /** The task each email read names, by the email's source id. */
-      const taskOfEmail = new Map<string, string>();
+      /** The clone's emails and their tasks, which the platform writes itself: see `emailTaskLinks.ts`. */
+      const emailTasks = new EmailTaskLinks();
+      /** Whether the clone ties its emails to the people their relations name. */
+      const tiesEmails = objectSet.has(EMAIL_RELATION);
       /** The accounts read from the source, by their id there; undefined until they are. */
       let accountsRead: ReadonlySet<string> | undefined;
       /**
@@ -2001,48 +1999,88 @@ export class SeedCloneHandler implements DomainHandler {
       };
 
       /**
-       * Of the tasks read, those the platform wrote with an email the clone
-       * wrote: the task that email names in the target, by the task's source
-       * id. The platform writes the task of an email that is not on a case as
-       * it takes the email, and refuses its id from a copy: the task read from
-       * the source is that one. A task the platform did not write — its email
-       * related to no record of the target, or not written — is not listed.
+       * The emails read a relation of the clone is to tie to a contact, a lead
+       * or a user, by their source ids: they go in without the task each
+       * names, which the platform deletes as it ties them, and wait for none.
        */
-      const tasksWrittenWithTheirEmail = async (
-        tasks: readonly Record<string, unknown>[],
-      ): Promise<Map<string, string>> => {
+      const emailsToBeTied = async (
+        emails: readonly Record<string, unknown>[],
+      ): Promise<ReadonlySet<string>> => {
+        emailTasks.read(emails);
+        if (!tiesEmails || !tasksToCome) return new Set();
+        return emailTasks.tiedAmong(
+          emails.map((email) => String(email['Id'])),
+          (ids) =>
+            relationsOfEmails(
+              (soql) => queryAll(sourceConn, soql),
+              ids,
+              configsByName.get(EMAIL_RELATION)?.whereClause,
+            ),
+          (id) => globalIdMap.get(id),
+          readTarget,
+        );
+      };
+
+      /**
+       * Of the tasks about to be written, those the platform wrote itself,
+       * with an email of the clone or as a relation tied one: linked, by the
+       * task's source id, and given by an update what the source's holds. A
+       * task the platform made none for is not listed; the email on a case
+       * that names it, which went in without it, is owed it.
+       */
+      const tasksOfTheEmails = async (
+        sourceRecords: readonly Record<string, unknown>[],
+        writeRecords: Record<string, unknown>[],
+      ): Promise<EmailTasksLinked> => {
         const emails = new Map(
           (objectResults.find((r) => r.objectApiName === EMAIL_MESSAGE)?.idMappings ?? []).map(
             (m) => [m.sourceId, m.targetId],
           ),
         );
-        /** The email each task was written with, in the target, by the task's source id. */
-        const emailOfTask = new Map<string, string>();
-        for (const [email, task] of taskOfEmail) {
-          const writtenEmail = emails.get(email);
-          if (writtenEmail) emailOfTask.set(task, writtenEmail);
-        }
-        const asked = tasks.map((t) => String(t['Id'])).filter((id) => emailOfTask.has(id));
-        if (asked.length === 0) return new Map();
-        let found: Map<string, string>;
-        try {
-          found = await tasksWrittenWithEmails(readTarget, [
-            ...new Set(asked.map((id) => emailOfTask.get(id) ?? '')),
-          ]);
-        } catch (err: unknown) {
+        const fixedIn = (objectApiName: string, field: string): boolean =>
+          describeMap.get(objectApiName)?.fields.find((f) => f.name === field)?.updateable ===
+          false;
+        const said = await emailTasks.link(
+          sourceRecords.map((source, i) => ({
+            id: String(source['Id']),
+            source,
+            payload: writeRecords[i],
+          })),
+          {
+            ties: tiesEmails,
+            query: readTarget,
+            writtenAs: (email) => emails.get(email),
+            updatable: (field) => !fixedIn(TASK, field),
+            makeReady: (places) =>
+              asTheyGo(
+                TASK,
+                places.map((i) => writeRecords[i]),
+                places.map((i) => sourceRecords[i]),
+                false,
+              ),
+            update: (records) => updateLinked(TASK, records),
+            gave: (i, sent) => contactPoints?.wrote(TASK, writeRecords[i], { sent }),
+            stopped: () => cancelled || abortController.signal.aborted,
+          },
+        );
+        if (said.unread !== undefined) {
           // Not looked up, the tasks go as read, and one may stand beside the
           // platform's.
           this.deps.log(
-            `[seed:clone] tasks written with the clone's emails not looked up, written as read: ${extractErrorMessage(err)}`,
+            `[seed:clone] tasks written with the clone's emails not looked up, written as read: ${said.unread}`,
           );
-          return new Map();
         }
-        const linked = new Map<string, string>();
-        for (const id of asked) {
-          const task = found.get(emailOfTask.get(id) ?? '');
-          if (task) linked.set(id, task);
+        for (const [task, email] of said.withoutTheirs) {
+          owedLookups.push({
+            objectApiName: EMAIL_MESSAGE,
+            newId: email.id,
+            sourceId: email.source,
+            fieldName: EMAIL_TASK_FIELD,
+            sourceRefId: task,
+            ...(fixedIn(EMAIL_MESSAGE, EMAIL_TASK_FIELD) ? { insertOnly: true } : {}),
+          });
         }
-        return linked;
+        return said;
       };
 
       /**
@@ -2357,14 +2395,8 @@ export class SeedCloneHandler implements DomainHandler {
           ).map(({ name }) => name),
         );
         let leftOut = read.length - sourceRecords.length;
-        if (objectApiName === EMAIL_MESSAGE) {
-          for (const email of sourceRecords) {
-            const task = email['ActivityId'];
-            if (typeof email['Id'] === 'string' && typeof task === 'string' && task !== '') {
-              taskOfEmail.set(email['Id'], task);
-            }
-          }
-        }
+        const tiedEmails =
+          objectApiName === EMAIL_MESSAGE ? await emailsToBeTied(sourceRecords) : new Set<string>();
 
         let writeRecords = sourceRecords.map((record) =>
           prepareRecordForWrite(
@@ -2373,6 +2405,7 @@ export class SeedCloneHandler implements DomainHandler {
             describeMap.get(objectApiName),
             objectSet,
             globalIdMap,
+            tiedEmails.has(String(record['Id'])),
           ),
         );
         // An email's relation goes tied to a record the target holds, or is
@@ -2466,7 +2499,9 @@ export class SeedCloneHandler implements DomainHandler {
         // would leave without an id in the target: it waits for them. The
         // others go now, and the platform writes their tasks as it takes them.
         if (objectApiName === EMAIL_MESSAGE && tasksToCome) {
-          const waits = sourceRecords.map((record) => waitsForItsTask(record));
+          const waits = sourceRecords.map(
+            (record) => !tiedEmails.has(String(record['Id'])) && waitsForItsTask(record),
+          );
           emailsAfterTheirTask.push(...sourceRecords.filter((_, i) => waits[i]));
           sourceRecords = sourceRecords.filter((_, i) => !waits[i]);
           writeRecords = writeRecords.filter((_, i) => !waits[i]);
@@ -2499,6 +2534,8 @@ export class SeedCloneHandler implements DomainHandler {
           objectApiName === ACCOUNT_CONTACT_RELATION
             ? await directRelationsTheTargetHolds(writeRecords)
             : undefined;
+        const tasksLinked =
+          objectApiName === TASK ? await tasksOfTheEmails(sourceRecords, writeRecords) : undefined;
         /** The relations linked whose contact the clone created, as they would have gone. */
         const relationsOfTheClone: Record<string, unknown>[] = [];
         /** The same relations as read, side by side. */
@@ -2508,8 +2545,8 @@ export class SeedCloneHandler implements DomainHandler {
           ? new Map(
               [...directRelations.linked].map(([i, id]) => [String(sourceRecords[i]?.['Id']), id]),
             )
-          : objectApiName === TASK
-            ? await tasksWrittenWithTheirEmail(sourceRecords)
+          : tasksLinked
+            ? tasksLinked.linked
             : objectApiName === OPPORTUNITY_CONTACT_ROLE
               ? await rolesWrittenWithTheirOpportunity(sourceRecords, writeRecords)
               : objectApiName === CONTACT
@@ -2543,6 +2580,8 @@ export class SeedCloneHandler implements DomainHandler {
             if (directRelations?.isOfTheClone(i)) {
               relationsOfTheClone.push(writeRecords[i]);
               relationsRead.push(record);
+            }
+            if (directRelations?.isOfTheClone(i) || tasksLinked) {
               owe(objectApiName, id, String(record['Id']), owed[i] ?? []);
             }
           });
@@ -2636,8 +2675,8 @@ export class SeedCloneHandler implements DomainHandler {
         // from a relation is said with the rest: the note was dropped when it
         // came, and the relations stayed linked without their flag unsaid.
         // See `giveLinkedRelationsTheirFlags`.
-        let linkedWithout: LinkedWithoutField[] = [];
-        if (linkedRows.length > 0) {
+        let linkedWithout: LinkedWithoutField[] = tasksLinked?.without ?? [];
+        if (linkedRows.length > 0 && !tasksLinked) {
           const describe = describeMap.get(objectApiName);
           linkedWithout = await relationsLeftWithoutFields(
             objectApiName,
@@ -2646,9 +2685,9 @@ export class SeedCloneHandler implements DomainHandler {
             (records) => updateLinked(objectApiName, records),
             () => cancelled || abortController.signal.aborted,
           );
-          const note = linkedWithoutNote(linkedWithout);
-          if (note) this.deps.log(`[seed:clone] ${objectApiName}: ${note}`);
         }
+        const withoutNote = linkedWithoutNote(linkedWithout);
+        if (withoutNote) this.deps.log(`[seed:clone] ${objectApiName}: ${withoutNote}`);
 
         const objectResult: CloneObjectResult = {
           objectApiName,
@@ -2656,7 +2695,7 @@ export class SeedCloneHandler implements DomainHandler {
           insertedCount: 0,
           failedCount: 0,
           linkedCount: linked.size,
-          ...([OPPORTUNITY_CONTACT_ROLE, CONTACT].includes(objectApiName) && linked.size > 0
+          ...([OPPORTUNITY_CONTACT_ROLE, CONTACT, TASK].includes(objectApiName) && linked.size > 0
             ? { writtenByThePlatform: linked.size }
             : {}),
           ...(rolesRefused ? { rolesRefused } : {}),
@@ -3465,6 +3504,7 @@ function prepareRecordForWrite(
   describe: DescribeSObjectResultLike | undefined,
   objectSet: Set<string>,
   idMap: Map<string, string>,
+  tied = false,
 ): Record<string, unknown> {
   const setByThePlatform = new Set(
     (describe?.fields ?? []).filter((f) => f.createable === false).map((f) => f.name),
@@ -3486,7 +3526,7 @@ function prepareRecordForWrite(
       }
     }
   }
-  for (const field of lookupsThePlatformFills(objectApiName, out)) delete out[field];
+  for (const field of lookupsThePlatformFills(objectApiName, out, tied)) delete out[field];
   leaveOutForAccountKind(objectApiName, record, out, describe);
   for (const field of exclusiveFieldsToDrop(objectApiName, out)) delete out[field];
   return out;

@@ -70,6 +70,16 @@ describe('relationsOfEmails, emailsNaming', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('asks for the relations the run reads, by its filter', async () => {
+    const query = vi.fn(async () => []);
+
+    await relationsOfEmails(query, [id('02s', 1)], "RelationType != 'BccAddress'");
+
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/ IN \('02s\w+'\) AND \(RelationType != 'BccAddress'\)$/),
+    );
+  });
+
   it('name the email of each task, with the fields that say what it is on, where the org has them', async () => {
     const email = { Id: id('02s', 1), ActivityId: id('00T', 1), ParentId: CASE, RelatedToId: CASE };
     const { query, asked } = org({ EmailMessage: [email] });

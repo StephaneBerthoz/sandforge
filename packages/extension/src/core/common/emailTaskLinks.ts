@@ -252,11 +252,17 @@ export class EmailTaskLinks {
    * Salesforce's, twice for one email.
    *
    * @param to.writtenAs - The target's id of an email the run wrote.
+   * @param to.makeReady - Makes the payloads of the tasks linked, given by
+   *   their places, what the target is sent: of a writer whose insert does so
+   *   to the rows it sends alone.
    */
   async link(
     tasks: readonly TaskToWrite[],
     to: Pick<EmailTasksSought, 'ties' | 'query' | 'readable'> &
-      EmailTasksGiving & { readonly writtenAs: (email: string) => string | undefined },
+      EmailTasksGiving & {
+        readonly writtenAs: (email: string) => string | undefined;
+        readonly makeReady?: (indexes: number[]) => Promise<void>;
+      },
   ): Promise<EmailTasksLinked> {
     let found: EmailTasksFound;
     try {
@@ -286,6 +292,7 @@ export class EmailTaskLinks {
     for (const [index, record] of records) linked.set(tasks[index].id, text(record['Id']));
     this.take(linked.values());
     for (const task of linked.keys()) withoutTheirs.delete(task);
+    if (records.size > 0) await to.makeReady?.([...records.keys()]);
     const { without } = await giveEmailTasks(tasks, records, to);
     return { linked, without, withoutTheirs };
   }

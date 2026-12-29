@@ -1382,6 +1382,7 @@
         "linked": "Vinculados a existentes",
         "writtenByThePlatform": "Gravados pela plataforma com sua oportunidade, para seu contato",
         "writtenWithTheirPersonAccount": "Gravados pela plataforma com sua conta pessoal",
+        "writtenWithTheirEmail": "Gravadas pela plataforma com seu e-mail",
         "rolesRefused": "Deixados como a plataforma os gravou, sem os campos da origem: {{records}}. As palavras do destino:",
         "leftToThePlatform": "Deixados de fora (a própria plataforma os grava, ou aquilo de que dependem)",
         "secondPass": "Segunda passagem — vínculos preenchidos depois de gravado o registro para o qual apontam: {{filled}}/{{owed}}",

@@ -20,7 +20,7 @@ import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { EMAIL_RELATION, TIED_TO, untiedRelations } from './emailRelations.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from './platformRecords.js';
 import { sameValue } from './sameValue.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
+import { assertSoqlIdentifier, assertSoqlWhere, sanitizeSoqlValue } from './soqlValidator.js';
 
 /** The field that tells the task of an email from a call or a to-do. */
 export const TASK_SUBTYPE = 'TaskSubtype';
@@ -86,16 +86,23 @@ export const isAWho = (id: unknown): boolean =>
 export const isTiedTo = (id: unknown): boolean =>
   isAWho(id) || (typeof id === 'string' && id.startsWith('005'));
 
-/** The relations the source holds of the emails `ids`, with whom each names. */
+/**
+ * The relations the source holds of the emails `ids`, with whom each names.
+ *
+ * @param where - The filter the run reads relations by, when it has one.
+ */
 export async function relationsOfEmails(
   query: SoqlQuery,
   ids: Iterable<string>,
+  where?: string,
 ): Promise<Array<Record<string, unknown>>> {
+  const filter = where ? ` AND (${assertSoqlWhere(where)})` : '';
   return askedByLists(
     query,
     ids,
     (inList) =>
-      `SELECT Id, EmailMessageId, ${TIED_TO} FROM ${EMAIL_RELATION} WHERE EmailMessageId IN (${inList})`,
+      `SELECT Id, EmailMessageId, ${TIED_TO} FROM ${EMAIL_RELATION} ` +
+      `WHERE EmailMessageId IN (${inList})${filter}`,
   );
 }
 
