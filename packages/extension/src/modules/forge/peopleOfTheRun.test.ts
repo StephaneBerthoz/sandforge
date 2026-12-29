@@ -169,6 +169,21 @@ describe('PeopleOfTheRun, a last name alone', () => {
     ]);
   });
 
+  it('finds that of whoever a field of the record names, with an address that proves it or not', () => {
+    const held = new PeopleOfTheRun(true);
+    const message = { ...CASE, SuppliedName: 'Jean Young-Durand', SuppliedEmail: '' };
+    held.addWholeOf(message, 'SuppliedName');
+    held.addWhole(CONTACT, 'Will Müller');
+    for (const text of ['J. Young-Durand signe', 'M. Young-Durand', 'young durand']) {
+      expect([...held.foundIn(text, message)], text).toEqual([lastKeyOf('Young-Durand')]);
+    }
+    expect([...held.foundIn('Müller signe', about(CONTACT))]).toEqual([lastKeyOf('Müller')]);
+    expect([...held.foundIn('vu Müller-Dupont', about(CONTACT))]).toEqual([lastKeyOf('Müller')]);
+    // The word it also is, and what another record says.
+    expect(held.foundIn('A young man signe', message).size).toBe(0);
+    expect(held.foundIn('young durand, müller', { Id: '500000000000002AAA' }).size).toBe(0);
+  });
+
   it('looks for none in a run of the mode standard', () => {
     const held = run(false);
     expect(held.foundIn('Mme Lindqvist signale un colis perdu', about(CONTACT)).size).toBe(0);

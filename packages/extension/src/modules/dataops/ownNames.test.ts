@@ -33,6 +33,16 @@ describe('ownNamesOf', () => {
     expect(read('call zoe bell, or BELL Zoe', known)).toBe('call fake_1, or fake_1');
   });
 
+  it('finds each name alone of whoever a field of the record names whole', () => {
+    const known = [{ field: 'SuppliedName', original: 'Jean Young-Durand', masked: 'fake_1' }];
+    expect(read('J. Young-Durand signe, M. Young-Durand, young durand', known)).toBe(
+      'fake_1 signe, M. fake_1, fake_1',
+    );
+    expect(read('A young man wears blue', known)).toBe('A young man wears blue');
+    const tool = [{ field: 'SuppliedName', original: 'Microsoft Teams', masked: 'fake_1' }];
+    expect(read('Microsoft Teams: Teams is down', tool)).toBe('fake_1: Teams is down');
+  });
+
   it('writes the token where the run empties the names', () => {
     const known = contact('Rémi', 'Lefèvre').map((value) => ({ ...value, masked: null }));
     expect(read('vu remi lefevre', known)).toBe('vu [REDACTED]');
@@ -77,6 +87,22 @@ describe('ownNamesLeftIn', () => {
     expect(fields('Mr Long called', 'Long')).toEqual(['FirstName', 'LastName']);
     expect(fields('Mr Ashbury long call', 'Long')).toEqual([]);
     expect(fields('vu avec Tor Ashbury', 'Lindqvist')).toEqual([]);
+  });
+
+  it('gives the name whole where one of its two names is left alone', () => {
+    const fields = (text: string, name: string): string[] =>
+      ownNamesLeftIn(text, [{ field: 'SuppliedName', original: name, masked: 'fake_1' }]).map(
+        (value) => value.field,
+      );
+    for (const [name, text] of [
+      ['Will Müller', 'fake_1 : M. Müller signe'],
+      ['Jean Young-Durand', 'J. Young-Durand'],
+      ['Hope de la Tour', 'Mme de la Tour'],
+    ]) {
+      expect(fields(text, name), text).toEqual(['SuppliedName']);
+    }
+    expect(fields('Le marchand de fleurs aime la rose rouge', 'Rose Marchand')).toEqual([]);
+    expect(fields('Teams is down', 'Microsoft Teams')).toEqual([]);
   });
 
   it('counts no name made up for the record that is another of its own', () => {

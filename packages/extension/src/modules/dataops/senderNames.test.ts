@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNamedByTheirAddress } from './senderNames.js';
+import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
 
 const named = (name: string, address: unknown): boolean => {
   const [first, last] = name.split(' / ').map((part) => part.split(' '));
@@ -55,5 +55,14 @@ describe('isNamedByTheirAddress', () => {
     ['zoe / bell', undefined],
   ])('is not, where it does not or a box or a tool is called so: %s, %s', (name, address) => {
     expect(named(name, address)).toBe(false);
+  });
+});
+
+describe('isAWordOfNobody', () => {
+  it('knows what a box, a service or a tool is called by', () => {
+    for (const word of ['support', 'teams', 'microsoft', 'vertrieb', 'atencion']) {
+      expect(isAWordOfNobody(word), word).toBe(true);
+    }
+    for (const word of ['lindqvist', 'zoe', 'young']) expect(isAWordOfNobody(word)).toBe(false);
   });
 });

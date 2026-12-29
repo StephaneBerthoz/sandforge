@@ -411,6 +411,54 @@ describe('verifyMasking', () => {
     expect(written.verdict).toBe('clean');
   });
 
+  it('finds that of whoever wrote in, whom a field of the case names, in the texts of the case', async () => {
+    const CASE_1 = '500000000000001AAA';
+    const verified = async (name: string, description: string) => {
+      const org = orgOf(
+        { [CASE_1]: { Id: CASE_1, SuppliedName: 'fake_1', Description: description } },
+        { cases: [{ Id: CASE_1, SuppliedName: name }] },
+      );
+      org.describe = async () => ({
+        fields: [
+          { name: 'Id', type: 'id' },
+          { name: 'SuppliedName', type: 'string' },
+          { name: 'Description', type: 'textarea' },
+        ],
+      });
+      return verifyMasking(
+        org,
+        {
+          ...snapshotOf(
+            [],
+            [{ objectApiName: 'Case', fieldApiName: 'SuppliedName', method: 'fake', config: {} }],
+          ),
+          parts: [{ objectApiName: 'Case', snapshotId: 'cases', records: 1 }],
+        },
+        OPTIONS,
+      );
+    };
+    for (const [name, text] of [
+      ['Will Müller', 'fake_1 : M. Müller signe'],
+      ['Hope de la Tour', 'Vu avec Mme de la Tour'],
+      ['Jean Young-Durand', 'J. Young-Durand rappellera'],
+    ]) {
+      const left = await verified(name!, text!);
+      expect(left.objects[0]!.elsewhere, text).toEqual([
+        { fieldApiName: 'Description', as: 'name', records: 1, ids: [CASE_1] },
+      ]);
+      expect(left.verdict).toBe('left');
+    }
+    for (const [name, text] of [
+      ['Will Müller', 'M. fake_1 signe. He will call back'],
+      ['Hope de la Tour', 'We hope to see la tour Eiffel'],
+      ['Rose Marchand', 'Le marchand de fleurs aime la rose rouge'],
+      ['Microsoft Teams', 'Teams is down'],
+    ]) {
+      const clean = await verified(name!, text!);
+      expect(clean.verdict, text).toBe('clean');
+    }
+  });
+
   it('finds it on the record of someone with no first name, whose rules wrote nothing else as it was', async () => {
     const kept = [{ ...KEPT[0]!, FirstName: null }, KEPT[1]!] as BackupRecord[];
     const rows = maskedRows();

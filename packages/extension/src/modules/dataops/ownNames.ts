@@ -2,7 +2,8 @@
  * A record's own name in its texts, where no run gives the names of its other
  * records: read as the names of a run are (`RunNames`), its first and its
  * last name together, in either order, whatever the case and the accents, and
- * each alone where it says its person.
+ * each alone where it says its person, one that a field holds whole among
+ * them: the web name of a case, "J. Young-Durand" of Jean Young-Durand.
  *
  * Each of a record's values is looked for by itself, as its field writes it:
  * "remi lefevre", typed without a capital nor an accent, kept both names of
@@ -13,19 +14,15 @@
  */
 
 import { namesSomeoneWhole } from './everyPersonalField.js';
-import { isFirstNameField } from './firstNameFields.js';
+import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { RunNames } from './runNames.js';
 import { withoutPseudonyms, type KnownValue, type NamesAround } from './textRedaction.js';
 
 /** The id the record stands under, of the length of one: whom its texts are about. */
 const ITS_ID = 'the-own-record!';
 
-/** The words of a field's API name that say it holds a last name: `LastName`, `Nachname__c`, `Nom_c`. */
-const LAST_NAME =
-  /^(?:\w+?__)?(?:last_?name|sur_?name|family_?name|nachname|nom|achternaam|apellidos?|sobrenome)(?:__p?c)?$/i;
-
 const isFirst = ({ field }: KnownValue): boolean => field !== undefined && isFirstNameField(field);
-const isLast = ({ field }: KnownValue): boolean => field !== undefined && LAST_NAME.test(field);
+const isLast = ({ field }: KnownValue): boolean => field !== undefined && isLastNameField(field);
 const isWhole = (value: KnownValue): boolean =>
   value.field !== undefined && !isLast(value) && namesSomeoneWhole('', value.field);
 

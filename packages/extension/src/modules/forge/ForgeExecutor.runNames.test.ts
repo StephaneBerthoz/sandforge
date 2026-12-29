@@ -571,6 +571,45 @@ describe('a clone in the mode everything, the names of its other records', () =>
   );
 
   it.each(WAYS)(
+    'writes the last name alone of whoever wrote in, whom the case names in a field, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      const [first] = source.Case.rows;
+      const Description = 'J. Young-Durand signe, M. Young-Durand rappellera. A young man.';
+      source.Case.rows = [
+        {
+          ...first,
+          ContactId: null,
+          SuppliedName: 'Jean Young-Durand',
+          Subject: 'young durand rappelle',
+          Description,
+        },
+      ];
+      const ran = await clone('everything', how, { source });
+      const copy = ran.copies.get(CASE)!;
+      const written = String(copy['SuppliedName']);
+      const [one, ...others] = written.split(' ');
+      const last = others.join(' ') || one;
+      const initial = others.length > 0 ? `${one![0]}. ` : '';
+      expect(written).not.toMatch(/Jean|Young|Durand/);
+      expect(copy['Subject']).toBe(`${last} rappelle`);
+      expect(copy['Description']).toBe(
+        `${initial}${last} signe, M. ${last} rappellera. A young man.`,
+      );
+
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, { [CASE]: { Description } });
+      expect(left.verdict).toBe('left');
+      expect(left.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([
+        expect.objectContaining({ fieldApiName: 'Description', as: 'name', records: 1 }),
+      ]);
+
+      const standard = await clone('standard', how, { source });
+      expect(standard.copies.get(CASE)).toMatchObject({ Description });
+    },
+  );
+
+  it.each(WAYS)(
     'writes the first name alone of the contact a case is about, read %s',
     async (_way, how) => {
       const source: Org = structuredClone(SOURCE);

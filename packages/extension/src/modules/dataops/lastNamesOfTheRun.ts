@@ -19,6 +19,7 @@ import { isAGermanWord, isAParticle, isNoOnesName, readsAs } from './commonLastN
 import { isFirstNameToo } from './commonWordNames.js';
 import { CAPITAL } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
+import { initialBeside } from './lastNameParts.js';
 import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastNameAlone.js';
 import type { NamedInText } from './textRedaction.js';
 
@@ -36,6 +37,8 @@ export interface LastName {
   readonly written: string | null;
   /** Whether it says no one but after a civility: "Service", or whoever wrote in under a name no address proves. */
   readonly titled?: true;
+  /** The initials of their first names, each with the one written for it (`initialsOf`). */
+  readonly initials?: string;
 }
 
 /** A last name, or a word of one, as a text is looked up for it. */
@@ -111,6 +114,9 @@ export class LastNamesOfTheRun {
   /** By the id of their person's record. */
   private readonly byId = new Map<string, LastName>();
 
+  /** Of those a field of a record names whole, by the id of that record. */
+  private readonly byField = new Map<string, LastName[]>();
+
   /** One person of each, and of each word a person is called by of a longer one. */
   private readonly byName = new Map<string, LastName>();
   private readonly byPart = new Map<string, LastName>();
@@ -125,18 +131,48 @@ export class LastNamesOfTheRun {
    *
    * @param id - The key of their record; absent, of no record a text may be about.
    * @param words - The words of the last name, folded.
+   * @param of - The initials of their first name (`initialsOf`), and whether
+   *   it says them after a civility alone.
    */
-  add(id: string | undefined, words: readonly string[], written: string | null): void {
+  add(
+    id: string | undefined,
+    words: readonly string[],
+    written: string | null,
+    { initials = '', titled = false }: { initials?: string; titled?: boolean } = {},
+  ): void {
     const last = words.join(' ');
-    const one: LastName = { last, written, ...(isNoOnesName(words) ? { titled: true } : {}) };
-    if (id !== undefined && !this.byId.has(id)) this.byId.set(id, one);
+    const one: LastName = {
+      last,
+      written,
+      ...(titled || isNoOnesName(words) ? { titled: true } : {}),
+      ...(initials === '' ? {} : { initials }),
+    };
+    if (id !== undefined) this.addTo(id, one);
     if (!this.byName.has(last)) this.byName.set(last, one);
     for (const part of partsOf(words)) if (!this.byPart.has(part)) this.byPart.set(part, one);
   }
 
-  /** The last name of a record's person. */
-  of(id: string): LastName | undefined {
-    return this.byId.get(id);
+  /** Take it for the person of a record; of one it holds already, the initial of another first name of theirs. */
+  private addTo(id: string, one: LastName): void {
+    const held = this.byId.get(id);
+    if (held === undefined) this.byId.set(id, one);
+    else if (held.last === one.last && one.initials && !held.initials?.includes(one.initials)) {
+      this.byId.set(id, { ...held, initials: (held.initials ?? '') + one.initials });
+    }
+  }
+
+  /** Take the last name of someone a field of a record names whole: its texts are about them as well. */
+  addByField(id: string, one: LastName): void {
+    const held = this.byField.get(id);
+    if (!held) this.byField.set(id, [one]);
+    else if (!held.some(({ last }) => last === one.last)) held.push(one);
+  }
+
+  /** The last names of the people a record is about: its own, then those its fields name. */
+  of(id: string): readonly LastName[] {
+    const own = this.byId.get(id);
+    const named = this.byField.get(id) ?? [];
+    return own ? [own, ...named] : named;
   }
 
   /** The last name of anyone, by its words, folded, a space between two. */
@@ -222,7 +258,7 @@ function endOf(read: TextRead, at: number, { words, of }: Looked): LastNameFound
   let end = at + length;
   if (name === words.join(' ')) {
     // Two of its words side by side are one name, in their order or not: "Lopez Garcia".
-    const whole = length === 1 ? of.last.split(' ') : [];
+    const whole = length === 1 && of.last.includes(' ') ? of.last.split(' ') : [];
     for (let next = end; whole.includes(read.words[next]); next++) {
       if (read.name(at, next + 1 - at) === undefined) break;
       if (!isAParticle(read.words[next])) end = next + 1;
@@ -270,12 +306,13 @@ export function lastNameAloneAt(
   accepts: Accepts,
 ): LastNameFound | undefined {
   if (about.size === 0 || read.isCutBefore(at)) return undefined;
-  return longestAt(
-    read,
-    at,
-    about,
-    (there, { titled }) => titled !== true && accepts(saysInTheirText(there)),
-  );
+  return longestAt(read, at, about, (there, { titled, initials = '' }) => {
+    if (titled) return false;
+    // "J. Young signs": beside their initial, the word is their name, whatever it says elsewhere.
+    const { text, start, end } = there;
+    const isTheirs = initialBeside(text, start, end, initials) !== undefined;
+    return accepts(isTheirs ? 'person' : saysInTheirText(there));
+  });
 }
 
 /**

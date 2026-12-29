@@ -1127,8 +1127,9 @@ mask:
   its own message alone, a tool's or a shared box's as often as a person's: the
   run's results and the verification of a clone's values say how many. The first
   name alone of someone the record points at, the contact of a task or of a
-  case, or of whoever wrote in about it with such an address, is looked for as
-  the record's own is, in a long text too: "Call Marie" on a task about Marie
+  case, or of whoever one of its fields names, the web name of a case or the
+  assistant of a contact, where the address or the name itself says a person,
+  "Jean Roy" and not "Microsoft Teams", is looked for as the record's own is, in a long text too: "Call Marie" on a task about Marie
   Dupont takes the first name written on her record. So does the first name of
   someone else beside a last name the run does not know, "Marie Martin" on that
   task: a capital says a last name no better than "Marie Monday". A first name
@@ -1152,7 +1153,10 @@ mask:
   word too, "Long", "Petit" or "Rosa", stays there where the sentence may say
   the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
   replaced where a title or the sentence says someone, "Mr Long" or "Long
-  called"; a street's stays, "rue Dupont". A first name the run does not know
+  called"; a street's stays, "rue Dupont". So is that of whoever one of the
+  record's fields names, "Roy called" on the case whose web name is Jean Roy.
+  The initial of their first name goes with it, "J. Roy", and so does the other
+  half of a name a hyphen joins, "Dupont-Martin". A first name the run does not know
   beside a last name replaced so, a relative's, becomes `[REDACTED]`: "Tor
   Dupont" on Marie Dupont's case. Someone else of that last name, after a
   title, takes the made-up one of the person the run holds. What stays as
@@ -1947,7 +1951,8 @@ those values. It writes nothing.
   for Jean-Pierre Roy; past 200,000 people, in its own order and spelling
   alone. A first or a last name alone is looked for in the records of its
   person and in those that point at them, "Rémi called" or "Roy called" on Rémi
-  Roy's record or on his case, by the rule of the short texts above, "Dean of
+  Roy's record or on his case, and on a case that holds his name as its web name,
+  by the rule of the short texts above, "Dean of
   Students" being no Dean's; the lookups are read with the record. In any other
   record it is not looked for, but for a last name after a title, "M. Roy":
   too many hold one that is nobody's. A record is counted once per field. A

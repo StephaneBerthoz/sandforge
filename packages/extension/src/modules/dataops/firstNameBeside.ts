@@ -27,7 +27,11 @@ import { opensASentence } from './lastNameAlone.js';
 /** A first name with its capital, two joined by a hyphen among them. */
 const FIRST = String.raw`(\p{Lu}[\p{L}\p{M}]*(?:-\p{Lu}?[\p{L}\p{M}]+)?)`;
 
-const BEFORE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}'\u2019.&-])${FIRST}[^\S\r\n]+$`, 'u');
+/** Right before it, their middle initial between them or not: "Tor K. Lindqvist". */
+const BEFORE = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}'\u2019.&-])${FIRST}[^\S\r\n]+(?:\p{Lu}\.[^\S\r\n]*)?$`,
+  'u',
+);
 const AFTER = new RegExp(
   String.raw`^([^\S\r\n]+|[^\S\r\n]*,[^\S\r\n]*)${FIRST}(?![\p{L}\p{M}\p{N}-])`,
   'u',

@@ -4,6 +4,7 @@ import { namePartOf } from '../autopilot/namedPersonFields.js';
 import {
   WHICH_FIRST_NAME,
   isFirstNameField,
+  isLastNameField,
   isMiddleNameField,
   isOtherFirstNameField,
   saysFirstName,
@@ -27,6 +28,15 @@ describe('firstNameFields', () => {
     expect(isMiddleNameField(field)).toBe(middle);
     expect(isOtherFirstNameField(field)).toBe(other);
     expect(saysFirstName(field)).toBe(says);
+  });
+
+  it('knows a field that holds a last name and nothing else', () => {
+    for (const field of ['LastName', 'Nachname__c', 'Nom__c', 'ns__Last_Name__c', 'LastName__pc']) {
+      expect(isLastNameField(field), field).toBe(true);
+    }
+    for (const field of ['FirstName', 'Name', 'Nom_du_site__c', 'SuppliedName', 'Prenom_Nom__c']) {
+      expect(isLastNameField(field), field).toBe(false);
+    }
   });
 
   it.each([...WHICH_FIRST_NAME])(

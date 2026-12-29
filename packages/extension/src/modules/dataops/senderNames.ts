@@ -60,6 +60,9 @@ const NOBODY: ReadonlySet<string> = setOf(`
   klantenservice verkoop inkoop administratie receptie boekhouding
 `);
 
+/** Whether a word is one a shared box, a service, a tool or a company is called by, folded. */
+export const isAWordOfNobody = (word: string): boolean => NOBODY.has(word);
+
 /** An address: the part before its `@`, a tag after a plus left out, and its domain. */
 const ADDRESS = /^([^\s@+]+)(?:\+[^\s@]*)?@([^\s@]+)$/;
 

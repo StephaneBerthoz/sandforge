@@ -19,6 +19,7 @@ describe('firstNamesBeside', () => {
     ["Lindqvist, Tor's file", 'Tor'],
     ['Rose Lindqvist called', 'Rose'],
     ['Mr Tor Lindqvist', 'Tor'],
+    ['vu Tor K. Lindqvist', 'Tor'],
   ])('finds the one of "%s"', (text, first) => {
     expect(beside(text)).toEqual([first]);
   });

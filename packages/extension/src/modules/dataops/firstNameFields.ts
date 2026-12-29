@@ -154,3 +154,12 @@ function wordsBeside(apiName: string, words: RegExp): string[] | undefined {
     .filter((word) => word !== '')
     .map((word) => word.toLowerCase());
 }
+
+/** The words of a field's API name that say it holds a last name: `LastName`, `Nachname__c`, `Nom_c`. */
+const LAST_NAME =
+  /^(?:\w+?__)?(?:last_?name|sur_?name|family_?name|nachname|nom|achternaam|apellidos?|sobrenome)(?:__p?c)?$/i;
+
+/** Whether a field holds a last name and nothing else, by its API name. */
+export function isLastNameField(apiName: string): boolean {
+  return LAST_NAME.test(apiName);
+}

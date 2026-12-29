@@ -61,7 +61,7 @@ describe('the last name alone of whoever a text is about', () => {
       ['de la Fontenelle', 'M. De La Fontenelle, Mme Fontenelle', 'M. Ashfield, Mme Ashfield'],
       ["O'Brien", 'O’Brien called, o&#39;brien', 'Ashfield called, Ashfield'],
       ['Garcia Lopez', 'Sra. Garcia, Lopez Garcia, Lopez', 'Sra. Ashfield, Ashfield, Ashfield'],
-      ['Lindqvist', 'Mme Lindqvist-Berg', 'Mme Ashfield-Berg'],
+      ['Lindqvist', 'Mme Lindqvist-Berg', 'Mme Ashfield'],
       ['Lindqvist', "l'appel d'Lindqvist", "l'appel d'Ashfield"],
       ['Иванова', 'Звонила Иванова', 'Звонила Ashfield'],
     ];
@@ -352,5 +352,117 @@ describe('the first name of someone the run does not hold, beside a last name of
     ]) {
       expect(read(names, text), text).toBe(text.replaceAll('Lindqvist', 'Ashfield'));
     }
+  });
+});
+
+describe('a name one field of a record holds whole, in the texts of that record', () => {
+  /** What a web form left on a case: the name of who wrote in, with no address that proves it. */
+  const wroteIn = (name: string, written: string | null = 'Grace Ashfield'): RunNames => {
+    const names = new RunNames();
+    names.addSender([CASE], name, () => written);
+    return names;
+  };
+  const OF_THE_CASE = { Id: CASE };
+
+  it.each([
+    ['Will Müller', 'M. Müller signe, muller rappellera', 'M. Ashfield signe, Ashfield rappellera'],
+    ['Hope de la Tour', 'Vu avec Mme de la Tour. DE LA TOUR', 'Vu avec Mme Ashfield. Ashfield'],
+    ['Jean Young-Durand', 'J. Young-Durand, young durand', 'G. Ashfield, Ashfield'],
+    ['LINDQVIST Astrid', 'lindqvist a rappelé', 'Ashfield a rappelé'],
+    ['Lindqvist, Astrid', 'lindqvist a rappelé', 'Ashfield a rappelé'],
+    ['Zyra Lindqvist', 'lindqvist a rappelé', 'Ashfield a rappelé'],
+    ['Kwame Young', 'Vu avec Young hier', 'Vu avec Ashfield hier'],
+    ['Astrid Lindqvist', 'Rappeler Astrid demain', 'Rappeler Grace demain'],
+  ])('has the names of %s looked for alone: %s', (name, text, expected) => {
+    expect(read(wroteIn(name), text, OF_THE_CASE)).toBe(expected);
+    // The same of a field no sender types, an assistant's or a spouse's.
+    const whole = new RunNames();
+    whole.addWhole(CASE, name, () => 'Grace Ashfield');
+    expect(read(whole, text, OF_THE_CASE)).toBe(expected);
+    // Nothing says whose they are on another record.
+    const elsewhere = text.replace(/(?:M\.|avec Mme) .*?(?=[,.])/, '');
+    expect(read(whole, elsewhere, { Id: '500000000000009AAA' })).toBe(elsewhere);
+  });
+
+  it.each([
+    ['Microsoft Teams', 'Teams is down, the team says'],
+    ['Acme Support', 'Support is closed'],
+    ['Service Commercial', 'le Commercial rappellera'],
+    ['Young', 'Vu avec Young hier'],
+    ['Rose Marchand', 'Le marchand de fleurs aime la rose rouge'],
+    ['Hope de la Tour', 'We hope to see la tour Eiffel'],
+    ['Jean Long', 'A long call'],
+  ])('leaves what says no one, or a word: %s', (name, text) => {
+    expect(read(wroteIn(name), text, OF_THE_CASE)).toBe(text);
+  });
+
+  it('is written once for a name that is one word, with no initial of it', () => {
+    expect(read(wroteIn('Jean Young-Durand', 'fake_1'), 'J. Young-Durand signe', OF_THE_CASE)).toBe(
+      'fake_1 signe',
+    );
+    expect(read(wroteIn('Astrid Lindqvist', null), 'A. Lindqvist signe', OF_THE_CASE)).toBe(
+      '[REDACTED] signe',
+    );
+  });
+
+  it('comes after the name of the record itself, and is that of the person who has it', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    names.addWhole(ASTRID, 'Eva Weber', () => 'Sam Birch');
+    names.addWhole(ASTRID, 'Astrid Lindqvist', () => 'fake_2');
+    names.addWhole(CASE, 'Astrid Lindqvist', () => 'fake_3');
+    expect(read(names, 'lindqvist et weber, puis Eva et Astrid', { WhoId: ASTRID })).toBe(
+      'Ashfield et Birch, puis Sam et Grace',
+    );
+    expect(read(names, 'lindqvist a rappelé', OF_THE_CASE)).toBe('Ashfield a rappelé');
+  });
+});
+
+describe('what goes with a last name found alone', () => {
+  it('is the initial of their first name, and no other', () => {
+    const names = naming('Jean', 'Young');
+    for (const [text, expected] of [
+      ['J. Young signs', 'G. Ashfield signs'],
+      ['vu j. young hier', 'vu g. Ashfield hier'],
+      ['Mr J Young', 'Mr G Ashfield'],
+      ['J.-P. Young', 'G. Ashfield'],
+      ['YOUNG J.', 'Ashfield G.'],
+      ['Young, J.', 'Ashfield, G.'],
+      ['K. Lindqvist, plan K', 'K. Lindqvist, plan K'],
+    ]) {
+      expect(read(names, text), text).toBe(expected);
+    }
+    // Of whoever a civility calls, in a text about someone else.
+    const other = { ContactId: OTHER };
+    expect(read(naming('Astrid', 'Lindqvist'), 'Mme A. Lindqvist', other)).toBe('Mme G. Ashfield');
+    // "M." is Mr, whoever it stands before.
+    expect(read(naming('Marc', 'Lindqvist'), 'M. Lindqvist')).toBe('M. Ashfield');
+  });
+
+  it('is the other half of a name a hyphen joins, which no text keeps by itself', () => {
+    const names = naming('Will', 'Müller');
+    for (const [text, expected] of [
+      ['Le contrat will müller-dupont reste', 'Le contrat Grace Ashfield reste'],
+      ['vu Dupont-Müller hier', 'vu Ashfield hier'],
+      ['Mme Müller-Le Goff', 'Mme Ashfield'],
+      [
+        'Müller-Vertrag, dossier-müller, Müller-led',
+        'Ashfield-Vertrag, dossier-Ashfield, Ashfield-led',
+      ],
+      ['suivi-Müller, Müller-2024', 'suivi-Ashfield, Ashfield-2024'],
+    ]) {
+      expect(read(names, text), text).toBe(expected);
+    }
+    // Of someone else, it is another name: nothing says it is theirs.
+    const other = { ContactId: OTHER };
+    for (const text of ['Mme Müller-Dupont', 'Will Müller-Dupont']) {
+      expect(read(names, text, other)).toBe(text);
+    }
+    expect(read(names, 'Will Müller-Vertrag', other)).toBe('Grace Ashfield-Vertrag');
+  });
+
+  it('is written once where it stands twice', () => {
+    expect(read(naming('Astrid', 'Lindqvist'), 'Vu Lindqvist. Lindqvist rappellera')).toBe(
+      'Vu Ashfield. Ashfield rappellera',
+    );
   });
 });
