@@ -13,11 +13,18 @@
  * it stays. One whose contact or account never comes back is gone as it is.
  */
 
-import { recordWriteHeaders, type ForgeRemovalSteps } from '@sandforge/shared';
+import { limitCauseOf, recordWriteHeaders, type ForgeRemovalSteps } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  allowedFor,
+  limitNoteText,
+  limitSplitting,
+  sendSplittingOnLimits,
+  type CallKey,
+} from '../../core/common/governorLimit.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { saveAnswersOf } from '../checkpoint/saveAnswers.js';
+import { saveAnswersOf, type SaveAnswer } from '../checkpoint/saveAnswers.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunKept, SyncRunRemovalState, SyncUndeleteObject } from './SyncRunCreations.js';
@@ -114,6 +121,15 @@ interface Relation {
   account: string;
   values: Record<string, unknown>;
 }
+
+/** One to make, under the id the run kept it by. */
+interface Making {
+  id: string;
+  relation: Relation;
+}
+
+/** What the sizes of its calls are kept under. */
+const MADE_AGAIN: CallKey = { objectApiName: ACCOUNT_CONTACT_RELATION, op: 'insert' };
 
 const pairOf = ({ contact, account }: Pick<Relation, 'contact' | 'account'>): string =>
   `${keyOf(contact)} ${keyOf(account)}`;
@@ -229,7 +245,7 @@ export async function relationsMadeAgain(input: RelationsAgainInput): Promise<Sy
         ),
       );
       const toComeBack = new Set(undeleted.left.map(keyOf));
-      const making: Array<{ id: string; relation: Relation }> = [];
+      const making: Making[] = [];
       for (const id of missing) {
         const relation = relations.get(keyOf(id));
         if (!relation) {
@@ -252,39 +268,46 @@ export async function relationsMadeAgain(input: RelationsAgainInput): Promise<Sy
         }
       }
       const from = Date.now() + (await orgAheadOf(org)) - CLOCK_LEEWAY_MS;
-      for (let at = 0; at < making.length; at += RECORDS_PER_CALL) {
-        const call = making.slice(at, at + RECORDS_PER_CALL);
-        if (stopped()) {
-          settle(
-            call.map(({ id }) => id),
-            'notReached',
-          );
-          continue;
-        }
-        wrote = true;
-        try {
-          const answers = saveAnswersOf(
-            await create(
-              ACCOUNT_CONTACT_RELATION,
-              call.map(({ relation }) => ({ ...relation.values })),
-            ),
-          );
-          call.forEach(({ id }, place) => {
+      const { sizes, allowance } = limitSplitting();
+      await sendSplittingOnLimits<Making, SaveAnswer & { lost?: true }>(stopped() ? [] : making, {
+        key: MADE_AGAIN,
+        sizes,
+        allowance,
+        beforeEachSend: () => (stopped() ? 'stop' : undefined),
+        send: async (part) => {
+          wrote = true;
+          try {
+            const rows = part.map(({ relation }) => ({ ...relation.values }));
+            return { answers: saveAnswersOf(await create(ACCOUNT_CONTACT_RELATION, rows)) };
+          } catch (err: unknown) {
+            // It may have gone through all the same: the next removal finds the pair then.
+            const error = extractErrorMessage(err);
+            return { answers: part.map(() => ({ success: false, error, lost: true })) };
+          }
+        },
+        limited: (answer) =>
+          answer?.error !== undefined && !answer.lost ? limitCauseOf([answer.error]) : undefined,
+        settle: (part, answers, again, notes) =>
+          part.forEach(({ id }, place) => {
             const answer = answers.at(place);
+            if (again.has(place)) return;
             if (answer?.success === true && answer.id !== undefined) {
               madeAgain[id] = answer.id;
               settle([id], 'madeAgain');
-            } else settle([id], 'refused', answer?.error ?? 'The org gave no reason.');
-          });
-        } catch (err: unknown) {
-          // It may have gone through all the same: the next removal finds the pair then.
-          settle(
-            call.map(({ id }) => id),
-            'refused',
-            extractErrorMessage(err),
-          );
-        }
-      }
+              return;
+            }
+            settle([id], 'refused', answer?.error ?? 'The org gave no reason.');
+            const note = notes.get(place);
+            if (note !== undefined) {
+              reasons.add(limitNoteText(note, allowedFor(allowance, MADE_AGAIN), 'removal'));
+            }
+          }),
+      });
+      const ofAll = making.map(({ id }) => id);
+      settle(
+        ofAll.filter((id) => !became.has(keyOf(id))),
+        'notReached',
+      );
       const stamped = Object.entries(madeAgain).flatMap(([was, id]) =>
         stampsFor?.(was) ? [id] : [],
       );

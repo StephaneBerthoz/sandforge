@@ -190,6 +190,39 @@ describe('relationsMadeAgain', () => {
     expect(nowhere).toMatchObject({ left: [R1], gone: [], objects: [{ refused: 1 }] });
   });
 
+  it('sends again in smaller calls those a limit of a trigger of the target refused', async () => {
+    const kept = [1, 2, 3, 4].map((n) => {
+      const contact = fakeId('003', 10 + n);
+      org.add('Contact', { Id: contact, AccountId: A1 });
+      return { Id: fakeId('07k', 20 + n), ContactId: contact, AccountId: A2, IsActive: true };
+    });
+    const ids = kept.map(({ Id }) => Id);
+    const create = vi.fn(async (objectApiName: string, records: Array<Record<string, unknown>>) =>
+      records.length > 2
+        ? records.map(() => ({
+            success: false,
+            errors: [
+              {
+                statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+                message: 'Relation_Trigger: System.LimitException: Too many SOQL queries: 101',
+              },
+            ],
+          }))
+        : org.create(objectApiName, records),
+    );
+
+    const outcome = await again({
+      undeleted: undeletes({ gone: ids }),
+      kept: { backup: 'sync-before', ids },
+      backups: reading(...kept),
+      create,
+    });
+
+    expect(create.mock.calls.map(([, records]) => records.length)).toEqual([4, 1, 2, 1]);
+    expect(outcome.objects[0]).toMatchObject({ madeAgain: 4, refused: 0, reasons: [] });
+    expect(outcome.left).toEqual([]);
+  });
+
   it('finds back one made by a call that broke before its answer, and makes it once', async () => {
     const broke = await again({
       create: async (objectApiName, records) => {
@@ -214,6 +247,19 @@ describe('relationsMadeAgain', () => {
       gone: [],
       cancelled: true,
       objects: [{ notReached: 1, goneForGood: 0 }],
+    });
+
+    // Stopped while it read what it would make: nothing is sent either.
+    const late = new AbortController();
+    const whileReading = {
+      batches: async () => {
+        late.abort();
+        return reading(HELD).batches();
+      },
+    };
+    expect(await again({ signal: late.signal, backups: whileReading })).toMatchObject({
+      left: [R1],
+      objects: [{ notReached: 1 }],
     });
 
     const undeleted = undeletes({ left: [R1], gone: [] });

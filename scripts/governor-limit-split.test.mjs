@@ -133,6 +133,13 @@ export const WRITERS = [
   },
   {
     module: 'Sync',
+    file: 'packages/extension/src/modules/sync/relationsMadeAgain.ts',
+    writes:
+      'the relations of contacts to other accounts the removal of a sync makes again, the ' +
+      'panel’s and the command line’s',
+  },
+  {
+    module: 'Sync',
     file: 'packages/extension/cli/sandforge-sync.ts',
     writes: 'the links of the files a sync copies, through Forge’s file copy',
     exempt:
