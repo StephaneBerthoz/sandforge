@@ -25,6 +25,22 @@ vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal)
   },
 }));
 
+/** What happens once a masking looked for another of its org, before it notes that it begins. */
+const looked = vi.hoisted(() => ({ then: undefined as (() => void) | undefined }));
+
+vi.mock('../src/modules/dataops/maskingElsewhere.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../src/modules/dataops/maskingElsewhere.js')>();
+  return {
+    ...actual,
+    maskingsElsewhere: (...asked: Parameters<typeof actual.maskingsElsewhere>) => {
+      const found = actual.maskingsElsewhere(...asked);
+      looked.then?.();
+      return found;
+    },
+  };
+});
+
 // The org is reached through these three, and through nothing else.
 vi.mock('./sfSession.js', () => ({ loadOrg: vi.fn() }));
 vi.mock('../src/core/connection/AuthProvider.js', () => ({
@@ -143,6 +159,7 @@ describe('sandforge-dataops after a masking that stopped', () => {
 
   afterEach(() => {
     meanwhile.happens = undefined;
+    looked.then = undefined;
     vi.useRealTimers();
     vi.restoreAllMocks();
     process.exitCode = undefined;
@@ -205,11 +222,11 @@ describe('sandforge-dataops after a masking that stopped', () => {
     'gives the code of the masking that lost, of two started together, where a script reads it: %s %s %s',
     async (...line) => {
       rmSync(storageWrittenDirOf(), { recursive: true, force: true });
-      let reads = 0;
-      // Past what the command and its run looked at before the question.
-      meanwhile.happens = () => {
-        reads += 1;
-        if (reads === 2) otherBegins();
+      let looks = 0;
+      // Past the look of the command, before its question, and that of its run.
+      looked.then = () => {
+        looks += 1;
+        if (looks === 2) otherBegins();
       };
       try {
         expect(await run(...line)).toBe(1);
@@ -218,6 +235,7 @@ describe('sandforge-dataops after a masking that stopped', () => {
       }
 
       const answer = JSON.parse(stdout) as Printed;
+      expect(looks).toBe(2);
       expect(answer.refused?.code).toBe('MASKING_UNDER_WAY');
       expect(answer.refused?.message).toContain('run run-other');
       expect(stderr).toMatch(/^refused \(MASKING_UNDER_WAY\): .*run run-other/m);
