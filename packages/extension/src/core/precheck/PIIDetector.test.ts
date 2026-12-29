@@ -6,6 +6,8 @@ import {
   personalFieldsByApiName,
 } from './PIIDetector';
 import type { FieldDescribe } from './PIIDetector';
+import { realDescribe } from '../../test/realDescribes.js';
+import realDescribesIndex from '../../test/describes/index.json';
 
 function field(
   apiName: string,
@@ -616,6 +618,21 @@ describe('PIIDetector', () => {
       expect(contactPointOf('Hotel_Name__c', 'string')).toBeUndefined();
       expect(contactPointOf('Mailbox_Size__c', 'string')).toBeUndefined();
       expect(contactPointOf('Description', 'textarea')).toBeUndefined();
+    });
+
+    it('names one standard field alone under a type that says otherwise, the copy of an email’s sender', () => {
+      // A choice, a link or a lookup is copied as it is read: whichever holds
+      // an address is one this function must name.
+      const typed = new Set(['email', 'phone', 'string', 'textarea', 'encryptedstring']);
+      const { objects } = realDescribesIndex;
+      const named = objects.flatMap((object) =>
+        Object.entries(realDescribe(object)?.fields ?? {})
+          .filter(([name, [type]]) => !typed.has(type) && contactPointOf(name, type) !== undefined)
+          .map(([name, [type]]) => `${object}.${name}: ${type}`),
+      );
+
+      expect(objects.length).toBeGreaterThan(70);
+      expect(named).toEqual(['EmailMessage.ValidatedFromAddress: picklist']);
     });
   });
 
