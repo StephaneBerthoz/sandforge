@@ -1,3 +1,4 @@
+import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyOnce, lazyPart, loadOnce } from '../../utils/loadOnce';
 
 /*
@@ -51,6 +52,30 @@ export const QuickSyncFlow = lazyOnce(loadQuickSyncFlow);
  */
 export function preloadQuickSyncFlow(): void {
   loadQuickSyncFlow().then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+/** A simulation's results, loaded once for their `lazy` and their preload alike (`loadOnce`). */
+const loadSimulationResults = loadOnce(() =>
+  withEnglish(() => import('./SyncSimulationResults'), ['productionEndpoints', 'syncNotes'])().then(
+    (module) => ({ default: module.SyncSimulationResults }),
+  ),
+);
+
+/**
+ * What a simulation found, which the page shows once Simulate has answered,
+ * with the wordings its notes are told by in the language of the panel and
+ * their English (`syncNotes`): some 60 kB that, parsed with the page, took it
+ * past what a page may parse before it paints. Fetched once the Sync tab has
+ * painted ({@link preloadSimulationResults}).
+ */
+export const SyncSimulationResults = lazyOnce(loadSimulationResults);
+
+/** Fetch a simulation's results without drawing them, as {@link preloadQuickSyncFlow} does. */
+export function preloadSimulationResults(): void {
+  loadSimulationResults().then(
     () => undefined,
     () => undefined,
   );

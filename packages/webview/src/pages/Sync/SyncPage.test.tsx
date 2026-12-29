@@ -184,6 +184,8 @@ const assignRightAnswer = vi.hoisted(() => ({
 const schedulesUnreadable = vi.hoisted(() => ({ value: false }));
 /** Quick Sync's flow fetched ahead, once the Sync tab has painted. */
 const quickSyncPreloaded = vi.hoisted(() => ({ count: 0 }));
+/** A simulation's results fetched ahead, once the Sync tab has painted. */
+const simulationPreloaded = vi.hoisted(() => ({ count: 0 }));
 /**
  * A stand-in for Quick Sync's flow, saying its run under way or not, which
  * breaks when its button is pressed; null draws the real flow.
@@ -207,6 +209,7 @@ vi.mock('./syncPanels', async () => {
   const { ConflictListPanel } = await import('./ConflictListPanel');
   const { ConflictResolutionPanel } = await import('./ConflictResolutionPanel');
   const { QuickSyncFlow } = await import('./QuickSync/QuickSyncFlow');
+  const { SyncSimulationResults } = await import('./SyncSimulationResults');
   const { useEffect, useState } = await import('react');
   const BreakingFlow = ({
     onRunChange,
@@ -228,6 +231,10 @@ vi.mock('./syncPanels', async () => {
       quickSyncBreaks.running === null ? <QuickSyncFlow {...props} /> : <BreakingFlow {...props} />,
     preloadQuickSyncFlow: () => {
       quickSyncPreloaded.count++;
+    },
+    SyncSimulationResults,
+    preloadSimulationResults: () => {
+      simulationPreloaded.count++;
     },
     SyncHistoryPanel,
     RealTimeSyncPanel,
@@ -3302,6 +3309,12 @@ describe('SyncPage header while Quick Sync is open', () => {
     render(<SyncPage />);
     expect(screen.getByTestId('quick-sync-card')).toBeDefined();
     expect(quickSyncPreloaded.count).toBeGreaterThan(0);
+  });
+
+  it('fetches what shows a simulation’s results once the Sync tab has painted, for them to show as it answers', () => {
+    simulationPreloaded.count = 0;
+    render(<SyncPage />);
+    expect(simulationPreloaded.count).toBeGreaterThan(0);
   });
 
   /** The extension's word that it began the run of `operationId`, its guard past. */

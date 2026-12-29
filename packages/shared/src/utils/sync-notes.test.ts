@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { syncNoteKeys, syncNoteWords } from './sync-notes.js';
 
-const NOTES = 'sync.simulation.notes';
+const NOTES = 'syncNotes';
 
 describe('syncNoteWords', () => {
   it('gives the key of a note and what it holds, a count as a number', () => {

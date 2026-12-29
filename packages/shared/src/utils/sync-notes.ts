@@ -32,7 +32,7 @@ function owedWhy(reason: string, before: string, after: string): Wording[] {
   const key = `sync.written.owedWhy.${reason}`;
   return [
     wording(key, `${before}${after}`),
-    wording([key, 'sync.simulation.notes.targetWords'], `${before} ({{refusal}})${after}`),
+    wording([key, 'syncNotes.targetWords'], `${before} ({{refusal}})${after}`),
   ];
 }
 
@@ -86,14 +86,8 @@ const LISTS: WordingLists = {
   ],
   /** What holds a value the target keeps unique. */
   holders: [
-    wording(
-      'sync.simulation.notes.heldBySeveral',
-      'several records of the target hold already ({{number}})',
-    ),
-    wording(
-      'sync.simulation.notes.heldByAnEarlier',
-      'a record sent before them holds ({{number}})',
-    ),
+    wording('syncNotes.heldBySeveral', 'several records of the target hold already ({{number}})'),
+    wording('syncNotes.heldByAnEarlier', 'a record sent before them holds ({{number}})'),
   ],
   /** Why a lookup of a record an earlier run wrote is still owed. */
   owedWhy: [
@@ -125,83 +119,71 @@ const LISTS: WordingLists = {
     ),
   ],
   /** What writes an object whose write finds no record by a key. */
-  writtenBy: [
-    wording('sync.simulation.notes.byInsert', 'insert'),
-    wording('sync.simulation.notes.byDelete', 'delete'),
-  ],
+  writtenBy: [wording('syncNotes.byInsert', 'insert'), wording('syncNotes.byDelete', 'delete')],
   /** Why the deletions of an object are kept, and what lets them through. */
   kept: [
-    wording('sync.simulation.notes.keptRefused', 'records of {{names}} were not all written'),
+    wording('syncNotes.keptRefused', 'records of {{names}} were not all written'),
     wording(
-      'sync.simulation.notes.keptCutAtMost',
+      'syncNotes.keptCutAtMost',
       'the read of {{names}} stopped at the most a run reads of an object',
     ),
+    wording('syncNotes.keptCut', 'the read of {{names}} stopped at the bound of the run'),
+    wording('syncNotes.keptLeftOut', '{{names}} was left out of the run'),
     wording(
-      'sync.simulation.notes.keptCut',
-      'the read of {{names}} stopped at the bound of the run',
-    ),
-    wording('sync.simulation.notes.keptLeftOut', '{{names}} was left out of the run'),
-    wording(
-      'sync.simulation.notes.keptWithoutLookup',
+      'syncNotes.keptWithoutLookup',
       'records of {{names}} went without a lookup the target would not take or was not given',
     ),
   ],
   keptWays: [
-    wording('sync.simulation.notes.keptWayRefused', 'fix what refused those records'),
+    wording('syncNotes.keptWayRefused', 'fix what refused those records'),
     wording(
-      'sync.simulation.notes.keptWayCut',
+      'syncNotes.keptWayCut',
       'raise that bound (sandforge.sync.maxRecordsPerObject, --max-records-per-object on the ' +
         'command line; {{max}} at most) so that the run reads {{names}} whole',
     ),
+    wording('syncNotes.keptWayLeftOut', 'settle what left {{names}} out, which its own line says'),
     wording(
-      'sync.simulation.notes.keptWayLeftOut',
-      'settle what left {{names}} out, which its own line says',
-    ),
-    wording(
-      'sync.simulation.notes.keptWayWithoutLookup',
+      'syncNotes.keptWayWithoutLookup',
       'settle what the lines of {{names}} say of that lookup',
     ),
   ],
   /** What still hangs from the records kept, and what lets their deletion through. */
   hanging: [
     wording(
-      ['sync.simulation.notes.hangingLeft', 'sync.simulation.notes.hangingLeftByFilter'],
+      ['syncNotes.hangingLeft', 'syncNotes.hangingLeftByFilter'],
       '{{count}} record(s) of {{object}} still hang from them there and would be deleted with ' +
         'them. The filter of {{_}} leaves them out, only the target holds them, someone moved ' +
         'them there, or the run does not write that lookup or leaves it to the target',
     ),
     wording(
-      ['sync.simulation.notes.hangingLeft', 'sync.simulation.notes.hangingLeftByRun'],
+      ['syncNotes.hangingLeft', 'syncNotes.hangingLeftByRun'],
       '{{count}} record(s) of {{object}} still hang from them there and would be deleted with ' +
         'them. Only the target holds them, someone moved them there, or the run does not write ' +
         'that lookup or leaves it to the target',
     ),
     wording(
-      'sync.simulation.notes.hangingKept',
+      'syncNotes.hangingKept',
       '{{count}} record(s) of {{object}} the run keeps in the target still hang from them ' +
         'there and would be deleted with them',
     ),
     wording(
-      'sync.simulation.notes.hangingUnread',
+      'syncNotes.hangingUnread',
       'the target did not say which records of {{object}} hang from them there{{why?}}',
     ),
   ],
   hangingWays: [
     wording(
-      ['sync.simulation.notes.hangingWayLeft', 'sync.simulation.notes.hangingWayWiden'],
+      ['syncNotes.hangingWayLeft', 'syncNotes.hangingWayWiden'],
       'move or delete those records of {{object}} there, or widen the filter of {{_}} so that ' +
         'the run reads them',
     ),
+    wording('syncNotes.hangingWayLeft', 'move or delete those records of {{object}} there'),
     wording(
-      'sync.simulation.notes.hangingWayLeft',
-      'move or delete those records of {{object}} there',
-    ),
-    wording(
-      'sync.simulation.notes.hangingWayKept',
+      'syncNotes.hangingWayKept',
       'settle what the lines of {{object}} say of those it keeps',
     ),
     wording(
-      'sync.simulation.notes.hangingWayUnread',
+      'syncNotes.hangingWayUnread',
       'give the user the run writes as access to {{object}} there',
     ),
   ],
@@ -211,49 +193,49 @@ const LISTS: WordingLists = {
 const SENTENCES: readonly Wording[] = [
   // An object the target takes no record of.
   wording(
-    'sync.simulation.notes.notInTarget',
+    'syncNotes.notInTarget',
     'Object is not in the target org, or the user the run writes as cannot see it: {{object}}.' +
       NONE_SENT,
   ),
   wording(
-    'sync.simulation.notes.notCreateable',
+    'syncNotes.notCreateable',
     'Object is not createable on target org: the user the run writes as may not create ' +
       `{{object}} records there.${NONE_SENT}`,
   ),
   wording(
-    'sync.simulation.notes.notUpdateable',
+    'syncNotes.notUpdateable',
     'Object is not updateable on target org: the user the run writes as may not edit ' +
       `{{object}} records there.${NONE_SENT}`,
   ),
   wording(
-    'sync.simulation.notes.notDescribed',
+    'syncNotes.notDescribed',
     'The target org did not describe {{object}}{{why?}}, so what it takes could not be told ' +
       'and none of its records were sent.',
   ),
   wording(
-    'sync.simulation.notes.notAKey',
+    'syncNotes.notAKey',
     'The upsert of {{object}} matches on {{field}}, which the target org does not match an ' +
       'upsert on: it takes an External ID field, the Id, or a field its describe marks ' +
       `idLookup; or, in a run that writes one way only, match on it as a field.${NONE_SENT}`,
   ),
   wording(
-    'sync.simulation.notes.notAMatchKey',
+    'syncNotes.notAMatchKey',
     '{{object}} is matched on {{field}}, which the target org cannot find a record by as the ' +
       `run writes it. Match on another field, or on an External ID field.${NONE_SENT}`,
   ),
   wording(
-    'sync.simulation.notes.matchKeyUnread',
+    'syncNotes.matchKeyUnread',
     '{{object}} is matched on {{fields}}, and the target org could not be read for its key: ' +
       'none of its records were sent.',
   ),
   wording(
-    ['sync.simulation.notes.matchKeyReadRefused', 'sync.simulation.notes.matchKeyIndexed'],
+    ['syncNotes.matchKeyReadRefused', 'syncNotes.matchKeyIndexed'],
     '{{object}} is matched on {{fields}}, and the target org refused the read of its key ' +
       '({{why}}). {{field}} is an External ID field already: run it again once the org answers, ' +
       `or match it on another field.${NONE_SENT}`,
   ),
   wording(
-    ['sync.simulation.notes.matchKeyReadRefused', 'sync.simulation.notes.matchKeyNotIndexed'],
+    ['syncNotes.matchKeyReadRefused', 'syncNotes.matchKeyNotIndexed'],
     '{{object}} is matched on {{fields}}, and the target org refused the read of its key ' +
       `({{why}}). Match it on an External ID field, which the org indexes.${NONE_SENT}`,
   ),
@@ -264,43 +246,43 @@ const SENTENCES: readonly Wording[] = [
     "The standard price book is matched to the target org's, never written.",
   ),
   wording(
-    'sync.simulation.notes.pricesReplaced',
+    'syncNotes.pricesReplaced',
     "{{pairs}}: price(s) in a currency the target does not hold active replaced by the source's " +
       'own price in the currency written, for the same product and price book.',
   ),
   wording(
-    'sync.simulation.notes.pricesConverted',
+    'syncNotes.pricesConverted',
     '{{pairs}}: no price in the currency written in the source for the same product and price ' +
       "book, written in it at the amount converted at the source's rates.",
   ),
   wording(
-    'sync.simulation.notes.linePricesReplaced',
+    'syncNotes.linePricesReplaced',
     "{{pairs}}: price(s) replaced by the source's own price in the currency of the record their " +
       'lines belong to, for the same product and price book.',
   ),
   wording(
-    'sync.simulation.notes.linePricesConverted',
+    'syncNotes.linePricesConverted',
     '{{pairs}}: no price in the currency of the record their lines belong to in the source for ' +
       'the same product and price book, written in it at its amount converted.',
   ),
   wording(
-    'sync.simulation.notes.linePricesNone',
+    'syncNotes.linePricesNone',
     '{{pairs}}: no price in the currency of the record their lines belong to in the source for ' +
       'the same product and price book, and the price goes in another currency for other lines: ' +
       'the target refuses the lines of a record in it.',
   ),
   wording(
-    'sync.simulation.notes.pricesHeldWithTheirs',
+    'syncNotes.pricesHeldWithTheirs',
     `${HELD_BACK}read in a currency the target org does not hold active, [it stands|they stand] ` +
       "for the source's own price[|s] of [its|their] product and price book in the currency " +
       'written, which this run did not write.',
   ),
   wording(
-    'sync.simulation.notes.currency',
+    'syncNotes.currency',
     '{{count}} row(s) in {{from}} {{currency:currency}}: {{amounts:amounts}}.',
   ),
   wording(
-    'sync.simulation.notes.linesPricedApart',
+    'syncNotes.linesPricedApart',
     '{{count}} OpportunityLineItem record[|s]: [its price goes|their prices go] in {{from}} and ' +
       '[its opportunity|their opportunities] in {{to}}, and the target org refuses a line priced ' +
       'in another currency than its opportunity. Set {{field}} by no mapping, transformation or ' +
@@ -309,56 +291,52 @@ const SENTENCES: readonly Wording[] = [
 
   // Records the platform writes itself, linked to its own or left to it.
   wording(
-    'sync.simulation.notes.rolesLinked',
+    'syncNotes.rolesLinked',
     '{{count}} record(s) would be linked to the contact role the platform writes with their ' +
       'opportunity, for its contact, not written.',
   ),
   wording(
-    'sync.simulation.notes.relationsMade',
+    'syncNotes.relationsMade',
     '{{count}} record(s) would be linked to the relation the platform makes with their contact, ' +
       'for its account, not inserted.',
   ),
   wording(
-    ['sync.simulation.notes.relationsMade', 'sync.simulation.notes.relationsGivenLacking'],
+    ['syncNotes.relationsMade', 'syncNotes.relationsGivenLacking'],
     '{{count}} record(s) would be linked to the relation the platform makes with their contact, ' +
       "for its account, not inserted: an update gives it the source's fields it lacks " +
       '({{fields}}).',
   ),
   wording(
-    ['sync.simulation.notes.relationsHeld', 'sync.simulation.notes.relationsGivenOrKept'],
+    ['syncNotes.relationsHeld', 'syncNotes.relationsGivenOrKept'],
     `${LINKED_TO_A_RELATION}: an update gives it the fields it holds empty, and it keeps its ` +
       'own value of the others.',
   ),
   wording(
-    [
-      'sync.simulation.notes.relationsHeld',
-      'sync.simulation.notes.relationsGiven',
-      'sync.simulation.notes.relationsKept',
-    ],
+    ['syncNotes.relationsHeld', 'syncNotes.relationsGiven', 'syncNotes.relationsKept'],
     `${LINKED_TO_A_RELATION}: an update gives it the fields it holds empty ({{fields}}), and ` +
       KEEPS_ITS_VALUE,
   ),
   wording(
-    ['sync.simulation.notes.relationsHeld', 'sync.simulation.notes.relationsGiven'],
+    ['syncNotes.relationsHeld', 'syncNotes.relationsGiven'],
     `${LINKED_TO_A_RELATION}: an update gives it the fields it holds empty ({{fields}}).`,
   ),
   wording(
-    ['sync.simulation.notes.relationsHeld', 'sync.simulation.notes.relationsKept'],
+    ['syncNotes.relationsHeld', 'syncNotes.relationsKept'],
     `${LINKED_TO_A_RELATION}: ${KEEPS_ITS_VALUE}`,
   ),
-  wording('sync.simulation.notes.relationsHeld', `${LINKED_TO_A_RELATION}.`),
+  wording('syncNotes.relationsHeld', `${LINKED_TO_A_RELATION}.`),
   wording(
-    'sync.simulation.notes.relationsUnread',
+    'syncNotes.relationsUnread',
     'The relations the target holds of the contacts this run does not write could not be read: ' +
       "one of the source's with a contact's own account would be refused as a second one. {{why}}",
   ),
   wording(
-    'sync.simulation.notes.personContacts',
+    'syncNotes.personContacts',
     '{{count}} record(s) written by the platform with their person account, not sent: each ' +
       'would be linked to the contact the target holds with it.',
   ),
   wording(
-    'sync.simulation.notes.personAccountsGiven',
+    'syncNotes.personAccountsGiven',
     '{{count}} of the accounts would be given what [its|their] contact holds and [its|their] ' +
       'own write does not carry ({{fields}}).',
   ),
@@ -373,158 +351,158 @@ const SENTENCES: readonly Wording[] = [
       'deletes with their account and never by themselves.',
   ),
   wording(
-    'sync.simulation.notes.trackedChanges',
+    'syncNotes.trackedChanges',
     '{{count}} tracked change[|s] left out: the platform writes them itself',
   ),
   wording(
-    'sync.simulation.notes.taskRelations',
+    'syncNotes.taskRelations',
     "{{count}} what relation[|s] left out: the platform writes them itself, from the task's WhatId",
   ),
   wording(
-    'sync.simulation.notes.eventRelations',
+    'syncNotes.eventRelations',
     "{{count}} what relation[|s] left out: the platform writes them itself, from the event's WhatId",
   ),
   wording(
-    'sync.simulation.notes.emailRelations',
+    'syncNotes.emailRelations',
     '{{count}} email relation[|s] left out: the platform writes them itself, from the ' +
       "email's addresses",
   ),
   wording(
-    'sync.simulation.notes.underTrackedChanges',
+    'syncNotes.underTrackedChanges',
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',
   ),
 
   // Records the target refuses by the key the write matches on.
   wording(
-    'sync.simulation.notes.emptyUpsertKey',
+    'syncNotes.emptyUpsertKey',
     '{{count}} record(s) carry no value in {{field}}: an upsert matches on it, and the target ' +
       'refuses a record without one.',
   ),
   wording(
-    'sync.simulation.notes.noIdToUpdate',
+    'syncNotes.noIdToUpdate',
     '{{count}} record(s) carry no Id: an update finds its record by Id, and the target refuses ' +
       'one without it.',
   ),
   wording(
-    'sync.simulation.notes.noIdToDelete',
+    'syncNotes.noIdToDelete',
     '{{count}} record(s) carry no Id: a delete sends ids alone, so the run leaves them out.',
   ),
   wording(
-    'sync.simulation.notes.idNotHeld',
+    'syncNotes.idNotHeld',
     '{{count}} record(s) carry an Id the target does not hold: [an upsert on the Id finds no ' +
       'record there and creates none|an update finds no record there|a delete finds no record ' +
       "there], and the target refuses it. Two orgs share a record's Id only when it was copied " +
       'with the org.',
   ),
   wording(
-    'sync.simulation.notes.upsertKeyAmbiguous',
+    'syncNotes.upsertKeyAmbiguous',
     '{{count}} record(s) match more than one record of the target on {{field}}: an upsert finds ' +
       'no single record to update, and the target refuses it.',
   ),
   wording(
-    'sync.simulation.notes.repeatedInCall',
+    'syncNotes.repeatedInCall',
     '{{count}} record(s) carry the {{field}} of another record of the same call: an upsert ' +
       'finds its record by its key, and the target refuses every record of a call whose key ' +
       'another carries (DUPLICATE_VALUE: Duplicate external id specified).',
   ),
   wording(
-    'sync.simulation.notes.repeatedInEarlierCall',
+    'syncNotes.repeatedInEarlierCall',
     '{{count}} record(s) carry the {{field}} of a record sent in an earlier call: the upsert ' +
       'finds the record that one created and updates it with theirs.',
   ),
   wording(
-    'sync.simulation.notes.repeatedInBatch',
+    'syncNotes.repeatedInBatch',
     '{{count}} record(s) carry the {{field}} of a record in another batch of the Bulk API job: ' +
       'the platform may write the batches at once, so whether each updates the record the other ' +
       'created or creates one of its own cannot be told before the run.',
   ),
   wording(
-    'sync.simulation.notes.matchKeyAmbiguous',
+    'syncNotes.matchKeyAmbiguous',
     '{{count}} record(s) match more than one {{object}} record of the target on their key ' +
       '({{fields}}): MATCH_KEY_AMBIGUOUS, the run writes over none of them.',
   ),
   wording(
-    'sync.simulation.notes.matchKeyRepeated',
+    'syncNotes.matchKeyRepeated',
     '{{count}} record(s) hold a key ({{fields}}) another record of the run holds too: ' +
       'MATCH_KEY_REPEATED, the run writes none of them.',
   ),
   wording(
-    'sync.simulation.notes.matchKeyEmpty',
+    'syncNotes.matchKeyEmpty',
     '{{count}} record(s) hold an empty field of their key ({{fields}}) as the run writes them: ' +
       'MATCH_KEY_EMPTY, no record of the target can be found by it.',
   ),
   wording(
-    'sync.simulation.notes.matchKeyNotFound',
+    'syncNotes.matchKeyNotFound',
     '{{count}} record(s) hold a key ({{fields}}) no {{object}} record of the target holds: ' +
       'MATCH_KEY_NOT_FOUND, an update creates none.',
   ),
 
   // Records the run holds back.
   wording(
-    'sync.simulation.notes.heldEmptyKey',
+    'syncNotes.heldEmptyKey',
     `MATCH_KEY_EMPTY: ${HELD_BACK}[it carries|they carry] no value in {{field}}, which the ` +
       'upsert matches on. Fill {{_}} in the source, or match {{_}} on other fields.',
   ),
   wording(
-    'sync.simulation.notes.heldParentRefused',
+    'syncNotes.heldParentRefused',
     `PARENT_REFUSED: ${HELD_BACK}the {{parent}} record their {{field}} names was refused in ` +
       'this run, and written without it they would stand without their {{_}}.',
   ),
   wording(
-    ['sync.simulation.notes.heldRecordTypeMissing', 'sync.simulation.notes.recordTypeNamesake'],
+    ['syncNotes.heldRecordTypeMissing', 'syncNotes.recordTypeNamesake'],
     `RECORD_TYPE_UNMAPPED: ${HELD_BACK}their record type {{type}} has no active {{_}} record ` +
       "type of that API name in the target org. The target org's {{others}} carries its " +
       'DeveloperName under another namespace, and a record type is mapped to one of the same ' +
       'namespace only. Create or activate record type {{_}} on {{_}} in the target org.',
   ),
   wording(
-    'sync.simulation.notes.heldRecordTypeMissing',
+    'syncNotes.heldRecordTypeMissing',
     `RECORD_TYPE_UNMAPPED: ${HELD_BACK}their record type {{type}} has no active {{_}} record ` +
       'type of that API name in the target org. Create or activate record type {{_}} on {{_}} ' +
       'in the target org.',
   ),
   wording(
-    'sync.simulation.notes.heldRecordTypeInactiveInSource',
+    'syncNotes.heldRecordTypeInactiveInSource',
     `RECORD_TYPE_UNMAPPED: ${HELD_BACK}their record type is inactive in the source org, and has ` +
       'no counterpart in the target org.',
   ),
   wording(
-    'sync.simulation.notes.heldRecordTypeInactive',
+    'syncNotes.heldRecordTypeInactive',
     'RECORD_TYPE_UNAVAILABLE: {{count}} {{object}} record[|s] use[|s] record type {{type}}, ' +
       'which is inactive in the target org. Activate record type {{_}} on {{_}} in the target ' +
       'org, or map it to an active one the running user has. Held back, not sent.',
   ),
   wording(
-    'sync.simulation.notes.heldRecordTypeClosed',
+    'syncNotes.heldRecordTypeClosed',
     'RECORD_TYPE_UNAVAILABLE: {{count}} {{object}} record[|s] use[|s] record type {{type}}, ' +
       'which the running user cannot use in the target org. Give the running user access to ' +
       'record type {{_}} on {{_}}, or map it to one they have. Held back, not sent.',
   ),
   wording(
-    'sync.simulation.notes.heldPersonAccountMissing',
+    'syncNotes.heldPersonAccountMissing',
     `PERSON_ACCOUNT_NOT_WRITTEN: ${CONTACTS_HELD_BACK}${ARE_PERSONS}, which the platform writes ` +
       'with [its|their] account, and the target holds no such account. Add Account to the ' +
       'objects of the Sync, with a filter that reads those accounts: the contacts come with them.',
   ),
   wording(
-    'sync.simulation.notes.heldPersonAccountRefused',
+    'syncNotes.heldPersonAccountRefused',
     `PERSON_ACCOUNT_NOT_WRITTEN: ${CONTACTS_HELD_BACK}${ARE_PERSONS} this run could not write. ` +
       'The lines of Account say why: put that right and run the Sync again, the contacts come ' +
       'with their accounts.',
   ),
   wording(
-    'sync.simulation.notes.heldPersonContactUnread',
+    'syncNotes.heldPersonContactUnread',
     `PERSON_CONTACT_NOT_LOOKED_UP: ${CONTACTS_HELD_BACK}${ARE_PERSONS}, and which contact the ` +
       'target holds with [its|each] account could not be read ({{why}}). Run the Sync again.',
   ),
   wording(
-    'sync.simulation.notes.heldNamesPersonRefused',
+    'syncNotes.heldNamesPersonRefused',
     `PARENT_REFUSED: ${HELD_BACK}[its|their] {{field}} names the contact of a person account ` +
       'this run could not write. The lines of Account say why: put that right and run the Sync ' +
       'again.',
   ),
   wording(
-    'sync.simulation.notes.heldNamesPersonUnread',
+    'syncNotes.heldNamesPersonUnread',
     `PERSON_CONTACT_NOT_LOOKED_UP: ${HELD_BACK}[its|their] {{field}} may name the contact of a ` +
       'person account, and which one the target holds could not be read ({{why}}). Run the Sync ' +
       'again.',
@@ -532,63 +510,63 @@ const SENTENCES: readonly Wording[] = [
 
   // Records the target refuses, or takes without a field.
   wording(
-    'sync.simulation.notes.requiredEmpty',
+    'syncNotes.requiredEmpty',
     '{{count}} record(s) leave {{field}} empty, which the target requires: it refuses them ' +
       '(REQUIRED_FIELD_MISSING).',
   ),
   wording(
-    'sync.simulation.notes.textTooLong',
+    'syncNotes.textTooLong',
     "{{count}} record(s) hold a {{field}} longer than the {{limit}} characters the target's " +
       'field takes (the longest, {{longest}}): it refuses them (STRING_TOO_LONG).',
   ),
   wording(
-    'sync.simulation.notes.numberTooLarge',
+    'syncNotes.numberTooLarge',
     "{{count}} record(s) hold a {{field}} larger than the target's field takes: it refuses them " +
       '(NUMBER_OUTSIDE_VALID_RANGE).',
   ),
   wording(
-    'sync.simulation.notes.withoutLookups',
+    'syncNotes.withoutLookups',
     '{{count}} record(s) would be written without {{fields}}: a lookup held an id from the ' +
       'source org that the target does not have, and the run writes the record without the ' +
       'lookups it did not settle.',
   ),
   wording(
-    'sync.simulation.notes.refusedWithoutLookups',
+    'syncNotes.refusedWithoutLookups',
     '{{count}} record(s) would be refused: a lookup held an id from the source org that the ' +
       'target does not have, and sent again without the lookups the run did not settle, the ' +
       'record lacks {{fields}}, which the target requires (REQUIRED_FIELD_MISSING).',
   ),
   wording(
-    'sync.simulation.notes.linkedToExisting',
+    'syncNotes.linkedToExisting',
     'LINKED_TO_EXISTING: {{count}} record(s) hold a {{field}} the target keeps unique, which a ' +
       'record of the target holds already: it refuses them as duplicates (DUPLICATE_VALUE) and ' +
       'names that record, which the run links them to — what it writes under them points at ' +
       'that record.',
   ),
   wording(
-    'sync.simulation.notes.linkedToEarlierCopy',
+    'syncNotes.linkedToEarlierCopy',
     'Of the {{number}} record(s) the run links, {{count}} would be linked to a copy the run of ' +
       '{{time}} made: removing that run deletes it.',
   ),
   wording(
-    'sync.simulation.notes.onAFictionalNumber',
+    'syncNotes.onAFictionalNumber',
     '{{count}} of them on a phone number of the range kept for fiction, which two people may ' +
       'share: the run links such a record only when the one named carries its name, and refuses ' +
       'it otherwise.',
   ),
   wording(
-    'sync.simulation.notes.uniqueValueOfTheRun',
+    'syncNotes.uniqueValueOfTheRun',
     '{{count}} record(s) hold a {{field}} the target keeps unique, not written as the source ' +
       'holds it, which a record of the target holds already: it refuses them (DUPLICATE_VALUE), ' +
       'and the run links them to none, as that record may be another one.',
   ),
   wording(
-    'sync.simulation.notes.uniqueValueHeld',
+    'syncNotes.uniqueValueHeld',
     '{{count}} record(s) hold a {{field}} the target keeps unique, which {{holders:holders}}: ' +
       'it refuses them (DUPLICATE_VALUE).',
   ),
   wording(
-    'sync.simulation.notes.rulesOnChange',
+    'syncNotes.rulesOnChange',
     '{{count}} active validation rule(s) of the target left out of what may refuse these ' +
       'inserts: their formula holds only on a change of a record (ISCHANGED, PRIORVALUE, ' +
       'NOT(ISNEW())), which an insert never is — {{names}}',
@@ -596,141 +574,135 @@ const SENTENCES: readonly Wording[] = [
 
   // The deletions of the source a delta run carries.
   wording(
-    'sync.simulation.notes.deletionsStillInSource',
+    'syncNotes.deletionsStillInSource',
     '{{count}} record(s) deleted in the source share their {{field}} with a record the source ' +
       'still holds: their target record was kept.',
   ),
   wording(
-    'sync.simulation.notes.deletionsAmbiguous',
+    'syncNotes.deletionsAmbiguous',
     '{{count}} record(s) deleted in the source match more than one target record on {{field}}: ' +
       'none of those target records was deleted.',
   ),
   wording(
-    'sync.simulation.notes.deletionsWithoutKey',
+    'syncNotes.deletionsWithoutKey',
     '{{count}} record(s) deleted in the source carry no {{field}}: no target record is tied to ' +
       'them.',
   ),
   wording(
-    'sync.simulation.notes.deletionsUnrelated',
+    'syncNotes.deletionsUnrelated',
     '{{count}} record(s) deleted in the source are related to none of the records this run ' +
       'reads, and no earlier run of this configuration copied them: what the target holds under ' +
       'their {{field}} was kept.',
   ),
   wording(
-    'sync.simulation.notes.deletionsCut',
+    'syncNotes.deletionsCut',
     "The source's deleted records were read up to a bound: the rest are read by the next run, " +
       'from the same watermark.',
   ),
   wording(
-    'sync.simulation.notes.deletionsOfPersonContacts',
+    'syncNotes.deletionsOfPersonContacts',
     '{{count}} contact(s) deleted in the source not deleted here: contacts of person accounts, ' +
       'which the platform deletes with their account. A Sync that carries the deletions of ' +
       'Account deletes both.',
   ),
   wording(
-    'sync.simulation.notes.deletionsMatchedOnFields',
+    'syncNotes.deletionsMatchedOnFields',
     '{{object}} is matched on fields, and deletions are not carried for an object matched on ' +
       'fields: a deleted source record is not read again to find its key.',
   ),
   wording(
-    'sync.simulation.notes.deletionsWithoutAKey',
+    'syncNotes.deletionsWithoutAKey',
     '{{object}} is written by {{by:writtenBy}}, which finds no record by a key: a deleted source ' +
       'record cannot be tied to a target record.',
   ),
   wording(
-    'sync.simulation.notes.deletionsKeyByAddOn',
+    'syncNotes.deletionsKeyByAddOn',
     '{{object}}: an add-on writes {{field}}, the key the upsert matches on, so it ties no ' +
       'deleted source record to one target record.',
   ),
   wording(
-    'sync.simulation.notes.deletionsKeyNotCarried',
+    'syncNotes.deletionsKeyNotCarried',
     '{{object}}: no source field is carried onto {{field}}, the key the upsert matches on, so ' +
       'no deleted source record can be tied to a target record.',
   ),
   wording(
-    'sync.simulation.notes.deletionsUnread',
+    'syncNotes.deletionsUnread',
     "The source's deletions could not be read, so none was carried; the next run looks for them " +
       'again: {{why}}',
   ),
   wording(
-    'sync.simulation.notes.deletionsNoRecycleBin',
+    'syncNotes.deletionsNoRecycleBin',
     "Deletions need the source's recycle bin, and none was given.",
   ),
   wording(
-    'sync.simulation.notes.deletionsHanging',
+    'syncNotes.deletionsHanging',
     '{{count}} record(s) of {{object}} the source deleted are kept in the target: ' +
       '{{found:hanging}}. {{ways:hangingWays}}; or delete those records of {{_}} there by hand, ' +
       'with what hangs from them: each run looks for them again until then.',
   ),
   wording(
-    'sync.simulation.notes.deletionsKept',
+    'syncNotes.deletionsKept',
     '{{count}} record(s) of {{object}} the source deleted are kept in the target: ' +
       '{{found:kept}}, and one that still hangs from them there would be deleted with them.',
   ),
   wording(
-    ['sync.simulation.notes.deletionsKeptWays', 'sync.simulation.notes.deletionsKeptAgain'],
+    ['syncNotes.deletionsKeptWays', 'syncNotes.deletionsKeptAgain'],
     '{{ways:keptWays}}. Then run again: the deletions are looked for again.',
   ),
   wording(
-    ['sync.simulation.notes.deletionsKeptWays', 'sync.simulation.notes.deletionsKeptAtMost'],
+    ['syncNotes.deletionsKeptWays', 'syncNotes.deletionsKeptAtMost'],
     '{{ways:keptWays}}. They stay there until a run can read {{names}} whole. Delete them there ' +
       'by hand once nothing the source still holds hangs from them.',
   ),
   wording(
-    'sync.simulation.notes.deletionsKeptAtMost',
+    'syncNotes.deletionsKeptAtMost',
     'They stay there until a run can read {{names}} whole. Delete them there by hand once ' +
       'nothing the source still holds hangs from them.',
   ),
 
   // Lookups earlier runs left owed.
-  wording('sync.simulation.notes.owedSet', `${LEFT_WITHOUT}{{fields}}: a run would set it.`),
+  wording('syncNotes.owedSet', `${LEFT_WITHOUT}{{fields}}: a run would set it.`),
   wording(
-    'sync.simulation.notes.owedHeld',
+    'syncNotes.owedHeld',
     `${LEFT_WITHOUT}{{fields}} hold a value by now: a run leaves it as it is.`,
   ),
   wording(
-    'sync.simulation.notes.owedGone',
+    'syncNotes.owedGone',
     `${LEFT_WITHOUT}{{fields}} are no longer in the target, or hidden from the user the run ` +
       'writes as: a run owes it no longer.',
   ),
-  wording(
-    'sync.simulation.notes.owedKept',
-    `${LEFT_WITHOUT}{{fields}} would still lack it: {{why:owedWhy}}.`,
-  ),
+  wording('syncNotes.owedKept', `${LEFT_WITHOUT}{{fields}} would still lack it: {{why:owedWhy}}.`),
 
   // Files.
   wording(
-    'sync.simulation.notes.filesUntied',
+    'syncNotes.filesUntied',
     '{{count}} record(s) whose files changed since the last run, and nothing else of them, ' +
       'could not be tied to their copy in the target{{why?}}: their new files are copied when ' +
       'the record changes, or on a full read.',
   ),
+  wording('syncNotes.filesTooLarge', '{{count}} file(s) larger than {{size}} MB were not copied.'),
   wording(
-    'sync.simulation.notes.filesTooLarge',
-    '{{count}} file(s) larger than {{size}} MB were not copied.',
-  ),
-  wording(
-    'sync.simulation.notes.filesGone',
+    'syncNotes.filesGone',
     '{{count}} file(s) an earlier run copied are no longer in the target, deleted there or gone ' +
       'with a sandbox refresh: they count as not copied yet.',
   ),
   wording(
-    'sync.simulation.notes.filesUnhung',
+    'syncNotes.filesUnhung',
     '{{count}} of them hang on records this run does not read: a run that reads their object ' +
       'whole copies them again (Run full next time, on the Saved tab).',
   ),
   wording(
-    'sync.simulation.notes.filesPastRun',
+    'syncNotes.filesPastRun',
     '{{count}} file(s) past the {{size}} MB a run copies were not copied: the next run copies ' +
       'them.',
   ),
   wording(
-    'sync.simulation.notes.attachmentsLeft',
+    'syncNotes.attachmentsLeft',
     '{{count}} legacy attachment(s) the source changed since they were copied were left as ' +
       'copied: replacing one deletes its earlier copy, and this run may not delete in the target.',
   ),
   wording(
-    'sync.simulation.notes.filesMapFull',
+    'syncNotes.filesMapFull',
     '{{count}} file(s) were not copied: this configuration keeps the record of {{max}} copied ' +
       'files at most, which it holds already. Removing an earlier run of it frees the entries of ' +
       'the files that run copied: Remove what this run created on its History entry, or --remove ' +

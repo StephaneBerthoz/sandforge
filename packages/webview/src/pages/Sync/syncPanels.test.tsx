@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { SyncSimulationResult } from '@sandforge/shared';
 
 /**
  * When the Sync page loads its tabs past Sync, and Quick Sync's flow. The
@@ -31,6 +32,10 @@ vi.mock('./QuickSync/QuickSyncFlow', () => {
   evaluated.add('QuickSyncFlow');
   return { QuickSyncFlow: () => <div data-testid="quick-sync">quick sync</div> };
 });
+vi.mock('./SyncSimulationResults', () => {
+  evaluated.add('SyncSimulationResults');
+  return { SyncSimulationResults: () => <div data-testid="simulated">simulated</div> };
+});
 vi.mock('./ConflictResolutionPanel', () => {
   evaluated.add('ConflictResolutionPanel');
   return { ConflictResolutionPanel: () => <div data-testid="conflict">conflict</div> };
@@ -43,6 +48,7 @@ import {
   RealTimeSyncPanel,
   SyncHistoryPanel,
   SyncSchedulePanel,
+  SyncSimulationResults,
 } from './syncPanels';
 
 describe('syncPanels', () => {
@@ -101,5 +107,22 @@ describe('syncPanels', () => {
     expect(screen.getByTestId('loading')).toBeDefined();
     expect(await screen.findByTestId('quick-sync')).toBeDefined();
     expect(evaluated.has('QuickSyncFlow')).toBe(true);
+  });
+
+  it('loads a simulation’s results only once one has answered', async () => {
+    expect(evaluated.has('SyncSimulationResults')).toBe(false);
+
+    render(
+      <Suspense fallback={<div data-testid="loading" />}>
+        <SyncSimulationResults
+          simulation={{} as SyncSimulationResult}
+          targetOrg="TGT-DEV"
+          onRun={() => undefined}
+        />
+      </Suspense>,
+    );
+
+    expect(screen.getByTestId('loading')).toBeDefined();
+    expect(await screen.findByTestId('simulated')).toBeDefined();
   });
 });

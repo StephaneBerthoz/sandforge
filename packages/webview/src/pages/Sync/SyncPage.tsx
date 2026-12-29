@@ -47,9 +47,11 @@ import {
   ConflictResolutionPanel,
   QuickSyncFlow,
   preloadQuickSyncFlow,
+  preloadSimulationResults,
   RealTimeSyncPanel,
   SyncHistoryPanel,
   SyncSchedulePanel,
+  SyncSimulationResults,
 } from './syncPanels';
 import type { QuickSyncRunPhase } from './QuickSync/QuickSyncFlow';
 import { PartBoundary } from '../../components/ui/PartBoundary';
@@ -63,7 +65,6 @@ import { SplitView } from '../../components/ui/SplitView';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { SyncRunControls } from './SyncRunControls';
-import { SyncSimulationResults } from './SyncSimulationResults';
 import { SyncReviewObjects } from './SyncReviewObjects';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncDeltaLine } from './SyncDeltaLine';
@@ -416,10 +417,13 @@ export const SyncPage: React.FC = () => {
     if (activeTab === 'sync' && quickSyncRun === 'none') setQuickSyncHeld(false);
   }, [activeTab, quickSyncRun]);
 
-  // Quick Sync's flow comes in a chunk of its own: fetched once the Sync tab
-  // has painted, it is in by the time its card is clicked.
+  // Quick Sync's flow and a simulation's results come in chunks of their own:
+  // fetched once the Sync tab has painted, they are in by the time its card
+  // is clicked, or Simulate answers.
   React.useEffect(() => {
-    if (activeTab === 'sync') preloadQuickSyncFlow();
+    if (activeTab !== 'sync') return;
+    preloadQuickSyncFlow();
+    preloadSimulationResults();
   }, [activeTab]);
 
   if (orgs.length < 2) {
@@ -1439,12 +1443,16 @@ export const SyncPage: React.FC = () => {
                   </p>
                 )}
                 {simulation ? (
-                  <SyncSimulationResults
-                    simulation={simulation}
-                    targetOrg={targetOrgName}
-                    pair={{ sourceOrgId, targetOrgId }}
-                    onRun={handleExecute}
-                  />
+                  <PartBoundary data-testid="sync-simulation-failed">
+                    <PartSuspense fallback={<SkeletonTable rows={4} columns={4} />}>
+                      <SyncSimulationResults
+                        simulation={simulation}
+                        targetOrg={targetOrgName}
+                        pair={{ sourceOrgId, targetOrgId }}
+                        onRun={handleExecute}
+                      />
+                    </PartSuspense>
+                  </PartBoundary>
                 ) : !result ? (
                   <p className="text-xs text-center text-text-secondary py-4">
                     {t('common.noData')}

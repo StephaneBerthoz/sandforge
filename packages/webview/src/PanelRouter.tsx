@@ -196,8 +196,6 @@ const panelComponents: Record<string, PanelPage> = {
     'list',
     'moduleSummary',
     'pagination',
-    // The line that names the integrations of a sandbox which still call production.
-    'productionEndpoints',
     'quickSync',
     // Said on Review of a source read as a user without View All Data.
     'readAs',

@@ -21,7 +21,7 @@ function heldText(t: TFunction, name: string, value: SyncNoteValue): string | nu
 function listed(t: TFunction, items: readonly SyncNoteWords[]): string {
   return items
     .map((item) => sentence(t, item))
-    .reduceRight((rest, first) => t('sync.simulation.notes.andThen', { first, rest }));
+    .reduceRight((rest, first) => t('syncNotes.andThen', { first, rest }));
 }
 
 /**

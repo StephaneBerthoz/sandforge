@@ -80,7 +80,7 @@ function wordsOf(...notes: Array<string | undefined>): SyncNoteWords[] {
 }
 
 const keysOf = (...notes: Array<string | undefined>): string[] =>
-  wordsOf(...notes).map(({ key }) => key.replace('sync.simulation.notes.', ''));
+  wordsOf(...notes).map(({ key }) => key.replace('syncNotes.', ''));
 
 function objectConfig(overrides?: Partial<SyncObjectConfig>): SyncObjectConfig {
   return {
@@ -138,9 +138,9 @@ describe('the notes of a simulation, as the panel tells them', () => {
     ).toMatchObject([
       { params: { object: 'Contact', fields: 'FirstName, LastName' } },
       { params: { object: 'Contact', fields: 'Email', why: 'Your query was too long.' } },
-      { key: 'sync.simulation.notes.matchKeyNotIndexed' },
+      { key: 'syncNotes.matchKeyNotIndexed' },
       { params: { why: 'QUERY_TIMEOUT' } },
-      { key: 'sync.simulation.notes.matchKeyIndexed', params: { field: 'Email' } },
+      { key: 'syncNotes.matchKeyIndexed', params: { field: 'Email' } },
     ]);
     const refused = (code: 'MATCH_KEY_AMBIGUOUS' | 'MATCH_KEY_REPEATED' | 'MATCH_KEY_EMPTY') => ({
       refused: code,
@@ -224,7 +224,7 @@ describe('the notes of a simulation, as the panel tells them', () => {
         leftToThePlatformNote(3, why('email relation', "the email's addresses")),
         leftToThePlatformNote(2, why('tracked change', undefined, 'FeedItemId')),
         rolesLinkedNote(3),
-      ).map(({ key, params }) => [key.replace('sync.simulation.notes.', ''), params.count]),
+      ).map(({ key, params }) => [key.replace('syncNotes.', ''), params.count]),
     ).toEqual([
       ['trackedChanges', 1],
       ['trackedChanges', 4],
@@ -443,11 +443,11 @@ describe('the notes of a simulation, as the panel tells them', () => {
       ),
     ).toMatchObject([
       {
-        key: 'sync.simulation.notes.withoutLookups',
+        key: 'syncNotes.withoutLookups',
         params: { count: 2, fields: 'OwnerId (2), ReportsToId (1)' },
       },
       {
-        key: 'sync.simulation.notes.refusedWithoutLookups',
+        key: 'syncNotes.refusedWithoutLookups',
         params: { count: 1, fields: 'Product2Id' },
       },
     ]);
@@ -479,11 +479,11 @@ describe('the notes of a simulation, as the panel tells them', () => {
       ['uniqueValueHeld'],
     ]);
     expect(wordsOf(...notesOf(['twice', 'new', 'new']))[0].params.holders).toEqual([
-      { key: 'sync.simulation.notes.heldBySeveral', params: { number: '1' } },
-      { key: 'sync.simulation.notes.heldByAnEarlier', params: { number: '1' } },
+      { key: 'syncNotes.heldBySeveral', params: { number: '1' } },
+      { key: 'syncNotes.heldByAnEarlier', params: { number: '1' } },
     ]);
     expect(wordsOf(changeOnlyRulesNote(['No reopen', 'Owner kept']))).toMatchObject([
-      { key: 'sync.simulation.notes.rulesOnChange', params: { names: 'No reopen, Owner kept' } },
+      { key: 'syncNotes.rulesOnChange', params: { names: 'No reopen, Owner kept' } },
     ]);
   });
 
@@ -606,7 +606,7 @@ describe('the notes of a simulation, as the panel tells them', () => {
   it('knows the deletions a run keeps, by why and by what lets them through', () => {
     const itemsOf = (words: SyncNoteWords, name: string): string[] =>
       (words.params[name] as readonly SyncNoteWords[]).map(({ key }) =>
-        key.replace('sync.simulation.notes.', ''),
+        key.replace('syncNotes.', ''),
       );
     const keptFor = (...why: NotCarriedBecause[]): SyncNoteWords[] =>
       wordsOf(
@@ -626,17 +626,17 @@ describe('the notes of a simulation, as the panel tells them', () => {
       'keptWayLeftOut',
       'keptWayWithoutLookup',
     ]);
-    expect(again.key).toBe('sync.simulation.notes.deletionsKeptAgain');
+    expect(again.key).toBe('syncNotes.deletionsKeptAgain');
     const atMost = keptFor('cutAtMost');
     expect(itemsOf(atMost[0], 'found')).toEqual(['keptCutAtMost']);
     expect(atMost[1]).toEqual({
-      key: 'sync.simulation.notes.deletionsKeptAtMost',
+      key: 'syncNotes.deletionsKeptAtMost',
       params: { names: 'Contact, Case' },
     });
     expect(keptFor('refused', 'cutAtMost').map(({ key }) => key)).toEqual([
-      'sync.simulation.notes.deletionsKept',
-      'sync.simulation.notes.deletionsKeptWays',
-      'sync.simulation.notes.deletionsKeptAtMost',
+      'syncNotes.deletionsKept',
+      'syncNotes.deletionsKeptWays',
+      'syncNotes.deletionsKeptAtMost',
     ]);
 
     const [hanging] = wordsOf(
@@ -691,7 +691,7 @@ describe('the notes of a simulation, as the panel tells them', () => {
       ],
     };
     const words = wordsOf(...owedLookupsLines(owed, true));
-    expect(words.map(({ key }) => key.replace('sync.simulation.notes.', ''))).toEqual([
+    expect(words.map(({ key }) => key.replace('syncNotes.', ''))).toEqual([
       'owedSet',
       'owedHeld',
       'owedGone',
@@ -721,7 +721,7 @@ describe('the notes of a simulation, as the panel tells them', () => {
     });
     expect(wordsOf(...notes)).toEqual([
       {
-        key: 'sync.simulation.notes.linkedToEarlierCopy',
+        key: 'syncNotes.linkedToEarlierCopy',
         params: { count: 1, number: '2', time: runAt },
       },
     ]);
@@ -740,15 +740,15 @@ describe('the notes of a simulation, as the panel tells them', () => {
         FILE_NOTES.mapFull(6),
       ),
     ).toEqual([
-      { key: 'sync.simulation.notes.filesUntied', params: { count: 2, why: '' } },
-      { key: 'sync.simulation.notes.filesUntied', params: { count: 2, why: ' (QUERY_TIMEOUT)' } },
-      { key: 'sync.simulation.notes.filesTooLarge', params: { count: 3, size: '10' } },
-      { key: 'sync.simulation.notes.filesGone', params: { count: 4 } },
-      { key: 'sync.simulation.notes.filesUnhung', params: { count: 1 } },
-      { key: 'sync.simulation.notes.filesPastRun', params: { count: 5, size: '100' } },
-      { key: 'sync.simulation.notes.attachmentsLeft', params: { count: 2 } },
+      { key: 'syncNotes.filesUntied', params: { count: 2, why: '' } },
+      { key: 'syncNotes.filesUntied', params: { count: 2, why: ' (QUERY_TIMEOUT)' } },
+      { key: 'syncNotes.filesTooLarge', params: { count: 3, size: '10' } },
+      { key: 'syncNotes.filesGone', params: { count: 4 } },
+      { key: 'syncNotes.filesUnhung', params: { count: 1 } },
+      { key: 'syncNotes.filesPastRun', params: { count: 5, size: '100' } },
+      { key: 'syncNotes.attachmentsLeft', params: { count: 2 } },
       {
-        key: 'sync.simulation.notes.filesMapFull',
+        key: 'syncNotes.filesMapFull',
         params: { count: 6, max: String(SYNC_FILE_MAP_MAX) },
       },
     ]);

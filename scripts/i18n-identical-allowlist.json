@@ -58,6 +58,6 @@
     "seed.templates.salesCloudStarter.name",
     "seed.templates.serviceCloudStarter.name",
     "sync.conflictResolution.conflictTypes.editEdit",
-    "sync.simulation.notes.andThen"
+    "syncNotes.andThen"
   ]
 }
