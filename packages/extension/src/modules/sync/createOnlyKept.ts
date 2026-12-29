@@ -24,6 +24,7 @@ import {
   type SyncObjectConfig,
   type SyncObjectResult,
 } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import { lookupsNotHeld } from './lookupsNotHeld.js';
@@ -339,8 +340,15 @@ export class RecordsStoodFor {
     { objectApiName: string; by: MatchKeyField; key: unknown }
   >();
   private readonly ids = new Map<string, string | undefined>();
+  /** Why the target would not say the ids of an object's records, by object. */
+  private readonly notRead = new Map<string, string>();
 
   constructor(private readonly query: CreateOnlyReads['query']) {}
+
+  /** Why the records of one of `objects` could not be read, where one could not. */
+  unreadOf(objects: readonly string[]): string | undefined {
+    return objects.map((object) => this.notRead.get(object)).find((why) => why !== undefined);
+  }
 
   /** A record the simulation would update, which the target holds under `key`. */
   note(sourceId: string, objectApiName: string, by: MatchKeyField, key: unknown): void {
@@ -379,9 +387,15 @@ export class RecordsStoodFor {
 
   /** Read the ids of the target's records noted under `sourceIds`, each asked for once. */
   private async read(sourceIds: readonly string[]): Promise<void> {
-    const byObject = new Map<
+    // Per object and field: a product may stand for one the target holds under
+    // the key of the run, and another for one under a value it keeps unique.
+    const byField = new Map<
       string,
-      { by: MatchKeyField; keys: Map<string, { literal: string; sources: string[] }> }
+      {
+        objectApiName: string;
+        by: MatchKeyField;
+        keys: Map<string, { literal: string; sources: string[] }>;
+      }
     >();
     for (const sourceId of new Set(sourceIds)) {
       const noted = this.byKey.get(sourceId);
@@ -389,12 +403,13 @@ export class RecordsStoodFor {
       this.ids.set(sourceId, undefined);
       const part = keyPartOf(noted.by.kind, noted.key);
       if (part === null) continue;
-      const { keys } = byObject.get(noted.objectApiName) ?? { keys: new Map() };
+      const { objectApiName, by } = noted;
+      const { keys } = byField.get(`${objectApiName}.${by.name}`) ?? { keys: new Map() };
       const { sources } = keys.get(part.compared) ?? { sources: [] };
       keys.set(part.compared, { literal: part.literal, sources: [...sources, sourceId] });
-      byObject.set(noted.objectApiName, { by: noted.by, keys });
+      byField.set(`${objectApiName}.${by.name}`, { objectApiName, by, keys });
     }
-    for (const [objectApiName, { by, keys }] of byObject) {
+    for (const { objectApiName, by, keys } of byField.values()) {
       const field = assertSoqlIdentifier(by.name);
       const found = new Map<string, string[]>();
       try {
@@ -409,8 +424,9 @@ export class RecordsStoodFor {
             found.set(part.compared, [...(found.get(part.compared) ?? []), row['Id']]);
           }
         }
-      } catch {
+      } catch (err: unknown) {
         // Not known: a lookup at one of them is left out of what is compared.
+        this.notRead.set(objectApiName, extractErrorMessage(err));
         continue;
       }
       for (const [key, { sources }] of keys) {

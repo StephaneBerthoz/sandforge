@@ -306,4 +306,18 @@ describe('ForgeExecutor, an order cloned into an org that prices one of its prod
     expect(summary.listPricesLeftOut).toBe(1);
     expect(said.at(-1)).toContain(', 1 order product(s) go in without the list price read');
   });
+
+  it('counts that price linked in a dry run, not among the records to insert, its line with it', async () => {
+    const { summary, held, deps } = await cloneOrder(true);
+
+    expect(deps.insertRecords).not.toHaveBeenCalled();
+    expect(held.PricebookEntry).toHaveLength(1);
+    expect(summary.existingRecords).toContainEqual(
+      expect.objectContaining({ objectApiName: 'PricebookEntry', linked: 1, unidentified: 0 }),
+    );
+    // One product, one price, the order and its two lines, as the run creates them.
+    const real = await cloneOrder();
+    expect(summary.wouldInsertCount).toBe(real.summary.successCount);
+    expect(summary.listPricesLeftOut).toBe(1);
+  });
 });

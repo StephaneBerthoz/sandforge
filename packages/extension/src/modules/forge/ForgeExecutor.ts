@@ -148,6 +148,7 @@ import {
 import { leftByAnEarlierPart, lostSince, refusedEarlierReports } from './stages/refusedEarlier.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import { listPricesNote, noteOrderPrices } from './stages/orderLinePrices.js';
+import { SimulatedPrices } from './stages/simulatedPrices.js';
 import {
   rolesWithTheirOpportunityNote,
   tasksWithTheirEmailNote,
@@ -3042,6 +3043,8 @@ interface ExecutionState {
   readonly pricesSwappedSaid: PriceCurrencySaid[];
   /** The prices the run wrote, and its order lines sent without their list price: `orderLinePrices.ts`. */
   readonly pricesWritten: PricesOfTheRun;
+  /** The prices a simulation would link to the target's: see `SimulatedPrices`. */
+  readonly simulatedPrices: SimulatedPrices;
   /**
    * Of a target of one currency, the prices kept for each product and book
    * (`keptPrices`), by id: the currency each was read in, and the target's
@@ -6146,6 +6149,10 @@ export class ForgeExecutor {
       recordTypesUnderTheLease: new Map<string, RecordTypeAvailability[]>(),
       pricesSwappedSaid: [],
       pricesWritten: new PricesOfTheRun(),
+      simulatedPrices: new SimulatedPrices(
+        (soql) => this.deps.queryRecords(targetOrgId, soql),
+        simulated,
+      ),
       pricesKeptAsRead: new Map(),
       prices: {
         standsFor: new Map<string, string>(),
@@ -18508,7 +18515,8 @@ export class ForgeExecutor {
    *   row meeting a value on one of them is counted refused, never linked.
    * @param sourceFields - The source's fields of the object, by which a
    *   refusal names what to leave out.
-   * @param relations - The relations the run would link, by index: see `DirectRelations`.
+   * @param linkedAt - The relations and the prices the run would link, by index: see
+   *   `DirectRelations` and `SimulatedPrices`.
    */
   private simulateWrite(
     state: ExecutionState,
@@ -18522,7 +18530,7 @@ export class ForgeExecutor {
     linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string> = new Map(),
     written?: ReadonlySet<string>,
     sourceFields: readonly FieldInfo[] = [],
-    relations?: ReadonlyMap<number, 'withTheRun' | 'held'>,
+    linkedAt?: ReadonlyMap<number, 'withTheRun' | 'held'>,
   ): void {
     const { simulated } = state;
     if (!simulated) return;
@@ -18575,8 +18583,8 @@ export class ForgeExecutor {
       const id = simulated.idFor(keyPrefix);
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
       // The direct relation the platform writes with the run's contact, or the
-      // target holds of one, which the run links: see `DirectRelations.simulate`.
-      const direct = relations?.get(index);
+      // target holds of one, or a price it holds, which the run links.
+      const direct = linkedAt?.get(index);
       if (direct !== undefined) {
         tally.linkedExistingCount++;
         if (direct === 'withTheRun') {
@@ -19997,6 +20005,7 @@ export class ForgeExecutor {
         fields: targetFields ?? [],
       };
       state.privateContacts.note(node, cleanedRecords, recordsToInsert, simulation ?? undefined);
+      state.simulatedPrices.note(node, cleanedRecords, recordsToInsert, simulation);
 
       // A quote line the platform copied from one of the run's products, under
       // the quote the product's opportunity syncs with, is the source's line:
@@ -20158,7 +20167,8 @@ export class ForgeExecutor {
               linkedByTheirValue,
               written,
               fieldInfos,
-              await state.batchWriter.directRelations.simulated(node, round, state),
+              (await state.batchWriter.directRelations.simulated(node, round, state)) ??
+                (await state.simulatedPrices.linked(node, round, simulation, onProgress)),
             );
             continue;
           }

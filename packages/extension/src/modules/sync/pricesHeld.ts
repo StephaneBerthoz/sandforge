@@ -36,13 +36,13 @@ import {
 } from './targetWriteFields.js';
 
 /** What a price names, each by the lookup that names it. */
-const PARENTS = [
+export const PRICE_PARENTS = [
   { object: 'Product2', field: PRODUCT },
   { object: PRICEBOOK_OBJECT, field: BOOK },
   { object: 'ProductSellingModel', field: SELLING_MODEL },
 ] as const;
 
-const LOOKUPS: readonly MatchKeyField[] = PARENTS.map(({ field }) => ({
+const LOOKUPS: readonly MatchKeyField[] = PRICE_PARENTS.map(({ field }) => ({
   name: field,
   kind: 'reference',
 }));
@@ -101,6 +101,9 @@ export class PricesHeld {
     const asked = places.map((at) => ({ key: undefined, values: payloads[at] }));
     try {
       const rows = stoodFor ? await stoodFor.settled(asked, LOOKUPS) : asked;
+      // Its product or its book not read, a price is not one the target lacks.
+      const unread = stoodFor?.unreadOf(PRICE_PARENTS.map(({ object }) => object));
+      if (unread !== undefined) return { unread };
       const ids = await recordsHeldByKey(
         this.once,
         PRICEBOOK_ENTRY_OBJECT,
@@ -221,7 +224,7 @@ export async function pricesLinkedAtTheGate(input: PricesAtTheGate): Promise<num
   const prices = named(PRICEBOOK_ENTRY_OBJECT);
   if (!prices || (prices.operation !== 'insert' && prices.operation !== 'upsert')) return undefined;
   if (!read || !sendsAsRead(prices)) return undefined;
-  if ([PRICEBOOK_ENTRY_OBJECT, ...PARENTS.map(({ object }) => object)].some(leftOut)) {
+  if ([PRICEBOOK_ENTRY_OBJECT, ...PRICE_PARENTS.map(({ object }) => object)].some(leftOut)) {
     return undefined;
   }
   try {
@@ -250,7 +253,7 @@ export async function pricesLinkedAtTheGate(input: PricesAtTheGate): Promise<num
     if (!updated) return undefined;
     /** The target's id of each record a price names, or none for one the run creates. */
     const there = new Map<string, string | undefined>();
-    for (const { object } of PARENTS) {
+    for (const { object } of PRICE_PARENTS) {
       const parent = named(object);
       if (!parent || parent.operation === 'delete') continue;
       const parents = await read(parent);
@@ -266,7 +269,7 @@ export async function pricesLinkedAtTheGate(input: PricesAtTheGate): Promise<num
     const payloads = written.flatMap((row) => {
       if (isId(row['Id']) && updated.has(idKey(row['Id']))) return [];
       const payload = { ...row };
-      for (const { field } of PARENTS) {
+      for (const { field } of PRICE_PARENTS) {
         const id = row[field];
         if (isId(id) && there.has(idKey(id))) payload[field] = there.get(idKey(id));
       }

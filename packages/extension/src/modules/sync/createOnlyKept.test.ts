@@ -246,9 +246,35 @@ describe('RecordsStoodFor', () => {
     });
     stood.note(account(1), 'Account', { name: 'Key__c', kind: 'text' }, 'A-1');
 
+    expect(stood.unreadOf(['Account'])).toBeUndefined();
+
     expect(
       await stood.settled([{ key: lot(1), values: { Master__c: account(1) } }], FIELDS),
     ).toEqual([{ key: lot(1), values: {} }]);
+    expect(stood.unreadOf(['Lot__c', 'Account'])).toBe('QUERY_TIMEOUT');
+    expect(stood.unreadOf(['Lot__c'])).toBeUndefined();
+  });
+
+  it('reads the records of an object by the field each is held under', async () => {
+    const org = orgOf({
+      Account: [
+        { Id: account(51), Key__c: 'A-1', Code__c: 'C-9' },
+        { Id: account(52), Key__c: 'A-9', Code__c: 'C-2' },
+      ],
+    });
+    const stood = new RecordsStoodFor(org.query);
+    stood.note(account(1), 'Account', { name: 'Key__c', kind: 'text' }, 'A-1');
+    stood.note(account(2), 'Account', { name: 'Code__c', kind: 'text' }, 'C-2');
+
+    const settled = await stood.settled(
+      [1, 2].map((n) => ({ key: lot(n), values: { Master__c: account(n) } })),
+      FIELDS,
+    );
+
+    expect(settled.map(({ values }) => values)).toEqual([
+      { Master__c: account(51) },
+      { Master__c: account(52) },
+    ]);
   });
 
   it('is asked by a key a statement can compare, and by no other', () => {
