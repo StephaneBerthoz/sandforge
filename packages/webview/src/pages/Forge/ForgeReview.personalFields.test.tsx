@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ForgeConfig, ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
@@ -5,6 +6,7 @@ import '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { ForgeReview } from './ForgeReview';
 import { requestForgePlan } from './forgePlanRequest';
+import { startForgeRun } from './startForgeRun';
 
 /**
  * Review with the real store, on a graph no discovery of this run named the
@@ -96,18 +98,34 @@ const row = (): string => screen.getByTestId('tab-anonymization').textContent ??
 const held = (testId: string): boolean =>
   (screen.getByTestId(testId) as HTMLButtonElement).disabled;
 
-/** Take the last run's graph again, as Reuse last graph does, and open Review on it. */
-function reuseLastGraph(config: ForgeConfig = CONFIG): void {
+/**
+ * Take the graph of the last run, set up as `last`, again, as Reuse last graph
+ * does, and open Review on it. Gives what each paint said, from the first, and
+ * whether it held Execute.
+ */
+function reuseLastGraph(
+  config: ForgeConfig = CONFIG,
+  last: ForgeConfig = config,
+): Array<{ said: string; heldExecute: boolean }> {
   const store = useForgeStore.getState();
   store.setConfig(config);
   store.takeGraphAgain({
-    config,
+    config: last,
     graph: LAST_GRAPH,
     sourceOrgId: 'org-src',
   } as unknown as ForgeExecutionResult);
   requestForgePlan();
   store.setPhase('review');
-  render(<ForgeReview />);
+  const paints: Array<{ said: string; heldExecute: boolean }> = [];
+  render(
+    <Profiler
+      id="review"
+      onRender={() => paints.push({ said: row(), heldExecute: held('execute-button') })}
+    >
+      <ForgeReview />
+    </Profiler>,
+  );
+  return paints;
 }
 
 describe('ForgeReview, the personal fields of a graph taken again', () => {
@@ -144,6 +162,58 @@ describe('ForgeReview, the personal fields of a graph taken again', () => {
     );
     expect(screen.queryByTestId('forge-personal-fields-execute-hint')).toBeNull();
     expect([held('execute-button'), held('simulate-button')]).toEqual([false, false]);
+  });
+
+  const EVERYTHING: ForgeConfig = { ...CONFIG, anonymizationMode: 'everything' };
+  const NOT_ANONYMIZED: ForgeConfig = { ...CONFIG, anonymizePII: false };
+
+  it.each([
+    ['standard after standard', CONFIG, CONFIG],
+    ['everything after standard', EVERYTHING, CONFIG],
+    ['standard after everything', CONFIG, EVERYTHING],
+    ['everything after everything', EVERYTHING, EVERYTHING],
+    ['standard after a run that did not anonymize', CONFIG, NOT_ANONYMIZED],
+    ['everything after a run that did not anonymize', EVERYTHING, NOT_ANONYMIZED],
+  ])('says so from its first paint, and holds Execute, %s', (_case, config, last) => {
+    const paints = reuseLastGraph(config, last);
+    answerClassification();
+
+    expect(paints.length).toBeGreaterThan(0);
+    for (const { said, heldExecute } of paints) {
+      expect(said).toContain('The personal fields of these objects are being read');
+      expect(heldExecute).toBe(true);
+    }
+  });
+
+  it('keeps them, and the plan, when they come while the run goes, for Review gone back to', () => {
+    reuseLastGraph(NOT_ANONYMIZED);
+    act(() => void startForgeRun({ dryRun: true }));
+    expect(useForgeStore.getState().phase).toBe('execution');
+
+    answerPlan({ graph: LAST_GRAPH });
+    answer('forge:execute', 'forge:execute:response', {
+      result: { graph: LAST_GRAPH, config: NOT_ANONYMIZED, dryRun: true },
+    });
+    act(() => useForgeStore.getState().reviewSimulation());
+
+    expect(useForgeStore.getState()).toMatchObject({ phase: 'review', plan: PLAN });
+    expect(row()).not.toContain('are being read');
+    expect(row()).toContain('3 personal fields');
+    expect(sent.requests.filter((r) => r.type === 'forge:plan:request')).toHaveLength(1);
+  });
+
+  it('says they are still being read on Review gone back to before they come, and takes them there', () => {
+    reuseLastGraph(NOT_ANONYMIZED);
+    act(() => void startForgeRun());
+    answer('forge:execute', 'forge:execute:error', { message: 'The org did not answer' });
+    act(() => useForgeStore.getState().reviewAgain());
+
+    expect(useForgeStore.getState().phase).toBe('review');
+    expect(row()).toContain('are being read');
+
+    answerPlan({ graph: LAST_GRAPH });
+    expect(row()).toContain('3 personal fields');
+    expect(useForgeStore.getState().plan).toEqual(PLAN);
   });
 
   it('says they could not be read, what the run does then, and that Phone does not stay unticked', () => {
