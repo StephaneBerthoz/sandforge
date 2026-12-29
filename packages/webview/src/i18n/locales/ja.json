@@ -2442,6 +2442,8 @@
     "taskRelations_other": "ToDo の「what」リレーション {{count}} 件を除外しました。プラットフォームが ToDo の WhatId から自ら書き込みます。",
     "eventRelations_other": "行動の「what」リレーション {{count}} 件を除外しました。プラットフォームが行動の WhatId から自ら書き込みます。",
     "emailRelations_other": "メールのリレーション {{count}} 件を除外しました。プラットフォームがメールのアドレスから自ら書き込みます。",
+    "emailRelationsLinked_other": "ターゲットにすでにあるメールのリレーション {{count}} 件は、送信せずに既存のものへ紐づけます。",
+    "emailRelationsUnread": "ターゲットにあるこれらのメールのリレーションを確認できませんでした。それぞれ読み取ったまま送信するため、メールにないアドレスのリレーションはターゲットに拒否されることがあります: {{why}}",
     "underTrackedChanges_other": "{{count}} 件のレコードを除外しました。{{field}} が、プラットフォームが自ら書き込む追跡された変更を参照しています。",
     "emptyUpsertKey_other": "{{count}} 件のレコードは {{field}} に値がありません。upsert はこの項目で照合し、値のないレコードはターゲットに拒否されます。",
     "noIdToUpdate_other": "{{count}} 件のレコードには Id がありません。更新は Id でレコードを見つけるため、Id のないレコードはターゲットに拒否されます。",

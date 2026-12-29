@@ -370,6 +370,15 @@ const SENTENCES: readonly Wording[] = [
       "email's addresses",
   ),
   wording(
+    'syncNotes.emailRelationsLinked',
+    '{{count}} email relation[|s] the target ties already, linked to it and not sent',
+  ),
+  wording(
+    'syncNotes.emailRelationsUnread',
+    'The relations the target holds of these emails were not looked up, so each goes as read, ' +
+      'and the target may refuse one of an address its email does not hold: {{why}}',
+  ),
+  wording(
     'syncNotes.underTrackedChanges',
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',
   ),

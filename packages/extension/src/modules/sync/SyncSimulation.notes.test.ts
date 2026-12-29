@@ -42,6 +42,7 @@ import {
   rolesLinkedNote,
   sentAgainWithoutLookups,
 } from './SyncOrchestrator.js';
+import { emailRelationNotes } from './syncEmailRelations.js';
 import { linesPricedApart } from './syncLineCurrencies.js';
 import {
   matchKeyNotReadMessage,
@@ -729,6 +730,20 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         key: 'syncNotes.linkedToEarlierCopy',
         params: { count: 1, number: '2', time: runAt },
       },
+    ]);
+  });
+
+  it('knows the relations of emails the target ties already, and why it did not look for them', () => {
+    expect(
+      wordsOf(
+        ...emailRelationNotes({ linked: 1 }),
+        ...emailRelationNotes({ linked: 3 }),
+        ...emailRelationNotes({ linked: 0, unread: 'QUERY_TIMEOUT: too slow' }),
+      ),
+    ).toEqual([
+      { key: 'syncNotes.emailRelationsLinked', params: { count: 1 } },
+      { key: 'syncNotes.emailRelationsLinked', params: { count: 3 } },
+      { key: 'syncNotes.emailRelationsUnread', params: { why: 'QUERY_TIMEOUT: too slow' } },
     ]);
   });
 
