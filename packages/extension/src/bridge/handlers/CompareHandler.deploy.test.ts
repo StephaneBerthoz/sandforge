@@ -597,6 +597,7 @@ describe('CompareHandler deployments', () => {
           sourceOrgId: 'src',
           outcome: 'success',
           guard: 'allowed',
+          details: { deployId: '0Af000000000002' },
         });
         expect(entries[0].objects).toEqual(
           expect.arrayContaining([
@@ -665,7 +666,9 @@ describe('CompareHandler deployments', () => {
 
         expect(during[0]).toEqual(['unsettled', { deployId: '0Af000000000002' }]);
         const { entries } = new AuditTrailStore(store).list();
-        expect(entries.map((e) => [e.outcome, e.details])).toEqual([['success', {}]]);
+        expect(entries.map((e) => [e.outcome, e.details])).toEqual([
+          ['success', { deployId: '0Af000000000002' }],
+        ]);
       });
 
       it('leaves that entry behind when VS Code is closed, reloaded or killed in the middle, which ended with none', async () => {
@@ -734,7 +737,7 @@ describe('CompareHandler deployments', () => {
           new AuditTrailStore(store).list().entries.map((e) => [e.outcome, e.details]),
         ).toEqual(
           expect.arrayContaining([
-            ['success', {}],
+            ['success', { deployId: '0Af000000000002' }],
             ['unsettled', { deployId: '0Af000000000004' }],
           ]),
         );

@@ -331,8 +331,24 @@ export function namesOrg(entry: AuditLogEntry, org: string): boolean {
   );
 }
 
-/** What a run did, summed over its objects: "3 created · 1 failed, 2 object(s)". */
+/**
+ * What a run did, summed over its objects: "3 created · 1 failed, 2 object(s)".
+ * A deployment writes no record: named by its id, where the org says what it
+ * did. One the org had taken and was still running read "nothing written".
+ */
 export function countsLine(entry: AuditLogEntry): string {
+  if (entry.action !== 'metadata_deploy') return recordCountsLine(entry);
+  const { deployId } = entry.details;
+  const named = typeof deployId === 'string' ? `deployment ${deployId}` : 'deployment, no Id kept';
+  const where = `${named}, in Setup > Deployment Status`;
+  // Left running: its end is the org's to say.
+  if (entry.outcome === 'unsettled') return where;
+  if (deployId === undefined && entry.outcome === 'stopped') return 'nothing deployed';
+  return (entry.objects ?? []).length > 0 ? `${recordCountsLine(entry)} · ${where}` : where;
+}
+
+/** The records a run wrote, summed over its objects. */
+function recordCountsLine(entry: AuditLogEntry): string {
   const objects = entry.objects ?? [];
   const sum = (pick: (o: (typeof objects)[number]) => number | undefined): number =>
     objects.reduce((total, o) => total + (pick(o) ?? 0), 0);

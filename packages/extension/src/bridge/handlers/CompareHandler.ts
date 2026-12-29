@@ -341,7 +341,12 @@ export class CompareHandler implements DomainHandler {
       source: { origin: 'org' as const, orgId: validation.sourceOrgId },
     };
     let underWay: string | undefined;
-    const replaced = () => (underWay !== undefined ? { replaces: underWay } : {});
+    // Its end takes the place of its entry as left running, and keeps its id.
+    let sent: { details: { deployId: string } } | undefined;
+    const replaced = () => ({
+      ...(underWay !== undefined ? { replaces: underWay } : {}),
+      ...sent,
+    });
     try {
       decision = await this.passGuard(msg, validation.targetOrgId, validation.components, false);
       if (!decision) return;
@@ -363,10 +368,11 @@ export class CompareHandler implements DomainHandler {
           waiting: this.options.waiting ?? deployer.DEFAULT_WAITING,
           onProgress: this.progressTo(msg),
           onSent: (deployId) => {
+            sent = { details: { deployId } };
             underWay = recordRunUnderWay(this.deps, {
               ...recorded,
               ...(decision ? { guard: decision } : {}),
-              details: { deployId },
+              ...sent,
             });
           },
           ...(this.deps.infraServices?.deploymentsLetGo

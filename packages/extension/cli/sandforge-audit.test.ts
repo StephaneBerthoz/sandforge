@@ -192,6 +192,34 @@ describe('runLine', () => {
     ).toBe('1 deleted · 1 taken back by the org with them, 2 object(s)');
   });
 
+  it('names a deployment by its Id and where the org says its end, never as nothing written', () => {
+    const deployment = (over: Partial<AuditLogEntry>) =>
+      entry({ action: 'metadata_deploy', module: 'compare', objects: [], ...over });
+    const details = { deployId: '0Af000000000002AAA' };
+    const where = 'deployment 0Af000000000002AAA, in Setup > Deployment Status';
+
+    expect(runLine({ ...deployment({ outcome: 'unsettled', details }), surface: 'cli' })).toBe(
+      `2026-12-01 10:00:00 cli      metadata_deploy    unsettled  TGT   ${where}`,
+    );
+    expect(countsLine(deployment({ details }))).toBe(where);
+    expect(
+      countsLine(
+        deployment({
+          details,
+          objects: [
+            { objectApiName: 'ApexClass', created: 1, updated: 1, deleted: 0, failed: 0 },
+            { objectApiName: 'Layout', created: 0, updated: 1, deleted: 0, failed: 0 },
+          ],
+        }),
+      ),
+    ).toBe(`1 created · 2 updated, 2 object(s) · ${where}`);
+    // Let go before the org gave its Id, and one stopped before it was sent.
+    expect(countsLine(deployment({ outcome: 'unsettled', details: {} }))).toBe(
+      'deployment, no Id kept, in Setup > Deployment Status',
+    );
+    expect(countsLine(deployment({ outcome: 'stopped', details: {} }))).toBe('nothing deployed');
+  });
+
   it('names the code a run was stopped under', () => {
     expect(
       runLine({
