@@ -33,8 +33,7 @@
  * A run whose removal brings back what it deleted (`bringsBack`) also keeps
  * those of the records its deletes take along: the contacts, the
  * opportunities of an account go with it, and come back with it, dated anew
- * twice, in the save of the account each time, and named by no run but the
- * one that made them.
+ * twice and named by no run but the one that made them.
  *
  * What it costs is held to the writes themselves: nothing where no other run
  * of this machine is known to have written to the org; else, per object and
@@ -557,16 +556,16 @@ export class MovedDates {
       if (asItself.length > 0) {
         await this.readSaves(org, write, beside, written, asItself, user).catch(() => undefined);
       }
-      const datedByTheWrite = ({ id, at }: StampOf): boolean =>
-        [at, ...(seen.get(keyOf(id)) ?? [])].every((one) => saves.explain(id, one));
-      const moved = asItself.filter(datedByTheWrite);
+      const moved = asItself.filter(({ id, at }) =>
+        [at, ...(seen.get(keyOf(id)) ?? [])].every((one) => saves.explain(id, one)),
+      );
       const keys = new Set(moved.map(({ id }) => keyOf(id)));
       this.keep([
         ...moved.map(({ id, objectApiName: of, at: now, by: nowBy }) => {
           const { at: was = now, by: wasBy = nowBy, named } = found.get(keyOf(id)) ?? {};
           return { id, was, wasBy, now, nowBy, ...(named ? { named, of } : {}) };
         }),
-        ...(await this.goneAlong(org, write.objectApiName, beside, user, others, datedByTheWrite)),
+        ...(await this.goneAlong(org, along, user, others, seen)),
       ]);
       // Dated by an edit, or by whom is not known: it tells nothing of these writes.
       for (const { id } of dated) if (!keys.has(keyOf(id))) found.delete(keyOf(id));
@@ -614,71 +613,76 @@ export class MovedDates {
    * Add to `beside.along` the records of other runs' objects that go with
    * those a run deletes, three levels down, each through objects of other
    * runs, as the org dates them, with the record of the call each goes with:
-   * that one brings it back.
+   * that one brings it back. Read for 200 records of the call at a time, the
+   * read of the recycle bin after it counted with theirs ({@link goneAlong}):
+   * past what a run may spend, those read are kept.
    */
   private async goingAlong(
     org: DatesOrg,
     { objectApiName, ids }: Extract<WriteBeside, { ids: readonly string[] }>,
-    { along: found, saves }: BesideWrite,
+    { along: found }: BesideWrite,
   ): Promise<void> {
     const itself = new Set(ids.map(keyOf));
-    /** The records whose own are read, by object, each with the one of the call it goes with. */
-    let above = new Map([[objectApiName, new Map(ids.map((id) => [keyOf(id), id]))]]);
-    for (let level = 0; level < LEVELS_READ && above.size > 0; level++) {
-      const below = new Map<string, Map<string, string>>();
-      for (const [parent, goingWith] of above) {
-        const { along } = await this.tiesOf(org, parent, true);
-        for (const [child, fields] of along) {
-          if (!this.namedOfARun(child)) continue;
-          const parents = [...goingWith.keys()];
-          if (!this.spend(parents.length * fields.length, 1, true)) continue;
-          // An object the org will not read so leaves the others read.
-          const naming = await this.naming(org, child, fields, parents).catch(() => []);
-          for (const { named, ...stamp } of naming) {
-            const key = keyOf(stamp.id);
-            const root = goingWith.get(keyOf(named));
-            if (root === undefined || itself.has(key) || found.has(key) || this.isOwn(key))
-              continue;
-            found.set(key, { ...stamp, pair: `${objectApiName} takes ${child}`, named: root });
-            saves.hangs(root, stamp.id);
-            below.set(child, (below.get(child) ?? new Map<string, string>()).set(key, root));
+    for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
+      /** The records whose own are read, by object, each with the one of the call it goes with. */
+      let above = new Map([
+        [objectApiName, new Map(ids.slice(at, at + RECORDS_PER_CALL).map((id) => [keyOf(id), id]))],
+      ]);
+      for (let level = 0; level < LEVELS_READ && above.size > 0; level++) {
+        const below = new Map<string, Map<string, string>>();
+        for (const [parent, goingWith] of above) {
+          const { along } = await this.tiesOf(org, parent, true);
+          for (const [child, fields] of along) {
+            if (!this.namedOfARun(child)) continue;
+            const parents = [...goingWith.keys()];
+            if (!this.spend(parents.length * fields.length, 1, true)) return;
+            // An object the org will not read so leaves the others read.
+            const naming = await this.naming(org, child, fields, parents).catch(() => []);
+            if (!this.spend(naming.length, DATES.length, true)) return;
+            const roots = below.get(child) ?? new Map<string, string>();
+            for (const { named, ...stamp } of naming) {
+              const key = keyOf(stamp.id);
+              const root = goingWith.get(keyOf(named));
+              if (root === undefined || itself.has(key) || found.has(key)) continue;
+              if (this.isOwn(key)) continue;
+              found.set(key, { ...stamp, pair: `${objectApiName} takes ${child}`, named: root });
+              roots.set(key, root);
+            }
+            if (roots.size > 0) below.set(child, roots);
           }
         }
+        above = below;
       }
-      above = below;
     }
   }
 
   /**
-   * The lines to keep of what went along once the delete is answered: of the
-   * records the recycle bin holds, dated by it alone, as it dates those of the
-   * call they went with. One a person had changed since it was read, or that
-   * stayed with a record the org refused to delete, has none.
+   * The lines to keep of `along` once the delete is answered: of those the
+   * recycle bin holds, dated by it alone. One a person had changed since it
+   * was read, the run's own login included, or that stayed with a record the
+   * org refused to delete, has none.
+   *
+   * @param seen - The dates that login gave them as the delete lasted, by key.
    */
   private async goneAlong(
     org: DatesOrg,
-    objectApiName: string,
-    { along, saves }: BesideWrite,
+    along: ReadonlyMap<string, Beside>,
     user: string,
     others: ChangedByOthers,
-    datedByTheWrite: (stamp: StampOf) => boolean,
+    seen: ReadonlyMap<string, readonly string[]>,
   ): Promise<Array<GivenBackLine & ClearedLine>> {
     const bin = binOf(org);
-    if (along.size === 0 || !bin || !this.spend(along.size, DATES.length, true)) return [];
-    const taken = [...new Set([...along.values()].flatMap(({ named }) => named ?? []))];
-    if (this.spend(taken.length, DATES.length, true)) {
-      const deleted = taken.map((id) => ({ id, objectApiName }));
-      for (const { id, at } of await this.datesOf(bin, deleted)) saves.saved(id, at);
-    }
-    return (await this.datesOf(bin, along.values())).flatMap((stamp) => {
-      const { id, objectApiName: of, at: now, by: nowBy } = stamp;
-      const before = along.get(keyOf(id));
-      if (before?.named === undefined) return [];
-      if (others.records.has(keyOf(id)) || others.unknownOf.has(of)) return [];
-      if (now !== before.at && !(keyOf(nowBy) === keyOf(user) && datedByTheWrite(stamp))) return [];
-      const { at: was, by: wasBy, named } = before;
-      return [{ id, was, wasBy, now, nowBy, of, named, along: true as const }];
-    });
+    if (along.size === 0 || !bin) return [];
+    return (await this.datesOf(bin, along.values())).flatMap(
+      ({ id, objectApiName: of, at: now, by: nowBy }) => {
+        const before = along.get(keyOf(id));
+        if (before?.named === undefined || seen.has(keyOf(id))) return [];
+        if (others.records.has(keyOf(id)) || others.unknownOf.has(of)) return [];
+        if (now !== before.at && keyOf(nowBy) !== keyOf(user)) return [];
+        const { at: was, by: wasBy, named } = before;
+        return [{ id, was, wasBy, now, nowBy, of, named, along: true as const }];
+      },
+    );
   }
 
   /** The dates of records a removal gave back their values: see {@link DatesOfRemoval.gaveBack}. */

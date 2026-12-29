@@ -6,6 +6,8 @@
  * whose own removal takes them, while what a person changed of one still is.
  * Nor is a roll-up's date on an account another run wrote opportunities under.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER, type MemoryChild } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
@@ -15,7 +17,8 @@ import type { SyncRunKept, SyncRunRemovalState } from '../sync/SyncRunCreations'
 import { removeSyncRun } from '../sync/SyncRunRemoval';
 import { stampsBeforeDelete } from '../sync/syncOverwrites';
 import { removeRunRecords, type RemovalOrg } from './ForgeRunRemoval';
-import { ALONG_READS_AT_MOST, READS_AT_MOST, datesIn } from './movedDates';
+import { ALONG_READS_AT_MOST, MOVED_DATES_FOLDER, READS_AT_MOST, datesIn } from './movedDates';
+import { storageWrittenDirOf } from './storageWritten';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -293,6 +296,52 @@ describe('records of a run that went with an account another run deleted, and ca
       .destroy('Account', [ACCOUNT]);
 
     expect(org.requests - before).toBe(1);
+  });
+
+  it('are kept as far as its requests go, of a job that deletes many more', async () => {
+    noted('first', 0, [{ objectApiName: 'Contact', created: 12_000, deleted: 0 }]);
+    let asked = 0;
+    /** An org where each account has a contact of its number, gone at the thirtieth minute. */
+    const contacts = async (soql: string, at: Date) => {
+      asked++;
+      const ids = [...soql.matchAll(/'00[13](\w{12,15})'/g)].map(([, rest]) => rest);
+      const records = ids.map((rest) => ({
+        Id: `003${rest}`,
+        AccountId: `001${rest}`,
+        LastModifiedDate: at.toISOString(),
+        LastModifiedById: MEMORY_ORG_USER,
+      }));
+      return { totalSize: records.length, records };
+    };
+    const wide = {
+      query: (soql: string) => contacts(soql, minute(0)),
+      queryDeleted: (soql: string) => contacts(soql, minute(30)),
+      describe: (name: string) => {
+        asked++;
+        return org.describe(name);
+      },
+      userId: async () => MEMORY_ORG_USER,
+    };
+    const accounts = Array.from({ length: 12_000 }, (_, n) => fakeId('001', 1_000 + n));
+
+    await datesIn(ORG, 'delta')
+      .writing(wide, { destroy: async (_name: string, _ids: string[]) => [] }, { bringsBack: true })
+      .destroy('Account', accounts);
+
+    expect(asked).toBeLessThanOrEqual(ALONG_READS_AT_MOST + 5);
+    const kept = readFileSync(
+      join(dirname(storageWrittenDirOf()), MOVED_DATES_FOLDER, `${ORG.slice(0, 15)}.ndjson`),
+      'utf8',
+    )
+      .trim()
+      .split('\n');
+    expect(kept.length).toBeGreaterThan(9_000);
+    expect(kept.length).toBeLessThan(12_000);
+    expect(JSON.parse(kept[0])).toMatchObject({
+      was: minute(0).toISOString(),
+      now: minute(30).toISOString(),
+      named: accounts[0],
+    });
   });
 
   it('are read for no run whose removal brings no deletion back', async () => {
