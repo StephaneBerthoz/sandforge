@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { CallsSentAgain } from '../../core/common/callsSentAgain.js';
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
+import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg.js';
+import { publishArticleVersion } from '../../core/common/articlePublication.js';
 import { UnreachedCalls, UPDATES_ALONE, waitingForTheTarget } from './unreachedCalls.js';
 
 vi.mock('../../logger.js', () => ({
@@ -103,6 +105,21 @@ describe('the waits of a run for a target no call reaches', () => {
       { why: 'unreached', calls: 1 },
     ]);
   });
+
+  it.each([
+    ['a file link', 'insertRecords', ['tgt', 'ContentDocumentLink', []], 'ContentDocumentLink'],
+    ['an article published', 'publishArticle', ['tgt', 'Knowledge__kav', {}], 'Articles'],
+  ] as const)(
+    'sends %s again whose answer was lost, which the org holds once',
+    async (_, write, args, what) => {
+      const { calls, deps, answer, said } = aRun([lost]);
+      await expect(calls.waitingOut(deps)[write](...args)).resolves.toBe('taken');
+      expect(answer).toHaveBeenCalledTimes(2);
+      expect(said.map(({ message }) => message.replace(/in \d+ s/, 'in N s'))).toEqual([
+        `[waiting] ${what}: the answer to a call was lost (socket hang up). Sent again in N s (1 of 3).`,
+      ]);
+    },
+  );
 
   it('waits for one update that no send of brings an answer, and not for those after it', async () => {
     const { calls, deps, answer, waited } = aRun(Array.from({ length: 6 }, () => lost));
@@ -221,5 +238,65 @@ describe('the waits of a run for a target no call reaches', () => {
         '[waiting] Case: a call never reached the target (connect ECONNREFUSED). ' +
         'Sent again in 3 s (1 of 3).',
     });
+  });
+});
+
+describe('the waits of a run, over a connection that drops', () => {
+  const ARTICLE = 'ka0000000000001AAA';
+  let close: (() => void) | undefined;
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    close?.();
+  });
+
+  /** The writes of a run into `org`, waited for. */
+  async function writesInto(org: DroppingOrg) {
+    const to = await connectionTo(org);
+    ({ close } = to);
+    const calls = new UnreachedCalls(
+      () => false,
+      () => false,
+    );
+    calls.begin(() => undefined);
+    return calls.waitingOut({
+      insertRecords: (_org: string, object: string, rows: Record<string, unknown>[]) =>
+        to.conn.sobject(object).create(rows),
+      publishArticle: (_org: string, _object: string, { Id }: { Id: string }) =>
+        publishArticleVersion(to.conn, Id),
+    });
+  }
+
+  it.each(['before', 'after'] as const)(
+    'links a file and publishes an article once, each call dropped %s the org had it',
+    async (drop) => {
+      const org = new DroppingOrg({ Id: ARTICLE, PublishStatus: 'Draft' });
+      const writes = await writesInto(org);
+      const link = {
+        ContentDocumentId: '069000000000001AAA',
+        LinkedEntityId: '001000000000001AAA',
+        ShareType: 'V',
+      };
+
+      org.drops = [drop];
+      const [linked] = await writes.insertRecords('tgt', 'ContentDocumentLink', [link]);
+      expect(linked.success).toBe(true);
+      expect(org.records.get(String(linked.id))).toMatchObject(link);
+      expect(org.records.size).toBe(2);
+
+      org.drops = [drop];
+      await writes.publishArticle('tgt', 'Knowledge__kav', { Id: ARTICLE });
+      expect(org.records.get(ARTICLE)?.['PublishStatus']).toBe('Online');
+    },
+  );
+
+  it('sends no other insert again whose answer was lost', async () => {
+    const org = new DroppingOrg();
+    const writes = await writesInto(org);
+    org.drops = ['after'];
+    await expect(writes.insertRecords('tgt', 'Account', [{ Name: 'New' }])).rejects.toThrow(
+      'socket hang up',
+    );
+    expect(org.records.size).toBe(1);
   });
 });

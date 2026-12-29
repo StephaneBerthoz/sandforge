@@ -13,8 +13,10 @@
  *
  * An update goes again whatever the network did of it: sent twice, it sets the
  * same values (`sameSentTwice.ts`). Taken for sent, one whose answer was lost
- * left the lookups it carried empty for good. The other writes go again only
- * when they never arrived.
+ * left the lookups it carried empty for good. So does the link of a file to a
+ * record, and an article published: the org holds either once, and the
+ * connection looks at it before it goes again (`sentAgain.ts`). The other
+ * writes go again only when they never arrived.
  *
  * A Bulk API job that could not be opened is not waited for: its rows go by
  * REST, whose calls are.
@@ -68,25 +70,34 @@ function answerLost(cause: unknown): boolean {
   return whatTheWriteLeft(cause) === 'may-have-written';
 }
 
-/** The write that comes to the same sent twice: see `sameSentTwice.ts`. */
+/** The write that sets the values it carries, whoever sent them before. */
 const UPDATE = 'updateRecords';
+
+/** Whether the write `property`, of `args`, comes to the same sent twice: see the module's header. */
+function sameTwice(property: PropertyKey, args: readonly unknown[]): boolean {
+  if (property === 'insertRecords') return args[1] === 'ContentDocumentLink';
+  return property === UPDATE || property === 'publishArticle';
+}
 
 /**
  * What a run says as it waits before a call the network broke goes again —
- * one that never reached its target, or an update whose answer was lost: the
- * command line prints it, the panel logs it.
+ * one that never reached its target, or an update, a file link or an article
+ * published whose answer was lost: the command line prints it, the panel logs
+ * it.
  *
  * @param what - What the call writes: an object's name, or its kind.
  * @param resends - How many times it was sent again before this one.
+ * @param update - Whether it is an update.
  */
 export function waitingForTheTarget(
   what: string,
   cause: unknown,
   delayMs: number,
   resends: number,
+  update = true,
 ): ForgeProgressEvent {
   const happened = answerLost(cause)
-    ? 'the answer to an update was lost'
+    ? `the answer to ${update ? 'an update' : 'a call'} was lost`
     : 'a call never reached the target';
   const message =
     `[waiting] ${what}: ${happened} (${extractErrorMessage(cause)}). ` +
@@ -152,11 +163,11 @@ export class UnreachedCalls {
                 return (await Reflect.apply(value, target, args)) as unknown;
               },
               {
-                sameTwice: property === UPDATE,
+                sameTwice: sameTwice(property, args),
                 most: waits ? RESENDS_OF_AN_UNREACHED_CALL : 0,
                 stopped: this.stopped,
                 waiting: (cause, delay, before) => {
-                  this.tell(waitingForTheTarget(what, cause, delay, before));
+                  this.tell(waitingForTheTarget(what, cause, delay, before, property === UPDATE));
                 },
                 goesAgain: (cause) =>
                   this.again?.count(answerLost(cause) ? 'answerLost' : 'unreached'),
@@ -164,7 +175,7 @@ export class UnreachedCalls {
               },
             );
             this.silent = undefined;
-            return lost ? afterALostAnswer(answer) : answer;
+            return lost && property === UPDATE ? afterALostAnswer(answer) : answer;
           } catch (err: unknown) {
             const broken = answerLost(err) || whatTheWriteLeft(err) === 'not-received';
             if (!broken) this.silent = undefined;
