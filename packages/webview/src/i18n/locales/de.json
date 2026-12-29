@@ -2952,6 +2952,8 @@
       "withoutFields_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "withoutField_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
       "withoutField_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}.",
+      "withFirstOfList_one": "{{field}}, in {{count}} Datensatz mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
+      "withFirstOfList_other": "{{field}}, in {{count}} Datensätzen mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} aktualisierter Datensatz behält den eigenen Wert der Ziel-Org für {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org nimmt ihn nur beim Erstellen eines Datensatzes an.",
       "createOnlyKept_other": "{{count}} aktualisierte Datensätze behalten den eigenen Wert der Ziel-Org für {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org nimmt ihn nur beim Erstellen eines Datensatzes an.",
       "createOnlyKeptUnread_one": "{{count}} Datensatz wird ohne {{fields}} aktualisiert, weil die Ziel-Org das nur beim Erstellen eines Datensatzes annimmt. Ob die Ziel-Org einen anderen Wert hat, konnte nicht gelesen werden.",

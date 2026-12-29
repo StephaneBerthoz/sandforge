@@ -2952,6 +2952,8 @@
       "withoutFields_other": "{{count}} registros escritos de nuevo sin los campos que la org de destino rechazó:",
       "withoutField_one": "{{field}}, omitido en {{count}} registro: {{refusedBy}}.",
       "withoutField_other": "{{field}}, omitido en {{count}} registros: {{refusedBy}}.",
+      "withFirstOfList_one": "{{field}}, escrito con «{{value}}», el primer valor de su lista, en {{count}} registro: {{refusedBy}}.",
+      "withFirstOfList_other": "{{field}}, escrito con «{{value}}», el primer valor de su lista, en {{count}} registros: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} registro actualizado conserva el valor propio de la org de destino en {{fields}}, distinto del que tiene el origen: la org de destino solo lo acepta al crear un registro.",
       "createOnlyKept_other": "{{count}} registros actualizados conservan el valor propio de la org de destino en {{fields}}, distinto del que tiene el origen: la org de destino solo lo acepta al crear un registro.",
       "createOnlyKeptUnread_one": "{{count}} registro se actualiza sin {{fields}}, que la org de destino solo acepta al crear un registro. No se pudo leer si la org de destino tiene otro valor.",

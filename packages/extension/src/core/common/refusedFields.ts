@@ -371,8 +371,9 @@ export function without(
 /**
  * `from` added to `into`, which is changed in place — or made, when there is
  * none: a field left out for the same refusal is counted once, with the rows
- * of both. Written in another form in some of them (`otherForm`), it is
- * counted apart from those that went without it.
+ * of both. Written in another form in some of them (`otherForm`), or with
+ * another value (`replacedWith`), it is counted apart from those that went
+ * without it.
  */
 export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherForm?: true }>(
   into: WrittenWithoutFields<F> | undefined,
@@ -384,7 +385,10 @@ export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherFor
   for (const field of from.fields) {
     const known = sum.fields.find(
       (f) =>
-        f.field === field.field && f.reason === field.reason && f.otherForm === field.otherForm,
+        f.field === field.field &&
+        f.reason === field.reason &&
+        f.otherForm === field.otherForm &&
+        f.replacedWith === field.replacedWith,
     );
     if (known) known.rows += field.rows;
     else sum.fields.push({ ...field });

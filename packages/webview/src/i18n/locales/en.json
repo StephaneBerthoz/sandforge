@@ -2952,6 +2952,8 @@
       "withoutFields_other": "{{count}} records written again without the fields the target org refused them on:",
       "withoutField_one": "{{field}}, left out of {{count}} record: {{refusedBy}}.",
       "withoutField_other": "{{field}}, left out of {{count}} records: {{refusedBy}}.",
+      "withFirstOfList_one": "{{field}}, written with “{{value}}”, the first value of its list, on {{count}} record: {{refusedBy}}.",
+      "withFirstOfList_other": "{{field}}, written with “{{value}}”, the first value of its list, on {{count}} records: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} updated record keeps the target org's own value of {{fields}}, which differs from the source's: the target org takes it only when a record is created.",
       "createOnlyKept_other": "{{count}} updated records keep the target org's own value of {{fields}}, which differs from the source's: the target org takes it only when a record is created.",
       "createOnlyKeptUnread_one": "{{count}} record is updated without {{fields}}, which the target org takes only when a record is created. Whether the target org holds another value could not be read.",

@@ -202,6 +202,30 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('prints the records given the first value of a list the target requires apart from those that went without theirs', () => {
+    const refused = {
+      field: 'Kind__c',
+      refusedBy: 'restricted-picklist' as const,
+      reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field',
+    };
+    expect(
+      objectWrittenLines({
+        writtenWithoutFields: {
+          rows: 5,
+          fields: [
+            { ...refused, field: 'Tier__c', rows: 2 },
+            { ...refused, rows: 3, replacedWith: 'Low' },
+          ],
+        },
+      }),
+    ).toEqual([
+      '5 record(s) written again without the fields the target refused them on:',
+      `  2 without Tier__c: a restricted picklist of the target refused its value, ${refused.reason}`,
+      '  3 with Kind__c set to "Low", the first value of its list: a restricted picklist of the ' +
+        `target refused its value, ${refused.reason}`,
+    ]);
+  });
+
   it('prints the records linked to one this run created on a line of their own, which says a removal deletes it', () => {
     expect(
       objectWrittenLines({

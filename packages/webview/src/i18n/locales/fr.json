@@ -2952,6 +2952,8 @@
       "withoutFields_other": "{{count}} enregistrements réécrits sans les champs que l'org cible a refusés :",
       "withoutField_one": "{{field}}, retiré de {{count}} enregistrement : {{refusedBy}}.",
       "withoutField_other": "{{field}}, retiré de {{count}} enregistrements : {{refusedBy}}.",
+      "withFirstOfList_one": "{{field}}, écrit avec « {{value}} », la première valeur de sa liste, sur {{count}} enregistrement : {{refusedBy}}.",
+      "withFirstOfList_other": "{{field}}, écrit avec « {{value}} », la première valeur de sa liste, sur {{count}} enregistrements : {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} enregistrement mis à jour garde la valeur de l'org cible pour {{fields}}, différente de celle de la source : l'org cible ne la prend qu'à la création d'un enregistrement.",
       "createOnlyKept_other": "{{count}} enregistrements mis à jour gardent la valeur de l'org cible pour {{fields}}, différente de celle de la source : l'org cible ne la prend qu'à la création d'un enregistrement.",
       "createOnlyKeptUnread_one": "{{count}} enregistrement est mis à jour sans {{fields}}, que l'org cible ne prend qu'à la création d'un enregistrement. Impossible de lire si l'org cible a une autre valeur.",

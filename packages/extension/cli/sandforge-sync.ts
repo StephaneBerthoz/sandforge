@@ -2197,8 +2197,12 @@ export function objectWrittenLines(
     lines.push(
       `${without.rows} record(s) written again without the fields the target refused them on:`,
       ...without.fields.map(
-        ({ field, rows, refusedBy = 'validation-rule', reason }) =>
-          `  ${rows} without ${field}: ${WHAT_REFUSED_IT[refusedBy]}, ${reason}`,
+        ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith }) =>
+          `  ${rows} ${
+            replacedWith === undefined
+              ? `without ${field}`
+              : `with ${field} set to "${replacedWith}", the first value of its list`
+          }: ${WHAT_REFUSED_IT[refusedBy]}, ${reason}`,
       ),
     );
   }

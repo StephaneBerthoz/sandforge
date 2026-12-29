@@ -405,6 +405,34 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the value written in place of one the list of a field the target requires does not hold', () => {
+    const refused = {
+      refusedBy: 'restricted-picklist' as const,
+      reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field',
+    };
+    render(
+      <SyncWrittenLines
+        result={{
+          writtenWithoutFields: {
+            rows: 3,
+            fields: [
+              { ...refused, field: 'Tier__c', rows: 1 },
+              { ...refused, field: 'Kind__c', rows: 3, replacedWith: 'Low' },
+            ],
+          },
+        }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.getByTestId('lines-withoutFields-Tier__c').textContent).toMatch(
+      /^Tier__c, left out of 1 record: /,
+    );
+    expect(screen.getByTestId('lines-withoutFields-Kind__c').textContent).toMatch(
+      /^Kind__c, written with “Low”, the first value of its list, on 3 records: /,
+    );
+  });
+
   it('says the records updated that keep a value the target takes only at creation', () => {
     const result = { createOnlyKept: { records: 948, fields: ['Master__c'] } };
     render(<SyncWrittenLines result={result} testId="lines" />);

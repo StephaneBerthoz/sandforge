@@ -833,6 +833,7 @@ export class DataSync {
         : undefined,
       config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
       leftBefore,
+      target?.firstOfRequiredList,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
     for (const place of retried.withoutCreateOnly) {
@@ -1186,6 +1187,14 @@ export class DataSync {
    * result says which fields, for how many rows, and in the rule's words —
    * never without a lookup the run settled.
    *
+   * A list that does not hold a value costs the row that value, not its place:
+   * the target names one restricted picklist of those it refuses, so the row
+   * goes again as many times as it names another. One it is then refused for
+   * the want of, required of a record it creates, goes in with the first value
+   * of its list (`firstOfRequiredList`), and the result says which. That one
+   * refused too — by its record type, which takes none of the field — the row
+   * stays refused.
+   *
    * The target names one refusal at a time: run against a target with a phone
    * rule, a contact refused for its phone went again without it, and was then
    * refused for its owner, which had passed unseen. So a row goes again once
@@ -1246,6 +1255,7 @@ export class DataSync {
     },
     createOnly: ReadonlySet<string> = new Set(),
     leftBefore: ReadonlyMap<number, LookupsLeftBefore> = new Map(),
+    firstOfRequiredList: ReadonlyMap<string, string> = new Map(),
   ): Promise<{
     outcomes: OperationOutcome[];
     notes: string[];
@@ -1262,7 +1272,9 @@ export class DataSync {
     /** Per row, the kinds of refusal it was sent again for. */
     const tried = records.map(
       (_, index) =>
-        new Set<'lookup' | 'fields' | 'createOnly'>(leftBefore.has(index) ? ['lookup'] : []),
+        new Set<'lookup' | 'fields' | 'createOnly' | 'firstOfList'>(
+          leftBefore.has(index) ? ['lookup'] : [],
+        ),
     );
     /** Per row, the lookups and the named fields it went without. */
     const lookupsLeft = records.map((_, index) => [...(leftBefore.get(index)?.fields ?? [])]);
@@ -1294,8 +1306,9 @@ export class DataSync {
     // A pass for the fields taken only as a record is created, a lookup's, a
     // pass for the fields, one for each other form of a phone, and one without
     // the fields none of whose forms was taken, on top of one without another
-    // field their rule shows its error on.
-    for (let pass = 0; pass < 4 + PHONE_FORMS && !cancelledAt; pass++) {
+    // field their rule shows its error on, and one for each list that refuses
+    // a value of the row.
+    for (let pass = 0; pass < 4 + PHONE_FORMS + MOST_LISTS && !cancelledAt; pass++) {
       await this.rules.load(
         merged.flatMap((outcome, index) =>
           outcome.success ? [] : (asRefused(outcome, index) ?? []),
@@ -1356,6 +1369,13 @@ export class DataSync {
           why.push('lookup');
           return;
         }
+        const wanted = firstOfListsWanted(outcome, fieldsLeft[index], firstOfRequiredList);
+        if (wanted) {
+          failedAt.push(index);
+          again.push({ ...record, ...wanted });
+          why.push('firstOfList');
+          return;
+        }
         const named = (
           details: readonly SaveErrorDetail[] | undefined,
         ): FieldToLeaveOut[] | undefined => {
@@ -1370,10 +1390,16 @@ export class DataSync {
           : leftOut && { forms: {}, leftOut };
         byItsWords[index] = refused && !step ? readByItsWordsNote(refused, tries) : undefined;
         if (!step) return;
+        // The first of its list, given in place of a value refused, is refused too.
+        if (step.leftOut.some(({ field }) => isReplaced(fieldsLeft[index], field))) return;
         // Sent again once without the fields the run did not make unreachable,
-        // and again while its last send gave one it did another form.
+        // again while its last send gave one it did another form, and for each
+        // list the target names in its turn.
         const others = step.leftOut.some(isOther);
-        if (others && othersLeft[index] && !formsLast[index]) return;
+        const lists = step.leftOut.every(
+          (left) => !isOther(left) || left.refusedBy === 'restricted-picklist',
+        );
+        if (others && othersLeft[index] && !formsLast[index] && !lists) return;
         othersLeft[index] ||= others;
         const leave = new Set(step.leftOut.map(({ field }) => field));
         formsLast[index] = Object.keys(step.forms).length > 0;
@@ -1408,6 +1434,12 @@ export class DataSync {
         if (fields === 'lookup') {
           lookupsLeft[at].push(
             ...Object.keys(current[at]).filter((field) => !(field in again[position])),
+          );
+        } else if (fields === 'firstOfList') {
+          fieldsLeft[at] = fieldsLeft[at].map((left) =>
+            left.field in again[position] && !(left.field in current[at])
+              ? { ...left, replacedWith: String(again[position][left.field]) }
+              : left,
           );
         } else if (fields !== 'createOnly') {
           fieldsLeft[at].push(...fields);
@@ -1462,7 +1494,13 @@ export class DataSync {
         });
       }
       const leftOut = [
-        ...fieldsLeft[index].map(({ field, reason }) => ({ field, reason })),
+        ...fieldsLeft[index].map(({ field, reason, replacedWith }) => ({
+          field,
+          reason:
+            replacedWith === undefined
+              ? reason
+              : `${reason} (written with "${replacedWith}", the first value of its list)`,
+        })),
         ...lookupsLeft[index].map((field) => ({ field })),
       ];
       if (leftOut.length > 0) merged[index] = { ...outcome, leftOut };
@@ -1576,10 +1614,48 @@ const NOT_WRITABLE_CODE = 'INVALID_FIELD_FOR_INSERT_UPDATE';
 
 /**
  * What a refused row is sent again for: the fields its refusal named, a lookup
- * at a record the target does not have, or the fields the target takes only as
- * a record is created.
+ * at a record the target does not have, the fields the target takes only as a
+ * record is created, or a value for a field it requires, whose list refused
+ * the row's own.
  */
-type SentAgainFor = FieldToLeaveOut[] | 'lookup' | 'createOnly';
+type SentAgainFor = FieldToLeaveOut[] | 'lookup' | 'createOnly' | 'firstOfList';
+
+/** How many lists that refuse a value of a row it goes again for: the target names one at a time. */
+const MOST_LISTS = 20;
+
+/** The code a target refuses a record with for a field it requires and was sent none of. */
+const REQUIRED_MISSING = 'REQUIRED_FIELD_MISSING';
+
+/** Whether a row already holds the first of the list in `field`, in place of a value refused. */
+function isReplaced(left: readonly FieldToLeaveOut[], field: string): boolean {
+  return left.some((each) => each.field === field && each.replacedWith !== undefined);
+}
+
+/**
+ * The values a row refused for want of required fields goes again with: the
+ * first of each field's list, when the row went without them all for a value
+ * that list refused. Nothing when it lacks another field, or a list holds none.
+ */
+function firstOfListsWanted(
+  outcome: OperationOutcome,
+  left: readonly FieldToLeaveOut[],
+  firstOfRequiredList: ReadonlyMap<string, string>,
+): Record<string, string> | undefined {
+  const details = outcome.errorDetails ?? [];
+  if (details.length === 0 || details.some((d) => d.statusCode !== REQUIRED_MISSING)) {
+    return undefined;
+  }
+  const given: Record<string, string> = {};
+  for (const field of details.flatMap(({ fields }) => fields)) {
+    const value = firstOfRequiredList.get(field);
+    const refused = left.some(
+      (each) => each.field === field && each.refusedBy === 'restricted-picklist',
+    );
+    if (value === undefined || !refused || isReplaced(left, field)) return undefined;
+    given[field] = value;
+  }
+  return Object.keys(given).length > 0 ? given : undefined;
+}
 
 /** The owner a row carries from the source. */
 const OWNER_FIELD = 'OwnerId';
@@ -1694,8 +1770,16 @@ function couldNotSendAgain(
   const formed = new Set<string>();
   let lookupRows = 0;
   let createOnlyRows = 0;
+  const firstOfList = new Set<string>();
+  let firstOfListRows = 0;
   named.forEach((kind, position) => {
-    if (typeof kind === 'string') {
+    if (kind === 'firstOfList') {
+      firstOfListRows++;
+      const before = current[failedAt[position]];
+      for (const field of Object.keys(again[position])) {
+        if (!(field in before)) firstOfList.add(field);
+      }
+    } else if (typeof kind === 'string') {
       if (kind === 'lookup') lookupRows++;
       else createOnlyRows++;
       const sent = again[position];
@@ -1724,9 +1808,16 @@ function couldNotSendAgain(
             `be written again without ${[...lookups].sort().join(', ')}: ${reason}`,
         ]
       : []),
+    ...(firstOfListRows > 0
+      ? [
+          `${firstOfListRows} record(s) the target requires a value of ` +
+            `${[...firstOfList].sort().join(', ')} for, whose list refused theirs, could not be ` +
+            `written again with the first of the list: ${reason}`,
+        ]
+      : []),
     ...(fields.size + formed.size > 0
       ? [
-          `${failedAt.length - lookupRows - createOnlyRows} record(s) the target refused ` +
+          `${failedAt.length - lookupRows - createOnlyRows - firstOfListRows} record(s) the target refused ` +
             `${formed.size > 0 ? 'for some of their fields' : 'on fields it named'} ` +
             'could not be written again ' +
             [

@@ -96,6 +96,12 @@ export interface TargetWriteFields {
    * Absent when it does, or when the describe did not say.
    */
   undeletable?: false;
+  /**
+   * Of each restricted picklist the target requires of a record it creates and
+   * gives no value of itself, the first value its list takes: what a record
+   * goes in with when the list refuses its own. Absent when there is none.
+   */
+  firstOfRequiredList?: ReadonlyMap<string, string>;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -120,6 +126,9 @@ interface DescribedField {
   externalId?: boolean;
   idLookup?: boolean;
   compoundFieldName?: string | null;
+  restrictedPicklist?: boolean;
+  /** As the org describes them, or the values in use alone, as a `FieldInfo` holds them. */
+  picklistValues?: ReadonlyArray<string | { value: string; active?: boolean }> | null;
 }
 
 /** A count the describe gives, when it gives a positive one. */
@@ -158,6 +167,22 @@ function fieldInfoOf(field: DescribedField): FieldInfo {
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
     ...checkboxLabelOf(field),
   };
+}
+
+/** See {@link TargetWriteFields.firstOfRequiredList}. */
+function firstOfRequiredListOf(
+  fields: readonly DescribedField[],
+): Pick<TargetWriteFields, 'firstOfRequiredList'> {
+  const first = new Map<string, string>();
+  for (const field of fields) {
+    if (field.restrictedPicklist !== true || field.createable !== true) continue;
+    if (field.nillable !== false || field.defaultedOnCreate === true) continue;
+    const listed = (field.picklistValues ?? [])
+      .filter((each) => typeof each === 'string' || each.active !== false)
+      .map((each) => (typeof each === 'string' ? each : each.value));
+    if (listed.length > 0) first.set(field.name, listed[0]);
+  }
+  return first.size > 0 ? { firstOfRequiredList: first } : {};
 }
 
 /**
@@ -226,6 +251,7 @@ export function targetWriteFieldsOf(described: {
       ? { deletedWith: lookupsThat('cascadeDelete'), heldBy: lookupsThat('restrictedDelete') }
       : {}),
     ...(described.undeletable === false ? { undeletable: false as const } : {}),
+    ...firstOfRequiredListOf(described.fields),
   };
 }
 

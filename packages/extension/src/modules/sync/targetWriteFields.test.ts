@@ -143,6 +143,43 @@ describe('targetWriteFieldsOf', () => {
   });
 });
 
+describe('the first value of a list the target requires', () => {
+  const list = {
+    name: 'Kind__c',
+    type: 'picklist',
+    createable: true,
+    nillable: false,
+    defaultedOnCreate: false,
+    restrictedPicklist: true,
+    picklistValues: [
+      { value: 'Retired', active: false },
+      { value: 'Low', active: true },
+      { value: 'High', active: true },
+    ],
+  };
+  const firstOf = (
+    field: Partial<Omit<typeof list, 'picklistValues'>> & {
+      picklistValues?: Array<string | { value: string; active: boolean }>;
+    },
+  ) =>
+    targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).firstOfRequiredList;
+
+  it('is the first a record may take, the retired ones aside', () => {
+    expect(firstOf({})).toEqual(new Map([['Kind__c', 'Low']]));
+    expect(firstOf({ picklistValues: ['High', 'Low'] })).toEqual(new Map([['Kind__c', 'High']]));
+  });
+
+  it.each([
+    ['may stay empty', { nillable: true }],
+    ['the target fills by default', { defaultedOnCreate: true }],
+    ['takes any value', { restrictedPicklist: false }],
+    ['the user may not set', { createable: false }],
+    ['lists no value in use', { picklistValues: [{ value: 'Retired', active: false }] }],
+  ])('is none for a field that %s', (_what, field) => {
+    expect(firstOf(field)).toBeUndefined();
+  });
+});
+
 describe('targetAccessOf', () => {
   const described = (access: { createable?: boolean; updateable?: boolean }) => async () =>
     targetWriteFieldsOf({

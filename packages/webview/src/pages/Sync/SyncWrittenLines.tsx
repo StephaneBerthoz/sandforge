@@ -325,16 +325,27 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
         <li data-testid={`${testId}-withoutFields`}>
           {t('sync.written.withoutFields', { count: without.rows })}
           <ul className="mt-0.5 flex flex-col gap-0.5 pl-3">
-            {without.fields.map(({ field, rows, refusedBy = 'validation-rule', reason }) => (
-              <li key={`${field}:${reason}`} data-testid={`${testId}-withoutFields-${field}`}>
-                {t('sync.written.withoutField', {
-                  count: rows,
-                  field,
-                  refusedBy: t(REFUSED_BY_KEYS[refusedBy]),
-                })}
-                {words(reason)}
-              </li>
-            ))}
+            {without.fields.map(
+              ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith }) => (
+                <li
+                  key={`${field}:${reason}:${replacedWith ?? ''}`}
+                  data-testid={`${testId}-withoutFields-${field}`}
+                >
+                  {t(
+                    replacedWith === undefined
+                      ? 'sync.written.withoutField'
+                      : 'sync.written.withFirstOfList',
+                    {
+                      count: rows,
+                      field,
+                      refusedBy: t(REFUSED_BY_KEYS[refusedBy]),
+                      value: replacedWith,
+                    },
+                  )}
+                  {words(reason)}
+                </li>
+              ),
+            )}
           </ul>
         </li>
       )}

@@ -459,6 +459,23 @@ describe('addWrittenWithoutFields', () => {
     expect(from.fields[0].rows).toBe(1);
   });
 
+  it('counts apart the rows that went without a field and those given another value of its list', () => {
+    const refused = {
+      field: 'Tier__c',
+      refusedBy: 'restricted-picklist' as const,
+      reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field',
+      rows: 1,
+    };
+    const given = { ...refused, replacedWith: 'Silver' };
+
+    const sum = addWrittenWithoutFields(
+      { rows: 2, fields: [refused, given] },
+      { rows: 1, fields: [given] },
+    );
+
+    expect(sum).toEqual({ rows: 3, fields: [refused, { ...given, rows: 2 }] });
+  });
+
   it('counts apart the rows written in another form of a field and those that went without it', () => {
     const refused = {
       field: 'Email',

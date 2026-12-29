@@ -287,6 +287,116 @@ describe('DataSync — the run a write is part of', () => {
     });
   });
 
+  describe('with values the lists of the target do not hold', () => {
+    const LIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';
+    const LISTED = ['Low', 'High'];
+    /** The target requires this one of a record it creates. */
+    const REQUIRED = 'Kind__c';
+    const refusal = (statusCode: string, message: string, field: string): OperationOutcome => ({
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields: [field] }],
+    });
+    /** How an org answers a row: of several lists that refuse it, it names one. */
+    const answerOf = (row: Record<string, unknown>, lists: readonly string[]): OperationOutcome => {
+      for (const field of lists) {
+        if (row[field] === undefined && field === REQUIRED) {
+          const missing = `Required fields are missing: [${field}]`;
+          return refusal('REQUIRED_FIELD_MISSING', missing, field);
+        }
+        if (row[field] !== undefined && !LISTED.includes(String(row[field]))) {
+          return refusal(LIST, `bad value for restricted picklist field: ${field}`, field);
+        }
+      }
+      return { id: '003000000000901AAA', success: true, errors: [] };
+    };
+    /** A Sync into a target with `lists`, each row it sends answered by `answer`. */
+    const into = (lists: readonly string[], answer = answerOf) => {
+      const sent: Record<string, unknown>[][] = [];
+      const insert = vi.fn(async (_object: string, rows: Record<string, unknown>[]) => {
+        sent.push(rows.map((row) => ({ ...row })));
+        return rows.map((row) => answer(row, lists));
+      });
+      const target = targetWriteFieldsOf({
+        name: 'Contact',
+        fields: [
+          { name: 'LastName', type: 'string', createable: true },
+          ...lists.map((name) => ({
+            name,
+            type: 'picklist',
+            createable: true,
+            nillable: name !== REQUIRED,
+            defaultedOnCreate: false,
+            restrictedPicklist: true,
+            picklistValues: [
+              { value: 'Retired', active: false },
+              ...LISTED.map((value) => ({ value, active: true })),
+            ],
+          })),
+        ],
+      });
+      return {
+        sent,
+        sync: new DataSync({ ...deps(insert), describeTargetFields: async () => target }),
+      };
+    };
+    const leftOut = (field: string, rows = 1) => ({
+      field,
+      refusedBy: 'restricted-picklist',
+      reason: `${LIST}: bad value for restricted picklist field: ${field}`,
+      rows,
+    });
+
+    it('writes the rows without them, though the target names one list of several at a time, and counts each field', async () => {
+      const { sent, sync } = into(['Tier__c', 'Level__c', 'Rank__c']);
+
+      const result = await sync.sync(objectConfig(), [
+        { LastName: 'Roe', Tier__c: 'Gold', Level__c: 'Top', Rank__c: 'First' },
+        { LastName: 'Poe', Tier__c: 'Gold', Level__c: 'High' },
+        { LastName: 'Doe', Tier__c: 'Low' },
+      ]);
+
+      expect(result).toMatchObject({ success: 3, failed: 0, errors: [] });
+      expect(sent.map((rows) => rows.length)).toEqual([3, 2, 1, 1]);
+      expect(sent.at(-1)).toEqual([{ LastName: 'Roe' }]);
+      expect(result.writtenWithoutFields).toEqual({
+        rows: 2,
+        fields: [leftOut('Tier__c', 2), leftOut('Level__c'), leftOut('Rank__c')],
+      });
+    });
+
+    it('writes the first value of the list in a field the target requires, and says which', async () => {
+      const { sent, sync } = into(['Tier__c', REQUIRED]);
+
+      const result = await sync.sync(objectConfig(), [
+        { LastName: 'Roe', Tier__c: 'Gold', [REQUIRED]: 'Unheard of' },
+        { LastName: 'Poe', [REQUIRED]: 'High' },
+      ]);
+
+      expect(result).toMatchObject({ success: 2, failed: 0, errors: [] });
+      expect(sent.at(-1)).toEqual([{ LastName: 'Roe', [REQUIRED]: 'Low' }]);
+      expect(result.writtenWithoutFields).toEqual({
+        rows: 1,
+        fields: [leftOut('Tier__c'), { ...leftOut(REQUIRED), replacedWith: 'Low' }],
+      });
+    });
+
+    it('leaves refused, in the target’s last words, a row it takes with no value of the list, nor without one', async () => {
+      const { sent, sync } = into([REQUIRED], (row, lists) =>
+        row[REQUIRED] === undefined
+          ? answerOf(row, lists)
+          : refusal(LIST, `not for this record type: ${String(row[REQUIRED])}`, REQUIRED),
+      );
+
+      const result = await sync.sync(objectConfig(), [{ LastName: 'Roe', [REQUIRED]: 'High' }]);
+
+      expect(sent).toHaveLength(3);
+      expect(result).toMatchObject({ success: 0, failed: 1 });
+      expect(result.errors).toEqual([`${LIST}: not for this record type: Low`]);
+      expect(result.writtenWithoutFields).toBeUndefined();
+    });
+  });
+
   it('sends a row again for each kind of refusal the target names one after the other', async () => {
     // Run against a target with a phone rule, a contact refused for its
     // phone went again without it, and was then refused for its owner, which
