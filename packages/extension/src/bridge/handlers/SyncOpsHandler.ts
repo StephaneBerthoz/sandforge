@@ -3029,7 +3029,7 @@ export class SyncOpsHandler implements DomainHandler {
         dates: datesIn(config.targetOrgId, operationId),
         org: removalOrg(targetConn, 'sync:execute'),
       };
-      const writer = dated.dates.writing(dated.org, recordWriter);
+      const writer = dated.dates.writing(dated.org, recordWriter, { bringsBack: true });
       writerOfTheRun = writer;
 
       // Lazy-import sync dependencies

@@ -42,6 +42,8 @@ import { runInProcess } from './testing/envWorld.js';
 import { MEMORY_ORG_USER } from '../src/test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
 import { fakeId } from '../src/test/sampleSource.js';
+import { datesIn } from '../src/modules/forge/movedDates.js';
+import { noteStorageWritten } from '../src/modules/forge/storageWritten.js';
 
 const RELATION = 'AccountContactRelation';
 const [A1, A2] = [1, 2].map((n) => fakeId('001', n));
@@ -103,7 +105,7 @@ function orgs(): void {
   target.add('User', { Id: MEMORY_ORG_USER, UserType: 'Standard' });
   target.add('Account', { Id: A1, Name: 'One', Ext_Id__c: 'K1' });
   target.add('Account', { Id: A2, Name: 'Two', Ext_Id__c: 'K2' });
-  target.add('Contact', { Id: CONTACT, AccountId: A1 });
+  target.add('Contact', { Id: CONTACT, AccountId: A1, LastModifiedById: MEMORY_ORG_USER });
   target.add(RELATION, {
     Id: BY_HAND,
     ContactId: CONTACT,
@@ -294,6 +296,24 @@ describe('sandforge-sync, a relation a person made with a contact of an account 
     expect(target.all('Account')).toHaveLength(2);
     expect(target.all(RELATION)).toEqual([
       expect.objectContaining({ ContactId: CONTACT, AccountId: A2, Roles: 'Influencer' }),
+    ]);
+  });
+
+  it('leaves the contact read, once back, by the date the run that made it left', async () => {
+    const dates = () =>
+      datesIn('00D000000000002AAA')
+        .reading(target)
+        .query(`SELECT Id, LastModifiedDate FROM Contact WHERE Id IN ('${CONTACT}')`);
+    noteStorageWritten('00D000000000002AAA', { Account: 2, Contact: 1 }, { over: [] });
+    target.touch('Contact', CONTACT, '2026-10-13T08:00:00.000Z');
+    const { summary } = await deletedBoth();
+
+    expect((await remove(summary)).code).toBe(DONE_EXIT);
+
+    // The run names no contact: it went with its account, and came back with it.
+    expect(target.all('Contact')[0].LastModifiedDate).not.toBe('2026-10-13T08:00:00.000Z');
+    expect((await dates()).records).toEqual([
+      expect.objectContaining({ LastModifiedDate: '2026-10-13T08:00:00.000Z' }),
     ]);
   });
 

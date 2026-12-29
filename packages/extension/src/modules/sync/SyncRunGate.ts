@@ -775,7 +775,7 @@ export interface SyncWriteMeasures {
    * writes under (`MovedDates.readsAtMost`), priced with the run's own
    * requests. Absent, none.
    */
-  datesRead?: (objects: ReadonlyArray<{ rows: number }>) => number;
+  datesRead?: (objects: ReadonlyArray<{ rows: number; operation?: string }>) => number;
   /**
    * What the command line's read after the run sends at most, priced as its
    * `observe` part (`RunRequestParts`): never what refuses the run, which

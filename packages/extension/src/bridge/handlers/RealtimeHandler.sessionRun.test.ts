@@ -26,6 +26,7 @@ import {
   type SyncRunCreationsDeps,
 } from '../../modules/sync/SyncRunCreations.js';
 import { overwriteBackupIdOf } from '../../modules/sync/syncOverwrites.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
@@ -914,6 +915,7 @@ describe('the records of other runs a session writes under', () => {
     vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
     vi.mocked(connectionAnnouncing).mockResolvedValue(conn as never);
     clearDescribeCache();
+    const writing = vi.spyOn(MovedDates.prototype, 'writing');
     const write = liveOrgAccess({ log: vi.fn() } as unknown as HandlerDeps).writer(DATED_ORG);
 
     const written = await write(
@@ -932,5 +934,7 @@ describe('the records of other runs a session writes under', () => {
 
     expect(written).toMatchObject({ outcomes: [{ success: true }] });
     expect(datesKept()).toEqual([DATED_LINE]);
+    // Its removal brings back what it deletes: what goes with that is kept too.
+    expect(writing.mock.lastCall?.[2]).toEqual({ bringsBack: true });
   });
 });

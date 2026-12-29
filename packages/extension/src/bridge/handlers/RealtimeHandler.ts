@@ -230,7 +230,9 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           splitOnLimits: true,
           splitting: await splittingNow(),
         });
-        const writer = dates.writing(removalOrg(pooled, 'realtime'), sending);
+        const writer = dates.writing(removalOrg(pooled, 'realtime'), sending, {
+          bringsBack: true,
+        });
         const dataSync = new DataSync({
           upsert: (objectName, externalIdField, rows, batchSize) =>
             writer.upsert(objectName, externalIdField, rows, batchSize),

@@ -316,6 +316,8 @@ describe('a saved configuration that copies files', () => {
     expect(writing.mock.contexts[0]).toMatchObject({
       options: { orgId: DATED_ORG, itself: 'run-1' },
     });
+    // Its removal brings back what it deletes: what goes with that is kept too.
+    expect(writing.mock.lastCall?.[2]).toEqual({ bringsBack: true });
     expect(datesKept()).toEqual([expect.objectContaining({ id: DATED_ACCOUNT })]);
   });
 

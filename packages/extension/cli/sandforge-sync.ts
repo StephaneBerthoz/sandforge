@@ -2648,7 +2648,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   // What it dates anew of the records of other runs, kept for their removals.
   const dates = datesIn(typed?.id ?? args.target, runId);
   const dated = { orgId: config.targetOrgId, dates, org: removalOrg(targetConn, 'sandforge sync') };
-  const writer = dates.writing(dated.org, sending);
+  const writer = dates.writing(dated.org, sending, { bringsBack: true });
 
   /**
    * Whether the run sent a write to the target: the checkpoint it took first
