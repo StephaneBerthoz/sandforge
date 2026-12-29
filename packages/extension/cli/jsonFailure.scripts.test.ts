@@ -554,22 +554,47 @@ function aliasedSf(bin: string, instanceUrl: string): void {
 describe.skipIf(process.platform === 'win32')('a script whose session ends as it runs', () => {
   const PAIR = ['--source', 'SRC', '--target', 'DEV'];
   const CLONE = ['--record', '001000000000001AAA', ...PAIR, '--dry-run'];
-  /** Each script, and the org that takes one call of its session, then no more. */
-  const ENDING: ReadonlyArray<{ tool: string; args: readonly string[]; org: 'SRC' | 'DEV' }> = [
-    { tool: 'clone', args: CLONE, org: 'SRC' },
-    { tool: 'cleanup', args: ['--target', 'DEV', '--since', 'today', '--dry-run'], org: 'DEV' },
+  /**
+   * Each script, the org that stops taking its session, and after how many
+   * calls. A masking and a backup are refused at their first one, over a
+   * connection of the panel's: it said "Session expired or invalid", no more.
+   */
+  const ENDING: ReadonlyArray<{
+    tool: string;
+    args: readonly string[];
+    org: 'SRC' | 'DEV';
+    takes: number;
+  }> = [
+    { tool: 'clone', args: CLONE, org: 'SRC', takes: 1 },
+    {
+      tool: 'cleanup',
+      args: ['--target', 'DEV', '--since', 'today', '--dry-run'],
+      org: 'DEV',
+      takes: 1,
+    },
+    {
+      tool: 'dataops',
+      args: [
+        ...['anonymize', '--org', 'DEV', '--object', 'Contact'],
+        ...['--template', 'tpl-gdpr-standard', '--dry-run'],
+      ],
+      org: 'DEV',
+      takes: 0,
+    },
+    { tool: 'backup', args: ['--org', 'DEV', '--object', 'Account'], org: 'DEV', takes: 0 },
   ];
 
   let server: Server;
   let bin: string;
   let calls: Record<string, number>;
   let ends: string;
+  let taken: number;
 
   beforeAll(async () => {
     server = createServer((request, response) => {
       const org = /token-(\w+)/.exec(request.headers.authorization ?? '')?.[1] ?? '';
       calls[org] = (calls[org] ?? 0) + 1;
-      const refused = org === ends && calls[org] > 1;
+      const refused = org === ends && calls[org] > taken;
       response.writeHead(refused ? 401 : 200, { 'content-type': 'application/json' });
       response.end(
         refused
@@ -597,11 +622,12 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
     server.close();
   });
 
-  it.each(ENDING.map(({ tool, args, org }) => [tool, org, args] as const))(
+  it.each(ENDING.map(({ tool, args, org, takes }) => [tool, org, args, takes] as const))(
     'sandforge %s ends on %s and the line that signs in to it, under the code of a refused session',
-    async (tool, org, args) => {
+    async (tool, org, args, takes) => {
       calls = {};
       ends = org;
+      taken = takes;
       const ran = await run(tool, [...args, '--json'], bin);
 
       expect(ran.code, ran.stderr).toBe(1);

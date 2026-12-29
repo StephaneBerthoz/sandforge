@@ -21,6 +21,7 @@ import { expiredScratchDate } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { isAuthError } from '../src/core/common/isAuthError.js';
+import { isNetworkError } from '../src/core/common/isNetworkError.js';
 import {
   isUsableAccessToken,
   NoSfTokenError,
@@ -240,28 +241,44 @@ async function tokenOf(
 const SESSION_CHECK_TIMEOUT_MS = 20_000;
 
 /**
- * Ask the org once whether it takes the session `sf` holds and could not
- * renew. `sf` says so in a warning, ends on exit 0 and gives the token it had
- * stored: an expired session went on to the command's first read, and a clone
- * ended on the stack of its INVALID_SESSION_ID, with neither the org nor the
- * sign-in named. A login that ended may leave a token that still works, and
- * any failure but a refused session, or an org not reached, is left to the
- * command's own first read.
+ * How many times the org is asked it at most: an answer that never came says
+ * nothing of the session, and one connection dropped had the command go on.
+ */
+const SESSION_CHECKS_MOST = 2;
+
+/** Whether the answer to a call never came: its connection was lost, or it was given up on. */
+const neverAnswered = (err: unknown): boolean =>
+  isNetworkError(err) || (err instanceof Error && err.name === 'AbortError');
+
+/**
+ * Ask the org whether it takes the session `sf` holds and could not renew,
+ * once, or once more where its answer never came. `sf` says so in a warning,
+ * ends on exit 0 and gives the token it had stored: an expired session went on
+ * to the command's first read, and a clone ended on the stack of its
+ * INVALID_SESSION_ID, with neither the org nor the sign-in named. A login that
+ * ended may leave a token that still works, and any failure but a refused
+ * session, or an org not reached, is left to the command's own first read.
  *
+ * @returns How many requests it sent the org.
  * @throws {SfSessionError} When the org refuses the session, or is not
  *   reached; for the proxy `sf` goes through, where it is what refused `sf`.
  */
-async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void> {
+async function refuseEndedSession(org: SfOrg, shown: ShownSession, sent = 1): Promise<number> {
   try {
     // Not heard: this check names the org and what to do itself.
     await connectionOf(org).request(`/services/data/v${API_VERSION}`, {
       retry: { maxRetries: 0 },
       timeout: SESSION_CHECK_TIMEOUT_MS,
     });
+    return sent;
   } catch (err: unknown) {
     const notReached = orgNotReachedOf(err);
     if (notReached !== undefined) throw notReachedRefusal(org.alias, notReached);
-    if (!isAuthError(err)) return;
+    if (!isAuthError(err)) {
+      return sent < SESSION_CHECKS_MOST && neverAnswered(err)
+        ? refuseEndedSession(org, shown, sent + 1)
+        : sent;
+    }
     const status = typeof shown.connectedStatus === 'string' ? shown.connectedStatus : '';
     const refused =
       `${org.alias} refused the session sf holds for it (${extractErrorMessage(err)}), and sf ` +
@@ -274,9 +291,6 @@ async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void
     throw sessionRefusal(org.alias, `${refused}${why}`, kindShown(shown));
   }
 }
-
-/** What {@link refuseEndedSession} sends the org. */
-const SESSION_CHECK_REQUESTS = 1;
 
 /**
  * The org an `sf` alias names, with a token Salesforce takes.
@@ -366,8 +380,7 @@ export async function loadOrg(
   };
   let sent = DISPLAY_REQUESTS * runs + Math.max(0, live.sfRequests ?? 0);
   if (live.notRenewed === true) {
-    await refuseEndedSession(org, shown);
-    sent += SESSION_CHECK_REQUESTS;
+    sent += await refuseEndedSession(org, shown);
   }
   // Of a command counted whole, its own count takes them; the first connection's otherwise.
   const command = tallyInForce();

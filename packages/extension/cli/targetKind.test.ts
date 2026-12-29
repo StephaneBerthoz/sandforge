@@ -2,10 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import * as live from '../src/core/precheck/orgKindLive.js';
 import { OrgNotReachedError, refusedByProxy } from '../src/core/common/orgNotReached.js';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+  refusedSession,
+} from '../src/core/connection/refusedSession.js';
 import { failureAnswer } from './jsonFailure.js';
 import {
   isProductionTarget,
   productionTargetRefusal,
+  readOrgRecord,
   refuseProductionTarget,
   targetRefusal,
   typeTarget,
@@ -63,6 +69,39 @@ describe('what a command line takes its target for', () => {
         DELETE,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe('the first read of an org a command only types', () => {
+  const REFUSED = Object.assign(new Error('Session expired or invalid'), {
+    errorCode: 'INVALID_SESSION_ID',
+  });
+  const read = (err: Error) => readOrgRecord('DEV', () => Promise.reject(err));
+
+  afterEach(() => forgetRefusedSessions());
+
+  it('notes the org that refused its session, for the command to end on it and on what signs in', async () => {
+    await expect(read(REFUSED)).rejects.toBe(REFUSED);
+
+    expect(refusedSession()).toMatchObject({
+      org: 'DEV',
+      alias: 'DEV',
+      renewal: expect.stringContaining('"sf org login web --alias DEV"'),
+    });
+  });
+
+  it('leaves the refusal its connection noted, which knows what kind of org it is', async () => {
+    noteRefusedSession({ org: 'DEV', alias: 'DEV', renewal: 'as its connection says it' });
+
+    await expect(read(REFUSED)).rejects.toBe(REFUSED);
+
+    expect(refusedSession()?.renewal).toBe('as its connection says it');
+  });
+
+  it('notes nothing of an org that failed for another reason', async () => {
+    await expect(read(new Error('socket hang up'))).rejects.toThrow('socket hang up');
+
+    expect(refusedSession()).toBeUndefined();
   });
 });
 

@@ -99,15 +99,20 @@ describe('an org loaded through the sf of the machine', () => {
   /**
    * An org at a port of this machine that answers every call with `status`,
    * and an sf that could not renew its session: exit 0, the token it had
-   * stored, and a warning.
+   * stored, and a warning. The first `lost` calls are dropped, no answer sent.
    */
   async function notRenewed(
     status: number,
     body: unknown,
+    lost = 0,
   ): Promise<{ url: string; calls: string[]; close: () => Promise<void> }> {
     const calls: string[] = [];
     const server = createServer((request, response) => {
       calls.push(`${request.method} ${request.url} ${request.headers.authorization}`);
+      if (calls.length <= lost) {
+        request.socket.destroy();
+        return;
+      }
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(JSON.stringify(body));
     });
@@ -150,6 +155,35 @@ describe('an org loaded through the sf of the machine', () => {
           'sfdx-url"), then run again. Nothing was read from dev.',
       );
       expect(org.calls).toEqual([ASKED]);
+    } finally {
+      await org.close();
+    }
+  });
+
+  it('asks the org again when the connection drops before it says, so that a session it refuses is told', async () => {
+    const org = await notRenewed(
+      401,
+      [{ message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' }],
+      1,
+    );
+    try {
+      await expect(loadOrg('dev')).rejects.toThrow(
+        'dev refused the session sf holds for it (INVALID_SESSION_ID: Session expired or invalid)',
+      );
+      expect(org.calls).toEqual([ASKED, ASKED]);
+    } finally {
+      await org.close();
+    }
+  });
+
+  it("asks it twice at most, both counted, then leaves it to the command's own first read", async () => {
+    const org = await notRenewed(200, {}, 9);
+    try {
+      const loaded = await loadOrg('dev');
+
+      expect(loaded.accessToken).toBe('stored-token');
+      expect(org.calls).toEqual([ASKED, ASKED]);
+      expect(countRequests(makeConn(loaded))()).toBe(4);
     } finally {
       await org.close();
     }

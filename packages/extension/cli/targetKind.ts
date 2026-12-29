@@ -25,6 +25,7 @@ import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
 import { orgNotReachedOf, proxyRefusalOf } from '../src/core/common/orgNotReached.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
+import { noteRefusedSession, refusedSession } from '../src/core/connection/refusedSession.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import {
   isProductionTarget,
@@ -37,6 +38,7 @@ import {
 import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET, PROXY_REFUSED } from './jsonFailure.js';
 import type { RunRefusal } from './runRefused.js';
 import { saidLine } from './saidLine.js';
+import { sessionRenewedWords } from './sfFailure.js';
 
 export { isProductionTarget, OrgUntypedError, typeTarget, type TypedTarget };
 
@@ -44,13 +46,20 @@ export { isProductionTarget, OrgUntypedError, typeTarget, type TypedTarget };
  * What `read` answers of the Organization record of the org `alias` names, for
  * a command that types the org without refusing it. A record its user may not
  * read ends the command on the permission that lets it, under `ORG_UNTYPED`
- * with `--json`, whichever way the command prints what it ends on.
+ * with `--json`, whichever way the command prints what it ends on. A session
+ * the org refuses here is noted with its alias, for the command to end on it
+ * and on what signs in again (`lostSession.ts`): this read is the first of the
+ * commands that go through the panel's handlers, over a connection of its own.
  */
 export async function readOrgRecord<T>(alias: string, read: () => Promise<T>): Promise<T> {
   try {
     return await organizationRead(alias, read);
   } catch (err: unknown) {
     if (err instanceof OrgUntypedError) noteRefusal(ORG_UNTYPED, err.message);
+    // Noted already where the connection heard it, which knows what kind of org it is.
+    if (isAuthError(err) && refusedSession()?.org !== alias) {
+      noteRefusedSession({ org: alias, alias, renewal: sessionRenewedWords(alias) });
+    }
     throw err;
   }
 }
