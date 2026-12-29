@@ -56,6 +56,7 @@ const INITIAL: QuickSyncFlowState = {
   isExecuting: false,
   leftRunning: false,
   runOperationId: null,
+  underWay: undefined,
   error: null,
   errorCode: null,
   muteAutomation: false,
@@ -86,6 +87,27 @@ describe('QuickSyncFlow for a screen reader', () => {
     flowState = { ...INITIAL, step: 'executing', isExecuting: true };
     render(<QuickSyncFlow onBack={vi.fn()} />);
     expect(screen.getByTestId('quick-sync-status').textContent).toBe('Syncing...');
+  });
+
+  it('says each object the run goes to, not each count of its records', () => {
+    const at = (apiName: string, place: number, sent: number): void => {
+      flowState = {
+        ...INITIAL,
+        step: 'executing',
+        isExecuting: true,
+        underWay: { apiName, at: place, of: 2, sent, rows: 9 },
+      };
+    };
+    at('Account', 1, 0);
+    const { rerender } = render(<QuickSyncFlow onBack={vi.fn()} />);
+    const status = screen.getByTestId('quick-sync-status');
+    expect(status.textContent).toBe('Account, object 1 of 2');
+    at('Account', 1, 9);
+    rerender(<QuickSyncFlow onBack={vi.fn()} />);
+    expect(status.textContent).toBe('Account, object 1 of 2');
+    at('Contact', 2, 0);
+    rerender(<QuickSyncFlow onBack={vi.fn()} />);
+    expect(status.textContent).toBe('Contact, object 2 of 2');
   });
 
   it('says how the run ended once its results replace the bar', () => {

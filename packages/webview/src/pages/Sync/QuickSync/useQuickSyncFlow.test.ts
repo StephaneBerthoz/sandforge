@@ -572,6 +572,41 @@ describe('useQuickSyncFlow', () => {
     expect(result.current.state.runOperationId).toBeNull();
   });
 
+  it('says the object its own run is at, and nothing of another run or once it is over', () => {
+    Object.assign(mockSyncState, { loading: true, requestId: 'wv-quick-run' });
+    const { result, rerender } = renderHook(() => useQuickSyncFlow());
+    const says = (operationId: string, apiName: string): void =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: `evt-${apiName}`,
+              type: 'operation:progress',
+              timestamp: Date.now(),
+              payload: {
+                operationId,
+                percentage: 10,
+                processedRecords: 4,
+                totalRecords: 9,
+                currentStep: `Syncing ${apiName} (1 of 2)`,
+                object: { apiName, at: 1, of: 2, sent: 4, rows: 9 },
+              },
+            },
+          }),
+        );
+      });
+    expect(result.current.state.underWay).toBeUndefined();
+
+    says('wv-quick-run', 'Account');
+    says('wv-another-run', 'Contact');
+    const at = { apiName: 'Account', at: 1, of: 2, sent: 4, rows: 9 };
+    expect(result.current.state.underWay).toEqual(at);
+
+    Object.assign(mockSyncState, { loading: false });
+    rerender();
+    expect(result.current.state.underWay).toBeUndefined();
+  });
+
   it('surfaces a prepare-step error and stops executing', () => {
     mockPrepareState.error = 'Quick Sync failed';
     const { result } = renderHook(() => useQuickSyncFlow());

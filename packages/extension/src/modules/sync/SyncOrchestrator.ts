@@ -132,6 +132,7 @@ import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncR
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
 import { uncountedWords } from './syncUncounted.js';
+import type { SyncObjectBegun } from './syncRunProgress.js';
 import { encryptedUnreadOf, type MaskedFieldsOf } from './encryptedFields.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
@@ -434,6 +435,8 @@ export interface SyncOrchestratorDeps {
    * and reads nothing back.
    */
   queryTargetRows?: (soql: string) => Promise<readonly unknown[]>;
+  /** Told of each object the run writes as it begins, before it is read. */
+  onObjectBegun?: (begun: SyncObjectBegun) => void;
   /** For {@link SyncOrchestrator.simulate}: called before each object is read. */
   onSimulationProgress?: (done: number, total: number, objectApiName: string) => void;
   /**
@@ -2490,6 +2493,14 @@ export class SyncOrchestrator {
         }
         continue;
       }
+      this.deps.onObjectBegun?.({
+        objectApiName: objectConfig.objectApiName,
+        operation: objectConfig.operation,
+        at: index + 1,
+        of: sortedObjects.length,
+        rows:
+          'counted' in counts ? counts.counted.get(objectConfig.objectApiName)?.rows : undefined,
+      });
       // The rows the object's read leaves to the platform, kept out here: its
       // result says them however it ends — written, stopped by a cancel, or
       // failed. Held inside the read, they reached the result of a write that

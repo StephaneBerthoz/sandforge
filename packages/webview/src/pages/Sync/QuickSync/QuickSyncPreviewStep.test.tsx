@@ -443,6 +443,30 @@ describe('QuickSyncPreviewStep', () => {
     expect(screen.getByRole('progressbar')).toBeDefined();
   });
 
+  it('says the object under way, its place, and how many of its records went', () => {
+    // A bar that only moved, from Go to the results: nothing told a run of
+    // thousands of records from one that hangs.
+    const { rerender } = render(<QuickSyncPreviewStep {...defaultProps} isExecuting={true} />);
+    expect(screen.queryByTestId('quick-sync-under-way')).toBeNull();
+
+    const contact = { apiName: 'Contact', at: 2, of: 3, sent: 1200, rows: 4000 };
+    rerender(<QuickSyncPreviewStep {...defaultProps} isExecuting={true} underWay={contact} />);
+    const line = screen.getByTestId('quick-sync-under-way');
+    expect(line.textContent).toContain('Contact, object 2 of 3');
+    expect(line.textContent).toContain('Records sent: 1,200 of 4,000');
+
+    // Of an object whose records were not counted, those that went alone.
+    rerender(
+      <QuickSyncPreviewStep
+        {...defaultProps}
+        isExecuting={true}
+        underWay={{ ...contact, rows: undefined }}
+      />,
+    );
+    expect(line.textContent).toContain('Records sent: 1,200');
+    expect(line.textContent).not.toContain('4,000');
+  });
+
   it('offers pause and cancel once the run is sent, on the page that started it', () => {
     const { rerender } = render(<QuickSyncPreviewStep {...defaultProps} isExecuting={true} />);
     // While the run is prepared it has no id yet, so nothing can name it.

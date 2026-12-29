@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  OperationObjectUnderWay,
   QuickSyncPreview,
   RunCheckpointInfo,
   SyncErrorResponse,
@@ -9,6 +10,7 @@ import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { useWebviewPersistedState } from '../../../hooks/useWebviewPersistedState';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { useOperationProgress } from '../../../hooks/useOperationProgress';
 import { useMessageListener } from '../../../hooks/useMessageBus';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
 
@@ -45,6 +47,11 @@ export interface QuickSyncFlowState {
    * Pause and Cancel; null while the run is prepared, and once it is over.
    */
   runOperationId: string | null;
+  /**
+   * The object the run is at and how many of its records went, as the run
+   * says them; undefined until its first object begins, and once it is over.
+   */
+  underWay: OperationObjectUnderWay | undefined;
   /** Error message if any step failed. */
   error: string | null;
   /**
@@ -412,6 +419,9 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     syncMutation,
   ]);
 
+  const { getProgress } = useOperationProgress();
+  const runOperationId = syncMutation.loading ? syncMutation.requestId : null;
+
   const state: QuickSyncFlowState = {
     step,
     sourceOrgId: draft.sourceOrgId,
@@ -423,7 +433,8 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     result,
     isExecuting,
     leftRunning,
-    runOperationId: syncMutation.loading ? syncMutation.requestId : null,
+    runOperationId,
+    underWay: runOperationId ? getProgress(runOperationId)?.object : undefined,
     error,
     errorCode,
     muteAutomation,

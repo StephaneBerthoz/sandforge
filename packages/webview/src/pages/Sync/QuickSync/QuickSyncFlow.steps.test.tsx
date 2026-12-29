@@ -59,6 +59,7 @@ const OBJECTS: QuickSyncFlowState = {
   isExecuting: false,
   leftRunning: false,
   runOperationId: null,
+  underWay: undefined,
   error: null,
   errorCode: null,
   muteAutomation: false,

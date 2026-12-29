@@ -409,7 +409,7 @@ describe('docs/modules/sync.md', () => {
     const DATAOPS = source('packages/extension/src/bridge/handlers/DataOpsHandler.ts');
     // The panel's, each told of a call that broke once out beside the run's file.
     expect(SYNC_HANDLER).toContain(
-      'const calls = creations ? syncWriterCalls(creations, keeper) : undefined;',
+      'const calls = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;',
     );
     expect(SYNC_HANDLER).toMatch(/calls: \{\s*\.\.\.calls,\s*broken:/);
     // The command's calls, each line a call awaits watched (`watchingCalls`).

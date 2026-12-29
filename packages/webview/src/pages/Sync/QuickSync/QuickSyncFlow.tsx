@@ -15,6 +15,7 @@ import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useLatestRef } from '../../../hooks/useLatestRef';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { formatNumber } from '../../../utils/formatters';
 import { orgDisplayName } from '@sandforge/shared';
 
 /**
@@ -127,13 +128,20 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   };
 
   /*
-   * The run's start and its end, said: the bar has no figure to read out, and
-   * the results replace it in the pass that ends the run.
+   * The run's start, each object it goes to and its end, said: the bar has no
+   * figure to read out, the count under it moves too often to be, and the
+   * results replace it in the pass that ends the run.
    */
-  const { result } = state;
+  const { result, underWay } = state;
   const spoken =
     state.step === 'executing'
-      ? t('quickSync.executing')
+      ? underWay
+        ? t('quickSync.underWay', {
+            object: underWay.apiName,
+            at: formatNumber(underWay.at),
+            of: formatNumber(underWay.of),
+          })
+        : t('quickSync.executing')
       : result
         ? syncOutcomeSentence(t, result, targetOrgName)
         : '';
@@ -227,6 +235,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
             isExecuting={state.isExecuting}
             runOperationId={state.runOperationId}
             runBegan={runBegan}
+            {...(state.underWay ? { underWay: state.underWay } : {})}
             onExecute={flow.execute}
             onReset={flow.reset}
             onBack={() => flow.goToObjects()}

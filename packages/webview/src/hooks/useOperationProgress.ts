@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 
 import { useMessageListener } from './useMessageBus';
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, OperationObjectUnderWay } from '@sandforge/shared';
 
 /**
  * Upper bound of tracked operations, mirroring MAX_TRACKED_EXECUTIONS in
@@ -18,6 +18,8 @@ export interface OperationProgress {
   processedRecords: number;
   totalRecords: number;
   currentStep: string;
+  /** The object under way, of a Sync: its place among the run's, and how many of its records went. */
+  object?: OperationObjectUnderWay;
 }
 
 type OperationProgressMessage = BaseMessage & { payload: OperationProgress };

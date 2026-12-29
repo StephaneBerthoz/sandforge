@@ -1,6 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { QuickSyncPreview, SyncExecutionResult } from '@sandforge/shared';
+import type {
+  OperationObjectUnderWay,
+  QuickSyncPreview,
+  SyncExecutionResult,
+} from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -40,6 +44,8 @@ export interface QuickSyncPreviewStepProps {
   runOperationId?: string | null;
   /** Whether the extension has begun it: see `SyncRunControls`. */
   runBegan?: boolean;
+  /** The object the run is at and how many of its records went, once it says so. */
+  underWay?: OperationObjectUnderWay;
   /** Callback to execute the sync. */
   onExecute: () => void;
   /** Callback to reset and start a new Quick Sync. */
@@ -63,7 +69,7 @@ export interface QuickSyncPreviewStepProps {
  * Before execution: the preview data with object breakdown, record counts
  * and API call estimates, and a prominent button naming the target it writes
  * into; the ribbon over the Sync page names the two orgs.
- * During execution: shows a progress bar.
+ * During execution: a bar, the object under way and how many of its records went.
  * After execution: reuses the SyncPage Step6 results pattern.
  */
 export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
@@ -73,6 +79,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   isExecuting,
   runOperationId = null,
   runBegan,
+  underWay,
   onExecute,
   onReset,
   onBack,
@@ -93,9 +100,31 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   if (isExecuting) {
     return (
       <div className="flex flex-col gap-4 py-4" data-testid="quick-sync-executing">
-        {/* Quick Sync hears no figure until the run ends: the bar says it is
-            busy, not a percentage. */}
+        {/* The run counts its records object by object, and says no share of
+            the whole: the bar says it is busy, the line under it where it is. */}
         <ProgressBar indeterminate label={t('quickSync.executing')} variant="default" />
+        {underWay && (
+          <p
+            className="flex flex-wrap gap-x-3 text-xs text-text-secondary"
+            data-testid="quick-sync-under-way"
+          >
+            <span className="font-medium text-text-primary">
+              {t('quickSync.underWay', {
+                object: underWay.apiName,
+                at: formatNumber(underWay.at),
+                of: formatNumber(underWay.of),
+              })}
+            </span>
+            <span>
+              {underWay.rows === undefined
+                ? t('quickSync.sent', { sent: formatNumber(underWay.sent) })
+                : t('quickSync.sentOf', {
+                    sent: formatNumber(underWay.sent),
+                    rows: formatNumber(underWay.rows),
+                  })}
+            </span>
+          </p>
+        )}
         <SyncRunControls operationId={runOperationId} kind="run" began={runBegan} />
       </div>
     );

@@ -8,6 +8,19 @@ export interface OperationStarted extends BaseMessage {
   payload: { operationId: string; module: string; description: string };
 }
 
+/** The object a run is at, and how far it is through its records. */
+export interface OperationObjectUnderWay {
+  apiName: string;
+  /** Its place among the objects of the run, from 1. */
+  at: number;
+  /** How many objects the run goes over. */
+  of: number;
+  /** Its records sent so far, those the org refused included. */
+  sent: number;
+  /** Its records in the source, counted before the run wrote; absent, they were not counted. */
+  rows?: number;
+}
+
 /** Progress update for a running operation */
 export interface OperationProgress extends BaseMessage {
   type: 'operation:progress';
@@ -23,6 +36,8 @@ export interface OperationProgress extends BaseMessage {
      * the wait on it.
      */
     deployId?: string;
+    /** The object under way, of a run that goes object by object and says it. */
+    object?: OperationObjectUnderWay;
   };
 }
 

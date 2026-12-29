@@ -489,7 +489,7 @@ export function sendOperationStarted(
  * Send operation:progress lifecycle message.
  *
  * @param detail - What else the run says of where it stands: the id of the
- *   deployment a target runs (`OperationProgress`).
+ *   deployment a target runs, the object under way (`OperationProgress`).
  */
 export function sendOperationProgress(
   deps: Pick<HandlerDeps, 'broker' | 'nextId'>,
@@ -498,7 +498,7 @@ export function sendOperationProgress(
   processedRecords: number,
   totalRecords: number,
   currentStep: string,
-  detail?: Pick<OperationProgress['payload'], 'deployId'>,
+  detail?: Pick<OperationProgress['payload'], 'deployId' | 'object'>,
 ): void {
   const msg: OperationProgress = {
     id: deps.nextId(),

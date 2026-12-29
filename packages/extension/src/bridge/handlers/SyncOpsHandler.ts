@@ -120,6 +120,7 @@ import {
 } from '../../modules/forge/targetDeliverability.js';
 import { runEmailsDetailsOf, type RunEmailsSaid } from '../../modules/forge/runEmailsSaid.js';
 import { BulkDataWriter, syncWriterCalls } from '../../modules/sync/BulkDataWriter.js';
+import { SyncRunProgress, type SyncObjectBegun } from '../../modules/sync/syncRunProgress.js';
 import {
   targetWriteFieldsOf,
   withFieldsOfItsQuery,
@@ -2926,6 +2927,20 @@ export class SyncOpsHandler implements DomainHandler {
             })
           : undefined;
 
+      // The object under way and how many of its records went, said with the
+      // run's own progress: a run of small objects said nothing until its end.
+      const progress = new SyncRunProgress(({ percentage, processed, total, label, object }) =>
+        sendOperationProgress(
+          this.deps,
+          operationId,
+          percentage,
+          processed,
+          total,
+          label,
+          object && { object },
+        ),
+      );
+
       // Build robustness utilities
       const bulkExecutor = new BulkApiExecutor(robustnessConfig.bulk.threshold);
       // Salesforce caps concurrent Bulk API jobs per org, not per run, so a
@@ -2935,7 +2950,7 @@ export class SyncOpsHandler implements DomainHandler {
       const bulkManager = bulkManagerOf(this.deps);
       // Build the record writer: mutualizes insert/upsert/update/delete across
       // the streaming, Bulk API, and REST batch paths (see BulkDataWriter).
-      const calls = creations ? syncWriterCalls(creations, keeper) : undefined;
+      const calls = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;
       const writer = new BulkDataWriter({
         connection: targetConn,
         bulkExecutor,
@@ -2945,7 +2960,7 @@ export class SyncOpsHandler implements DomainHandler {
         pauseGate,
         onProgress: (processed, total, label) => {
           const pct = Math.round((processed / total) * 100);
-          sendOperationProgress(this.deps, operationId, pct, processed, total, label);
+          progress.step(pct, processed, total, label);
           this.liveTracker?.updateProgress(operationId, pct, processed, total, label);
         },
         log: (message) => this.deps.log(message),
@@ -3095,6 +3110,7 @@ export class SyncOpsHandler implements DomainHandler {
         // Both orgs' standard price books: the source's matched to the
         // target's, and the prices written as the platform takes them.
         standardPricebooks: readers.standardPricebooks,
+        onObjectBegun: (begun: SyncObjectBegun) => progress.begin(begun),
         // The controller the registry aborts: Live Operations' Cancel, and
         // the Sync page's.
         signal: abortController.signal,
@@ -3110,7 +3126,7 @@ export class SyncOpsHandler implements DomainHandler {
         files: {
           ...readers.files,
           onProgress: (percent: number, label: string) => {
-            sendOperationProgress(this.deps, operationId, percent, 0, 0, label);
+            progress.step(percent, 0, 0, label);
             this.liveTracker?.updateProgress(operationId, percent, 0, 0, label);
           },
         },
@@ -3137,7 +3153,7 @@ export class SyncOpsHandler implements DomainHandler {
         robustnessConfig.timeouts.describe,
       );
 
-      sendOperationProgress(this.deps, operationId, 10, 0, 1, 'Initializing sync');
+      progress.step(10, 0, 1, 'Initializing sync');
       const ran = await orchestrator.execute(config).finally(async () => {
         mutedAutomation = await muting?.release();
       });
