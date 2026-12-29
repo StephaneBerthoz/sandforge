@@ -1065,7 +1065,7 @@ describe('what a rewind sends, at scale, against what its preview estimated', ()
   const many = 2_500;
 
   it(
-    'sends exactly what it estimated for thousands of records created since, a page of 2,000 at a time asked again whether anything points through each relationship',
+    'sends exactly what it estimated for thousands of records created since, a page of 2,000 at a time asked again whether anything points through each relationship: but for the pages it allows should they all hang from one',
     async () => {
       const { used, estimate } = await sent(
         () => undefined,
@@ -1080,7 +1080,9 @@ describe('what a rewind sends, at scale, against what its preview estimated', ()
           }
         },
       );
-      expect(used).toBe(estimate);
+      // The counts do not tell that each account holds one contact: all 2,500
+      // under one, its read would fill a page and take two more.
+      expect(estimate - used).toBe(2);
     },
     paced(60_000),
   );
