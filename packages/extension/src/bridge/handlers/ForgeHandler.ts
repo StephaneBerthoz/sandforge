@@ -163,6 +163,7 @@ import { ACTIVE_USERS_SOQL, activeUsersOf } from '../../modules/forge/orgUsers.j
 import { recordPageUrl } from '../../modules/forge/recordPageUrl.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { historyKept } from '../../modules/forge/historyKept.js';
 import { partialSummaryOf } from '../../modules/forge/interruptedRun.js';
 import {
   ForgeJournalRefusedError,
@@ -2060,9 +2061,6 @@ export class ForgeHandler implements DomainHandler {
    * retried for a full hour.
    */
   private static readonly DUPLICATE_COOLDOWN_MS = 60_000;
-
-  /** Maximum number of history entries to retain. */
-  private static readonly MAX_HISTORY = 20;
 
   /** Opens a record a run created in the system browser (see {@link handleOpenRecord}). */
   private readonly externalBrowser: ExternalBrowserAdapter;
@@ -4439,9 +4437,9 @@ export class ForgeHandler implements DomainHandler {
       ...(config.inputMode === 'org' ? wholeOrgHistoryEntry(result) : result),
       ...forgeRanWith(config),
     };
-    const history = [entry, ...this.loadHistory()];
-    this.saveHistory(history.slice(0, ForgeHandler.MAX_HISTORY));
-    this.keepRemovalPlans(entry, history.slice(ForgeHandler.MAX_HISTORY));
+    const { kept, dropped } = historyKept([entry, ...this.loadHistory()]);
+    this.saveHistory(kept);
+    this.keepRemovalPlans(entry, dropped);
   }
 
   /**

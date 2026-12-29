@@ -408,6 +408,36 @@ describe('a run taken up where it stopped', () => {
     expect((await history(handler)).some((entry) => entry.resumable)).toBe(false);
   });
 
+  it('takes up a run twenty others ended after, whose entry and journal the history kept', async () => {
+    const { stopped } = await cancelledRun();
+    const [entry] = configStore.get<ForgeExecutionResult[]>('forge:history') ?? [];
+    const later = Array.from({ length: 20 }, (_, at): ForgeExecutionResult => ({
+      ...(entry as ForgeExecutionResult),
+      forgeId: `forge-later-${at}`,
+      status: 'success',
+      cancelled: undefined,
+      journalId: undefined,
+      targetOrgId: 'other-org',
+    }));
+    configStore.set('forge:history', [...later, entry], 'forge');
+    // One more ends, and the history lets go what is past its bound.
+    const another = windowRunning(async () => DONE);
+    await send(another.handler, 'wv-another', 'forge:execute', {
+      graph: GRAPH,
+      config: { ...CONFIG, soqlQuery: 'SELECT Id FROM Contact LIMIT 1' },
+    });
+
+    const { handler, execute } = windowRunning(async () => DONE);
+    const listed = await history(handler);
+    expect(listed.filter(({ forgeId }) => forgeId !== stopped.forgeId)).toHaveLength(20);
+    expect(listed.find(({ forgeId }) => forgeId === stopped.forgeId)).toMatchObject({
+      resumable: true,
+    });
+
+    await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: stopped.forgeId });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it('takes a muted run up muted, from the history or Monitor, which send no choice of their own', async () => {
     const muteOrgCalls: string[] = [];
     const muting = (execute: Execute): ForgeHandler => {

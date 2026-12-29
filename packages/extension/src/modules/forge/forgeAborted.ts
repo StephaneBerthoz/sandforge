@@ -1,4 +1,4 @@
-import type { ForgeExecutionError } from '@sandforge/shared';
+import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
 
@@ -44,6 +44,9 @@ export class ForgeJournalRefusedError extends ForgeAbortedError {
   }
 }
 
+/** What stands for a record in the error a run its journal stopped says first. */
+const THE_RUN_STOPPED = '(the run stopped)';
+
 /** What the result of a run its journal stopped says of it, first among its errors. */
 export function journalRefusedNote({ message }: ForgeJournalRefusedError): ForgeExecutionError {
   return {
@@ -51,8 +54,15 @@ export function journalRefusedNote({ message }: ForgeJournalRefusedError): Forge
     stage: 'scope',
     failedCount: 0,
     attemptedCount: 0,
-    samples: [{ recordSummary: '(the run stopped)', messages: [message] }],
+    samples: [{ recordSummary: THE_RUN_STOPPED, messages: [message] }],
   };
+}
+
+/** Whether a run says its journal stopped it: see {@link journalRefusedNote}. */
+export function stoppedByItsJournal(run: Pick<ForgeExecutionResult, 'errors'>): boolean {
+  return (run.errors ?? []).some(({ samples }) =>
+    samples.some(({ recordSummary }) => recordSummary === THE_RUN_STOPPED),
+  );
 }
 
 /**
