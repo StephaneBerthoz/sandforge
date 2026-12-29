@@ -106,6 +106,41 @@ describe('LoadCallsTold', () => {
     ]);
   });
 
+  it('settles once a call, and a job left behind goes with its answer, whatever else went then', () => {
+    const calls = new LoadCallsTold(true);
+    calls.sending('Contact', 900, T1, JOB);
+    calls.sending('Contact', 200, T2);
+    calls.broke('Contact', 200, T1);
+    calls.jobAnswered(JOB);
+    calls.settled('Contact', T1, SETTLED);
+    calls.settled('Contact', T1, { ...SETTLED, settledAt: T2 });
+
+    expect(calls.ofAStoppedLoad().unanswered).toEqual([
+      expect.objectContaining({ rows: 200, at: T1, broke: true, settlement: SETTLED }),
+    ]);
+  });
+
+  it('takes a hundred thousand calls that broke, each settled since, in linear time', () => {
+    // Each looked for among all those left, a journal of twenty thousand took
+    // minutes to read back, each time its load was listed.
+    const count = 100_000;
+    const calls = new LoadCallsTold(true);
+    const at = Array.from({ length: count }, (_, n) =>
+      new Date(Date.parse(T1) + n * 1000).toISOString(),
+    );
+    const started = performance.now();
+    for (const each of at) {
+      calls.sending('Contact', 200, each);
+      calls.broke('Contact', 200, each);
+    }
+    expect(callsOpenOf(calls.ofAnEndedLoad())).toHaveLength(count);
+    for (const each of at) calls.settled('Contact', each, SETTLED);
+
+    expect(callsOpenOf(calls.ofAnEndedLoad())).toEqual([]);
+    expect(callsUnansweredOf(calls.ofAnEndedLoad())).toHaveLength(count);
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
   it('names no call the sas could not take the line of', () => {
     const calls = new LoadCallsTold(true);
     calls.sending('Contact', 150, T1);

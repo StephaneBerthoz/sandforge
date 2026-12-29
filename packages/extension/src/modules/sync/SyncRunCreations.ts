@@ -1142,8 +1142,13 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   let inFlight: SyncRunKept['inFlight'];
   /** The Bulk API jobs the org opened, by id, until a line answers each. */
   const jobs = new Map<string, SyncRunCall>();
-  /** The REST calls that broke once out, until a sweep settles each. */
-  const brokenCalls: SyncRunCall[] = [];
+  /**
+   * The REST calls that broke once out, until a sweep settles each, by what a
+   * line names them by: looked for among all of them, twenty thousand took
+   * four minutes to read back.
+   */
+  const brokenCalls = new Map<string, SyncRunCall>();
+  const callKey = (object: string, at: string): string => `${object} ${Date.parse(at)}`;
   /** The REST calls settled at the person's word. */
   const callsAccepted: NonNullable<SyncRunKept['callsAccepted']> = [];
   /** Whether `call` is the call of `object` that went at `at`. */
@@ -1268,9 +1273,9 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
       // Two calls of one object that went in the same millisecond, and broke:
       // named as one, of the rows of both.
-      const same = brokenCalls.find((call) => isCall(call, object, at));
+      const same = brokenCalls.get(callKey(object, at));
       if (same) same.rows += rows;
-      else brokenCalls.push({ objectApiName: object, rows, at });
+      else brokenCalls.set(callKey(object, at), { objectApiName: object, rows, at });
       continue;
     }
     const callSettled = callSettledSchema.safeParse(value);
@@ -1278,8 +1283,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const { object, at, by, settledAt } = callSettled.data.callSettled;
       if (by === 'accepted') callsAccepted.push({ objectApiName: object, at, settledAt });
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
-      const settledCall = brokenCalls.findIndex((call) => isCall(call, object, at));
-      if (settledCall >= 0) brokenCalls.splice(settledCall, 1);
+      brokenCalls.delete(callKey(object, at));
       continue;
     }
     const touched = touchedSchema.safeParse(value);
@@ -1369,7 +1373,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(!end && inFlight ? { inFlight } : {}),
-    ...(brokenCalls.length > 0 ? { brokenCalls } : {}),
+    ...(brokenCalls.size > 0 ? { brokenCalls: [...brokenCalls.values()] } : {}),
     ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>

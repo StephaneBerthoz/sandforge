@@ -72,6 +72,9 @@ export function isCall(
   return call.objectApiName === object && Date.parse(call.at) === Date.parse(at);
 }
 
+/** What a line names a call by, its object and the instant it went: equal where {@link isCall} says so. */
+const callKey = (object: string, at: string): string => `${object} ${Date.parse(at)}`;
+
 /** Every call of the load no answer came for, settled or not: the one it was killed during first. */
 export function callsUnansweredOf(load: CallsUnanswered): JournalCall[] {
   return [...(load.inFlight ? [load.inFlight] : []), ...(load.unanswered ?? [])];
@@ -126,7 +129,14 @@ function neverClosed(call: JournalCall): boolean {
  */
 export class LoadCallsTold {
   private underWay: JournalCall | undefined;
-  private readonly left: JournalCall[] = [];
+  /** The calls left behind, in the order they were, those whose job answered since gone. */
+  private readonly left = new Set<JournalCall>();
+  /**
+   * The same by what a line names them by, a call by {@link callKey} and a job
+   * by its id: looked for among all of them, a journal of thousands of calls
+   * that broke took minutes to read back.
+   */
+  private readonly leftBy = new Map<string, JournalCall[]>();
   /** When the first call went; undefined until one was said. */
   firstSentAt: string | undefined;
 
@@ -139,8 +149,7 @@ export class LoadCallsTold {
    * stays: the org runs it on to its end.
    */
   sending(objectApiName: string, rows: number, at: string, job?: string): void {
-    if (this.underWay?.job !== undefined && this.underWay.job !== job)
-      this.left.push(this.underWay);
+    if (this.underWay?.job !== undefined && this.underWay.job !== job) this.leave(this.underWay);
     this.firstSentAt ??= at;
     this.underWay = {
       objectApiName,
@@ -156,9 +165,9 @@ export class LoadCallsTold {
     if (this.underWay && isCall(this.underWay, objectApiName, at)) this.underWay = undefined;
     // Two calls of one object that went in the same millisecond, and broke:
     // named as one, of the rows of both.
-    const same = this.left.find((call) => call.broke === true && isCall(call, objectApiName, at));
+    const same = this.leftNamed(callKey(objectApiName, at)).find((call) => call.broke === true);
     if (same) same.rows += rows;
-    else this.left.push({ objectApiName, rows, at, broke: true, jobsNamed: true });
+    else this.leave({ objectApiName, rows, at, broke: true, jobsNamed: true });
   }
 
   /** The call said last answered. */
@@ -169,8 +178,8 @@ export class LoadCallsTold {
   /** The job `id` answered, whenever it was said: read back by its id since. */
   jobAnswered(id: string): void {
     if (this.underWay?.job === id) this.underWay = undefined;
-    const at = this.left.findIndex((call) => call.job === id);
-    if (at >= 0) this.left.splice(at, 1);
+    const [answered] = this.leftNamed(id);
+    if (answered) this.left.delete(answered);
   }
 
   /** The call said last does not go: the sas could not take its line, and a job is aborted for it. */
@@ -184,14 +193,27 @@ export class LoadCallsTold {
     at: string,
     settlement: NonNullable<JournalCall['settlement']>,
   ): void {
-    const next = withCallSettled(
-      { ...(this.underWay ? { inFlight: this.underWay } : {}), unanswered: this.left },
-      { objectApiName, at },
-      settlement,
-    );
-    if (!next) return;
-    this.underWay = next.inFlight;
-    this.left.splice(0, this.left.length, ...(next.unanswered ?? []));
+    const open = [
+      ...(this.underWay && isCall(this.underWay, objectApiName, at) ? [this.underWay] : []),
+      ...this.leftNamed(callKey(objectApiName, at)),
+    ].find((call) => call.settlement === undefined);
+    if (open) open.settlement = settlement;
+  }
+
+  /** Keep `call` among those left behind. */
+  private leave(call: JournalCall): void {
+    this.left.add(call);
+    for (const key of [callKey(call.objectApiName, call.at), call.job]) {
+      if (key === undefined) continue;
+      const named = this.leftBy.get(key);
+      if (named) named.push(call);
+      else this.leftBy.set(key, [call]);
+    }
+  }
+
+  /** The calls left behind that `key` names, in their order. */
+  private leftNamed(key: string): JournalCall[] {
+    return (this.leftBy.get(key) ?? []).filter((call) => this.left.has(call));
   }
 
   /** Whether the last call said is waiting for its answer. */
@@ -209,7 +231,7 @@ export class LoadCallsTold {
     const inFlight = this.underWay && !neverClosed(this.underWay) ? this.underWay : undefined;
     return {
       ...(inFlight ? { inFlight } : {}),
-      ...(this.left.length > 0 ? { unanswered: [...this.left] } : {}),
+      ...(this.left.size > 0 ? { unanswered: [...this.left] } : {}),
     };
   }
 
