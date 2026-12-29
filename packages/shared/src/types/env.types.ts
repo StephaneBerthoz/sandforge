@@ -649,8 +649,13 @@ export interface EnvRunObject {
   objectApiName: string;
   created: number;
   refused: number;
-  /** A masking's: the records it went through, masked or holding nothing to mask. */
+  /**
+   * A masking's: the records it masked. A state written before
+   * `nothingToMask` was kept counts those with nothing to mask in it.
+   */
   masked?: number;
+  /** A masking's: the records it went through that held nothing to mask, when there are any. */
+  nothingToMask?: number;
 }
 
 /** One run of a resource's script, pointing at what the run itself keeps. */
@@ -989,6 +994,8 @@ export interface EnvStepObject {
   kept: number;
   /** A masking's: the records it masked, or left masked once destroyed. */
   masked?: number;
+  /** A masking's: the records it went through that held nothing to mask, when there are any. */
+  nothingToMask?: number;
   reason?: string;
 }
 

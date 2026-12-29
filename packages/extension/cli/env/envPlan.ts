@@ -1024,7 +1024,7 @@ function maskDraft(
     );
   }
   if (held.drift === undefined) {
-    return draft('keep', maskKeptWhy(held.masked, held.theirs), held.objects);
+    return draft('keep', maskKeptWhy(held.masked, held.theirs, held.nothingToMask), held.objects);
   }
   if (input.replaceDrifted === true) {
     return draft(

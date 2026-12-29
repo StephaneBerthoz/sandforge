@@ -1032,6 +1032,7 @@ async function rebuildResource(
             created: 0,
             refused: object.refused,
             masked: object.masked,
+            ...(object.nothingToMask !== undefined ? { nothingToMask: object.nothingToMask } : {}),
           })),
           ...(forgotten ? { takenBack: true as const } : {}),
         },

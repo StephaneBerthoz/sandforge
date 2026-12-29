@@ -851,6 +851,59 @@ describe('a mask resource', () => {
     expect(JSON.stringify(world.records('Contact'))).toBe(masked);
   });
 
+  it('counts apart from the records it masked those that held nothing to mask, which are no drift of it', async () => {
+    const [bare] = world.copyIn('Contact', [{ LastName: 'Copied' }]);
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes']);
+
+    expect(ran.code, ran.said).toBe(0);
+    expect(stdout.join('') + ran.said).toContain('Contact 2 masked, 1 with nothing to mask');
+    expect((await stateOf()).state?.resources['customers']?.runs[0]?.objects).toEqual([
+      { objectApiName: 'Contact', created: 0, refused: 0, masked: 2, nothingToMask: 1 },
+    ]);
+    const output = await run(['output', '--org', 'TGT', '--json']);
+    expect(envOutputSchema.parse(output.answer).resources['customers']?.masked).toEqual({
+      Contact: 2,
+    });
+
+    const kept = await plan('--fail-on-drift');
+    expect(kept.code, kept.said).toBe(0);
+    expect(kept.plan.actions[0]).toMatchObject({
+      action: 'keep',
+      objects: [{ object: 'Contact', present: 2 }],
+      why: 'applied, and its condition selects the 2 record(s) it masked and the 1 with nothing to mask, with the same rules: masked again they would only be masked twice',
+    });
+
+    world.copyIn('Contact', [{ LastName: 'Copied', Email: 'late@example.com' }]);
+    expect((await plan()).plan.actions[0]?.why).toContain(
+      'Contact 4 under its condition, 2 masked and 1 with nothing to mask: 1 more, which hold ' +
+        'their original values',
+    );
+    expect(fieldOf(bare, 'Email')).toBeUndefined();
+  });
+
+  it('wrote nothing where no record held anything to mask: an apply that then fails ends failed, exit 1, not partial', async () => {
+    world.copyIn('Contact', [{ LastName: 'Bare' }, { LastName: 'Bare' }]);
+    writeFile({
+      ...twoMaskings(),
+      resources: {
+        customers: file({ where: "LastName = 'Bare'" }).resources.customers,
+        own: { ...twoMaskings().resources.own, verify: true },
+      },
+    });
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], {
+      runner: refusingAutomation,
+    });
+
+    const { steps } = envRunResultSchema.parse(ran.answer);
+    expect(steps).toMatchObject([
+      { resource: 'customers', status: 'applied', objects: [{ masked: 0, nothingToMask: 2 }] },
+      { resource: 'own', status: 'failed' },
+    ]);
+    expect(ran.code, ran.said).toBe(1);
+  });
+
   it('says drift once its condition selects records copied in since, and --replace-drifted masks them, the first snapshot kept', async () => {
     await apply();
     const first = (await stateOf()).state?.resources['customers']?.runs[0]?.snapshotId;

@@ -437,6 +437,37 @@ describe('the Anonymize step', () => {
     });
   });
 
+  it('counts as masked none of the records that held nothing to mask, and says how many did', async () => {
+    const masking = (over: Partial<MaskingResult>) =>
+      executorWith(
+        runners({
+          anonymize: vi.fn(async () => ({
+            operationId: 'op',
+            result: maskingResult({
+              objects: [
+                {
+                  objectApiName: 'Contact',
+                  total: 6,
+                  processed: 6,
+                  failed: 0,
+                  notMasked: 0,
+                  nothingToMask: 4,
+                },
+              ],
+              ...over,
+            }),
+          })),
+        }),
+      ).execute(step('anonymize', MASK), context());
+
+    expect((await masking({})).summary).toContain(
+      'Masked 2 records in dev, every row of Contact, 4 with nothing to mask; ',
+    );
+    expect((await masking({ cancelled: true, recordsNotMasked: 1 })).error).toContain(
+      'it masked 2 records in dev before the stop, and 1 still hold their values',
+    );
+  });
+
   it('fails with what is left by object when rows still hold their values', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({

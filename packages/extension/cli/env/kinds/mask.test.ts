@@ -552,6 +552,31 @@ describe('what the script answers', () => {
     ).toEqual([notWritableLine('Contact', 'Birthdate'), notWritableLine('Lead')]);
   });
 
+  it('counts as masked none of the records of a run that held nothing to mask', () => {
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        total: 5,
+        processed: 5,
+        failed: 0,
+        notMasked: 0,
+        nothingToMask: 3,
+      },
+      { objectApiName: 'Lead', total: 2, processed: 2, failed: 0, notMasked: 0, nothingToMask: 2 },
+    ];
+    expect(
+      maskRunCount({
+        tool: 'sandforge-dataops',
+        command: 'run',
+        org: 'TGT',
+        posted: [{ type: 'dataops:anonymize:response', payload: { status: 'success', objects } }],
+      }).objects,
+    ).toEqual([
+      { object: 'Contact', masked: 2, nothingToMask: 3, refused: 0, notMasked: 0 },
+      { object: 'Lead', masked: 0, nothingToMask: 2, refused: 0, notMasked: 0 },
+    ]);
+  });
+
   it('refuses a dry run that says nothing, never taken for nothing to mask', () => {
     expect(
       maskDryRunCount({ tool: 'sandforge-dataops', command: 'dry-run', org: 'T', posted: [] })
@@ -1063,16 +1088,36 @@ describe('what the script answers', () => {
 });
 
 describe('what the org holds of a masking applied', () => {
-  const kept = (masked: number): Pick<EnvResourceState, 'runs'> => ({
+  const kept = (masked: number, nothingToMask?: number): Pick<EnvResourceState, 'runs'> => ({
     runs: [
       {
         n: 1,
         script: 'sandforge-dataops',
         snapshotId: 's1-snapshot',
         startedAt: '2026-10-25T09:00:00.000Z',
-        objects: [{ objectApiName: 'Contact', created: 0, refused: 0, masked }],
+        objects: [
+          {
+            objectApiName: 'Contact',
+            created: 0,
+            refused: 0,
+            masked,
+            ...(nothingToMask !== undefined ? { nothingToMask } : {}),
+          },
+        ],
       },
     ],
+  });
+
+  it('takes a record that held nothing to mask for no drift, and never says it masked', () => {
+    expect(maskHeldOf(kept(1, 1), dryAnswer({}))).toEqual({
+      objects: [{ object: 'Contact', present: 1 }],
+      masked: 1,
+      nothingToMask: 1,
+    });
+    expect(maskHeldOf(kept(2, 1), dryAnswer({}))).toMatchObject({
+      objects: [{ object: 'Contact', present: 2, gone: 1 }],
+      drift: 'Contact 2 under its condition, 2 masked and 1 with nothing to mask: 1 gone',
+    });
   });
 
   it('keeps it while its condition selects as many records as it masked', () => {

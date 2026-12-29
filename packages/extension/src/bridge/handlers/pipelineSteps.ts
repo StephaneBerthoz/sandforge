@@ -1695,13 +1695,16 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(verify ? { verify: true } : {}),
       ...(result.history ? { history: result.history } : {}),
     };
+    // Those that held nothing to mask are done with, and nothing was written on them.
+    const nothingToMask = result.objects.reduce((sum, each) => sum + (each.nothingToMask ?? 0), 0);
+    const maskedSaid = counted(Math.max(0, result.recordsProcessed - nothingToMask), 'record');
     const mutedSaid = mutedWords(result.mutedAutomation);
     // What it did with the field history of what it masked, said before the verdict.
     const historySaid = result.history ? historyRunSentence(result.history.objects) : '';
     const historyWords = historySaid ? ` ${historySaid}` : '';
     if (result.cancelled) {
       throw new StepCancelledError(
-        `${who} was cancelled: it masked ${counted(result.recordsProcessed, 'record')} in ${org} ` +
+        `${who} was cancelled: it masked ${maskedSaid} in ${org} ` +
           `before the stop, and ${result.recordsNotMasked} still hold their values; ${kept}.` +
           historyWords +
           mutedSaid,
@@ -1717,7 +1720,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     if (context.signal?.aborted) {
       throw new StepCancelledError(
         `${who} was cancelled as it verified the masking: it masked ` +
-          `${counted(result.recordsProcessed, 'record')} in ${org}; ${kept}.${historyWords}` +
+          `${maskedSaid} in ${org}; ${kept}.${historyWords}` +
           mutedSaid,
         output,
       );
@@ -1744,7 +1747,9 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           ? `the ${object} rows where ${where}`
           : `every ${object} row`
         : `every row of ${result.objects.map((entry) => entry.objectApiName).join(', ')}`;
-    const masked = `Masked ${counted(result.recordsProcessed, 'record')} in ${org}, ${scope}; ${kept}.`;
+    const masked =
+      `Masked ${maskedSaid} in ${org}, ${scope}` +
+      `${nothingToMask > 0 ? `, ${nothingToMask} with nothing to mask` : ''}; ${kept}.`;
     // A value its history still holds, or one the verification found, is
     // personal data the steps after it would take for masked; a run that
     // could not keep with its snapshot what it left, or tell whether records

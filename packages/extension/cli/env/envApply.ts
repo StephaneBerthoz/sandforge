@@ -1801,6 +1801,7 @@ function maskObjects(masking: MaskRunCount | undefined): EnvStepObject[] {
     deleted: 0,
     kept: 0,
     masked: object.masked,
+    ...(object.nothingToMask !== undefined ? { nothingToMask: object.nothingToMask } : {}),
   }));
 }
 
@@ -2320,6 +2321,9 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
                       created: 0,
                       refused: object.refused,
                       masked: object.masked,
+                      ...(object.nothingToMask !== undefined
+                        ? { nothingToMask: object.nothingToMask }
+                        : {}),
                     }))
                   : (outcome.count?.objects ?? []).map((object) => ({
                       objectApiName: object.object,
@@ -2649,7 +2653,9 @@ export function runResultLines(
       const masked = step.objects
         .map((object) =>
           step.phase === 'run'
-            ? `${object.object} ${object.masked ?? 0} masked${object.refused > 0 ? `, ${object.refused} refused` : ''}`
+            ? `${object.object} ${object.masked ?? 0} masked` +
+              (object.nothingToMask ? `, ${object.nothingToMask} with nothing to mask` : '') +
+              (object.refused > 0 ? `, ${object.refused} refused` : '')
             : `${object.object} ${object.masked ?? 0} left masked`,
         )
         .join('; ');

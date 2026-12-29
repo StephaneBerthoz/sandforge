@@ -840,7 +840,9 @@ const resultSchema = z
             processed: countSchema,
             failed: countSchema,
             notMasked: countSchema,
-            // Among them, those its snapshot holds no copy of.
+            // Among those processed, the ones that held nothing to mask.
+            nothingToMask: countSchema.optional(),
+            // Among those not masked, the ones its snapshot holds no copy of.
             notInSnapshot: countSchema.optional(),
             // Among those, the ones the user the run writes as created.
             createdByRunUser: countSchema.optional(),
@@ -880,6 +882,8 @@ export interface MaskRunCount {
   objects: Array<{
     object: string;
     masked: number;
+    /** Those that held nothing to mask, when there are any: nothing was written on them. */
+    nothingToMask?: number;
     refused: number;
     notMasked: number;
     /** Among `notMasked`, those left because the snapshot holds no copy of them. */
@@ -977,10 +981,10 @@ function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknow
 }
 
 /**
- * What a masking run did, from its answer: per object the records it went
- * through — masked, or holding nothing to mask —, refused, and left with
- * their values; the snapshot it took first, which a failure names too. A run
- * that found nothing to mask posts no result, and masked nothing.
+ * What a masking run did, from its answer: per object the records it masked,
+ * those that held nothing to mask, refused, and left with their values; the
+ * snapshot it took first, which a failure names too. A run that found nothing
+ * to mask posts no result, and masked nothing.
  */
 export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   const masked = postedOf(answer.posted, 'dataops:anonymize:response');
@@ -988,7 +992,8 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   const data = result.success ? result.data : {};
   const objects = (data.objects ?? []).map((object) => ({
     object: object.objectApiName,
-    masked: object.processed,
+    masked: Math.max(0, object.processed - (object.nothingToMask ?? 0)),
+    ...(object.nothingToMask ? { nothingToMask: object.nothingToMask } : {}),
     refused: object.failed,
     notMasked: object.notMasked,
     ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
@@ -1264,11 +1269,21 @@ export function maskHeldOf(
   kept: Pick<EnvResourceState, 'runs'>,
   answer: MaskDryRunAnswer,
   createdAfter: MaskCreatedAfter = { theirs: new Map(), unsure: new Map() },
-): { objects: EnvPlanObject[]; masked: number; theirs?: number; drift?: string; unread?: string } {
+): {
+  objects: EnvPlanObject[];
+  masked: number;
+  nothingToMask?: number;
+  theirs?: number;
+  drift?: string;
+  unread?: string;
+} {
   const read = maskDryRead(answer);
   const last = kept.runs.at(-1);
-  const masked = new Map(
-    (last?.objects ?? []).map((object) => [object.objectApiName, object.masked ?? 0]),
+  const done = new Map(
+    (last?.objects ?? []).map((object) => [
+      object.objectApiName,
+      { masked: object.masked ?? 0, nothing: object.nothingToMask ?? 0 },
+    ]),
   );
   if (read.refusals.length > 0) {
     return { objects: [], masked: 0, unread: read.refusals.join(' ') };
@@ -1278,13 +1293,16 @@ export function maskHeldOf(
   let theirs = 0;
   for (const { object, count } of read.objects) {
     const now = count ?? 0;
-    const before = masked.get(object) ?? 0;
+    const { masked, nothing } = done.get(object) ?? { masked: 0, nothing: 0 };
+    // A condition selects those that held nothing to mask as the others.
+    const before = masked + nothing;
+    const was = `${masked} masked${nothing > 0 ? ` and ${nothing} with nothing to mask` : ''}`;
     const created = Math.min(Math.max(0, now - before), createdAfter.theirs.get(object) ?? 0);
     theirs += created;
     // Held masked: those of its records still under its condition.
     objects.push({
       object,
-      present: Math.min(now, before),
+      present: Math.min(now, masked),
       ...(now < before ? { gone: before - now } : {}),
     });
     if (now - created > before) {
@@ -1297,16 +1315,18 @@ export function maskHeldOf(
             'since, whose ids could not be counted under its condition'
           : '';
       drift.push(
-        `${object} ${now} under its condition, ${before} masked${since}: ` +
+        `${object} ${now} under its condition, ${was}${since}: ` +
           `${now - created - before} more, which hold their original values${maybe}`,
       );
     } else if (now < before) {
-      drift.push(`${object} ${now} under its condition, ${before} masked: ${before - now} gone`);
+      drift.push(`${object} ${now} under its condition, ${was}: ${before - now} gone`);
     }
   }
+  const nothingToMask = [...done.values()].reduce((sum, { nothing }) => sum + nothing, 0);
   return {
     objects,
-    masked: [...masked.values()].reduce((sum, n) => sum + n, 0),
+    masked: [...done.values()].reduce((sum, { masked }) => sum + masked, 0),
+    ...(nothingToMask > 0 ? { nothingToMask } : {}),
     ...(theirs > 0 ? { theirs } : {}),
     ...(drift.length > 0 ? { drift: drift.join('; ') } : {}),
   };
@@ -1454,9 +1474,10 @@ export const MASK_STATUS_WHY: Readonly<Partial<Record<EnvResourceState['status']
  * Why a mask resource kept as applied is: the same rules, the same records,
  * beside those the resources applied after it created since.
  */
-export function maskKeptWhy(masked: number, theirs = 0): string {
+export function maskKeptWhy(masked: number, theirs = 0, nothingToMask = 0): string {
   return (
-    `applied, and its condition selects the ${masked} record(s) it masked, with the same ` +
+    `applied, and its condition selects the ${masked} record(s) it masked` +
+    `${nothingToMask > 0 ? ` and the ${nothingToMask} with nothing to mask` : ''}, with the same ` +
     `rules${theirs > 0 ? `, beside ${theirs} the resources applied after it created since` : ''}: ` +
     'masked again they would only be masked twice'
   );

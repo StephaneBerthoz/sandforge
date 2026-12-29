@@ -1783,8 +1783,13 @@ const envRunObjectSchema = z.strictObject({
   objectApiName: apiNameSchema,
   created: countSchema,
   refused: countSchema,
-  /** A masking's: the records it went through, masked or holding nothing to mask. */
+  /**
+   * A masking's: the records it masked. A state written before
+   * `nothingToMask` was kept counts those with nothing to mask in it.
+   */
   masked: countSchema.optional(),
+  /** A masking's: the records it went through that held nothing to mask, when there are any. */
+  nothingToMask: countSchema.optional(),
 });
 
 export const envRunSchema = z.strictObject({
@@ -2158,6 +2163,8 @@ const envStepObjectSchema = z.strictObject({
   kept: countSchema,
   /** A masking's: the records it masked, or left masked once destroyed. */
   masked: countSchema.optional(),
+  /** A masking's: the records it went through that held nothing to mask, when there are any. */
+  nothingToMask: countSchema.optional(),
   /** Why records were kept or refused, as the script said it. */
   reason: z.string().min(1).max(2_000).optional(),
 });
@@ -2663,7 +2670,7 @@ const envOutputResourceSchema = z.strictObject({
   run: z.number().int().positive().max(999_999).optional(),
   /** By object, the ids of the records it created, in the order they were written. */
   records: z.record(apiNameSchema, z.array(recordIdSchema).max(1_000_000)),
-  /** A mask resource's: per object, the records its last run went through. */
+  /** A mask resource's: per object, the records its last run masked. */
   masked: z.record(apiNameSchema, countSchema).optional(),
   /** A mask resource's: the snapshot its last run took first. */
   snapshotId: z.string().min(1).max(200).optional(),
