@@ -647,6 +647,7 @@
           "withoutFields": "Writing {{done}} {{apiName}} records again without the fields the target refused",
           "heldUnread": "Which {{apiName}} records the target holds could not be read ({{refusal}}): the rows go as read, and the target may refuse those it holds",
           "afterTask": "{{apiName}}: the emails that waited for their task",
+          "onceAccount": "{{apiName}}: the relations that waited for the account of their contact",
           "page": "{{apiName}}: page {{at}} ended",
           "copyingFile": "Copying file {{at}} of {{of}} ({{size}})",
           "copyingOne": "Copying file {{at}} ({{size}})",
@@ -669,7 +670,9 @@
           "waitingForTask": "{{apiName}}: {{done}} on a case, waiting for their task",
           "allFailed": "{{apiName}}: no record written, {{failed}} failed"
         },
-        "sets": "Removal of the duplicate record sets of a Forge run"
+        "sets": "Removal of the duplicate record sets of a Forge run",
+        "emptying_one": "Emptying again what a Forge run filled of {{count}} contact-account relation",
+        "emptying_other": "Emptying again what a Forge run filled of {{count}} contact-account relations"
       },
       "checkpoint": {
         "first": "Checkpoint of {{label}} before the run",
@@ -762,6 +765,11 @@
         "withRole": "{{number}} the platform writes with their opportunity, for its contact",
         "outsideTheSample": "{{number}} of them outside the sample",
         "givenFields": "{{number}} given the source's fields they lacked",
+        "givenRelation": "relations given the source's fields they lacked: {{number}}",
+        "wouldGiveRelation": "relations to be given the source's fields they lack ({{fields}}): {{number}}",
+        "linkedWithout": "{{number}} linked without {{fields}}, which the target refused ({{refusal}})",
+        "othersLeft": "the others left as the target holds them ({{refusal}})",
+        "keepsOwn": "keeping their own value of {{fields}}, which the source holds another of: {{number}}",
         "inTheTeam": "{{number}} already on their opportunity's team in the target",
         "platformCopies": "{{number}} of them the copies the platform makes as a quote syncs",
         "givenCopyFields": "{{number}} given the fields the copy lacked",

@@ -647,6 +647,7 @@
           "withoutFields": "Escribiendo de nuevo {{done}} registros de {{apiName}} sin los campos que el destino rechazó",
           "heldUnread": "No se pudo leer qué registros de {{apiName}} contiene el destino ({{refusal}}): las filas van tal como se leyeron, y el destino puede rechazar las que ya contiene",
           "afterTask": "{{apiName}}: los correos que esperaban su tarea",
+          "onceAccount": "{{apiName}}: las relaciones que esperaban la cuenta de su contacto",
           "page": "{{apiName}}: página {{at}} terminada",
           "copyingFile": "Copiando el archivo {{at}} de {{of}} ({{size}})",
           "copyingOne": "Copiando el archivo {{at}} ({{size}})",
@@ -669,7 +670,9 @@
           "waitingForTask": "{{apiName}}: {{done}} de un caso, a la espera de su tarea",
           "allFailed": "{{apiName}}: ningún registro escrito, {{failed}} fallidos"
         },
-        "sets": "Eliminación de los conjuntos de registros duplicados de una ejecución de Forge"
+        "sets": "Eliminación de los conjuntos de registros duplicados de una ejecución de Forge",
+        "emptying_one": "Vaciado de lo que una ejecución de Forge rellenó en {{count}} relación contacto-cuenta",
+        "emptying_other": "Vaciado de lo que una ejecución de Forge rellenó en {{count}} relaciones contacto-cuenta"
       },
       "checkpoint": {
         "first": "Punto de control de {{label}} antes de la ejecución",
@@ -762,6 +765,11 @@
         "withRole": "{{number}} que la plataforma escribe con su oportunidad, para su contacto",
         "outsideTheSample": "{{number}} de ellos fuera de la muestra",
         "givenFields": "{{number}} completados con los campos del origen que les faltaban",
+        "givenRelation": "relaciones completadas con los campos del origen que les faltaban: {{number}}",
+        "wouldGiveRelation": "relaciones por completar con los campos del origen que les faltan ({{fields}}): {{number}}",
+        "linkedWithout": "{{number}} vinculadas sin {{fields}}, que el destino rechazó ({{refusal}})",
+        "othersLeft": "las demás se dejan como las tiene el destino ({{refusal}})",
+        "keepsOwn": "que conservan su propio valor de {{fields}}, del que el origen tiene otro: {{number}}",
         "inTheTeam": "{{number}} ya en el equipo de su oportunidad en el destino",
         "platformCopies": "{{number}} de ellos, copias que la plataforma crea al sincronizar el presupuesto",
         "givenCopyFields": "{{number}} completados con los campos que faltaban en la copia",

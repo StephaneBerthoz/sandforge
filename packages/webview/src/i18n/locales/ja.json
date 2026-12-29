@@ -595,6 +595,7 @@
           "withoutFields": "ターゲットが拒否した項目を除いて {{apiName}} のレコード {{done}} 件を再度書き込み中",
           "heldUnread": "ターゲットにある {{apiName}} のレコードを読み取れませんでした ({{refusal}})。行は読み取ったまま送信され、既にあるものはターゲットが拒否することがあります",
           "afterTask": "{{apiName}}: ToDo を待っていたメール",
+          "onceAccount": "{{apiName}}: 取引先責任者の取引先を待っていたリレーション",
           "page": "{{apiName}}: {{at}} ページ目が終了",
           "copyingFile": "ファイル {{at}}/{{of}} をコピー中 ({{size}})",
           "copyingOne": "ファイル {{at}} をコピー中 ({{size}})",
@@ -617,7 +618,8 @@
           "waitingForTask": "{{apiName}}: ケースの {{done}} 件が ToDo を待機中",
           "allFailed": "{{apiName}}: 書き込まれたレコードなし、失敗 {{failed}} 件"
         },
-        "sets": "Forge の実行の重複レコードセットの削除"
+        "sets": "Forge の実行の重複レコードセットの削除",
+        "emptying_other": "取引先責任者と取引先のリレーション {{count}} 件で、Forge の実行が入力した値を空に戻す処理"
       },
       "checkpoint": {
         "first": "実行前の {{label}} のチェックポイント",
@@ -703,6 +705,11 @@
         "withRole": "プラットフォームが商談とともに取引先責任者のために書き込むもの {{number}} 件",
         "outsideTheSample": "うちサンプル外 {{number}} 件",
         "givenFields": "不足していたソースの項目を補完 {{number}} 件",
+        "givenRelation": "不足していたソースの項目を補完したリレーション {{number}} 件",
+        "wouldGiveRelation": "不足しているソースの項目 ({{fields}}) を補完するリレーション {{number}} 件",
+        "linkedWithout": "{{number}} 件はターゲットが拒否した {{fields}} なしでリンク ({{refusal}})",
+        "othersLeft": "残りはターゲットの値のまま ({{refusal}})",
+        "keepsOwn": "{{fields}} のターゲット側の値を維持するもの (ソースの値は異なります) {{number}} 件",
         "inTheTeam": "ターゲットで既に商談チームにあるもの {{number}} 件",
         "platformCopies": "うち見積の同期時にプラットフォームが作成するコピー {{number}} 件",
         "givenCopyFields": "コピーに不足していた項目を補完 {{number}} 件",

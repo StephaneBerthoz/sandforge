@@ -647,6 +647,7 @@
           "withoutFields": "Gravando novamente {{done}} registros de {{apiName}} sem os campos que o destino recusou",
           "heldUnread": "Não foi possível ler quais registros de {{apiName}} o destino contém ({{refusal}}): as linhas vão como lidas, e o destino pode recusar as que já contém",
           "afterTask": "{{apiName}}: os e-mails que aguardavam sua tarefa",
+          "onceAccount": "{{apiName}}: as relações que aguardavam a conta de seu contato",
           "page": "{{apiName}}: página {{at}} concluída",
           "copyingFile": "Copiando o arquivo {{at}} de {{of}} ({{size}})",
           "copyingOne": "Copiando o arquivo {{at}} ({{size}})",
@@ -669,7 +670,9 @@
           "waitingForTask": "{{apiName}}: {{done}} de um caso, aguardando sua tarefa",
           "allFailed": "{{apiName}}: nenhum registro gravado, {{failed}} com falha"
         },
-        "sets": "Remoção dos conjuntos de registros duplicados de uma execução do Forge"
+        "sets": "Remoção dos conjuntos de registros duplicados de uma execução do Forge",
+        "emptying_one": "Esvaziamento do que uma execução do Forge preencheu em {{count}} relação contato-conta",
+        "emptying_other": "Esvaziamento do que uma execução do Forge preencheu em {{count}} relações contato-conta"
       },
       "checkpoint": {
         "first": "Ponto de verificação de {{label}} antes da execução",
@@ -762,6 +765,11 @@
         "withRole": "{{number}} que a plataforma grava com sua oportunidade, para o contato",
         "outsideTheSample": "{{number}} deles fora da amostra",
         "givenFields": "{{number}} completados com os campos da origem que faltavam",
+        "givenRelation": "relações completadas com os campos da origem que faltavam: {{number}}",
+        "wouldGiveRelation": "relações a completar com os campos da origem que faltam ({{fields}}): {{number}}",
+        "linkedWithout": "{{number}} vinculadas sem {{fields}}, que o destino recusou ({{refusal}})",
+        "othersLeft": "as demais deixadas como o destino as contém ({{refusal}})",
+        "keepsOwn": "que mantêm seu próprio valor de {{fields}}, do qual a origem tem outro: {{number}}",
         "inTheTeam": "{{number}} já na equipe de sua oportunidade no destino",
         "platformCopies": "{{number}} deles são cópias que a plataforma cria ao sincronizar a cotação",
         "givenCopyFields": "{{number}} completados com os campos que faltavam na cópia",

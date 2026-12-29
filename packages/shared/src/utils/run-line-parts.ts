@@ -63,6 +63,28 @@ const PARTS: readonly Wording[] = [
     'monitor.liveOps.part.givenFields',
     "{{number}} given the source's fields [it|they] lacked",
   ),
+  // Of the relations of contacts to their accounts linked to those the platform makes.
+  wording(
+    'monitor.liveOps.part.givenRelation',
+    "{{number}} of the relations linked given the source's fields [it|they] lacked",
+  ),
+  wording(
+    'monitor.liveOps.part.wouldGiveRelation',
+    "{{number}} of the relations linked would be given the source's fields [it lacks|they lack] " +
+      '({{fields}})',
+  ),
+  wording(
+    'monitor.liveOps.part.linkedWithout',
+    '{{number}} linked without {{fields}}, which the target refused ({{refusal}})',
+  ),
+  wording(
+    'monitor.liveOps.part.othersLeft',
+    'the others left as the target holds them ({{refusal}})',
+  ),
+  wording(
+    'monitor.liveOps.part.keepsOwn',
+    '{{number}} [keeps its|keep their] own value of {{fields}}, which the source holds another of',
+  ),
   wording(
     'monitor.liveOps.part.inTheTeam',
     '{{number}} on the team of their opportunity in the target already',

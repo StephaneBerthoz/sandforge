@@ -647,6 +647,7 @@
           "withoutFields": "Nouvelle écriture de {{done}} enregistrements de {{apiName}} sans les champs que la cible a refusés",
           "heldUnread": "Les enregistrements de {{apiName}} que la cible contient n'ont pas pu être lus ({{refusal}}) : les lignes partent telles que lues, et la cible peut refuser celles qu'elle contient",
           "afterTask": "{{apiName}} : les e-mails qui attendaient leur tâche",
+          "onceAccount": "{{apiName}} : les relations qui attendaient le compte de leur contact",
           "page": "{{apiName}} : page {{at}} terminée",
           "copyingFile": "Copie du fichier {{at}} sur {{of}} ({{size}})",
           "copyingOne": "Copie du fichier {{at}} ({{size}})",
@@ -669,7 +670,9 @@
           "waitingForTask": "{{apiName}} : {{done}} sur une requête, en attente de leur tâche",
           "allFailed": "{{apiName}} : aucun enregistrement écrit, {{failed}} en échec"
         },
-        "sets": "Retrait des ensembles d'enregistrements en double d'une exécution de Forge"
+        "sets": "Retrait des ensembles d'enregistrements en double d'une exécution de Forge",
+        "emptying_one": "Remise à vide de ce qu'une exécution de Forge avait rempli sur {{count}} relation contact-compte",
+        "emptying_other": "Remise à vide de ce qu'une exécution de Forge avait rempli sur {{count}} relations contact-compte"
       },
       "checkpoint": {
         "first": "Point de contrôle de {{label}} avant l'exécution",
@@ -762,6 +765,11 @@
         "withRole": "{{number}} écrits par la plateforme avec leur opportunité, pour son contact",
         "outsideTheSample": "dont {{number}} hors de l'échantillon",
         "givenFields": "{{number}} complétés des champs de la source qui leur manquaient",
+        "givenRelation": "relations complétées des champs de la source qui leur manquaient : {{number}}",
+        "wouldGiveRelation": "relations à compléter des champs de la source qui leur manquent ({{fields}}) : {{number}}",
+        "linkedWithout": "{{number}} liées sans {{fields}}, que la cible a refusé ({{refusal}})",
+        "othersLeft": "les autres laissées telles que la cible les contient ({{refusal}})",
+        "keepsOwn": "gardant leur propre valeur de {{fields}}, dont la source en contient une autre : {{number}}",
         "inTheTeam": "{{number}} déjà dans l'équipe de leur opportunité dans la cible",
         "platformCopies": "dont {{number}} copies que la plateforme crée à la synchronisation du devis",
         "givenCopyFields": "{{number}} complétés des champs absents de la copie",

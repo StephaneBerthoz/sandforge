@@ -98,19 +98,25 @@ const RUNS: readonly Line[] = [
     'forge.rehearsal',
   ],
   [
-    `${HANDLERS}/ForgeHandler.ts`,
+    `${FORGE}/relationsOfRemoval.ts`,
     'record(s) a Forge run created`',
     'Removing 7 record(s) a Forge run created',
     'forge.removal',
   ],
   [
-    `${HANDLERS}/ForgeHandler.ts`,
+    `${FORGE}/relationsOfRemoval.ts`,
     "'Removing the duplicate record sets a Forge run’s records went in'",
     'Removing the duplicate record sets a Forge run’s records went in',
     'forge.sets',
   ],
   [
-    `${HANDLERS}/ForgeHandler.ts`,
+    `${FORGE}/relationsOfRemoval.ts`,
+    '`Emptying again what a Forge run filled of ${',
+    'Emptying again what a Forge run filled of 3 relation(s)',
+    'forge.emptying',
+  ],
+  [
+    `${FORGE}/relationsOfRemoval.ts`,
     "'Sweeping what the target’s automation created during a Forge run'",
     'Sweeping what the target’s automation created during a Forge run',
     'forge.sweep',
@@ -608,6 +614,12 @@ const STEPS: readonly Line[] = [
     'forge.step.afterTask',
   ],
   [
+    `${FORGE}/privateContacts.ts`,
+    '`${ACCOUNT_CONTACT_RELATION} once their contact has its account`',
+    'Completed AccountContactRelation once their contact has its account: 1 succeeded, 0 failed',
+    'forge.step.onceAccount',
+  ],
+  [
     `${FORGE}/ForgeExecutor.ts`,
     "'Simulated' : 'Completed'",
     'Completed Account: 38 succeeded, 1 linked to records already in the target, 0 failed',
@@ -801,6 +813,12 @@ const STEPS: readonly Line[] = [
     'forge.step.stopped',
   ],
   [
+    `${FORGE}/privateContacts.ts`,
+    '`Stopped ${once}`',
+    'Stopped AccountContactRelation once their contact has its account: 1 succeeded, 2 not sent',
+    'forge.step.stopped',
+  ],
+  [
     `${FORGE}/ForgeExecutor.ts`,
     '`${node.objectApiName}: ${waitingForTheirTask(waiting)}`',
     'EmailMessage: 3 on a case waiting for their tasks',
@@ -920,6 +938,40 @@ const PARTS: readonly Said[] = [
     ),
     ['succeeded', 'withRole', 'givenFields', 'failed'],
   ],
+  ...(
+    [
+      [
+        "`${given} of the relations linked given the source's fields ` +",
+        "3 of the relations linked given the source's fields they lacked",
+        'givenRelation',
+      ],
+      [
+        "`${would} of the relations linked would be given the source's fields ` +",
+        "1 of the relations linked would be given the source's fields it lacks (IsActive, Roles)",
+        'wouldGiveRelation',
+      ],
+      [
+        '`${without} linked without ${now.without.fields.join(',
+        '2 linked without Roles, which the target refused (INVALID_FIELD, Roles)',
+        'linkedWithout',
+      ],
+      [
+        '`the others left as the target holds them (${',
+        'the others left as the target holds them (UNABLE_TO_LOCK_ROW)',
+        'othersLeft',
+      ],
+      [
+        "'keeps its' : 'keep their'} own value of ` +",
+        '2 keep their own value of IsActive, Roles, which the source holds another of',
+        'keepsOwn',
+      ],
+    ] as const
+  ).map(([source, part, key]): Said => [
+    `${STAGES}/DirectRelations.ts`,
+    source,
+    `Completed AccountContactRelation: 1 succeeded, 4 written by the platform with their contact, 0 failed, ${part}`,
+    ['succeeded', 'withContact', 'failed', key],
+  ]),
   [
     PLATFORM_NOTES,
     'on the team of their opportunity in the target already',

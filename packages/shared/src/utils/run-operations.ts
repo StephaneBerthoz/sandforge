@@ -53,6 +53,10 @@ const RUNS: readonly Wording[] = [
     'Removing the duplicate record sets a Forge run’s records went in',
   ),
   wording(
+    'monitor.liveOps.forge.emptying',
+    'Emptying again what a Forge run filled of {{count}} relation(s)',
+  ),
+  wording(
     'monitor.liveOps.checkpoint.first',
     'Checkpoint first: taking a checkpoint of {{label}} before the run',
   ),
@@ -275,6 +279,10 @@ const STEPS: readonly Wording[] = [
     '[Completed|Simulated] {{apiName}} after their task: {{why}}',
   ),
   wording('monitor.liveOps.forge.step.afterTask', '{{apiName}} after their task: {{why}}'),
+  wording(
+    'monitor.liveOps.forge.step.onceAccount',
+    '[Completed|Simulated] {{apiName}} once their contact has its account: {{why}}',
+  ),
   wording('monitor.liveOps.forge.step.done', 'Completed {{apiName}}: {{why}}'),
   wording('monitor.liveOps.forge.step.simulated', 'Simulated {{apiName}}: {{why}}'),
   wording('monitor.liveOps.forge.step.simulated', 'dry-run {{apiName}}: {{why}}'),
@@ -362,6 +370,10 @@ const STEPS: readonly Wording[] = [
     '{{done}}/{{of}} {{apiName}} records failed (>50%){{why}}',
   ),
   wording('monitor.liveOps.forge.step.stopped', 'Stopped {{apiName}} after their task: {{why}}'),
+  wording(
+    'monitor.liveOps.forge.step.stopped',
+    'Stopped {{apiName}} once their contact has its account: {{why}}',
+  ),
   wording('monitor.liveOps.forge.step.stopped', 'Stopped {{apiName}}: {{why}}'),
   ...opening(
     'monitor.liveOps.forge.step.waitingForTask',

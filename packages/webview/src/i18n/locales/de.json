@@ -647,6 +647,7 @@
           "withoutFields": "{{done}} Datensätze von {{apiName}} werden ohne die vom Ziel abgelehnten Felder erneut geschrieben",
           "heldUnread": "Welche Datensätze von {{apiName}} das Ziel enthält, konnte nicht gelesen werden ({{refusal}}): Die Zeilen gehen wie gelesen, und das Ziel kann die bereits enthaltenen ablehnen",
           "afterTask": "{{apiName}}: die E-Mails, die auf ihre Aufgabe gewartet haben",
+          "onceAccount": "{{apiName}}: die Beziehungen, die auf den Account ihres Kontakts gewartet haben",
           "page": "{{apiName}}: Seite {{at}} abgeschlossen",
           "copyingFile": "Datei {{at}} von {{of}} wird kopiert ({{size}})",
           "copyingOne": "Datei {{at}} wird kopiert ({{size}})",
@@ -669,7 +670,9 @@
           "waitingForTask": "{{apiName}}: {{done}} zu einem Kundenvorgang, warten auf ihre Aufgabe",
           "allFailed": "{{apiName}}: kein Datensatz geschrieben, {{failed}} fehlgeschlagen"
         },
-        "sets": "Entfernen der Sätze doppelter Datensätze eines Forge-Laufs"
+        "sets": "Entfernen der Sätze doppelter Datensätze eines Forge-Laufs",
+        "emptying_one": "Erneutes Leeren dessen, was ein Forge-Lauf an {{count}} Kontakt-Account-Beziehung gefüllt hatte",
+        "emptying_other": "Erneutes Leeren dessen, was ein Forge-Lauf an {{count}} Kontakt-Account-Beziehungen gefüllt hatte"
       },
       "checkpoint": {
         "first": "Prüfpunkt von {{label}} vor dem Lauf",
@@ -762,6 +765,11 @@
         "withRole": "{{number}} von der Plattform mit ihrer Opportunity geschrieben, für deren Kontakt",
         "outsideTheSample": "davon {{number}} außerhalb der Stichprobe",
         "givenFields": "{{number}} um fehlende Felder der Quelle ergänzt",
+        "givenRelation": "um fehlende Felder der Quelle ergänzte Beziehungen: {{number}}",
+        "wouldGiveRelation": "um fehlende Felder der Quelle ({{fields}}) zu ergänzende Beziehungen: {{number}}",
+        "linkedWithout": "{{number}} ohne {{fields}} verknüpft, was das Ziel abgelehnt hat ({{refusal}})",
+        "othersLeft": "die übrigen belassen, wie das Ziel sie enthält ({{refusal}})",
+        "keepsOwn": "mit eigenem Wert von {{fields}}, für den die Quelle einen anderen enthält: {{number}}",
         "inTheTeam": "{{number}} im Ziel bereits im Team ihrer Opportunity",
         "platformCopies": "davon {{number}} Kopien, die die Plattform beim Synchronisieren des Angebots erstellt",
         "givenCopyFields": "{{number}} um in der Kopie fehlende Felder ergänzt",
