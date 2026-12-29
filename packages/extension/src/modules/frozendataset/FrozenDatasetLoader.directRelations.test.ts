@@ -121,7 +121,9 @@ class RelatingTarget {
           };
         }
         const prefix = { Account: '001', Contact: '003' }[objectApiName] ?? '07k';
-        return { id: this.add(objectApiName, prefix, record), success: true, errors: [] };
+        // One it takes joins the contact to an account other than its own.
+        const taken = objectApiName === RELATION ? { ...record, IsDirect: false } : record;
+        return { id: this.add(objectApiName, prefix, taken), success: true, errors: [] };
       });
     }),
     update: vi.fn(async (_org: string, objectApiName: string, records: Fields[]) => {
@@ -158,8 +160,12 @@ class RelatingTarget {
     const from = /FROM (\w+)/.exec(soql)?.[1];
     const named = new Set([...soql.matchAll(/'([^']*)'/g)].map((m) => m[1]));
     const asked = /IN \(/.test(soql) ? /(\w+) IN \(/.exec(soql)?.[1] : undefined;
+    const directAlone = /IsDirect = true/.test(soql);
     return [...this.records.values()].filter(
-      (r) => r.type === from && (asked === undefined || named.has(String(r[asked]))),
+      (r) =>
+        r.type === from &&
+        (!directAlone || r.IsDirect === true) &&
+        (asked === undefined || named.has(String(r[asked]))),
     );
   }
 
@@ -406,6 +412,45 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
 
     expect(ofRelations(plan.perObject)).toMatchObject({ toInsert: 1, reusedByKeys: 2 });
     expect(ofRelations(report.perObject)).toMatchObject({ inserted: 1, reused: 2, failed: [] });
+  });
+
+  it('counts to insert again, in the simulation of a reload, the relation with another account its purge takes first', async () => {
+    const target = new RelatingTarget();
+    const one = target.add('Account', '001', { Name: 'One', ExternalId__c: 'A1' });
+    target.add('Account', '001', { Name: 'Two', ExternalId__c: 'A2' });
+    target.add('Contact', '003', { AccountId: one, Key__c: 'C1' });
+    const data = dataset([{ IsActive: true }]);
+    data.objects[0].records.push({
+      referenceId: 'Account-000002',
+      fields: { Name: 'Two', ExternalId__c: 'A2' },
+    });
+    data.objects[2].records.push({
+      referenceId: `${RELATION}-000002`,
+      fields: { AccountId: 'Account-000002', ContactId: 'Contact-000001', Roles: 'Evaluator' },
+    });
+    const { loader, options } = setup(data, target, {
+      identityKeys: { Account: ['ExternalId__c'], Contact: ['Key__c'] },
+    });
+    const first = await loader.load(options({ linkByKeys: true }));
+    expect(ofRelations(first.perObject)).toMatchObject({ inserted: 1, reused: 1 });
+
+    const plan = await loader.planLoad(options({ reload: true }));
+
+    // The other, of the contact with its own account, is the target's.
+    expect(ofRelations(plan.perObject)).toMatchObject({
+      toInsert: 1,
+      toPurge: 1,
+      reusedByKeys: 1,
+    });
+
+    // The reload writes what it counted: held to one record less, it is refused.
+    const records = loadPlanRecords(plan);
+    await expect(loader.load(options({ reload: true, maxRecords: records - 1 }))).rejects.toThrow(
+      'would insert 1 record(s), more than the 0 it may',
+    );
+    const report = await loader.load(options({ reload: true, maxRecords: records }));
+    expect(ofRelations(report.perObject)).toMatchObject({ inserted: 1, reused: 1, failed: [] });
+    expect(target.relations().map(({ IsDirect }) => IsDirect)).toEqual([true, false]);
   });
 
   it('stops at the cancel before the update, and says the relations kept what the target made', async () => {
