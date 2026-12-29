@@ -1289,10 +1289,11 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
   });
 
   describe('--preview', () => {
-    it('says what fires and what a removal would be refused for, deletes nothing, and ends as done', async () => {
+    it('says what fires and what a removal would be refused for, deletes nothing, and ends on 1 as that removal', async () => {
       onCase = true;
 
-      expect(await remove('--preview', '--json')).toBe(0);
+      // It ended on 0, and the same line without --preview was refused.
+      expect(await remove('--preview', '--json')).toBe(1);
 
       expect(org.deletes).toEqual([]);
       expect(stderr).toContain('Case: after delete: flow "Case audit"');
@@ -1310,7 +1311,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
     it('reads with --sweep what fires on what the sweep would take, says the refusal it meets, and deletes nothing', async () => {
       // Previewed without the sweep, an environment's destroy --sweep blocked
       // nothing, and the removal then refused the Flow on the asset part way.
-      expect(await remove('--preview', '--sweep', '--json')).toBe(0);
+      expect(await remove('--preview', '--sweep', '--json')).toBe(1);
 
       expect(org.deletes).toEqual([]);
       expect(org.ids('Asset')).toEqual([ASSET]);
@@ -1361,7 +1362,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         }),
       );
 
-      expect(await remove('--preview', '--mute-automation', '--json')).toBe(0);
+      expect(await remove('--preview', '--mute-automation', '--json')).toBe(1);
 
       const answer = JSON.parse(stdout) as {
         refusals?: string[];
@@ -1386,7 +1387,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         new Error('REQUEST_LIMIT'),
       );
 
-      expect(await remove('--preview', '--json')).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(1);
 
       const answer = JSON.parse(stdout) as { refusals: string[]; objects: unknown[] };
       expect(answer.objects).toHaveLength(2);

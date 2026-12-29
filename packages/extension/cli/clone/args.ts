@@ -1053,7 +1053,8 @@ Remove what a run created:
                          order of "refusals". It reads the records and what
                          hangs from them, as the removal reads them, and
                          writes nothing: not to the org, not beside the
-                         summary. With --sweep, it lists what the sweep would
+                         summary. It exits 1 as soon as the removal would be
+                         refused, and 0 when it would go. With --sweep, it lists what the sweep would
                          take, and reads what fires on it with the run's own.
                          Not with --sweep-list or --audit.
                          A removal takes no --dry-run: one that did not read
@@ -1205,10 +1206,9 @@ Environment:
 Exit codes:
   0  the clone ran, a run the target refused some records of too unless
      --fail-on-partial; the rehearsal ran, whatever it found refused; the removal
-     took every record it set out to take; the preview said what a removal
-     would do, refusals included
-  1  the clone or the removal could not run, or a dry run says the clone
-     would be refused; the clone produced only failures,
+     took every record it set out to take; the removal previewed would go
+  1  the clone or the removal could not run, or a dry run or a preview
+     says it would be refused; the clone produced only failures,
      or its files were refused; --resume could not take the run up
      (RESUME_UNAVAILABLE, RESUME_TARGET_CHANGED, RESUME_CHANGED,
      RESUME_UNCERTAIN); the target is a production org; the target

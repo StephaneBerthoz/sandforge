@@ -522,8 +522,9 @@ ${checkpointFirstHelp({
                          delete them — what the target runs as they go, and what it
                          would be refused for, that automation without
                          --accept-automation included. It deletes nothing, writes
-                         nothing to the sas and asks nothing; it exits 0 once it has
-                         said it. It reads what hangs from the records too, as the
+                         nothing to the sas and asks nothing; it exits 1 as soon as
+                         the removal would be refused, and 0 when it would go. It
+                         reads what hangs from the records too, as the
                          removal does, and counts apart those it would keep for
                          records that stay; not what the target's automation does as
                          they go. With --sweep, it lists what the sweep would take,
@@ -609,11 +610,10 @@ written; stopped once it is over, a load is recorded among the loads into the
 target, its checkpoint settled, before the command ends.
 
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
-removal's preview once said, its refusals included —, and verify's verdict is
-PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
+dry run or a preview whose step would go —, and verify's verdict is PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
 included, and for select, extract and load a sas inside any other (SAS_PATH_REFUSED),
 nothing made there —, verify's verdict is FAILED, a dry run says
-the load would be refused, a load was refused before it wrote for its production
+the load would be refused, or a preview the removal, a load was refused before it wrote for its production
 target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
 required field or a record type its configuration does not cover (LOAD_CONFIG), for
 a dataset whose files hold fewer records than its manifest counts
@@ -1554,7 +1554,7 @@ function refusedInPreview(message: Posted): boolean {
 export function failsTheStep(message: Posted): boolean {
   const type = String(message.type ?? '');
   if (!type.endsWith(':error')) return false;
-  // A preview's: said with what it would be refused for, and a preview said ends as done.
+  // A preview's: among what the removal would be refused for, which ends the step on 1.
   if (type === 'frozen:remove:automation:error') return false;
   const code = String(message.payload?.code);
   if (type === 'frozen:remove:error' && code === REMOVAL_DECLINED) return false;
@@ -1562,6 +1562,12 @@ export function failsTheStep(message: Posted): boolean {
     (type === 'frozen:remove:error' || type === 'frozen:remove:preview:error') &&
     NOTHING_TO_REMOVE_CODES.has(code)
   );
+}
+
+/** What the handler's preview of a removal says it would be refused for; nothing when none was posted. */
+function previewedRefusals(posted: readonly Posted[]): readonly string[] {
+  const answered = posted.filter((m) => m.type === 'frozen:remove:preview:response').at(-1);
+  return (answered?.payload?.preview as FrozenRemovalPreview | undefined)?.refusals ?? [];
 }
 
 /** The exit code of each verdict of a verification, as `sandforge-clone --verify` gives it. */
@@ -3393,8 +3399,8 @@ export async function runFrozen(
     return { replay: { organizationId, checkpointId } };
   };
   /**
-   * What a removal's preview says it would be refused for, by code — a
-   * preview said exits 0 —, and what refused a removal before its first delete.
+   * What a removal's preview says it would be refused for as its records go,
+   * by code, and what refused a removal before its first delete.
    */
   const removalRefusals: RunRefusal[] = [];
   /** What refused the step itself before its first write, with its code. */
@@ -3535,9 +3541,11 @@ export async function runFrozen(
   }
   // A verification FAILED, PARTIAL or UNSTABLE, and a load that completed
   // with errors, exited 0: only an error message failed the step. A dry run
-  // a load would be refused after fails it too, as a preview's refusal does.
+  // a load would be refused after fails it too, and so does the preview of a
+  // removal that would be: by what the handler read, or for what fires.
   const ended = sweepListRefused ? PARTIAL_EXIT : frozenStepExit(args.step, posted);
-  endWith(dryRunExit(refusals, failed ? FAILED_EXIT : ended));
+  const wouldRefuseIt = [...refusals, ...previewedRefusals(posted), ...removalRefusals];
+  endWith(dryRunExit(args.preview ? wouldRefuseIt : refusals, failed ? FAILED_EXIT : ended));
   if (args.json) await emit();
   else log(`done in ${elapsedSince(t0)}ms`);
   if (loadVerdict !== undefined) sayDryRunVerdict(loadVerdict, log);

@@ -145,6 +145,7 @@ function targetConn(organization: { Id: string; IsSandbox: boolean; Organization
 }
 
 afterEach(() => {
+  process.exitCode = undefined;
   vi.restoreAllMocks();
 });
 
@@ -456,6 +457,9 @@ describe('sandforge-clone --remove --preview', () => {
       refusalCodes?: string[];
       preview: CloneRemovalPreview;
     };
+    // As the removal of the same line ends; it ended on 0.
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
     stdout = '';
     await main(
       argv('--remove', file, '--target', 'TGT', '--preview', '--leave-undeletable', '--json'),
@@ -468,6 +472,7 @@ describe('sandforge-clone --remove --preview', () => {
     expect(refused.refusalCodes).toEqual(['UNDELETABLE_NOT_LEFT']);
     expect(refused.preview.undeletable).toEqual([{ objectApiName: 'Contact', records: 2 }]);
     expect(left).toMatchObject({ refusals: [], refusalCodes: [] });
+    expect(process.exitCode).toBeUndefined();
   });
 
   it('refuses an org that is not the one the run wrote to, exit 1, having read none of the run', async () => {

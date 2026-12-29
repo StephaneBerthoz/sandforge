@@ -558,7 +558,8 @@ Remove what a run created:
                          would be refused (CODE): ..., with --json the codes
                          under "refusalCodes", in the order of "refusals".
                          It writes nothing, to the org or beside the summary,
-                         and asks nothing; it exits 0 once it has said it.
+                         and asks nothing; it exits 1 as soon as the removal
+                         would be refused, and 0 when it would go.
                          It reads what hangs from the records, as the removal
                          does, and counts apart those it would keep for
                          records that stay; it cannot know what the target's
@@ -766,10 +767,10 @@ Relations (with --object; the options after a --relation apply to it):
 
 Exit codes: 0 the run finished, some of its records refused included (read the
 summary for per-object failures), or the removal took every record it set out
-to, or a preview said what a removal would do, refusals included, or --verify
-found what the run wrote as it wrote it; 1 the run or
-the removal could not be started, either was refused before it wrote or
-deleted anything — a production org among the reasons; for the run, more data
+to, or a dry run or a preview whose run or removal would go, or --verify
+found what the run wrote as it wrote it; 1 the run or the removal could not be
+started, or its dry run or preview says it would be refused, either was refused
+before it wrote or deleted anything — a production org among the reasons; for the run, more data
 storage than the org has left, more emails or API requests than it has left
 today, emails it delivers without --accept-emails (EMAILS_NOT_ACCEPTED), a
 checkpoint asked first refused or not taken (CHECKPOINT_REFUSED); for the

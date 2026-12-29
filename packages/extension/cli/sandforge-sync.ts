@@ -632,7 +632,8 @@ Remove what a run created:
                          for the user may not delete them, what the
                          target runs as it writes, and what a removal would
                          be refused for (refusalCodes with --json). It writes
-                         nothing and asks nothing; exit 0 once it has said it
+                         nothing and asks nothing; exit 1 as soon as the
+                         removal would be refused, 0 when it would go
   --include-changed      remove also the records changed since the run, or by
                          someone else while it was still writing, which are
                          kept otherwise, and give back their values from
@@ -821,7 +822,8 @@ than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
 FILE_STORAGE_EXCEEDED, ...) — a dry run that says the run would be refused,
-or that an error a read met stopped, too; a run's file the disk would not take before any call went
+or that an error a read met stopped, and a preview that says the removal
+would be, too; a run's file the disk would not take before any call went
 (RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
 the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or its

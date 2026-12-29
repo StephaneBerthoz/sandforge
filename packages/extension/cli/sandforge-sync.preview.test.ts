@@ -140,6 +140,7 @@ describe('sandforge-sync --remove --preview', () => {
   });
 
   afterEach(() => {
+    process.exitCode = undefined;
     vi.restoreAllMocks();
     engine.run = undefined;
   });
@@ -295,6 +296,7 @@ describe('sandforge-sync --remove --preview', () => {
 
     const answer = JSON.parse(stdout) as { refusalCodes: string[]; refusals: string[] };
     expect(answer.refusalCodes).toEqual(['PRODUCTION_TARGET']);
+    expect(process.exitCode).toBe(1);
     expect(answer.refusals[0]).toContain('TGT is a production org');
     expect(target.all('Account')).toHaveLength(2);
   });

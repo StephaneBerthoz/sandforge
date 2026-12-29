@@ -31,6 +31,7 @@ import {
 import { fileConfigStore } from '../fileConfigStore.js';
 import { elapsedSince } from '../elapsedSince.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
+import { dryRunExit, endWith } from '../exitCodes.js';
 import type {
   ForgeRemovalFilesLeft,
   ForgeRemovalSpan,
@@ -2427,6 +2428,8 @@ async function previewRemoval(
     /** Whether a removal has anything to do: its notes say why otherwise. */
     left = true,
   ) => {
+    // The removal's dry run: its code is the removal's own, 1 once refused.
+    endWith(dryRunExit(refusals));
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
       process.stdout.write(

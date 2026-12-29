@@ -722,7 +722,7 @@ type Row = Record<string, unknown> & { Id: string };
  * The target: a sandbox holding the account and the contact a load created;
  * every write it is sent is kept.
  */
-function targetOrg(contactModified = '2026-10-20T10:02:00.000+0000') {
+function targetOrg(contactModified = '2026-10-20T10:02:00.000+0000', IsSandbox = true) {
   const rows = new Map<string, Row[]>([
     [
       'Account',
@@ -748,7 +748,7 @@ function targetOrg(contactModified = '2026-10-20T10:02:00.000+0000') {
   const writes: string[] = [];
   const conn = {
     query: vi.fn(async (soql: string) => {
-      if (soql.includes('IsSandbox')) return page([{ Id: ORG_ID, IsSandbox: true }]);
+      if (soql.includes('IsSandbox')) return page([{ Id: ORG_ID, IsSandbox }]);
       if (soql === 'SELECT Id FROM Organization') return page([{ Id: ORG_ID }]);
       const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
       if (!match) return page([]);
@@ -836,6 +836,20 @@ describe('sandforge-frozen remove --preview', () => {
     ]);
     expect(read.mapping).toBe(join(sasDir, `referenceid-mapping.${ORG_ID}.json`));
     expect(read.refusals).toBeUndefined();
+  });
+
+  it('ends on 1 in a production org, whose removal is refused, all it would do said', async () => {
+    const { writes } = targetOrg(undefined, false);
+    await loaded();
+
+    await main(argv('remove', '--config', configPath, '--target', 'TGT', '--preview', '--json'));
+
+    expect(writes).toEqual([]);
+    const read = previewAnswer.parse(JSON.parse(printed.join('')));
+    expect(read.objects).toHaveLength(2);
+    expect(read.refusals).toHaveLength(1);
+    // It ended on 0, and the removal of the same line was refused.
+    expect(process.exitCode).toBe(1);
   });
 
   it('says without --json what it would delete and keep, in words', async () => {

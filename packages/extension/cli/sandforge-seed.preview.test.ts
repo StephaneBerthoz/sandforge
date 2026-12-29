@@ -615,7 +615,7 @@ describe('sandforge-seed --remove --preview', () => {
     expect(org.deletes).toEqual([]);
   });
 
-  it('says what a removal would be refused for, asks nothing, and exits 0', async () => {
+  it('says what a removal would be refused for, asks nothing, and exits 1 as that removal would', async () => {
     automationRead.mockResolvedValueOnce({
       objectsRead: ['Account', 'Contact'],
       objects: [
@@ -641,7 +641,9 @@ describe('sandforge-seed --remove --preview', () => {
 
     await main(argv('--remove', file, '--target', 'TGT', '--preview', '--json'));
 
+    // It ended on 0, and the same line without --preview was refused.
     expect(exit).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
     const answer = JSON.parse(stdout) as {
       refusals: string[];
       refusalCodes?: string[];
@@ -704,6 +706,7 @@ describe('sandforge-seed --remove --preview', () => {
     );
 
     expect(JSON.parse(stdout)).toMatchObject({ refusals: [], refusalCodes: [] });
+    expect(process.exitCode).toBeUndefined();
   });
 
   it('counts the records changed since to delete with --include-changed', async () => {

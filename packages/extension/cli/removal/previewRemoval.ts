@@ -79,6 +79,7 @@ import { loadOrg, makeConn } from '../sfSession.js';
 import { readOrgRecord, typeTarget, type TypedTarget } from '../targetKind.js';
 import { relayTakes } from '../relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
+import { dryRunExit, endWith } from '../exitCodes.js';
 import { elapsedSince } from '../elapsedSince.js';
 import {
   OTHER_ORG,
@@ -347,7 +348,8 @@ function backOf(
  * the org, nor beside the summary or the run's file, and nothing is asked. A
  * preview only reads, so a production org is read and the refusal a removal
  * would meet is said; an org that is not the one the run wrote to is
- * refused, exit 1, as the removal refuses it, under `OTHER_ORG`.
+ * refused, exit 1, as the removal refuses it, under `OTHER_ORG`. It ends on 1
+ * as soon as the removal would be refused, as every dry run (`dryRunExit`).
  *
  * With `--sweep`, what the sweep would take is listed as `--sweep-list` lists
  * it, and what fires as its records go is read with the run's own: previewed
@@ -392,6 +394,7 @@ export async function previewRemoval(
     /** Whether a removal has anything to do: its notes say what to do otherwise. */
     left = true,
   ): void => {
+    endWith(dryRunExit(refusals));
     if ((back?.giveBack.length ?? 0) > 0) notes.push(PREVIEW_GIVEN_BACK_UNREAD);
     if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);
     notes.push(PREVIEW_UNREAD);
