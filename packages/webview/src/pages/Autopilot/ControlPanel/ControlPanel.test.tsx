@@ -951,7 +951,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     );
   });
 
-  it('says apart the relations of emails nobody writes, for want of an address, and how to get them', () => {
+  it('says apart the relations of emails nobody writes, of an address their email does not hold, and how to get them', () => {
     mockStoreState.selectedNode = () => settledOrder({ emailRelationsWithoutAddress: 1 });
     render(<ControlPanel />);
     fireEvent.click(screen.getByTestId('control-tab-node'));
@@ -959,8 +959,8 @@ describe('ControlPanel node detail — what the node came to', () => {
     // Not among those the platform writes itself: they are not in the target.
     expect(screen.queryByTestId('node-left-to-the-platform')).toBeNull();
     expect(screen.getByTestId('node-email-relations-without-address').textContent).toBe(
-      'Email relations not written, neither the email nor the contact, lead or user each names holding an address for it in the target: 1. ' +
-        'Give an email address to the record each names, in the source when the run copies it, then run again.',
+      'Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: 1. ' +
+        'Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete those emails from the target, then run again.',
     );
   });
 

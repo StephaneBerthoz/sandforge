@@ -240,7 +240,7 @@ export interface LeftToThePlatform {
   /**
    * What is missing to tie the relation of an email to the contact, the lead
    * or the user it names: the platform writes it, tied to nobody, but for one
-   * with no address, which nothing writes.
+   * whose address the target's email does not hold, which nothing writes.
    */
   readonly untied?: EmailRelationMissing;
 }
@@ -407,10 +407,11 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
   if (why.untied === 'address') {
     return (
-      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} not written: in the target, neither the ` +
-      `email nor the contact, lead or user named holds an address for ${them} — give ` +
-      `${count === 1 ? 'that record' : 'each of those records'} an email address, in the source ` +
-      `when the run copies ${them}, then run again`
+      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} not written: ${its} email in the target ` +
+      `does not hold ${its} address, and Salesforce takes no new one on an email already saved — ` +
+      'leave no address of the emails or of their relations out of the run or of the dataset, ' +
+      `let its user read them, delete ${count === 1 ? 'that email' : 'those emails'} from the ` +
+      'target, then run again'
     );
   }
   if (why.untied) {
@@ -438,7 +439,9 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
 export function leftToThePlatformSummary(count: number, why: LeftToThePlatform): string {
   const records = `${count} record${count === 1 ? '' : 's'}`;
   if (why.through) return `${why.through} → ${why.rows.noun} (${records})`;
-  if (why.untied === 'address') return `${why.rows.field} with no address (${records})`;
+  if (why.untied === 'address') {
+    return `RelationAddress not held by the email in the target (${records})`;
+  }
   if (why.untied) return `${why.rows.field} with no match in the target (${records})`;
   if (why.rows.empty) return `${why.rows.field} empty (${records})`;
   return why.rows.field === undefined
@@ -456,10 +459,10 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
   }
   if (why.untied === 'address') {
     return (
-      'Not written: in the target, neither the email nor the contact, lead or user the ' +
-      `${why.rows.noun} names holds an address for it, and Salesforce ties an email by one. ` +
-      'Give that record an email address, in the source when the run copies it, in the target ' +
-      'otherwise, then run again.'
+      `Not written: the email in the target does not hold the address of the ${why.rows.noun}, ` +
+      'and Salesforce takes no new one on an email already saved. Leave no address of the emails ' +
+      '(FromAddress, ToAddress, CcAddress, BccAddress) or of their relations (RelationAddress) ' +
+      'out of the run, let its user read them, delete that email from the target, then run again.'
     );
   }
   if (why.untied) {

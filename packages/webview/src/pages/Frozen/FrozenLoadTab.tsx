@@ -815,7 +815,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       count: link.count,
     }));
   const lostWithTheirRecord = unresolved.filter((link) => link.cause === 'record-not-loaded');
-  /** Of the records left out, but for the relations of emails with no address, which nothing writes. */
+  /** Of the records left out, but for the relations of emails whose address their email does not hold, which nothing writes. */
   const writtenByThePlatform = (loadReport?.leftToThePlatform ?? []).filter(
     ({ untied }) => untied !== 'address',
   );

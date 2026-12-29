@@ -400,7 +400,7 @@ export interface WriteNodeInput {
   onRelationsGivenShort?: RelationsToLink['onGivenShort'];
   /**
    * Told the rows the target could not take, by their place in the records,
-   * and why: the relations of emails that name a record without an address.
+   * and why: the relations of an address their email does not hold there.
    * They are left to the platform, neither sent nor counted, and the caller
    * says them. Absent, they go as the others do.
    */

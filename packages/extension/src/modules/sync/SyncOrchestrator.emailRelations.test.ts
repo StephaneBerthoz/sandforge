@@ -138,7 +138,8 @@ function orchestrator(
   extra: Partial<SyncOrchestratorDeps> = {},
 ): SyncOrchestrator {
   const unused = async () => [];
-  const describeTargetFields = async (object: string) => DESCRIBES[object];
+  const describeTargetFields =
+    extra.describeTargetFields ?? (async (object: string) => DESCRIBES[object]);
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: async (object, records) => target.insert(object, records),
@@ -165,6 +166,11 @@ const LEFT =
 const UNTIED =
   '1 email relation tied to nobody: no match was found in the target for the contact, lead or user named, ' +
   "and the platform writes it, from the email's addresses";
+const NOT_WRITTEN =
+  '1 email relation not written: its email in the target does not hold its address, and ' +
+  'Salesforce takes no new one on an email already saved — leave no address of the emails or of ' +
+  'their relations out of the run or of the dataset, let its user read them, delete that email ' +
+  'from the target, then run again';
 
 describe('SyncOrchestrator — the relations of an email', () => {
   it('ties the email to the contact the run wrote, and says the one it cannot tie', async () => {
@@ -219,38 +225,74 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(result.totalFailed).toBe(0);
   });
 
-  it('does not send the one of a contact without an address, the email holding none, says how to get it, and ties the others', async () => {
-    const target = new EmailTarget();
-    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
-    const rows = sourceRows();
-    rows['EmailMessageRelation'][2] = relation(3, 'CcAddress', LEE, 'elsewhere@example.com');
+  describe('of an address the email in the target does not hold', () => {
+    /** The email copied to Lee, whom the target holds already, with an address or none. */
+    const copiedToLee = (address: string | null = 'lee@example.com') => {
+      const target = new EmailTarget();
+      target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email: address });
+      const rows = sourceRows();
+      rows['EmailMessageRelation'][2] = relation(3, 'CcAddress', LEE, 'lee@example.com');
+      return { target, rows };
+    };
+    /** The relations of the run, and those of the case's email the target holds tied, but Kim's. */
+    const relationsOf = (result: Awaited<ReturnType<SyncOrchestrator['execute']>>) =>
+      result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    const withoutCc: SyncConfig = {
+      ...CONFIG,
+      objects: CONFIG.objects.map((object) =>
+        object.objectApiName === 'EmailMessage'
+          ? { ...object, excludedFields: ['CcAddress'] }
+          : object,
+      ),
+    };
 
-    const simulation = await orchestrator(target, rows).simulate(CONFIG);
-    const result = await orchestrator(target, rows).execute(CONFIG);
+    it.each([
+      ['has one', 'lee@example.com'],
+      ['has none', null],
+    ])(
+      'is not sent, left out of the run, whether its contact %s, and costs the others nothing',
+      async (_, address) => {
+        const { target, rows } = copiedToLee(address);
 
-    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
-    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
-    expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
-    expect(relations?.errors).toEqual([
-      UNTIED,
-      '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
-        'user named holds an address for it — give that record an email address, in the source ' +
-        'when the run copies it, then run again',
-    ]);
-    // Nor does the platform write it: the email's own relations are those of its addresses.
-    expect(JSON.stringify(target.tables['EmailMessageRelation'])).not.toContain('elsewhere');
-    expect(result.status).toBe('success');
-    // The simulation has no email of the target to look at, and says nothing of it.
-    expect(
-      simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation'),
-    ).toMatchObject({ insert: 2, refused: 0 });
+        const simulation = await orchestrator(target, rows).simulate(withoutCc);
+        const result = await orchestrator(target, rows).execute(withoutCc);
 
-    // The way out it names: she is given an address in the target, and the sync runs again.
-    target.tables['Contact'][0]['Email'] = 'lee@example.com';
-    const again = await orchestrator(target, rows).execute(CONFIG);
+        expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+        expect(relationsOf(result)).toMatchObject({ success: 1, failed: 0, skipped: 2 });
+        expect(relationsOf(result)?.errors).toEqual([UNTIED, NOT_WRITTEN]);
+        // Nor does the platform write it: the email's own relations are those of its addresses.
+        expect(JSON.stringify(target.tables['EmailMessageRelation'])).not.toContain('lee@');
+        expect(result.status).toBe('success');
+        // The simulation has no email of the target to look at, and says nothing of it.
+        expect(
+          simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation'),
+        ).toMatchObject({ insert: 2, refused: 0 });
 
-    expect(target.tied()).toContain(`CcAddress ${LEE}`);
-    expect(JSON.stringify(again.objectResults)).not.toContain('not written');
+        // The way out it names: the address is left in, the email deleted, and the sync runs again.
+        target.tables['EmailMessage'].length = 0;
+        target.tables['EmailMessageRelation'].length = 0;
+        const again = await orchestrator(target, rows).execute(CONFIG);
+
+        expect(target.tied()).toContain(`CcAddress ${LEE}`);
+        expect(JSON.stringify(again.objectResults)).not.toContain('not written');
+      },
+    );
+
+    it('is not sent where the target does not let the run write it', async () => {
+      const { target, rows } = copiedToLee();
+      const email = DESCRIBES['EmailMessage'];
+      const creatable = new Set([...email.creatable].filter((name) => name !== 'CcAddress'));
+
+      const result = await orchestrator(target, rows, {
+        describeTargetFields: async (object) =>
+          object === 'EmailMessage' ? { ...email, creatable } : DESCRIBES[object],
+      }).execute(CONFIG);
+
+      expect(target.tables['EmailMessage'][0]).not.toHaveProperty('CcAddress');
+      expect(target.tied()).toHaveLength(1);
+      expect(relationsOf(result)).toMatchObject({ success: 1, failed: 0 });
+      expect(relationsOf(result)?.errors).toContain(NOT_WRITTEN);
+    });
   });
 
   it('ties it to the contact of a person account the run does not read, which came with the account', async () => {

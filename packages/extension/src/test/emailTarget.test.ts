@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { EmailTarget } from './emailTarget.js';
 
+type Row = Record<string, unknown>;
+
 /** A target holding a contact, and an email sent to it and copied to somebody. */
 function sent() {
   const target = new EmailTarget();
@@ -30,62 +32,88 @@ describe('EmailTarget', () => {
     expect(target.tied()).toEqual([]);
   });
 
-  it('refuses every relation of a call for one that names a record without an address, and gives none', () => {
-    const { target, contact, email } = sent();
-    const [lee] = target.insert('Contact', [{ LastName: 'Lee', Email: 'lee@example.com' }]);
-    const relation = { EmailMessageId: email, RelationType: 'ToAddress' };
-    const withAddress = { ...relation, RelationId: contact, RelationAddress: 'kim@example.com' };
+  describe('of a relation by an address the email does not hold', () => {
+    /** The answers to such relations, each sent beside one the target takes sent on its own. */
+    function answersTo(target: EmailTarget, sound: Row, others: readonly Row[]): string[][] {
+      return others.map((other) => {
+        const answers = target.insert('EmailMessageRelation', [sound, other]);
+        expect(answers.map(({ success }) => success)).toEqual([false, false]);
+        expect(answers[1].errors).toEqual(answers[0].errors);
+        return answers[0].errors;
+      });
+    }
 
-    const together = target.insert('EmailMessageRelation', [
-      { ...relation, RelationId: lee.id },
-      { ...relation, RelationId: contact },
-    ]);
+    it('refuses every relation of the call, whether the address is given, and whether the record has one', () => {
+      const { target, contact, email } = sent();
+      const [lee] = target.insert('Contact', [{ LastName: 'Lee', Email: 'elsewhere@example.com' }]);
+      const relation = { EmailMessageId: email, RelationType: 'ToAddress' };
+      const sound = { ...relation, RelationId: contact, RelationAddress: 'kim@example.com' };
+      const given = {
+        ...relation,
+        RelationId: lee.id,
+        RelationAddress: 'elsewhere@example.com',
+      };
 
-    expect(together.map(({ errors }) => errors)).toEqual([
-      ['INVALID_EMAIL_ADDRESS: Kim does not have an accessible email address. [ToAddress]'],
-      ['INVALID_EMAIL_ADDRESS: Kim does not have an accessible email address. [ToAddress]'],
-    ]);
-    expect(target.tied()).toEqual([]);
-    // One that gives the address the email holds takes nobody with it.
-    const apart = target.insert('EmailMessageRelation', [
-      { ...relation, RelationId: lee.id },
-      withAddress,
-    ]);
-    expect(apart.map(({ success }) => success)).toEqual([true, true]);
+      expect(
+        answersTo(target, sound, [
+          given,
+          { ...relation, RelationId: lee.id },
+          // The email holds it, as another recipient.
+          { ...sound, RelationType: 'CcAddress' },
+          { ...relation, RelationId: contact },
+        ]),
+      ).toEqual([
+        ['INVALID_OPERATION: operation is not allowed'],
+        ['INVALID_OPERATION: operation is not allowed'],
+        ['INVALID_OPERATION: operation is not allowed'],
+        ['INVALID_EMAIL_ADDRESS: Kim does not have an accessible email address. [ToAddress]'],
+      ]);
+      target.refusesWith = 'draft';
+      expect(answersTo(target, sound, [given])).toEqual([
+        ['INSUFFICIENT_ACCESS_OR_READONLY: Can only be updated in the draft state [ToAddress]'],
+      ]);
+
+      expect(target.tied()).toEqual([]);
+      expect(target.insert('EmailMessageRelation', [sound])[0].success).toBe(true);
+      expect(target.tied()).toEqual([`ToAddress ${contact}`]);
+    });
   });
 
-  it('ties the relation of the address given, and adds one when none is given', () => {
+  it('ties the relation of the address given, and adds one for a second record of the same address', () => {
     const { target, contact, email } = sent();
-    Object.assign(target.tables['Contact'][0], { Email: 'kim@example.com' });
-    const relation = { EmailMessageId: email, RelationId: contact };
+    const [twin, third] = target.insert('Contact', [{ LastName: 'Twin' }, { LastName: 'Third' }]);
+    const relation = {
+      EmailMessageId: email,
+      RelationType: 'ToAddress',
+      RelationAddress: 'Kim@example.com',
+    };
 
-    const results = target.insert('EmailMessageRelation', [
-      { ...relation, RelationType: 'ToAddress', RelationAddress: 'Kim@example.com' },
-      { ...relation, RelationType: 'CcAddress' },
-    ]);
+    const results = [
+      [
+        { ...relation, RelationId: contact },
+        { ...relation, RelationId: twin.id },
+      ],
+      [{ ...relation, RelationId: third.id }],
+    ].flatMap((call) => target.insert('EmailMessageRelation', call));
 
-    expect(results.map(({ success }) => success)).toEqual([true, true]);
-    expect(target.tied()).toEqual([`CcAddress ${contact}`, `ToAddress ${contact}`]);
-    expect(target.tables['EmailMessageRelation']).toHaveLength(4);
+    expect(results.map(({ success }) => success)).toEqual([true, true, true]);
+    expect(target.tied()).toEqual(
+      [contact, twin.id, third.id].map((id) => `ToAddress ${id}`).sort(),
+    );
+    expect(target.tables['EmailMessageRelation']).toHaveLength(5);
+    expect(target.tables['EmailMessage'][0]['ToAddress']).toBe('kim@example.com; lee@example.com');
   });
 
-  it('refuses a relation that names nobody, somebody it does not hold, or an address the email does not carry', () => {
+  it('refuses a relation that names nobody, somebody or an email it does not hold', () => {
     const { target, contact, email } = sent();
-    Object.assign(target.tables['Contact'][0], { Email: 'kim@example.com' });
 
     const results = target.insert('EmailMessageRelation', [
       { EmailMessageId: email, RelationType: 'ToAddress', RelationAddress: 'kim@example.com' },
       { EmailMessageId: email, RelationType: 'ToAddress', RelationId: '003SRC000000001AAA' },
-      {
-        EmailMessageId: email,
-        RelationType: 'ToAddress',
-        RelationId: contact,
-        RelationAddress: 'else@example.com',
-      },
       { EmailMessageId: '02sNONE', RelationType: 'ToAddress', RelationId: contact },
     ]);
 
-    expect(results.map(({ success }) => success)).toEqual([false, false, false, false]);
+    expect(results.map(({ success }) => success)).toEqual([false, false, false]);
     expect(target.tied()).toEqual([]);
   });
 
@@ -113,13 +141,26 @@ describe('EmailTarget', () => {
     const [lee] = target.insert('Contact', [{ LastName: 'Lee', Email: 'lee@example.com' }]);
     const [mine] = target.insert('Task', [{ Subject: 'Mine', WhoId: contact }]);
     const [email] = target.insert('EmailMessage', [
-      { Subject: 'Hi', ParentId: '500TGT000000009AAA', ActivityId: mine.id },
+      {
+        Subject: 'Hi',
+        ParentId: '500TGT000000009AAA',
+        ActivityId: mine.id,
+        ToAddress: 'kim@example.com',
+        CcAddress: 'lee@example.com',
+        BccAddress: 'lee@example.com',
+      },
     ]);
+    const tie = (RelationId: string, RelationType: string, RelationAddress: string) => ({
+      EmailMessageId: email.id,
+      RelationId,
+      RelationType,
+      RelationAddress,
+    });
 
     target.insert('EmailMessageRelation', [
-      { EmailMessageId: email.id, RelationId: contact, RelationType: 'ToAddress' },
-      { EmailMessageId: email.id, RelationId: lee.id, RelationType: 'CcAddress' },
-      { EmailMessageId: email.id, RelationId: lee.id, RelationType: 'BccAddress' },
+      tie(contact, 'ToAddress', 'kim@example.com'),
+      tie(lee.id, 'CcAddress', 'lee@example.com'),
+      tie(lee.id, 'BccAddress', 'lee@example.com'),
     ]);
 
     expect(target.deleted.map((task) => task['Subject'])).toEqual(['Mine']);

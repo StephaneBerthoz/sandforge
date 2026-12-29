@@ -638,26 +638,31 @@ describe('existingActivityRelations', () => {
   it("finds an email's relation the target ties to the same record, and settles the addresses of the others", async () => {
     const query = vi.fn<SoqlQuery>(async () => [
       { Id: '0CZT', EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
+      {
+        Id: '0CZC',
+        EmailMessageId: '02sT',
+        RelationId: null,
+        RelationType: 'CcAddress',
+        RelationAddress: 'kim@example.com.test',
+      },
     ]);
     const cc = {
       EmailMessageId: '02sT',
       RelationId: '003T',
       RelationType: 'CcAddress',
-      RelationAddress: 'elsewhere@example.com',
+      RelationAddress: 'kim@example.com.invalid',
     };
+    const bcc = { ...cc, RelationType: 'BccAddress' };
 
     const { held, untied } = await existingActivityRelations(query, 'EmailMessageRelation', [
       { EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
       cc,
+      bcc,
     ]);
 
     expect(held).toEqual(new Map([[0, '0CZT']]));
-    expect(untied.size).toBe(0);
-    expect(cc).toEqual({
-      EmailMessageId: '02sT',
-      RelationId: '003T',
-      RelationType: 'CcAddress',
-    });
+    expect([...untied]).toEqual([[2, emailRelationUntied('address')]]);
+    expect(cc.RelationAddress).toBe('kim@example.com.test');
   });
 
   it('finds the relation the target holds for each task and record, and no other', async () => {
@@ -1311,23 +1316,27 @@ describe('RowsLeftToThePlatform', () => {
     );
   });
 
-  it('says of an email relation with no address that it is not in the target, and how to get it', () => {
+  it('says of an email relation whose address the email does not hold that it is not in the target, and how to get it', () => {
     const why = emailRelationUntied('address');
 
     expect([1, 2].map((count) => leftToThePlatformNote(count, why))).toEqual([
-      '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
-        'user named holds an address for it — give that record an email address, in the source ' +
-        'when the run copies it, then run again',
-      '2 email relations not written: in the target, neither the email nor the contact, lead or ' +
-        'user named holds an address for them — give each of those records an email address, in ' +
-        'the source when the run copies them, then run again',
+      '1 email relation not written: its email in the target does not hold its address, and ' +
+        'Salesforce takes no new one on an email already saved — leave no address of the emails ' +
+        'or of their relations out of the run or of the dataset, let its user read them, delete ' +
+        'that email from the target, then run again',
+      '2 email relations not written: their email in the target does not hold their address, and ' +
+        'Salesforce takes no new one on an email already saved — leave no address of the emails ' +
+        'or of their relations out of the run or of the dataset, let its user read them, delete ' +
+        'those emails from the target, then run again',
     ]);
-    expect(leftToThePlatformSummary(1, why)).toBe('RelationId with no address (1 record)');
+    expect(leftToThePlatformSummary(1, why)).toBe(
+      'RelationAddress not held by the email in the target (1 record)',
+    );
     expect(leftToThePlatformReason(why)).toBe(
-      'Not written: in the target, neither the email nor the contact, lead or user the email ' +
-        'relation names holds an address for it, and Salesforce ties an email by one. Give that ' +
-        'record an email address, in the source when the run copies it, in the target otherwise, ' +
-        'then run again.',
+      'Not written: the email in the target does not hold the address of the email relation, and ' +
+        'Salesforce takes no new one on an email already saved. Leave no address of the emails ' +
+        '(FromAddress, ToAddress, CcAddress, BccAddress) or of their relations (RelationAddress) ' +
+        'out of the run, let its user read them, delete that email from the target, then run again.',
     );
   });
 

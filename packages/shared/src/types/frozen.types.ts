@@ -332,8 +332,8 @@ export interface FrozenLeftToThePlatform {
   /**
    * What was missing to tie them, of relations of emails that name a contact,
    * a lead or a user: the platform writes those tied to nobody, but for the
-   * ones with no address (`'address'`), which are not in the target. Absent
-   * for any other record.
+   * ones whose address the target's email does not hold (`'address'`), which
+   * are not in the target. Absent for any other record.
    */
   untied?: EmailRelationMissing;
 }
@@ -341,9 +341,8 @@ export interface FrozenLeftToThePlatform {
 /**
  * What is missing to tie the relation of an email to the contact, the lead or
  * the user it names: the record in the target, the record in a frozen dataset,
- * in a frozen dataset, which address of the email the relation is of, or an
- * address to tie it by: the email in the target holds none for it, and the
- * record has none there.
+ * in a frozen dataset, which address of the email the relation is of, or the
+ * address on the email in the target, which takes no new one once saved.
  */
 export type EmailRelationMissing = 'target' | 'dataset' | 'type' | 'address';
 

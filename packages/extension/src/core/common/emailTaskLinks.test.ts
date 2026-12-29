@@ -215,7 +215,13 @@ describe('findEmailTasks, beside the tasks of an email a person sent', () => {
     vi.setSystemTime(new Date('2026-03-02T08:00:20Z'));
     const [max] = target.insert('Contact', [{ LastName: 'Max', Email: 'max@example.com' }]);
     target.insert('EmailMessageRelation', [
-      { EmailMessageId: idOf.get(EMAIL), RelationId: max.id, RelationType: 'BccAddress' },
+      {
+        EmailMessageId: idOf.get(EMAIL),
+        RelationId: max.id,
+        RelationType: 'CcAddress',
+        // The mailbox she shares with Lee.
+        RelationAddress: 'lee@example.com',
+      },
     ]);
     // The email names Max's now: Kim's, which it named, is deleted.
     expect(target.deleted).toHaveLength(1);

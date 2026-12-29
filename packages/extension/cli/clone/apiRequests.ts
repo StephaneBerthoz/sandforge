@@ -92,7 +92,8 @@ const AGAIN_WORDS: Readonly<Record<SentAgainFor, (target: string) => string>> = 
   duplicateRule: () => 'for the records a duplicate rule refused, each on its own',
   lock: (target) => `for the records ${target} could not lock`,
   limit: (target) => `in smaller calls, for a limit of ${target}'s automation`,
-  address: (target) => `for the email relations ${target} refused for one without an address`,
+  address: (target) =>
+    `for the email relations ${target} refused for one its email does not hold the address of`,
   unreached: (target) => `as they never reached ${target}`,
   answerLost: (target) => `as the answer of ${target} was lost`,
 };

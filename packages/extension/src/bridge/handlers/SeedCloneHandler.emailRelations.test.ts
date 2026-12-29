@@ -57,7 +57,13 @@ const relation = (n: number, type: string, to: string | null, address: string) =
 const ROWS: Record<string, Array<Record<string, unknown>>> = {
   Contact: [{ Id: KIM, LastName: 'Kim', Email: 'kim@example.com' }],
   EmailMessage: [
-    { Id: EMAIL, Subject: 'Re', FromAddress: 'help@example.com', ToAddress: 'kim@example.com' },
+    {
+      Id: EMAIL,
+      Subject: 'Re',
+      FromAddress: 'help@example.com',
+      ToAddress: 'kim@example.com',
+      CcAddress: 'lee@example.com',
+    },
   ],
   EmailMessageRelation: [
     relation(1, 'FromAddress', null, 'help@example.com'),
@@ -80,7 +86,12 @@ const lookup = (name: string, referenceTo: string[], nillable = true) => ({
 });
 const FIELDS: Record<string, unknown[]> = {
   Contact: [field('LastName'), field('Email', 'email')],
-  EmailMessage: [field('Subject'), field('FromAddress', 'email'), field('ToAddress', 'textarea')],
+  EmailMessage: [
+    field('Subject'),
+    field('FromAddress', 'email'),
+    field('ToAddress', 'textarea'),
+    field('CcAddress', 'textarea'),
+  ],
   EmailMessageRelation: [
     { ...lookup('EmailMessageId', ['EmailMessage'], false), updateable: false },
     lookup('RelationId', ['Contact', 'Lead', 'User']),
@@ -185,7 +196,7 @@ describe('SeedCloneHandler — the relations of an email', () => {
       ]);
       // The one the platform wrote for the address takes the contact: none is added.
       expect(target.tied()).toEqual([`ToAddress ${String(kim)}`]);
-      expect(target.tables['EmailMessageRelation']).toHaveLength(2);
+      expect(target.tables['EmailMessageRelation']).toHaveLength(3);
       expect(relationsOf(result)).toMatchObject({
         sourceCount: 3,
         insertedCount: 1,
@@ -206,7 +217,7 @@ describe('SeedCloneHandler — the relations of an email', () => {
   });
 
   it('ties the email to a contact outside the clone the target holds under the same id', async () => {
-    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email: 'lee@example.com' });
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
 
     const result = await clone(['EmailMessage', 'EmailMessageRelation']);
 
@@ -214,21 +225,34 @@ describe('SeedCloneHandler — the relations of an email', () => {
     expect(relationsOf(result)).toMatchObject({ insertedCount: 1, emailRelationsUntied: 1 });
   });
 
-  it('does not send the one of a contact without an address, the email holding none, and counts it apart from the platform’s', async () => {
-    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+  it.each([
+    ['has one', 'lee@example.com'],
+    ['has none', null],
+  ])(
+    'does not send the one of an address the email in the target does not hold, whether its contact %s, and counts it apart from the platform’s',
+    async (_, Email) => {
+      target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email });
+      // The user of the clone is not shown whom the email was copied to.
+      const fields = FIELDS['EmailMessage'];
+      FIELDS['EmailMessage'] = fields.slice(0, 3);
 
-    const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
+      const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']).finally(
+        () => {
+          FIELDS['EmailMessage'] = fields;
+        },
+      );
 
-    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
-    expect(relationsOf(result)).toMatchObject({
-      sourceCount: 3,
-      insertedCount: 1,
-      failedCount: 0,
-      leftToThePlatform: 1,
-      emailRelationsWithoutAddress: 1,
-    });
-    expect(relationsOf(result)).not.toHaveProperty('emailRelationsUntied');
-    expect(result.totalLeftToThePlatform).toBe(1);
-    expect(result.status).toBe('success');
-  });
+      expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+      expect(relationsOf(result)).toMatchObject({
+        sourceCount: 3,
+        insertedCount: 1,
+        failedCount: 0,
+        leftToThePlatform: 1,
+        emailRelationsWithoutAddress: 1,
+      });
+      expect(relationsOf(result)).not.toHaveProperty('emailRelationsUntied');
+      expect(result.totalLeftToThePlatform).toBe(1);
+      expect(result.status).toBe('success');
+    },
+  );
 });

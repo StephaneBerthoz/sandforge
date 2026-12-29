@@ -211,9 +211,10 @@ export class PlatformRecords {
 
 /** Why a relation of an email is not made again, as the org would refuse it. */
 const NO_ADDRESS =
-  'The org ties an email to a record by an address: the one this relation names has none, ' +
-  'and the email holds none for it. Give that contact, lead or user an email address in the ' +
-  'org, then rewind again.';
+  'The email in the org does not hold the address of this relation, and Salesforce takes no new ' +
+  'one on an email already saved. Let the user who rewinds read and write the addresses of ' +
+  'emails (FromAddress, ToAddress, CcAddress, BccAddress), delete that email and empty it from ' +
+  'the recycle bin, then rewind again: it is made with the addresses the checkpoint holds of it.';
 
 /** The key the org knows a record by, whichever length its Id is written in. */
 const keyOf = (id: string): string => id.slice(0, 15);
@@ -302,8 +303,8 @@ async function rolesWritten(
 /**
  * Of `records`, a batch of `objectApiName` a rewind is about to make again,
  * those the platform wrote already with a record made before them. Of the
- * relations of emails, those the org could not take, for want of an address,
- * are not sent, and each of the others goes with the address its email holds.
+ * relations of emails, those of an address their email does not hold are not
+ * sent, and each of the others goes with that address as the email holds it.
  *
  * One that already stands for another record of the checkpoint is left out:
  * a second role of the same contact goes in as the checkpoint holds it.

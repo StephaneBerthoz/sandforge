@@ -124,10 +124,10 @@ export interface CloneObjectResult {
    */
   emailRelationsUntied?: number;
   /**
-   * The relations of emails not written for want of an address: the email
-   * holds none for them in the target, and the contact, the lead or the user
-   * each names has none there. Beside `leftToThePlatform`, which does not
-   * count them: the platform writes none of them. Absent when there were none.
+   * The relations of emails not written for want of an address: the email in
+   * the target does not hold theirs, and Salesforce takes no new one on an
+   * email already saved. Beside `leftToThePlatform`, which does not count
+   * them: the platform writes none of them. Absent when there were none.
    */
   emailRelationsWithoutAddress?: number;
   /**

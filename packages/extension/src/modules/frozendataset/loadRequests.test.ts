@@ -40,8 +40,8 @@ describe('the API requests of a Frozen load', () => {
         inserts: [{ objectApiName: 'EmailMessageRelation', rows: 450 }],
         threshold: 10_000,
       }),
-      // Those of the emails, three reads, and the addresses of whom they name, five.
-    ).toBe(3 + 1 + 3 + (3 + 5) + RUN_READS);
+      // Those of the emails, and the addresses of the emails, three reads each.
+    ).toBe(3 + 1 + 3 + (3 + 3) + RUN_READS);
   });
 
   it('counts the reads and the updates of the tasks the target writes for the emails', () => {

@@ -582,8 +582,8 @@ describe('CloneResultsPanel', () => {
     );
     expect(screen.getByTestId('clone-object-email-relations-without-address').textContent).toBe(
       // Not one of them: the platform does not write it.
-      'Email relations not written, neither the email nor the contact, lead or user each names holding an address for it in the target: 1. ' +
-        'Give an email address to the record each names, in the source when the run copies it, then run again.',
+      'Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: 1. ' +
+        'Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete those emails from the target, then run again.',
     );
   });
 

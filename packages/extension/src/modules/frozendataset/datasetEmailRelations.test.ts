@@ -116,8 +116,8 @@ describe('takeAsSettled', () => {
       [
         { RelationAddress: 'a@example.com' },
         { RelationAddress: 'b@example.com.test' },
-        {},
-        { RelationId: '003000000000001AAA' },
+        { RelationAddress: 'c@example.com' },
+        { RelationAddress: 'd@example.com' },
       ],
       new Map([[2, emailRelationUntied('address')]]),
       left,
@@ -132,11 +132,14 @@ describe('takeAsSettled', () => {
         referenceId: 'r2',
         fields: { RelationId: 'Contact-000001', RelationAddress: 'b@example.com.test' },
       },
-      { referenceId: 'r4', fields: { RelationId: 'Contact-000001' } },
+      {
+        referenceId: 'r4',
+        fields: { RelationId: 'Contact-000001', RelationAddress: 'd@example.com' },
+      },
     ]);
     expect(left.has('r3')).toBe(true);
     expect(saidOf(left)).toEqual([
-      expect.stringContaining('neither the email nor the contact, lead or user named holds'),
+      expect.stringContaining('email in the target does not hold its address'),
     ]);
   });
 

@@ -27,6 +27,10 @@ const row = (n: number, over: Row = {}): Row => ({
   ...over,
 });
 
+/** The relation the platform wrote with the email's copy for the address of {@link row}. */
+const heldBy = (n: number, over: Row = {}): Row =>
+  row(n, { Id: `0CZTGT00000000${n}AAA`, EmailMessageId: EMAIL_COPY, RelationId: null, ...over });
+
 const preparedOf = (...rows: Row[]) => ({
   records: rows,
   sourceIds: rows.map(({ Id }) => String(Id)),
@@ -55,8 +59,8 @@ describe('writesEmailRelations', () => {
 });
 
 describe('tieEmailRelations', () => {
-  it('asks the target nothing of a contact the run wrote but its address, and the relations of its email', async () => {
-    const query = vi.fn(async (_soql: string) => []);
+  it('asks the target nothing of a contact the run wrote, but the relations of its email', async () => {
+    const query = vi.fn(async (_soql: string) => [heldBy(1)]);
     const leftOut = new RowsLeftToThePlatform();
 
     const { prepared, said } = await tieEmailRelations({
@@ -69,17 +73,9 @@ describe('tieEmailRelations', () => {
 
     expect(query.mock.calls.map(([soql]) => soql)).toEqual([
       expect.stringContaining(`EmailMessageId IN ('${EMAIL_COPY}')`),
-      `SELECT Id, Email FROM Contact WHERE Id IN ('${KIM_COPY}')`,
     ]);
     // Its lookups are left as read: the write names the copies itself.
-    expect(prepared.records).toEqual([
-      {
-        Id: '0CZ000000000001AAA',
-        EmailMessageId: EMAIL,
-        RelationId: KIM,
-        RelationType: 'ToAddress',
-      },
-    ]);
+    expect(prepared.records).toEqual([row(1)]);
     expect(said).toBeUndefined();
     expect(leftOut.counts()).toEqual([]);
   });
@@ -94,6 +90,7 @@ describe('tieEmailRelations', () => {
       leftOut: new RowsLeftToThePlatform(),
       query: async () => [
         row(1, { Id: '0CZTGT000000001AAA', EmailMessageId: EMAIL_COPY, RelationId: KIM_COPY }),
+        heldBy(2, { RelationType: 'CcAddress' }),
       ],
     });
 
@@ -103,7 +100,7 @@ describe('tieEmailRelations', () => {
     expect(said).toEqual({ linked: 1 });
   });
 
-  it('leaves to the platform the one whose contact has no address in the target, but not in a simulation', async () => {
+  it('leaves to the platform the one of an address its email in the target does not hold, but not in a simulation', async () => {
     const tied = async (simulated: boolean) => {
       const leftOut = new RowsLeftToThePlatform();
       const { prepared } = await tieEmailRelations({
@@ -111,7 +108,10 @@ describe('tieEmailRelations', () => {
         prepared: preparedOf(row(1)),
         links: linksOf(...BOTH),
         leftOut,
-        query: async (soql) => (soql.includes('FROM Contact') ? [{ Id: KIM_COPY }] : []),
+        query: async (soql) =>
+          soql.includes('FROM EmailMessage ')
+            ? [{ Id: EMAIL_COPY, ToAddress: 'x@example.com' }]
+            : [],
         simulated,
       });
       return { sent: prepared.records.length, left: leftOut.counts() };

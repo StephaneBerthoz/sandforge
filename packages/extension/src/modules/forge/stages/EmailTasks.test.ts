@@ -70,6 +70,8 @@ function writing(
   const email = write('EmailMessage', sourceEmail, {
     Subject: sourceEmail['Subject'],
     ParentId: COPY_OF_THE_CASE,
+    ToAddress: sourceEmail['ToAddress'],
+    CcAddress: sourceEmail['CcAddress'],
   });
   const relations = tables['EmailMessageRelation'].filter((row) => row['RelationId']);
   if (tied) {
@@ -79,6 +81,7 @@ function writing(
         EmailMessageId: email,
         RelationId: remapper.get(String(row['RelationId'])),
         RelationType: row['RelationType'],
+        RelationAddress: row['RelationAddress'],
       })),
     );
   }
@@ -200,7 +203,8 @@ describe('EmailTasks', () => {
 
     const { said, left, payloads } = await link();
 
-    expect(said).toEqual({ linked: 2, given: 2, errors: [] });
+    // Salesforce fills Lee's in from the email as the source did: she typed nothing on it.
+    expect(said).toEqual({ linked: 2, given: 1, errors: [] });
     expect([left, payloads]).toEqual([[], []]);
     const ofKim = target.tables['Task'].find(({ WhoId }) => WhoId === remapper.get(KIM));
     const ofLee = target.tables['Task'].find(({ WhoId }) => WhoId === remapper.get(LEE));

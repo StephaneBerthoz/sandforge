@@ -1738,9 +1738,10 @@ export function recreateCost(perObject: readonly number[]): Cost {
 /**
  * What the emails made again add ({@link recreateCost}): whom their relations
  * tie them to, the relations Salesforce wrote with them and when, 200 a read,
- * and the addresses of whom they name (`settlingReads`); and, 200 tasks at a time, when the emails went in, which task each
- * names, the tasks Salesforce wrote and whose they are, then an update that
- * gives those what the checkpoint holds.
+ * and the addresses of the emails (`settlingReads`); and, 200 tasks at a time,
+ * when the emails went in, which task each names, the tasks Salesforce wrote
+ * and whose they are, then an update that gives those what the checkpoint
+ * holds.
  */
 export function emailsRemadeCost(remade: {
   emails: number;

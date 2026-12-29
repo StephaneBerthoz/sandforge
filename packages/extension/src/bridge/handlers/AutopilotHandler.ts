@@ -1972,7 +1972,7 @@ export class AutopilotHandler implements DomainHandler {
           const leftOut = outcome?.leftToThePlatform ?? [];
           const countOf = (kind: (untied?: EmailRelationMissing) => boolean): number =>
             leftOut.reduce((sum, { count, why }) => sum + (kind(why.untied) ? count : 0), 0);
-          // But for a relation of an email with no address, which nothing writes.
+          // But for a relation of an address its email does not hold, which nothing writes.
           const emailRelationsWithoutAddress = countOf((untied) => untied === 'address');
           const leftToThePlatform = countOf((untied) => untied !== 'address');
           const emailRelationsUntied = countOf((untied) => !!untied && untied !== 'address');

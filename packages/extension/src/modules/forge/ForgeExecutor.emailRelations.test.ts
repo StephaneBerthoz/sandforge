@@ -10,7 +10,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { AddressesUnread, EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
+import { EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -50,6 +50,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     text('Subject'),
     text('FromAddress', 'email'),
     text('ToAddress', 'textarea'),
+    text('CcAddress', 'textarea'),
     lookup('ParentId', ['Case']),
     lookup('ActivityId', ['Task']),
   ],
@@ -92,6 +93,7 @@ const source = (): Record<string, FakeRow[]> => ({
       Subject: 'Re: broken',
       FromAddress: 'help@example.com',
       ToAddress: 'kim@example.com',
+      CcAddress: 'lee@example.com; else@example.com',
       ParentId: CASE,
     },
   ],
@@ -155,12 +157,16 @@ async function run(
     drawn?: ForgeGraph;
     options?: Partial<ExecuteOptions>;
     target?: EmailTarget;
+    /** The fields the user of the run is not shown, by the org. */
+    hidden?: Record<string, string[]>;
   } = {},
 ) {
   const { tables = source(), drawn = graph(), options = {}, target = new EmailTarget() } = over;
   const events: ForgeProgressEvent[] = [];
   const deps = {
-    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [idField]),
+    describeFields: vi.fn(async (org: string, object: string) =>
+      (FIELDS[object] ?? [idField]).filter(({ name }) => !over.hidden?.[org]?.includes(name)),
+    ),
     queryRecords: vi.fn(async (org: string, soql: string) =>
       org === 'src' ? selectRows(tables, soql) : target.query(soql),
     ),
@@ -194,12 +200,16 @@ describe('the relations of an email a clone writes', () => {
         // Made unreachable as the email's address is, so the platform finds it there.
         RelationAddress: 'kim@example.com.invalid',
       },
-      // The email went to an address the target has no relation of: it goes with the contact's.
-      { EmailMessageId: email, RelationId: lee, RelationType: 'CcAddress' },
+      {
+        EmailMessageId: email,
+        RelationId: lee,
+        RelationType: 'CcAddress',
+        RelationAddress: 'lee@example.com.invalid',
+      },
     ]);
     expect(target.tied()).toEqual([`CcAddress ${lee}`, `ToAddress ${kim}`]);
-    // One relation more than its addresses make: the one that tells of nobody by address.
-    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    // Those its addresses make, and none beside them.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(4);
     expect(summary.failedCount).toBe(0);
     expect(line).toContain('2 succeeded, 0 failed, 2 email relations left out');
   });
@@ -216,8 +226,8 @@ describe('the relations of an email a clone writes', () => {
       RelationAddress: 'kim@example.com.test',
     });
     expect(target.tied()).toEqual([`CcAddress ${lee}`, `ToAddress ${kim}`]);
-    // The same three as when the first ending goes in.
-    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    // The same four as when the first ending goes in.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(4);
     expect(summary.failedCount).toBe(0);
   });
 
@@ -239,64 +249,127 @@ describe('the relations of an email a clone writes', () => {
     ]);
   });
 
-  describe('one of whose contacts has no address, and the email holds none for it', () => {
-    /** Lee is in copy with no address of her own; the email's own list has Kim's alone. */
-    const withoutAddress = (): Record<string, FakeRow[]> => {
-      const tables = source();
-      tables['Contact'][1]['Email'] = null;
-      return tables;
-    };
+  describe('of an address the email in the target does not hold', () => {
+    const relationErrors = (summary: Awaited<ReturnType<typeof run>>['summary']) =>
+      summary.errors.filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation');
 
-    it('does not send hers for want of an address, says how to get it, and ties the others', async () => {
-      const tables = withoutAddress();
-      const { summary, target, line } = await run({ tables });
+    it('are not sent, whether their contact has an address or not, and cost the others nothing', async () => {
+      const tables = source();
+      // Of the two in copy, one has an address and the other has none.
+      tables['Contact'].push({ Id: '003SRC000000003AAA', LastName: 'Max', Email: null });
+      tables['EmailMessageRelation'].push(
+        relation(5, 'CcAddress', '003SRC000000003AAA', 'max@example.com'),
+      );
+
+      const { summary, target, line } = await run({
+        tables,
+        options: { fieldExclusions: { EmailMessage: ['CcAddress'] } },
+      });
 
       const [kim] = target.tables['Contact'].map((row) => row['Id']);
-      expect(target.tied()).toEqual([`ToAddress ${kim}`]);
       expect(target.sent['EmailMessageRelation']).toHaveLength(1);
+      expect(target.tied()).toEqual([`ToAddress ${kim}`]);
       expect(summary.failedCount).toBe(0);
       expect(line).toContain('1 succeeded, 0 failed');
       expect(line).toContain(
-        '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
-          'user named holds an address for it — give that record an email address, in the source ' +
-          'when the run copies it, then run again',
+        '2 email relations not written: their email in the target does not hold their address, ' +
+          'and Salesforce takes no new one on an email already saved — leave no address of the ' +
+          'emails or of their relations out of the run or of the dataset, let its user read ' +
+          'them, delete those emails from the target, then run again',
       );
-      // It is in the target under no form: the platform writes one for each address of the email.
+      // Under no form are they in the target: the platform writes one for each address of the email.
       expect(
         target.tables['EmailMessageRelation'].map(({ RelationType }) => RelationType).sort(),
       ).toEqual(['FromAddress', 'ToAddress']);
       expect(
-        summary.errors
-          .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
-          .flatMap(({ samples }) => samples.map(({ recordSummary }) => recordSummary)),
-      ).toEqual(['RelationId empty (2 records)', 'RelationId with no address (1 record)']);
+        relationErrors(summary).flatMap(({ samples }) =>
+          samples.map(({ recordSummary }) => recordSummary),
+        ),
+      ).toEqual([
+        'RelationId empty (2 records)',
+        'RelationAddress not held by the email in the target (2 records)',
+      ]);
       // Out of what the run says it clones of them, as the others left out are.
       expect(
         summary.readByObject.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation'),
       ).toEqual({ objectApiName: 'EmailMessageRelation', read: 1 });
-
-      // The way out it names: she is given an address in the source, and the clone runs again.
-      tables['Contact'][1]['Email'] = 'lee@example.com';
-      const again = await run({ tables });
-
-      const [, lee] = again.target.tables['Contact'].map((row) => row['Id']);
-      expect(again.target.tied()).toContain(`CcAddress ${lee}`);
-      expect(again.line).not.toContain('not written');
     });
 
-    it('has hers alone refused when the target does not say who has one', async () => {
-      const target = new AddressesUnread();
+    it('are tied once their address is no longer left out, as the run says', async () => {
+      const options = { fieldExclusions: { EmailMessage: ['CcAddress'] } };
+      const first = await run({ options });
+      expect(first.line).toContain('delete that email from the target, then run again');
 
-      const { summary, line } = await run({ tables: withoutAddress(), target });
+      const { target } = first;
+      target.tables['EmailMessage'].length = 0;
+      target.tables['EmailMessageRelation'].length = 0;
+      const again = await run({ target });
+
+      const email = target.tables['EmailMessage'][0]['Id'];
+      const ofTheNew = target.tables['EmailMessageRelation'].filter(
+        (row) => row['EmailMessageId'] === email && row['RelationId'],
+      );
+      expect(ofTheNew.map(({ RelationType }) => RelationType).sort()).toEqual([
+        'CcAddress',
+        'ToAddress',
+      ]);
+      expect(again.line).not.toContain('not written');
+      expect(again.summary.failedCount).toBe(0);
+    });
+
+    it.each([
+      ['read in the source', 'src'],
+      ['written in the target', 'tgt'],
+    ])('are not sent where the user may not have the address %s', async (_, hiddenIn) => {
+      const { summary, target, line } = await run({ hidden: { [hiddenIn]: ['CcAddress'] } });
 
       const [kim] = target.tables['Contact'].map((row) => row['Id']);
+      expect(target.tables['EmailMessage'][0]).not.toHaveProperty('CcAddress');
       expect(target.tied()).toEqual([`ToAddress ${kim}`]);
-      // Together, then each on its own.
-      expect(target.sent['EmailMessageRelation']).toHaveLength(2 + 1 + 1);
-      expect(line).toContain('1 succeeded, 1 failed');
-      expect(summary.failedCount).toBe(1);
-      expect(summary.callsSentAgain).toEqual([{ why: 'address', calls: 2 }]);
+      expect(summary.failedCount).toBe(0);
+      expect(line).toContain('1 succeeded, 0 failed');
+      expect(line).toContain('1 email relation not written: its email in the target');
     });
+
+    it('are said in the results with the fields to keep', async () => {
+      const { summary } = await run({
+        options: { fieldExclusions: { EmailMessage: ['ToAddress', 'CcAddress'] } },
+      });
+
+      expect(summary.successCount).toBe(4);
+      expect(
+        relationErrors(summary).flatMap(({ samples }) =>
+          samples.flatMap(({ messages }) => messages),
+        ),
+      ).toContain(
+        'Not written: the email in the target does not hold the address of the email relation, ' +
+          'and Salesforce takes no new one on an email already saved. Leave no address of the ' +
+          'emails (FromAddress, ToAddress, CcAddress, BccAddress) or of their relations ' +
+          '(RelationAddress) out of the run, let its user read them, delete that email from the ' +
+          'target, then run again.',
+      );
+    });
+  });
+
+  it('ties two contacts of one address, each by a relation of its own', async () => {
+    const tables = source();
+    tables['Contact'][1]['Email'] = 'kim@example.com';
+    tables['EmailMessageRelation'] = [
+      relation(1, 'FromAddress', null, 'help@example.com'),
+      relation(2, 'ToAddress', KIM, 'kim@example.com'),
+      relation(3, 'ToAddress', LEE, 'kim@example.com'),
+    ];
+
+    const { summary, target, line } = await run({ tables });
+
+    const [kim, lee] = target.tables['Contact'].map((row) => String(row['Id']));
+    expect(target.sent['EmailMessageRelation'].map((row) => row['RelationAddress'])).toEqual([
+      'kim@example.com.invalid',
+      'kim@example.com.invalid',
+    ]);
+    expect(target.tied()).toEqual([`ToAddress ${kim}`, `ToAddress ${lee}`]);
+    expect(summary.failedCount).toBe(0);
+    expect(line).toContain('2 succeeded, 0 failed');
   });
 
   it('ties the email to a contact outside the run a target that shares its ids holds', async () => {
@@ -316,7 +389,7 @@ describe('the relations of an email a clone writes', () => {
 
   it('ties no email to a user the run finds no match of', async () => {
     const tables = source();
-    tables['EmailMessageRelation'].push(relation(5, 'FromAddress', AGENT, 'agent@example.com'));
+    tables['EmailMessageRelation'][0]['RelationId'] = AGENT;
 
     const { target, line, summary } = await run({ tables });
 
@@ -432,9 +505,10 @@ describe('the relations of an email a clone writes', () => {
 
   it('counts at its gate what it asks the target of the relations', async () => {
     const tables = source();
-    tables['EmailMessageRelation'].push(relation(5, 'FromAddress', AGENT, 'agent@example.com'));
+    tables['EmailMessageRelation'][0]['RelationId'] = AGENT;
+    tables['EmailMessageRelation'].push(relation(5, 'BccAddress', AGENT, 'agent@example.com'));
     const target = new EmailTarget();
-    target.tables['User'] = [{ Id: AGENT, Email: 'agent@example.com' }];
+    target.tables['User'] = [{ Id: AGENT }];
     let told: ForgeWriteBoundary | undefined;
     let asked = 0;
     const query = target.query.bind(target);
@@ -456,11 +530,11 @@ describe('the relations of an email a clone writes', () => {
     });
 
     expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
-    // The two contacts, the user, the relations of the email, and the user's
-    // address; then the dates of the three objects, a relation's in three reads.
+    // The two contacts, the user, the relations of the email, and, for the one
+    // it was sent to in blind copy, its addresses; then the dates of the three
+    // objects, a relation's in three reads.
     expect(asked).toBe(4 + 2 + 3);
-    // And at most the contacts' addresses, had the target held one of them.
-    expect(told?.writeReads).toBe(asked + 1);
+    expect(told?.writeReads).toBe(asked);
   });
 
   it('writes the relations after an email on a case, and before the task it names', async () => {
@@ -497,6 +571,7 @@ describe('the relations of an email a clone writes', () => {
       const tables = source();
       tables['EmailMessage'][0]['ToAddress'] =
         '"Kim, Ada" <Kim@example.com>; lee@example.com; sales@acme.example';
+      tables['EmailMessage'][0]['CcAddress'] = null;
       tables['EmailMessageRelation'] = [
         relation(1, 'FromAddress', null, 'help@example.com'),
         relation(2, 'ToAddress', KIM, 'kim@example.com'),

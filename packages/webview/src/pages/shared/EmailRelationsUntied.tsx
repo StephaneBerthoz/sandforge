@@ -19,9 +19,9 @@ export interface EmailRelationsUntiedProps {
  * Of the records left to the platform, the relations of emails that named a
  * contact, a lead or a user and are tied to nobody: the email is there, and
  * shows on no record of the person it went to. Counted with the others alone,
- * they read as what the platform writes itself in any case. Those that miss an
- * address (`address`) are not among them: nothing writes them, which is said
- * with how to have them.
+ * they read as what the platform writes itself in any case. Those whose email
+ * does not hold their address (`address`) are not among them: nothing writes
+ * them, which is said with how to have them.
  */
 export const EmailRelationsUntied: React.FC<EmailRelationsUntiedProps> = ({
   count = 0,

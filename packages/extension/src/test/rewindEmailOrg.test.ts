@@ -51,6 +51,36 @@ describe('the org of the emails of a rewind, which writes as Salesforce does', (
     });
   });
 
+  it('refuses every relation of a call for one of an address its email does not list', async () => {
+    const org = withAnEmail();
+
+    const answers = (await org.create(RELATION, [
+      tied(email(1), 'desk@example.com', contact(1)),
+      tied(email(1), 'else@example.com', contact(2)),
+    ])) as Answers;
+
+    const refused = { success: false, errors: [{ statusCode: 'INVALID_OPERATION' }] };
+    expect(answers).toMatchObject([refused, refused]);
+    expect(relationsOf(org)).toContainEqual(['desk@example.com', null]);
+  });
+
+  it('adds a relation beside the one of its address that is somebody’s, and lists it once', async () => {
+    const org = withAnEmail();
+
+    const answers = (await org.create(RELATION, [
+      tied(email(1), 'desk@example.com', contact(1)),
+      tied(email(1), 'desk@example.com', contact(2)),
+    ])) as Answers;
+
+    expect(answers).toMatchObject([{ success: true }, { success: true }]);
+    expect(relationsOf(org)).toEqual([
+      ['desk@example.com', contact(1)],
+      ['desk@example.com', contact(2)],
+      ['one@example.com', contact(1)],
+      ['two@example.com', contact(2)],
+    ]);
+  });
+
   it('gives an email on no case its task, and takes none from a copy', async () => {
     const org = new EmailOrg();
     const [made, refused] = (await org.create(EMAIL, [

@@ -94,8 +94,8 @@ export function relationsToSend<T extends DatasetRecord>(
 /**
  * Have the relations of emails go as they were settled with the target
  * (`settleEmailRelations`): each with the address the email there holds, in
- * the form it holds it, or none; those it could not take for want of one
- * noted as left to the platform, and out of `rows`.
+ * the form it holds it; those whose address it does not hold noted as left
+ * out, and out of `rows`.
  *
  * @param settled - The rows as settled, in the order of `rows`.
  */
@@ -109,8 +109,7 @@ export function takeAsSettled(
   if (objectApiName !== EMAIL_RELATION) return;
   const kept = rows.filter(({ referenceId, fields }, index) => {
     const address = settled[index]?.[RELATION_ADDRESS];
-    if (address === undefined) delete fields[RELATION_ADDRESS];
-    else fields[RELATION_ADDRESS] = address;
+    if (address !== undefined) fields[RELATION_ADDRESS] = address;
     const why = untied.get(index);
     if (why) leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, why);
     return why === undefined;

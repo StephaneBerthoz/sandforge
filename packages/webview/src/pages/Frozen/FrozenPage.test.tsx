@@ -1136,7 +1136,7 @@ describe('FrozenPage', () => {
     const [untied, unwritten] = screen.getAllByTestId('frozen-report-email-relations-untied');
     expect(untied.textContent).toContain('the dataset not carrying their type: 3');
     expect(untied.textContent).toContain('EmailMessageRelation.RelationType');
-    expect(unwritten.textContent).toMatch(/^Email relations not written, .* in the target: 1\./);
+    expect(unwritten.textContent).toMatch(/^Email relations not written, .* already saved: 1\./);
   });
 
   it('names each object the load did not send, and why', async () => {

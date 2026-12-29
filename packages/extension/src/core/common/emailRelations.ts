@@ -6,15 +6,19 @@
  * addresses, and looks nobody up: run for real, the clone of a case whose
  * email was tied to two contacts wrote the email with its four relations, all
  * by address alone, and neither contact showed it any more. An email already
- * sent takes a relation that names a record, and ties the one it holds of
- * that address to it rather than add a second.
+ * saved takes a relation that names a record, and ties the one it holds of
+ * that address to it rather than add a second; a second record of the same
+ * address has a relation of its own.
  *
- * It ties a relation by an address: the one given, or that of the record it
- * names. With neither, it refuses every relation of the call for that one:
- * five relations of a real load were lost for a contact without an address.
+ * It takes no address it does not hold: a relation that gives another one, or
+ * none, would have it added to the email's own, which an org does only as it
+ * makes the email. It then refuses every relation of the call for that one:
+ * eight of the nine of a real clone were lost, the email's recipients having
+ * been left out of the copy.
  */
 
 import type { EmailRelationMissing } from '@sandforge/shared';
+import { addressesOf } from './contactPointLists.js';
 import type { LeftToThePlatform, SoqlQuery } from './platformRecords.js';
 import { sanitizeSoqlValue } from './soqlValidator.js';
 
@@ -30,6 +34,9 @@ export const RELATION_ADDRESS = 'RelationAddress';
 /** The lookup of a relation at its email. */
 const EMAIL = 'EmailMessageId';
 
+/** The fields of an email that hold its addresses: each names the kind of relation it makes of them. */
+const RECIPIENTS = ['FromAddress', 'ToAddress', 'CcAddress', 'BccAddress'] as const;
+
 /** Ids per `IN` list when the target is asked what it holds. */
 const ID_CHUNK = 200;
 
@@ -40,8 +47,8 @@ const SALESFORCE_ID = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
  * The relation of an email that cannot be tied to the contact, the lead or the
  * user it names, for what is missing: it is left with those by address alone,
  * which the platform writes, and said apart, as the email shows on no record.
- * One that misses an address is not in the target at all: the platform writes
- * a relation for each address the email holds, and it holds none for this one.
+ * One whose address the target's email does not hold is not in the target at
+ * all: the platform writes a relation for each address the email holds.
  */
 export const emailRelationUntied = (untied: EmailRelationMissing): LeftToThePlatform => ({
   rows: { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
@@ -149,10 +156,10 @@ function readsByObject(records: number): number {
 
 /**
  * The most requests settling so many relations sends the target: the
- * relations it holds of their emails, and the addresses of whom they name.
+ * relations it holds of their emails, and the addresses of those emails.
  */
 export function settlingReads(relations: number): number {
-  return Math.ceil(relations / ID_CHUNK) + readsByObject(relations);
+  return 2 * Math.ceil(relations / ID_CHUNK);
 }
 
 /** {@link settlingReads}, and those of whom the relations name, asked first whether the target holds them. */
@@ -162,8 +169,7 @@ export function emailRelationReads(relations: number): number {
 
 /**
  * {@link emailRelationReads} for relations in hand, as the source holds them:
- * of the records the run copies, `copied`, the target is asked the address
- * alone.
+ * of the records the run copies, `copied`, the target is asked nothing.
  */
 export function readsOfRelations(
   relations: readonly Readonly<Record<string, unknown>>[],
@@ -178,8 +184,8 @@ export function readsOfRelations(
     const named = row[TIED_TO];
     const objectApiName = TIED_OBJECTS[String(named ?? '').slice(0, 3)];
     if (objectApiName === undefined) continue;
+    ask(RELATION_ADDRESS, row[EMAIL]);
     if (!copied.has(named)) ask(objectApiName, named);
-    ask(`${objectApiName}.Email`, named);
   }
   return [...asked.values()].reduce((sum, { size }) => sum + Math.ceil(size / ID_CHUNK), 0);
 }
@@ -192,77 +198,88 @@ export interface SettledRelations {
   readonly untied: Map<number, LeftToThePlatform>;
 }
 
-/** A relation an email holds by address alone, which one relation sent may take. */
+/** An address an email of the target holds. */
 interface AddressHeld {
-  readonly id: string;
   readonly address: string;
+  /** The relation it holds of it by address alone, which one relation sent takes. */
+  readonly id?: string;
   taken?: true;
 }
 
-/** The addresses the emails of the target hold by themselves, each given to one relation. */
+/** The addresses the emails of the target hold. */
 class AddressesHeld {
   private readonly byPlace = new Map<string, AddressHeld[]>();
 
-  /** A relation held, at the places it is asked for by. */
+  /** An address held, at the places it is asked for by. */
   hold(held: AddressHeld, places: readonly string[]): void {
     for (const place of places) {
       this.byPlace.set(place, [...(this.byPlace.get(place) ?? []), held]);
     }
   }
 
-  /** The first held at one of `places` that no relation was given yet, given to the one that asks. */
+  /** The first relation by address alone at one of `places` that none was given yet, given to the one that asks. */
   take(places: readonly string[]): AddressHeld | undefined {
-    const free = places
-      .flatMap((place) => this.byPlace.get(place) ?? [])
-      .find(({ taken }) => !taken);
+    const free = this.at(places).find(({ id, taken }) => id !== undefined && !taken);
     if (free) free.taken = true;
     return free;
   }
+
+  /**
+   * The address held at one of `places`: that of a relation {@link take}
+   * gives, or, each being given, the same again, as the platform adds a
+   * relation for a second record of an address.
+   */
+  give(places: readonly string[]): string | undefined {
+    return (this.take(places) ?? this.at(places)[0])?.address;
+  }
+
+  private at(places: readonly string[]): AddressHeld[] {
+    return places.flatMap((place) => this.byPlace.get(place) ?? []);
+  }
 }
 
-/** The ids of `named` whose record the target holds without an address, by {@link idKey}. */
-async function withoutAnAddress(
+/** The rows of `emails` with the addresses each lists: none of those the target does not let be read. */
+async function listsOf(
   query: SoqlQuery,
-  named: ReadonlySet<string>,
-): Promise<ReadonlySet<string>> {
-  const without = new Set<string>();
-  const byObject = new Map<string, string[]>();
-  for (const id of named) {
-    const objectApiName = TIED_OBJECTS[id.slice(0, 3)];
-    if (objectApiName === undefined || !SALESFORCE_ID.test(id)) continue;
-    byObject.set(objectApiName, [...(byObject.get(objectApiName) ?? []), id]);
-  }
-  for (const [objectApiName, ids] of byObject) {
-    for (let i = 0; i < ids.length; i += ID_CHUNK) {
-      const inList = ids
-        .slice(i, i + ID_CHUNK)
-        .map((id) => `'${id}'`)
-        .join(', ');
-      try {
-        const rows = await query(`SELECT Id, Email FROM ${objectApiName} WHERE Id IN (${inList})`);
-        for (const row of rows) if (text(row['Email']) === '') without.add(idKey(row['Id']));
-      } catch {
-        // Not read: each relation goes, and one refused is told from the others of its call.
-      }
+  emails: readonly string[],
+): Promise<Array<Record<string, unknown>>> {
+  const rows: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < emails.length; i += ID_CHUNK) {
+    const inList = inListOf(emails.slice(i, i + ID_CHUNK));
+    try {
+      rows.push(
+        ...(await query(
+          `SELECT Id, ${RECIPIENTS.join(', ')} FROM EmailMessage WHERE Id IN (${inList})`,
+        )),
+      );
+    } catch {
+      // Not read: what the relations of the emails tell stands, and they hold none of the address.
     }
   }
-  return without;
+  return rows;
 }
+
+const inListOf = (ids: readonly string[]): string =>
+  ids.map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
+
+/** Whether a relation is of one of the addresses an email lists, as the sender or whoever it went to. */
+const isRecipient = (row: Readonly<Record<string, unknown>>): boolean =>
+  RECIPIENTS.some((type) => text(type) === text(row['RelationType']));
 
 /**
  * Settle the relations about to be sent with what the target holds of their
  * emails: which it already ties to the same record, linked to rather than
  * sent; and, of the others, the address each goes with. That is the one the
- * target's email holds a relation of, which the platform then ties, under the
- * ending the email's went in with when a rule of the target refused the
- * first; each it holds ties one relation, and a second of the same address
- * goes without. Any other is taken out of the payload, the platform giving
- * the relation its record's own: an email already sent takes no address it
- * does not carry, and one an anonymization wrote otherwise in the email's
- * list of recipients is such a one. A relation left without an address whose
- * record has none in the target either is not to be sent: the platform would
- * refuse it, and every other of its call with it. One by address alone, which
- * a rewind makes again, is the one the email holds of that address.
+ * target's email holds, which the platform then ties, under the ending the
+ * email's went in with when a rule of the target refused the first; a second
+ * record of the same address goes with it too. An email already saved takes no
+ * other: a relation whose address it does not hold — left out of the copy,
+ * hidden from the user of the run, or written otherwise by an earlier one — is
+ * not to be sent, as the platform would refuse it, and every other of its call
+ * with it. The email's own list is read of those the relations it holds do not
+ * tell of: one whose relation was deleted lists it all the same. One by
+ * address alone, which a rewind makes again, is the one the email holds of
+ * that address.
  *
  * @param simulated - Set when nothing is written: the emails the run would
  *   write are not in the target, nor their addresses, so no relation is said
@@ -295,50 +312,56 @@ export async function settleEmailRelations(
     ];
   };
   for (let i = 0; i < emails.length; i += ID_CHUNK) {
-    const inList = emails
-      .slice(i, i + ID_CHUNK)
-      .map((id) => `'${sanitizeSoqlValue(id)}'`)
-      .join(', ');
+    const inList = inListOf(emails.slice(i, i + ID_CHUNK));
     const rows = await query(
       `SELECT Id, ${EMAIL}, ${TIED_TO}, RelationType, ${RELATION_ADDRESS} FROM ${EMAIL_RELATION} ` +
         `WHERE ${EMAIL} IN (${inList})`,
     );
     for (const row of rows) {
       if (typeof row['Id'] !== 'string') continue;
-      if (text(row[TIED_TO]) !== '') tied.set(place(row, idKey(row[TIED_TO])), row['Id']);
-      else if (text(row[RELATION_ADDRESS]) !== '') {
-        byAddress.hold({ id: row['Id'], address: String(row[RELATION_ADDRESS]) }, placesOf(row));
+      const named = text(row[TIED_TO]) !== '';
+      if (named) tied.set(place(row, idKey(row[TIED_TO])), row['Id']);
+      if (text(row[RELATION_ADDRESS]) !== '') {
+        const address = String(row[RELATION_ADDRESS]);
+        byAddress.hold({ address, ...(named ? {} : { id: row['Id'] }) }, placesOf(row));
       }
     }
   }
-  /** The relations with no address to give, and whom each names. */
-  const byRecord = new Map<number, string>();
+  /** Give a relation the address its email holds of its own; false when it holds none. */
+  const addressed = (row: Record<string, unknown>): boolean => {
+    const address = byAddress.give(placesOf(row));
+    if (address === undefined) return false;
+    if (text(row[RELATION_ADDRESS]) !== text(address)) row[RELATION_ADDRESS] = address;
+    return true;
+  };
+  /** The relations whose address the relations of their email do not hold, by the email. */
+  const lacking = new Map<number, string>();
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) === '') return;
     const id = tied.get(place(row, idKey(row[TIED_TO])));
-    if (id !== undefined) {
-      settled.held.set(index, id);
-      return;
-    }
-    const held = byAddress.take(placesOf(row));
-    if (held === undefined) {
-      delete row[RELATION_ADDRESS];
-      byRecord.set(index, String(row[TIED_TO]));
-    } else if (text(row[RELATION_ADDRESS]) !== text(held.address)) {
-      row[RELATION_ADDRESS] = held.address;
+    if (id !== undefined) settled.held.set(index, id);
+    // One of another kind than an email's own, or of no email, goes as read: the target answers it.
+    else if (!addressed(row) && isRecipient(row) && text(row[EMAIL]) !== '') {
+      lacking.set(index, String(row[EMAIL]));
     }
   });
   // Of the addresses no record takes, once those are given.
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) !== '') return;
     const held = byAddress.take(placesOf(row));
-    if (held !== undefined) settled.held.set(index, held.id);
+    if (held?.id !== undefined) settled.held.set(index, held.id);
   });
-  if (byRecord.size > 0 && !simulated) {
-    const without = await withoutAnAddress(query, new Set(byRecord.values()));
-    for (const [index, named] of byRecord) {
-      if (without.has(idKey(named))) settled.untied.set(index, emailRelationUntied('address'));
+  if (lacking.size === 0 || simulated) return settled;
+  for (const email of await listsOf(query, [...new Set(lacking.values())])) {
+    for (const type of RECIPIENTS) {
+      for (const address of addressesOf(String(email[type] ?? ''))) {
+        const row = { [EMAIL]: email['Id'], RelationType: type, [RELATION_ADDRESS]: address };
+        byAddress.hold({ address }, placesOf(row));
+      }
     }
+  }
+  for (const index of lacking.keys()) {
+    if (!addressed(payloads[index])) settled.untied.set(index, emailRelationUntied('address'));
   }
   return settled;
 }

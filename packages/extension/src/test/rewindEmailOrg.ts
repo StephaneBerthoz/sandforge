@@ -3,8 +3,10 @@
  * writes the relations and the tasks of an email itself, as Salesforce does.
  *
  * As it takes an email it writes a relation to each of its addresses, and
- * refuses a second one by address alone. An email on no case is given a task
- * with it, and may name none. As relations tie an email to its contacts, it
+ * refuses a second one by address alone. A relation that names a contact ties
+ * the one of its address, or, that one being somebody's, is added beside it;
+ * for one of an address the email does not list, every relation of its call is
+ * refused. An email on no case is given a task with it, and may name none. As relations tie an email to its contacts, it
  * deletes the task the email names, and writes one a contact, the email naming
  * one of them. An email it deletes takes the task it names along.
  *
@@ -35,6 +37,9 @@ export const task = (n: number): string => id('00T', n);
 const lookup = (name: string, to: string[], extra: Record<string, unknown> = {}) =>
   writable(name, 'reference', { referenceTo: to, ...extra });
 
+/** The fields of an email that hold addresses, and the kind of relation each makes. */
+const ADDRESSES = ['FromAddress', 'ToAddress', 'CcAddress', 'BccAddress'];
+
 type Row = Record<string, unknown>;
 type Answers = Array<{ id?: string; success: boolean; errors?: unknown[] }>;
 
@@ -54,7 +59,7 @@ export class EmailOrg extends RewindTestOrg {
         [EMAIL]: [
           ...STAMP_FIELDS,
           writable('Subject'),
-          writable('ToAddress'),
+          ...ADDRESSES.map((name) => writable(name)),
           lookup('ParentId', ['Case'], { updateable: false }),
           lookup('RelatedToId', ['Case', 'Opportunity']),
           lookup('ActivityId', ['Task'], { updateable: false }),
@@ -102,7 +107,7 @@ export class EmailOrg extends RewindTestOrg {
       };
     }
     if (objectApiName === RELATION && !record.RelationId) {
-      return { statusCode: 'INVALID_OPERATION', message: 'operation not allowed' };
+      return { statusCode: 'INVALID_OPERATION', message: 'operation is not allowed' };
     }
     return undefined;
   }
@@ -114,37 +119,58 @@ export class EmailOrg extends RewindTestOrg {
     answers.forEach(({ id: made }, at) => {
       if (made === undefined) return;
       const sent = records[at];
-      for (const address of String(sent.ToAddress ?? '').split(';')) {
-        this.write(RELATION, {
-          EmailMessageId: made,
-          RelationType: 'ToAddress',
-          RelationAddress: address.trim(),
-          RelationId: null,
-        });
+      for (const field of ADDRESSES) {
+        for (const address of listed(sent[field])) {
+          this.write(RELATION, {
+            EmailMessageId: made,
+            RelationType: field,
+            RelationAddress: address,
+            RelationId: null,
+          });
+        }
       }
       if (!onACase(sent)) this.name(made, this.taskOf(sent, null));
     });
     return answers;
   }
 
+  /** Whether the email of `record` lists its address, among those it was sent to the same way. */
+  private listsAddressOf(record: Row): boolean {
+    const row = this.all(EMAIL).find((each) => each.Id === record.EmailMessageId);
+    return listed(row?.[String(record.RelationType)]).includes(String(record.RelationAddress));
+  }
+
   /** The relations sent: the one of its address is tied, and the tasks of the email written again. */
   private async tie(records: Row[]): Promise<Answers> {
     const kept = records.filter((record) => this.refused(RELATION, record) === undefined);
-    const held = (record: Row): Row | undefined =>
-      this.all(RELATION).find(
+    if (kept.some((record) => !this.listsAddressOf(record))) {
+      return records.map(() => ({
+        success: false,
+        errors: [{ statusCode: 'INVALID_OPERATION', message: 'operation is not allowed' }],
+      }));
+    }
+    /** The relation each ties, the email's own of its address: none for a second record of one. */
+    const ties = new Map<Row, string>();
+    for (const record of kept) {
+      const own = this.all(RELATION).find(
         (each) =>
-          each.EmailMessageId === record.EmailMessageId &&
-          each.RelationAddress === record.RelationAddress,
+          ['EmailMessageId', 'RelationType', 'RelationAddress'].every(
+            (field) => each[field] === record[field],
+          ) &&
+          (!each.RelationId || each.RelationId === record.RelationId) &&
+          ![...ties.values()].includes(String(each.Id)),
       );
+      if (own) ties.set(record, String(own.Id));
+    }
     const answers = (await super.create(
       RELATION,
-      records.filter((record) => !held(record) || !kept.includes(record)),
+      records.filter((record) => !ties.has(record)),
     )) as Answers;
     const all = records.map((record): Answers[number] => {
-      const row = kept.includes(record) ? held(record) : undefined;
-      if (!row) return answers.shift() ?? { success: false };
-      this.edit(RELATION, String(row.Id), { RelationId: record.RelationId }, MEMORY_ORG_USER);
-      return { id: String(row.Id), success: true, errors: [] };
+      const own = ties.get(record);
+      if (own === undefined) return answers.shift() ?? { success: false };
+      this.edit(RELATION, own, { RelationId: record.RelationId }, MEMORY_ORG_USER);
+      return { id: own, success: true, errors: [] };
     });
     for (const made of new Set(kept.map((record) => String(record.EmailMessageId)))) {
       const row = this.all(EMAIL).find((each) => each.Id === made);
@@ -200,6 +226,12 @@ export class EmailOrg extends RewindTestOrg {
     return made;
   }
 }
+
+const listed = (addresses: unknown): string[] =>
+  String(addresses ?? '')
+    .split(';')
+    .map((address) => address.trim())
+    .filter((address) => address !== '');
 
 const onACase = (record: Row): boolean =>
   [record.ParentId, record.RelatedToId].some((to) => String(to).startsWith('500'));

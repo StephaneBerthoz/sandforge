@@ -3,12 +3,13 @@
  *
  * It refuses a record whose email, or an email whose recipients, hold what is
  * no address. As it takes an email it writes a relation to each address the
- * email carries, by address alone, and looks nobody up. A relation sent for an email
- * already in is refused without a record or an address, and with an address
- * the email does not carry; one that names a record ties the relation of its
- * address when it gives one, and adds a relation when it gives none. One that
- * gives none and names a record without an address has every relation of its
- * call refused, for the name of that one record.
+ * email carries, by address alone, and looks nobody up. A relation sent for an
+ * email already in ties the relation of its address to the record it names; one
+ * of an address the email ties already is added beside, whoever that one is of.
+ * It takes no address the email does not hold: a relation that gives such a
+ * one, or none, has every relation of its call refused with it, in the words
+ * of `refusesWith`, or, giving none for a record without an address, for the
+ * name of that record.
  *
  * It writes the tasks of an email itself: one with an email related to
  * anything but a case, whose copy may then not name another; and, as a call
@@ -71,6 +72,16 @@ const isAWho = (id: unknown): id is string => typeof id === 'string' && /^(003|0
 const said = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
+/** The two refusals of an address an email already saved does not hold, seen on a real org. */
+const NO_NEW_ADDRESS = {
+  operation: { statusCode: 'INVALID_OPERATION', message: 'operation is not allowed', names: false },
+  draft: {
+    statusCode: 'INSUFFICIENT_ACCESS_OR_READONLY',
+    message: 'Can only be updated in the draft state',
+    names: true,
+  },
+} as const;
+
 /** What no update of a task or of an email sets. */
 const SET_AT_CREATION = ['TaskSubtype', 'ActivityId'];
 
@@ -95,6 +106,8 @@ export class EmailTarget {
   readonly order: string[] = [];
   /** Whether it writes the task of an email again as it ties it to a user, as it does for a contact. */
   rewritesForUsers = false;
+  /** What it answers a call that would have a saved email take an address: a real org says either. */
+  refusesWith: keyof typeof NO_NEW_ADDRESS = 'operation';
   private issued = 0;
 
   query(soql: string): FakeRow[] {
@@ -135,25 +148,44 @@ export class EmailTarget {
     });
   }
 
-  /** What every relation of a call is answered, when one names a record without an address and gives none. */
+  /** What every relation of a call is answered, when the email of one does not hold the address it goes by. */
   private refusedTogether(rows: readonly Record<string, unknown>[]): Inserted | undefined {
     for (const row of rows) {
-      if (said(row['RelationAddress']) !== '') continue;
       const named = Object.values(this.tables)
         .flat()
         .find((each) => each['Id'] === row['RelationId']);
-      if (!named || said(named['Email']) !== '') continue;
-      const message = `${named['LastName']} does not have an accessible email address.`;
-      const statusCode = 'INVALID_EMAIL_ADDRESS';
+      const email = this.tables['EmailMessage'].some(({ Id }) => Id === row['EmailMessageId']);
+      if (!named || !email || this.ofItsAddress(row).length > 0) continue;
       const field = String(row['RelationType']);
+      const unnamed = said(row['RelationAddress']) === '' && said(named['Email']) === '';
+      const { statusCode, message, names } = unnamed
+        ? {
+            statusCode: 'INVALID_EMAIL_ADDRESS',
+            message: `${named['LastName']} does not have an accessible email address.`,
+            names: true,
+          }
+        : NO_NEW_ADDRESS[this.refusesWith];
+      const fields = names ? [field] : [];
       return {
         id: '',
         success: false,
-        errors: [`${statusCode}: ${message} [${field}]`],
-        errorDetails: [{ statusCode, message, fields: [field] }],
+        errors: [`${statusCode}: ${message}${names ? ` [${field}]` : ''}`],
+        errorDetails: [{ statusCode, message, fields }],
       };
     }
     return undefined;
+  }
+
+  /** The relations the email of `row` holds of its address, as the same recipient; none of a row without one. */
+  private ofItsAddress(row: Readonly<Record<string, unknown>>): FakeRow[] {
+    const address = said(row['RelationAddress']);
+    if (address === '') return [];
+    return this.tables['EmailMessageRelation'].filter(
+      (each) =>
+        each['EmailMessageId'] === row['EmailMessageId'] &&
+        each['RelationType'] === row['RelationType'] &&
+        said(each['RelationAddress']) === address,
+    );
   }
 
   /** A delete of tasks as the API answers it. */
@@ -239,27 +271,22 @@ export class EmailTarget {
     const refused = (why: string): Inserted => ({ id: '', success: false, errors: [why] });
     const email = this.tables['EmailMessage'].find((each) => each['Id'] === row['EmailMessageId']);
     if (!email) return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');
-    const type = String(row['RelationType'] ?? '');
     const named = row['RelationId'];
-    const address = said(row['RelationAddress']);
     if (typeof named !== 'string' || named === '') {
-      return refused('INVALID_OPERATION: operation not allowed');
+      return refused('INVALID_OPERATION: operation is not allowed');
     }
     if (!Object.values(this.tables).some((rows) => rows.some((each) => each['Id'] === named))) {
       return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');
     }
-    if (address === '')
-      return { id: this.relate(String(email['Id']), type, null, named), success: true, errors: [] };
-    const ofIt = this.tables['EmailMessageRelation'].filter(
-      (each) =>
-        each['EmailMessageId'] === email['Id'] &&
-        each['RelationType'] === type &&
-        said(each['RelationAddress']) === address,
-    );
-    const held = ofIt.find((each) => !each['RelationId']) ?? ofIt[0];
-    if (!held) return refused('INVALID_OPERATION: operation not allowed');
-    Object.assign(held, { RelationId: named, SystemModstamp: now() });
-    return { id: String(held['Id']), success: true, errors: [] };
+    const ofIt = this.ofItsAddress(row);
+    const free = ofIt.find((each) => !each['RelationId']);
+    if (!free) {
+      const address = String(ofIt[0]['RelationAddress']);
+      const id = this.relate(String(email['Id']), String(row['RelationType']), address, named);
+      return { id, success: true, errors: [] };
+    }
+    Object.assign(free, { RelationId: named, SystemModstamp: now() });
+    return { id: String(free['Id']), success: true, errors: [] };
   }
 
   /** The tasks the platform writes again for the emails these relations tie. */
@@ -299,12 +326,7 @@ export class EmailTarget {
     return id;
   }
 
-  private relate(
-    email: string,
-    type: string,
-    address: string | null,
-    named: string | null,
-  ): string {
+  private relate(email: string, type: string, address: string, named: string | null): string {
     const id = this.idFor('EmailMessageRelation');
     this.tables['EmailMessageRelation'].push({
       Id: id,
@@ -321,14 +343,6 @@ export class EmailTarget {
   private idFor(objectApiName: string): string {
     this.issued++;
     return `${PREFIXES[objectApiName] ?? 'a00'}TGT${String(this.issued).padStart(9, '0')}AAA`;
-  }
-}
-
-/** {@link EmailTarget} that will not say the addresses of its records. */
-export class AddressesUnread extends EmailTarget {
-  override query(soql: string): FakeRow[] {
-    if (soql.startsWith('SELECT Id, Email FROM')) throw new Error('INVALID_FIELD: No such column');
-    return super.query(soql);
   }
 }
 

@@ -270,10 +270,10 @@ describe('the relations of an email made again', () => {
     ...values,
   });
 
-  /** An org whose email the platform tied to `held` as it was made, and whose contacts are `contacts`. */
+  /** An org whose email the platform tied to `held` as it was made, and lists `listed` in its To. */
   const emailOrg = (
     held: Array<{ n: number; address: string; tiedTo?: string }>,
-    contacts: ReadonlyMap<string, string | null>,
+    listed: readonly string[] = [],
     madeAt = '2026-12-01T12:00:05.000+0000',
   ) => {
     const query = vi.fn(async (soql: string) => ({
@@ -287,9 +287,7 @@ describe('the relations of an email made again', () => {
             RelationId: tiedTo ?? null,
             CreatedDate: madeAt,
           }))
-        : [...contacts]
-            .filter(([contactId]) => soql.includes(contactId))
-            .map(([contactId, address]) => ({ Id: contactId, Email: address })),
+        : [{ Id: email, ToAddress: listed.join('; ') }],
     }));
     return { query, queryMore: vi.fn() } as unknown as PlatformRecordsOrg;
   };
@@ -299,7 +297,7 @@ describe('the relations of an email made again', () => {
     ['stays as a rewind that found it there is undone', '11:59:00', []],
   ])('takes the one the platform wrote for an address, which %s', async (_what, time, gone) => {
     const madeAt = `2026-12-01T${time}.000+0000`;
-    const org = emailOrg([{ n: 1, address: 'desk@example.com' }], new Map(), madeAt);
+    const org = emailOrg([{ n: 1, address: 'desk@example.com' }], [], madeAt);
     const relations = [by({ RelationAddress: 'desk@example.com' })];
 
     const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
@@ -314,38 +312,22 @@ describe('the relations of an email made again', () => {
     expect(theirs.values(['RelationType'], () => true)).toEqual([]);
   });
 
-  it('sends the one of a contact with the address its email holds, or with none where the contact has its own', async () => {
-    const org = emailOrg(
-      [{ n: 1, address: 'ada@example.com' }],
-      new Map([
-        [contact(1), null],
-        [contact(2), 'grace@example.com'],
-      ]),
+  it('sends each of two contacts of one address with it, as the email holds it', async () => {
+    const org = emailOrg([{ n: 1, address: 'desk@example.com' }]);
+    const relations = [1, 2].map((n) =>
+      by({ RelationId: contact(n), RelationAddress: 'Desk@example.com' }),
     );
-    const relations = [
-      by({ RelationId: contact(1), RelationAddress: 'ada@example.com' }),
-      by({ RelationId: contact(2), RelationAddress: 'old@example.com' }),
-    ];
 
     const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
 
-    expect(theirs.others(relations)).toEqual([
-      by({ RelationId: contact(1), RelationAddress: 'ada@example.com' }),
-      by({ RelationId: contact(2) }),
-    ]);
+    expect(theirs.others(relations)).toEqual(relations);
   });
 
-  it('does not send the one of a contact without an address the email holds none for, and says why', async () => {
-    const org = emailOrg(
-      [],
-      new Map([
-        [contact(1), null],
-        [contact(2), 'grace@example.com'],
-      ]),
-    );
+  it('does not send the one of an address the email does not hold, and says why', async () => {
+    const org = emailOrg([], ['grace@example.com']);
     const relations = [
       by({ RelationId: contact(1), RelationAddress: 'old@example.com' }),
-      by({ RelationId: contact(2) }),
+      by({ RelationId: contact(2), RelationAddress: 'grace@example.com' }),
     ];
     const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
     const writer = {
@@ -361,24 +343,28 @@ describe('the relations of an email made again', () => {
       wrote: async () => undefined,
     });
 
-    expect(writer.create.mock.calls).toEqual([[EMAIL_RELATION, [by({ RelationId: contact(2) })]]]);
+    expect(writer.create.mock.calls).toEqual([[EMAIL_RELATION, [relations[1]]]]);
     expect(told).toEqual([[relationId(9)]]);
     expect(answers).toEqual([
       {
         success: false,
         error:
-          'The org ties an email to a record by an address: the one this relation names has none, ' +
-          'and the email holds none for it. Give that contact, lead or user an email address in ' +
-          'the org, then rewind again.',
+          'The email in the org does not hold the address of this relation, and Salesforce takes ' +
+          'no new one on an email already saved. Let the user who rewinds read and write the ' +
+          'addresses of emails (FromAddress, ToAddress, CcAddress, BccAddress), delete that ' +
+          'email and empty it from the recycle bin, then rewind again: it is made with the ' +
+          'addresses the checkpoint holds of it.',
       },
       { success: true, id: relationId(50) },
     ]);
   });
 
   it('sends the relations refused for one of them again without it, which alone is refused', async () => {
-    // The addresses of the contacts are not read: the org alone knows whose is missing.
-    const org = emailOrg([], new Map());
-    const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
+    // The email lists each address: the org alone knows which it does not take.
+    const org = emailOrg([], ['desk@example.com']);
+    const relations = [1, 2, 3, 4].map((n) =>
+      by({ RelationId: contact(n), RelationAddress: 'desk@example.com' }),
+    );
     const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
     const refusal = {
       success: false,
@@ -426,8 +412,10 @@ describe('the relations of an email made again', () => {
   ])(
     'answers with the relations made before a call that %s, and with what it threw of the others',
     async (_what, code) => {
-      const org = emailOrg([], new Map());
-      const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
+      const org = emailOrg([], ['desk@example.com']);
+      const relations = [1, 2, 3, 4].map((n) =>
+        by({ RelationId: contact(n), RelationAddress: 'desk@example.com' }),
+      );
       const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
       const lost = Object.assign(new Error('the second half'), { code });
       const writer = {

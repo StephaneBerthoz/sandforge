@@ -672,10 +672,12 @@ describe('the relations of an email made again', () => {
   const email = id('02s', 1);
   const tie = (n: number): string => id('0Rl', n);
 
-  /** Refuses every relation of a call for one whose record has no address, as the org does. */
+  /** Refuses every relation of a call for one of an address it does not take, as the org does. */
   class EmailOrg extends RewindTestOrg {
-    /** Whether the user the rewind writes as reads the addresses. */
+    /** Whether the user the rewind writes as is shown the addresses of the emails. */
     readsAddresses = true;
+    /** An address its email lists, a relation of which it refuses all the same. */
+    refusedAddress?: string;
     /** Thrown by the second call that would write, when set. */
     throws?: Error;
     private accepted = 0;
@@ -684,7 +686,12 @@ describe('the relations of an email made again', () => {
       super({
         fields: {
           ...FIELDS,
-          [EMAIL]: [...STAMP_FIELDS, writable('Subject')],
+          [EMAIL]: [
+            ...STAMP_FIELDS,
+            ...['Subject', 'FromAddress', 'ToAddress', 'CcAddress', 'BccAddress'].map((name) =>
+              writable(name),
+            ),
+          ],
           // Never changed once made, it has no date of a last change.
           [TIES]: [
             ...STAMP_FIELDS.filter(({ name }) => !name.startsWith('LastModified')),
@@ -703,8 +710,10 @@ describe('the relations of an email made again', () => {
 
     override async create(objectApiName: string, records: Row[]): Promise<unknown> {
       if (objectApiName !== TIES) return super.create(objectApiName, records);
-      const addresses = new Map(this.all('Contact').map((row) => [String(row.Id), row.Email]));
-      if (records.some((row) => !row.RelationAddress && !addresses.get(String(row.RelationId)))) {
+      const listed = String(this.all(EMAIL)[0]?.ToAddress).split('; ');
+      const taken = (address: unknown): boolean =>
+        listed.includes(String(address)) && address !== this.refusedAddress;
+      if (!records.every((row) => taken(row.RelationAddress))) {
         return records.map(() => ({
           success: false,
           errors: [
@@ -720,8 +729,8 @@ describe('the relations of an email made again', () => {
     }
 
     override async query(soql: string, options?: { scanAll?: boolean }) {
-      if (!this.readsAddresses && soql.startsWith('SELECT Id, Email FROM Contact')) {
-        throw new Error("No such column 'Email' on entity 'Contact'");
+      if (!this.readsAddresses && soql.startsWith('SELECT Id, FromAddress, ToAddress')) {
+        throw new Error("No such column 'ToAddress' on entity 'EmailMessage'");
       }
       return super.query(soql, options);
     }
@@ -729,19 +738,22 @@ describe('the relations of an email made again', () => {
 
   const people = [1, 2, 3, 4];
 
-  /** An email tied to four contacts, the fourth without an address, and its relations to `gone` deleted since the checkpoint. */
+  /** An email tied to four contacts, one an address, and its relations to `gone` deleted since the checkpoint. */
   const untied = async (gone = people): Promise<{ t: Taken; org: EmailOrg }> => {
     const org = new EmailOrg();
     const t = await taken(
       () => {
         org.add('Account', { Id: account(1), Name: 'Account one' });
-        org.add(EMAIL, { Id: email, Subject: 'Re: broken' });
+        org.add(EMAIL, {
+          Id: email,
+          Subject: 'Re: broken',
+          ToAddress: people.map((n) => `person${n}@example.com`).join('; '),
+        });
         for (const n of people) {
           org.add('Contact', {
             Id: contact(n),
             LastName: `Person ${n}`,
             AccountId: account(1),
-            Email: n === 4 ? null : `person${n}@example.com`,
           });
           org.add(TIES, {
             Id: tie(n),
@@ -765,8 +777,9 @@ describe('the relations of an email made again', () => {
     return String(read?.checkpoint?.lastRewind?.rewindId);
   };
 
-  it('says of the one no address ties how to have it, and makes it once that is done', async () => {
-    const { t } = await untied([4]);
+  it('says of the one of an address the email is not shown to hold how to have it, and makes it once that is done', async () => {
+    const { t, org } = await untied([4]);
+    org.readsAddresses = false;
     const relationsOf = async (): Promise<unknown> => {
       const result = resultOf(await rewound(t, (await previewed(t)).previewId, RECREATE));
       return result.recreated?.find((object) => object.objectApiName === TIES);
@@ -778,14 +791,15 @@ describe('the relations of an email made again', () => {
       refused: 1,
       reasons: [
         expect.stringContaining(
-          'Give that contact, lead or user an email address in the org, then rewind again.',
+          'Let the user who rewinds read and write the addresses of emails (FromAddress, ToAddress, ' +
+            'CcAddress, BccAddress)',
         ),
       ],
     });
     expect(tiedTo(t)).toEqual([1, 2, 3].map(contact));
 
     clock.now += 60_000;
-    t.org.edit('Contact', contact(4), { Email: 'person4@example.com' });
+    org.readsAddresses = true;
 
     expect(await relationsOf()).toMatchObject({ planned: 1, created: 1, refused: 0, reasons: [] });
     expect(tiedTo(t)).toEqual(people.map(contact));
@@ -793,7 +807,7 @@ describe('the relations of an email made again', () => {
 
   it('undoes the relations made before a call that never reached the org', async () => {
     const { t, org } = await untied();
-    org.readsAddresses = false;
+    org.refusedAddress = 'person4@example.com';
     org.throws = Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' });
     const diff = await previewed(t);
 
@@ -808,7 +822,7 @@ describe('the relations of an email made again', () => {
 
   it('still waits for a call whose answer was lost, the relations made before it named', async () => {
     const { t, org } = await untied();
-    org.readsAddresses = false;
+    org.refusedAddress = 'person4@example.com';
     org.throws = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     const diff = await previewed(t);
 

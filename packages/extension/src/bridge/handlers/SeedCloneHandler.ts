@@ -2106,7 +2106,7 @@ export class SeedCloneHandler implements DomainHandler {
        * target could not be asked.
        *
        * @param withoutAddress - Given the source ids of the relations of emails
-       *   the target could not take, for want of an address.
+       *   the target could not take, their email not holding their address.
        */
       const relationsTheTargetHolds = async (
         objectApiName: string,
