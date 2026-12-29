@@ -132,6 +132,8 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
     // Invalidate the in-flight request: its late response must not
     // re-populate the preview the user just cleared.
     pendingRequestIdRef.current = '';
+    // Nothing waits any more: left loading, the next id was never previewed.
+    setPreviewLoading(false);
     setPreview(null);
     setPreviewError(null);
     setPreviewNotInSource(false);
@@ -168,8 +170,16 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
   // re-schedule a preview after every response and loop forever.
   const previewLoadingRef = useRef(previewLoading);
   previewLoadingRef.current = previewLoading;
+  /** The record and the org what is shown was asked for, which any other makes stale. */
+  const askedForRef = useRef('');
   useEffect(() => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    const asked = `${recordId}|${sourceOrgId}`;
+    if (askedForRef.current !== asked) {
+      askedForRef.current = asked;
+      previewLoadingRef.current = false;
+      resetPreview();
+    }
     const id = extractRecordId(recordId);
     if (id && sourceOrgId && !previewLoadingRef.current) {
       previewTimerRef.current = setTimeout(() => handlePreview(), 400);
@@ -177,7 +187,7 @@ export function useRecordPreview(recordId: string, sourceOrgId: string): RecordP
     return () => {
       if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
     };
-  }, [recordId, sourceOrgId, handlePreview]);
+  }, [recordId, sourceOrgId, handlePreview, resetPreview]);
 
   return {
     preview,

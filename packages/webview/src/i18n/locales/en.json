@@ -5829,6 +5829,11 @@
       "writing": "How rows are written: mappings, owners, default values, gaps left as they are",
       "lastGraph": "The last graph leaves out {{objects}}, by your choice."
     },
+    "recordGone": {
+      "object": "The {{object}} record {{record}} is not in {{org}}, or the user connected there cannot see it: there is nothing to clone. Go back, then give another record, or pick the org it comes from as the source.",
+      "filtered": "The {{object}} record {{record}} is not in {{org}}, or the filter on {{object}} leaves it out: there is nothing to clone. Go back, then drop that filter above Discover Graph, or give another record.",
+      "template": "The template “{{name}}” clones that record. Give another one on the Record tab, where the template's other choices stay, then save that run as a template in place of this one."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Discovery lists every object of {{source}} that {{target}} can create, and counts their records.",
     "allPreviewBodyNoTarget": "Discovery lists every object of {{source}} that the target org can create, and counts their records.",

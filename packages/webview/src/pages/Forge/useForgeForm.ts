@@ -233,8 +233,9 @@ export interface ForgeFormState extends Pick<
   previewLoading: boolean;
   previewError: string | null;
   /**
-   * The source org picked holds no record of the id the Record tab gives, as
-   * its preview said: Discover is held back, with the reason.
+   * The source org picked holds no record of the id the Record tab, or the
+   * template picked, gives, as its preview said: Discover is held back, with
+   * the reason.
    */
   recordNotInSource: boolean;
   /**
@@ -646,18 +647,6 @@ export function useForgeForm(): ForgeFormState {
     adoptHandedOverTable.current();
   }, [adoptHandedOverTable]);
 
-  /* ---- Record preview (composed hook) ---- */
-  const {
-    preview,
-    previewLoading,
-    previewError,
-    previewNotInSource,
-    previewRootNeverCloned,
-    handlePreview,
-    resetPreview,
-    closePreview,
-  } = useRecordPreview(recordId, sourceOrgId);
-
   /* ---- AI tab (composed hook): a checked draft is checked against the source org ---- */
   const ai = useForgeAIPlan(sourceOrgId, opened?.ai);
 
@@ -710,6 +699,24 @@ export function useForgeForm(): ForgeFormState {
       ? tplConfig
       : undefined;
   }, [inputMode, templates, selectedTemplate]);
+
+  /*
+   * ---- Record preview (composed hook) ----
+   *
+   * Of the record the run would start from: a saved template's own, when it
+   * clones one. Gone from the source since it was saved, nothing said so
+   * before its run.
+   */
+  const {
+    preview,
+    previewLoading,
+    previewError,
+    previewNotInSource,
+    previewRootNeverCloned,
+    handlePreview,
+    resetPreview,
+    closePreview,
+  } = useRecordPreview(templateInput ? (templateInput.recordId ?? '') : recordId, sourceOrgId);
 
   /** Whether the run reads its root from a SOQL query: typed, drafted, or saved in a template. */
   const runsSoql =
@@ -893,10 +900,12 @@ export function useForgeForm(): ForgeFormState {
   // A query refused on a tab ALL greys out is not sent, and holds nothing back.
   // A clone from a record the source does not hold reads nothing of its
   // root: its preview said so, and Discover went on all the same.
-  const recordNotInSource = !wholeOrg && inputMode === 'record' && previewNotInSource;
+  const startsFromRecord =
+    !wholeOrg && (inputMode === 'record' || (inputMode === 'template' && !runsSoql));
+  const recordNotInSource = startsFromRecord && previewNotInSource;
   // A record no clone starts from — a profile — as the command line refuses
   // it: Discover walked from it, to a run that would insert it.
-  const rootNeverCloned = !wholeOrg && inputMode === 'record' && previewRootNeverCloned;
+  const rootNeverCloned = startsFromRecord && previewRootNeverCloned;
   // A query that chooses more records than a run takes, as its read before
   // Discover said: the run is refused for them before it reads anything
   // else, and Discover is held back with the ways through, rather than walk

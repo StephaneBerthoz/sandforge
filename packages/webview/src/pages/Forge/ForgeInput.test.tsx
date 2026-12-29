@@ -923,6 +923,80 @@ describe('ForgeInput', () => {
     },
   );
 
+  it('says on the Template tab that the record a saved template clones is gone, and lets another take its place', async () => {
+    // Nothing said it: the run was discovered from an empty table, and
+    // refused once it was executed.
+    const RECORD = '500AB00000AAAAAAAA';
+    mockTemplates.list.push({
+      id: 'tpl-gone',
+      name: 'Open cases',
+      description: '',
+      config: {
+        inputMode: 'record',
+        recordId: RECORD,
+        depth: 'direct',
+        anonymizePII: false,
+        skipEmpty: false,
+        batchSize: 'auto',
+        excludedObjects: ['Task'],
+      },
+      objectCount: 1,
+      recordCount: 1,
+      createdAt: '2026-09-01T08:00:00.000Z',
+      lastUsedAt: '2026-09-01T08:00:00.000Z',
+    });
+    render(<ForgeInput />);
+    selectOrg('forge-target-org', 'org-tgt');
+    fireEvent.mouseDown(screen.getByTestId('forge-tab-template'));
+    fireEvent.click(screen.getByTestId('forge-template-apply-tpl-gone'));
+    const previewed = (): BaseMessage[] =>
+      mockPostMessage.mock.calls
+        .map(([envelope]) => (envelope as { payload: BaseMessage }).payload)
+        .filter((message) => message.type === 'forge:preview');
+    await waitFor(() => expect(previewed()).toHaveLength(1));
+    const [request] = previewed();
+    expect(request).toMatchObject({ payload: { recordId: RECORD, orgId: 'org-src' } });
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            id: 'preview-gone',
+            type: 'forge:preview:error',
+            timestamp: Date.now(),
+            correlationId: request!.id,
+            payload: { code: 'RECORD_NOT_FOUND', orgName: 'DEV-SOURCE', message: '' },
+          },
+        }),
+      );
+    });
+
+    const said = screen.getByTestId('forge-template-record-error').textContent;
+    expect(said).toContain(`Record ${RECORD} is not in DEV-SOURCE`);
+    expect(said).toContain('The template “Open cases” clones that record.');
+    const discover = screen.getByTestId('forge-discover-btn') as HTMLButtonElement;
+    expect(discover.disabled).toBe(true);
+    expect((screen.getByTestId('forge-clone-directly-btn') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByTestId('forge-discover-hint').textContent).toBe(
+      i18n.t('forge.hintRecordNotInSource'),
+    );
+
+    // The way out it names: another record, the template's other choices kept.
+    fireEvent.mouseDown(screen.getByTestId('forge-tab-record'));
+    fireEvent.change(screen.getByTestId('forge-input-record'), {
+      target: { value: '500AB00000BBBBBBBB' },
+    });
+    expect(discover.disabled).toBe(false);
+    fireEvent.click(discover);
+    const sent = mockPostMessage.mock.calls
+      .map(([envelope]) => (envelope as { payload: BaseMessage }).payload)
+      .find((message) => message.type === 'forge:discover');
+    expect(sent).toMatchObject({
+      payload: { config: { recordId: '500AB00000BBBBBBBB', excludedObjects: ['Task'] } },
+    });
+  });
+
   it.each([
     ['access', 'Profile', 'A users resource of sandforge.yaml'],
     ['file', 'ContentVersion', 'Start from that record'],

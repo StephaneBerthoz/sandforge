@@ -5829,6 +5829,11 @@
       "writing": "Wie Zeilen geschrieben werden: Zuordnungen, Eigentümer, Standardwerte, so gelassene Abweichungen",
       "lastGraph": "Der letzte Graph lässt nach Ihrer Auswahl {{objects}} aus."
     },
+    "recordGone": {
+      "object": "Der {{object}}-Datensatz {{record}} ist nicht in {{org}}, oder der dort verbundene Benutzer sieht ihn nicht: Es gibt nichts zu klonen. Gehen Sie zurück und geben Sie einen anderen Datensatz an, oder wählen Sie die Org, aus der er stammt, als Quelle.",
+      "filtered": "Der {{object}}-Datensatz {{record}} ist nicht in {{org}}, oder der Filter auf {{object}} lässt ihn aus: Es gibt nichts zu klonen. Gehen Sie zurück und entfernen Sie diesen Filter über „Graph ermitteln“, oder geben Sie einen anderen Datensatz an.",
+      "template": "Die Vorlage „{{name}}“ klont diesen Datensatz. Geben Sie auf der Registerkarte „Datensatz“ einen anderen an, wo die übrigen Einstellungen der Vorlage erhalten bleiben, und speichern Sie diesen Lauf dann als Vorlage anstelle dieser."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Die Ermittlung listet jedes Objekt von {{source}} auf, das {{target}} erstellen kann, und zählt seine Datensätze.",
     "allPreviewBodyNoTarget": "Die Ermittlung listet jedes Objekt von {{source}} auf, das die Ziel-Org erstellen kann, und zählt seine Datensätze.",

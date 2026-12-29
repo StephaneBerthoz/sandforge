@@ -5829,6 +5829,11 @@
       "writing": "Écriture des lignes : mappages, propriétaires, valeurs par défaut, écarts laissés tels quels",
       "lastGraph": "Le dernier graphe laisse de côté {{objects}}, par votre choix."
     },
+    "recordGone": {
+      "object": "L'enregistrement {{record}} de {{object}} n'est pas dans {{org}}, ou l'utilisateur connecté là-bas ne le voit pas : il n'y a rien à cloner. Revenez en arrière, puis donnez un autre enregistrement, ou choisissez comme source l'org d'où il vient.",
+      "filtered": "L'enregistrement {{record}} de {{object}} n'est pas dans {{org}}, ou le filtre sur {{object}} l'écarte : il n'y a rien à cloner. Revenez en arrière, puis retirez ce filtre au-dessus de Découvrir le graphe, ou donnez un autre enregistrement.",
+      "template": "Le modèle « {{name}} » clone cet enregistrement. Donnez-en un autre dans l'onglet Enregistrement, où les autres choix du modèle restent, puis enregistrez cette exécution comme modèle à la place de celui-ci."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "La découverte liste chaque objet de {{source}} que {{target}} peut créer, et compte ses enregistrements.",
     "allPreviewBodyNoTarget": "La découverte liste chaque objet de {{source}} que l'org cible peut créer, et compte ses enregistrements.",

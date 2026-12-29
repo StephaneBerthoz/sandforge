@@ -5829,6 +5829,11 @@
       "writing": "Cómo se escriben las filas: asignaciones, propietarios, valores predeterminados, discrepancias dejadas tal cual",
       "lastGraph": "El último grafo deja fuera {{objects}}, por elección suya."
     },
+    "recordGone": {
+      "object": "El registro {{record}} de {{object}} no está en {{org}}, o el usuario conectado allí no puede verlo: no hay nada que clonar. Vuelva atrás e indique otro registro, o elija como origen la org de la que viene.",
+      "filtered": "El registro {{record}} de {{object}} no está en {{org}}, o el filtro sobre {{object}} lo deja fuera: no hay nada que clonar. Vuelva atrás y quite ese filtro encima de Descubrir grafo, o indique otro registro.",
+      "template": "La plantilla «{{name}}» clona ese registro. Indique otro en la pestaña Registro, donde se conservan las demás elecciones de la plantilla, y guarde luego esa ejecución como plantilla en lugar de esta."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "El descubrimiento enumera cada objeto de {{source}} que {{target}} puede crear, y cuenta sus registros.",
     "allPreviewBodyNoTarget": "El descubrimiento enumera cada objeto de {{source}} que la org de destino puede crear, y cuenta sus registros.",

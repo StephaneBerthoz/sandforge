@@ -5829,6 +5829,11 @@
       "writing": "Como as linhas são gravadas: mapeamentos, proprietários, valores padrão, divergências deixadas como estão",
       "lastGraph": "O último grafo deixa de fora {{objects}}, por escolha sua."
     },
+    "recordGone": {
+      "object": "O registro {{record}} de {{object}} não está em {{org}}, ou o usuário conectado lá não pode vê-lo: não há nada para clonar. Volte e informe outro registro, ou escolha como origem a org de onde ele vem.",
+      "filtered": "O registro {{record}} de {{object}} não está em {{org}}, ou o filtro em {{object}} o deixa de fora: não há nada para clonar. Volte e remova esse filtro acima de Descobrir grafo, ou informe outro registro.",
+      "template": "O modelo “{{name}}” clona esse registro. Informe outro na aba Registro, onde as outras escolhas do modelo permanecem, e depois salve essa execução como modelo no lugar deste."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "A descoberta lista cada objeto de {{source}} que {{target}} pode criar, e conta seus registros.",
     "allPreviewBodyNoTarget": "A descoberta lista cada objeto de {{source}} que a org de destino pode criar, e conta seus registros.",

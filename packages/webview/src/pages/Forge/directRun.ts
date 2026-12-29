@@ -3,6 +3,7 @@ import type {
   BaseMessage,
   ForgeClassificationResult,
   ForgeConfig,
+  ForgeDiscoverErrorMessage,
   ForgeGraph,
 } from '@sandforge/shared';
 import { buildMessage } from '../../bridge/messageHelpers';
@@ -13,6 +14,7 @@ import {
   objectsToClassify,
   requestClassification,
 } from './useForgeClassification';
+import { recordNotThereWords } from './recordNotThereWords';
 import i18n from '../../i18n';
 
 /**
@@ -195,17 +197,21 @@ function takeDiscoveryMessage(event: MessageEvent): void {
   // No discovery waits: no answer is this listener's.
   if (typeof store.discoveryId !== 'string' && typeof store.directDiscoveryId !== 'string') return;
   if (data.type === 'forge:discover:error') {
-    const payload = (data.payload ?? {}) as { message?: unknown; code?: unknown };
+    const payload = (data.payload ?? {}) as Partial<ForgeDiscoverErrorMessage['payload']>;
     // A discovery that was stopped — from Live Operations, or for a newer one
     // past the number walked at once — answers too: unanswered, its screen
     // waited on it for good.
     const stoppedKey =
       typeof payload.code === 'string' ? STOPPED_DISCOVERY_KEYS.get(payload.code) : undefined;
+    const notThere = recordNotThereWords(payload);
     const message = stoppedKey
       ? i18n.t(stoppedKey)
-      : typeof payload.message === 'string'
-        ? payload.message
-        : '';
+      : (notThere ?? (typeof payload.message === 'string' ? payload.message : ''));
+    // The graph of an earlier record is none of this one's: kept under the
+    // error, it offered a run of a record that is not there.
+    if (notThere !== undefined && data.correlationId === store.discoveryId) {
+      useForgeStore.setState({ graph: null, statusesBeyondGraph: {} });
+    }
     // One discovery is waited on at a time, a Clone directly's or the
     // screen's: each takes only the error of its own request.
     store.failDirectDiscovery(data.correlationId, message);

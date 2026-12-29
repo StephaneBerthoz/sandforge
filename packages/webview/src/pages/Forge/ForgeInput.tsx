@@ -103,6 +103,8 @@ export const ForgeInput: React.FC = () => {
   /** Whether they were shown yet: the Apex test class is fetched then, and keeps its answer folded. */
   const [otherWaysSeen, setOtherWaysSeen] = useState(false);
   if (otherWaysOpen && !otherWaysSeen) setOtherWaysSeen(true);
+  /** The saved template picked, if one is. */
+  const savedTemplate = templates.templates.find((tpl) => tpl.id === form.selectedTemplate);
   /** Whether a template's delete was asked yet: its question is fetched then. */
   const [deleteAsked, setDeleteAsked] = useState(false);
   if (templates.deleteConfirmId !== null && !deleteAsked) setDeleteAsked(true);
@@ -436,6 +438,20 @@ export const ForgeInput: React.FC = () => {
                       />
                     </PartSuspense>
                   </PartBoundary>
+                  {/* The record a template clones, refused: a saved template
+                      whose record is gone says how it is corrected. */}
+                  {form.inputMode === 'template' && form.previewError && (
+                    <div
+                      role="alert"
+                      data-testid="forge-template-record-error"
+                      className="mt-3 flex flex-col gap-1 p-2 rounded-md text-sm text-status-error bg-status-error/10 border border-status-error/20"
+                    >
+                      <p>{form.previewError}</p>
+                      {form.recordNotInSource && savedTemplate && (
+                        <p>{t('forge.recordGone.template', { name: savedTemplate.name })}</p>
+                      )}
+                    </div>
+                  )}
                   {/* The root record a built-in template clones from. A saved
                       template carries its own input, so it asks for nothing. */}
                   {templateNeedsRoot && (

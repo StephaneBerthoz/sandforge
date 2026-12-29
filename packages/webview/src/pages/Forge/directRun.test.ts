@@ -460,6 +460,33 @@ describe('directRun — the answer to the discovery the screen waits on, page or
     },
   );
 
+  it('says a record the source does not hold in the page’s words, and offers no graph of an earlier record', () => {
+    // The graph of the record before stayed under the error, its Review and
+    // its Execute with it, for a run whose record is not there.
+    const { setGraph } = useForgeStore.getState();
+    setGraph(DISCOVERED);
+    extensionSays('forge:discover:error', {
+      message: 'The Contact record to clone is not in the source org',
+      code: 'RECORD_NOT_FOUND',
+      retryable: true,
+      objectApiName: 'Contact',
+      filtered: false,
+    });
+
+    const state = useForgeStore.getState();
+    expect(state.discoveryError).toContain(`The Contact record ${CONFIG.recordId} is not in`);
+    expect(state.graph).toBeNull();
+
+    // Of another discovery, it takes nothing.
+    setGraph(DISCOVERED);
+    extensionSays(
+      'forge:discover:error',
+      { message: '', code: 'RECORD_NOT_FOUND', objectApiName: 'Contact' },
+      'wv-discover-other',
+    );
+    expect(useForgeStore.getState().graph).not.toBeNull();
+  });
+
   it('takes no answer or error of another discovery, nor an answer with no graph', () => {
     extensionSays('forge:discover:response', { graph: DISCOVERED }, 'wv-discover-other');
     extensionSays('forge:discover:response', { graph: DISCOVERED }, null);
