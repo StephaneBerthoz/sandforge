@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { SyncObjectResult } from '@sandforge/shared';
+import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
 import { leftOutOfTheSync, objectCountsLine, objectErrorLines } from './syncObjectLines.js';
 
 describe('objectErrorLines', () => {
@@ -16,6 +17,8 @@ describe('objectErrorLines', () => {
       refusal,
       held,
     ]);
+    const lost = RUN_NOTES.notComingBack(2, 'Contact');
+    expect(objectErrorLines([refusal, refusal, refusal, refusal, lost]).slice(3)).toEqual([lost]);
   });
 
   it('says once the way out of a key every person account leaves empty, however many they are', () => {

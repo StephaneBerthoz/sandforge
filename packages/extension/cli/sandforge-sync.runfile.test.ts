@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
-import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
+import type { SyncConfig, SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { SYNC_RUNS_DIR, readRunFile } from '../src/modules/sync/SyncRunCreations.js';
@@ -40,6 +40,8 @@ const engine = vi.hoisted(() => ({
   run: undefined as
     | undefined
     | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
+  /** What a dry run found of each object. */
+  simulated: [] as SyncSimulationResult['objects'],
 }));
 vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
   SyncOrchestrator: vi.fn(function (this: unknown, deps: SyncOrchestratorDeps) {
@@ -48,6 +50,15 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
         if (!engine.run) throw new Error('no engine run set');
         return engine.run(deps, config);
       },
+      simulate: async (config: SyncConfig): Promise<SyncSimulationResult> => ({
+        configId: config.id,
+        operationId: 'sim-1',
+        direction: 'source_to_target',
+        conflictStrategy: 'source_wins',
+        objects: engine.simulated,
+        duration: 10,
+        timestamp: new Date().toISOString(),
+      }),
     };
   }),
 }));
@@ -57,6 +68,8 @@ import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { main, runFileOf, savedConfigStore } from './sandforge-sync.js';
 import { typedWord } from './invocation.js';
+import { mayNotComeBackWords } from '../src/modules/sync/deletionTies.js';
+import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -162,8 +175,8 @@ describe('the file a run of sandforge-sync keeps', () => {
     engine.run = undefined;
   });
 
-  const run = (): Promise<void> =>
-    main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account', '--json'));
+  const run = (...more: string[]): Promise<void> =>
+    main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account', '--json', ...more));
 
   it('keeps what the run creates in its file as it writes it, says where as it begins, and ends it', async () => {
     engine.run = async (deps, config) => {
@@ -464,6 +477,63 @@ describe('the file a run of sandforge-sync keeps', () => {
         'record they hang from or name\n',
     );
     expect(org.all('Contact').map((row) => row.Id)).toEqual([C2]);
+  });
+
+  it('says on stderr under --json, as in its lines, how many of what it deleted, or would, no removal brings back', async () => {
+    const delta = {
+      read: 'delta' as const,
+      changed: 0,
+      deletionsChecked: true,
+      deleted: 5,
+      deleteFailed: 0,
+      notComingBack: 2,
+    };
+    // After the refusals of its own records, past the first three.
+    const refused = Array.from({ length: 4 }, () => 'REQUIRED_FIELD_MISSING: LastName');
+    const lost = RUN_NOTES.notComingBack(2, 'Contact');
+    engine.run = async (deps, config) => {
+      deps.creations?.deleted?.('Contact', [C1, C2]);
+      return answered(config, {
+        objectResults: [
+          {
+            objectApiName: 'Contact',
+            operation: 'upsert',
+            processed: 4,
+            success: 0,
+            failed: 4,
+            skipped: 0,
+            conflictCount: 0,
+            errors: [...refused, lost],
+            delta,
+          },
+        ],
+      });
+    };
+    const mayLose = mayNotComeBackWords(2, 'Contact');
+    engine.simulated = [
+      {
+        objectApiName: 'Contact',
+        operation: 'upsert',
+        read: 0,
+        insert: 0,
+        update: 0,
+        delete: 5,
+        skipped: 0,
+        refused: 0,
+        conflicts: 0,
+        notes: [mayLose],
+        delta,
+      },
+    ];
+
+    await run();
+    expect(stderr).toContain(`${lost}\n`);
+    expect(JSON.parse(stdout)).toHaveProperty('result.objectResults.0.delta.notComingBack', 2);
+    stdout = stderr = '';
+
+    await run('--dry-run');
+    expect(stderr).toContain(`${mayLose}\n`);
+    expect(stderr.indexOf(mayLose)).toBeLessThan(stderr.indexOf('Would delete 5'));
   });
 
   it('prints the run file its --remove lines name as the shell reads it back whole, a folder with a space included', async () => {

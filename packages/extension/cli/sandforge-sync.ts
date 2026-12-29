@@ -263,6 +263,7 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncEndLines } from './syncEndLines.js';
+import { syncForGoodLines } from './syncForGoodLines.js';
 import {
   leftOutOfTheSync,
   objectCountsLine,
@@ -3239,6 +3240,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     if (args.json) {
       // Each on its line on stderr too, as a seed's dry run says them.
       for (const refusal of wouldBeRefused) say(wouldBeRefusedLine(refusal));
+      for (const line of syncForGoodLines(simulation.objects)) say(line);
       process.stdout.write(
         `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...anonymizationJson(simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
