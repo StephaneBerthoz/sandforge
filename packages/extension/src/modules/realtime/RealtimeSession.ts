@@ -13,7 +13,14 @@ import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
 import { LaterWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
-import type { EventResult, HeldChange, RealtimeApplier, Resolution } from './RealtimeApplier.js';
+import { deletionsAfterTheirParents } from './batchOrder.js';
+import {
+  isDeletion,
+  type EventResult,
+  type HeldChange,
+  type RealtimeApplier,
+  type Resolution,
+} from './RealtimeApplier.js';
 import type { ReplayStore } from './ReplayStore.js';
 
 /** One change as the feed shows it. */
@@ -34,7 +41,8 @@ export interface FeedEvent {
 }
 
 /** What a session asks of the writer of one object. */
-export type ChangeApplier = Pick<RealtimeApplier, 'apply' | 'resolve'>;
+export type ChangeApplier = Pick<RealtimeApplier, 'apply' | 'resolve'> &
+  Partial<Pick<RealtimeApplier, 'takenAlong'>>;
 
 /** Where a session is. */
 export type SessionState = 'connecting' | 'syncing' | 'error' | 'disconnected';
@@ -507,7 +515,7 @@ export class RealtimeSession {
       }
     });
 
-    for (const [objectApiName, indexes] of accountsFirst(byObject)) {
+    for (const [objectApiName, indexes] of await this.orderOf(batch, byObject)) {
       const applier = this.config.appliers.get(objectApiName);
       if (!applier) continue;
       try {
@@ -549,6 +557,31 @@ export class RealtimeSession {
 
     this.deps.sink.events(batch.map((event, index) => feedEvent(event, results[index])));
     this.deps.replayStore.save(positions);
+  }
+
+  /**
+   * The objects of a batch in the order they are written in: the accounts
+   * before the contacts, and a record deleted after the one it hangs from,
+   * which takes it along, so that both come back as the session is removed.
+   */
+  private async orderOf(
+    batch: readonly ChangeEvent[],
+    byObject: ReadonlyMap<string, number[]>,
+  ): Promise<ReadonlyArray<readonly [string, number[]]>> {
+    const deletes = (index: number): boolean => isDeletion(batch[index].changeType);
+    return deletionsAfterTheirParents(accountsFirst(byObject), {
+      some: (name) => (byObject.get(name) ?? []).some(deletes),
+      only: (name) => (byObject.get(name) ?? []).every(deletes),
+      takenAlong: async (name) => {
+        try {
+          return (await this.config.appliers.get(name)?.takenAlong?.()) ?? new Set();
+        } catch (err: unknown) {
+          // The order the changes came in, then: what is deleted is the same.
+          this.deps.log(`[WARN] realtime batch: ${name}: ${extractErrorMessage(err)}`);
+          return new Set();
+        }
+      },
+    });
   }
 }
 

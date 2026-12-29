@@ -6,7 +6,7 @@ import {
   type SessionSnapshot,
 } from './RealtimeSession';
 import { SubscriptionRefused, type CometdTransport } from './cometdTransport';
-import { REALTIME_CLIENT_ID, type ChangeEvent } from './changeEvent';
+import { REALTIME_CLIENT_ID, changeEventChannel, type ChangeEvent } from './changeEvent';
 import {
   OwnWriteLedger,
   RealtimeApplier,
@@ -295,6 +295,102 @@ describe('RealtimeSession', () => {
     });
     await vi.advanceTimersByTimeAsync(150);
     expect(order).toEqual(['Lead', 'Account', 'Contact', 'Case']);
+  });
+
+  it('deletes a record with the one it hangs from, when a batch deletes both, whichever change came first', async () => {
+    const LOT = 'a01000000000001AAA';
+    const PARCELS = ['a02000000000001AAA', 'a02000000000002AAA'];
+    const rows = new Map([
+      [LOT, { objectApiName: 'Lot__c', under: '' }],
+      ...PARCELS.map((id) => [id, { objectApiName: 'Parcel__c', under: LOT }] as const),
+    ]);
+    const describe = async (name: string) => ({
+      fields: [{ name: 'Id', type: 'id' }],
+      childRelationships:
+        name === 'Lot__c'
+          ? [
+              { childSObject: 'Parcel__c', field: 'Lot__c', cascadeDelete: true },
+              { childSObject: 'Case', field: 'Lot__c', cascadeDelete: false },
+            ]
+          : [],
+    });
+    const org: OrgReader = {
+      query: async (soql) =>
+        [...rows]
+          .filter(([id, row]) => soql.includes(`FROM ${row.objectApiName} `) && soql.includes(id))
+          .map(([Id]) => ({ Id, LastModifiedDate: '1970-01-01T00:00:00.000+0000' })),
+      describe,
+    };
+    const sent: Array<{ objectApiName: string; ids: unknown[] }> = [];
+    let refused = false;
+    const write: TargetWrite = async ({ objectApiName }, records) => {
+      const ids = records.map(({ Id }) => String(Id));
+      sent.push({ objectApiName, ids });
+      return {
+        outcomes: ids.map((id) => {
+          if (refused && objectApiName === 'Lot__c') {
+            return { id, success: false, errors: ['kept by a rule'] };
+          }
+          for (const [key, { under }] of rows) if (key === id || under === id) rows.delete(key);
+          return { id, success: true, errors: [] };
+        }),
+        notes: [],
+      };
+    };
+    const watched = ['Parcel__c', 'Lot__c'];
+    const appliers = new Map(
+      watched.map((objectApiName) => [
+        objectApiName,
+        new RealtimeApplier(
+          {
+            objectApiName,
+            keyField: 'Id',
+            keySource: 'Id',
+            fieldMappings: [],
+            addOnFields: [],
+            transformRules: [],
+            applyDeletes: true,
+          },
+          {
+            source: org,
+            target: org,
+            write,
+            conflictStrategy: 'source_wins',
+            ownWrites: new OwnWriteLedger(),
+          },
+        ),
+      ]),
+    );
+    const { subject, transport, out } = session({ watched, appliers });
+    await subject.start();
+    const deleted = (replayId: number, name: string, recordIds: string[]): void =>
+      transport.send(
+        changeEventChannel(name),
+        wire(replayId, name, { changeType: 'DELETE', recordIds }, {}),
+      );
+
+    // Kept in the target, the lot takes nothing along: the parcel goes on its own.
+    refused = true;
+    deleted(1, 'Parcel__c', [PARCELS[0]]);
+    deleted(2, 'Lot__c', [LOT]);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(sent).toEqual([
+      { objectApiName: 'Lot__c', ids: [LOT] },
+      { objectApiName: 'Parcel__c', ids: [PARCELS[0]] },
+    ]);
+
+    refused = false;
+    sent.length = 0;
+    deleted(3, 'Parcel__c', [PARCELS[1]]);
+    deleted(4, 'Lot__c', [LOT]);
+    await vi.advanceTimersByTimeAsync(150);
+
+    // One deleted on its own first would stay in the bin as the lot comes back.
+    expect(sent).toEqual([{ objectApiName: 'Lot__c', ids: [LOT] }]);
+    expect(out.batches.map((batch) => batch.map(({ outcome }) => outcome))).toEqual([
+      ['applied', 'failed'],
+      ['applied', 'applied'],
+    ]);
   });
 
   it('shows in the feed the fields a change was written without', async () => {

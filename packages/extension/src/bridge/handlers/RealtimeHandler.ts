@@ -185,7 +185,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           const described = await describeCached(orgId, objectApiName, () =>
             conn.describe(objectApiName),
           );
-          return { fields: described.fields };
+          return { fields: described.fields, childRelationships: described.childRelationships };
         },
       };
     },

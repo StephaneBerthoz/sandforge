@@ -97,8 +97,15 @@ export interface OrgReader {
    * reads the recycle bin too.
    */
   query(soql: string, options?: { includeDeleted?: boolean }): Promise<Record<string, unknown>[]>;
-  /** The fields of an object. */
-  describe(objectApiName: string): Promise<{ fields: DescribedField[] }>;
+  /** The fields of an object, and the lookups at it. */
+  describe(objectApiName: string): Promise<{
+    fields: DescribedField[];
+    childRelationships?: ReadonlyArray<{
+      childSObject: string;
+      field: string;
+      cascadeDelete?: boolean;
+    }>;
+  }>;
 }
 
 /**
@@ -248,7 +255,7 @@ interface Change {
 
 type ItemResult = EventResult;
 
-function isDeletion(changeType: string): boolean {
+export function isDeletion(changeType: string): boolean {
   return changeType === 'DELETE' || changeType === 'GAP_DELETE';
 }
 
@@ -861,6 +868,17 @@ export class RealtimeApplier {
       ],
       say: this.say,
     });
+  }
+
+  /** The objects whose records the target deletes with a record of this one, when the plan deletes any. */
+  async takenAlong(): Promise<ReadonlySet<string>> {
+    if (!this.plan.applyDeletes) return new Set();
+    const { childRelationships } = await this.deps.target.describe(this.plan.objectApiName);
+    return new Set(
+      (childRelationships ?? [])
+        .filter(({ cascadeDelete }) => cascadeDelete === true)
+        .map(({ childSObject }) => childSObject),
+    );
   }
 
   /** Deletions, when the plan applies them. */
