@@ -5,10 +5,13 @@
  */
 
 import type { LinkedWithoutField } from '@sandforge/shared';
+import { TIED_TO } from './emailRelations.js';
 import {
+  EMAIL_IS_ON,
   EMAIL_TASK_FIELD,
   TASK_SUBTYPE,
   emailTasksOfTheTarget,
+  emailsNaming,
   emailsToTie,
   fieldsOfTheTask,
   giveTasksTheirFields,
@@ -71,6 +74,12 @@ export interface EmailTasksSought {
   readonly began: Date;
   /** Whether a task of the target is one the run wrote, or linked before. */
   readonly taken: (id: string) => boolean;
+  /**
+   * Whether an email of the target is a copy the runs made: asked where the
+   * tasks looked for may be older than this run, a person's among them. A task
+   * another email names is that email's.
+   */
+  readonly ours?: (email: string) => boolean;
 }
 
 /** What the target holds of the tasks sought. */
@@ -134,7 +143,19 @@ export async function findEmailTasks(sought: EmailTasksSought): Promise<EmailTas
   for (const { named } of rows.values()) {
     if (named !== undefined && !answered.has(named.slice(0, 15))) held.push({ Id: named });
   }
-  return { records: pairedEmailTasks(rows, held, taken), withoutTheirs };
+  const { ours } = sought;
+  const naming = ours
+    ? await emailsNaming(query, [...new Set(held.map((task) => text(task['Id'])))], () => false)
+    : new Map<string, Row>();
+  const anothers = new Set(
+    [...naming].flatMap(([task, email]) =>
+      ours?.(text(email['Id'])) === false ? [task.slice(0, 15)] : [],
+    ),
+  );
+  return {
+    records: pairedEmailTasks(rows, held, (id) => taken(id) || anothers.has(id.slice(0, 15))),
+    withoutTheirs,
+  };
 }
 
 /** How the linked tasks are given their fields. */
@@ -254,14 +275,18 @@ export class EmailTaskLinks {
    * @param to.writtenAs - The target's id of an email the run wrote.
    * @param to.makeReady - Makes the payloads of the tasks linked, given by
    *   their places, what the target is sent: of a writer whose insert does so
-   *   to the rows it sends alone.
+   *   to the rows it sends alone. Told with them the target's tasks, before
+   *   an update writes one.
+   * @param to.since - When the first of the emails a run before this one wrote
+   *   went in, where one of these tasks is of such an email.
    */
   async link(
     tasks: readonly TaskToWrite[],
-    to: Pick<EmailTasksSought, 'ties' | 'query' | 'readable'> &
+    to: Pick<EmailTasksSought, 'ties' | 'query' | 'readable' | 'ours'> &
       EmailTasksGiving & {
         readonly writtenAs: (email: string) => string | undefined;
-        readonly makeReady?: (indexes: number[]) => Promise<void>;
+        readonly makeReady?: (indexes: number[], records: string[]) => Promise<void> | void;
+        readonly since?: Date;
       },
   ): Promise<EmailTasksLinked> {
     let found: EmailTasksFound;
@@ -276,7 +301,8 @@ export class EmailTaskLinks {
         ties: to.ties,
         query: to.query,
         ...(to.readable ? { readable: to.readable } : {}),
-        began: this.began,
+        ...(to.ours ? { ours: to.ours } : {}),
+        began: to.since !== undefined && to.since < this.began ? to.since : this.began,
         taken: (id) => this.taken.has(id.slice(0, 15)),
       });
     } catch (err: unknown) {
@@ -292,10 +318,66 @@ export class EmailTaskLinks {
     for (const [index, record] of records) linked.set(tasks[index].id, text(record['Id']));
     this.take(linked.values());
     for (const task of linked.keys()) withoutTheirs.delete(task);
-    if (records.size > 0) await to.makeReady?.([...records.keys()]);
+    if (records.size > 0) await to.makeReady?.([...records.keys()], [...linked.values()]);
     const { without } = await giveEmailTasks(tasks, records, to);
     return { linked, without, withoutTheirs };
   }
+}
+
+/** A record by what the run names it, its lookups naming the others the same way. */
+export interface NamedRecord {
+  readonly referenceId: string;
+  readonly fields: Row;
+}
+
+/**
+ * Before a write, the tasks the platform is to write as the relations tie the
+ * emails, each with its email: one a contact an email is tied to, the source's
+ * task of that contact on the record the email is on, or else the one the
+ * email names.
+ *
+ * @param held - Whom an email can be tied to.
+ */
+export function tasksOfTheTied(
+  tasks: readonly NamedRecord[],
+  emails: readonly NamedRecord[],
+  relations: readonly NamedRecord[],
+  held: { has(referenceId: string): boolean },
+): Map<string, string> {
+  /** The contacts of each tied email whose task is not told yet. */
+  const left = new Map<string, Set<unknown>>();
+  for (const { fields } of relations) {
+    const { EmailMessageId: email, [TIED_TO]: named } = fields;
+    if (typeof email !== 'string' || typeof named !== 'string' || !held.has(named)) continue;
+    left.set(email, (left.get(email) ?? new Set()).add(named));
+  }
+  const tied = emails.filter(({ referenceId }) => left.has(referenceId));
+  const taskOf = new Map(tasks.map((task) => [task.referenceId, task]));
+  const emailOf = new Map<string, string>();
+  const take = (task: NamedRecord, email: NamedRecord, person: unknown): void => {
+    if (left.get(email.referenceId)?.delete(person))
+      emailOf.set(task.referenceId, email.referenceId);
+  };
+  /** The source's task each tied email names, with the email. */
+  const named = tied.flatMap((email) => {
+    const task = taskOf.get(String(email.fields[EMAIL_TASK_FIELD]));
+    return task ? [{ task, email }] : [];
+  });
+  for (const { task, email } of named) take(task, email, task.fields['WhoId']);
+  for (const task of tasks) {
+    const { WhoId: person, WhatId: record } = task.fields;
+    if (emailOf.has(task.referenceId) || !isEmailTask(task.fields) || !person) continue;
+    const email = tied.find(
+      ({ referenceId, fields }) =>
+        left.get(referenceId)?.has(person) && EMAIL_IS_ON.some((field) => fields[field] === record),
+    );
+    if (email) take(task, email, person);
+  }
+  for (const { task, email } of named) {
+    const [person] = left.get(email.referenceId) ?? [];
+    if (!emailOf.has(task.referenceId) && person !== undefined) take(task, email, person);
+  }
+  return emailOf;
 }
 
 /**

@@ -9,9 +9,13 @@ import type {
 import { linkedPastCopies, mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
+import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { runTimeText } from '../../utils/runTime';
+
+/** The object linked to the ones the platform writes for the run's emails. */
+const TASK = 'Task';
 
 /** What an object's result says its write did beside its refusals. */
 type WrittenResult = Pick<
@@ -21,6 +25,7 @@ type WrittenResult = Pick<
   | 'linkedToExisting'
   | 'linkedToCreated'
   | 'writtenByThePlatform'
+  | 'linkedWithout'
   | 'directRelations'
   | 'personContacts'
   | 'lookupsLeftOut'
@@ -33,7 +38,7 @@ type WrittenResult = Pick<
   | 'recordTypeGiven'
   | 'sentAgainForALock'
 > &
-  Partial<Pick<SyncObjectResult, 'operation'>>;
+  Partial<Pick<SyncObjectResult, 'objectApiName' | 'operation'>>;
 
 /** Props for {@link SyncWrittenLines}. */
 export interface SyncWrittenLinesProps {
@@ -93,8 +98,8 @@ export function hasWrittenLines(result: WrittenResult): boolean {
  * Of an object's records its result counts skipped, those the run linked
  * rather than wrote: refused as a duplicate of a record the target holds, one
  * this run created included, or
- * the contact roles the platform wrote with their opportunity, the relations
- * it made of a contact with its account, or the contacts it wrote with person
+ * the contact roles the platform wrote with their opportunity, the tasks it
+ * wrote for their email, the relations it made of a contact with its account, or the contacts it wrote with person
  * accounts. Counted apart from what it skipped, as the lines under the counts
  * say them.
  */
@@ -145,6 +150,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const linkedToHeld = linkedPastCopies(linked?.records ?? 0, linked?.copies);
   const toCreated = result.linkedToCreated;
   const byThePlatform = result.writtenByThePlatform;
+  const tasks = result.objectApiName === TASK;
   const relations = result.directRelations;
   const persons = result.personContacts;
   const setAfter = result.lookupsSetAfter;
@@ -205,11 +211,18 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       )}
       {byThePlatform && (
         <li data-testid={`${testId}-byThePlatform`}>
-          {t('sync.written.byThePlatform', {
+          {t(tasks ? 'sync.written.tasksByThePlatform' : 'sync.written.byThePlatform', {
             count: byThePlatform.records,
             given: byThePlatform.given,
           })}
           {words(byThePlatform.refusal)}
+        </li>
+      )}
+      {(result.linkedWithout ?? []).length > 0 && (
+        <li data-testid={`${testId}-linkedWithout`}>
+          <LinkedWithoutLines
+            left={(result.linkedWithout ?? []).map((left) => ({ ...left, objectApiName: TASK }))}
+          />
         </li>
       )}
       {relations && (

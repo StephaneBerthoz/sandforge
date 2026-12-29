@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   ID_KEY_CHARACTERS,
   keysPerOverwriteRead,
+  madeForTheRunBy,
   overwriteBackupIdOf,
   overwriteKeyOf,
   overwriteReadsOf,
@@ -251,6 +252,18 @@ describe('syncOverwriteKeeper', () => {
 
     expect(kept).toEqual([]);
     expect(recorder.overwriting).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing of a record the platform made for the run, which its removal deletes too', async () => {
+    const { query } = target();
+    const { kept, backup, lines, recorder } = keeping();
+    const keeper = syncOverwriteKeeper({ query, backup, recorder });
+
+    madeForTheRunBy(keeper)('Account', [A1]);
+    await keeper.before('Account', 'update', [{ Id: A1, Name: 'Given' }]);
+
+    expect(kept).toEqual([]);
+    expect(lines).toEqual([]);
   });
 
   it('answers why a call must not go when what it writes over cannot be read, and names nothing', async () => {

@@ -5,6 +5,7 @@ import {
   emailTasksPlanLines,
   findEmailTasks,
   giveEmailTasks,
+  tasksOfTheTied,
   type EmailWritten,
   type TaskToWrite,
 } from './emailTaskLinks.js';
@@ -127,6 +128,45 @@ describe('findEmailTasks', () => {
   });
 });
 
+describe('findEmailTasks, of an email an earlier run wrote', () => {
+  it('leaves the task of an email no run made, written on the same record since', async () => {
+    const { target, idOf, tasks, read } = tiedInTheTarget();
+    // A person answers the contact from the copied case, before the run is taken up.
+    const kim = String(idOf.get(KIM));
+    const theirs = target.insert('EmailMessage', [
+      { Subject: 'Re: broken', ToAddress: 'kim@example.com', ParentId: idOf.get(CASE) },
+    ])[0].id;
+    target.insert('EmailMessageRelation', [
+      {
+        EmailMessageId: theirs,
+        RelationId: kim,
+        RelationType: 'ToAddress',
+        RelationAddress: 'kim@example.com',
+      },
+    ]);
+    const copy = String(idOf.get(EMAIL));
+    // The copy names the other contact's task: Kim's is told by who it is of.
+    target.tables['EmailMessage'][0]['ActivityId'] = target.tables['Task'].find(
+      (row) => row['WhoId'] === idOf.get(LEE),
+    )!['Id'];
+    const sought = {
+      tasks: [tasks[0]],
+      emailOf: () => undefined,
+      ties: true,
+      query: read,
+      began: new Date(),
+      taken: () => false,
+    };
+
+    const { records } = await findEmailTasks({ ...sought, ours: (id) => id === copy });
+
+    const named = target.tables['EmailMessage'][1]['ActivityId'];
+    expect(target.tables['Task'].filter((row) => row['WhoId'] === kim)).toHaveLength(2);
+    expect([...records.values()].map((row) => row['Id'])).toHaveLength(1);
+    expect(records.get(0)?.['Id']).not.toBe(named);
+  });
+});
+
 describe('giveEmailTasks', () => {
   it('gives each its own fields but those owed, and says which place took them', async () => {
     const update = vi.fn(async (rows: Array<Record<string, unknown>>) =>
@@ -240,5 +280,58 @@ describe('emailTasksPlanLines', () => {
     expect(plan('EmailMessage', 'Task')).toHaveLength(1);
     expect(plan('EmailMessage', 'Task')[0]).toContain('The run links to it');
     expect(plan('Task')).toEqual([]);
+  });
+});
+
+describe('tasksOfTheTied', () => {
+  const relation = (n: number, email: string, person: string) => ({
+    referenceId: `EmailMessageRelation-${n}`,
+    fields: { EmailMessageId: email, RelationId: person, RelationType: 'ToAddress' },
+  });
+  const task = (n: number, who: string, what: string, subtype = 'Email') => ({
+    referenceId: `Task-${n}`,
+    fields: { TaskSubtype: subtype, WhoId: who, WhatId: what },
+  });
+  const email = (n: number, named: string) => ({
+    referenceId: `Email-${n}`,
+    fields: { ParentId: 'Case-1', ActivityId: named },
+  });
+  const HELD = new Set(['Kim', 'Lee', 'Case-1']);
+
+  it('counts one task a person an email is tied to, the one it names first', () => {
+    const tasks = [
+      task(1, 'Kim', 'Case-1'),
+      task(2, 'Lee', 'Case-1'),
+      // A second of the same person, a call, and one on another record: no
+      // email of the load makes the platform write them.
+      task(3, 'Kim', 'Case-1'),
+      task(4, 'Lee', 'Case-1', 'Call'),
+      task(5, 'Lee', 'Case-2'),
+    ];
+
+    expect(
+      tasksOfTheTied(
+        tasks,
+        [email(1, 'Task-3')],
+        [relation(1, 'Email-1', 'Kim'), relation(2, 'Email-1', 'Lee')],
+        HELD,
+      ),
+    ).toEqual(
+      new Map([
+        ['Task-3', 'Email-1'],
+        ['Task-2', 'Email-1'],
+      ]),
+    );
+  });
+
+  it('counts the task an email names of nobody only where the platform writes one more', () => {
+    const named = { referenceId: 'Task-1', fields: { TaskSubtype: 'Email', WhatId: 'Case-1' } };
+    const ofKim = task(2, 'Kim', 'Case-1');
+    const relations = [relation(1, 'Email-1', 'Kim')];
+
+    expect(tasksOfTheTied([named], [email(1, 'Task-1')], relations, HELD).size).toBe(1);
+    expect([
+      ...tasksOfTheTied([named, ofKim], [email(1, 'Task-1')], relations, HELD).keys(),
+    ]).toEqual(['Task-2']);
   });
 });

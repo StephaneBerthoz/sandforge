@@ -23,6 +23,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
+import type { LinkedWithoutField } from './clone.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 
 /** Sync direction */
@@ -1294,9 +1295,17 @@ export interface SyncObjectResult {
    * an opportunity the run created, for the contact the opportunity went in
    * with, rather than written beside it: counted among `skipped`, how many
    * an update gave the source's fields they lacked, and what the target
-   * answered an update it refused. Absent when none.
+   * answered an update it refused. Of `Task`, the tasks linked to the ones the
+   * platform wrote for the run's emails, which the run counts among those it
+   * created and its removal takes: what one was left without is in
+   * `linkedWithout`. Absent when none.
    */
   writtenByThePlatform?: { records: number; given: number; refusal?: string };
+  /**
+   * The fields the tasks linked to the platform's went without, how many of
+   * them, and why. A run is `partial` with one. Absent when none.
+   */
+  linkedWithout?: LinkedWithoutField[];
   /**
    * The relations between contacts and accounts (`AccountContactRelation`)
    * linked to the direct one the platform makes of a contact with its own
@@ -1524,6 +1533,12 @@ export interface SyncWriteOrderMove {
   after: ApiName;
   /** The lookup of `objectApiName` at `after`. */
   field: string;
+  /**
+   * `emailTasks`: moved for the tasks of the run's emails, which the platform
+   * writes itself as it ties an email to its contacts, and not for a lookup of
+   * its own; `field` is then the email's at its task. Absent otherwise.
+   */
+  why?: 'emailTasks';
 }
 
 /**
@@ -1680,6 +1695,19 @@ export interface SyncWriteCheck {
    * `total`. Absent when none.
    */
   relationsLinked?: number;
+  /**
+   * Of `total`, the tasks the platform may write itself for the emails the run
+   * creates, as it takes one or ties it to its contacts, which the run links
+   * to and does not send: at most, as a count of the source says them. Counted
+   * in all the same. Absent when none.
+   */
+  tasksByThePlatform?: number;
+  /**
+   * The tasks a simulation found the run would link to the ones the platform
+   * writes for its emails, and not send. Not in `objects` nor `total`. Absent
+   * when none.
+   */
+  tasksLinked?: number;
   /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account, and does not send: of a simulation, as its
@@ -1962,7 +1990,9 @@ export interface SyncObjectSimulation {
    * The contact roles a run would link to the one the platform writes itself
    * as it takes an opportunity the run creates, for the contact it goes in
    * with, rather than insert: counted among `skipped`, as a run counts them
-   * ({@link SyncObjectResult.writtenByThePlatform}). Absent when none.
+   * ({@link SyncObjectResult.writtenByThePlatform}). Of `Task`, the tasks it
+   * would link to the ones the platform writes for the run's emails. Absent
+   * when none.
    */
   writtenByThePlatform?: number;
   /**

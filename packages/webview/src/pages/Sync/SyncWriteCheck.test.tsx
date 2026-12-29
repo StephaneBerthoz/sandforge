@@ -151,6 +151,23 @@ describe('SyncWriteCheckCard', () => {
     expect(screen.queryByTestId('sync-write-check-platform-roles')).toBeNull();
   });
 
+  it('says the tasks the platform writes for the emails, counted among the records or found by a simulation', () => {
+    const { unmount } = render(
+      <SyncWriteCheckCard check={{ ...PAST_EMAILS, tasksByThePlatform: 4 }} />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-platform-tasks').textContent).toBe(
+      'Of them, up to 4 may be tasks the platform writes itself for the emails the run creates: ' +
+        "the run links each, gives it the source's fields and does not send it.",
+    );
+    unmount();
+    render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, tasksLinked: 1 }} />);
+    expect(screen.getByTestId('sync-write-check-tasks-linked').textContent).toBe(
+      'Not counted: 1 task the platform writes itself for an email the run creates: the run ' +
+        "links it, gives it the source's fields and does not send it.",
+    );
+  });
+
   it('says the relations the platform makes with the contacts, told apart or counted among the records to write', () => {
     const { unmount } = render(
       <SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsLinked: 4 }} />,

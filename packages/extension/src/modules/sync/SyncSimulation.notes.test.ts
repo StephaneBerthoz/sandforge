@@ -44,6 +44,7 @@ import {
   sentAgainWithoutLookups,
 } from './SyncOrchestrator.js';
 import { emailRelationNotes } from './syncEmailRelations.js';
+import { tasksLinkedNote } from './syncEmailTasks.js';
 import { linesPricedApart } from './syncLineCurrencies.js';
 import {
   matchKeyNotReadMessage,
@@ -251,6 +252,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         leftToThePlatformNote(3, why('email relation', "the email's addresses")),
         leftToThePlatformNote(2, why('tracked change', undefined, 'FeedItemId')),
         rolesLinkedNote(3),
+        tasksLinkedNote(4),
       ).map(({ key, params }) => [key.replace('syncNotes.', ''), params.count]),
     ).toEqual([
       ['trackedChanges', 1],
@@ -260,6 +262,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['emailRelations', 3],
       ['underTrackedChanges', 2],
       ['rolesLinked', 3],
+      ['tasksLinked', 4],
     ]);
     expect(
       wordsOf(
@@ -819,6 +822,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         RUN_NOTES.watermarkUnsaved(why),
         RUN_NOTES.ownWritesUnread(why),
         RUN_NOTES.rolesNotLookedUp(why),
+        RUN_NOTES.emailTasksNotLookedUp(why),
         FILE_NOTES.heldUnrecorded(why),
         FILE_NOTES.copyUnrecorded(why),
       ),
@@ -832,6 +836,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         'watermarkUnsaved',
         'ownWritesUnread',
         'rolesNotLookedUp',
+        'emailTasksNotLookedUp',
         'filesHeldUnrecorded',
         'filesCopyUnrecorded',
       ].map((key) => [key, { why }]),
@@ -839,6 +844,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     expect(
       run(
         rolesMadeAlikeWords(2),
+        RUN_NOTES.emailsWithoutTheirTask(3),
         RUN_NOTES.hangingFromUnread('Contact', why),
         RUN_NOTES.relationsDeletedFirst(1),
         RUN_NOTES.goneWithTheirsUnknown(3, 'Contact', 'Account'),
@@ -850,6 +856,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ),
     ).toEqual([
       ['rolesAlike', { count: 2 }],
+      ['emailsWithoutTheirTask', { count: 3 }],
       ['hangingFromUnread', { object: 'Contact', why }],
       ['relationsDeletedFirst', { count: 1 }],
       ['goneWithTheirsUnknown', { count: 3, object: 'Contact', parent: 'Account' }],

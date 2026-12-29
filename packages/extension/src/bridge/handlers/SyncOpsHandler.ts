@@ -176,6 +176,7 @@ import {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import {
   storeOverwriteBackup,
+  madeForTheRunBy,
   syncOverwriteKeeper,
   type BackupRecordFiles,
 } from '../../modules/sync/syncOverwrites.js';
@@ -3056,6 +3057,8 @@ export class SyncOpsHandler implements DomainHandler {
         // run created without one, once its writes are through, as the
         // command line reads them.
         queryTargetRows: targetRows,
+        // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
+        ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
         querySourceRows: readers.querySourceRows,
         // What an earlier run of a saved configuration copied, still in the
         // target, left as it is: found by the ids each insert reads.

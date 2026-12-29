@@ -177,6 +177,22 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the tasks linked to the ones the platform wrote for their emails, and the field one went without', () => {
+    const result = {
+      objectApiName: 'Task',
+      writtenByThePlatform: { records: 2, given: 2 },
+      linkedWithout: [{ field: 'Status', records: 1, why: 'fixed' as const }],
+    };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(linkedOf(result)).toBe(2);
+    expect(screen.getByTestId('lines-byThePlatform').textContent).toBe(
+      '2 tasks linked to the ones the platform wrote for their emails, not written; given the ' +
+        "source's fields: 2. Removing the run takes them with the rest.",
+    );
+    expect(screen.getByTestId('lines-linkedWithout').textContent).toContain('Status');
+  });
+
   it('says the relations linked to the ones the platform makes of a contact with its account, what they were given and what they keep', () => {
     const result = {
       directRelations: {

@@ -69,6 +69,17 @@ export const RUN_SENTENCES: readonly Wording[] = [
       'written as read: an opportunity may hold the role of its contact twice. {{why}}',
   ),
   wording(
+    'syncNotes.run.emailTasksNotLookedUp',
+    "The tasks the platform wrote for the run's emails were not looked up, so written as read: " +
+      'an email may have its task twice. {{why}}',
+  ),
+  wording(
+    'syncNotes.run.emailsWithoutTheirTask',
+    '{{count}} email(s) on a case went in without the task they name, for the platform to write ' +
+      'it as it ties them to their contacts, and it wrote none: the task is written beside, and ' +
+      'only the creation of an email names one.',
+  ),
+  wording(
     'syncNotes.run.rolesAlike',
     '{{count}} contact role(s) not linked to the one the platform wrote with their ' +
       'opportunity, so written as read: the target holds more than one role of their contact ' +

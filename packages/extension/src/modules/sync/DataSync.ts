@@ -1519,7 +1519,7 @@ const CROSS_REFERENCE_WORDS = /cross[- ]reference id|r[ée]f[ée]rence crois[ée
  * org does not have, by its code or, where the shape carries none, by its
  * words in English or French.
  */
-function isCrossReferenceFailure(message: string): boolean {
+export function isCrossReferenceFailure(message: string): boolean {
   return (
     CROSS_REFERENCE_CODES.some((code) => message.includes(code)) ||
     CROSS_REFERENCE_WORDS.test(message)

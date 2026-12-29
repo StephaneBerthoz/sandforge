@@ -28,7 +28,13 @@ import {
   type DirectRelationsSaid,
   type RelationRow,
 } from '../../core/common/directRelations.js';
-import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  TASK,
+  linkedWithoutNote,
+} from '../../core/common/platformRecords.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { OperationOutcome } from './DataSync.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
@@ -169,15 +175,26 @@ export function withDirectRelations(
 /**
  * The lines the command prints of the records a run linked to those the
  * platform makes itself: the contact role it wrote with an opportunity, the
- * relations it made of the contacts with their accounts, and the contacts it
+ * tasks it wrote for an email, the relations it made of the contacts with their accounts, and the contacts it
  * wrote with person accounts.
  */
 export function linkedToThePlatformLines(
   result: Pick<SyncObjectResult, 'writtenByThePlatform' | 'directRelations' | 'personContacts'> &
-    Partial<Pick<SyncObjectResult, 'operation'>>,
+    Partial<Pick<SyncObjectResult, 'objectApiName' | 'operation' | 'linkedWithout'>>,
 ): string[] {
-  const roles = result.writtenByThePlatform;
+  const written = result.writtenByThePlatform;
+  const tasks = result.objectApiName === TASK ? written : undefined;
+  const roles = tasks ? undefined : written;
+  const without = linkedWithoutNote(result.linkedWithout);
   return [
+    ...(tasks
+      ? [
+          `${tasks.records} record(s) linked to the task the platform wrote for their email, not ` +
+            `written; ${tasks.given} given the source's fields. Removing the run takes ` +
+            `${tasks.records === 1 ? 'it' : 'them'} with the rest.`,
+        ]
+      : []),
+    ...(without !== undefined ? [without] : []),
     ...(roles
       ? [
           `${roles.records} record(s) linked to the contact role the platform wrote with their ` +

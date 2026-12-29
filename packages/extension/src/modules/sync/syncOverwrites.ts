@@ -437,6 +437,22 @@ function refusalOf(objectName: string, rows: number, err: unknown): string {
 }
 
 /**
+ * Tells a run's keeper of the records the platform made for the run
+ * (`SyncOrchestratorDeps.madeForTheRun`): its removal deletes them, so an
+ * update of one writes over nothing to give back.
+ */
+export function madeForTheRunBy(
+  keeper: Pick<SyncOverwriteKeeper, 'answered'>,
+): (objectName: string, ids: readonly string[]) => void {
+  return (objectName, ids) =>
+    keeper.answered(
+      objectName,
+      'insert',
+      ids.map((id) => ({ id, success: true, errors: [] })),
+    );
+}
+
+/**
  * The keeper of one run: see the module's comment.
  *
  * @param deps - The target's reads, the backup, the run's recorder.

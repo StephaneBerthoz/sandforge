@@ -214,7 +214,7 @@ export class EmailTarget {
       }
       if (onAnotherRecord) record['ActivityId'] = this.taskOf(record, null);
     }
-    if (objectApiName === 'Task') record['CreatedDate'] = now();
+    if (['Task', 'EmailMessage'].includes(objectApiName)) record['CreatedDate'] = now();
     return { id, success: true, errors: [] };
   }
 

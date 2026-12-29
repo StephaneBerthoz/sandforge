@@ -9,6 +9,7 @@ import { listWords } from '../../utils/listWords';
 import { formatNumber } from '../../utils/formatters';
 import type { ObjectSetEntry } from './ObjectSetEditor';
 import { matchKeyOfEntry, type MatchedOnly } from './objectSetEntries';
+import { moveText } from './syncMoveText';
 
 /** Props for {@link SyncReviewObjects}. */
 export interface SyncReviewObjectsProps {
@@ -135,11 +136,7 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
                   {t('sync.reviewObjects.relatedOnly')}
                 </span>
               )}
-              {move && (
-                <span className="block text-text-secondary">
-                  {t('sync.reviewObjects.after', { parent: move.after, field: move.field })}
-                </span>
-              )}
+              {move && <span className="block text-text-secondary">{moveText(t, move)}</span>}
             </li>
           );
         })}

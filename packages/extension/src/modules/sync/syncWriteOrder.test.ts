@@ -178,6 +178,75 @@ describe('orderSyncObjects, in a target with person accounts', () => {
       { objectApiName: 'Contact', after: 'Account', field: 'PersonContactId' },
     ]);
   });
+
+  describe('of emails and their tasks', () => {
+    const LOOKUPS = new Map([
+      ['Case', [lookup('ContactId', 'Contact')]],
+      ['EmailMessage', [lookup('ParentId', 'Case'), lookup('ActivityId', 'Task')]],
+      [
+        'EmailMessageRelation',
+        [lookup('EmailMessageId', 'EmailMessage'), lookup('RelationId', 'Contact', 'Lead')],
+      ],
+      ['Task', [lookup('WhoId', 'Contact', 'Lead'), lookup('WhatId', 'Case', 'Campaign')]],
+    ]);
+
+    it('writes the tasks after the relations that tie their emails, which the email names all the same', () => {
+      const { order } = orderSyncObjects(
+        ['Task', 'EmailMessageRelation', 'EmailMessage', 'Case', 'Contact'].map((name, at) =>
+          object(name, at),
+        ),
+        LOOKUPS,
+      );
+
+      expect(order.objects).toEqual([
+        'Contact',
+        'Case',
+        'EmailMessage',
+        'EmailMessageRelation',
+        'Task',
+      ]);
+      expect(order.cycles).toEqual([]);
+      expect(order.moved).toContainEqual({
+        objectApiName: 'Task',
+        after: 'EmailMessageRelation',
+        field: 'ActivityId',
+        why: 'emailTasks',
+      });
+    });
+
+    it('writes whom the emails are tied to, and what their tasks hang from, before the emails', () => {
+      const { order } = orderSyncObjects(
+        ['EmailMessage', 'Task', 'Campaign', 'Lead'].map((name, at) => object(name, at)),
+        LOOKUPS,
+      );
+
+      expect(order.objects).toEqual(['Campaign', 'Lead', 'EmailMessage', 'Task']);
+    });
+
+    it('leaves the tasks before the emails that name them when a run creates no email', () => {
+      const { order } = orderSyncObjects(
+        [object('EmailMessage', 0, { operation: 'update' }), object('Task', 1)],
+        LOOKUPS,
+      );
+
+      expect(order.objects).toEqual(['Task', 'EmailMessage']);
+    });
+
+    it('leaves to the cycle a task another of their lookups writes before its email', () => {
+      const lookups = new Map([
+        ...LOOKUPS,
+        ['Visit__c', [lookup('Task__c', 'Task')]],
+        ['EmailMessage', [lookup('Visit__c', 'Visit__c'), lookup('ActivityId', 'Task')]],
+      ]);
+      const { order } = orderSyncObjects(
+        ['EmailMessage', 'Visit__c', 'Task'].map((name, at) => object(name, at)),
+        lookups,
+      );
+
+      expect(order.objects).toEqual(['Task', 'Visit__c', 'EmailMessage']);
+      expect(order.cycles).toEqual([]);
+    });
+  });
 });
 
 describe('lookupsOf', () => {

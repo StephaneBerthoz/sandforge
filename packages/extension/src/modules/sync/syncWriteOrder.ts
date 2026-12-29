@@ -20,11 +20,22 @@
  * refused, and the record written again without it, which nothing set. A
  * lookup of an object at itself is set by the write's own second pass
  * (`prepareSyncRows`).
+ *
+ * Emails go before their tasks, though an email names one: Salesforce writes
+ * the task of an email itself, and writes it again as a relation ties the
+ * email to a contact, deleting the one the email named (`tasksAfterTheirEmails`).
  */
 
 import type { SyncObjectConfig, SyncWriteOrder, SyncWriteOrderMove } from '@sandforge/shared';
-import { ACCOUNT, CONTACT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  CONTACT,
+  EMAIL_MESSAGE,
+  PERSON_CONTACT_FIELD,
+  TASK,
+} from '../../core/common/platformRecords.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { mappedTargets, notSentAsRead } from './FieldMapping.js';
 
@@ -74,6 +85,46 @@ interface Edge {
   parent: string;
   child: string;
   field: string;
+  /** Set for the tasks of emails, not by a lookup of the child. */
+  why?: SyncWriteOrderMove['why'];
+}
+
+/**
+ * The edges of a run that creates emails and tasks: the tasks last, after the
+ * emails and the relations that tie them, for the run to link them to those
+ * Salesforce writes then; and what the tasks or the relations hang from before
+ * the emails, for the run to know whom each email is to be tied to, and to
+ * write first the task of an email that is tied to nobody, which names it.
+ */
+function tasksAfterTheirEmails(edges: readonly Edge[], creates: readonly string[]): Edge[] {
+  const named = (object: string): string | undefined =>
+    creates.find((name) => name.toLowerCase() === object.toLowerCase());
+  const [emails, relations, tasks] = [EMAIL_MESSAGE, EMAIL_RELATION, TASK].map(named);
+  if (emails === undefined || tasks === undefined) return [...edges];
+  const kept = edges.filter(({ parent, child }) => parent !== tasks || child !== emails);
+  const under = (name: string): Set<string> => {
+    const reached = new Set([name]);
+    for (const at of reached) {
+      for (const { parent, child } of kept) if (parent === at) reached.add(child);
+    }
+    return reached;
+  };
+  // Tied together by another of their lookups, they are left to the cycle.
+  const underTasks = under(tasks);
+  if (underTasks.has(emails) || (relations !== undefined && underTasks.has(relations))) {
+    return [...edges];
+  }
+  const add = (parent: string, child: string): void => {
+    if (kept.some((edge) => edge.parent === parent && edge.child === child)) return;
+    kept.push({ parent, child, field: EMAIL_TASK_FIELD, why: 'emailTasks' });
+  };
+  add(emails, tasks);
+  if (relations !== undefined) add(relations, tasks);
+  const underEmails = under(emails);
+  for (const { parent, child } of [...kept]) {
+    if ((child === tasks || child === relations) && !underEmails.has(parent)) add(parent, emails);
+  }
+  return kept;
 }
 
 /**
@@ -119,7 +170,7 @@ export function orderSyncObjects(
 
   // Each parent an object's lookups name among the objects the run writes;
   // a lookup at itself is the write's own business.
-  const edges: Edge[] = [];
+  const asRead: Edge[] = [];
   const seen = new Set<string>();
   for (const object of listed) {
     const child = object.objectApiName;
@@ -131,14 +182,20 @@ export function orderSyncObjects(
         const key = `${parent}>${child}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        edges.push({ parent, child, field });
+        asRead.push({ parent, child, field });
       }
     }
   }
 
   if (account && contact && !seen.has(`${account}>${contact}`)) {
-    edges.push({ parent: account, child: contact, field: PERSON_CONTACT_FIELD });
+    asRead.push({ parent: account, child: contact, field: PERSON_CONTACT_FIELD });
   }
+  const edges = tasksAfterTheirEmails(
+    asRead,
+    listed
+      .filter(({ operation }) => operation === 'insert' || operation === 'upsert')
+      .map(({ objectApiName }) => objectApiName),
+  );
 
   const groups = stronglyConnected(
     listed.map((o) => o.objectApiName),
@@ -207,7 +264,8 @@ export function orderSyncObjects(
       )
       .sort((a, b) => (written.get(b.parent) ?? 0) - (written.get(a.parent) ?? 0));
     if (later.length > 0) {
-      moved.push({ objectApiName: name, after: later[0].parent, field: later[0].field });
+      const [{ parent, field, why }] = later;
+      moved.push({ objectApiName: name, after: parent, field, ...(why ? { why } : {}) });
     }
   }
 

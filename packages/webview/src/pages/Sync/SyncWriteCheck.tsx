@@ -17,6 +17,7 @@ import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { runTimeText } from '../../utils/runTime';
 import { storageCountedWords } from '../../utils/storageCounted';
+import { moveText } from './syncMoveText';
 
 /** Megabytes as the run says them: rounded up, two decimals under 10 MB. */
 function megabytes(value: number): string {
@@ -102,7 +103,7 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
             <p key={move.objectApiName} className="text-text-secondary">
               {move.objectApiName}
               {' — '}
-              {t('sync.reviewObjects.after', { parent: move.after, field: move.field })}
+              {moveText(t, move)}
             </p>
           ))}
           {order?.cycles.map((cycle) => (
@@ -204,6 +205,20 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.relationsByThePlatform', {
                     count: check.relationsByThePlatform ?? 0,
                   })}
+                </p>
+              )}
+              {/* The tasks it writes for the emails: counted among them, or
+                  found by a simulation and out of them. */}
+              {(check.tasksByThePlatform ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-platform-tasks">
+                  {t('sync.writeCheck.tasksByThePlatform', {
+                    count: check.tasksByThePlatform ?? 0,
+                  })}
+                </p>
+              )}
+              {(check.tasksLinked ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-tasks-linked">
+                  {t('sync.writeCheck.tasksLinked', { count: check.tasksLinked ?? 0 })}
                 </p>
               )}
               {/* The contacts it writes with person accounts, and the accounts

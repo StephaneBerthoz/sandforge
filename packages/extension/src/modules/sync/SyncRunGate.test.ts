@@ -26,7 +26,7 @@ import {
 } from './SyncRunGate.js';
 import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { columnGroups } from '../../core/common/wideRead.js';
-import { ID_KEY_CHARACTERS, textKeyCharacters } from './syncOverwrites.js';
+import { ID_KEY_CHARACTERS, overwriteReadsOf, textKeyCharacters } from './syncOverwrites.js';
 
 /** A Developer Edition's contact flow, which sends two emails for each contact created. */
 const WELCOME_FLOW: ForgeTargetAutomation = {
@@ -588,6 +588,37 @@ describe('the API requests of a run, priced as its writer sends them', () => {
         {},
       ),
     ).toBe(4 + 1);
+  });
+
+  it('prices what finds the tasks the platform writes for the emails, and gives them their fields', async () => {
+    const emails = { objectApiName: 'EmailMessage', operation: 'insert' as const, rows: 150 };
+    const relations = {
+      objectApiName: 'EmailMessageRelation',
+      operation: 'insert' as const,
+      rows: 200,
+    };
+    const tasks = { objectApiName: 'Task', operation: 'insert' as const, rows: 180 };
+    const apart = await Promise.all(
+      [[emails, relations], [tasks]].map(async (objects) => estimateOf(objects)),
+    );
+    // The call of the tasks that go before the emails naming them; which task
+    // each email names, those tasks, those of the people; one update, what is
+    // read before it, and the describe of the tasks for that read.
+    expect(await estimateOf([emails, relations, tasks])).toBe(
+      apart[0] +
+        apart[1] +
+        1 +
+        3 +
+        1 +
+        overwriteReadsOf([180], { characters: ID_KEY_CHARACTERS, wide: true }) +
+        1,
+    );
+
+    const { check } = await measureSyncWrite(
+      { ...counted([emails, relations, tasks]), tasksByThePlatform: 180 },
+      measures(),
+    );
+    expect(check).toMatchObject({ total: 530, tasksByThePlatform: 180 });
   });
 
   it("prices by the threshold the run's writer is given: set to 500, 300 records go by REST", async () => {

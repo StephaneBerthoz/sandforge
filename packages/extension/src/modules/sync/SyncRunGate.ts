@@ -106,10 +106,11 @@ import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import { createOnlyReadsFor } from './createOnlyKept.js';
-import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { ACCOUNT, ACCOUNT_CONTACT_RELATION, TASK } from '../../core/common/platformRecords.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
 import { EMAIL_RELATION, emailRelationReads } from '../../core/common/emailRelations.js';
+import { emailTaskCallsOf, emailTaskRequestsOf } from './syncEmailTasks.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -244,6 +245,18 @@ export interface SyncCountedWrite {
    * Absent when none.
    */
   relationsLinked?: number;
+  /**
+   * Of the tasks counted in `objects`, those the platform may write itself for
+   * the emails the run creates, at most, counted in all the same
+   * ({@link SyncWriteCheck.tasksByThePlatform}). Absent when none.
+   */
+  tasksByThePlatform?: number;
+  /**
+   * The emails an earlier run of the configuration copied, whose tasks this
+   * one may still write: what it reads of them (`emailTaskRequestsOf`).
+   * Absent when none.
+   */
+  emailsCopied?: number;
   /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account: not in `objects`, and said apart
@@ -508,6 +521,9 @@ function writeCallsOf(
  * - of each object whose records earlier runs left without a lookup
  *   (`owedLookups`), a read of them before each call of the update that sets
  *   it, the call itself, and what the keeper reads before it;
+ * - of the tasks that go with emails (`syncEmailTasks`), the reads that find
+ *   those the platform wrote for them, and the updates that give them the
+ *   source's fields, at most;
  * - once the mute's lease assigned a permission set, a describe of each
  *   object whose record types the run reads again (`describedAgain`);
  * - of a run whose records carry a currency, the target's, with its rates
@@ -543,6 +559,7 @@ export function syncRequestsPastTheGate(
     | 'personContactsNamed'
     | 'owedLookups'
     | 'currenciesRead'
+    | 'emailsCopied'
   >,
   path: {
     bulkThreshold?: number;
@@ -635,6 +652,19 @@ export function syncRequestsPastTheGate(
   requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   // Whom the relations of emails name, and those the target holds of them.
   requests += emailRelationReads(creating(EMAIL_RELATION)?.rows ?? 0);
+  // The tasks the platform writes for the run's emails, found and given their fields.
+  requests += emailTaskRequestsOf(counted.objects, counted.emailsCopied);
+  const given = emailTaskCallsOf(counted.objects, counted.emailsCopied);
+  if (given.length > 0) {
+    overwritten = true;
+    requests +=
+      given.length +
+      // Updated by their id, whatever key the object's own write goes by.
+      overwriteReadsOf(given, {
+        characters: ID_KEY_CHARACTERS,
+        wide: creating(TASK)?.overwriteKey?.wide ?? true,
+      });
+  }
   if (overwritten) requests += 1;
   if (counted.currenciesRead) requests += CURRENCY_REQUESTS_MOST;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
@@ -1113,6 +1143,9 @@ export async function measureSyncWrite(
       ? { relationsByThePlatform: counted.relationsByThePlatform }
       : {}),
     ...((counted.relationsLinked ?? 0) > 0 ? { relationsLinked: counted.relationsLinked } : {}),
+    ...((counted.tasksByThePlatform ?? 0) > 0
+      ? { tasksByThePlatform: counted.tasksByThePlatform }
+      : {}),
     ...((counted.personContactsLinked ?? 0) > 0
       ? { personContactsLinked: counted.personContactsLinked }
       : {}),

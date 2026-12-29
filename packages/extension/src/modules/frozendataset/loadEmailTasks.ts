@@ -12,8 +12,8 @@
 
 import type { LinkedWithoutField } from '@sandforge/shared';
 import { TIED_TO } from '../../core/common/emailRelations.js';
-import { EMAIL_IS_ON, EMAIL_TASK_FIELD, isEmailTask } from '../../core/common/emailTasks.js';
-import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
+import { EmailTaskLinks, tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { inTheTarget, type LoadRecord, type OwedLookup } from './loadDirectRelations.js';
@@ -42,54 +42,6 @@ export function withoutTheTaskOfTheTied<T extends LoadRecord>(
     delete fields[EMAIL_TASK_FIELD];
     return { ...email, fields };
   });
-}
-
-/**
- * The tasks of a load that the platform writes as its relations tie its
- * emails, each with its email, by referenceId: one a contact an email is tied
- * to, the dataset's task of that contact on the record the email is on, or
- * else the one the email names.
- */
-export function tasksOfTheTied(
-  tasks: readonly LoadRecord[],
-  emails: readonly LoadRecord[],
-  relations: readonly LoadRecord[],
-  held: { has(referenceId: string): boolean },
-): Map<string, string> {
-  /** The contacts of each tied email whose task is not told yet. */
-  const left = new Map<string, Set<unknown>>();
-  for (const { fields } of relations) {
-    const { EmailMessageId: email, [TIED_TO]: named } = fields;
-    if (typeof email !== 'string' || typeof named !== 'string' || !held.has(named)) continue;
-    left.set(email, (left.get(email) ?? new Set()).add(named));
-  }
-  const tied = emails.filter(({ referenceId }) => left.has(referenceId));
-  const taskOf = new Map(tasks.map((task) => [task.referenceId, task]));
-  const emailOf = new Map<string, string>();
-  const take = (task: LoadRecord, email: LoadRecord, person: unknown): void => {
-    if (left.get(email.referenceId)?.delete(person))
-      emailOf.set(task.referenceId, email.referenceId);
-  };
-  /** The dataset's task each tied email names, with the email. */
-  const named = tied.flatMap((email) => {
-    const task = taskOf.get(String(email.fields[EMAIL_TASK_FIELD]));
-    return task ? [{ task, email }] : [];
-  });
-  for (const { task, email } of named) take(task, email, task.fields['WhoId']);
-  for (const task of tasks) {
-    const { WhoId: person, WhatId: record } = task.fields;
-    if (emailOf.has(task.referenceId) || !isEmailTask(task.fields) || !person) continue;
-    const email = tied.find(
-      ({ referenceId, fields }) =>
-        left.get(referenceId)?.has(person) && EMAIL_IS_ON.some((field) => fields[field] === record),
-    );
-    if (email) take(task, email, person);
-  }
-  for (const { task, email } of named) {
-    const [person] = left.get(email.referenceId) ?? [];
-    if (!emailOf.has(task.referenceId) && person !== undefined) take(task, email, person);
-  }
-  return emailOf;
 }
 
 /** What {@link linkEmailTasksOfTheLoad} is asked. */

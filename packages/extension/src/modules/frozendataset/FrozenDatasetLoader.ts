@@ -189,15 +189,11 @@ import {
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
-import {
-  leaveOutUntypedRelation,
-  relationsToSend,
-  takeAsSettled,
-} from './datasetEmailRelations.js';
+import { leaveOutUntypedRelation, relationsToSend, takeAsSettled } from './datasetEmailRelations.js';
+import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import {
   emailsTiedBy,
   linkEmailTasksOfTheLoad,
-  tasksOfTheTied,
   withoutTheTaskOfTheTied,
 } from './loadEmailTasks.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';

@@ -182,7 +182,11 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
-import { storeOverwriteBackup, syncOverwriteKeeper } from '../src/modules/sync/syncOverwrites.js';
+import {
+  madeForTheRunBy,
+  storeOverwriteBackup,
+  syncOverwriteKeeper,
+} from '../src/modules/sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
 import { maskingsAheadLines } from '../src/modules/dataops/maskingsAhead.js';
@@ -298,6 +302,7 @@ import {
   linkedOfTheResult,
   linkedToThePlatformLines,
 } from '../src/modules/sync/directRelations.js';
+import { emailTasksCheckLines, movedWhy } from '../src/modules/sync/syncEmailTasks.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
 import { TransformPipeline } from '../src/modules/sync/TransformPipeline.js';
 import { targetLookup } from '../src/modules/sync/SyncSimulation.js';
@@ -1768,7 +1773,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         'run links each and does not send it',
     );
   }
-  lines.push(...directRelationsCheckLines(check));
+  lines.push(...directRelationsCheckLines(check), ...emailTasksCheckLines(check));
   const { storage } = check;
   if (storage.verdict === 'unread') {
     lines.push(
@@ -1979,7 +1984,7 @@ export function simulationLines(
   if (simulation.writeOrder) {
     lines.push(`  write order: ${simulation.writeOrder.objects.join(', ')}`);
     for (const moved of simulation.writeOrder.moved) {
-      lines.push(`    ${moved.objectApiName} after ${moved.after}: its ${moved.field} names one`);
+      lines.push(`    ${moved.objectApiName} after ${moved.after}: ${movedWhy(moved)}`);
     }
     for (const cycle of simulation.writeOrder.cycles) {
       lines.push(
@@ -2201,7 +2206,8 @@ export function objectWrittenLines(
     | 'matchKey'
     | 'conflictsSettled'
     | 'delta'
-  >,
+  > &
+    Partial<Pick<SyncObjectResult, 'objectApiName' | 'linkedWithout'>>,
 ): string[] {
   const lines: string[] = conflictsSettledLines(result);
   if (result.matchKey) lines.push(matchKeyLine(result.matchKey));
@@ -3153,6 +3159,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // What reads back the record types the target gave the records the run
     // created without one, once its writes are through.
     queryTargetRows: targetRows,
+    // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
+    ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
     // What it writes, counted before the first write and held to the gate,
     // and what an earlier run of a saved configuration copied, left as it is.
     countSource: cliCountFn(sourceConn, args.maxRecordsPerObject),

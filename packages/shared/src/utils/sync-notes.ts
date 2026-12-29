@@ -298,6 +298,11 @@ const SENTENCES: readonly Wording[] = [
       'opportunity, for its contact, not written.',
   ),
   wording(
+    'syncNotes.tasksLinked',
+    '{{count}} record(s) would be linked to the task the platform writes for their email, not ' +
+      'written.',
+  ),
+  wording(
     'syncNotes.relationsMade',
     '{{count}} record(s) would be linked to the relation the platform makes with their contact, ' +
       'for its account, not inserted.',

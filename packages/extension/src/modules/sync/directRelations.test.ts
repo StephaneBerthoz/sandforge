@@ -404,6 +404,27 @@ describe('what a run and a simulation say of them', () => {
     ]);
   });
 
+  it('prints the tasks linked to the ones the platform wrote for their email, and what they went without', () => {
+    expect(
+      linkedToThePlatformLines({
+        objectApiName: 'Task',
+        writtenByThePlatform: { records: 2, given: 1 },
+        linkedWithout: [
+          {
+            field: 'Status',
+            records: 1,
+            why: 'refused',
+            refusal: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: no',
+          },
+        ],
+      }),
+    ).toEqual([
+      '2 record(s) linked to the task the platform wrote for their email, not written; 1 given ' +
+        "the source's fields. Removing the run takes them with the rest.",
+      expect.stringMatching(/^1 linked without Status: .*INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST/),
+    ]);
+  });
+
   it('counts the records linked rather than written, whatever they were linked to', () => {
     expect(linkedOfTheResult({})).toBe(0);
     expect(

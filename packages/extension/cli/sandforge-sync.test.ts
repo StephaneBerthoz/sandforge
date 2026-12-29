@@ -1629,6 +1629,27 @@ describe('what a run says before its first write', () => {
     );
   });
 
+  it('says the tasks the platform writes for the emails, apart or among the records it counts to write', () => {
+    const check = {
+      objects: [{ objectApiName: 'Task', rows: 5 }],
+      total: 5,
+      alreadyCopied: 0,
+      storage: { verdict: 'fits' as const, estimateMB: 0.01 },
+      emails: [],
+      verdict: 'writes' as const,
+    };
+    const then =
+      "for the emails the run creates: the run links each, gives it the source's fields and " +
+      'does not send it';
+
+    expect(writeCheckLines({ ...check, tasksByThePlatform: 4 }, 'TGT')).toContain(
+      `  of them, up to 4 Task record(s) the platform writes itself ${then}`,
+    );
+    expect(writeCheckLines({ ...check, tasksLinked: 4 }, 'TGT')).toContain(
+      `  not counted: 4 Task record(s) the platform writes itself ${then}`,
+    );
+  });
+
   it('says the relations the platform makes with the contacts, apart or among the records it counts to write', () => {
     // On a sandbox: a run of ten relations wrote six, and four were refused.
     const check = {

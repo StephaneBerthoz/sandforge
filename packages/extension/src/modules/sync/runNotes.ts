@@ -12,6 +12,13 @@ export const RUN_NOTES = {
   rolesNotLookedUp: (why: string): string =>
     "The contact roles the platform wrote with the run's opportunities were not looked up, " +
     `so written as read: an opportunity may hold the role of its contact twice. ${why}`,
+  emailTasksNotLookedUp: (why: string): string =>
+    "The tasks the platform wrote for the run's emails were not looked up, so written as read: " +
+    `an email may have its task twice. ${why}`,
+  emailsWithoutTheirTask: (count: number): string =>
+    `${count} email(s) on a case went in without the task they name, for the platform to write ` +
+    'it as it ties them to their contacts, and it wrote none: the task is written beside, and ' +
+    'only the creation of an email names one.',
   earlierRunsUnread: (why: string): string =>
     `What earlier runs of this configuration wrote could not be read (${why}): ` +
     'a lookup at a record one of them wrote went as the source holds it.',
