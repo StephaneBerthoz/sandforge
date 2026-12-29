@@ -2879,7 +2879,7 @@
       "leftOutAsConfirmed": "Left out of the run, as confirmed before it wrote.",
       "earlierRunsUnread": "What earlier runs of this configuration wrote could not be read ({{why}}): a lookup at a record one of them wrote went as the source holds it.",
       "linksUnkept": "Which record of the target each record this run wrote became could not all be kept ({{why}}): a later run may send a lookup at one of them as the source holds it.",
-      "createdUnkept": "What this run created could not all be kept ({{why}}): deleting what it created may leave some of it in the target.",
+      "createdUnkept": "What this run created could not all be kept ({{why}}): deleting it may leave some of it in the target.",
       "personLookupsUnread": "Whether earlier runs left records without the contact of a person account could not be told ({{why}}): the next run looks again.",
       "owedUnsettled": "The lookups owed that this run set, found set or found gone could not all be kept as paid ({{why}}): the next run reads them again and leaves them as they are.",
       "watermarkUnsaved": "The watermark could not be saved, so the next run reads from the previous one: {{why}}",

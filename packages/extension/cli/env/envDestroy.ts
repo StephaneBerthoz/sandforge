@@ -54,10 +54,10 @@
  * cannot come back with it from the recycle bin. It is undone by applying
  * again.
  *
- * Once every resource is taken back, the environment's checkpoints are
+ * Once every resource is destroyed, the environment's checkpoints are
  * deleted from this machine: they hold the org's values in clear, and there
  * is nothing of the environment left to rewind. A destroy that left records
- * keeps them, for the destroy that takes the rest.
+ * keeps them, for the destroy that deletes the rest.
  */
 
 import type {

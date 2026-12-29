@@ -39,7 +39,7 @@ export const RUN_SENTENCES: readonly Wording[] = [
   ),
   wording(
     'syncNotes.run.createdUnkept',
-    'What this run created could not all be kept ({{why}}): [deleting what it created|removing ' +
+    'What this run created could not all be kept ({{why}}): [deleting it|removing ' +
       'the run] may leave some of it in the target.',
   ),
   wording(

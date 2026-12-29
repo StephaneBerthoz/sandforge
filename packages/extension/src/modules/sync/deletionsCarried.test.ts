@@ -412,8 +412,8 @@ describe('the deletions a delta run carries', () => {
     expect(successes(contacts.outcomes)).toEqual([true]);
     expect(contacts.unanswered).toBe(true);
     expect(contacts.notes).toEqual([
-      'Whether 1 record(s) of Contact went with the record(s) of Account they hang from is not ' +
-        'known, the answer to that delete being lost: the next run looks for them.',
+      'Whether 1 record(s) of Contact were deleted with the record(s) of Account they hang from ' +
+        'is not known, the answer to that delete being lost: the next run looks for them.',
     ]);
     expect(carried.goes(C1)).toBe(false);
     // Neither is said not deleted: the first may be, and stays named.

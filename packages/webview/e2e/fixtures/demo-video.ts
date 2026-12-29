@@ -27,7 +27,7 @@ const devOrg = (alias: string): MockOrg => {
 /** The org filled first, and copied from. */
 export const DEV_ORG = devOrg('DevOrg');
 
-/** The org the account is copied into, and out of which it is taken back. */
+/** The org the account is copied into, and out of which it is deleted. */
 export const TEST_ORG = devOrg('TestOrg');
 
 /** The orgs the Salesforce CLI holds: those two, and a Dev Hub it takes for production. */
@@ -382,7 +382,7 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
     steps: ['Connect', 'Fill', 'Clone', 'Delete'],
     simulated: 'Real screens, simulated orgs',
     opening: {
-      title: 'Fill an empty Salesforce org, copy one account, take it back',
+      title: 'Fill an empty Salesforce org, copy one account, delete it',
       lines: ['With SandForge, in VS Code'],
     },
     closing: {
@@ -396,7 +396,7 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
       empty: 'DevOrg is empty: fill it with demo data.',
       template: 'CRM Starter: 295 linked records, from accounts to cases.',
       filling: 'Shown in full, at the pace of a real org: about eight seconds.',
-      filled: '295 records created, and one button to take them back.',
+      filled: '295 records created, and one button to delete them.',
       toForge: 'Now copy one of these accounts into TestOrg.',
       account: "Paste the account's Id: SandForge shows which one it is.",
       personal: "Anonymize PII replaces the people's names, emails and phones it recognizes.",
@@ -407,8 +407,8 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
       cloning: 'The account goes first, then what hangs from it. Wait cut again.',
       cloned: 'Eight records copied: contacts under made-up names, the account under its own.',
       remove: 'Changed your mind? Delete what this run created.',
-      confirm: "Only those eight records go. Type the org's name to confirm.",
-      removing: 'The account goes last. Here too, the wait is cut.',
+      confirm: "Only those eight records are deleted. Type the org's name to confirm.",
+      removing: 'The account is deleted last. Here too, the wait is cut.',
       removed: 'All eight are gone: TestOrg is empty again.',
       closing: 'SandForge is free, on the VS Code Marketplace.',
     },

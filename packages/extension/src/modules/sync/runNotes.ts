@@ -42,8 +42,8 @@ export const RUN_NOTES = {
     'were deleted first, as Salesforce asks before it deletes an account: the removal of the ' +
     'run cannot bring those relations back.',
   goneWithTheirsUnknown: (records: number, objectApiName: string, parent: string): string =>
-    `Whether ${records} record(s) of ${objectApiName} went with the record(s) of ${parent} ` +
-    'they hang from is not known, the answer to that delete being lost: the next run looks ' +
+    `Whether ${records} record(s) of ${objectApiName} were deleted with the record(s) of ` +
+    `${parent} they hang from is not known, the answer to that delete being lost: the next run looks ` +
     'for them.',
   notComingBack: (records: number, objectApiName: string): string =>
     `${records} record(s) of ${objectApiName} were deleted before a record they hang from or ` +

@@ -27,7 +27,7 @@ import { playwrightFfmpeg, VideoRecorder, webVtt } from './helpers/videoRecorder
 
 /**
  * The product in under two minutes, without sound: an empty org connected,
- * filled, one account cloned into another org, and the clone taken back.
+ * filled, one account cloned into another org, and the clone deleted.
  *
  * Not a test: it is skipped unless `DEMO_VIDEO` names the folder to write to.
  *
@@ -394,7 +394,7 @@ test.describe('Demo video', () => {
       await stage.scrollTo(forge.at('org-ribbon'), { top: 14 });
       await stage.read(600);
 
-      // 4. Take it back: the plan, the org's name typed, then nothing left of it.
+      // 4. Delete it: the plan, the org's name typed, then nothing left of it.
       await stage.step(3);
       await stage.say(say.remove);
       await stage.click(forge.at('forge-results-remove'));
