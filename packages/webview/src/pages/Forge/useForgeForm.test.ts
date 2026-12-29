@@ -808,6 +808,49 @@ describe('useForgeForm reusing the last graph', () => {
     expect(read).toEqual(GRAPH.nodes.map((n) => n.piiFields));
   });
 
+  it('lets go of what a template chose of the personal fields, which this run does not take', () => {
+    // Kept, Review credited the template with the fields the last run had unticked.
+    const contact = {
+      ...GRAPH.nodes[0]!,
+      objectApiName: 'Contact',
+      piiFields: ['LastName', 'Phone'],
+      anonymizeFields: ['LastName'],
+    };
+    useForgeStore.setState({
+      history: [
+        {
+          ...RECORD_RUN,
+          sourceOrgId: 'org-src',
+          graph: { ...GRAPH, nodes: [contact] },
+          config: { ...RECORD_RUN.config!, anonymizePII: true },
+        },
+      ],
+    });
+    const { result } = renderHook(() => useForgeForm());
+    act(() => {
+      result.current.setSourceOrgId('org-src');
+      result.current.setTargetOrgId('org-tgt');
+      result.current.setAnonymize(true);
+      const store = useForgeStore.getState();
+      store.setAnonymizeFieldChoices(
+        [{ objectApiName: 'Contact', fieldNames: ['Email'] }],
+        'standard',
+        'Weekly accounts',
+      );
+      store.setAnonymizationPresetId('preset:gdpr-default');
+    });
+    act(() => result.current.handleReuseLastGraph());
+
+    const state = useForgeStore.getState();
+    expect(state.leftAsReadAgain).toEqual({ Contact: ['Phone'] });
+    expect([
+      state.anonymizeChoicesFrom,
+      state.anonymizeChoicesOf,
+      state.anonymizeFieldChoices,
+      state.anonymizationPresetId,
+    ]).toEqual([null, null, null, '']);
+  });
+
   it('waits for the personal fields the plan brings, as a starter template does', () => {
     const { result } = renderHook(() => useForgeForm());
     const waits = (): boolean | undefined => useForgeStore.getState().personalFieldsRead?.reading;

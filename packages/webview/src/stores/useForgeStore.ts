@@ -363,6 +363,19 @@ function endedStatuses(
   };
 }
 
+/** What a template chose of the personal fields, let go of. */
+function withoutTemplateChoice(
+  state: Pick<ForgeState, 'anonymizeChoicesFrom'>,
+): Partial<ForgeState> {
+  return {
+    anonymizeFieldChoices: null,
+    anonymizeChoicesOf: null,
+    anonymizeChoicesFrom: null,
+    // Its preset goes with it; one picked in Review is the user's own.
+    ...(state.anonymizeChoicesFrom !== null ? { anonymizationPresetId: '' } : {}),
+  };
+}
+
 /** Every node back to idle, keeping what discovery said went wrong with each. */
 function idleNodes(nodes: ForgeGraphNode[]): ForgeGraphNode[] {
   return nodes.map((n: ForgeGraphNode) => ({
@@ -1251,6 +1264,8 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         templateSetAside: null,
         leftAsReadAgain: left,
         personalFieldsRead: { reading: true, notRead: [] },
+        // The run takes the choices of the last one, not a template's.
+        ...withoutTemplateChoice(state),
         // Review names no preset over fields it did not choose.
         ...(Object.keys(left).length === 0 ? { anonymizationPresetId: '' } : {}),
       };
@@ -1887,13 +1902,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   },
 
   dropTemplateChoice(): void {
-    set((state) => ({
-      anonymizeFieldChoices: null,
-      anonymizeChoicesOf: null,
-      anonymizeChoicesFrom: null,
-      // Its preset goes with it; one picked in Review is the user's own.
-      ...(state.anonymizeChoicesFrom !== null ? { anonymizationPresetId: '' } : {}),
-    }));
+    set(withoutTemplateChoice);
   },
 
   addLog(entry: ForgeLogEntry): void {
