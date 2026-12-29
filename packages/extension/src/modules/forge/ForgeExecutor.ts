@@ -358,6 +358,7 @@ import {
 } from './stages/FileCopier.js';
 import {
   ForgeAnonymizer,
+  fieldsAnonymizedOn,
   type ForgeAnonymizeRequest,
   type ForgeRunAnonymization,
 } from './ForgeAnonymizer.js';
@@ -365,7 +366,6 @@ import {
   KeysAsRead,
   anonymizedRepeat,
   collisionGapOf,
-  keyedFieldOf,
   upsertKeyValue,
   writtenByTheRun,
 } from './uniquePersonalFields.js';
@@ -2898,7 +2898,7 @@ interface ExecutionState {
    * the source holds them.
    */
   readonly contactPoints: ContactPointNeutralizer | null;
-  /** Per object no node knows the fields of, the personal fields the detector named. */
+  /** Per object, the fields the run anonymizes, once named from its describe. */
   readonly detectedPersonalFields: Map<string, string[]>;
   /** Per object, the fields anonymized and the short texts read in the rows the run sent. */
   readonly anonymizedAsWritten: AnonymizedAsWritten;
@@ -5597,9 +5597,7 @@ export class ForgeExecutor {
   ): Record<string, unknown>[] {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
-    const named =
-      anonymization.fields[objectApiName] ??
-      this.detectedPersonalFields(state, anonymization, objectApiName, fieldInfos);
+    const named = this.personalFieldsWritten(state, anonymization, objectApiName, fieldInfos);
     const key = write.upsert?.keyAsRead(named, rows, fieldInfos, rename);
     const selected = named.filter((name) => name !== key);
     // In the mode everything, the short texts no rule names (`shortTextsOf`).
@@ -5635,9 +5633,7 @@ export class ForgeExecutor {
       copied: (name) => !config.referenceDataObjects.has(name) && state.writtenObjects.has(name),
       describe: (name) => this.deps.describeFields(sourceOrgId, name),
       as: (name, fields) => {
-        const selected =
-          anonymization.fields[name] ??
-          this.detectedPersonalFields(state, anonymization, name, fields);
+        const selected = this.personalFieldsWritten(state, anonymization, name, fields);
         return anonymizedAs(anonymization, name, selected, fields, fieldMappings[name] ?? {});
       },
       pages: (name, select, most, afterId) =>
@@ -5674,11 +5670,11 @@ export class ForgeExecutor {
   }
 
   /**
-   * The personal fields the run's detector names on an object no node knows
-   * the fields of, named once per object and run: an orphan parent's fields
-   * are asked for each parent fetched.
+   * The fields of an object the run anonymizes ({@link fieldsAnonymizedOn}),
+   * named once per object and run: an orphan parent's fields are asked for
+   * each parent fetched.
    */
-  private detectedPersonalFields(
+  private personalFieldsWritten(
     state: ExecutionState,
     anonymization: ForgeRunAnonymization,
     objectApiName: string,
@@ -5686,8 +5682,7 @@ export class ForgeExecutor {
   ): string[] {
     const known = state.detectedPersonalFields.get(objectApiName);
     if (known) return known;
-    const named =
-      anonymization.personalFieldsOf?.(fieldInfos.map(keyedFieldOf), objectApiName) ?? [];
+    const named = fieldsAnonymizedOn(anonymization, objectApiName, fieldInfos);
     state.detectedPersonalFields.set(objectApiName, named);
     return named;
   }
@@ -17453,8 +17448,7 @@ export class ForgeExecutor {
       const anonymization = config.anonymization;
       const anonymized = new Set(
         state.anonymize && anonymization
-          ? (anonymization.fields[objectApiName] ??
-              this.detectedPersonalFields(state, anonymization, objectApiName, read.fieldInfos))
+          ? this.personalFieldsWritten(state, anonymization, objectApiName, read.fieldInfos)
           : [],
       );
       const neutralized = new Set(

@@ -127,8 +127,12 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
    * intentionally to share the same cached graph.
    *
    * Includes every config field that materially affects the resulting graph
-   * (target org, anonymize, expandOrphanParents, maxRecordsPerObject) so
-   * cache hits never silently swap one configuration for another. A sample
+   * (target org, anonymize and its mode, expandOrphanParents,
+   * maxRecordsPerObject) so cache hits never silently swap one configuration
+   * for another. The mode among them: a node names the personal fields of the
+   * mode it was read in, and the graph of a `standard` run, served to one
+   * that anonymizes everything, had it copy the names of accounts and the
+   * texts as the source holds them. A sample
    * of the whole org (`config.sample`) is not one: it is drawn from the
    * graph of every record, and set on Review once the org is discovered.
    * Keyed by it, every option changed there read a whole org's describes and
@@ -162,6 +166,7 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
       config.customDepth ?? '',
       config.skipEmpty ? 'skipEmpty' : '',
       config.anonymizePII ? 'anonPII' : '',
+      config.anonymizationMode ?? 'standard',
       config.expandOrphanParents ? 'orphan' : '',
       config.maxRecordsPerObject ?? '',
       // The same query counts its root by its WHERE, read as records, and

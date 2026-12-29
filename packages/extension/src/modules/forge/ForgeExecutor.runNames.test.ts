@@ -213,6 +213,7 @@ async function clone(
     unticked = [],
     rowsPerPage = 1,
     onPage,
+    graphReadIn = mode,
   }: {
     refuse?: (soql: string) => boolean;
     /** Whether the connection drops on a statement. */
@@ -224,6 +225,8 @@ async function clone(
     rowsPerPage?: number;
     /** Told each request of a statement read page by page. */
     onPage?: (soql: string) => void;
+    /** The mode the graph names the personal fields of, when not the run's. */
+    graphReadIn?: 'standard' | 'everything';
   } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
@@ -270,7 +273,7 @@ async function clone(
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
     isObjectCreatable: async () => true,
   };
-  const graph = graphOf(mode, source);
+  const graph = graphOf(graphReadIn, source);
   for (const node of graph.nodes) {
     node.anonymizeFields = node.anonymizeFields?.filter((name) => !unticked.includes(name));
   }
@@ -390,6 +393,32 @@ describe('a clone in the mode everything, the names of its other records', () =>
       ...(how.beforeWrite ? {} : WHOLE),
     });
   });
+
+  it.each(WAYS)(
+    'copies no name nor text as the source holds it of a graph read in the standard mode, read %s',
+    async (_way, how) => {
+      const ran = await clone('everything', how, { graphReadIn: 'standard' });
+      const { copies, summary } = ran;
+
+      expect(copies.get(ACME)!['Name']).not.toBe('Acme');
+      expect(copies.get(ORANGE)!['Name']).not.toBe('Orange');
+      expect(copies.get(id('00Q', 1))!['Company']).not.toBe('Globex');
+      const held = JSON.stringify([...copies.values()]);
+      expect(held).not.toMatch(/Marie Dupont|Paul Durand|Rose Martin|Zoe Bell|DUPONT Marie/);
+      // What the run says it anonymized is what it wrote, and a verification compares it.
+      const said = Object.fromEntries(
+        (summary.anonymizedAsWritten ?? []).map((o) => [o.objectApiName, o.fields]),
+      );
+      expect(said['Account']).toEqual(expect.arrayContaining(['Name', 'Description']));
+      expect(said['Lead']).toContain('Company');
+      expect((await verified(ran, SOURCE)).verdict).toBe('clean');
+
+      // The standard mode, asked for, copies them as it did.
+      const { copies: standard } = await clone('standard', how);
+      expect(standard.get(ACME)!['Name']).toBe('Acme');
+      expect(standard.get(ORANGE)!['Description']).toBe('Ask Paul Durand.');
+    },
+  );
 
   it.each(WAYS)('finds no name of the run left in its copies, read %s', async (_way, how) => {
     const verification = await verified(await clone('everything', how), SOURCE);

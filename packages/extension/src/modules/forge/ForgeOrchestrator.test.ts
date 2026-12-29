@@ -178,6 +178,27 @@ describe('ForgeOrchestrator', () => {
       expect(deps.discoveryService.discover).toHaveBeenCalledTimes(4);
     });
 
+    it('discovers again a record discovered in the standard mode once the run anonymizes everything', async () => {
+      // Kept ten minutes, the graph of the first answered the second: it names
+      // the personal fields of the standard mode alone, and the run copied the
+      // names of accounts and the texts while Review said all was anonymized.
+      const everything = createMockGraph();
+      everything.nodes[0].piiFields = ['Name', 'Description'];
+      vi.mocked(deps.discoveryService.discover)
+        .mockResolvedValueOnce(createMockGraph())
+        .mockResolvedValueOnce(everything);
+      const standard = createMockConfig({ anonymizePII: true });
+
+      await orchestrator.discover(standard);
+      const second = await orchestrator.discover({ ...standard, anonymizationMode: 'everything' });
+      expect(second).toBe(everything);
+
+      // A mode left out is the standard one, and each is served its own again.
+      await orchestrator.discover({ ...standard, anonymizationMode: 'standard' });
+      await orchestrator.discover({ ...standard, anonymizationMode: 'everything' });
+      expect(deps.discoveryService.discover).toHaveBeenCalledTimes(2);
+    });
+
     it('should propagate errors from discoveryService', async () => {
       vi.mocked(deps.discoveryService.discover).mockRejectedValue(
         new Error('Cannot resolve root object'),

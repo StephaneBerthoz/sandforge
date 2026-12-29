@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ForgeAnonymizer, SHORT_TEXTS_LINE, runAnonymization } from './ForgeAnonymizer.js';
+import {
+  ForgeAnonymizer,
+  SHORT_TEXTS_LINE,
+  fieldsAnonymizedOn,
+  runAnonymization,
+} from './ForgeAnonymizer.js';
 import type { PIIFieldInfo } from './ForgeAnonymizer.js';
 import type {
   AnonymizationMethod,
@@ -602,6 +607,77 @@ describe('ForgeAnonymizer', () => {
         'BillingCity',
         'Description',
       ]);
+    });
+
+    it('anonymizes what the mode names in the describe of an object whose node was read in another mode, and leaves what was taken out of the selection', () => {
+      const detected = (fields: Array<{ name: string }>): string[] =>
+        fields.filter((f) => /^(?:Phone|Backup_Phone__c)$/.test(f.name)).map((f) => f.name);
+      const node: ForgeGraph['nodes'][number] = {
+        objectApiName: 'Account',
+        recordCount: 1,
+        fieldCount: 8,
+        status: 'idle',
+        progress: 0,
+        included: true,
+        // Read in the standard mode: the name and the text are not named.
+        piiFields: ['Phone', 'Backup_Phone__c', 'Badge__c'],
+        // The user took the backup phone and what the org classifies out of it.
+        anonymizeFields: ['Phone'],
+        orgClassified: { Badge__c: { complianceGroups: ['GDPR'], classification: 'PII' } },
+        level: 0,
+        successCount: 0,
+        failureCount: 0,
+        errors: [],
+        createableFieldCount: 7,
+        estimatedSizeMB: 0,
+        estimatedApiCalls: 1,
+        batchStrategy: 'auto',
+      };
+      const graph: ForgeGraph = {
+        nodes: [node],
+        edges: [],
+        totalRecords: 1,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      };
+      const described = [
+        { name: 'Id', type: 'id', createable: false, updateable: false },
+        { name: 'Name', type: 'string', createable: true, updateable: true },
+        { name: 'Phone', type: 'phone', createable: true, updateable: true },
+        { name: 'Backup_Phone__c', type: 'phone', createable: true, updateable: true },
+        { name: 'Badge__c', type: 'string', createable: true, updateable: true },
+        { name: 'Description', type: 'textarea', createable: true, updateable: true },
+        // Computed by the org: never written, so never anonymized.
+        { name: 'Summary__c', type: 'textarea', createable: false, updateable: false },
+        { name: 'AnnualRevenue', type: 'currency', createable: true, updateable: true },
+        { name: 'Site', type: 'string', createable: true, updateable: true },
+      ];
+      const fieldsOf = (
+        mode: 'standard' | 'everything' | undefined,
+        read: ForgeGraph,
+        object = 'Account',
+      ): string[] =>
+        fieldsAnonymizedOn(runAnonymization(true, read, {}, detected, mode)!, object, described);
+
+      expect(fieldsOf('everything', graph)).toEqual(['Phone', 'Name', 'Description']);
+      // Named by a node read in the mode, and taken out of it: written as read.
+      const chosen = {
+        ...graph,
+        nodes: [{ ...node, piiFields: [...node.piiFields, 'Name', 'Description'] }],
+      };
+      expect(fieldsOf('everything', chosen)).toEqual(['Phone']);
+      // The standard mode takes the selection as it stands.
+      expect(fieldsOf('standard', graph)).toEqual(['Phone']);
+      expect(fieldsOf(undefined, graph)).toEqual(['Phone']);
+      // An object no node knows the fields of, as before.
+      expect(fieldsOf('standard', { ...graph, nodes: [] })).toEqual(['Phone', 'Backup_Phone__c']);
+
+      // A field anonymized whole is no short text read for what it holds.
+      expect(
+        runAnonymization(true, graph, {}, (fields) => [...detected(fields), 'Site'], 'everything')
+          ?.shortTextsOf?.('Account', described)
+          .map((f) => f.name),
+      ).toEqual([]);
     });
 
     it('empties the birthdate and the state, and redacts the long text with the values the row was given', () => {

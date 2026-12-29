@@ -156,7 +156,8 @@ describe('a clone in the mode everything', () => {
   it('keeps no empty entry of an object it anonymized no field of, whose short texts it read', async () => {
     const graph: ForgeGraph = {
       ...GRAPH,
-      nodes: [{ ...NODE, piiFields: [], anonymizeFields: [] }],
+      // The last name, named personal, was taken out of the selection.
+      nodes: [{ ...NODE, anonymizeFields: [] }],
     };
     const { sent, summary } = await runOf(graph, 'everything');
 

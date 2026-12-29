@@ -81,6 +81,13 @@ export interface ForgeRunAnonymization {
    * anonymization on it — none when the user deselected them all.
    */
   fields: Record<string, string[]>;
+  /**
+   * In the mode `everything`, per object of `fields`, the personal fields its
+   * node named: what was there to select from. A personal field that is not
+   * among them was never shown to anyone, and is anonymized
+   * ({@link fieldsAnonymizedOn}). Absent in the mode `standard`.
+   */
+  shown?: Record<string, ReadonlySet<string>>;
   /** The method Review holds for each PII category. */
   methods: ForgeAnonymizationMethods;
   /**
@@ -235,9 +242,13 @@ export function runAnonymization(
 ): ForgeRunAnonymization | undefined {
   if (!anonymizePII) return undefined;
   const fields: Record<string, string[]> = {};
+  const shown: Record<string, ReadonlySet<string>> = {};
   const classes: Record<string, Record<string, PiiClassification>> = {};
   for (const node of graph.nodes) {
-    if (knowsItsFields(node)) fields[node.objectApiName] = [...node.anonymizeFields];
+    if (knowsItsFields(node)) {
+      fields[node.objectApiName] = [...node.anonymizeFields];
+      shown[node.objectApiName] = new Set(fieldsNamedOn(node));
+    }
     const classified = Object.entries(node.orgClassified ?? {});
     if (classified.length > 0) {
       classes[node.objectApiName] = Object.fromEntries(
@@ -263,38 +274,75 @@ export function runAnonymization(
     ...(Object.keys(classes).length > 0 ? { classes } : {}),
     ...(ofAnObject ? { personalFieldsOf: ofAnObject } : {}),
     ...(everything
-      ? { everything: true as const, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
+      ? { everything: true as const, shown, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
       : {}),
   };
+}
+
+/** The fields a node names personal, its selection and the org's classification among them. */
+function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
+  return [
+    ...(node.piiFields ?? []),
+    ...node.anonymizeFields,
+    ...Object.keys(node.orgClassified ?? {}),
+  ];
+}
+
+/**
+ * The fields of an object a run anonymizes, from the object's describe as the
+ * run reads it: those selected on its node, or, no node knowing its fields,
+ * those the run names in the describe.
+ *
+ * In the mode `everything`, the selection alone is not taken: the graph a run
+ * is handed may have been read under another mode, or before an admin added a
+ * field, and what its nodes did not name was written as the source holds it
+ * while the run said it anonymized everything. Each personal field the mode
+ * names in the describe and the node did not is anonymized with the selection
+ * ({@link ForgeRunAnonymization.shown}); one the node named and the user took
+ * out of the selection is written as read, as they chose. Of what an insert or
+ * an update writes alone: a field the org computes is never written.
+ *
+ * @param described - The object's source fields, as its describe gives them.
+ */
+export function fieldsAnonymizedOn(
+  { fields, shown, personalFieldsOf }: ForgeRunAnonymization,
+  objectApiName: string,
+  described: readonly ShortTextField[],
+): string[] {
+  const selected = fields[objectApiName];
+  const named = (read: readonly ShortTextField[]): string[] =>
+    personalFieldsOf?.(read.map(keyedFieldOf), objectApiName) ?? [];
+  if (selected === undefined) return named(described);
+  const known = shown?.[objectApiName];
+  if (known === undefined) return selected;
+  const written = described.filter((f) => f.createable !== false || f.updateable !== false);
+  return [...selected, ...named(written).filter((name) => !known.has(name))];
 }
 
 /**
  * The short texts of a run in the mode `everything`, per object: the one-line
  * fields no rule names (`shortTextsOf`), what the rules name being what
  * discovery named on the object's node — the user's selection aside: a field
- * taken out of the selection is written as read, never redacted — or, for an
- * object no node knows the fields of, what the run's detector names, once per
- * object. A field the target holds unique, or as an External ID, under the
- * name it is written by, is none either.
+ * taken out of the selection is written as read, never redacted — and what
+ * the run's detector names in its describe, once per object: a field the node
+ * did not name is anonymized whole ({@link fieldsAnonymizedOn}). A field the
+ * target holds unique, or as an External ID, under the name it is written by,
+ * is none either.
  */
 function shortTextsOfRun(
   graph: ForgeGraph,
   personalFieldsOf: ((fields: PIIFieldInfo[], objectApiName?: string) => string[]) | undefined,
 ): NonNullable<ForgeRunAnonymization['shortTextsOf']> {
+  const onNodes = new Map(graph.nodes.map((node) => [node.objectApiName, fieldsNamedOn(node)]));
   const named = new Map<string, string[]>();
-  for (const node of graph.nodes) {
-    if (!knowsItsFields(node)) continue;
-    named.set(node.objectApiName, [
-      ...(node.piiFields ?? []),
-      ...node.anonymizeFields,
-      ...Object.keys(node.orgClassified ?? {}),
-    ]);
-  }
   return (objectApiName, described, rename = {}, target = []) => {
     const typed = described.map((field) => ({ ...field, type: field.type ?? '' }));
     let ruled = named.get(objectApiName);
     if (!ruled) {
-      ruled = personalFieldsOf?.(typed.map(keyedFieldOf), objectApiName) ?? [];
+      ruled = [
+        ...(onNodes.get(objectApiName) ?? []),
+        ...(personalFieldsOf?.(typed.map(keyedFieldOf), objectApiName) ?? []),
+      ];
       named.set(objectApiName, ruled);
     }
     // A key of the target under the name the field is written by: the
