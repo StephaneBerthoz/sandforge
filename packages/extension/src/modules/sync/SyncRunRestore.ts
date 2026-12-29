@@ -858,7 +858,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       items: readonly T[],
     ): Promise<Map<T, RecordRead<ChangedSince>>> => {
       const dates = await changedSinceRead(
-        org,
+        dated,
         object,
         items.map(({ record: { Id } }): ReadRecord => ({ ...now.get(recordKey(Id)), Id })),
         ownKeys,

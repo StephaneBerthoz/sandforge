@@ -467,40 +467,57 @@ describe('the removal of a run whose overwritten records someone changed while i
     ]);
   });
 
-  it('gives back the relations of emails, which keep no date of their last change', async () => {
-    const [mine, theirs] = ids('0CZ', 2);
-    for (const Id of [mine, theirs]) {
-      org.add(EMAIL_RELATION, { Id, CreatedById: INTEGRATION, RelationId: CONTACTS[0] }, sec(20));
-    }
-    // Tied to someone else since the run.
-    org.touch(EMAIL_RELATION, theirs, sec(400));
-    const query = org.query.bind(org);
-    org.query = async (soql) => {
-      const [column] = /LastModified(?:Date|ById)/.exec(soql) ?? [];
-      if (column !== undefined && soql.includes(` FROM ${EMAIL_RELATION}`)) {
-        throw new Error(`INVALID_FIELD: No such column '${column}' on entity '${EMAIL_RELATION}'.`);
+  it.each([
+    ['since the run', false],
+    ['as its update is on its way', true],
+  ])(
+    `gives back the relations of emails, which keep no date of their last change, but for the one changed %s`,
+    async (_when, onItsWay) => {
+      const [mine, theirs] = ids('0CZ', 2);
+      for (const Id of [mine, theirs]) {
+        org.add(EMAIL_RELATION, { Id, CreatedById: INTEGRATION, RelationId: CONTACTS[0] }, sec(20));
       }
-      return query(soql);
-    };
-    const over = {
-      created: [],
-      overwritten: [{ objectApiName: EMAIL_RELATION, backup: BACKUP, ids: [mine, theirs] }],
-    };
-    const before: BackupReader = {
-      batches: async () => ({
-        async *[Symbol.asyncIterator]() {
-          yield [mine, theirs].map((Id) => ({ Id, RelationId: BOSS }));
-        },
-      }),
-    };
+      // Tied to someone else since the run.
+      const changed = (): void => org.touch(EMAIL_RELATION, theirs, sec(400));
+      if (!onItsWay) changed();
+      const update = org.update.bind(org);
+      let updates = 0;
+      org.update = async (...call) => {
+        if (onItsWay && ++updates === 1) changed();
+        return update(...call);
+      };
+      const query = org.query.bind(org);
+      org.query = async (soql) => {
+        const [column] = /LastModified(?:Date|ById)/.exec(soql) ?? [];
+        if (column !== undefined && soql.includes(` FROM ${EMAIL_RELATION}`)) {
+          throw new Error(
+            `INVALID_FIELD: No such column '${column}' on entity '${EMAIL_RELATION}'.`,
+          );
+        }
+        return query(soql);
+      };
+      const over = {
+        created: [],
+        overwritten: [{ objectApiName: EMAIL_RELATION, backup: BACKUP, ids: [mine, theirs] }],
+      };
+      const before: BackupReader = {
+        batches: async () => ({
+          async *[Symbol.asyncIterator]() {
+            yield [mine, theirs].map((Id) => ({ Id, RelationId: BOSS }));
+          },
+        }),
+      };
 
-    const { givenBack } = await previewed(false, undefined, over);
-    expect(givenBack).toMatchObject([{ toGiveBack: 1, changedSince: 1 }]);
+      const { givenBack } = await previewed(false, undefined, over);
+      expect(givenBack).toMatchObject([
+        onItsWay ? { toGiveBack: 2 } : { toGiveBack: 1, changedSince: 1 },
+      ]);
 
-    const result = await remove({ backups: before }, over);
+      const result = await remove({ backups: before }, over);
 
-    expect(back(result, EMAIL_RELATION)).toMatchObject({ restored: 1, keptChanged: 1 });
-    expect(row(EMAIL_RELATION, mine)?.RelationId).toBe(BOSS);
-    expect(row(EMAIL_RELATION, theirs)?.RelationId).toBe(CONTACTS[0]);
-  });
+      expect(back(result, EMAIL_RELATION)).toMatchObject({ restored: 1, keptChanged: 1 });
+      expect(row(EMAIL_RELATION, mine)?.RelationId).toBe(BOSS);
+      expect(row(EMAIL_RELATION, theirs)?.RelationId).toBe(CONTACTS[0]);
+    },
+  );
 });
