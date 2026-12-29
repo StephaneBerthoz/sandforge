@@ -30,6 +30,7 @@ import { to18 } from '../../core/common/salesforceId.js';
 import type { DataSync, OperationOutcome } from './DataSync.js';
 import { RUN_NOTES } from './runNotes.js';
 import { writesEmailRelations } from './syncEmailRelations.js';
+import { emailTasksCheckLines } from './syncEmailTasks.js';
 import type { SyncCopyReplaced } from './SyncIdMap.js';
 import { stampOf } from './syncOverwrites.js';
 import type { HeldStamp } from './SyncRunCreations.js';
@@ -318,12 +319,18 @@ export function emailsTiedLateNote(emails: number): string {
   );
 }
 
-/** The line the command prints of them under what a run's gate counted. */
-export function emailsTiedLateLines({
-  emailsTiedLate: emails = 0,
-}: Pick<SyncWriteCheck, 'emailsTiedLate'>): string[] {
-  if (emails === 0) return [];
+/**
+ * The lines the command prints of the emails, under what a run's gate counted:
+ * the tasks of those it creates, then those of earlier runs it ties.
+ */
+export function emailsCheckLines(
+  check: Pick<SyncWriteCheck, 'tasksByThePlatform' | 'tasksLinked' | 'emailsTiedLate'>,
+): string[] {
+  const { emailsTiedLate: emails = 0 } = check;
+  const lines = emailTasksCheckLines(check);
+  if (emails === 0) return lines;
   return [
+    ...lines,
     `  beside them, up to ${emails} email(s) an earlier run copied are tied to their contacts: the ` +
       `platform deletes the ${TASK} each names and writes one a contact, which the run gives what ` +
       'the one deleted held, or deletes where the contact has theirs already',

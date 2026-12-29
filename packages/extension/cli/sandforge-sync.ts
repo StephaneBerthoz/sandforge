@@ -302,8 +302,8 @@ import {
   linkedOfTheResult,
   linkedToThePlatformLines,
 } from '../src/modules/sync/directRelations.js';
-import { emailTasksCheckLines, movedWhy } from '../src/modules/sync/syncEmailTasks.js';
-import { emailsTiedLateLines } from '../src/modules/sync/syncLateTies.js';
+import { movedWhy } from '../src/modules/sync/syncEmailTasks.js';
+import { emailsCheckLines } from '../src/modules/sync/syncLateTies.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
 import { TransformPipeline } from '../src/modules/sync/TransformPipeline.js';
 import { targetLookup } from '../src/modules/sync/SyncSimulation.js';
@@ -1774,11 +1774,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         'run links each and does not send it',
     );
   }
-  lines.push(
-    ...directRelationsCheckLines(check),
-    ...emailTasksCheckLines(check),
-    ...emailsTiedLateLines(check),
-  );
+  lines.push(...directRelationsCheckLines(check), ...emailsCheckLines(check));
   const { storage } = check;
   if (storage.verdict === 'unread') {
     lines.push(

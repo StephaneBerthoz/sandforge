@@ -5,7 +5,7 @@ import {
   emailsOfEarlierRuns,
   emailsTiedLate,
   emailsTiedLateAtMost,
-  emailsTiedLateLines,
+  emailsCheckLines,
   withLateTies,
   type LateTiesOfTheRun,
   type SyncLateTiesSettled,
@@ -199,10 +199,10 @@ describe('the emails an earlier run copied', () => {
   });
 
   it('are said under what the gate counted, and not where there is none', () => {
-    expect(emailsTiedLateLines({ emailsTiedLate: 3 })).toEqual([
+    expect(emailsCheckLines({ emailsTiedLate: 3 })).toEqual([
       expect.stringContaining('up to 3 email(s) an earlier run copied'),
     ]);
-    expect(emailsTiedLateLines({})).toEqual([]);
+    expect(emailsCheckLines({})).toEqual([]);
   });
 });
 

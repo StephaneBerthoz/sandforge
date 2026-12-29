@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TASK } from '../../core/common/platformRecords.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import { LoadLateTies, type LateTiesDeps } from './loadLateTies.js';
 
 const EMAIL = 'EmailMessage-000001';
 const KIM = 'Contact-000001';
 const LEE = 'Contact-000002';
-const TASK_OF_KIM = 'Task-000001';
+const TASK_OF_KIM = `${TASK}-000001`;
+const TASK_OF_LEE = `${TASK}-000002`;
 const TYPED = { Status: 'Waiting on someone else', Description: 'Typed here' };
 
 const relation = (n: number, email: string, who: string) => ({
@@ -105,8 +107,8 @@ describe('LoadLateTies', () => {
         Status: 'Deferred',
       },
     ]);
-    mapping.set(TASK_OF_KIM, typed).set('Task-000002', own.id);
-    reused.add(TASK_OF_KIM).add('Task-000002');
+    mapping.set(TASK_OF_KIM, typed).set(TASK_OF_LEE, own.id);
+    reused.add(TASK_OF_KIM).add(TASK_OF_LEE);
     const ties = late();
     await ties.about(RELATIONS, mapping, reused);
     tie();
