@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { groupRecordErrors, parseRecordError } from './record-error-groups.js';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 describe('parseRecordError', () => {
   it('reads the code, the message and the fields of a refusal as the REST path writes it', () => {
     expect(
@@ -54,9 +57,10 @@ describe('parseRecordError', () => {
   it('reads a message holding a long run of spaces at once', () => {
     const text = `FIELD_CUSTOM_VALIDATION_EXCEPTION: x${' '.repeat(100_000)}y`;
 
-    const started = performance.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     const parsed = parseRecordError(text);
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(process.cpuUsage(started).user).toBeLessThan(250_000);
     expect(parsed.code).toBe('FIELD_CUSTOM_VALIDATION_EXCEPTION');
     expect(parsed.fields).toEqual([]);
   });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { cpuCostOf } from '../../test/cpuTime.js';
 import { heldWhile } from '../../test/liveMemory.js';
 import type { MemoryOrgRequest, MemoryQueryPage } from '../../test/memoryRemovalOrg.js';
 import {
@@ -150,25 +151,12 @@ class HugeOrg extends RewindTestOrg {
 const dir = mkdtempSync(join(tmpdir(), 'sandforge-take-memory-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** The most `run` held over what was held before it, in bytes, and the longest it kept the process, in milliseconds. */
+/** The most `run` held over what was held before it, in bytes, and the longest the process worked in one go, in milliseconds. */
 async function costOf<T>(
   run: () => Promise<T>,
-): Promise<{ result: T; most: number; waited: number }> {
-  let waited = 0;
-  let last = performance.now();
-  const beat = (): void => {
-    const now = performance.now();
-    waited = Math.max(waited, now - last);
-    last = now;
-  };
-  const beating = setInterval(beat, 5);
-  try {
-    const { result, most } = await heldWhile(run);
-    beat();
-    return { result, most, waited };
-  } finally {
-    clearInterval(beating);
-  }
+): Promise<{ result: T; most: number; longest: number }> {
+  const { result, longest } = await cpuCostOf(() => heldWhile(run));
+  return { ...result, longest };
 }
 
 /**
@@ -260,7 +248,7 @@ describeShipped('a checkpoint at the ceiling of one object', () => {
 
       // The rows of a million contacts held together take three times this.
       expect(take.most).toBeLessThan(200 * MB);
-      expect(take.waited).toBeLessThan(paced(3_000));
+      expect(take.longest).toBeLessThan(paced(3_000));
 
       const read = org.pages;
       const preview = await costOf(() =>
@@ -271,7 +259,7 @@ describeShipped('a checkpoint at the ceiling of one object', () => {
       expect(preview.result.diff.unread).toEqual([]);
       expect(org.pages).toBe(read);
       expect(preview.most).toBeLessThan(150 * MB);
-      expect(preview.waited).toBeLessThan(paced(5_000));
+      expect(preview.longest).toBeLessThan(paced(5_000));
     },
     paced(240_000),
   );

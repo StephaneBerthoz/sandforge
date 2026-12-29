@@ -211,6 +211,8 @@ describe('openSessionRun — the user a session writes as', () => {
 
 describe('openSessionRun — how far the target’s clock stands', () => {
   it('is kept in the session’s file, for its removal to date its writes by', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const { store, run, write } = session({
       clocked: async () => ({
         soap: {
@@ -226,7 +228,7 @@ describe('openSessionRun — how far the target’s clock stands', () => {
 
     const clock = (await store.get(SESSION))?.clock ?? [];
     expect(clock).toHaveLength(2);
-    for (const { ahead } of clock) expect(Math.abs(ahead - 5 * 60_000)).toBeLessThan(5_000);
+    for (const { ahead } of clock) expect(ahead).toBe(5 * 60_000);
   });
 });
 

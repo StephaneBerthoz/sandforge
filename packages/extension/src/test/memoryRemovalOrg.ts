@@ -587,7 +587,8 @@ export class MemoryRemovalOrg implements RemovalOrg {
     options: MemoryOrgOptions = {},
   ) {
     this.facts = { ...MEMORY_ORG_FACTS, ...options.facts };
-    this.now = options.now ?? Date.now;
+    // Read at each call: the clock a test sets later is this org's too.
+    this.now = options.now ?? (() => Date.now());
     const pageSize = options.pageSize ?? PAGE_SIZE;
     this.pageSize = typeof pageSize === 'number' ? () => pageSize : pageSize;
     this.cursorLimit = options.cursorLimit ?? Number.POSITIVE_INFINITY;

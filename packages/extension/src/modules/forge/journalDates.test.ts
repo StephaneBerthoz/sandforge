@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   datedByTarget,
@@ -133,6 +133,8 @@ describe('datedByTarget', () => {
   });
 
   it('begins no later than the first call when the second pass saved the first record again', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const { target } = holding(
       {
         ...COPIED,
@@ -143,9 +145,7 @@ describe('datedByTarget', () => {
 
     const dated = await datedByTarget(BOUNDS, target, 'run');
 
-    expect(
-      Math.abs(Date.parse(dated?.first ?? '') - Date.parse(BOUNDS.calls?.at ?? '')),
-    ).toBeLessThan(5_000);
+    expect(Date.parse(dated?.first ?? '')).toBe(Date.parse(BOUNDS.calls?.at ?? ''));
     expect(dated?.last).toBe('2026-10-13T10:02:01.000Z');
   });
 
@@ -361,8 +361,10 @@ describe('windowStillTold', () => {
 
   it('runs from its first call to when it stopped, on the target’s clock, whatever records are left', async () => {
     const aheadMs = 5 * MINUTE;
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const near = (iso: string | undefined, time: string) =>
-      expect(Math.abs(Date.parse(iso ?? '') - Date.parse(time) - aheadMs)).toBeLessThan(5_000);
+      expect(Date.parse(iso ?? '') - Date.parse(time)).toBe(aheadMs);
 
     const none = await windowStillTold(ENDED_WITH_FEED, holding({}, aheadMs).target);
     near(none?.first, '2026-10-13T10:00:01.000Z');

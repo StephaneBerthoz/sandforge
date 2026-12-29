@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BYTES_PER_MB } from '@sandforge/shared';
 import { describeOf } from '../../test/largeOrg';
 import { fitOrg } from '../../test/fitOrg';
+import { cpuCostOf } from '../../test/cpuTime.js';
 import { paced } from '../../test/runnerPace.js';
 import { chooseFitRecords, fitLookupsOf, type FitRecordsInput } from './autopilotFit.js';
 import {
@@ -78,28 +79,6 @@ function describes(): Map<string, ObjectDescribeResult> {
   );
 }
 
-/** The most the event loop waits while `run` runs, and how long it takes, in milliseconds. */
-async function heldWhile<T>(
-  run: () => Promise<T>,
-): Promise<{ result: T; held: number; took: number }> {
-  const began = performance.now();
-  let last = began;
-  let held = 0;
-  const beat = (): void => {
-    const now = performance.now();
-    held = Math.max(held, now - last);
-    last = now;
-  };
-  const beating = setInterval(beat, 5);
-  try {
-    const result = await run();
-    beat();
-    return { result, held, took: performance.now() - began };
-  } finally {
-    clearInterval(beating);
-  }
-}
-
 /**
  * Run as the extension ships, never under Stryker, whose workers it names
  * (STRYKER_MUTATOR_WORKER): instrumented, a million records through counted
@@ -155,7 +134,7 @@ describeShipped('a plan of a million records drawn to fit its target', () => {
           throw new Error('A plan with no parent reads none.');
         },
       };
-      const { result: chosen, held, took } = await heldWhile(() => chooseFitRecords(input));
+      const { result: chosen, worked, longest } = await cpuCostOf(() => chooseFitRecords(input));
 
       const accounts = chosen.kept.get('Account') ?? [];
       const contacts = chosen.kept.get('Contact') ?? [];
@@ -173,8 +152,8 @@ describeShipped('a plan of a million records drawn to fit its target', () => {
         inTenth[Math.floor((Number(row.Id.slice(3, 15)) - 1) / (ACCOUNTS / 10))]++;
       for (const kept of inTenth)
         expect(Math.abs(kept - accounts.length / 10)).toBeLessThanOrEqual(1);
-      expect(took).toBeLessThan(paced(30_000));
-      expect(held).toBeLessThan(paced(3_000));
+      expect(worked).toBeLessThan(paced(30_000));
+      expect(longest).toBeLessThan(paced(3_000));
     },
     paced(240_000),
   );

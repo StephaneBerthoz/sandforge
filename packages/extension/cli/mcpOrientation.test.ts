@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 import { commandOf, typedWord } from './invocation.js';
@@ -453,30 +453,30 @@ describe.skipIf(process.platform === 'win32')(
     }, 20_000);
 
     it('stops sf as the server stops, and says so; a server already stopped never starts it', async () => {
-      const done = join(folder, 'done');
-      writeFileSync(
-        join(bin, 'sf'),
-        `#!/bin/sh\n/bin/sleep 1\necho done > '${done}'\nprintf '%s\\n' '{}'\n`,
-      );
+      const started = join(folder, 'started');
+      // Left to itself, sf would answer in ten minutes, past the end of this test.
+      writeFileSync(join(bin, 'sf'), `#!/bin/sh\necho $$ >> '${started}'\nexec /bin/sleep 600\n`);
       chmodSync(join(bin, 'sf'), 0o755);
       const env = { PATH: bin, HOME: folder };
+      const startedSf = (): number[] =>
+        existsSync(started) ? readFileSync(started, 'utf8').trim().split('\n').map(Number) : [];
       const stopping = new AbortController();
-      setTimeout(() => stopping.abort(), 100);
 
-      const started = Date.now();
-      const run = await sfOrgListReader({ env })(stopping.signal);
-      const took = Date.now() - started;
+      const running = sfOrgListReader({ env })(stopping.signal);
+      await vi.waitFor(() => expect(startedSf()[0]).toBeGreaterThan(0));
+      stopping.abort();
+      const run = await running;
       const answer = await orgsAnswer(() => Promise.resolve(run), ANY_ORG);
       const before = await sfOrgListReader({ env })(AbortSignal.abort());
-      await new Promise((resolve) => setTimeout(resolve, 1_500));
 
       expect(run.ended).toEqual({ stopped: true });
-      expect(took).toBeLessThan(900);
       expect(textOf(answer)).toContain('was stopped as this server stopped');
-      // Stopped, sf never wrote what it would have once its second was up.
-      expect(existsSync(done)).toBe(false);
       expect(before.ended).toEqual({ stopped: true });
-    }, 20_000);
+      // One sf was started, and it is gone.
+      const [sf, ...others] = startedSf();
+      expect(others).toEqual([]);
+      await vi.waitFor(() => expect(() => process.kill(sf, 0)).toThrow(/ESRCH/));
+    });
   },
 );
 

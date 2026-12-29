@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
@@ -374,9 +375,9 @@ describe('NonReidentificationControl — a redacted text', () => {
     const free = `${'texte'.repeat(20_000)}!`;
     extracted.objects[0].records[0].fields.Free__c = free;
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const report = control.run(extracted, withFree(free), redacting);
-    expect(performance.now() - started).toBeLessThan(2_500);
+    expect(worked()).toBeLessThan(2_500);
     expect(report.passed).toBe(true);
   });
 

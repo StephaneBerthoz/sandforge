@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { cpuTimer } from '../../../test/cpuTime.js';
 import { escapeUserData, wrapAsUserData, stringifyAndEscape } from './escapeUserData.js';
 
 describe('escapeUserData', () => {
@@ -47,9 +48,9 @@ describe('escapeUserData', () => {
   });
 
   it('handles a very long string (50_000 chars) in linear time', () => {
-    const start = Date.now();
+    const worked = cpuTimer();
     const result = escapeUserData('<'.repeat(50_000));
-    const elapsed = Date.now() - start;
+    const elapsed = worked();
     expect(result.length).toBe(50_000 * 4); // each '<' → '&lt;'
     // Smoke bound against a quadratic implementation (50k² would take
     // seconds), not a benchmark: generous enough for loaded CI workers.

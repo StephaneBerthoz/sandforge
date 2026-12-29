@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { cardNumbersIn, isNamedAnIban, isNamedNoCard, readsAsACard } from './cardNumbersInText.js';
 
 /** What a text's card numbers read as, each as written. */
@@ -343,9 +344,9 @@ describe('cardNumbersIn', () => {
       ['a letter after each group', '4111 1111 1111 1111a '],
     ]) {
       const text = `${unit.repeat(Math.ceil(100_000 / unit.length))}x`;
-      const started = performance.now();
+      const worked = cpuTimer();
       cardNumbersIn(text);
-      expect(performance.now() - started, name).toBeLessThan(2_000);
+      expect(worked(), name).toBeLessThan(2_000);
     }
   });
 });

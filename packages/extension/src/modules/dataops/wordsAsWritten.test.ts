@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
 /** Every stretch of a text a value is found in, as the text writes it. */
@@ -110,9 +111,9 @@ describe('WordsAsWritten', () => {
 
   it('reads a long text in time', () => {
     const text = `${'Élodie appelle le client demain. '.repeat(20_000)}JEAN PIERRE`;
-    const start = performance.now();
+    const worked = cpuTimer();
     expect(foundIn('Jean-Pierre', text)).toEqual(['JEAN PIERRE']);
     expect(withoutAccents(text).endsWith('jean pierre')).toBe(true);
-    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(worked()).toBeLessThan(3_000);
   });
 });

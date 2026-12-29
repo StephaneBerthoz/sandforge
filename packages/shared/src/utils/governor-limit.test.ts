@@ -8,6 +8,9 @@ import {
   limitIn,
 } from './governor-limit.js';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 /**
  * What a trap org answered every row of an insert of 200, and every record of
  * a delete of 116, its trigger running a query per record: the same code and
@@ -158,9 +161,10 @@ describe('automationOf', () => {
   it('reads a long run of dotted words naming no stack line at once', () => {
     const text = `System.LimitException: Too many Trigger.${'Trigger..'.repeat(50_000)}`;
 
-    const started = performance.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     const automation = automationOf(text);
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(process.cpuUsage(started).user).toBeLessThan(250_000);
     expect(automation).toBeUndefined();
   });
 

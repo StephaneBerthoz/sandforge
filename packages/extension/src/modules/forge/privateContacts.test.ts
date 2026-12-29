@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { forgeGapId } from '@sandforge/shared';
+import { cpuTimer } from '../../test/cpuTime.js';
 import {
   DIRECT_RELATION_LEFT,
   OF_A_PRIVATE_CONTACT,
@@ -1257,13 +1258,13 @@ describe('PrivateContacts, of a run taken up', () => {
     const rows = Array.from({ length: 2_000 }, (_, n) => ({ ContactId: contactAt(n * 50) }));
     const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const held = await kept.held('AccountContactRelation', rows, ofARun(remapper, store));
     const again = await kept.held('AccountContactRelation', rows, ofARun(remapper, store));
 
     expect(held.size).toBe(2_000);
     expect(again.size).toBe(2_000);
-    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(worked()).toBeLessThan(10_000);
   });
 });
 

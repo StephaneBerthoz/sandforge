@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { DependencyGraphBuilder, type GraphObjectDescribe } from './DependencyGraphBuilder.js';
 
 /** Helper: create a simple describe with optional reference fields. */
@@ -367,9 +368,9 @@ describe('DependencyGraphBuilder', () => {
       recordCounts.set(name, i * 100);
     }
 
-    const start = performance.now();
+    const worked = cpuTimer();
     const graph = builder.build(describes, recordCounts);
-    const elapsed = performance.now() - start;
+    const elapsed = worked();
 
     expect(elapsed).toBeLessThan(100);
     expect(graph.nodes).toHaveLength(50);

@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
@@ -413,11 +414,11 @@ describe('FrozenDatasetLoader — preview of a load', () => {
       ),
     );
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const plan = await new FrozenDatasetLoader(makeDeps(refusingWriter(), sasDir, s)).planLoad(
       options(s.dataset, sasDir, { reload: true }),
     );
-    const took = performance.now() - started;
+    const took = worked();
 
     expect(plan.perObject.find((o) => o.objectApiName === 'Contact')?.toPurge).toBe(100_000);
     // Copied at each record it takes, the list alone took a minute at this count.

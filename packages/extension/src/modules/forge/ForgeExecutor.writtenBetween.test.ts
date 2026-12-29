@@ -501,11 +501,13 @@ describe('ForgeExecutor, the target’s clock kept in the journal', () => {
   }
 
   it('reads it as the run first writes, and as it ends', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const { orgTime, kept } = await clockedBy();
 
     expect(orgTime.mock.calls).toEqual([['tgt'], ['tgt']]);
     expect(kept).toHaveLength(2);
-    for (const { ahead } of kept) expect(Math.abs(ahead + 3_600_000)).toBeLessThan(5_000);
+    for (const { ahead } of kept) expect(ahead).toBe(-3_600_000);
   });
 
   it('asks nothing for a dry run, which keeps no journal of writes', async () => {

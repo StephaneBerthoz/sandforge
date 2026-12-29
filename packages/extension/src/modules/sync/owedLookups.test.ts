@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import {
   LookupsOwedByRun,
   OWED_IDS_PER_STATEMENT,
@@ -515,7 +516,7 @@ describe('payOwedLookups', () => {
       ]),
     );
     let statements = 0;
-    const started = Date.now();
+    const worked = cpuTimer();
     const { payment, setLookups, settle } = paymentOf([], {
       owed: new Map([['Account', owed]]),
       links,
@@ -535,7 +536,7 @@ describe('payOwedLookups', () => {
     expect(setLookups.mock.calls.reduce((sum, call) => sum + call[1].length, 0)).toBe(count);
     expect(settle.mock.calls.reduce((sum, call) => sum + call[1].length, 0)).toBe(count);
     expect(paid[0]).toMatchObject({ set: count, held: 0, kept: [] });
-    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(worked()).toBeLessThan(10_000);
   });
 });
 

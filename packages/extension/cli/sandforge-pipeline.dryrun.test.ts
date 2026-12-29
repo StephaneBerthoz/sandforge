@@ -93,8 +93,8 @@ describe('sandforge pipeline run --dry-run', () => {
       ],
       seedTemplates: { [ACCOUNTS_TEMPLATE.id]: ACCOUNTS_TEMPLATE },
     });
-    const startedAt = Date.now();
 
+    // Its delay of an hour is not waited for: the run ends within this test's limit.
     const run = await world.run([
       'run',
       '--file',
@@ -106,7 +106,6 @@ describe('sandforge pipeline run --dry-run', () => {
     ]);
 
     expect(run.code).toBe(0);
-    expect(Date.now() - startedAt).toBeLessThan(30_000);
     const answer = JSON.parse(run.stdout) as {
       dryRun: boolean;
       status: string;

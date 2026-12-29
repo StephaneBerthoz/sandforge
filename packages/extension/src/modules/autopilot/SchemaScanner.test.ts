@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { DEFAULT_SCAN_OBJECTS, SchemaScanner } from './SchemaScanner';
 import { countingConnection, fakeId, largeOrg, type LargeOrgField } from '../../test/largeOrg';
 import type {
@@ -1857,12 +1858,12 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
       },
     };
 
-    const started = Date.now();
+    const worked = cpuTimer();
     const found = await new SchemaScanner().lookupsPastTheCut(source, scan);
 
     expect(found.lookups).toEqual([
       { objectApiName: 'Opportunity', field: 'AccountId', target: 'Account', records: N / 10 },
     ]);
-    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(worked()).toBeLessThan(10_000);
   });
 });

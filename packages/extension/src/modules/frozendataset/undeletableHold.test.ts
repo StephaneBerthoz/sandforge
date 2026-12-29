@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import {
   deactivateWhatHoldsThem,
   deactivatedHoldReads,
@@ -449,9 +450,9 @@ describe('keptUnderDeactivated', () => {
     // One more holds nothing: what is left of the purge is read too.
     const residuals = new Map([['Account', [...accounts, 'a01000000000001AAA']]]);
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const kept = await keptUnderDeactivated(reads, residuals, DECLARED);
-    const took = performance.now() - started;
+    const took = worked();
 
     expect(kept).toEqual({ Account: 100_000 });
     expect([...residuals]).toEqual([['Account', ['a01000000000001AAA']]]);

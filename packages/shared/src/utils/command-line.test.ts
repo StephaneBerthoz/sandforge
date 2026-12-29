@@ -7,6 +7,9 @@ import {
   sandforgeDryRunLine,
 } from './command-line';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 describe('SF_ALIAS_RE', () => {
   it('takes an alias or a username as sf takes either, and no word a shell or sf would read otherwise', () => {
     for (const word of ['DEV', 'my_sb.2', 'ci+dev@example.com', '_x-1']) {
@@ -51,9 +54,10 @@ describe('fileNameOf', () => {
   });
 
   it('trims a long run of dashes in linear time', () => {
-    const started = Date.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     fileNameOf(`a${'-'.repeat(200_000)}`, '', 'x');
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(process.cpuUsage(started).user).toBeLessThan(1_000_000);
   });
 });
 

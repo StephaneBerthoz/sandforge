@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../src/test/cpuTime.js';
 import { saidLine, saidLines, saidList, saidThrown } from './saidLine.js';
 
 /** What a trigger of the target throws on four lines, one of them a command to a GitHub job. */
@@ -36,9 +37,9 @@ describe('saidLine', () => {
   });
 
   it('takes as long as its text is, however many blanks it holds', () => {
-    const started = performance.now();
+    const worked = cpuTimer();
     expect(saidLine(`a${' '.repeat(400_000)}\n${'\t'.repeat(400_000)}b`)).toBe('a b');
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(worked()).toBeLessThan(2_000);
   });
 });
 

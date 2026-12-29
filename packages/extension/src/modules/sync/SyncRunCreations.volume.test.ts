@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { SeedRunCreations } from '../seed/SeedRunCreations';
 import { SyncRunCreations, readRunFile, type SyncRunCreationsDeps } from './SyncRunCreations';
 
@@ -13,7 +14,7 @@ import { SyncRunCreations, readRunFile, type SyncRunCreationsDeps } from './Sync
  */
 
 const CALLS = 50_000;
-/** Ample for a slow runner: each part takes one or two seconds on a laptop. */
+/** Ample for a slow runner, in the processor's time: each part takes one or two seconds on a laptop. */
 const WITHIN_MS = 20_000;
 const MB = 1024 * 1024;
 
@@ -65,7 +66,7 @@ describe('the file of a run at a hundred thousand lines', () => {
       targetOrgId: 'tgt-org',
     });
     const before = heapHeld();
-    const started = performance.now();
+    const worked = cpuTimer();
 
     for (let n = 0; n < CALLS; n++) {
       const ids = [fakeId('001', n)];
@@ -75,15 +76,15 @@ describe('the file of a run at a hundred thousand lines', () => {
     }
     expect(await recorder.flush()).toBeUndefined();
 
-    expect(performance.now() - started).toBeLessThan(WITHIN_MS);
+    expect(worked()).toBeLessThan(WITHIN_MS);
     // It holds nothing of a call answered: the lines alone, kept, weigh 17 MB.
     expect(heapHeld() - before).toBeLessThan(4 * MB);
     const lines = readFileSync(join(folder, 'run'), 'utf8').split('\n').filter(Boolean);
     expect(lines).toHaveLength(1 + 2 * CALLS);
 
-    const reading = performance.now();
+    const read = cpuTimer();
     const run = await store.get('run-1');
-    expect(performance.now() - reading).toBeLessThan(WITHIN_MS);
+    expect(read()).toBeLessThan(WITHIN_MS);
     expect(run?.created[0]?.ids).toHaveLength(CALLS);
     expect(run?.inFlight).toBeUndefined();
   }, 60_000);
@@ -94,7 +95,7 @@ describe('the file of a run at a hundred thousand lines', () => {
       targetOrgId: 'tgt-org',
     });
     const before = heapHeld();
-    const started = performance.now();
+    const worked = cpuTimer();
 
     for (let n = 0; n < CALLS; n++) {
       await recorder.sending('Account', 1);
@@ -102,7 +103,7 @@ describe('the file of a run at a hundred thousand lines', () => {
     }
     expect(await recorder.unwritten?.()).toBeUndefined();
 
-    expect(performance.now() - started).toBeLessThan(WITHIN_MS);
+    expect(worked()).toBeLessThan(WITHIN_MS);
     // The ids alone, 8 MB of them, which the run's end tells from new ones.
     expect(heapHeld() - before).toBeLessThan(14 * MB);
     expect(readRunFile(readFileSync(join(folder, 'run'), 'utf8'))?.created[0]?.ids).toHaveLength(
@@ -133,7 +134,7 @@ describe('the file of a run at a hundred thousand lines', () => {
     }));
     const text = (lines: readonly unknown[]) =>
       [head, ...lines.map((line) => JSON.stringify(line))].join('\n');
-    const started = performance.now();
+    const worked = cpuTimer();
 
     expect(readRunFile(text(broken))?.brokenCalls).toHaveLength(CALLS);
     // All but the last, which stays open.
@@ -142,6 +143,6 @@ describe('the file of a run at a hundred thousand lines', () => {
       { objectApiName: 'Account', rows: 200, at: second(CALLS - 1) },
     ]);
 
-    expect(performance.now() - started).toBeLessThan(2 * WITHIN_MS);
+    expect(worked()).toBeLessThan(2 * WITHIN_MS);
   }, 60_000);
 });

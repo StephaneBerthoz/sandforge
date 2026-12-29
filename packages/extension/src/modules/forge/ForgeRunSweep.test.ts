@@ -8,6 +8,7 @@ import type {
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
 import { observeOrgReaction, orgReactionLines } from '../audit/orgReaction.js';
 import { TIED_DEFAULT_FIELDS, tiedTargetOrg } from '../../test/tiedTargetOrg.js';
@@ -1361,12 +1362,12 @@ describe('listSweep: what the platform writes with a record counts against no bo
     );
     const sweepOrg = pagedFast(sweepOrgOf(org.conn as never, 'test'), org);
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const listing = await listSweep(
       sweepOrg,
       runOf([{ objectApiName: 'Account', ids: [BUSINESS, ...persons] }]),
     );
-    const took = performance.now() - started;
+    const took = worked();
 
     expect(listing.found).toEqual([
       expect.objectContaining({ objectApiName: 'Contact', count: 1, classes: expect.anything() }),

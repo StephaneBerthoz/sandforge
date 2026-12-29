@@ -347,18 +347,17 @@ describe('DeviceLogin with the real clock', () => {
       },
     });
     const controller = new AbortController();
-    const started = Date.now();
 
+    // Its next question is minutes away: waited for, this test would not end.
     const waiting = login.awaitApproval(
       LOGIN,
       CLIENT_ID,
-      authorization({ intervalMs: 60_000, expiresAt: Date.now() + SF_DEVICE_CODE_LIFETIME_MS }),
+      authorization({ intervalMs: 3_600_000, expiresAt: Date.now() + SF_DEVICE_CODE_LIFETIME_MS }),
       controller.signal,
     );
     setTimeout(() => controller.abort(), 10);
 
     await expect(waiting).rejects.toBeInstanceOf(DeviceLoginCancelledError);
-    expect(Date.now() - started).toBeLessThan(5_000);
     expect(requests).toBe(0);
   });
 });

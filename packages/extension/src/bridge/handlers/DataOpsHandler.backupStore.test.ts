@@ -1121,6 +1121,7 @@ describe('DataOpsHandler backup record storage', () => {
     it('keeps, on the first start with the retention, the backups taken before it, however old, and takes only later ones once they age', async () => {
       const harness = createHarness({ withStore: false });
       await keep(harness, 'bk-before-upgrade', 'org-1', 400 * DAY);
+      const began = Date.now();
 
       harness.handler.setBackupRecordStore(harness.files.store);
       await harness.handler.sweepBackupFiles();
@@ -1129,7 +1130,7 @@ describe('DataOpsHandler backup record storage', () => {
       expect(harness.config.get('backup:bk-before-upgrade')).toBeDefined();
       expect(harness.files.names()).toEqual(['bk-before-upgrade__Contact.ndjson']);
       const since = Date.parse(harness.config.get<string>('backupRetention:since') ?? '');
-      expect(Date.now() - since).toBeLessThan(60_000);
+      expect(since).toBeGreaterThanOrEqual(began);
 
       // A backup taken after it, once past its age, goes.
       harness.config.set('backupRetention:since', new Date(Date.now() - 60 * DAY).toISOString());

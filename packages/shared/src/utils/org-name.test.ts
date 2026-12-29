@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ALIAS_PLACEHOLDER, aliasWordOf, isOwnAlias, orgDisplayName } from './org-name.js';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 const ORG_ID = '00D000000000001AAA';
 
 describe('orgDisplayName', () => {
@@ -91,9 +94,10 @@ describe('isOwnAlias', () => {
   it('reads a long alias shaped almost as a username at once', () => {
     const alias = `!@!.${'!.'.repeat(50_000)}@`;
 
-    const started = performance.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     const own = isOwnAlias(alias, undefined);
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(process.cpuUsage(started).user).toBeLessThan(250_000);
     expect(own).toBe(true);
   });
 });

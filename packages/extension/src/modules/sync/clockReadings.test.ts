@@ -51,6 +51,8 @@ describe('readClock', () => {
 
 describe('keepOrgClock', () => {
   it('tells the recorder how the target’s time is read, and asks nothing itself', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const getServerTimestamp = vi.fn(async () => ({
       timestamp: new Date(Date.now() - 60_000).toISOString(),
     }));
@@ -61,7 +63,7 @@ describe('keepOrgClock', () => {
     expect(getServerTimestamp).not.toHaveBeenCalled();
     const [read] = orgClock.mock.calls[0] as [() => ReturnType<typeof readClock>];
     const reading = await read();
-    expect(Math.abs((reading?.ahead ?? 0) + 60_000)).toBeLessThan(5_000);
+    expect(reading?.ahead).toBe(-60_000);
   });
 
   it('reads nothing on a connection with no SOAP client, and takes no recorder or one that keeps none', async () => {

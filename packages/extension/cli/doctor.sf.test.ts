@@ -108,18 +108,17 @@ describe('sandforge doctor, against an sf that is a process of its own', () => {
   });
 
   it('stops an sf that does not answer at its limit, and the list of orgs with it', async () => {
-    const started = Date.now();
-    const code = await doctor('setTimeout(() => undefined, 20_000);', {
+    // Waited for to its end, an hour away, the report would not come.
+    const code = await doctor('setTimeout(() => undefined, 3_600_000);', {
       json: true,
       sfTimeoutMs: 1_500,
     });
 
     expect(code).toBe(1);
-    expect(Date.now() - started).toBeLessThan(15_000);
     const sf = answer().checks.find((line) => line.check === 'sf');
     expect(sf?.said).toMatch(/did not say its version within 2 s\.$/);
     expect(answer().checks.find((line) => line.check === 'orgs')?.status).toBe('warn');
-  }, 30_000);
+  });
 
   it('asks for a first sign-in where sf holds no org', async () => {
     const code = await doctor(

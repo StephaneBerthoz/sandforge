@@ -733,15 +733,9 @@ describe('a users run that failed before it began', () => {
     const b = write('uat-bots', { bots: users(PAUL, ERP) });
     failNextApply = true;
     expect((await env('apply', '--file', a, '--yes')).code).toBe(1);
-    let began: number | undefined;
-    onScript = (script, args) => {
-      if (script === 'sandforge-users' && args[0] === 'apply' && !args.includes('--dry-run')) {
-        began ??= Date.now();
-      }
-    };
-    const failedAt = Date.now();
+    // Half a minute after, whatever the machine takes over the two.
+    vi.setSystemTime(Date.now() + 30_000);
     expect((await env('apply', '--file', b, '--yes')).code).toBe(0);
-    expect((began ?? Infinity) - failedAt).toBeLessThanOrEqual(30_000);
 
     expect((await env('apply', '--file', a, '--yes')).code).toBe(0);
 

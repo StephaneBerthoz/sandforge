@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { AutopilotEdge } from '@sandforge/shared';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { RecordIdRemapper } from './RecordIdRemapper';
 
 describe('RecordIdRemapper', () => {
@@ -226,9 +227,9 @@ describe('RecordIdRemapper', () => {
       LastName: `Contact_${idx}`,
     }));
 
-    const start = performance.now();
+    const worked = cpuTimer();
     const result = remapper.remapRecords(records, edges, 'Contact');
-    const elapsed = performance.now() - start;
+    const elapsed = worked();
 
     expect(result.remapped).toBe(100);
     expect(result.missing).toBe(0);

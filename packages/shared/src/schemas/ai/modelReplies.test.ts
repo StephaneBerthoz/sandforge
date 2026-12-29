@@ -14,6 +14,9 @@ import {
 import { BUILT_IN_SCENARIO_PACKS } from '../../constants/scenario-packs.js';
 import type { ScenarioPack } from '../../types/scenario.types.js';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 describe('parseModelJson', () => {
   it('reads JSON the model wrapped in a markdown fence', () => {
     const reply = '```json\n{"soql": "SELECT Id FROM Account"}\n```';
@@ -48,9 +51,10 @@ describe('parseModelJson', () => {
   it('answers at once when a reply opens a fence and never closes it', () => {
     const reply = '```' + ' '.repeat(3000) + 'x';
 
-    const started = performance.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     expect(() => parseModelJson(NL2SOQLReplySchema, reply)).toThrow(/not valid JSON/);
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(process.cpuUsage(started).user).toBeLessThan(250_000);
   });
 });
 

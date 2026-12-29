@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { to18 } from '../../../core/common/salesforceId.js';
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
+import { cpuTimer } from '../../../test/cpuTime.js';
 import { nodeBackupFiles } from '../../dataops/BackupRecordStore.js';
 import { FrozenDatasetLoader } from '../../frozendataset/FrozenDatasetLoader.js';
 import { SasPathGuard } from '../../frozendataset/SasPathGuard.js';
@@ -64,9 +65,10 @@ const PEAK_BOUND = 512 * 1024 * 1024;
  * quick as ever. The dry run and the load walk the same records on the same
  * machine a moment later, so its share of their time holds wherever it runs:
  * from 0.33 to 1.21 over 41 runs of 18 to 20 November on the three CI
- * systems, with and without coverage. A conversion that copies a list at
- * each record grows with the square of the records and took 7.6 to 9.3
- * times as long as they did.
+ * systems, with and without coverage. In the time the processor works, as it
+ * is counted here, it is from 0.95 to 1.18, alone or beside six busy loops.
+ * A conversion that copies a list at each record grows with the square of the
+ * records and took 7.6 to 9.3 times as long as they did.
  */
 const CONVERT_PER_PLAN_AND_LOAD = 3;
 
@@ -331,11 +333,11 @@ describeShipped('a replay of a checkpoint at the bound it refuses past', () => {
       }, 1_000);
       const timed: Record<string, number> = {};
       const time = async <T>(step: string, run: () => Promise<T>): Promise<T> => {
-        const started = performance.now();
+        const worked = cpuTimer();
         try {
           return await run();
         } finally {
-          timed[step] = Math.round(performance.now() - started);
+          timed[step] = Math.round(worked());
           held = Math.max(held, heapNow());
           collect();
           peak = Math.max(peak, heapNow());

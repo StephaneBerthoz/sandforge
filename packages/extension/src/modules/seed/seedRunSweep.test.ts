@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval';
 import type { SyncRunKept } from '../sync/SyncRunCreations';
 import { orgClock, sweepInputOfRun } from '../sync/inFlightCall';
@@ -437,9 +438,9 @@ describe('seedWrittenBetween', () => {
       Object.fromEntries(ids.map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
     );
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const written = await seedWrittenBetween(org, [{ objectApiName: 'Contact', ids }]);
-    const took = performance.now() - started;
+    const took = worked();
 
     expect(statements).toHaveLength(500);
     expect(written).toEqual({

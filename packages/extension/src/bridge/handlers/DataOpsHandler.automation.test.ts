@@ -741,15 +741,15 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
       const rows = contactsOf(2);
       orgOf(rows, undefined, { sets: [], items: [] });
       handler.setDuplicatesSettle(40);
+      // The clock stands still: nothing of the forty milliseconds has passed as it reads.
+      vi.setSystemTime(Date.now());
 
       await send('dataops:anonymize', { ...masking, acceptAutomation: true }, 'run-measured');
 
       const answer = last('dataops:anonymize:response')?.payload;
       // The org's clock before the first write, the items, then their one set.
       expect(answer?.duplicates).toMatchObject({ sets: 1, items: 2, requests: 3 });
-      const waited = (answer?.duplicates as { waitedMs?: number }).waitedMs ?? -1;
-      expect(waited).toBeGreaterThan(0);
-      expect(waited).toBeLessThanOrEqual(40);
+      expect((answer?.duplicates as { waitedMs?: number }).waitedMs).toBe(40);
       expect(String(answer?.message)).toContain(
         'kept, as they name records that stay. Read in 3 request(s), after waiting less than 1 s.',
       );

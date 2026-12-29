@@ -118,13 +118,12 @@ describe('LostBulkJobs', () => {
       },
       { waitMs: 40 },
     );
-    const started = Date.now();
 
+    // It answers at all, which it would not of a read waited for to its end.
     const running = await never.stillRunning([JOB_A]);
 
     expect(running).toEqual([JOB_A]);
     expect(reads).toBe(1);
-    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('gives back at once a job whose id the org never told: no read reaches it', async () => {

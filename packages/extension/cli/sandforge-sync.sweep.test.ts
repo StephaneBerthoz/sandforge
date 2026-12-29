@@ -363,6 +363,8 @@ describe('sandforge-sync --remove with a sweep', () => {
   });
 
   it('looks from the run’s first write its summary dates, an update before its first creation', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const created = '2026-10-18T09:02:00.000Z';
     const firstWrite = '2026-10-18T09:00:10.000Z';
     const run = summary();
@@ -385,13 +387,13 @@ describe('sandforge-sync --remove with a sweep', () => {
 
     const [, input] = vi.mocked(listSweep).mock.calls[0];
     expect(Date.parse(input.writtenBetween?.first ?? '')).toBeLessThan(Date.parse(created));
-    expect(
-      Math.abs(Date.parse(input.writtenBetween?.first ?? '') - Date.parse(firstWrite)),
-    ).toBeLessThan(5_000);
+    expect(input.writtenBetween?.first).toBe(firstWrite);
     expect(input.writtenBetween?.last).toBe(created);
   });
 
   it('lists what a sweep would take up to the run’s last write, an update after its last creation, as the summary dates it', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const created = '2026-10-18T09:02:00.000Z';
     const lastWrite = '2026-10-18T09:07:30.000Z';
     const run = summary();
@@ -416,12 +418,12 @@ describe('sandforge-sync --remove with a sweep', () => {
     await main(argv('--remove', file, '--target', 'TGT', '--sweep-list', '--json'));
 
     const [, input] = vi.mocked(listSweep).mock.calls[0];
-    expect(
-      Math.abs(Date.parse(input.writtenBetween?.last ?? '') - Date.parse(lastWrite)),
-    ).toBeLessThan(5_000);
+    expect(input.writtenBetween?.last).toBe(lastWrite);
   });
 
   it('dates a run that created nothing by its writes, and reads its user from the records it wrote over', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     // An upsert that matched an account the target held, and created nothing:
     // the account as the run left it, written by the session's user.
     const held = fakeId('001', 2);
@@ -449,9 +451,7 @@ describe('sandforge-sync --remove with a sweep', () => {
     await main(argv('--remove', file, '--target', 'TGT', '--sweep-list', '--json'));
 
     const [, input] = vi.mocked(listSweep).mock.calls[0];
-    expect(Math.abs(Date.parse(input.writtenBetween?.first ?? '') - wrote.getTime())).toBeLessThan(
-      5_000,
-    );
+    expect(input.writtenBetween?.first).toBe(wrote.toISOString());
     expect(input.user).toBe(MEMORY_ORG_USER);
     expect(input.remap.has(held.slice(0, 15))).toBe(true);
     // What the target runs on the object it wrote over is read: its update flows.

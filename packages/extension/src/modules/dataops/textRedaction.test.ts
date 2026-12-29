@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { describe, it, expect } from 'vitest';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import {
   REDACTED_DETECTOR_PATTERNS,
@@ -1094,9 +1095,9 @@ describe('redactText, on a long text', () => {
       ' ',
     ]) {
       const text = `${unit.repeat(Math.ceil(100_000 / unit.length))}!`;
-      const started = performance.now();
+      const worked = cpuTimer();
       redactText(text, { known: CONTACT, digest });
-      expect(performance.now() - started, unit).toBeLessThan(2_500);
+      expect(worked(), unit).toBeLessThan(2_500);
     }
     // An address is found whole after a run of the characters one is written in.
     expect(redactText(`${'x12'.repeat(20)}.jo@mail.test`, { digest })).toMatch(

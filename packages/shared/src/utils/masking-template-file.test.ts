@@ -9,6 +9,9 @@ import {
   rulesFromInventory,
 } from './masking-template-file.js';
 
+/** Node's own, which this package has no types of. */
+declare const process: { cpuUsage: (from?: unknown) => { user: number } };
+
 /** A template as the host lists it: descriptions on each rule, settings where a method needs one. */
 const LISTED = {
   id: 'tpl-saved-1',
@@ -106,10 +109,11 @@ describe('maskingTemplateFileName', () => {
   });
 
   it('names a file in linear time whatever runs of dashes the name holds', () => {
-    const started = performance.now();
+    // The processor's time: a busy machine's clock counts what it gave to others.
+    const started = process.cpuUsage();
     expect(maskingTemplateFileName(`${'-'.repeat(100_000)}x`)).toBe('x.masking.json');
     expect(maskingTemplateFileName(`x${'-'.repeat(100_000)}`)).toBe('x.masking.json');
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(process.cpuUsage(started).user).toBeLessThan(1_000_000);
   });
 
   it('trims the dash a cut at 60 characters leaves at the end', () => {

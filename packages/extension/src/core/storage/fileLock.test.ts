@@ -46,11 +46,29 @@ beforeEach(() => {
   file = join(dir, 'store.json');
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 /** A hold another process has on the file, as it is written. */
 function heldBy(pid: number, host = hostname(), token = 'another'): void {
   writeFileSync(`${file}.lock`, JSON.stringify({ pid, host, token }));
+}
+
+/**
+ * Give the test a clock of its own, which a wait moves on by what it waits for
+ * and nothing else does, and answer what was waited since, in milliseconds. By
+ * the machine's clock, a busy one made a change done at once look waited for.
+ */
+function clockOfItsOwn(): () => number {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  vi.spyOn(Atomics, 'wait').mockImplementation((_array, _index, _value, ms) => {
+    vi.advanceTimersByTime(Math.ceil(Number(ms)));
+    return 'timed-out';
+  });
+  const began = Date.now();
+  return () => Date.now() - began;
 }
 
 describe('withFileHeld', () => {
@@ -83,9 +101,10 @@ describe('withFileHeld', () => {
 
   it('takes over at once the hold of a process of this machine that is gone', () => {
     heldBy(4_000_001);
-    const began = Date.now();
+    const waited = clockOfItsOwn();
     expect(withFileHeld(file, () => 'made', { isRunning: () => false })).toBe('made');
-    expect(Date.now() - began).toBeLessThan(5_000);
+    // The one pause between taking the hold away and taking the file.
+    expect(waited()).toBeLessThan(100);
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -95,10 +114,10 @@ describe('withFileHeld', () => {
     ['nobody it says, half written', (): void => writeFileSync(`${file}.lock`, '')],
   ])('takes over the hold of %s once it stood too long', (_who, hold) => {
     hold();
-    const began = Date.now();
+    const waited = clockOfItsOwn();
     const options = { isRunning: () => true, staleMs: 150 };
     expect(withFileHeld(file, () => 'made', options)).toBe('made');
-    expect(Date.now() - began).toBeGreaterThanOrEqual(150);
+    expect(waited()).toBeGreaterThanOrEqual(150);
     expect(readdirSync(dir)).toEqual([]);
   });
 
@@ -188,17 +207,21 @@ describe('a file refused on Windows', () => {
     async (code) => {
       folder.refuses = () => code;
       const options = { waitMs: 3_000 };
-      const began = Date.now();
+      const waited = clockOfItsOwn();
 
       expect(() => withFileHeld(file, change, options)).toThrow(
         expect.objectContaining({ code }) as Error,
       );
-      await expect(withFileHeldAsync(file, async () => change(), options)).rejects.toMatchObject({
-        code,
-      });
+      let ended = false;
+      const refused = withFileHeldAsync(file, async () => change(), options).finally(
+        () => (ended = true),
+      );
+      void refused.catch(() => undefined);
+      while (!ended) await vi.advanceTimersByTimeAsync(10);
+      await expect(refused).rejects.toMatchObject({ code });
       // A change that writes nothing goes through, as elsewhere.
       expect(withFileHeld(file, () => 'nothing to write', options)).toBe('nothing to write');
-      expect(Date.now() - began).toBeLessThan(3_000);
+      expect(waited()).toBeLessThan(options.waitMs);
       expect(readdirSync(dir)).toEqual([]);
     },
   );

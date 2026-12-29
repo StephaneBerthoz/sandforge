@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { ReloadTakesAlongError, foundUnderThePurge, type PurgeReads } from './reloadTakesAlong.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
@@ -141,9 +142,9 @@ describe('foundUnderThePurge', () => {
     target.readRecords = async (_object, _fields, ids) =>
       ids.map((id) => ({ Id: id, AccountId: ACCOUNT }));
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const along = await foundUnderThePurge(target, residuals, found, objects);
-    const took = performance.now() - started;
+    const took = worked();
 
     expect(along).toEqual([{ objectApiName: 'Contact', count: 100_000, under: ['Account'] }]);
     // Copied at each record, the list alone took a minute at this count.

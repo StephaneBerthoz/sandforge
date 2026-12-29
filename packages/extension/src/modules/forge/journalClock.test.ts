@@ -42,12 +42,14 @@ describe('the line of a journal that keeps a reading of the clock', () => {
 
 describe('targetClock', () => {
   it('reads the target’s time against this machine’s', async () => {
+    // The clock stands still, or the time the machine takes would count as the target's.
+    vi.setSystemTime(Date.now());
     const orgTime = vi.fn(async () => new Date(Date.now() + HOUR_MS).toISOString());
 
     const read = await targetClock(orgTime, 'tgt', () => false)?.();
 
     expect(orgTime).toHaveBeenCalledWith('tgt');
-    expect(Math.abs((read?.ahead ?? 0) - HOUR_MS)).toBeLessThan(5_000);
+    expect(read?.ahead).toBe(HOUR_MS);
   });
 
   it('asks nothing of a target that takes nothing more, and is none where nothing tells the time', async () => {

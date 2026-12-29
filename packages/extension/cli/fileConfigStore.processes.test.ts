@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fileConfigStore } from './fileConfigStore.js';
 
@@ -107,11 +107,14 @@ describe('a store two commands write at once', () => {
     await killed.ended;
     expect(existsSync(join(dir, 'snapshots.json.lock'))).toBe(true);
 
-    const began = Date.now();
+    const waits = vi.spyOn(Atomics, 'wait');
     const store = fileConfigStore(join(dir, 'snapshots.json'));
     store.set('backup:after', { operationId: 'after' }, 'backups');
 
-    expect(Date.now() - began).toBeLessThan(5_000);
+    // What the write asked to wait for: a pause between two tries, never its turn.
+    const waited = waits.mock.calls.reduce((sum, given) => sum + Number(given[3]), 0);
+    waits.mockRestore();
+    expect(waited).toBeLessThan(100);
     expect(store.getKeysByPrefix('backup:')).toEqual(['backup:after']);
     expect(existsSync(join(dir, 'snapshots.json.lock'))).toBe(false);
   }, 120_000);

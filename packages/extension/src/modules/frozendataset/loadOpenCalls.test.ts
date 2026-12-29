@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import {
   LoadCallsTold,
   callsOpenOf,
@@ -128,7 +129,7 @@ describe('LoadCallsTold', () => {
     const at = Array.from({ length: count }, (_, n) =>
       new Date(Date.parse(T1) + n * 1000).toISOString(),
     );
-    const started = performance.now();
+    const worked = cpuTimer();
     for (const each of at) {
       calls.sending('Contact', 200, each);
       calls.broke('Contact', 200, each);
@@ -138,7 +139,7 @@ describe('LoadCallsTold', () => {
 
     expect(callsOpenOf(calls.ofAnEndedLoad())).toEqual([]);
     expect(callsUnansweredOf(calls.ofAnEndedLoad())).toHaveLength(count);
-    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(worked()).toBeLessThan(10_000);
   });
 
   it('names no call the sas could not take the line of', () => {

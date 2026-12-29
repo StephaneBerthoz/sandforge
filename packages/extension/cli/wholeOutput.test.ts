@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { spawnRunner } from './scriptRunner.js';
-import { RUN_USER_TIMEOUT_MS } from '../src/modules/sync/runUser.js';
 
 /*
  * A script's answer read through a pipe, as `sandforge-env`, the MCP server
@@ -61,19 +60,20 @@ async function leftInThePipe(): Promise<number> {
   return length;
 }
 
-/** How long a run's process stayed, in milliseconds, once its main returned, its target silent. */
-async function heldAfterItsEnd(mode: 'ended' | 'left'): Promise<number> {
+/** Whether a run's process, its target silent, ended while the read of who the session is was still waited for. */
+async function endedBeforeTheRead(mode: 'ended' | 'left'): Promise<boolean> {
   const run = spawnRunner({ scriptPath: () => SILENT_TARGET });
   const ran = await run('sandforge-sync', [mode], new AbortController().signal);
   expect(ran.code).toBe(0);
-  return Date.now() - Number(ran.stdout);
+  expect(ran.stdout).toMatch(/^(true|false)$/);
+  return ran.stdout === 'true';
 }
 
 describe('a run whose target does not say who the session is', () => {
   it(
     'ends as its main returns',
     async () => {
-      expect(await heldAfterItsEnd('ended')).toBeLessThan(RUN_USER_TIMEOUT_MS / 3);
+      expect(await endedBeforeTheRead('ended')).toBe(true);
     },
     STARTS_WITHIN,
   );
@@ -83,7 +83,7 @@ describe('a run whose target does not say who the session is', () => {
     async () => {
       // Positive control: what ending the process is there for. The read is
       // waited for by nothing in the run, and held the process all the same.
-      expect(await heldAfterItsEnd('left')).toBeGreaterThan(RUN_USER_TIMEOUT_MS / 2);
+      expect(await endedBeforeTheRead('left')).toBe(false);
     },
     STARTS_WITHIN,
   );

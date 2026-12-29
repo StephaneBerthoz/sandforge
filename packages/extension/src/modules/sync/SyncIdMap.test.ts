@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { cpuTimer } from '../../test/cpuTime.js';
 import {
   SYNC_LINKS_DIR,
   SyncIdMap,
@@ -408,14 +409,14 @@ describe('SyncIdMap', () => {
         field: PRIMARY,
         parent: fakeId('003', n),
       }));
-      const started = Date.now();
+      const worked = cpuTimer();
 
       await map.record('cfg-1', ORGS, 'Account', pairs, false, owed);
       expect((await map.owed('cfg-1', ORGS)).get('Account')).toHaveLength(count);
       await map.settleOwed('cfg-1', ORGS, 'Account', owed);
 
       expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(worked()).toBeLessThan(10_000);
     });
 
     it('writes again whole once, not at every slice paid, a file whose content is itself past its size', async () => {
@@ -471,13 +472,13 @@ describe('SyncIdMap', () => {
         field: PRIMARY,
         parent: fakeId('003', n),
       }));
-      const started = Date.now();
+      const worked = cpuTimer();
 
       await map.record('cfg-1', ORGS, 'Account', pairs, false, owed);
 
       expect(deps.rename).toHaveBeenCalled();
       expect((await map.owed('cfg-1', ORGS)).get('Account')).toHaveLength(count);
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(worked()).toBeLessThan(10_000);
     });
 
     it('is read by a version that knows nothing of them as the pairs it wrote', () => {
