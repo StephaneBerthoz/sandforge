@@ -245,6 +245,12 @@ import {
   customSettingKeyOf,
 } from './checkpointScope.js';
 import { fileLinkClassFileOf } from './checkpointFiles.js';
+import {
+  countsOf,
+  platformRowsUnder,
+  type OutsideHeld,
+  type PlatformRowsRead,
+} from './platformRowsUnder.js';
 import { outsideOfFiles, readFileAnchors, tellFiles, type FileAnchors } from './fileLinksDiff.js';
 import { fingerprintOf, schemaDrift, type ObjectFingerprint } from './checkpointFingerprint.js';
 import { OrgReadStopped, type CompositeReader, type OrgRow } from './compositeQueries.js';
@@ -2087,6 +2093,10 @@ async function* deletedFirst(previewDir: string, told: Told): AsyncGenerator<str
  * (`outsideParents`): a rewind of picked objects keeps those unless what hangs
  * from them is accepted to go too.
  *
+ * What Salesforce wrote of its own about those records is counted apart
+ * (`platformRows`, {@link platformRowsUnder}), and keeps none of them: it asks
+ * for nothing the records themselves do not.
+ *
  * T1 is exact and the org dates to the second: a record created in T1's own
  * second may be from before it, and the deletion keeps it with its parent, so
  * the count starts at the next second.
@@ -2103,7 +2113,7 @@ async function outsideOf(
   relationsOf: (objectApiName: string) => Promise<CheckpointDescribe>,
   worked: () => Promise<ReadonlyMap<string, string>>,
   inCheckpoint: ReadonlySet<string>,
-): Promise<RewindDiffObject['outside']> {
+): Promise<Pick<RewindDiffObject, 'outside' | 'platformRows'>> {
   const { input, previewDir } = context;
   const objectApiName = told.diff.objectApiName;
   const described = await relationsOf(objectApiName);
@@ -2112,10 +2122,10 @@ async function outsideOf(
       relationship.cascadeDelete === true &&
       !inCheckpoint.has(relationship.childSObject.toLowerCase()),
   );
-  if (cascades.length === 0) return [];
+  if (cascades.length === 0) return { outside: [] };
   const workedIn = await worked();
   const workedUnder = cascades.filter((relationship) => workedIn.has(relationship.childSObject));
-  if (workedUnder.length === 0) return [];
+  if (workedUnder.length === 0) return { outside: [] };
   // A Standard User given View All and Modify All on Account read the feed
   // items under the accounts to delete by their parent, and the org answered
   // "Implementation restriction: FeedItem requires a filter by Id": the
@@ -2126,12 +2136,16 @@ async function outsideOf(
     ]),
   );
   const relationships = workedUnder.filter(({ childSObject }) => !unseen.has(childSObject));
-  if (relationships.length === 0) return [];
+  if (relationships.length === 0) return { outside: [] };
 
   const t1 = Date.parse(input.checkpoint.takenAt);
   if (!Number.isFinite(t1)) throw new Error(`Not a date: ${input.checkpoint.takenAt}`);
   const from = soqlInstant(Math.ceil(t1 / ORG_DATE_GRAIN_MS) * ORG_DATE_GRAIN_MS);
-  const byObject = new Map<string, { records: Set<string>; parents: Set<string> }>();
+  const byObject = new Map<string, OutsideHeld>();
+  /** What Salesforce wrote of its own about the records to delete, per object. */
+  const platform = new Map<string, OutsideHeld>();
+  /** The objects whose rows the org would not tell those of Salesforce apart by. */
+  const untold = new Set<string>();
   /** The records to delete that something counted hangs from, by key, as the child names each. */
   const parentIds = new Map<string, string>();
   // An object with no CreatedDate — a ContentDocumentLink — is read by its
@@ -2141,20 +2155,28 @@ async function outsideOf(
   for await (const ids of deletedFirst(previewDir, told)) {
     let pending = relationships;
     while (pending.length > 0) {
-      const reads: Array<{ read: ObjectRead; child: string; field: string }> = [];
+      const reads: Array<{
+        read: ObjectRead;
+        child: string;
+        field: string;
+        written?: PlatformRowsRead;
+      }> = [];
       for (const relationship of pending) {
         const child = sanitizeSoqlObjectName(relationship.childSObject);
         const field = assertSoqlIdentifier(relationship.field);
         const live = readModeOf(child) === 'scanAllLive';
         const dated = datedBy.get(child) ?? 'CreatedDate';
+        const written = untold.has(child) ? undefined : platformRowsUnder(child, field);
+        const columns = ['Id', field, ...(written?.columns ?? [])].join(', ');
         for (const list of idLists(ids)) {
           reads.push({
             child,
             field,
+            ...(written ? { written } : {}),
             read: {
               objectApiName: child,
               soql:
-                `SELECT Id, ${field} FROM ${child} WHERE ${field} IN (${list}) ` +
+                `SELECT ${columns} FROM ${child} WHERE ${field} IN (${list}) ` +
                 `AND ${dated} >= ${from}${live ? ' AND IsDeleted = false' : ''}`,
               scanAll: live,
             },
@@ -2165,30 +2187,39 @@ async function outsideOf(
         input.reader,
         reads.map(({ read }) => read),
         (index, rows) => {
-          const { child, field } = reads[index];
-          let held = byObject.get(child);
-          if (!held) {
-            held = { records: new Set(), parents: new Set() };
-            byObject.set(child, held);
-          }
+          const { child, field, written } = reads[index];
           for (const row of rows) {
+            const own = written?.isPlatform(row) === true;
+            const into = own ? platform : byObject;
+            const held = into.get(child) ?? { records: new Set(), parents: new Set() };
+            into.set(child, held);
             const record = keyOf(row.Id);
             const parent = keyOf(row[field]);
             if (record !== undefined) held.records.add(record);
             if (parent !== undefined) {
               held.parents.add(parent);
-              parentIds.set(parent, String(row[field]));
+              if (!own) parentIds.set(parent, String(row[field]));
             }
           }
         },
         input.signal,
       );
-      const undated = new Set<string>();
+      const again = new Set<string>();
       outcomes.forEach((outcome, index) => {
         if (outcome.read) return;
-        const { child } = reads[index];
-        if (!datedBy.has(child) && /No such column 'CreatedDate'/.test(outcome.reason)) {
-          undated.add(child);
+        const { child, written } = reads[index];
+        if (
+          (again.has(child) || !datedBy.has(child)) &&
+          /No such column 'CreatedDate'/.test(outcome.reason)
+        ) {
+          datedBy.set(child, 'SystemModstamp');
+          again.add(child);
+          return;
+        }
+        // Not told what Salesforce wrote, each row counts as someone's.
+        if (written?.columns.some((column) => outcome.reason.includes(`'${column}'`))) {
+          untold.add(child);
+          again.add(child);
           return;
         }
         throw new Error(
@@ -2196,9 +2227,8 @@ async function outsideOf(
             outcome.reason,
         );
       });
-      for (const child of undated) datedBy.set(child, 'SystemModstamp');
       pending = pending.filter((relationship) =>
-        undated.has(sanitizeSoqlObjectName(relationship.childSObject)),
+        again.has(sanitizeSoqlObjectName(relationship.childSObject)),
       );
     }
   }
@@ -2207,14 +2237,11 @@ async function outsideOf(
     for (const id of parentIds.values()) await spool.add({ Id: id });
     await spool.flush();
   }
-  return [...byObject]
-    .filter(([, { records }]) => records.size > 0)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([child, { records, parents }]) => ({
-      objectApiName: child,
-      count: records.size,
-      parents: parents.size,
-    }));
+  const platformRows = countsOf(platform);
+  return {
+    outside: countsOf(byObject),
+    ...(platformRows.length > 0 ? { platformRows } : {}),
+  };
 }
 
 /**
@@ -2950,12 +2977,9 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     const { toDelete } = outcome.told.diff;
     if (toDelete.createdSince + toDelete.broughtBackSince === 0) continue;
     try {
-      outcome.told.diff.outside = await outsideOf(
-        context,
-        outcome.told,
-        relationsOf,
-        workedNow,
-        inCheckpoint,
+      Object.assign(
+        outcome.told.diff,
+        await outsideOf(context, outcome.told, relationsOf, workedNow, inCheckpoint),
       );
       const under = await unseenUnder(access, outcome.told, relationsOf, workedNow);
       if (under !== undefined) unseen.push(under);

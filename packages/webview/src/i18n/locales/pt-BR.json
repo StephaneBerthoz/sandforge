@@ -9717,8 +9717,8 @@
           "heldByUnpicked_other": "{{object}}: {{formatted}} registros recebem seus valores de volta, exceto os que registros de um objeto não marcado, criados desde então, mantêm no lugar.",
           "outsideNotAccepted_one": "{{object}}: {{formatted}} registro mantido; dele dependem registros de um objeto não marcado criados desde então, que sua exclusão levaria junto.",
           "outsideNotAccepted_other": "{{object}}: {{formatted}} registros mantidos; deles dependem registros de um objeto não marcado criados desde então, que sua exclusão levaria junto.",
-          "holdsLeft_one": "{{object}}: {{formatted}} registro mantido; dele dependem registros que este retrocesso deixa como estão, que sua exclusão levaria junto.",
-          "holdsLeft_other": "{{object}}: {{formatted}} registros mantidos; deles dependem registros que este retrocesso deixa como estão, que sua exclusão levaria junto.",
+          "holdsLeft_one": "{{object}}: {{formatted}} registro mantido; dele dependem registros que este retrocesso deixa como estão: sua exclusão os levaria junto, ou o Salesforce a recusa enquanto eles existirem.",
+          "holdsLeft_other": "{{object}}: {{formatted}} registros mantidos; deles dependem registros que este retrocesso deixa como estão: sua exclusão os levaria junto, ou o Salesforce a recusa enquanto eles existirem.",
           "contactKept_one": "{{object}}: {{formatted}} registro mantido; é a relação de um contato criado desde então com a própria conta, que o Salesforce só exclui com o contato, e este retrocesso mantém o contato.",
           "contactKept_other": "{{object}}: {{formatted}} registros mantidos; cada um é a relação de um contato criado desde então com a própria conta, que o Salesforce só exclui com o contato, e este retrocesso mantém o contato.",
           "keyTaken_one": "{{object}}: {{formatted}} linha recuperada assim que sair a linha criada desde então que ocupa seu proprietário ou nome.",
@@ -9808,6 +9808,15 @@
         "otherwise": "Sem esta caixa marcada, os registros de que dependem ficam e são nomeados.",
         "files_one": "{{formatted}} arquivo que o retrocesso exclui também está anexado fora do ponto de verificação — a uma biblioteca, um grupo ou um registro de outro objeto — por {{links}}: excluí-lo o remove de lá também.",
         "files_other": "{{formatted}} arquivos que o retrocesso exclui também estão anexados fora do ponto de verificação — a uma biblioteca, um grupo ou um registro de outro objeto — por {{links}}: excluí-los os remove de lá também."
+      },
+      "platformRows": {
+        "title": "Também excluídos com eles, escritos pelo próprio Salesforce",
+        "posts_one": "{{formatted}} publicação que o Salesforce escreveu ao criar ou alterar {{parents}} e que ninguém comentou nem curtiu",
+        "posts_other": "{{formatted}} publicações que o Salesforce escreveu ao criar ou alterar {{parents}} e que ninguém comentou nem curtiu",
+        "line_one": "{{formatted}} registro de {{object}} que o Salesforce escreveu sobre {{parents}}",
+        "line_other": "{{formatted}} registros de {{object}} que o Salesforce escreveu sobre {{parents}}",
+        "goes": "Eles saem com os registros a que se referem: não há nada a aceitar.",
+        "keeps": "Eles saem com os registros a que se referem, e os de um registro que este retrocesso mantém ficam com ele: não há nada a aceitar."
       },
       "notCompared": "Não comparados (você escolheu): {{fields}}",
       "maskedSince": {

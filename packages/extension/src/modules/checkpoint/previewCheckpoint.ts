@@ -481,8 +481,8 @@ export async function previewCheckpoint(
     diff.files.storage.remaining = storage.remaining * BYTES_PER_MB;
   }
   // The duplicate record sets the org's rules made since the checkpoint of
-  // the records the rewind deletes: named beside what its deletions take
-  // along outside it, and kept for the rewind, which takes no other.
+  // the records the rewind deletes: named beside what Salesforce wrote about
+  // them, and kept for the rewind, which takes no other.
   await nameDuplicateSets(org, diff, previewDirOf(request.folder, previewId), checkpoint.takenAt);
 
   // Of a rewind limited to some objects, what it writes, as its own plan says.
@@ -653,11 +653,7 @@ export async function previewCheckpoint(
     automationRequests: automation?.requests ?? 0,
     ...(deliverabilityRequests > 0 ? { deliverabilityRequests } : {}),
     ...(muteRequests > 0 ? { muteRequests } : {}),
-    // Kept with the records they report, without --accept-outside: never read again.
-    ...(setsNamed(selected) > 0 &&
-    !(checkpoint.scope.mode === 'picked' && request.acceptOutside === false)
-      ? { duplicateSets: setsNamed(selected) }
-      : {}),
+    ...(setsNamed(selected) > 0 ? { duplicateSets: setsNamed(selected) } : {}),
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
     ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),

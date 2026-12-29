@@ -404,6 +404,7 @@ import {
   SnapshotIndex,
   type RecreatedPair,
 } from './snapshotIndex.js';
+import { addStays } from './rewindStays.js';
 import { IdSpoolWriter, RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import {
   confirmedDuplicateSets,
@@ -537,7 +538,8 @@ const KEPT_WORDS: Readonly<Partial<Record<RewindPlanLeftReason, string>>> = {
     'Kept: records outside the checkpoint created since hang from it, and their deletion was ' +
     'not accepted.',
   holdsLeft:
-    'Kept: a record the rewind left hangs from it, and its deletion would take that record along.',
+    'Kept: a record the rewind left hangs from it: its deletion would take that record along, or ' +
+    'Salesforce refuses it while that record is there.',
   noUndoNotAccepted:
     "Kept: Undo couldn't bring it back once deleted on its own, and that was not accepted.",
   beforeParentNotAccepted:
@@ -1586,16 +1588,16 @@ async function keysOf(spools: readonly IdSpool[]): Promise<Map<string, RecordKey
 }
 
 /**
- * Of the records the second pass acted on, per object, those the first acted
- * on too: each one's outcome of the first pass is replaced by its outcome of
- * the second — a failure of the first it settles, or a success its own
- * automation undid since. One `uncounted` names of an object, which the
- * first's tally left out, has no outcome there to replace.
+ * Of the records a later pass acted on, per object, those an earlier acted on
+ * too: each one's outcome of that pass is replaced by its outcome of the
+ * later — a failure it settles, or a success its own automation undid since.
+ * One `uncounted` names of an object, which the earlier tallies left out, has
+ * no outcome there to replace.
  */
 async function retriedOf(
   second: readonly IdSpool[],
   first: readonly IdSpool[],
-  uncounted?: ReadonlyMap<string, RecordKeySet>,
+  uncounted: (objectApiName: string, id: string) => boolean = () => false,
 ): Promise<Map<string, number>> {
   const before = await keysOf(first);
   const seen = new Map<string, RecordKeySet>();
@@ -1606,10 +1608,9 @@ async function retriedOf(
       if (!earlier) continue;
       const counted = seen.get(objectApiName) ?? new RecordKeySet();
       seen.set(objectApiName, counted);
-      const left = uncounted?.get(objectApiName);
       for await (const ids of spool.pages(objectApiName)) {
         for (const id of ids) {
-          if (earlier.has(id) && left?.has(id) !== true && counted.add(id)) {
+          if (earlier.has(id) && !uncounted(objectApiName, id) && counted.add(id)) {
             retried.set(objectApiName, (retried.get(objectApiName) ?? 0) + 1);
           }
         }
@@ -1619,10 +1620,16 @@ async function retriedOf(
   return retried;
 }
 
-/** What the passes did, the second's retries counted once, by their last outcome. */
+/** A pass that went, and the plan it went by. */
+interface PassDone {
+  tally: PassTally;
+  plan: RewindPlan;
+}
+
+/** What the passes did, the retries of those after the first counted once, by their last outcome. */
 async function passesTally(
-  firstPass: { tally: PassTally; plan: RewindPlan },
-  second: { tally: PassTally; plan: RewindPlan } | undefined,
+  firstPass: PassDone,
+  later: readonly PassDone[],
 ): Promise<{
   deleted: ForgeUndoObjectResult[];
   restored: SyncRestoreObjectResult[];
@@ -1644,12 +1651,12 @@ async function passesTally(
   const recreated = new Map(
     [...first.recreated].map(([name, result]) => [name, structuredClone(result)]),
   );
-  if (second) {
-    const { tally, plan } = second;
+  for (const [at, { tally, plan }] of later.entries()) {
+    const earlier = [firstPass, ...later.slice(0, at)];
     const restoreRetried = await retriedOf(
       [plan.giveBack.beforeDeletes, plan.giveBack.afterDeletes],
-      [firstPass.plan.giveBack.beforeDeletes, firstPass.plan.giveBack.afterDeletes],
-      first.cameBackGiven,
+      earlier.flatMap(({ plan: { giveBack } }) => [giveBack.beforeDeletes, giveBack.afterDeletes]),
+      (name, id) => earlier.some((pass) => pass.tally.cameBackGiven.get(name)?.has(id) === true),
     );
     for (const [name, from] of tally.restored) {
       const into = restored.get(name) ?? emptyRestore(name);
@@ -1671,7 +1678,10 @@ async function passesTally(
       addRestore(into, from);
       restored.set(name, into);
     }
-    const undeleteRetried = await retriedOf([plan.bringBack], [firstPass.plan.bringBack]);
+    const undeleteRetried = await retriedOf(
+      [plan.bringBack],
+      earlier.map((pass) => pass.plan.bringBack),
+    );
     for (const [name, from] of tally.undeleted) {
       const into = undeleted.get(name) ?? emptyUndelete(name);
       const retried = undeleteRetried.get(name) ?? 0;
@@ -1680,8 +1690,11 @@ async function passesTally(
       addUndelete(into, from);
       undeleted.set(name, into);
     }
-    // What the second pass makes again the first could not: its refusals settled.
-    const recreateRetried = await retriedOf([plan.recreate], [firstPass.plan.recreate]);
+    // What a later pass makes again an earlier could not: its refusals settled.
+    const recreateRetried = await retriedOf(
+      [plan.recreate],
+      earlier.map((pass) => pass.plan.recreate),
+    );
     for (const [name, from] of tally.recreated) {
       const into = recreated.get(name) ?? emptyRecreated(name);
       const retried = recreateRetried.get(name) ?? 0;
@@ -1690,7 +1703,10 @@ async function passesTally(
       addRecreated(into, from);
       recreated.set(name, into);
     }
-    const removalRetried = await retriedOf([plan.deletes.spool], [firstPass.plan.deletes.spool]);
+    const removalRetried = await retriedOf(
+      [plan.deletes.spool],
+      earlier.map((pass) => pass.plan.deletes.spool),
+    );
     for (const [name, from] of tally.deleted) {
       const into = deleted.get(name);
       if (!into) {
@@ -1707,13 +1723,14 @@ async function passesTally(
       addDeleted(into, from);
     }
   }
-  for (const [name, { reason }] of [...first.heldInPlace, ...(second?.tally.heldInPlace ?? [])]) {
+  const all = [first, ...later.map(({ tally }) => tally)];
+  for (const [name, { reason }] of all.flatMap(({ heldInPlace }) => [...heldInPlace])) {
     const result = restored.get(name);
     if (result) addReason(result.reasons, reason);
   }
-  // Each went once: what went in the first pass is no longer there for the second.
-  const wentAlong = new Map(first.wentAlong);
-  for (const [name, count] of second?.tally.wentAlong ?? []) {
+  // Each went once: what went in a pass is no longer there for the next.
+  const wentAlong = new Map<string, number>();
+  for (const [name, count] of all.flatMap((tally) => [...tally.wentAlong])) {
     wentAlong.set(name, (wentAlong.get(name) ?? 0) + count);
   }
   return {
@@ -1738,6 +1755,8 @@ interface PlanMade {
   plan: RewindPlan;
   /** Per object, every record a class of the plan names: what it acted on. */
   acted: Map<string, RecordKeySet>;
+  /** The records an earlier removal left, not deleted again: see `rewindStays.ts`. */
+  stays?: RecordKeySet;
 }
 
 /** The objects whose records each step of a plan writes, and what a removal sets back to Draft. */
@@ -2146,6 +2165,7 @@ class Rewind {
     confirmedDir: string,
     fresh: DiffRead,
     readAt: string,
+    stays?: RecordKeySet,
   ): Promise<PlanMade> {
     const plan = await rewindPlan({
       checkpoint: this.request.checkpoint,
@@ -2163,6 +2183,7 @@ class Rewind {
       ...(pass === 2 && this.spans.length > 0 ? { removalSpans: [...this.spans] } : {}),
       ...(pass === 2 ? { recreated: await Recreated.read(this.request.folder) } : {}),
       ...(this.early !== undefined ? { changedBefore: this.early } : {}),
+      ...(stays ? { stays } : {}),
       ...(this.picked !== undefined
         ? {
             objects: this.picked,
@@ -2185,7 +2206,7 @@ class Rewind {
       }
       if (held.size > 0) acted.set(objectApiName, held);
     }
-    return { plan, acted };
+    return { plan, acted, ...(stays ? { stays } : {}) };
   }
 
   /** The relationships of the objects the reads described, for the estimate. */
@@ -2253,14 +2274,11 @@ class Rewind {
         this.early = await changedSinceShown(this.request, fresh.dir, ACTED);
       }
       first = await this.plan(1, shownDir, fresh, tr);
-      // A set's items hang from the records it reports, outside every
-      // checkpoint: without --accept-outside, those records stay, and so does
-      // the set. Taken for planned, a set its preview named was counted among
-      // what the rewind set out to delete, and said left, live.
-      this.confirmedSets =
-        checkpoint.scope.mode === 'picked' && !this.request.acceptOutside
-          ? new Set()
-          : await confirmedDuplicateSets(previewDirOf(folder, this.request.previewId));
+      const { deletes, goesAlong } = first.plan;
+      this.confirmedSets = await confirmedDuplicateSets(
+        previewDirOf(folder, this.request.previewId),
+        (id) => deletes.has(id) || goesAlong.has(id),
+      );
     } catch (err: unknown) {
       if (err instanceof OrgReadStopped || this.stopped()) throw new RewindStopped();
       throw err;
@@ -2517,7 +2535,7 @@ class Rewind {
     first: PlanMade,
     remaining: number,
   ): Promise<RewindOutcome> {
-    const residual = await this.residualOf(fresh, fresh, [first], new PassTally());
+    const residual = await this.residualOf(fresh, fresh, [first], [new PassTally()]);
     const unread = this.pickedOnly(fresh.diff.unread);
     const scope = await this.scopeOf(fresh, fresh);
     // The sets its preview named among what goes along stay with the records
@@ -2598,25 +2616,25 @@ class Rewind {
     const acting = writes(first.plan);
     const one = acting ? await this.pass(journal, first.plan, fresh.diff, 1) : new PassTally();
     const made: PlanMade[] = [first];
-    let second: { tally: PassTally; plan: RewindPlan } | undefined;
+    /** The passes after the first that wrote. */
+    const later: PassDone[] = [];
     let verify: DiffRead | undefined;
     let cancelled = one.cancelled;
+    const again = async (read: DiffRead, stays?: RecordKeySet): Promise<DiffRead> => {
+      const next = await this.plan(2, first.plan.dir, read, tr, stays);
+      made.push(next);
+      if (!writes(next.plan)) return read;
+      const tally = await this.pass(journal, next.plan, read.diff, 2);
+      later.push({ tally, plan: next.plan });
+      cancelled = tally.cancelled;
+      if (cancelled || !tally.wrote) return read;
+      this.progress('checking', 2, 90, `Checking ${this.request.orgName}`);
+      return this.diff(await this.org.serverTime());
+    };
     try {
       if (!cancelled && one.wrote) {
         this.progress('reading', 2, 70, `Reading ${this.request.orgName} again`);
-        const again = await this.diff(await this.org.serverTime());
-        const next = await this.plan(2, first.plan.dir, again, tr);
-        made.push(next);
-        verify = again;
-        if (writes(next.plan)) {
-          const two = await this.pass(journal, next.plan, again.diff, 2);
-          second = { tally: two, plan: next.plan };
-          cancelled = two.cancelled;
-          if (!cancelled && two.wrote) {
-            this.progress('checking', 2, 90, `Checking ${this.request.orgName}`);
-            verify = await this.diff(await this.org.serverTime());
-          }
-        }
+        verify = await again(await this.diff(await this.org.serverTime()));
       } else if (!cancelled && writing) {
         // Nothing went: the org is read again all the same, for what changed
         // under the refusals, by whom.
@@ -2624,6 +2642,13 @@ class Rewind {
         verify = await this.diff(await this.org.serverTime());
       } else if (!cancelled) {
         verify = fresh;
+      }
+      // What was to go with a record its last removal left goes on its own.
+      const stays = new RecordKeySet();
+      while (!cancelled && verify) {
+        const { plan, tally } = later[later.length - 1] ?? { plan: first.plan, tally: one };
+        if (!(await addStays(stays, { along: plan.along, left: tally.left.removal }))) break;
+        verify = await again(verify, stays);
       }
     } catch (err: unknown) {
       if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
@@ -2639,7 +2664,8 @@ class Rewind {
     });
     if (this.stopped()) cancelled = true;
 
-    const tally = await passesTally({ tally: one, plan: first.plan }, second);
+    const tallies = [one, ...later.map((pass) => pass.tally)];
+    const tally = await passesTally({ tally: one, plan: first.plan }, later);
     const setsLeft = cancelled ? undefined : await this.setsLeft();
     if (setsLeft) {
       const into = tally.deleted.find((object) => object.objectApiName === DUPLICATE_SET_OBJECT);
@@ -2647,7 +2673,9 @@ class Rewind {
       else tally.deleted.push(setsLeft);
     }
     const residual =
-      !cancelled && verify ? await this.residualOf(verify, fresh, made, one, second?.tally) : [];
+      !cancelled && verify
+        ? await this.residualOf(verify, fresh, made, [...tallies].reverse())
+        : [];
     this.notes.push(...under.notes);
     const writtenOver = await withUserNames(this.org, under.over, fresh.diff.userNames);
     const unread = !cancelled && verify ? this.pickedOnly(verify.diff.unread) : [];
@@ -2657,7 +2685,7 @@ class Rewind {
       tally.restored.some((object) => object.restored + (object.restoredWithout ?? 0) > 0) ||
       tally.undeleted.some((object) => object.undeleted > 0) ||
       tally.recreated.some((object) => object.created > 0) ||
-      one.cameBackRestored + (second?.tally.cameBackRestored ?? 0) > 0;
+      tallies.some(({ cameBackRestored }) => cameBackRestored > 0);
     const status: RewindStatus = cancelled
       ? 'cancelled'
       : writtenOver.length > 0 || residual.some((entry) => entry.reason === 'changedDuringRewind')
@@ -2668,7 +2696,7 @@ class Rewind {
             : 'failure'
           : 'success';
 
-    const files = this.filesOf(residual, [one, ...(second ? [second.tally] : [])]);
+    const files = this.filesOf(residual, tallies);
     // Through with no record and no file's link written, it has nothing an
     // undo would take back, and offers none: live, a rewind every record of
     // which the org kept said "Nothing of the rewind … went through", then
@@ -2764,7 +2792,7 @@ class Rewind {
     }
     // Made again as drafts, a stop left before their status went back.
     const drafts = new Map<string, string[]>();
-    for (const passTally of [one, ...(second ? [second.tally] : [])]) {
+    for (const passTally of tallies) {
       for (const [objectApiName, ids] of passTally.draftsLeft) {
         drafts.set(objectApiName, [...(drafts.get(objectApiName) ?? []), ...ids]);
       }
@@ -2784,7 +2812,7 @@ class Rewind {
         writtenOver,
         historyUnread: under.unread,
         unread,
-        passes: second ? 2 : 1,
+        passes: 1 + later.length,
         leftToday: remaining,
         ...(undoable
           ? { undo: { until: undoEndsAt(undoUntil, expiresAt), cannot: undoCannot } }
@@ -4610,8 +4638,8 @@ class Rewind {
     verify: DiffRead,
     fresh: DiffRead,
     made: readonly PlanMade[],
-    first: PassTally,
-    second?: PassTally,
+    /** What its passes did, the last first. */
+    tallies: readonly PassTally[],
   ): Promise<RewindResidual[]> {
     const groups = new Map<string, RewindResidual>();
     const add = (
@@ -4637,7 +4665,6 @@ class Rewind {
       if (group.ids.length < REWIND_RESIDUAL_IDS) group.ids.push(id);
     };
     const last = made[made.length - 1];
-    const tallies = second ? [second, first] : [first];
     const objects = [...this.request.checkpoint.objects].sort((a, b) => a.readOrder - b.readOrder);
     const throughCarriers = await this.throughCarriers(verify.dir);
     for (const object of objects) {
@@ -4711,7 +4738,7 @@ class Rewind {
           add(name, byItsOwn ? 'automation' : 'changedSincePreview', id);
           continue;
         }
-        const keptFor = kept(id, cls);
+        const keptFor = last.stays?.has(id) === true ? undefined : kept(id, cls);
         if (keptFor !== undefined) {
           add(name, 'kept', id, { message: keptFor });
           continue;

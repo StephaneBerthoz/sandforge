@@ -2640,22 +2640,34 @@ describe('what goes with a record the rewind deletes, in what it says it deleted
     expect(result.wentAlong).toHaveLength(3);
   });
 
-  it('counts nothing deleted of what hangs from an account the org refused: it stays with it', async () => {
+  it('deletes on its own what was to go with an account the org refused, and says of the account alone why it stays', async () => {
     const t = await madeUnderAnAccountMadeToo();
     t.org.refuse.set(account(7), 'Held by a rule of the org');
     const diff = await previewed(t);
 
     const result = resultOf(await rewound(t, diff.previewId));
 
-    expect(t.org.all('Contact').map((row) => row.Id)).toEqual(
-      expect.arrayContaining([contact(7), contact(8), contact(9)]),
+    const contacts = t.org.all('Contact').map((row) => row.Id);
+    for (const n of [7, 8, 9]) expect(contacts).not.toContain(contact(n));
+    expect(deletedOf(result)).toEqual(
+      expect.arrayContaining([
+        { objectApiName: 'Account', planned: 1, deleted: 0 },
+        { objectApiName: 'Contact', planned: 3, deleted: 3 },
+        { objectApiName: 'Opportunity', planned: 1, deleted: 1 },
+        { objectApiName: 'OpportunityLineItem', planned: 1, deleted: 1 },
+      ]),
     );
-    expect(result.deleted.reduce((sum, object) => sum + object.deleted, 0)).toBe(0);
-    expect(result.deleted.find((row) => row.objectApiName === 'Account')).toMatchObject({
-      planned: 1,
-      refused: 1,
-    });
-    expect(result.wentAlong).toBeUndefined();
+    // The products alone went with a record it sent: the deal, and not the account.
+    expect(result.wentAlong).toEqual([{ objectApiName: 'OpportunityLineItem', count: 1 }]);
+    expect(result.residual).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        reason: 'refused',
+        count: 1,
+        message: expect.stringContaining('Held by a rule of the org'),
+      }),
+    ]);
+    expect(result.status).toBe('partial');
   });
 
   it('counts once what went with an account its second pass deleted, the first refused', async () => {

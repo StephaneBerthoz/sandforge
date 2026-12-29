@@ -299,7 +299,7 @@ const DELETED: ReadonlySet<ActedClass> = new Set(['createdSince', 'broughtBackSi
  * - `outsideNotAccepted`: records outside the checkpoint created since hang
  *   from it, and their deletion was not accepted;
  * - `holdsLeft`: a record left hangs from it, which its deletion would take
- *   along;
+ *   along, or for which Salesforce refuses its deletion;
  * - `noUndoNotAccepted`: it would be deleted on its own in an object
  *   Salesforce undeletes only with its parent, and that Undo couldn't bring it
  *   back was not accepted;
@@ -353,6 +353,9 @@ const LEFT_FLAG: Readonly<Record<RewindPlanLeftReason, number>> = {
   heldByUnpicked: 512,
   contactKept: 1024,
 };
+
+/** Beside {@link LEFT_FLAG}, a record an earlier removal of the rewind had to leave (`stays`): said by that one. */
+const STAYS = 2048;
 
 /** Records of one object a plan left for one reason. */
 export interface RewindPlanLeft {
@@ -467,6 +470,12 @@ export interface RewindPlanInput {
   removalStamps?: Readonly<Record<string, string>>;
   /** When earlier removals of the rewind ran, and as whom: see `RunRemovalOptions.removalSpans`. */
   removalSpans?: readonly ForgeRemovalSpan[];
+  /**
+   * The records the rewind's last removal left, of those whose delete was to
+   * take others along: not deleted again, so what was to go with them goes on
+   * its own (`rewindStays.ts`).
+   */
+  stays?: Pick<RecordKeySet, 'has'>;
   /**
    * The records made again so far, by the keys the checkpoint holds them by:
    * a link of one, which the diff names by its new Id, is one the first pass
@@ -1138,8 +1147,8 @@ function limitedWords(reason: RewindPlanLeftReason, needs: string | undefined): 
       );
     default:
       return (
-        `Kept: records of ${of} this rewind leaves as they are hang from it, and its deletion ` +
-        `would take them along.${add}`
+        `Kept: records of ${of} this rewind leaves as they are hang from it: its deletion would ` +
+        `take them along, or Salesforce refuses it while they are there.${add}`
       );
   }
 }
@@ -1326,8 +1335,10 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         }
         await lineOf(cls).add(cls === 'giveBack' ? row : { Id: id });
         if (cls === 'giveBack' && limits !== undefined) givenBack.add(id, place);
-        if (DELETED.has(cls)) toDelete.add(id, place);
-        else if (cls === 'comesBackWithParent') {
+        if (DELETED.has(cls)) {
+          toDelete.add(id, place);
+          if (input.stays?.has(id)) kept.add(id, STAYS);
+        } else if (cls === 'comesBackWithParent') {
           comesBack.add(id);
           tally.nextPassDeleted++;
         } else if (cls === 'carrier') {
@@ -1363,7 +1374,8 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     const heldSaid = new RecordKeySet();
     for (const object of objects) {
       const name = object.objectApiName;
-      if (isPicked(name) || object.cascadeParents.length === 0) continue;
+      const restricts = object.restrictParents ?? [];
+      if (isPicked(name) || object.cascadeParents.length + restricts.length === 0) continue;
       // Created since, or brought back since: the rewind of every object deletes them.
       const staying = new RecordKeySet();
       for (const cls of DELETED) {
@@ -1388,6 +1400,17 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
             (deletingContacts !== undefined && directOf(row, deletingContacts))) &&
           dateMs(row.LastModifiedDate) <= before;
         if (along && input.acceptOutside) alongUnpicked.add(row.Id);
+        // Live, it has Salesforce refuse the delete of what it names so: one
+        // that goes with a parent the rewind deletes goes before it.
+        const goesToo =
+          along &&
+          input.acceptOutside === true &&
+          cascadeOf(object, row).some((parent) => toDelete.has(parent) && !kept.has(parent));
+        for (const parent of goesToo ? [] : restrictOf(object, row)) {
+          if (!toDelete.has(parent) || kept.has(parent)) continue;
+          keptNeeds.set(parent.slice(0, 15), name);
+          kept.add(parent, LEFT_FLAG.holdsLeft);
+        }
         for (const parent of cascadeOf(object, row)) {
           const deleting = toDelete.flagsOf(parent);
           if (deleting > 0) {
@@ -1439,7 +1462,11 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     kept.add(id, LEFT_FLAG.changedDuringRewind);
     left.add(ACCOUNT_CONTACT_RELATION, 'changedDuringRewind', id, by);
   }
-  // A record kept holds its parent, and that one its own, as far up as they go.
+  // A record kept holds its parent, and that one its own, as far up as they go:
+  // the parent whose delete would take it along, and the record whose delete
+  // Salesforce refuses while it is there, as a case's account. Sent all the
+  // same, the account was refused, and its 2,971 contacts, counted as going
+  // with it, stayed for no reason said, live.
   const holding: Array<{ object: CheckpointObject; file: string }> = objects.map((object) => ({
     object,
     file: liveSpoolOf(freshDir, object.objectApiName),
@@ -1451,7 +1478,7 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       for await (const row of rowsOf(file)) {
         if (!kept.has(row.Id)) continue;
         const needs = keptNeeds.get(String(row.Id).slice(0, 15));
-        for (const parent of cascadeOf(object, row)) {
+        for (const parent of [...cascadeOf(object, row), ...restrictOf(object, row)]) {
           if (!toDelete.has(parent) || kept.has(parent)) continue;
           kept.add(parent, LEFT_FLAG.holdsLeft);
           if (needs !== undefined) keptNeeds.set(parent.slice(0, 15), needs);

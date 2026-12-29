@@ -1341,6 +1341,12 @@ interface ObjectRead {
   outside: { all: number; worked: number };
 }
 
+/** The objects outside the checkpoint whose records hang from those of `object`, as a read counted them. */
+function heldOutside(object: RewindDiffObject): number {
+  const named = [...object.outside, ...(object.platformRows ?? [])];
+  return new Set(named.map(({ objectApiName }) => objectApiName)).size;
+}
+
 /**
  * How a read finds `object`, as the last read found it: what moved, which
  * values it reads, what it describes. A record of an object Salesforce
@@ -1367,8 +1373,8 @@ function readOf(
     scans: gone > 0 && held.undeletable !== false,
     whole: object.schemaDrift !== undefined,
     outside: relationships?.get(object.objectApiName)?.outside ?? {
-      all: object.outside.length,
-      worked: object.outside.length,
+      all: heldOutside(object),
+      worked: heldOutside(object),
     },
   };
 }
@@ -1936,7 +1942,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
     objects.some(
       (object) =>
         deletedFirst(object) > 0 &&
-        (input.relationships?.get(object.objectApiName)?.outside?.all ?? object.outside.length) > 0,
+        (input.relationships?.get(object.objectApiName)?.outside?.all ?? heldOutside(object)) > 0,
     );
   const backWithChildren = objects.some(
     (object) => sentBack(object) > 0 && relationships(object.objectApiName).cascades > 0,

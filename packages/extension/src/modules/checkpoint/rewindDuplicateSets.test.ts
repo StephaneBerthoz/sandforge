@@ -107,7 +107,8 @@ describe('nameDuplicateSets', () => {
       toGiveBack: { records: 0, fields: 0, clearedLookups: 0 },
       toBringBack: { inBin: 0, withParent: 0, deletedWhileTaken: 0 },
       cannotUndo: [],
-      outside: [{ objectApiName: ITEM, count: 2, parents: 2 }],
+      outside: [],
+      platformRows: [{ objectApiName: ITEM, count: 2, parents: 2 }],
       touched: 0,
       unexplained: 0,
       lastChangedBy: {},
@@ -121,15 +122,25 @@ describe('nameDuplicateSets', () => {
     const contacts = toDelete('Contact', [contact(1), contact(2), contact(3)]);
     const diff = { objects: [contacts], readAt: READ_AT };
 
-    expect(await confirmedDuplicateSets(dir)).toEqual(new Set());
+    expect(await confirmedDuplicateSets(dir, () => true)).toEqual(new Set());
     expect(await nameDuplicateSets(org, diff, dir, TAKEN_AT)).toBe(1);
 
-    expect(contacts.outside).toEqual([
+    expect(contacts.outside).toEqual([]);
+    expect(contacts.platformRows).toEqual([
       { objectApiName: ITEM, count: 2, parents: 2 },
       { objectApiName: DUPLICATE_SET_OBJECT, count: 1, parents: 2 },
     ]);
     expect(setsNamed(diff)).toBe(1);
-    expect(await confirmedDuplicateSets(dir)).toEqual(new Set([set(1).slice(0, 15)]));
+    const taken = new Set([set(1).slice(0, 15)]);
+    expect(await confirmedDuplicateSets(dir, () => true)).toEqual(taken);
+    // Of what the rewind then keeps, its set is no part of what it deletes:
+    // one left beside the records gone is, both left is not.
+    const kept = (...ids: string[]) => {
+      const keys = new Set(ids.map((one) => one.slice(0, 15)));
+      return (one: string) => !keys.has(one.slice(0, 15));
+    };
+    expect(await confirmedDuplicateSets(dir, kept(contact(2)))).toEqual(taken);
+    expect(await confirmedDuplicateSets(dir, kept(contact(1), contact(2)))).toEqual(new Set());
     if (process.platform !== 'win32')
       expect(statSync(join(dir, 'duplicate-record-sets.ids')).mode & 0o777).toBe(0o600);
   });
@@ -144,7 +155,7 @@ describe('nameDuplicateSets', () => {
     };
     const none = { objects: [toDelete('Contact', [])], readAt: READ_AT };
     const noItem = {
-      objects: [{ ...toDelete('Account', [id('001', 1)]), outside: [] }],
+      objects: [{ ...toDelete('Account', [id('001', 1)]), platformRows: [] }],
       readAt: READ_AT,
     };
 
@@ -152,7 +163,7 @@ describe('nameDuplicateSets', () => {
     expect(await nameDuplicateSets(org, noItem, dir, TAKEN_AT)).toBe(0);
     expect(queries).toEqual([]);
     expect(setsNamed(none) + setsNamed(noItem)).toBe(0);
-    expect(await confirmedDuplicateSets(dir)).toEqual(new Set());
+    expect(await confirmedDuplicateSets(dir, () => true)).toEqual(new Set());
   });
 });
 

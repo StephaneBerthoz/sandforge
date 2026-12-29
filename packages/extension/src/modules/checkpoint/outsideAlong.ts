@@ -33,9 +33,11 @@ export function outsideAlongOf(
   }
   for (const { objectApiName, count } of plan.along) if (count > 0) goes.add(objectApiName);
   const outside = new Set<string>();
-  for (const object of outsideGoes ? diff.objects : []) {
+  for (const object of diff.objects) {
     if (!goes.has(object.objectApiName)) continue;
-    for (const { objectApiName, count } of object.outside) {
+    // What Salesforce wrote about them goes with them, asked for or not.
+    const along = [...(outsideGoes ? object.outside : []), ...(object.platformRows ?? [])];
+    for (const { objectApiName, count } of along) {
       if (count > 0) outside.add(objectApiName);
     }
   }

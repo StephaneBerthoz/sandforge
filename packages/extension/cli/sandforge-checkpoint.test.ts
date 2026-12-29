@@ -3158,31 +3158,34 @@ describe('files', () => {
       object({
         objectApiName: 'Contact',
         toDelete: { createdSince: 2, broughtBackSince: 0, comesBackWithParent: 0 },
-        outside: [
+        outside: [],
+        platformRows: [
           { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
           { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
+          { objectApiName: 'FeedItem', count: 3, parents: 2 },
         ],
       }),
     ]);
     const lines = previewLines('DEV-SB', checkpoint, { diff, estimate });
     expect(lines).toContain(
-      '  also deleted with them, outside the checkpoint: 2 DuplicateRecordItem created under 2 Contact',
+      '  also deleted with them, outside the checkpoint: 2 DuplicateRecordItem Salesforce wrote itself about 2 Contact',
+    );
+    expect(lines).toContain(
+      '  also deleted with them, outside the checkpoint: 3 FeedItem Salesforce wrote itself as 2 Contact were created or changed, that no one commented or liked',
     );
     expect(lines).toContain(
       "  also deleted with them, outside the checkpoint: 1 DuplicateRecordSet in which DEV-SB's duplicate rules reported 2 Contact since the checkpoint — an undo brings it back without its items, which Salesforce does not return",
     );
-    expect(lines.filter((line) => line.includes('DuplicateRecordSet created under'))).toEqual([]);
+    expect(lines.filter((line) => line.includes('created under'))).toEqual([]);
   });
 
-  it('says the records outside a rewind keeps, without --accept-outside, kept with what they hang from, its duplicate record set among them, never as deleted with them', () => {
+  it('says the records outside a rewind keeps, without --accept-outside, kept with what they hang from, and what Salesforce wrote about a record it keeps staying with it', () => {
     const diff = diffOf([
       object({
         objectApiName: 'Contact',
         toDelete: { createdSince: 0, broughtBackSince: 0, comesBackWithParent: 0 },
-        outside: [
-          { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
-          { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
-        ],
+        outside: [{ objectApiName: 'Task', count: 2, parents: 2 }],
+        platformRows: [{ objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 }],
       }),
     ]);
     const lines = previewLines('DEV-SB', checkpoint, { diff, estimate }, undefined, false, {
@@ -3197,15 +3200,16 @@ describe('files', () => {
         '--accept-outside, 2,021 to delete, those records with them',
     );
     expect(lines).toContain(
-      '  kept with what they hang from, outside the checkpoint: 2 DuplicateRecordItem created ' +
+      '  kept with what they hang from, outside the checkpoint: 2 Task created ' +
         'under 2 Contact — --accept-outside deletes them with what they hang from',
     );
     expect(lines).toContain(
-      "  kept with them, outside the checkpoint: 1 DuplicateRecordSet in which DEV-SB's " +
-        'duplicate rules reported 2 Contact since the checkpoint — --accept-outside deletes it ' +
-        'with them',
+      "  also deleted with them, outside the checkpoint: 1 DuplicateRecordSet in which DEV-SB's " +
+        'duplicate rules reported 2 Contact since the checkpoint — an undo brings it back ' +
+        'without its items, which Salesforce does not return; those of a record it keeps stay ' +
+        'with it',
     );
-    expect(lines.join('\n')).not.toContain('also deleted with them');
+    expect(lines.join('\n')).not.toContain('2 Task created under 2 Contact\n');
   });
 
   it('counts in its table’s Can’t undo what Undo couldn’t bring back of what it deletes, as the line under it says', () => {

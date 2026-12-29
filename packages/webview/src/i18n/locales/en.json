@@ -9717,8 +9717,8 @@
           "heldByUnpicked_other": "{{object}}: {{formatted}} records given back but for the values that records of an object not ticked, made since, hold in place.",
           "outsideNotAccepted_one": "{{object}}: {{formatted}} record kept — records of an object not ticked, made since, hang from it, which its deletion would take along.",
           "outsideNotAccepted_other": "{{object}}: {{formatted}} records kept — records of an object not ticked, made since, hang from them, which their deletion would take along.",
-          "holdsLeft_one": "{{object}}: {{formatted}} record kept — records this rewind leaves as they are hang from it, which its deletion would take along.",
-          "holdsLeft_other": "{{object}}: {{formatted}} records kept — records this rewind leaves as they are hang from them, which their deletion would take along.",
+          "holdsLeft_one": "{{object}}: {{formatted}} record kept — records this rewind leaves as they are hang from it: its deletion would take them along, or Salesforce refuses it while they are there.",
+          "holdsLeft_other": "{{object}}: {{formatted}} records kept — records this rewind leaves as they are hang from them: their deletion would take them along, or Salesforce refuses it while they are there.",
           "contactKept_one": "{{object}}: {{formatted}} record kept — the relation of a contact made since to its own account, which Salesforce deletes only with the contact, and this rewind leaves the contact.",
           "contactKept_other": "{{object}}: {{formatted}} records kept — each the relation of a contact made since to its own account, which Salesforce deletes only with the contact, and this rewind leaves the contact.",
           "keyTaken_one": "{{object}}: {{formatted}} row brought back once the row made since that holds its owner or name is gone.",
@@ -9808,6 +9808,15 @@
         "otherwise": "Unless the box is ticked, the records they hang from stay, and are named.",
         "files_one": "{{formatted}} file the rewind deletes is attached outside the checkpoint too — to a library, a group or a record of another object — by {{links}}: deleting it removes it from there as well.",
         "files_other": "{{formatted}} files the rewind deletes are attached outside the checkpoint too — to a library, a group or a record of another object — by {{links}}: deleting them removes them from there as well."
+      },
+      "platformRows": {
+        "title": "Also deleted with them, written by Salesforce itself",
+        "posts_one": "{{formatted}} post Salesforce wrote as {{parents}} was created or changed, that no one commented or liked",
+        "posts_other": "{{formatted}} posts Salesforce wrote as {{parents}} were created or changed, that no one commented or liked",
+        "line_one": "{{formatted}} {{object}} record Salesforce wrote about {{parents}}",
+        "line_other": "{{formatted}} {{object}} records Salesforce wrote about {{parents}}",
+        "goes": "They go with the records they are about: there is nothing to accept.",
+        "keeps": "They go with the records they are about, and those of a record this rewind keeps stay with it: there is nothing to accept."
       },
       "notCompared": "Not compared (you chose): {{fields}}",
       "maskedSince": {

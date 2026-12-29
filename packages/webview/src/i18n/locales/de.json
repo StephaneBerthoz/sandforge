@@ -9717,8 +9717,8 @@
           "heldByUnpicked_other": "{{object}}: {{formatted}} Datensätze erhalten ihre Werte zurück, bis auf die, die seitdem erstellte Datensätze eines nicht angehakten Objekts festhalten.",
           "outsideNotAccepted_one": "{{object}}: {{formatted}} Datensatz behalten – seitdem erstellte Datensätze eines nicht angehakten Objekts hängen an ihm, und seine Löschung würde sie mitnehmen.",
           "outsideNotAccepted_other": "{{object}}: {{formatted}} Datensätze behalten – seitdem erstellte Datensätze eines nicht angehakten Objekts hängen an ihnen, und ihre Löschung würde sie mitnehmen.",
-          "holdsLeft_one": "{{object}}: {{formatted}} Datensatz behalten – Datensätze, die dieses Zurücksetzen lässt, wie sie sind, hängen an ihm, und seine Löschung würde sie mitnehmen.",
-          "holdsLeft_other": "{{object}}: {{formatted}} Datensätze behalten – Datensätze, die dieses Zurücksetzen lässt, wie sie sind, hängen an ihnen, und ihre Löschung würde sie mitnehmen.",
+          "holdsLeft_one": "{{object}}: {{formatted}} Datensatz behalten – Datensätze, die dieses Zurücksetzen lässt, wie sie sind, hängen an ihm: Seine Löschung würde sie mitnehmen, oder Salesforce lehnt sie ab, solange sie da sind.",
+          "holdsLeft_other": "{{object}}: {{formatted}} Datensätze behalten – Datensätze, die dieses Zurücksetzen lässt, wie sie sind, hängen an ihnen: Ihre Löschung würde sie mitnehmen, oder Salesforce lehnt sie ab, solange sie da sind.",
           "contactKept_one": "{{object}}: {{formatted}} Datensatz behalten – die Beziehung eines seitdem erstellten Kontakts zu seinem eigenen Account, die Salesforce nur mit dem Kontakt löscht, und dieses Zurücksetzen behält den Kontakt.",
           "contactKept_other": "{{object}}: {{formatted}} Datensätze behalten – jeweils die Beziehung eines seitdem erstellten Kontakts zu seinem eigenen Account, die Salesforce nur mit dem Kontakt löscht, und dieses Zurücksetzen behält den Kontakt.",
           "keyTaken_one": "{{object}}: {{formatted}} Zeile wird zurückgeholt, sobald die seitdem erstellte Zeile weg ist, die ihren Besitzer oder Namen hält.",
@@ -9808,6 +9808,15 @@
         "otherwise": "Ohne dieses Häkchen bleiben die Datensätze, an denen sie hängen, und werden genannt.",
         "files_one": "{{formatted}} Datei, die das Zurücksetzen löscht, ist auch außerhalb des Prüfpunkts angehängt — an eine Bibliothek, eine Gruppe oder einen Datensatz eines anderen Objekts — über {{links}}: Das Löschen entfernt sie auch dort.",
         "files_other": "{{formatted}} Dateien, die das Zurücksetzen löscht, sind auch außerhalb des Prüfpunkts angehängt — an eine Bibliothek, eine Gruppe oder einen Datensatz eines anderen Objekts — über {{links}}: Das Löschen entfernt sie auch dort."
+      },
+      "platformRows": {
+        "title": "Mit ihnen ebenfalls gelöscht, von Salesforce selbst geschrieben",
+        "posts_one": "{{formatted}} Beitrag, den Salesforce beim Anlegen oder Ändern von {{parents}} geschrieben hat und den niemand kommentiert oder mit „Gefällt mir“ markiert hat",
+        "posts_other": "{{formatted}} Beiträge, die Salesforce beim Anlegen oder Ändern von {{parents}} geschrieben hat und die niemand kommentiert oder mit „Gefällt mir“ markiert hat",
+        "line_one": "{{formatted}} {{object}}-Datensatz, den Salesforce zu {{parents}} geschrieben hat",
+        "line_other": "{{formatted}} {{object}}-Datensätze, die Salesforce zu {{parents}} geschrieben hat",
+        "goes": "Sie gehen mit den Datensätzen, die sie betreffen: Es gibt nichts zu bestätigen.",
+        "keeps": "Sie gehen mit den Datensätzen, die sie betreffen; die eines Datensatzes, den dieses Zurücksetzen behält, bleiben bei ihm: Es gibt nichts zu bestätigen."
       },
       "notCompared": "Nicht verglichen (Ihre Wahl): {{fields}}",
       "maskedSince": {

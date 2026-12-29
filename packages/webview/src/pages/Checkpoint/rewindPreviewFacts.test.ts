@@ -21,6 +21,7 @@ import {
   madeAsDraftObjects,
   notRewound,
   outsideLines,
+  platformRowLines,
   pickedDiff,
   recreateLines,
   remadeDeleted,
@@ -382,6 +383,24 @@ describe('rewindPreviewFacts', () => {
     expect(outsideLines(diff)).toEqual([
       { objectApiName: 'Account', outside: 'Opportunity', count: 50, parents: 3 },
     ]);
+  });
+
+  it('lists what Salesforce wrote about the records to delete apart, under the object it is about', () => {
+    const diff = previewDiff({
+      objects: [
+        diffObject('Case', {
+          platformRows: [
+            { objectApiName: 'FeedItem', count: 627, parents: 627 },
+            { objectApiName: 'DuplicateRecordItem', count: 0, parents: 0 },
+          ],
+        }),
+        diffObject('Account'),
+      ],
+    });
+    expect(platformRowLines(diff)).toEqual([
+      { objectApiName: 'Case', outside: 'FeedItem', count: 627, parents: 627 },
+    ]);
+    expect(outsideLines(diff)).toEqual([]);
   });
 
   it('names once each object whose records the deletions take along out of the user’s sight, in the order the diff first names it', () => {

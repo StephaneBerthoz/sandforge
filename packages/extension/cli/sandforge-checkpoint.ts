@@ -139,6 +139,7 @@ import {
   emailsOfLimit,
 } from '../src/modules/checkpoint/rewindEmails.js';
 import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateSets.js';
+import { POST_OBJECT } from '../src/core/common/platformPosts.js';
 import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
 import {
@@ -635,8 +636,11 @@ JSON (--json), one value on stdout:
                      object by object, with the API requests that read; diff.unseen, read
                      object by object: [{objectApiName, children, records}], of the records to
                      delete of an object, the objects whose records their delete takes along
-                     out of the user's sight; with --object, objects, the objects named, and
-                     selection, {objects, acts: [{objectApiName, picked, toDelete, withParent?,
+                     out of the user's sight; diff.objects[].platformRows, [{objectApiName,
+                     count, parents}], of the records to delete, the posts of their creation and
+                     changes no one answered, and the reports of the org's duplicate rules, which
+                     go with them and need no --accept-outside; with --object, objects, the
+                     objects named, and selection, {objects, acts: [{objectApiName, picked, toDelete, withParent?,
                      toGiveBack, toBringBack, toRecreate}], left: [{objectApiName, reason,
                      count}], needs: [{objectApiName, records}], undoCannot}, what a rewind of
                      them alone would do and leave — withParent, of toDelete, the records that go
@@ -2573,36 +2577,23 @@ export function previewLines(
   for (const object of diff.objects) {
     for (const outside of object.outside) {
       // A file to delete attached outside the checkpoint too leaves it as
-      // well: said as files, not as records created under them. Nor is a
-      // duplicate record set created under the records it reports. Kept with
-      // what they hang from, without --accept-outside, they stay: said gone,
-      // a set the rewind then left was counted among what it set out to
-      // delete, live.
+      // well: said as files, not as records created under them. Kept with
+      // what they hang from, without --accept-outside, they stay.
       const kept = keptOutside !== undefined;
       lines.push(
         object.objectApiName === FILE_OBJECT && outside.objectApiName === FILE_LINK_OBJECT
           ? `  also attached outside the checkpoint: ${count(outside.parents)} file(s) it deletes, ` +
               `by ${count(outside.count)} link(s) to a library, a group or a record of another ` +
               'object — deleting them removes them from there as well'
-          : outside.objectApiName === DUPLICATE_SET_OBJECT
-            ? kept
-              ? `  kept with them, outside the checkpoint: ${count(outside.count)} ` +
-                `${DUPLICATE_SET_OBJECT} in which ${orgName}'s duplicate rules reported ` +
-                `${count(outside.parents)} ${object.objectApiName} since the checkpoint — ` +
-                `--accept-outside deletes ${outside.count === 1 ? 'it' : 'them'} with them`
-              : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
-                `${DUPLICATE_SET_OBJECT} in which ${orgName}'s duplicate rules reported ` +
-                `${count(outside.parents)} ${object.objectApiName} since the checkpoint — an ` +
-                `undo brings ${outside.count === 1 ? 'it back without its' : 'them back without their'} ` +
-                'items, which Salesforce does not return'
-            : kept
-              ? `  kept with what they hang from, outside the checkpoint: ${count(outside.count)} ` +
-                `${outside.objectApiName} created under ${count(outside.parents)} ` +
-                `${object.objectApiName} — --accept-outside deletes them with what they hang from`
-              : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
-                `${outside.objectApiName} created under ${count(outside.parents)} ${object.objectApiName}`,
+          : kept
+            ? `  kept with what they hang from, outside the checkpoint: ${count(outside.count)} ` +
+              `${outside.objectApiName} created under ${count(outside.parents)} ` +
+              `${object.objectApiName} — --accept-outside deletes them with what they hang from`
+            : `  also deleted with them, outside the checkpoint: ${count(outside.count)} ` +
+              `${outside.objectApiName} created under ${count(outside.parents)} ${object.objectApiName}`,
       );
     }
+    lines.push(...platformRowLines(orgName, object, keptOutside !== undefined));
   }
   lines.push(...previewFilesLines(orgName, diff));
   // A field gone since is not compared either, and nobody chose that: the
@@ -2844,7 +2835,7 @@ const SELECTION_LEFT_WORDS: Readonly<Record<RewindSelectionLeftReason, string>> 
     'take along: kept, unless --accept-outside',
   holdsLeft:
     'records this rewind leaves as they are hang from them, which their deletion would take ' +
-    'along: kept',
+    'along, or for which Salesforce refuses it: kept',
   contactKept:
     'the relation of a contact made since to its own account, which Salesforce deletes only ' +
     'with the contact, and this rewind leaves the contact: kept with it',
@@ -3008,6 +2999,36 @@ export function selectionLines(plan: RewindSelectionPlan): string[] {
     );
   }
   return lines;
+}
+
+/**
+ * What Salesforce wrote of its own about the records of `object` the rewind
+ * deletes, which goes with them and asks for nothing: each in its own words, a
+ * post not created under a record nor a set under what it reports. When the
+ * rewind keeps some records for what hangs from them, what was written about
+ * those stays with them.
+ */
+function platformRowLines(
+  orgName: string,
+  object: Pick<RewindDiffObject, 'objectApiName' | 'platformRows'>,
+  keeps: boolean,
+): string[] {
+  return (object.platformRows ?? []).map(({ objectApiName, count: rows, parents }) => {
+    const about = `${count(parents)} ${object.objectApiName}`;
+    const what =
+      objectApiName === DUPLICATE_SET_OBJECT
+        ? `in which ${orgName}'s duplicate rules reported ${about} since the checkpoint — an ` +
+          `undo brings ${rows === 1 ? 'it back without its' : 'them back without their'} ` +
+          'items, which Salesforce does not return'
+        : objectApiName === POST_OBJECT
+          ? `Salesforce wrote itself as ${about} were created or changed, that no one ` +
+            'commented or liked'
+          : `Salesforce wrote itself about ${about}`;
+    return (
+      `  also deleted with them, outside the checkpoint: ${count(rows)} ${objectApiName} ${what}` +
+      (keeps ? '; those of a record it keeps stay with it' : '')
+    );
+  });
 }
 
 /**

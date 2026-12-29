@@ -9717,8 +9717,8 @@
           "heldByUnpicked_other": "{{object}} : {{formatted}} enregistrements retrouvent leurs valeurs, sauf celles que des enregistrements d'un objet non coché, créés depuis, maintiennent en place.",
           "outsideNotAccepted_one": "{{object}} : {{formatted}} enregistrement gardé — des enregistrements d'un objet non coché, créés depuis, en dépendent, et sa suppression les emporterait.",
           "outsideNotAccepted_other": "{{object}} : {{formatted}} enregistrements gardés — des enregistrements d'un objet non coché, créés depuis, en dépendent, et leur suppression les emporterait.",
-          "holdsLeft_one": "{{object}} : {{formatted}} enregistrement gardé — des enregistrements que ce retour arrière laisse tels quels en dépendent, et sa suppression les emporterait.",
-          "holdsLeft_other": "{{object}} : {{formatted}} enregistrements gardés — des enregistrements que ce retour arrière laisse tels quels en dépendent, et leur suppression les emporterait.",
+          "holdsLeft_one": "{{object}} : {{formatted}} enregistrement gardé — des enregistrements que ce retour arrière laisse tels quels en dépendent : sa suppression les emporterait, ou Salesforce la refuse tant qu'ils sont là.",
+          "holdsLeft_other": "{{object}} : {{formatted}} enregistrements gardés — des enregistrements que ce retour arrière laisse tels quels en dépendent : leur suppression les emporterait, ou Salesforce la refuse tant qu'ils sont là.",
           "contactKept_one": "{{object}} : {{formatted}} enregistrement gardé — la relation d'un contact créé depuis avec son propre compte, que Salesforce ne supprime qu'avec le contact, et ce retour arrière garde le contact.",
           "contactKept_other": "{{object}} : {{formatted}} enregistrements gardés — chacun la relation d'un contact créé depuis avec son propre compte, que Salesforce ne supprime qu'avec le contact, et ce retour arrière garde le contact.",
           "keyTaken_one": "{{object}} : {{formatted}} ligne rétablie une fois partie la ligne créée depuis qui tient son propriétaire ou son nom.",
@@ -9808,6 +9808,15 @@
         "otherwise": "Sans cette case cochée, les enregistrements dont ils dépendent restent, et sont nommés.",
         "files_one": "{{formatted}} fichier que le retour arrière supprime est joint aussi hors du point de contrôle — à une bibliothèque, un groupe ou un enregistrement d'un autre objet — par {{links}} : le supprimer l'en retire aussi.",
         "files_other": "{{formatted}} fichiers que le retour arrière supprime sont joints aussi hors du point de contrôle — à une bibliothèque, un groupe ou un enregistrement d'un autre objet — par {{links}} : les supprimer les en retire aussi."
+      },
+      "platformRows": {
+        "title": "Supprimés aussi avec eux, écrits par Salesforce lui-même",
+        "posts_one": "{{formatted}} publication écrite par Salesforce à la création ou à la modification de {{parents}}, que personne n'a commentée ni aimée",
+        "posts_other": "{{formatted}} publications écrites par Salesforce à la création ou à la modification de {{parents}}, que personne n'a commentées ni aimées",
+        "line_one": "{{formatted}} enregistrement {{object}} écrit par Salesforce à propos de {{parents}}",
+        "line_other": "{{formatted}} enregistrements {{object}} écrits par Salesforce à propos de {{parents}}",
+        "goes": "Ils partent avec les enregistrements qu'ils concernent : il n'y a rien à accepter.",
+        "keeps": "Ils partent avec les enregistrements qu'ils concernent, et ceux d'un enregistrement que ce retour arrière garde restent avec lui : il n'y a rien à accepter."
       },
       "notCompared": "Non comparés (votre choix) : {{fields}}",
       "maskedSince": {

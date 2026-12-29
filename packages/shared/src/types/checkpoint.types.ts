@@ -1564,6 +1564,16 @@ export interface RewindDiffObject {
    * of this one they hang from.
    */
   outside: Array<{ objectApiName: string; count: number; parents: number }>;
+  /**
+   * What Salesforce wrote of its own, outside the checkpoint, about records of
+   * this object the rewind deletes, that goes with them and is asked about no
+   * more than they are: the posts of their creation and of a change to a field
+   * their feed follows, none commented or liked, the items in which a
+   * duplicate rule reported them, and the sets it made of those. Per object,
+   * and the records of this one they are about. Absent when there is none, and
+   * from a diff read before they were told apart from {@link outside}.
+   */
+  platformRows?: Array<{ objectApiName: string; count: number; parents: number }>;
   /** Records stamped since that hold their checkpoint values: nothing to give back. */
   touched: number;
   /**
@@ -2103,7 +2113,7 @@ export interface RewindScope {
  *   this rewind rewinds — of an object not picked, or outside the
  *   checkpoint — and that was not accepted;
  * - `holdsLeft`: a record left hangs from it, which its deletion would take
- *   along;
+ *   along, or for which Salesforce refuses its deletion;
  * - `contactKept`: a contact's relation to its own account, the direct one,
  *   whose contact this rewind leaves: Salesforce deletes it only with the
  *   contact;

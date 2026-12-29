@@ -21,9 +21,12 @@
  * reports them alike, and stays. One that holds no item any more is no one's
  * to tell: it stays.
  *
- * The preview names them beside what the deletions take along outside the
- * checkpoint, under the records they name, and keeps their ids in its folder:
- * the rewind takes no set its preview did not name. The pass that deletes
+ * The preview names them beside what Salesforce wrote of its own about the
+ * records to delete (`RewindDiffObject.platformRows`), under the records they
+ * name, and keeps their ids in its folder, each with the records it names: the
+ * rewind takes no set its preview did not name, and asks for nothing to take
+ * one, since it reports records the rewind takes. Asked for, a set and its
+ * items kept every contact a run had made alike. The pass that deletes
  * their records reads them again and takes them before those records, their
  * items with them, journaled as the records are: an undo brings them back
  * after the records, as it brings back last what it deleted that the
@@ -38,7 +41,7 @@ import {
   duplicateSetsRead,
   type DuplicateSetRead,
 } from '../forge/duplicateRecordSets.js';
-import { idLists } from '../dataops/RecordRemoval.js';
+import { idLists, isRecordId } from '../dataops/RecordRemoval.js';
 import type { RunRecords } from '../forge/ForgeRunRemoval.js';
 import { CHECKPOINT_FILE_MODE, makePrivateDir } from './OrgCheckpointStore.js';
 import { spooledRows } from './orgStreams.js';
@@ -50,13 +53,16 @@ export { DUPLICATE_SET_OBJECT };
 /** A record's report in a set, which the org deletes with the record. */
 const ITEM_OBJECT = 'DuplicateRecordItem';
 
+/** The records a set may still name once those deleted are gone, and be taken: one, beside nothing. */
+const OTHERS_NAMED = 1;
+
 /** The grain the org dates a write to. */
 const ORG_DATE_GRAIN_MS = 1_000;
 
 /** The classes of the records a rewind deletes in its first pass, as the diff spools them. */
 const DELETED_FIRST = ['createdSince', 'broughtBackSince'] as const;
 
-/** The file of a preview's folder that keeps the ids of the sets it named, one a line. */
+/** The file of a preview's folder that keeps the sets it named, one a line: its id, then the records it names. */
 const CONFIRMED_FILE = 'duplicate-record-sets.ids';
 
 /** A record's key: the first fifteen characters of its id. */
@@ -95,9 +101,9 @@ export async function rewindDuplicateSets(
 
 /**
  * Read the sets of the records the preview found to delete, name them in
- * `diff` beside what goes along outside the checkpoint — per object, the sets
- * that name its records and the records of it they name — and keep their ids
- * in the preview's folder, for the rewind that acts on it.
+ * `diff` beside what Salesforce wrote of its own about them — per object, the
+ * sets that name its records and the records of it they name — and keep their
+ * ids in the preview's folder, for the rewind that acts on it.
  *
  * A set names a record through an item, made with the set: read only of the
  * objects under whose records to delete the diff found items created since
@@ -114,7 +120,7 @@ export async function nameDuplicateSets(
   const keys = new Map<string, RecordKeySet>();
   for (const object of diff.objects) {
     if (object.toDelete.createdSince + object.toDelete.broughtBackSince === 0) continue;
-    if (!object.outside.some(({ objectApiName }) => objectApiName === ITEM_OBJECT)) continue;
+    if (!object.platformRows?.some(({ objectApiName }) => objectApiName === ITEM_OBJECT)) continue;
     const held = new RecordKeySet();
     for (const cls of DELETED_FIRST) {
       if (object.toDelete[cls] === 0) continue;
@@ -137,25 +143,26 @@ export async function nameDuplicateSets(
     const of = sets.filter((set) => set.names.some((key) => held.has(key)));
     if (of.length === 0) continue;
     const parents = new Set(of.flatMap((set) => set.names.filter((key) => held.has(key))));
-    object.outside = [
-      ...object.outside.filter(({ objectApiName }) => objectApiName !== DUPLICATE_SET_OBJECT),
+    object.platformRows = [
+      ...(object.platformRows ?? []),
       { objectApiName: DUPLICATE_SET_OBJECT, count: of.length, parents: parents.size },
     ].sort((a, b) => (a.objectApiName < b.objectApiName ? -1 : 1));
   }
   await makePrivateDir(previewDir);
-  await writeFile(join(previewDir, CONFIRMED_FILE), sets.map((set) => `${set.id}\n`).join(''), {
-    encoding: 'utf8',
-    mode: CHECKPOINT_FILE_MODE,
-  });
+  await writeFile(
+    join(previewDir, CONFIRMED_FILE),
+    sets.map((set) => `${[set.id, ...set.names].join(' ')}\n`).join(''),
+    { encoding: 'utf8', mode: CHECKPOINT_FILE_MODE },
+  );
   return sets.length;
 }
 
-/** How many sets `diff` names beside what goes along outside the checkpoint, its objects together. */
+/** How many sets `diff` names beside what Salesforce wrote about the records to delete, its objects together. */
 export function setsNamed(diff: Pick<RewindDiff, 'objects'>): number {
   return diff.objects.reduce(
     (sum, object) =>
       sum +
-      object.outside
+      (object.platformRows ?? [])
         .filter(({ objectApiName }) => objectApiName === DUPLICATE_SET_OBJECT)
         .reduce((of, { count }) => of + count, 0),
     0,
@@ -163,10 +170,17 @@ export function setsNamed(diff: Pick<RewindDiff, 'objects'>): number {
 }
 
 /**
- * The keys of the sets a preview named ({@link nameDuplicateSets}): none for
- * a preview that named none, or made before sets were named.
+ * The keys of the sets a preview named ({@link nameDuplicateSets}) that a
+ * rewind deleting `deletes` takes: those that then name one record at most
+ * beside those it deletes. One whose records it keeps is theirs, and is no
+ * part of what the rewind set out to delete: counted, a set the rewind kept
+ * was said left, live. None for a preview that named none, or made before sets
+ * were named.
  */
-export async function confirmedDuplicateSets(previewDir: string): Promise<ReadonlySet<string>> {
+export async function confirmedDuplicateSets(
+  previewDir: string,
+  deletes: (id: string) => boolean,
+): Promise<ReadonlySet<string>> {
   let text: string;
   try {
     text = await readFile(join(previewDir, CONFIRMED_FILE), 'utf8');
@@ -174,12 +188,15 @@ export async function confirmedDuplicateSets(previewDir: string): Promise<Readon
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return new Set();
     throw err;
   }
-  return new Set(
-    text
-      .split('\n')
-      .filter((line) => /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/.test(line))
-      .map(keyOf),
-  );
+  const taken = new Set<string>();
+  for (const line of text.split('\n')) {
+    const [set, ...names] = line.split(' ');
+    if (!isRecordId(set)) continue;
+    if (names.length > 0 && names.filter((name) => !deletes(name)).length > OTHERS_NAMED) continue;
+    if (names.length > 0 && !names.some(deletes)) continue;
+    taken.add(keyOf(set));
+  }
+  return taken;
 }
 
 /**

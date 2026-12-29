@@ -58,4 +58,20 @@ describe('outsideAlongOf', () => {
   it('names nothing outside the checkpoint when none of it was accepted to go, and what is out of sight all the same', () => {
     expect(outsideAlongOf(diff, plan, false)).toEqual({ outside: [], unseen: ['Event', 'Task'] });
   });
+
+  it('names what Salesforce wrote about what it deletes whether or not anything outside was accepted, and nothing of what it keeps', () => {
+    const posts = [{ objectApiName: 'FeedItem', count: 1, parents: 1 }];
+    const written = {
+      objects: [
+        { ...object('Account', ['Contact', 2]), platformRows: posts },
+        {
+          ...object('Case'),
+          platformRows: [{ objectApiName: 'DuplicateRecordItem', count: 1, parents: 1 }],
+        },
+      ],
+    } as unknown as Diff;
+
+    expect(outsideAlongOf(written, plan, false).outside).toEqual(['FeedItem']);
+    expect(outsideAlongOf(written, plan, true).outside).toEqual(['Contact', 'FeedItem']);
+  });
 });

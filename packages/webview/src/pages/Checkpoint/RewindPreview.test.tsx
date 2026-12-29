@@ -1162,22 +1162,33 @@ describe('RewindPreview', () => {
         objects: [
           diffObject('Contact', {
             toDelete: { createdSince: 2, broughtBackSince: 0, comesBackWithParent: 0 },
-            outside: [
+            platformRows: [
               { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
               { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
+              { objectApiName: 'FeedItem', count: 3, parents: 2 },
             ],
           }),
         ],
       }),
     });
     expect(
-      screen.getByTestId('checkpoint-preview-outside-Contact-DuplicateRecordSet').textContent,
+      screen.getByTestId('checkpoint-preview-platform-rows-Contact-DuplicateRecordSet').textContent,
     ).toBe(
       '1 duplicate record set made since the checkpoint, in which a duplicate rule reported 2 Contact records the rewind deletes — an undo brings it back without its items, which Salesforce does not return',
     );
     expect(
-      screen.getByTestId('checkpoint-preview-outside-Contact-DuplicateRecordItem').textContent,
-    ).toBe('2 DuplicateRecordItem records created under 2 Contact records the rewind deletes');
+      screen.getByTestId('checkpoint-preview-platform-rows-Contact-DuplicateRecordItem')
+        .textContent,
+    ).toBe(
+      '2 DuplicateRecordItem records Salesforce wrote about 2 Contact records the rewind deletes',
+    );
+    expect(
+      screen.getByTestId('checkpoint-preview-platform-rows-Contact-FeedItem').textContent,
+    ).toBe(
+      '3 posts Salesforce wrote as 2 Contact records the rewind deletes were created or changed, that no one commented or liked',
+    );
+    // They go with the records they are about, with no box to tick.
+    expect(screen.queryByTestId('checkpoint-preview-outside')).toBeNull();
     // Its confirmation says it too, before anything is written.
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
     expect(screen.getByRole('dialog').textContent).toContain(
@@ -1185,23 +1196,23 @@ describe('RewindPreview', () => {
     );
   });
 
-  it('says nothing of the duplicate record sets in its confirmation when what hangs from the records outside a checkpoint of picked objects stays', () => {
-    renderPreview(readyCheckpoint({ scope: { mode: 'picked', leftOut: [] } }));
-    answerPreview({
-      diff: previewDiff({
-        objects: [
-          diffObject('Contact', {
-            toDelete: { createdSince: 2, broughtBackSince: 0, comesBackWithParent: 0 },
-            outside: [
-              { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
-              { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
-            ],
-          }),
-        ],
-      }),
-    });
+  it('asks for no box for what Salesforce wrote about the records a rewind of picked objects deletes, and says what stays with one it keeps', () => {
+    const { onRewind } = renderPreview(readyCheckpoint({ scope: { mode: 'picked', leftOut: [] } }));
+    const contacts = {
+      toDelete: { createdSince: 2, broughtBackSince: 0, comesBackWithParent: 0 },
+      platformRows: [
+        { objectApiName: 'DuplicateRecordItem', count: 2, parents: 2 },
+        { objectApiName: 'DuplicateRecordSet', count: 1, parents: 2 },
+      ],
+    };
+    answerPreview({ diff: previewDiff({ objects: [diffObject('Contact', contacts)] }) });
+    expect(screen.queryByTestId('checkpoint-preview-accept-outside')).toBeNull();
+    expect(screen.getByTestId('checkpoint-preview-platform-rows').textContent).toContain(
+      'They go with the records they are about: there is nothing to accept.',
+    );
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
-    expect(screen.getByRole('dialog').textContent).not.toContain('duplicate record set');
+    expect(screen.getByRole('dialog').textContent).toContain('1 duplicate record set');
+    expect(onRewind).not.toHaveBeenCalled();
   });
 
   it('in a checkpoint of everything, says what goes along outside it, with no box', () => {

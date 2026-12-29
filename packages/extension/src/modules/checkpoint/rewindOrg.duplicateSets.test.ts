@@ -118,11 +118,12 @@ afterEach(() => {
 });
 
 describe('a rewind and the duplicate record sets made since its checkpoint', () => {
-  it('names the set beside what its deletions take along outside the checkpoint', async () => {
+  it('names the set and its items beside what Salesforce wrote about the records it deletes, never among what is asked about', async () => {
     const { diff } = await afterTheRun();
 
     const contacts = diff.objects.find((object) => object.objectApiName === 'Contact');
-    expect(contacts?.outside).toEqual([
+    expect(contacts?.outside).toEqual([]);
+    expect(contacts?.platformRows).toEqual([
       { objectApiName: ITEM, count: 2, parents: 2 },
       { objectApiName: SET, count: 1, parents: 2 },
     ]);
@@ -155,7 +156,7 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
     const diff = await previewed(t);
     const named = diff.objects
       .find((object) => object.objectApiName === 'Contact')
-      ?.outside.find((outside) => outside.objectApiName === SET);
+      ?.platformRows?.find((written) => written.objectApiName === SET);
     expect(named).toEqual({ objectApiName: SET, count: 1, parents: 2 });
 
     const result = resultOf(await rewound(t, diff.previewId, { request: { acceptOutside: true } }));
@@ -184,25 +185,29 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
     const { t, diff } = await afterTheRun([contact(1), contact(3)]);
 
     const contacts = diff.objects.find((object) => object.objectApiName === 'Contact');
-    expect(contacts?.outside.map((outside) => outside.objectApiName)).toEqual([ITEM]);
+    expect(contacts?.platformRows?.map((written) => written.objectApiName)).toEqual([ITEM]);
     resultOf(await rewound(t, diff.previewId, { request: { acceptOutside: true } }));
 
     expect(liveIds(t, SET)).toEqual([set(1)]);
   });
 
-  it('keeps the set with its records when what hangs from them outside the checkpoint was not accepted, never counting it among what it set out to delete', async () => {
+  it('takes the records and their set where nothing outside the checkpoint was accepted, the set and its items asking for nothing', async () => {
+    // Run for real, a run's two contacts and their set stayed for the two
+    // items its own rules had written: "2 DuplicateRecordItem created under
+    // 2 Contact".
     const { t, diff } = await afterTheRun();
 
     const result = resultOf(await rewound(t, diff.previewId));
 
-    expect(liveIds(t, 'Contact')).toEqual(expect.arrayContaining([contact(5), contact(6)]));
-    expect(liveIds(t, SET)).toEqual([set(1)]);
-    expect(liveIds(t, ITEM)).toHaveLength(2);
-    // Its items hang from the records the rewind keeps: never planned, it is
-    // neither read again nor said left. Counted, a set the rewind kept made
-    // its planned deletions one more than it set out to do, live.
-    expect(result.deleted.find((object) => object.objectApiName === SET)).toBeUndefined();
-    expect(t.org.deletes).toEqual([]);
+    expect(result.status).toBe('success');
+    expect(liveIds(t, 'Contact')).not.toContain(contact(5));
+    expect(liveIds(t, 'Contact')).not.toContain(contact(6));
+    expect(liveIds(t, SET)).toEqual([]);
+    expect(liveIds(t, ITEM)).toEqual([]);
+    expect(result.deleted.find((object) => object.objectApiName === SET)).toMatchObject({
+      planned: 1,
+      deleted: 1,
+    });
   });
 
   it('takes no set its preview did not name', async () => {

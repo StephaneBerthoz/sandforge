@@ -142,6 +142,9 @@ export const FILE_LINK_OBJECT = 'ContentDocumentLink';
  */
 export const DUPLICATE_SET_OBJECT = 'DuplicateRecordSet';
 
+/** A post of a feed: one Salesforce writes itself as a record is created or changed goes with the record. */
+export const POST_OBJECT = 'FeedItem';
+
 /**
  * The files a rewind brings back from the recycle bin, which take file
  * storage again once back: the records of {@link FILE_OBJECT} it brings back.
@@ -308,17 +311,34 @@ export interface OutsideLine {
   parents: number;
 }
 
+/** `rows` of the records of `objectApiName`, as the page's lines count them. */
+function linesUnder(
+  objectApiName: string,
+  rows: ReadonlyArray<{ objectApiName: string; count: number; parents: number }>,
+): OutsideLine[] {
+  return rows
+    .filter((item) => item.count > 0)
+    .map((item) => ({
+      objectApiName,
+      outside: item.objectApiName,
+      count: item.count,
+      parents: item.parents,
+    }));
+}
+
 /** What a rewind's deletions take along outside the checkpoint, object by object. */
 export function outsideLines(diff: Pick<RewindDiff, 'objects'>): OutsideLine[] {
+  return diff.objects.flatMap((object) => linesUnder(object.objectApiName, object.outside));
+}
+
+/**
+ * What Salesforce wrote of its own about the records a rewind deletes, that
+ * goes with them and asks for nothing, object by object
+ * (`RewindDiffObject.platformRows`): none for a diff read before it was told.
+ */
+export function platformRowLines(diff: Pick<RewindDiff, 'objects'>): OutsideLine[] {
   return diff.objects.flatMap((object) =>
-    object.outside
-      .filter((item) => item.count > 0)
-      .map((item) => ({
-        objectApiName: object.objectApiName,
-        outside: item.objectApiName,
-        count: item.count,
-        parents: item.parents,
-      })),
+    linesUnder(object.objectApiName, object.platformRows ?? []),
   );
 }
 

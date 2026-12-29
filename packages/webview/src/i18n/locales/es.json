@@ -9717,8 +9717,8 @@
           "heldByUnpicked_other": "{{object}}: {{formatted}} registros recuperan sus valores, salvo los que mantienen en su lugar registros de un objeto sin marcar creados desde entonces.",
           "outsideNotAccepted_one": "{{object}}: {{formatted}} registro se mantiene; de él dependen registros de un objeto sin marcar creados desde entonces, que su eliminación se llevaría.",
           "outsideNotAccepted_other": "{{object}}: {{formatted}} registros se mantienen; de ellos dependen registros de un objeto sin marcar creados desde entonces, que su eliminación se llevaría.",
-          "holdsLeft_one": "{{object}}: {{formatted}} registro se mantiene; de él dependen registros que este retroceso deja como están, que su eliminación se llevaría.",
-          "holdsLeft_other": "{{object}}: {{formatted}} registros se mantienen; de ellos dependen registros que este retroceso deja como están, que su eliminación se llevaría.",
+          "holdsLeft_one": "{{object}}: {{formatted}} registro se mantiene; de él dependen registros que este retroceso deja como están: su eliminación se los llevaría, o Salesforce la rechaza mientras sigan ahí.",
+          "holdsLeft_other": "{{object}}: {{formatted}} registros se mantienen; de ellos dependen registros que este retroceso deja como están: su eliminación se los llevaría, o Salesforce la rechaza mientras sigan ahí.",
           "contactKept_one": "{{object}}: {{formatted}} registro se mantiene; es la relación de un contacto creado desde entonces con su propia cuenta, que Salesforce solo elimina con el contacto, y este retroceso mantiene el contacto.",
           "contactKept_other": "{{object}}: {{formatted}} registros se mantienen; cada uno es la relación de un contacto creado desde entonces con su propia cuenta, que Salesforce solo elimina con el contacto, y este retroceso mantiene el contacto.",
           "keyTaken_one": "{{object}}: {{formatted}} fila se recupera una vez que desaparece la fila creada desde entonces que ocupa su propietario o su nombre.",
@@ -9808,6 +9808,15 @@
         "otherwise": "Sin esta casilla marcada, los registros de los que dependen se quedan y se nombran.",
         "files_one": "{{formatted}} archivo que el retroceso elimina también está adjunto fuera del punto de control — a una biblioteca, un grupo o un registro de otro objeto — por {{links}}: eliminarlo lo quita también de allí.",
         "files_other": "{{formatted}} archivos que el retroceso elimina también están adjuntos fuera del punto de control — a una biblioteca, un grupo o un registro de otro objeto — por {{links}}: eliminarlos los quita también de allí."
+      },
+      "platformRows": {
+        "title": "También se eliminan con ellos, escritos por el propio Salesforce",
+        "posts_one": "{{formatted}} publicación que Salesforce escribió al crear o cambiar {{parents}} y que nadie ha comentado ni marcado con «Me gusta»",
+        "posts_other": "{{formatted}} publicaciones que Salesforce escribió al crear o cambiar {{parents}} y que nadie ha comentado ni marcado con «Me gusta»",
+        "line_one": "{{formatted}} registro de {{object}} que Salesforce escribió sobre {{parents}}",
+        "line_other": "{{formatted}} registros de {{object}} que Salesforce escribió sobre {{parents}}",
+        "goes": "Se van con los registros a los que se refieren: no hay nada que aceptar.",
+        "keeps": "Se van con los registros a los que se refieren, y los de un registro que este retroceso mantiene se quedan con él: no hay nada que aceptar."
       },
       "notCompared": "No comparados (usted lo eligió): {{fields}}",
       "maskedSince": {

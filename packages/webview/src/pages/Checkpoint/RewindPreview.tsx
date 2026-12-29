@@ -71,6 +71,7 @@ import {
   linkWrites,
   madeAsDraftObjects,
   outsideLines,
+  platformRowLines,
   pickedDiff,
   recreateLines,
   rewindSteps,
@@ -83,6 +84,7 @@ import {
   type CannotUndoLine,
   type RewindRow,
 } from './rewindPreviewFacts';
+import { RewindPlatformRows } from './RewindPlatformRows';
 
 /** What `checkpoint:preview` answers. */
 type PreviewAnswer = CheckpointPreviewResponse['payload'];
@@ -780,6 +782,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
   });
   const emailsAsked = emailsAsk.verdict === 'asks';
   const outside = outsideLines(counted);
+  const platformRows = platformRowLines(counted);
   const remade = recreateLines(counted);
   // An order or a contract past Draft is made again as a draft, then given
   // its status: an update, which what runs on its update fires on.
@@ -1165,6 +1168,10 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           onChange={(value) => tick('outside', value)}
         />
       )}
+      <RewindPlatformRows
+        lines={platformRows}
+        keeps={keepsOutside || (leftForOutside && !ticked.outside)}
+      />
 
       {checkpoint.ignoredFields.length > 0 && (
         <p data-testid="checkpoint-preview-not-compared">
@@ -1321,7 +1328,9 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
                 goesWith: plan ? goneWith(plan).length > 0 : false,
               }
             : undefined,
-          confirming?.acceptOutside === true ? duplicateSetsOf(counted) : 0,
+          platformRows
+            .filter((line) => line.outside === DUPLICATE_SET_OBJECT)
+            .reduce((sum, line) => sum + line.count, 0),
         )}
         confirmText={orgName}
       />
@@ -1441,18 +1450,6 @@ function confirmDescription(
         ]
       : []),
   ].join(' ');
-}
-
-/** The duplicate record sets a diff names beside what goes along outside the checkpoint, its objects together. */
-function duplicateSetsOf(diff: Pick<RewindDiff, 'objects'>): number {
-  return diff.objects.reduce(
-    (sum, object) =>
-      sum +
-      object.outside
-        .filter(({ objectApiName }) => objectApiName === DUPLICATE_SET_OBJECT)
-        .reduce((of, { count }) => of + count, 0),
-    0,
-  );
 }
 
 /** A box the user ticks to accept what the preview names. */
@@ -2257,8 +2254,7 @@ const OutsideBox: React.FC<OutsideBoxProps> = ({ lines, picked, checked, onChang
             >
               {/* A file to delete attached outside the checkpoint too leaves
                   it as well: its links there are what goes along, said as
-                  the file's, not as records created under it. Nor is a
-                  duplicate record set created under what it reports. */}
+                  the file's, not as records created under it. */}
               {isFileShared(line)
                 ? t('checkpoint.preview.outside.files', {
                     count: line.parents,
@@ -2268,18 +2264,12 @@ const OutsideBox: React.FC<OutsideBoxProps> = ({ lines, picked, checked, onChang
                       formatted: formatNumber(line.count),
                     }),
                   })
-                : line.outside === DUPLICATE_SET_OBJECT
-                  ? t('checkpoint.preview.outside.duplicateSets', {
-                      count: line.count,
-                      formatted: formatNumber(line.count),
-                      parents,
-                    })
-                  : t('checkpoint.preview.outside.line', {
-                      count: line.count,
-                      formatted: formatNumber(line.count),
-                      outside: line.outside,
-                      parents,
-                    })}
+                : t('checkpoint.preview.outside.line', {
+                    count: line.count,
+                    formatted: formatNumber(line.count),
+                    outside: line.outside,
+                    parents,
+                  })}
             </li>
           );
         })}
