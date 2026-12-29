@@ -140,6 +140,12 @@ export interface CycleFkPatchInput {
    */
   onRefusedByFilter?: (objectApiName: string, field: string, recordId: string) => void;
   /**
+   * Told of each lookup of an update the target refused for good, whatever
+   * for: the record, by its id in the target, and the field, which stays
+   * empty. What a record written after reads of it is known by it.
+   */
+  onRefused?: (objectApiName: string, field: string, recordId: string) => void;
+  /**
    * The size each object's updates go at once a limit of the target's
    * automation refused one of its calls, and the smaller calls the run allows
    * itself: the run's, shared with its first pass, so that what one node's
@@ -774,6 +780,9 @@ export class CycleFkPass {
     note?: LimitNote,
   ): void {
     this.tellRefusedByFilter(objectApiName, update, result);
+    for (const field of Object.keys(update)) {
+      if (field !== 'Id') this.input.onRefused?.(objectApiName, field, String(update['Id']));
+    }
     this.pass2Failed += lookupsIn(update);
     if (this.pass2Samples.length < 3) {
       this.pass2Samples.push({

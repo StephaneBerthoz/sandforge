@@ -7017,6 +7017,7 @@ export class ForgeExecutor {
             onAnswered: () => state.store?.flush(),
             onRefusedByFilter: (object, field, recordId) =>
               this.noteLeftEmptyByFilter(state, object, field, recordId),
+            onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
             ...this.secondPassOfTheSample(state),
           });
           if (settled) state.errors.push(settled);

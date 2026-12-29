@@ -480,6 +480,60 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
     );
   });
 
+  it('holds back alike, in a clone from records, the relation of a contact whose account the target refuses to the update that gives it', async () => {
+    // Its dry run held the relation back, with why; its run sent it, for the
+    // target to refuse as one of a private contact.
+    const fromRecords: ExecuteOptions = {
+      roots: { objectApiName: 'Account', ids: [FIRST, THIRD], cap: 10 },
+    };
+    const message = 'An account is given with its contact.';
+    const ruled = () => {
+      const orgs = accountsAfter();
+      const { updateRecords } = orgs.deps;
+      const deps = {
+        ...orgs.deps,
+        secondPassRules: async (_org: string, object: string) => ({
+          rules:
+            object === 'Contact'
+              ? [{ name: 'With_Its_Account', message, formula: 'ISCHANGED(AccountId)' }]
+              : [],
+        }),
+        updateRecords: vi.fn(
+          async (org: string, object: string, rows: Record<string, unknown>[]) => {
+            if (object !== 'Contact') return updateRecords(org, object, rows);
+            return rows.map((row) => ({
+              id: String(row['Id']),
+              success: false,
+              errors: [`FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message}`],
+            }));
+          },
+        ),
+      };
+      return { ...orgs, deps };
+    };
+
+    const dry = await clone(true, fromRecords, ruled);
+    const real = await clone(false, fromRecords, ruled);
+
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+    expect(real.summary.failedCount).toBe(dry.summary.failedCount);
+    const [ofTheRun, ofItsDryRun] = [real, dry].map(({ summary }) => relationErrors(summary));
+    expect(ofTheRun).toEqual([
+      expect.objectContaining({
+        stage: 'scope',
+        failedCount: ofItsDryRun?.[0]?.failedCount,
+        samples: [
+          expect.objectContaining({
+            messages: [`Not written: ${neverGivenReason(new Set([FIRST]), 'refusedByTheOrg')}`],
+          }),
+        ],
+      }),
+    ]);
+    expect(ofItsDryRun?.[0]?.samples?.[0]?.messages).toEqual([
+      `Not written: ${neverGivenReason(new Set([FIRST]), 'refused')}`,
+    ]);
+  });
+
   it('writes the accounts first in a clone of whole tables that carries prices, which orders its nodes by their fields', async () => {
     // The order of a run with prices in its graph is settled from the fields
     // of every node, a branch of its own.

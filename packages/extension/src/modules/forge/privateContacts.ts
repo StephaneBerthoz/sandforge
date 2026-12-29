@@ -169,9 +169,15 @@ export const DIRECT_RELATION_LEFT: LeftToThePlatform = {
  *   contact only, and the account came after the contact;
  * - `notSettable`: the target lets that user set it on no contact;
  * - `refused`: a validation rule of the target refuses the update that gives
- *   it, as a simulation evaluates it (`SimulatedSecondPass`).
+ *   it, as a simulation evaluates it (`SimulatedSecondPass`);
+ * - `refusedByTheOrg`: the target refused that update, sent by the run.
  */
-export type NeverGiven = 'notWritten' | 'insertOnly' | 'notSettable' | 'refused';
+export type NeverGiven =
+  | 'notWritten'
+  | 'insertOnly'
+  | 'notSettable'
+  | 'refused'
+  | 'refusedByTheOrg';
 
 /** What a reason says of each, and the way to have the relation written. */
 const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
@@ -194,6 +200,12 @@ const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
       'a validation rule of the target refuses the update that gives the contact its account, ' +
       'once both are written',
     toWriteIt: 'Turn off in the target, while the run writes, the rule the gaps name',
+  },
+  refusedByTheOrg: {
+    why:
+      'the target refused the update that gives the contact its account, once both were ' +
+      'written, as the errors of the second pass say',
+    toWriteIt: 'Settle in the target what that refusal names',
   },
 };
 
@@ -376,6 +388,8 @@ export class PrivateContacts {
    */
   private readonly toThePlatform = new WeakSet<object>();
   private leftToThePlatform = false;
+  /** By the target's id, the contacts whose account the target refused the run's update of. */
+  private readonly refusedTheirAccount = new Set<string>();
   /** Whether a read of the target's contacts was refused, and said. */
   private notChecked = false;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
@@ -471,6 +485,19 @@ export class PrivateContacts {
   }
 
   /**
+   * Note a lookup the target refused the run's second pass, when it is the
+   * account of a contact: given it no more, its relations are held back, as a
+   * simulation that judged the update holds them, rather than sent to be
+   * refused each.
+   */
+  refusedByTheTarget(objectApiName: string, field: string, recordId: string): void {
+    if (!this.relationsWritten || objectApiName !== CONTACT || field !== ACCOUNT_OF_A_CONTACT) {
+      return;
+    }
+    if (this.refusedTheirAccount.size < this.remembered) this.refusedTheirAccount.add(recordId);
+  }
+
+  /**
    * Of the rows of `objectApiName` about to be written, by their index, the
    * relations whose contact is without an account in the target, each held
    * back with why:
@@ -525,11 +552,14 @@ export class PrivateContacts {
       insertOnly: new Map(),
       notSettable: new Map(),
       refused: new Map(),
+      refusedByTheOrg: new Map(),
     };
-    /** Whether a simulation has the target refuse the update that gives a contact its account. */
-    const refused = ({ contact }: SentWithout): boolean => {
+    /** How the update that gives a contact its account is refused, if it is: judged so, or sent and answered so. */
+    const refused = ({ contact }: SentWithout): 'refused' | 'refusedByTheOrg' | undefined => {
       const copy = remapper.get(contact);
-      return copy !== undefined && run.secondPass?.leavesEmpty(copy, ACCOUNT_OF_A_CONTACT) === true;
+      if (copy === undefined) return undefined;
+      if (this.refusedTheirAccount.has(copy)) return 'refusedByTheOrg';
+      return run.secondPass?.leavesEmpty(copy, ACCOUNT_OF_A_CONTACT) ? 'refused' : undefined;
     };
     /** Whether the run writes `AccountId` under its own name, as it was asked to. */
     const writesTheAccount =
@@ -546,9 +576,10 @@ export class PrivateContacts {
       if (remapper.get(account) === undefined) {
         if (run.idsRead.has(account)) unwritten.set(index, account);
         else outside.set(index, account);
-      } else if (owed && refused(sent)) neverGiven.refused.set(index, account);
-      else if (owed) afterTheRelations.set(index, account);
-      else if (!writesTheAccount) neverGiven.notWritten.set(index, account);
+      } else if (owed) {
+        const how = refused(sent);
+        (how ? neverGiven[how] : afterTheRelations).set(index, account);
+      } else if (!writesTheAccount) neverGiven.notWritten.set(index, account);
       else neverGiven[insertOnly ? 'insertOnly' : 'notSettable'].set(index, account);
     };
     /**
@@ -641,7 +672,13 @@ export class PrivateContacts {
       if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
     }
     this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
-    for (const cause of ['notWritten', 'insertOnly', 'notSettable', 'refused'] as const) {
+    for (const cause of [
+      'notWritten',
+      'insertOnly',
+      'notSettable',
+      'refused',
+      'refusedByTheOrg',
+    ] as const) {
       this.holdFor(held, neverGiven[cause], (accounts) => neverGivenReason(accounts, cause));
     }
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);

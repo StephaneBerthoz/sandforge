@@ -270,6 +270,29 @@ describe('PrivateContacts', () => {
     expect(held.get(0)?.reason).toContain('a validation rule of the target refuses the update');
   });
 
+  it('holds back, of a run, the relation of a contact whose account the target refused, and of no contact refused another lookup', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_OUT },
+      { id: ALONE, account: ACCOUNT_OUT },
+    );
+    kept.note(CONTACT, cleaned, payloads);
+    kept.refusedByTheTarget('Contact', 'AccountId', '003T1');
+    kept.refusedByTheTarget('Contact', 'ReportsToId', '003T2');
+    kept.refusedByTheTarget('Case', 'AccountId', '003T3');
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }, { ContactId: ALONE }],
+      aRun(written({ [FAR]: '003T1', [NEAR]: '003T2', [ALONE]: '003T3', [ACCOUNT_OUT]: '001T9' })),
+    );
+
+    expect([...held.keys()]).toEqual([0]);
+    expect(held.get(0)?.reason).toBe(neverGivenReason(one(ACCOUNT_OUT), 'refusedByTheOrg'));
+    expect(held.get(0)?.reason).toContain('the target refused the update that gives the contact');
+  });
+
   it.each([
     ['a run', aRun],
     ['a simulation', aSimulation],

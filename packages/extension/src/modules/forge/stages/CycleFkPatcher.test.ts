@@ -679,8 +679,15 @@ describe('patchCycleFkUpdates', () => {
     it('sends the others again without them, and counts those named alone as left empty', async () => {
       const updateRecords = vi.fn<UpdateRecordsFn>(refusing('Mentor__c'));
       const onRefusedByFilter = vi.fn();
+      const onRefused = vi.fn();
       const onPatched = vi.fn();
-      const input = makeInput({ ...twoOwed(), updateRecords, onRefusedByFilter, onPatched });
+      const input = makeInput({
+        ...twoOwed(),
+        updateRecords,
+        onRefusedByFilter,
+        onRefused,
+        onPatched,
+      });
 
       const error = await patchCycleFkUpdates(input);
 
@@ -692,6 +699,8 @@ describe('patchCycleFkUpdates', () => {
         ['Contact', { Id: '003NEW9', ReportsToId: '003NEW1' }],
       ]);
       expect(onRefusedByFilter.mock.calls).toEqual([['Contact', 'Mentor__c', '003NEW9']]);
+      // Told of the lookup that stays empty, and not of the one that went after it.
+      expect(onRefused.mock.calls).toEqual([['Contact', 'Mentor__c', '003NEW9']]);
       expect(error).toMatchObject({
         failedCount: 1,
         attemptedCount: 2,
