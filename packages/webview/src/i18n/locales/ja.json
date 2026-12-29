@@ -6492,7 +6492,7 @@
       "leftOut": "実行から除かれるレコード",
       "records": "{{object}}: 最大 {{formatted}} 件",
       "recordsUnder": "{{object}}: 最大 {{formatted}} 件 (参照項目が、除かれた {{parents}} のレコードを指しています)",
-      "notCounted": "{{object}} は参照項目を読み取れなかったため、全件を数えています ({{reason}})。",
+      "notCounted": "{{object}} のレコードを読み取れませんでした ({{reason}})。これらのレコードと、それを参照するレコードの件数は、除かれる可能性のある最大数です。",
       "keep": "残すには、{{target}} でこの項目を任意にするか、この項目の値を指定できる Forge でコピーしてください。",
       "notRead": "{{target}} は {{object}} の定義を返しませんでした ({{reason}})。このオブジェクトのレコードに何を必須とするかは不明です。"
     },

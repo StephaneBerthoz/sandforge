@@ -233,6 +233,17 @@ describe('readRequiredInTarget', () => {
     // A source that copies none asks nothing: a company's account goes without it.
     const companies = await read(planOf(rows, edges), { Account: [field] });
     expect(companies.list.fields).toEqual([]);
+
+    // Which accounts are persons' not read, as many as the scan counted stay out all the same.
+    const unread = planOf(rows, edges, { personAccounts: new Map([['Account', 1]]) });
+    unread.source.conn.query = async () => {
+      throw new Error('QUERY_TIMEOUT');
+    };
+    const { list: least } = await read(unread, { Account: [field] });
+    expect(least.heldBack).toEqual([
+      { objectApiName: 'Account', records: 3, atLeast: 1 },
+      { objectApiName: 'Case', records: 3, atLeast: 0, under: ['Account'] },
+    ]);
   });
 
   it('counts whole, and says so, an object whose lookups it could not read', async () => {
@@ -256,15 +267,76 @@ describe('readRequiredInTarget', () => {
 
     const { list } = await read(org, { Account: [ONLY] });
 
+    // One contact alone names a refused account, and the case names another: none is sure.
     expect(list.heldBack).toEqual([
       { objectApiName: 'Account', records: 3 },
-      { objectApiName: 'Contact', records: 3, under: ['Account'] },
-      { objectApiName: 'Case', records: 1, under: ['Contact'] },
+      { objectApiName: 'Contact', records: 3, atLeast: 0, under: ['Account'] },
+      { objectApiName: 'Case', records: 1, atLeast: 0, under: ['Contact'] },
     ]);
     expect(list.notCounted).toEqual([{ objectApiName: 'Contact', why: 'QUERY_TIMEOUT' }]);
     expect(requiredInTargetLines(list, 'TGT')).toContain(
-      '  Contact is counted whole, its lookups not read: QUERY_TIMEOUT',
+      '  the records of Contact were not read (QUERY_TIMEOUT): of them, and of those that name ' +
+        'one, the count is the most that may stay out',
     );
+  });
+
+  it('counts for sure, under records it could not read, those that name one refused all the same', async () => {
+    const rows = {
+      Account: ACCOUNTS,
+      Contact: [{ Id: id('003', 1), AccountId: null }],
+      Case: [
+        { Id: id('500', 1), AccountId: id('001', 1), ContactId: null },
+        { Id: id('500', 2), AccountId: null, ContactId: id('003', 1) },
+        { Id: id('500', 3), AccountId: null, ContactId: null },
+      ],
+    };
+    const org = planOf(rows, [
+      edge('Account', 'Contact', 'AccountId'),
+      edge('Account', 'Case', 'AccountId'),
+      edge('Contact', 'Case', 'ContactId'),
+    ]);
+    const { query } = org.source.conn;
+    org.source.conn.query = async (soql) => {
+      if (soql.includes('FROM Contact')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    };
+
+    const { list } = await read(org, { Account: [ONLY] });
+
+    expect(list.heldBack[2]).toEqual({
+      objectApiName: 'Case',
+      records: 2,
+      atLeast: 1,
+      under: ['Account', 'Contact'],
+    });
+  });
+
+  it('is sure of no record under those of a table cut short whose ids it could not read', async () => {
+    // The third account is past the cut: its contact goes, and which two are copied is not known.
+    const rows = {
+      Account: ACCOUNTS.slice(0, 2),
+      Contact: ACCOUNTS.map(({ Id }, i) => ({ Id: id('003', i + 1), AccountId: Id })),
+    };
+    const org = planOf(rows, [edge('Account', 'Contact', 'AccountId')]);
+    const scope = {
+      ...org.of.scan.scope,
+      cutShort: [{ objectApiName: 'Account', copied: 2, records: 3 }],
+    } as unknown as RequiredFieldsPlan['scan']['scope'];
+    org.of = { ...org.of, scan: { ...org.of.scan, scope } };
+    const { query } = org.source.conn;
+    org.source.conn.query = async (soql) => {
+      if (soql.includes('FROM Account')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    };
+
+    const { list } = await read(org, { Account: [ONLY] });
+
+    // The accounts are refused for a field of their own, whichever they are.
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 2 },
+      { objectApiName: 'Contact', records: 3, atLeast: 0, under: ['Account'] },
+    ]);
+    expect(list.notCounted).toEqual([{ objectApiName: 'Account', why: 'QUERY_TIMEOUT' }]);
   });
 
   it('reads no table past its bound, counted whole', async () => {
@@ -282,7 +354,7 @@ describe('readRequiredInTarget', () => {
     const { list, requests } = await read(org, { Account: [ONLY] });
 
     expect(requests).toBe(0);
-    expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_FOR_HELD_BACK + 1 });
+    expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_FOR_HELD_BACK + 1, atLeast: 0 });
     expect(list.notCounted?.[0].why).toContain('more than the 50000 read for it');
   });
 
@@ -327,5 +399,40 @@ describe('writtenWithout', () => {
       leftOut: 3,
     });
     expect(writtenWithout(objects, undefined).leftOut).toBe(0);
+  });
+
+  it('gives the least and the most a plan writes where what it holds back is not known', () => {
+    const objects = [
+      { objectApiName: 'Account', rows: 2 },
+      { objectApiName: 'Contact', rows: 5 },
+      { objectApiName: 'Case', rows: 4 },
+    ];
+
+    expect(
+      writtenWithout(objects, {
+        heldBack: [
+          { objectApiName: 'Account', records: 2 },
+          { objectApiName: 'Contact', records: 5, atLeast: 0, under: ['Account'] },
+          { objectApiName: 'Case', records: 3, atLeast: 1, under: ['Account', 'Contact'] },
+        ],
+        notCounted: [{ objectApiName: 'Contact', why: 'QUERY_TIMEOUT' }],
+      }),
+    ).toEqual({
+      objects: [
+        { objectApiName: 'Account', count: 0 },
+        { objectApiName: 'Contact', count: 0 },
+        { objectApiName: 'Case', count: 1 },
+      ],
+      leftOut: 10,
+      atBest: {
+        objects: [
+          { objectApiName: 'Account', count: 0 },
+          { objectApiName: 'Contact', count: 5 },
+          { objectApiName: 'Case', count: 3 },
+        ],
+        leftOut: 3,
+        notRead: ['Contact'],
+      },
+    });
   });
 });

@@ -6984,7 +6984,7 @@
       "leftOut": "Quedan fuera de la ejecución",
       "records": "{{object}}: hasta {{formatted}}",
       "recordsUnder": "{{object}}: hasta {{formatted}}, cuyo campo de búsqueda apunta a un registro omitido de {{parents}}",
-      "notCounted": "{{object}} se cuenta entero, porque sus campos de búsqueda no se leyeron ({{reason}}).",
+      "notCounted": "Los registros de {{object}} no se leyeron ({{reason}}): para ellos, y para los que apuntan a uno de ellos, la cifra es el máximo que puede quedar fuera.",
       "keep": "Para conservarlos, haga que el campo sea opcional en {{target}}, o copie con Forge, que admite un valor para él.",
       "notRead": "{{target}} no quiso describir {{object}} ({{reason}}): no se sabe qué exige de sus registros."
     },

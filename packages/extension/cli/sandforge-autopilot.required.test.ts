@@ -81,6 +81,12 @@ const argv = (...rest: string[]) => [
   ...rest,
 ];
 
+/** The read of an object's lookups alone, which counts the records under those refused. */
+const READS_LOOKUPS_OF: Record<string, RegExp> = {
+  Contact: /^SELECT Id(, (AccountId|ReportsToId)){2} FROM Contact /,
+  Case: /^SELECT Id(, (AccountId|ContactId|ParentId)){3} FROM Case /,
+};
+
 /** What the command prints under `--json`, as far as these tests read it. */
 interface Printed {
   requiredInTarget?: unknown;
@@ -96,8 +102,19 @@ interface Printed {
  * The two orgs, the target requiring what `requires` lists, object by object:
  * a record created without one is refused as the org refuses it.
  */
-function orgs(requires: Record<string, LargeOrgField[]>) {
+function orgs(
+  requires: Record<string, LargeOrgField[]>,
+  /** The objects whose lookups the source gives no plan, each read of them timing out. */
+  lookupsUnread: readonly string[] = [],
+) {
   const source = fitConnection(fitOrg(ROWS));
+  const answered = source.conn.query;
+  source.conn.query = async (soql: string) => {
+    if (lookupsUnread.some((name) => READS_LOOKUPS_OF[name]?.test(soql))) {
+      throw new Error('QUERY_TIMEOUT');
+    }
+    return answered(soql);
+  };
   const inTarget = fitOrg({});
   for (const [name, fields] of Object.entries(requires)) {
     inTarget.objects.get(name)?.fields.push(...fields);
@@ -257,6 +274,53 @@ describe('sandforge-autopilot — a field only the target requires', () => {
       }
       expect(ended).toEqual([code, code]);
     }
+  });
+
+  it('ends as its run would where the lookups that hold records back were not read, never on the most they may hold', async () => {
+    for (const [lookupsUnread, flags, code] of [
+      [['Contact', 'Case'], [], 0],
+      [['Contact'], [], 0],
+      [['Contact', 'Case'], ['--fail-on-partial'], 3],
+    ] as const) {
+      const ended: Array<string | number> = [];
+      for (const dryRun of [['--dry-run'], []]) {
+        orgs({ Account: [REQUIRED] }, lookupsUnread);
+        process.exitCode = undefined;
+        await main(argv(...flags, ...dryRun));
+        ended.push(process.exitCode ?? 0);
+      }
+      expect(ended).toEqual([code, code]);
+    }
+    // The run wrote what the plan could not count.
+    expect(out.join('')).toContain('written: 4');
+  });
+
+  it('says the least and the most a run would copy where it could not count, and gives its line', async () => {
+    orgs({ Account: [REQUIRED] }, ['Contact', 'Case']);
+    await main(argv('--dry-run'));
+
+    expect(out.join('').trimEnd().split('\n').slice(-4)).toEqual([
+      'Would copy at most 9 records in 2 objects (Contact 0 to 5, Case 0 to 4), and maybe none. ' +
+        'At least 2 records would fail, and at most 11, as said above: the records of Contact, ' +
+        'Case were not read.',
+      'A real run would go without them, and may copy none, unless the fields only TGT requires, ' +
+        'named above, are made optional there.',
+      'To run it:',
+      `  ${commandOf('autopilot')} --source SRC --target TGT --object Contact --object Case`,
+    ]);
+
+    // Its contacts alone unread, a case that names neither goes for sure, and one of an account stays.
+    out = [];
+    orgs({ Account: [REQUIRED] }, ['Contact']);
+    await main(argv('--dry-run'));
+
+    expect(out.join('').trimEnd().split('\n').slice(-4, -2)).toEqual([
+      'Would copy at least 1 record, and at most 8 in 2 objects (Contact 0 to 5, Case 1 to 3). ' +
+        'At least 3 records would fail, and at most 10, as said above: the records of Contact ' +
+        'were not read.',
+      'A real run would go without them, unless the fields only TGT requires, named above, are ' +
+        'made optional there.',
+    ]);
   });
 
   it('gives no line to run when no record would be written', async () => {

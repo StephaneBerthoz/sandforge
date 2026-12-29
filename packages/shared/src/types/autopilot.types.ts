@@ -619,6 +619,11 @@ export interface AutopilotHeldBack {
   /** How many of the plan's, at most: the run links a record the target already holds. */
   readonly records: number;
   /**
+   * How many of these stay out whatever the records not read hold
+   * ({@link AutopilotPlanRequiredFields.notCounted}): absent when all do.
+   */
+  readonly atLeast?: number;
+  /**
    * The objects whose records left out they name in a lookup, which holds them
    * back; absent of the records the target refuses for a field of their own.
    */
@@ -636,7 +641,10 @@ export interface AutopilotPlanRequiredFields {
   readonly heldBack: readonly AutopilotHeldBack[];
   /** The objects the target would not describe, and why: what it requires of them is not known. */
   readonly notRead?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
-  /** The objects whose lookups were not read, and why: `heldBack` counts all their records. */
+  /**
+   * The objects whose records were not read, and why: `heldBack` counts of them,
+   * and of those that name one, the most that may stay out.
+   */
   readonly notCounted?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
 }
 

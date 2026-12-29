@@ -6984,7 +6984,7 @@
       "leftOut": "Bleiben außerhalb des Laufs",
       "records": "{{object}}: bis zu {{formatted}}",
       "recordsUnder": "{{object}}: bis zu {{formatted}}, deren Lookup-Feld auf einen ausgelassenen Datensatz von {{parents}} verweist",
-      "notCounted": "{{object}} wird vollständig gezählt, da seine Lookup-Felder nicht gelesen wurden ({{reason}}).",
+      "notCounted": "Die Datensätze von {{object}} wurden nicht gelesen ({{reason}}): Für sie und für die, die auf einen davon verweisen, ist die Zahl das Höchste, was ausgelassen werden kann.",
       "keep": "Um sie zu behalten, machen Sie das Feld in {{target}} optional oder kopieren Sie mit Forge, das einen Wert dafür annimmt.",
       "notRead": "{{target}} wollte {{object}} nicht beschreiben ({{reason}}): Was die Org von diesen Datensätzen verlangt, ist nicht bekannt."
     },

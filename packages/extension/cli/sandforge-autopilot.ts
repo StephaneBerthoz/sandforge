@@ -1504,15 +1504,31 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // What it ends on, last on stderr under --json: what a real run would
     // copy, and its line or what would refuse it.
     const written = writtenWithout(writePlan.objects, requiredInTarget);
+    const { atBest } = written;
+    const mayCopyNone = atBest !== undefined && written.objects.every(({ count }) => count === 0);
     sayDryRunVerdict(
       {
         target: args.target,
-        writes: { verb: 'copy', objects: written.objects, failed: written.leftOut },
+        writes: {
+          verb: 'copy',
+          objects: written.objects,
+          failed: written.leftOut,
+          ...(atBest
+            ? {
+                atBest: {
+                  objects: atBest.objects,
+                  failed: atBest.leftOut,
+                  why: `the records of ${atBest.notRead.join(', ')} were not read`,
+                },
+              }
+            : {}),
+        },
         ...(written.leftOut > 0
           ? {
               asksFirst:
-                `A real run would go without them, unless the fields only ${args.target} ` +
-                'requires, named above, are made optional there.',
+                `A real run would go without them${mayCopyNone ? ', and may copy none' : ''}, ` +
+                `unless the fields only ${args.target} requires, named above, are made optional ` +
+                'there.',
             }
           : {}),
         refusals: refusedFor,
@@ -1525,7 +1541,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     );
     // As its run would end: 1 when the target requires of every record a
     // field it does not write, 3 under --fail-on-partial when of some alone.
-    const copies = written.objects.some(({ count }) => count > 0);
+    // Of records it could not count, some may be copied: never 1 on those.
+    const copies = (atBest ?? written).objects.some(({ count }) => count > 0);
     const wouldEnd = written.leftOut === 0 ? 'success' : copies ? 'partial' : 'failure';
     endWith(dryRunExit(refusedFor, runExitCode(wouldEnd, args.failOnPartial)));
     return;

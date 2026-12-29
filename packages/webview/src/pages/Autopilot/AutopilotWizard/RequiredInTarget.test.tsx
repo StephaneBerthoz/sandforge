@@ -49,7 +49,7 @@ describe('RequiredInTarget', () => {
     );
   });
 
-  it('says a field the framework empties, one asked of person accounts, and an object counted whole', () => {
+  it('says a field the framework empties, one asked of person accounts, and an object whose records were not read', () => {
     render(
       <RequiredInTarget
         required={{
@@ -74,7 +74,8 @@ describe('RequiredInTarget', () => {
     expect(said).toContain('The framework of this plan empties it.');
     expect(said).toContain('Asked of person accounts alone.');
     expect(said).toContain(
-      'Contact is counted whole, as its lookups were not read (QUERY_TIMEOUT).',
+      'The records of Contact were not read (QUERY_TIMEOUT): of them, and of those that name ' +
+        'one, the count is the most that may stay out.',
     );
   });
 

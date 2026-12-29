@@ -6984,7 +6984,7 @@
       "leftOut": "Laissés hors du run",
       "records": "{{object}} : jusqu'à {{formatted}}",
       "recordsUnder": "{{object}} : jusqu'à {{formatted}}, dont un champ de référence pointe vers un enregistrement laissé de côté de {{parents}}",
-      "notCounted": "{{object}} est compté en entier, ses champs de référence n'ayant pas été lus ({{reason}}).",
+      "notCounted": "Les enregistrements de {{object}} n'ont pas été lus ({{reason}}) : pour eux, et pour ceux qui pointent vers l'un d'eux, le nombre donné est le maximum qui peut rester de côté.",
       "keep": "Pour les garder, rendez le champ facultatif dans {{target}}, ou copiez avec Forge, qui accepte une valeur pour ce champ.",
       "notRead": "{{target}} n'a pas voulu décrire {{object}} ({{reason}}) : ce que l'org exige de ses enregistrements n'est pas connu."
     },

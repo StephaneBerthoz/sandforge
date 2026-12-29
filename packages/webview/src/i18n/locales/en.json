@@ -6984,7 +6984,7 @@
       "leftOut": "Left out of the run",
       "records": "{{object}}: up to {{formatted}}",
       "recordsUnder": "{{object}}: up to {{formatted}}, whose lookup names a record left out of {{parents}}",
-      "notCounted": "{{object}} is counted whole, as its lookups were not read ({{reason}}).",
+      "notCounted": "The records of {{object}} were not read ({{reason}}): of them, and of those that name one, the count is the most that may stay out.",
       "keep": "To keep them, make the field optional in {{target}}, or copy with Forge, which takes a value for it.",
       "notRead": "{{target}} would not describe {{object}} ({{reason}}): what it requires of its records is not known."
     },

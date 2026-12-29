@@ -15,7 +15,10 @@
  * held back with it, and those naming it in turn. Their lookups are read from
  * the source, and nothing is read of a plan the target asks no more of than
  * the source. Every count is the most the run may leave out: it links a record
- * the target already holds, and writes nothing for it.
+ * the target already holds, and writes nothing for it. Where those lookups were
+ * not read, it comes with the least too (`AutopilotHeldBack.atLeast`): a dry
+ * run that took the most for a fact said of a run that wrote records that it
+ * would write none.
  */
 
 import type {
@@ -33,7 +36,7 @@ import { inFlight } from '../forge/TargetAutomationReader.js';
 import { queryAllPages, type QueryPage } from '../forge/queryAllPages.js';
 import { IDS_PER_READ, type SchemaScanResult } from './SchemaScanner.js';
 
-/** The records of an object read for their lookups at most: past them, all of it is said held back. */
+/** The records of an object read for their lookups at most: past them, any of it may be held back. */
 export const ROWS_READ_FOR_HELD_BACK = 50_000;
 
 /** Describes of the target asked at a time. */
@@ -202,15 +205,31 @@ export async function readRequiredInTarget(
 
   // In the order the run writes them: a lookup at a record written later
   // holds nothing back, its record is written and the lookup filled after.
+  // What stays out for sure and what may are the same, but past records that
+  // were not read.
+  const sure = new Map<string, Refused>();
   const refused = new Map<string, Refused>();
+  const leaveOut = (name: string, out: Refused, forSure: Refused = out): void => {
+    refused.set(name, out);
+    sure.set(name, forSure);
+  };
+  /** Of an object not read: any of its records may stay out, and which do is not known. */
+  const notKnown = (name: string, err: unknown): void => {
+    notCounted.push({ objectApiName: name, why: wordsOf(err) });
+    leaveOut(name, 'every record', new Set());
+  };
   const heldBack: AutopilotHeldBack[] = [];
   const prefixOf = (name: string): string | null | undefined =>
     scan.objectDescribes.get(name)?.keyPrefix;
   const cut = new Set((scan.scope.cutShort ?? []).map((c) => c.objectApiName));
-  /** Whether a lookup's value is a record of `parent` the run leaves out. */
-  const names = (edge: AutopilotEdge, value: string): boolean => {
-    const out = refused.get(edge.from);
-    if (out === undefined) return false;
+  /** Whether a lookup's value is a record of its parent among those `left` out. */
+  const names = (
+    left: ReadonlyMap<string, Refused>,
+    edge: AutopilotEdge,
+    value: unknown,
+  ): boolean => {
+    const out = left.get(edge.from);
+    if (out === undefined || typeof value !== 'string' || value === '') return false;
     if (out !== 'every record') return out.has(idKey(value));
     // A lookup at several objects holds the id of one of them.
     const prefix = prefixOf(edge.from);
@@ -220,7 +239,9 @@ export async function readRequiredInTarget(
     const own = missing.get(name) ?? [];
     const copied = scan.recordCounts.get(name) ?? 0;
     const whole = own.some((field) => field.personAccountsOnly !== true);
-    const named = graph.edges.some((edge) => edge.from === name && edge.to !== name);
+    const named = graph.edges.some(
+      (edge) => edge.from === name && edge.to !== name && objects.includes(edge.to),
+    );
     const edges = graph.edges.filter((edge) => edge.to === name);
     const under = edges.filter((edge) => refused.has(edge.from));
     if (whole) {
@@ -228,15 +249,14 @@ export async function readRequiredInTarget(
       // Of a table cut to its first records, or fitted, a lookup may name one
       // the run does not copy, which holds nothing back: told by their ids.
       const ids = scan.parentIds.get(name);
-      if (ids) refused.set(name, new Set(ids.map(idKey)));
-      else if (!cut.has(name) || !named) refused.set(name, 'every record');
+      if (ids) leaveOut(name, new Set(ids.map(idKey)));
+      else if (!cut.has(name) || !named) leaveOut(name, 'every record');
       else {
         try {
           const rows = await rowsOf(name, []);
-          refused.set(name, new Set(rows.map((row) => idKey(String(row['Id'])))));
-        } catch {
-          // What names one of them is then counted among those held back.
-          refused.set(name, 'every record');
+          leaveOut(name, new Set(rows.map((row) => idKey(String(row['Id'])))));
+        } catch (err: unknown) {
+          notKnown(name, err);
         }
       }
       continue;
@@ -250,32 +270,38 @@ export async function readRequiredInTarget(
         ...(own.length > 0 ? [PERSON_FLAG] : []),
       ]);
       const out = new Set<string>();
+      const forSure = new Set<string>();
       const parents = new Set<string>();
-      refused.set(name, out);
+      leaveOut(name, out, forSure);
       for (const row of rows) {
-        const by = read.find((edge) => {
-          const value = row[edge.fieldApiName];
-          return typeof value === 'string' && value !== '' && names(edge, value);
-        });
-        if (!by && !(own.length > 0 && row[PERSON_FLAG] === true)) continue;
+        const id = idKey(String(row['Id']));
+        const refusedItself = own.length > 0 && row[PERSON_FLAG] === true;
+        const by = read.find((edge) => names(refused, edge, row[edge.fieldApiName]));
+        if (!by && !refusedItself) continue;
         if (by) parents.add(by.from);
-        out.add(idKey(String(row['Id'])));
+        out.add(id);
+        if (refusedItself || read.some((edge) => names(sure, edge, row[edge.fieldApiName]))) {
+          forSure.add(id);
+        }
       }
       if (out.size === 0) refused.delete(name);
       else {
         heldBack.push({
           objectApiName: name,
           records: out.size,
+          ...(forSure.size < out.size ? { atLeast: forSure.size } : {}),
           ...(parents.size > 0 ? { under: [...parents] } : {}),
         });
       }
     } catch (err: unknown) {
-      // Not counted, any of them may name one: all of it, at most.
-      notCounted.push({ objectApiName: name, why: wordsOf(err) });
-      refused.set(name, 'every record');
+      // Any of them may name one: all of it at most, and at least those the
+      // target refuses for a field of their own, which the scan counted.
+      notKnown(name, err);
+      const atLeast = Math.max(0, ...own.map((field) => field.records));
       heldBack.push({
         objectApiName: name,
         records: copied,
+        ...(atLeast < copied ? { atLeast } : {}),
         ...(under.length > 0 ? { under: [...new Set(under.map((edge) => edge.from))] } : {}),
       });
     }
@@ -338,7 +364,10 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
         .join('; ')}`,
     );
     for (const { objectApiName, why } of list.notCounted ?? []) {
-      lines.push(`  ${objectApiName} is counted whole, its lookups not read: ${why}`);
+      lines.push(
+        `  the records of ${objectApiName} were not read (${why}): of them, and of those that ` +
+          'name one, the count is the most that may stay out',
+      );
     }
     lines.push(
       `  to keep them, make the field optional in ${target}, or copy with sandforge clone, which ` +
@@ -353,19 +382,40 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
   return lines;
 }
 
+/** Records counted per object. */
+type ObjectCounts = Array<{ objectApiName: string; count: number }>;
+
+/** What a plan writes once the records left out for a required field are. */
+export interface WrittenWithout {
+  /** The records written of each object: the least, with `atBest`. */
+  objects: ObjectCounts;
+  /** The records left out: the most, with `atBest`. */
+  leftOut: number;
+  /**
+   * Set where records that say what stays out were not read: the most the
+   * plan writes of each object, the least it leaves out, and the objects
+   * whose records were not read.
+   */
+  atBest?: { objects: ObjectCounts; leftOut: number; notRead: string[] };
+}
+
 /** The records a plan writes of each object once those left out for a required field are. */
-export function writtenWithout<T extends { objectApiName: string; rows: number }>(
-  objects: readonly T[],
-  list: Pick<AutopilotPlanRequiredFields, 'heldBack'> | undefined,
-): { objects: Array<{ objectApiName: string; count: number }>; leftOut: number } {
-  const out = new Map((list?.heldBack ?? []).map((held) => [held.objectApiName, held.records]));
-  const left = objects.map(({ objectApiName, rows }) => ({
-    objectApiName,
-    count: Math.max(0, rows - (out.get(objectApiName) ?? 0)),
-  }));
-  const sum = (counts: readonly number[]): number => counts.reduce((total, n) => total + n, 0);
-  return {
-    objects: left,
-    leftOut: sum(objects.map(({ rows }) => rows)) - sum(left.map(({ count }) => count)),
+export function writtenWithout(
+  objects: ReadonlyArray<{ objectApiName: string; rows: number }>,
+  list: Pick<AutopilotPlanRequiredFields, 'heldBack' | 'notCounted'> | undefined,
+): WrittenWithout {
+  const held = new Map((list?.heldBack ?? []).map((of) => [of.objectApiName, of]));
+  const without = (outOf: (of: AutopilotHeldBack) => number) => {
+    const left = objects.map(({ objectApiName, rows }) => {
+      const of = held.get(objectApiName);
+      return { objectApiName, count: Math.max(0, rows - (of ? outOf(of) : 0)) };
+    });
+    const leftOut = objects.reduce((sum, { rows }, at) => sum + rows - left[at].count, 0);
+    return { objects: left, leftOut };
   };
+  const least = without(({ records }) => records);
+  const most = without(({ records, atLeast }) => atLeast ?? records);
+  if (most.leftOut === least.leftOut) return least;
+  const notRead = (list?.notCounted ?? []).map(({ objectApiName }) => objectApiName);
+  return { ...least, atBest: { ...most, notRead } };
 }

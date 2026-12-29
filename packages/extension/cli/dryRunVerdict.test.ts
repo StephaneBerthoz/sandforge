@@ -102,6 +102,47 @@ describe('the block a dry run ends on', () => {
     expect(lines.join('\n')).not.toContain('To run it');
   });
 
+  it('says the least and the most a run would write where it is not known, and gives its line all the same', () => {
+    const unsure = (least: number) =>
+      dryRunVerdictLines(
+        verdict({
+          writes: {
+            verb: 'copy',
+            objects: [
+              { objectApiName: 'Account', count: 0 },
+              { objectApiName: 'Contact', count: least },
+              { objectApiName: 'Case', count: 0 },
+            ],
+            failed: 7,
+            atBest: {
+              objects: [
+                { objectApiName: 'Account', count: 0 },
+                { objectApiName: 'Contact', count: least },
+                { objectApiName: 'Case', count: 6 },
+              ],
+              failed: 1,
+              why: 'the records of Case were not read',
+            },
+          },
+        }),
+      ).slice(2);
+
+    expect(unsure(2)).toEqual([
+      'Would copy at least 2 records, and at most 8 in 2 objects (Contact 2, Case 0 to 6). ' +
+        'At least 1 record would fail, and at most 7, as said above: the records of Case were ' +
+        'not read.',
+      'A real run would go. To run it:',
+      expect.stringContaining('--target DEV'),
+    ]);
+    // Of a run that may write none, never that it would fail.
+    expect(unsure(0)).toEqual([
+      'Would copy at most 6 records in 1 object (Case 0 to 6), and maybe none. At least 1 record ' +
+        'would fail, and at most 7, as said above: the records of Case were not read.',
+      'A real run would go. To run it:',
+      expect.stringContaining('--target DEV'),
+    ]);
+  });
+
   it('names the JSON, not lines above, when the dry run said why under --json alone', () => {
     const inJson = { tool: 'sync' as const, words: ['--target', 'DEV', '--json'] };
     const objects = [{ objectApiName: 'Account', count: 1 }];

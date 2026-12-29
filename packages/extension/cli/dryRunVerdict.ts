@@ -39,6 +39,12 @@ export interface DryRunVerdict {
     failed?: number;
     /** The objects it would leave out whole, each with none written and none failed. */
     leftOut?: readonly string[];
+    /**
+     * Where the dry run read too little to tell how many: the most it would
+     * write of each of `objects` and the least it would fail on, those above
+     * being then the least and the most, and what was not read.
+     */
+    atBest?: { objects: readonly DryRunObjectCount[]; failed: number; why: string };
   };
   /** What a real run would do, in the command's own words, where it is no count per object. */
   wouldDo?: string;
@@ -99,6 +105,44 @@ function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
 }
 
 /**
+ * Records counted per object where only the least and the most are known, `at
+ * least 1 record, and at most 8 in 2 objects (Contact 0 to 5, Case 1 to 3)`.
+ */
+function countsBetween(
+  least: readonly DryRunObjectCount[],
+  most: readonly DryRunObjectCount[],
+): string | undefined {
+  const total = (objects: readonly DryRunObjectCount[]): number =>
+    objects.reduce((sum, { count }) => sum + count, 0);
+  const atLeast = new Map(least.map(({ objectApiName, count }) => [objectApiName, count]));
+  const written = most.filter(({ count }) => count > 0);
+  if (written.length === 0) return undefined;
+  const named = written.slice(0, NAMED_OBJECTS).map(({ objectApiName, count }) => {
+    const from = atLeast.get(objectApiName) ?? 0;
+    return `${objectApiName} ${from === count ? count : `${from} to ${count}`}`;
+  });
+  const more = written.length - NAMED_OBJECTS;
+  const where =
+    `in ${plural(written.length, 'object')} ` +
+    `(${named.join(', ')}${more > 0 ? `, and ${more} more` : ''})`;
+  return total(least) === 0
+    ? `at most ${plural(total(most), 'record')} ${where}, and maybe none`
+    : `at least ${plural(total(least), 'record')}, and at most ${total(most)} ${where}`;
+}
+
+/** How many records a real run would fail on, in one sentence after what it would write; none for zero. */
+function failedWords(
+  { failed = 0, atBest }: NonNullable<DryRunVerdict['writes']>,
+  saidWhere: string,
+): string {
+  if (failed === 0) return '';
+  return atBest
+    ? ` At least ${plural(atBest.failed, 'record')} would fail, and at most ${failed}, ` +
+        `${saidWhere}: ${atBest.why}.`
+    : ` ${plural(failed, 'record')} would fail, ${saidWhere}.`;
+}
+
+/**
  * What a real run would write, in one sentence: `Would create 30 records in
  * 1 object (Contact 30).` What it would delete is said apart: a deletion
  * counted among the writes went unread on the line read last. Exported so it
@@ -107,28 +151,30 @@ function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
  * @param inJson - Whether the dry run said why in the JSON it printed alone.
  */
 export function wouldWriteLine(
-  { verb, objects, deletes = [], failed = 0, leftOut = [] }: NonNullable<DryRunVerdict['writes']>,
+  writes: NonNullable<DryRunVerdict['writes']>,
   inJson = false,
 ): string {
+  const { verb, objects, deletes = [], leftOut = [], atBest } = writes;
   const saidWhere = inJson ? 'as the JSON says' : 'as said above';
   const more = leftOut.length - NAMED_OBJECTS;
   const failing =
-    (failed > 0 ? ` ${plural(failed, 'record')} would fail, ${saidWhere}.` : '') +
+    failedWords(writes, saidWhere) +
     (leftOut.length > 0
       ? ` Left out whole, ${saidWhere}: ${leftOut.slice(0, NAMED_OBJECTS).join(', ')}` +
         `${more > 0 ? `, and ${more} more` : ''}.`
       : '');
-  const written = countsOf(objects);
+  const written = atBest ? countsBetween(objects, atBest.objects) : countsOf(objects);
   const deleted = countsOf(deletes);
   if (written === undefined && deleted === undefined) return `Would ${verb} no record.${failing}`;
   if (written === undefined) return `Would delete ${deleted}.${failing}`;
   return `Would ${verb} ${written}${deleted !== undefined ? `, and delete ${deleted}` : ''}.${failing}`;
 }
 
-/** Whether a real run would write no record and fail on some: it would go, to fail. */
+/** Whether a real run would write no record for sure and fail on some: it would go, to fail. */
 function failsWhole(writes: DryRunVerdict['writes']): boolean {
   if (writes === undefined || (writes.failed ?? 0) === 0) return false;
-  return countsOf(writes.objects) === undefined && countsOf(writes.deletes ?? []) === undefined;
+  const most = writes.atBest?.objects ?? writes.objects;
+  return countsOf(most) === undefined && countsOf(writes.deletes ?? []) === undefined;
 }
 
 /** How a dry run's words become the real run's. */
