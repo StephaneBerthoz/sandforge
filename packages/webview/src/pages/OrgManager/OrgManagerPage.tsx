@@ -15,7 +15,9 @@ import {
 import type {
   SalesforceOrg,
   AuthMethod,
+  BackupDeleteResult,
   BaseMessage,
+  CheckpointDeleteResponse,
   CliOrgChoice,
   OrgDeviceCode,
 } from '@sandforge/shared';
@@ -490,12 +492,13 @@ export const OrgManagerPage: React.FC = () => {
   });
   // What a disconnection deletes from this machine with the org: no page
   // lists it once the org is gone, so what stays is said here.
-  const backupsDeletion = useBridgeMutation<{ deleted: string[] }>('backup:delete', {
+  const backupsDeletion = useBridgeMutation<BackupDeleteResult['payload']>('backup:delete', {
     errorType: 'dataops:error',
   });
-  const checkpointsDeletion = useBridgeMutation<{ deleted: string[] }>('checkpoint:delete');
-  /** The org last disconnected, by the name its card had, and how many checkpoints went with it. */
-  const [disconnectOf, setDisconnectOf] = useState({ alias: '', checkpoints: 0 });
+  const checkpointsDeletion =
+    useBridgeMutation<CheckpointDeleteResponse['payload']>('checkpoint:delete');
+  /** The org last disconnected, by the name its card had. */
+  const [disconnectedAlias, setDisconnectedAlias] = useState('');
 
   // The host saves an edit to the org registry and answers with the saved
   // list. The card changes only then: an edit applied to this panel's copy
@@ -962,10 +965,7 @@ export const OrgManagerPage: React.FC = () => {
     resetCheckpointsDeletion();
     if (deleteBackupsWithOrg) deleteBackups({ orgId: orgPendingDisconnect.id });
     if (checkpointsWithOrg.length > 0) deleteCheckpoints({ checkpointIds: checkpointsWithOrg });
-    setDisconnectOf({
-      alias: orgDisplayName(orgPendingDisconnect, ''),
-      checkpoints: checkpointsWithOrg.length,
-    });
+    setDisconnectedAlias(orgDisplayName(orgPendingDisconnect, ''));
     disconnectMutate({ orgId: orgPendingDisconnect.id });
     removeOrg(orgPendingDisconnect.id);
     setDisconnected(orgPendingDisconnect.id);
@@ -989,24 +989,22 @@ export const OrgManagerPage: React.FC = () => {
   useEffect(() => {
     if (disconnectError) relist.current();
   }, [disconnectError, relist]);
-  const checkpointsKept =
-    checkpointsDeletion.data !== null &&
-    checkpointsDeletion.data.deleted.length < disconnectOf.checkpoints;
+  // A checkpoint that was gone already is in no list of the answer, and is not
+  // said to stay.
+  const said = { alias: disconnectedAlias };
+  const checkpointsBusy =
+    checkpointsDeletion.errorCode === 'RUN_WRITING' ||
+    (checkpointsDeletion.data?.busy ?? []).length > 0;
   const disconnectFailures = [
-    ...(disconnectError
-      ? [t('org.disconnectFailed', { alias: disconnectOf.alias, reason: disconnectError })]
-      : []),
+    ...(disconnectError ? [t('org.disconnectFailed', { ...said, reason: disconnectError })] : []),
     ...(backupsDeletion.error
-      ? [t('org.backupsKept', { alias: disconnectOf.alias, reason: backupsDeletion.error })]
+      ? [t('org.backupsKept', { ...said, reason: backupsDeletion.error })]
       : []),
-    ...(checkpointsDeletion.error || checkpointsKept
-      ? [
-          t('org.checkpointsKept', {
-            alias: disconnectOf.alias,
-            reason: checkpointsDeletion.error ?? t('org.checkpointsKeptBusy'),
-          }),
-        ]
-      : []),
+    ...(checkpointsBusy
+      ? [t('org.checkpointsKept', { ...said, reason: t('org.checkpointsKeptBusy') })]
+      : checkpointsDeletion.error
+        ? [t('org.checkpointsKept', { ...said, reason: checkpointsDeletion.error })]
+        : []),
   ];
   /** The org the disconnection asks about, as its question names it. */
   const disconnectName = orgDisplayName(orgPendingDisconnect, '');

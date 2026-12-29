@@ -1533,6 +1533,34 @@ describe('CheckpointHandler — changes on this machine', () => {
     expect((await h.store.read(checkpointId))?.checkpoint?.name).toBe('Before UAT');
   });
 
+  it('names the checkpoints a run held apart from those already gone, which nothing keeps', async () => {
+    const h = harness();
+    const held = await taken(h);
+    // One of another org, which no run holds.
+    const other = 'ck-20261022-150000-a1b2';
+    const organizationId = '00D000000000009AAA';
+    const first = (await h.store.read(held))?.checkpoint;
+    if (!first) throw new Error('the first checkpoint is not kept');
+    await h.store.create(organizationId, other);
+    await h.store.write({
+      ...first,
+      checkpointId: other,
+      org: { ...first.org, organizationId },
+    });
+    const lock = h.store.lock(ORG_ID, 'rewind', held);
+    if (!('lock' in lock)) throw new Error('lock not taken');
+    try {
+      await h.send('wv-delete-1', 'checkpoint:delete', {
+        checkpointIds: [held, other, 'ck-20261022-140000-zzzz'],
+      });
+    } finally {
+      lock.lock.release();
+    }
+
+    expect(answerOf(h, 'wv-delete-1')).toMatchObject({ type: 'checkpoint:delete:response' });
+    expect(answerOf(h, 'wv-delete-1').payload).toEqual({ deleted: [other], busy: [held] });
+  });
+
   it('deletes checkpoints from this machine, the org untouched', async () => {
     const h = harness();
     const checkpointId = await taken(h);

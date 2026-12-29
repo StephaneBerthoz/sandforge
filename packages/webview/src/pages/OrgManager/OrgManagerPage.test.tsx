@@ -84,7 +84,10 @@ let mockCheckpointsListed: { checkpoints: Array<{ checkpointId: string }> } | nu
 let mockListsFailed: Record<string, string> = {};
 
 /** What the deletions that go with a disconnection answered, by request type. */
-const deletions: Record<string, { data: { deleted: string[] } | null; error: string | null }> = {};
+const deletions: Record<
+  string,
+  { data: { deleted: string[]; busy?: string[] } | null; error: string | null }
+> = {};
 
 /** What the page asked the host to do beside the disconnection itself. */
 const sentToHost = vi.hoisted(() => [] as Array<{ type: string; payload: unknown }>);
@@ -542,7 +545,10 @@ describe('OrgManagerPage', () => {
       const { rerender } = render(<OrgManagerPage />);
       disconnectWith('disconnect-delete-checkpoints');
 
-      deletions['checkpoint:delete'] = { data: { deleted: ['ck-1'] }, error: null };
+      deletions['checkpoint:delete'] = {
+        data: { deleted: ['ck-1'], busy: ['ck-2'] },
+        error: null,
+      };
       rerender(<OrgManagerPage />);
       expect(screen.getByTestId('org-disconnect-error').textContent).toContain(
         'Checkpoints of Dev Sandbox are still on this machine: a run is using them.',

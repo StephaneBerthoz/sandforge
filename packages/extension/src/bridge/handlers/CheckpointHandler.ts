@@ -3801,23 +3801,26 @@ export class CheckpointHandler implements DomainHandler {
     try {
       const store = await this.openedStore();
       const deleted: string[] = [];
-      const busy: OrgLockHolder[] = [];
+      const busy: Array<{ checkpointId: string; holder: OrgLockHolder }> = [];
       for (const checkpointId of parsed.checkpointIds) {
         const outcome = await store.delete(checkpointId);
         if (outcome.outcome === 'deleted') deleted.push(checkpointId);
-        else if (outcome.outcome === 'busy') busy.push(outcome.holder);
+        else if (outcome.outcome === 'busy') busy.push({ checkpointId, holder: outcome.holder });
       }
-      for (const holder of busy) {
+      for (const { holder } of busy) {
         this.deps.log(`[WARN] checkpoint:delete: kept while ${holderWords(holder)}`);
       }
       if (deleted.length === 0 && busy.length > 0) {
         throw new Refused(
           'RUN_WRITING',
-          `The checkpoint was not deleted: ${holderWords(busy[0])}. Delete it once that has ended.`,
+          `The checkpoint was not deleted: ${holderWords(busy[0].holder)}. Delete it once that has ended.`,
           true,
         );
       }
-      this.respond(msg, 'checkpoint:delete:response', { deleted });
+      this.respond(msg, 'checkpoint:delete:response', {
+        deleted,
+        ...(busy.length > 0 ? { busy: busy.map(({ checkpointId }) => checkpointId) } : {}),
+      });
       if (deleted.length > 0) this.checkpointsChanged();
     } catch (err: unknown) {
       this.fail(msg, err, 'DELETE_ERROR');

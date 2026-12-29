@@ -509,10 +509,14 @@ export interface CheckpointUndoResponse extends BaseMessage {
   payload: { result: RewindResult; operationId: string };
 }
 
-/** `checkpoint:delete:response`. Extension -> WebView. The checkpoints deleted. */
+/**
+ * `checkpoint:delete:response`. Extension -> WebView. The checkpoints deleted,
+ * and those kept since a run is using them (`busy`), absent when there is
+ * none. One asked for and in neither list was gone already.
+ */
 export interface CheckpointDeleteResponse extends BaseMessage {
   type: 'checkpoint:delete:response';
-  payload: { deleted: string[] };
+  payload: { deleted: string[]; busy?: string[] };
 }
 
 /** `checkpoint:keep:response`. Extension -> WebView. The checkpoint as it is now kept. */
