@@ -171,7 +171,11 @@ import {
   type CountingContractEntry,
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
-import { directRelationsNoteOf, linkDirectRelationsOfTheLoad, relationsToGiveOf } from './loadDirectRelations.js';
+import {
+  directRelationsNoteOf,
+  linkDirectRelationsOfTheLoad,
+  relationsToGiveOf,
+} from './loadDirectRelations.js';
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';

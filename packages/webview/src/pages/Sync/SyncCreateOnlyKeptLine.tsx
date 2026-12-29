@@ -26,7 +26,7 @@ export const SyncCreateOnlyKeptLine: React.FC<SyncCreateOnlyKeptLineProps> = ({ 
         : t('sync.written.createOnlyKeptUnread', said)}
       {kept.unread !== undefined && (
         <>
-          {` ${t('sync.written.refusal')} `}
+          {` ${t('runResults.targetWords')} `}
           <span className="font-mono wrap-break-word">{kept.unread}</span>
         </>
       )}
