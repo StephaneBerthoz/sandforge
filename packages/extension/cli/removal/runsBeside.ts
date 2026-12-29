@@ -24,6 +24,11 @@ import {
   type EarlierRunsOfTarget,
 } from '../../src/modules/sync/earlierRunsOfTarget.js';
 import {
+  STORE_TO_NAME,
+  configStoreToTell,
+  configurationsRead,
+} from '../../src/modules/sync/runConfigStore.js';
+import {
   SYNC_RUNS_DIR,
   nodeSyncRunCreations,
   readRunFile,
@@ -155,8 +160,9 @@ const folderOf = ({ run, runs }: RunsBeside): string => dirname(resolve(runs.pat
  * What a removal says, before it deletes and in its preview, of the records
  * of the run later runs wrote again (`writtenAgainBy`): that they read as
  * changed since the run, whose changes those are, and the two ways on — each
- * later run taken back first, or the option that takes them as they are. The
- * runs `sandforge seed` keeps are told those of `sandforge sync` in the
+ * later run undone first, its line naming the folder of its saved
+ * configuration as `sandforge audit --left` names it, or the option that
+ * takes them as they are. The runs `sandforge seed` keeps are told those of `sandforge sync` in the
  * folder next to theirs, and the other way round.
  *
  * Counted as changed since the run and no more, 245 records three later runs
@@ -183,27 +189,33 @@ export async function writtenAgainLines(
         ]
       : []),
   ];
-  const later: Array<SyncRunWrittenAgain & { command: 'sync' | 'seed'; file: string }> = [];
+  const later: Array<SyncRunWrittenAgain & { taken: string }> = [];
+  const configurations = configurationsRead();
   for (const { command, runs } of stores) {
     const kept = await runs.list().catch(() => []);
     for (const again of writtenAgainBy(from.run, kept)) {
-      later.push({ ...again, command, file: runs.pathOf(again.runId) });
+      const run = kept.find(({ runId }) => runId === again.runId);
+      const told = command === 'sync' && run ? await configStoreToTell(run, configurations) : {};
+      later.push({
+        ...again,
+        taken:
+          `${commandOf(command)} --remove ${typedWord(runs.pathOf(again.runId))} ` +
+          `--target ${typedWord(args.target)}` +
+          (told.store !== undefined ? ` --store ${typedWord(told.store)}` : '') +
+          (told.untold ? `, with --store <folder> added, ${STORE_TO_NAME}` : ''),
+      });
     }
   }
   if (later.length === 0) return [];
   later.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0);
   const option = ownOptionWords('--include-changed', 'removal');
   return [
-    ...later.map(({ records, runId, configName, startedAt, command, file }) => {
-      const taken =
-        relayedBy() === undefined
-          ? `: ${commandOf(command)} --remove ${typedWord(file)} --target ${typedWord(args.target)}`
-          : '';
-      return (
+    ...later.map(
+      ({ records, runId, configName, startedAt, taken }) =>
         `${records} record(s) of the run were written again by a later run, ` +
-        `${nameOf(configName)} (${runId}, started ${startedAt})${taken}`
-      );
-    }),
+        `${nameOf(configName)} (${runId}, started ${startedAt})` +
+        (relayedBy() === undefined ? `: ${taken}` : ''),
+    ),
     args.includeChanged
       ? 'what the later runs wrote in them is deleted with them, as --include-changed asks'
       : 'such a record reads as changed since the run, and stays, until the later run is undone: ' +

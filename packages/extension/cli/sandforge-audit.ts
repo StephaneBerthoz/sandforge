@@ -91,6 +91,7 @@ import { typed } from './prompt.js';
 import { refusedLine } from './runRefused.js';
 import { saidLine, saidThrown } from './saidLine.js';
 import { INCLUDE_CHANGED_WORDS } from '../src/modules/forge/cloneRunRemovals.js';
+import { STORE_TO_NAME } from '../src/modules/sync/runConfigStore.js';
 import type { RunWriterChecks } from '../src/modules/sync/runWriter.js';
 
 const HELP = `sandforge audit — list the runs that wrote to an org from this machine's command line, and with --left what they left there.
@@ -578,10 +579,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       lines.push(
         `${pad}  --preview: this line only previews the removal, writing nothing; the same line without --preview runs it`,
       );
-    if (row.configurationUntold)
-      lines.push(
-        `${pad}  --store <folder>: add it, naming the folder its saved configuration is kept in now, for the configuration to be told what the removal deleted`,
-      );
+    if (row.configurationUntold) lines.push(`${pad}  --store <folder>: add it, ${STORE_TO_NAME}`);
     if (take.command.tool === 'env')
       lines.push(`${pad}  from the folder of the sandforge.yaml of ${row.runId}`);
     if (take.command.tool === 'frozen')

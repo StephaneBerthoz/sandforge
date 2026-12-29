@@ -82,4 +82,20 @@ describe('cliEarlierRuns', () => {
       `delete or give back what it wrote with ${commandOf('sync')} --remove ${typedWord(file)} --target TGT`,
     );
   });
+
+  it('tells the store of the configuration of what the removal takes: the runs are its own', () => {
+    // Without it, the line left in the store the links of the records it
+    // deleted, which the next run points its lookups at.
+    const file = runs.pathOf('sandforge-sync-1');
+    const store = join(resolve('/kept here'), 'store');
+    const removal =
+      `${commandOf('sync')} --remove ${typedWord(file)} --target TGT ` +
+      `--store ${typedWord(store)}`;
+    const { wayOut } = cliEarlierRuns(runs, undefined, 'TGT', store);
+
+    expect(wayOut(file, new Set(['unpaired']))).toBe(`take it back with ${removal}`);
+    expect(wayOut(file, new Set(['call']))).toBe(
+      `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+    );
+  });
 });

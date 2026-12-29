@@ -521,6 +521,7 @@ describe('the file a run of sandforge-sync keeps', () => {
         skipped: 0,
         refused: 0,
         conflicts: 0,
+        conflictFields: [],
         notes: [mayLose],
         delta,
       },

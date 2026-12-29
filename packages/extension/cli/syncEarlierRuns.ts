@@ -33,11 +33,14 @@ import type { TypedTarget } from './targetKind.js';
  *   reads the command's folder of runs all the same.
  * @param typed - The target as it said what it is, when it did.
  * @param alias - The alias `--target` was given.
+ * @param store - The folder this run's saved configuration is kept in, which
+ *   is theirs, for it to be told what a removal of them deletes.
  */
 export function cliEarlierRuns(
   kept: Pick<SyncRunCreations, 'list' | 'pathOf'> | undefined,
   typed: Pick<TypedTarget, 'id'> | undefined,
   alias: string,
+  store?: string,
 ): EarlierRuns {
   const runs = kept ?? nodeSyncRunCreations(journalDirOf());
   return {
@@ -48,7 +51,9 @@ export function cliEarlierRuns(
       ...(typed ? { targetOrganizationId: typed.id } : {}),
     },
     wayOut: (file, whys, _ended, calls = []) => {
-      const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}`;
+      const removal =
+        `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}` +
+        (store !== undefined ? ` --store ${typedWord(store)}` : '');
       if (!(whys.has('call') || whys.has('broken') || whys.has('job'))) {
         return `delete or give back what it wrote with ${removal}`;
       }

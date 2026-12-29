@@ -3035,7 +3035,12 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     signal: controller.signal,
     // The runs kept before it, a dry run's too: those of a saved configuration
     // that stopped part way, and the copies any of them made that it links to.
-    earlierRuns: cliEarlierRuns(runs, typed, args.target),
+    earlierRuns: cliEarlierRuns(
+      runs,
+      typed,
+      args.target,
+      saved && args.store !== undefined ? resolvePath(args.store) : undefined,
+    ),
     ...(fileDeps ? { files: fileDeps } : {}),
     // A saved configuration's watermarks, kept in its store, and what a delta
     // run asks both orgs beside its reads: the panel's. And which record of

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { savedConfigFolder } from '../../src/modules/audit/orgInventory.fixtures.js';
 import { SEED_RUNS_DIR, nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
 import {
   nodeSyncRunCreations,
@@ -26,9 +27,22 @@ let dir: string;
 let runs: SyncRunCreations;
 
 /** Keep a run of TGT that created `id`, started at `startedAt`, and give its file. */
-function keep(runId: string, id: string, startedAt: string, configId = 'cfg'): string {
+function keep(
+  runId: string,
+  id: string,
+  startedAt: string,
+  configId = 'cfg',
+  configStore?: string,
+): string {
   const file = runs.pathOf(runId);
-  const run = { runId, configId, configName: configId, sourceOrgId: 'SRC', targetOrgId: 'TGT' };
+  const run = {
+    runId,
+    configId,
+    configName: configId,
+    sourceOrgId: 'SRC',
+    targetOrgId: 'TGT',
+    ...(configStore !== undefined ? { configStore } : {}),
+  };
   const lines = [
     { run: { ...run, startedAt } },
     { object: 'Account', created: [id], at: startedAt },
@@ -210,6 +224,33 @@ describe('writtenAgainLines', () => {
     expect((await writtenAgainLines({ run, runs }, { ...args, includeChanged: true })).at(-1)).toBe(
       'what the later runs wrote in them is deleted with them, as --include-changed asks',
     );
+  });
+
+  it('gives each line the folder the later run keeps its configuration in, as its removal takes it, or says to add it', async () => {
+    const store = join(dir, 'kept here');
+    savedConfigFolder(store, ['lots']);
+    const gone = join(dir, 'moved since');
+    keep('run-1', A1, '2026-12-01T10:00:00.000Z', 'sandforge-sync');
+    keep('run-2', A1, '2026-12-01T11:00:00.000Z', 'sandforge-sync');
+    keep('run-3', A1, '2026-12-01T12:00:00.000Z', 'lots', store);
+    keep('run-4', A1, '2026-12-01T13:00:00.000Z', 'lots', gone);
+    keep('run-5', A1, '2026-12-01T14:00:00.000Z', 'deleted-since', store);
+    const lineOf = (runId: string) => `${typedWord(runs.pathOf(runId))} --target TGT`;
+
+    const lines = await writtenAgainLines(
+      { run: (await runs.get('run-1')) as SyncRunKept, runs },
+      args,
+    );
+
+    expect(lines.slice(0, 4).map((line) => line.slice(line.indexOf(' --remove ') + 10))).toEqual([
+      // No configuration there any more to tell: refused, exit 2, with its folder.
+      lineOf('run-5'),
+      `${lineOf('run-4')}, with --store <folder> added, naming the folder its saved ` +
+        'configuration is kept in now, for the configuration to be told what the removal deleted',
+      `${lineOf('run-3')} --store ${typedWord(store)}`,
+      // Of no saved configuration.
+      lineOf('run-2'),
+    ]);
   });
 
   it('says nothing of a run no later one wrote over, of one taken back since, or read without the runs beside it', async () => {

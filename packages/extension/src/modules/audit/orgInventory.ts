@@ -64,8 +64,6 @@ import {
   type LocalCopiesFound,
   type OrgInventory,
 } from '@sandforge/shared';
-import { ConfigStore } from '../../core/storage/ConfigStore.js';
-import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
@@ -92,10 +90,13 @@ import {
 } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
 import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
-import { SyncConfigStore } from '../sync/SyncConfigStore.js';
+import {
+  configStoreToTell,
+  configurationsRead,
+  type Configurations,
+} from '../sync/runConfigStore.js';
 import { restCallsOpen } from '../sync/inFlightCall.js';
 import {
-  LINE_RUN,
   SYNC_RUNS_DIR,
   SyncRunCreations,
   syncRemovalPlan,
@@ -526,54 +527,6 @@ function runFileRow(
   };
 }
 
-/** The saved configurations of a folder, read once however many runs name it. */
-type Configurations = (dir: string) => Promise<SyncConfigStore | undefined>;
-
-/**
- * The saved configurations of the folders Sync runs name
- * (`SyncRunKept.configStore`), each folder read once. One that is not there
- * holds none; one that does not read is noted in `unread`: the line of its
- * runs has no `--store`, and nothing said why.
- */
-function configurationsRead(unread: InventoryUnread[]): Configurations {
-  const read = new Map<string, Promise<SyncConfigStore | undefined>>();
-  return (dir) => {
-    const kept =
-      read.get(dir) ??
-      configurationsOf(dir).catch((err: unknown) => {
-        if (!absent(err)) {
-          unread.push({ store: 'sync-configurations', folder: dir, reason: reasonOf(err) });
-        }
-        return undefined;
-      });
-    read.set(dir, kept);
-    return kept;
-  };
-}
-
-/**
- * The saved configurations `dir` holds, read as a run's removal reads them
- * before it reaches any org (`sandforge sync --remove --store`), and never
- * written. Given on the line once moved or deleted, the folder refused the
- * removal, exit 2, the run's records left in the org; the line without it
- * takes the run back, and says the store was not told, as of a run whose
- * file names no folder.
- */
-async function configurationsOf(dir: string): Promise<SyncConfigStore> {
-  const entries: unknown = JSON.parse(await readFile(join(dir, 'configStore.json'), 'utf8'));
-  if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
-    throw new Error('Not the saved configurations of a folder.');
-  }
-  const held = entries as Record<string, ConfigEntry>;
-  const store = new ConfigStore({
-    getData: () => held,
-    setData: () => {
-      throw new Error('The inventory of an org reads the stores, and writes none.');
-    },
-  });
-  return new SyncConfigStore(store);
-}
-
 /**
  * The row of a Sync run with the folder its saved configuration is kept in on
  * its line, given as `--store` for the configuration to be told what the
@@ -595,12 +548,10 @@ async function withItsConfiguration(
   configurations: Configurations,
 ): Promise<HeldRow> {
   const { command } = row.takeBack;
-  if (row.module !== 'sync' || command === undefined || run.configId === LINE_RUN) return row;
-  const saved = run.configStore !== undefined ? await configurations(run.configStore) : undefined;
-  if (run.configStore === undefined || saved === undefined) {
-    return { ...row, configurationUntold: true };
-  }
-  if (!saved.isSaved(run.configId)) return row;
+  if (row.module !== 'sync' || command === undefined) return row;
+  const { store, untold } = await configStoreToTell(run, configurations);
+  if (untold) return { ...row, configurationUntold: true };
+  if (store === undefined) return row;
   const { tool, words } = command;
   return {
     ...row,
@@ -608,7 +559,7 @@ async function withItsConfiguration(
     takeBack: {
       command: {
         tool,
-        words: [...words.slice(0, -1), '--store', run.configStore, ...words.slice(-1)],
+        words: [...words.slice(0, -1), '--store', store, ...words.slice(-1)],
       },
     },
   };
@@ -1680,7 +1631,13 @@ export async function readOrgInventory(
     self: places.self ?? THIS_HOST,
     checks: places.checks ?? {},
   };
-  const configurations = configurationsRead(unread);
+  // One that is not there holds none; one that does not read is noted: the
+  // line of its runs has no `--store`, and nothing said why.
+  const configurations = configurationsRead((folder, err) => {
+    if (!absent(err)) {
+      unread.push({ store: 'sync-configurations', folder, reason: reasonOf(err) });
+    }
+  });
   /** The marks of the sas read, which a load recorded on this machine is held against. */
   const sasRead = new Set<string>();
   const panelRuns =
