@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -8,7 +8,11 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { MaskingCheckpointStore, type MaskingProgress } from './MaskingCheckpointStore.js';
-import { MaskingJournals, maskingJournalFile } from './maskingWriteAhead.js';
+import {
+  MaskingJournals,
+  maskingJournalFile,
+  type MaskingJournalsDeps,
+} from './maskingWriteAhead.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
 import { BackupSetStore, type BackupSet, type BackupSlice } from './slices/backupSet.js';
 import { RefusedRows } from './slices/refusedRows.js';
@@ -293,7 +297,11 @@ describe('a masking run that stopped, once its records are put back', () => {
     ).toBe('forgotten');
   });
 
-  it('forgets a run killed outright too, whose place its journal alone holds', async () => {
+  /** A run killed outright past the ninth contact, its journal still on the disk, and the journals of what comes next. */
+  function killedOutright(over: Partial<MaskingJournalsDeps> = {}): {
+    file: string;
+    next: MaskingJournals;
+  } {
     const progress: MaskingProgress = {
       objectApiName: 'Contact',
       done: false,
@@ -317,12 +325,19 @@ describe('a masking run that stopped, once its records are put back', () => {
     journal?.sent(progress, [{ Id: idOf(10), Email: 'masked-1@example.invalid' }]);
     const file = maskingJournalFile(path.join(folder, 'masking-journal'), 'org-1', 'tpl-1');
     expect(existsSync(file)).toBe(true);
+    return {
+      file,
+      next: new MaskingJournals({
+        ...dead,
+        self: { pid: 2, startedAt: '2026-01-01T00:00:00.000Z' },
+        checks: { isAlive: () => false },
+        ...over,
+      }),
+    };
+  }
 
-    const next = new MaskingJournals({
-      ...dead,
-      self: { pid: 2, startedAt: '2026-01-01T00:00:00.000Z' },
-      checks: { isAlive: () => false },
-    });
+  it('forgets a run killed outright too, whose place its journal alone holds', async () => {
+    const { file, next } = killedOutright();
     const restore = putBack(next);
     await restore.before('Contact', rows(3));
     expect(restore.touched).toBe(true);
@@ -330,6 +345,52 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect(existsSync(file)).toBe(false);
     expect(kept('tpl-1')).toBe(false);
     expect(next.reading('org-1', 'tpl-1').refusal).toBeUndefined();
+  });
+
+  it('stops what would put back a record the run masks while its journal cannot be opened, and tells the run once it can', async () => {
+    const { file, next } = killedOutright();
+    renameSync(file, `${file}.aside`);
+    mkdirSync(file);
+    const restore = putBack(next, ['Contact.Email']);
+
+    // Nothing the run masks is written: nothing of it to tell.
+    await restore.before('Contact', [{ id: idOf(3), fields: ['Title'] }]);
+    const stopped = 'No more Contact records were put back: a masking left stopped on this org';
+    await expect(restore.before('Contact', rows(3))).rejects.toThrow(stopped);
+    await expect(restore.before('Contact', rows(3))).rejects.toThrow(file);
+    await expect(restore.beforeCreate('Contact', [['Email']])).rejects.toThrow(stopped);
+
+    rmSync(file, { recursive: true });
+    renameSync(`${file}.aside`, file);
+    await restore.before('Contact', rows(3));
+    expect(restore.touched).toBe(true);
+    expect(existsSync(file)).toBe(false);
+    expect(kept('tpl-1')).toBe(false);
+  });
+
+  it('puts them back once that journal is deleted, and takes its place for none', async () => {
+    const { file, next } = killedOutright();
+    rmSync(file);
+    mkdirSync(file);
+    await expect(putBack(next).before('Contact', rows(3))).rejects.toThrow(file);
+
+    rmSync(file, { recursive: true });
+    await putBack(next).before('Contact', rows(3));
+    expect(kept('tpl-1')).toBe(false);
+  });
+
+  it('stops it too while where the run stopped cannot be kept, which its journal would say again', async () => {
+    const full = Object.assign(new MaskingCheckpointStore(config), {
+      save: () => {
+        throw new Error('ENOSPC');
+      },
+    });
+    const { file, next } = killedOutright({ checkpoints: () => full });
+
+    await expect(putBack(next).before('Contact', rows(3))).rejects.toThrow(
+      'Where it stopped could not be kept (ENOSPC): free room on the disk',
+    );
+    expect(existsSync(file)).toBe(true);
   });
 
   describe('in slices, its set still open', () => {

@@ -134,7 +134,12 @@ export const resumeRefusals = {
   journalUnread: (run: MaskedRun, file: string, why: string): string =>
     `${noResume(run)}: its journal, ${file}, does not read (${why}), so where it stopped is ` +
     `not known. ${wholeAgain(run)}`,
-  /** The journal of the last run was not read: the system refused it. */
+  /** The system would not open the journal of the last run, which may be sound: it stays. */
+  journalUnopened: (run: MaskedRun, file: string, why: string): string =>
+    `${noResume(run)} yet: its journal, ${file}, could not be opened (${why}), and says where ` +
+    'it stopped. It is left as it is: close what holds it, or give yourself the right to read ' +
+    `it, and resume again. ${wholeAgain(run)}`,
+  /** The journal of the last run was not read: the system refused what goes with it. */
   journalNotRead: (run: MaskedRun, why: string): string =>
     `${noResume(run)}: its journal was not read (${why}), so where it stopped is not known. ` +
     wholeAgain(run),

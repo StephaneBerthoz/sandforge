@@ -1,9 +1,11 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -783,6 +785,73 @@ describe('what a resume reads before it carries a run on', () => {
     expect(readdirSync(path.dirname(journalFile()))).toEqual([]);
     expect(checkpoints.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
     expect(said.at(-1)).toMatch(/It is made again from what this machine holds of run run-1/);
+  });
+
+  /** The system refuses the journal, whole on the disk, until the function returned is called. */
+  function shutJournal(by: 'mode' | 'place'): () => void {
+    const file = journalFile();
+    if (by === 'mode') {
+      chmodSync(file, 0o000);
+      return () => chmodSync(file, 0o600);
+    }
+    // On any system: something that opens as no file, in its place.
+    renameSync(file, `${file}.aside`);
+    mkdirSync(file);
+    return () => {
+      rmSync(file, { recursive: true });
+      renameSync(`${file}.aside`, file);
+    };
+  }
+
+  it.each(['mode', 'place'] as const)(
+    'refuses while the system will not open the journal, leaves all the run left, and once it opens starts from where the run stopped (%s)',
+    (by) => {
+      // No mode shuts a file on Windows, nor to root.
+      if (by === 'mode' && (process.platform === 'win32' || process.getuid?.() === 0)) return;
+      const written = twoPages().join('\n');
+      const open = shutJournal(by);
+      const run = { fingerprint: FINGERPRINT, objects: ['Contact'], snapshot: false };
+      noted('run-1', { run });
+
+      const { refusal, left } = journalsOf().reading('org-1', 'tpl-1');
+
+      expect(refusal).toContain(
+        `No resume carries on the last masking run of tpl-1 on org-1 yet: its journal, ` +
+          `${journalFile()}, could not be opened (`,
+      );
+      expect(refusal).toContain('and resume again');
+      expect(left).toContain(journalFile());
+      expect(existsSync(journalFile())).toBe(true);
+      expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toMatchObject({ runId: 'run-1' });
+      expect(checkpoints.stopped('org-1', 'tpl-1')).toBeUndefined();
+      expect(checkpoints.lastSettled('org-1', 'tpl-1')).toBeUndefined();
+
+      open();
+      expect(readFileSync(journalFile(), 'utf8')).toBe(written);
+      const read = journalsOf().reading('org-1', 'tpl-1');
+      expect(read).not.toHaveProperty('refusal');
+      expect(read).not.toHaveProperty('left');
+      const place = read.checkpoints.load('org-1', 'tpl-1', FINGERPRINT);
+      expect(place).toMatchObject({ id: 'run-1', objects: [{ afterId: idOf(400) }] });
+      expect(place).not.toHaveProperty('rebuilt');
+    },
+  );
+
+  it('says a run goes on, by its note, while the system will not open the journal it writes', () => {
+    twoPages();
+    noted('run-1', {
+      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      startedAt: new Date().toISOString(),
+    });
+    shutJournal('place');
+
+    const { refusal, left } = journalsOf({ checks: { isAlive: () => true } }).reading(
+      'org-1',
+      'tpl-1',
+    );
+
+    expect(refusal).toMatch(/while it goes on: run run-1 began writing at \S+, in process 4242/);
+    expect(left).toBeUndefined();
   });
 
   it('starts from the first record of a journal of an earlier version, whose restores put records back without a word to it', () => {

@@ -100,6 +100,14 @@ function waysOf(
   );
 }
 
+/** What stops an act before it puts back records a stopped masking could not be told of. */
+function untold(objectApiName: string, left: string): Error {
+  return new Error(
+    `No more ${objectApiName} records were put back: a masking left stopped on this org would ` +
+      `leave them unmasked once resumed. ${left}. Then start this again.`,
+  );
+}
+
 /** The masking runs of an org that stopped, as one restore puts records back. */
 export class RunsPutBack {
   /** The sets of slices of the org left open: no other opens while a restore holds the org. */
@@ -144,14 +152,14 @@ export class RunsPutBack {
     heldAt?: string,
   ): Promise<void> {
     if (rows.length === 0) return;
-    const { orgId, checkpoints, journals } = this.deps;
+    const { orgId, checkpoints } = this.deps;
     for (const templateId of checkpoints.templatesOf(orgId)) {
-      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
-      this.adopted.add(templateId);
+      const left = this.adopt(templateId);
       const rules = this.deps.rulesOf?.(templateId) ?? [];
       const ids = rows
         .filter(({ fields }) => !fields || mayMask(rules, objectApiName, fields))
         .map(({ id }) => id);
+      if (left !== undefined && ids.length > 0) throw untold(objectApiName, left);
       if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids, heldAt)) {
         this.forgotten = true;
       }
@@ -171,12 +179,12 @@ export class RunsPutBack {
    */
   async beforeCreate(objectApiName: string, rows: ReadonlyArray<readonly string[]>): Promise<void> {
     if (rows.length === 0) return;
-    const { orgId, checkpoints, journals } = this.deps;
+    const { orgId, checkpoints } = this.deps;
     for (const templateId of checkpoints.templatesOf(orgId)) {
-      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
-      this.adopted.add(templateId);
+      const left = this.adopt(templateId);
       const rules = this.deps.rulesOf?.(templateId) ?? [];
       if (!rows.some((fields) => mayMask(rules, objectApiName, fields))) continue;
+      if (left !== undefined) throw untold(objectApiName, left);
       if (checkpoints.forgetMadeAgain(orgId, templateId, objectApiName)) this.forgotten = true;
     }
     await this.eachOpen(objectApiName, async (set) => {
@@ -188,6 +196,21 @@ export class RunsPutBack {
       this.goingOn.add(key);
       this.noted(set, entry, 0, noted);
     });
+  }
+
+  /**
+   * Adopt the journal of a template, once: why it was left on the disk, when
+   * it was. Its run may have gone past the records about to be put back, and
+   * a later reading would take it at its word.
+   */
+  private adopt(templateId: string): string | undefined {
+    if (this.adopted.has(templateId)) return undefined;
+    let left: string | undefined;
+    this.deps.journals.adopted(this.deps.orgId, templateId, (why) => {
+      left = why;
+    });
+    if (left === undefined) this.adopted.add(templateId);
+    return left;
   }
 
   /** The new Ids of records {@link beforeCreate} was told of. */

@@ -250,6 +250,12 @@ export interface MaskingReading {
   checkpoints: MaskingCheckpointStore;
   /** Why no resume of whole objects carries a run on: said as the resume's refusal. */
   refusal?: string;
+  /**
+   * Of a journal left on the disk that a later reading may take at its word,
+   * why it was not adopted, and what to do about it: a record put back
+   * meanwhile is told to no run, whose resume would leave it unmasked.
+   */
+  left?: string;
 }
 
 /** The last run of a template on an org that did not end, when one is kept: see {@link MaskingJournals.stopped}. */
@@ -272,8 +278,16 @@ interface JournalLines {
   lines: CallLine[];
 }
 
-/** A journal as it reads; or why it does not, with its lines before the first that does not. */
-type JournalRead = JournalLines | { none: true } | { unread: string; before?: JournalLines };
+/**
+ * A journal as it reads; why it does not, with its lines before the first
+ * that does not; or why the system would not open it, which says nothing of
+ * what it holds.
+ */
+type JournalRead =
+  | JournalLines
+  | { none: true }
+  | { unread: string; before?: JournalLines }
+  | { unopened: string };
 
 /**
  * Read a journal: its head, then its lines. A last line with no end is one
@@ -286,7 +300,7 @@ function readJournal(file: string): JournalRead {
     text = readFileSync(file, 'utf8');
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { none: true };
-    return { unread: err instanceof Error ? err.message : String(err) };
+    return { unopened: err instanceof Error ? err.message : String(err) };
   }
   const pieces = text.split('\n');
   // What follows the last end of line was cut short, or is nothing.
@@ -448,7 +462,7 @@ interface Refused {
 }
 
 /** What an adoption did, and why a resume is refused when it is: see {@link MaskingJournals.reading}. */
-type Adopted = { state: JournalAdoption } & Partial<Refused>;
+type Adopted = { state: JournalAdoption; left?: string } & Partial<Refused>;
 
 /** What an adoption did: see {@link MaskingJournals.adopted}. */
 export type JournalAdoption =
@@ -456,7 +470,7 @@ export type JournalAdoption =
   | 'none'
   /** Written by a run going on, in this handler or in a process alive. */
   | 'writing'
-  /** A file that does not read as a journal, left as it is. */
+  /** A file that does not read as a journal, or that the system would not open, left as it is. */
   | 'unread'
   /** No call was sent: what the store kept still holds, and the journal went. */
   | 'unchanged'
@@ -514,9 +528,18 @@ export class MaskingJournals {
    * on `orgId` that no process writes any more is adopted: read before every
    * reading of where a run stopped. Never throws: a journal that cannot be
    * read or adopted is said in the log and left.
+   *
+   * @param whenLeft - Told why the journal was left for a later reading, by an
+   *   act about to put records back ({@link MaskingReading.left}).
    */
-  adopted(orgId: string, templateId: string): MaskingCheckpointStore {
-    return this.reading(orgId, templateId).checkpoints;
+  adopted(
+    orgId: string,
+    templateId: string,
+    whenLeft?: (why: string) => void,
+  ): MaskingCheckpointStore {
+    const { checkpoints, left } = this.reading(orgId, templateId);
+    if (left !== undefined) whenLeft?.(left);
+    return checkpoints;
   }
 
   /**
@@ -528,20 +551,23 @@ export class MaskingJournals {
    * there. Each of those is not where the org stands, and a read that failed
    * is not taken for none. What no process writes any more is first made
    * again from what the machine holds ({@link remade}), and refuses no resume
-   * then. Never throws.
+   * then — but for a journal the system would not open: it may be sound, so
+   * nothing of the run goes, and the next resume reads it. Never throws.
    */
   reading(orgId: string, templateId: string): MaskingReading {
     const checkpoints = this.deps.checkpoints();
     const run: MaskedRun = { orgId, templateId, apply: this.deps.apply?.() ?? 'Apply' };
     let refused: Partial<Refused> = {};
+    let left: string | undefined;
     try {
-      refused = this.adopt(orgId, templateId, checkpoints, run);
+      ({ left, ...refused } = this.adopt(orgId, templateId, checkpoints, run));
     } catch (err: unknown) {
       const why = err instanceof Error ? err.message : String(err);
       this.deps.log(
         `[WARN] dataops:anonymize: the journal of ${templateId} on ${orgId} was not read: ${why}`,
       );
       refused = { refusal: resumeRefusals.journalNotRead(run, why) };
+      left = `Its journal was not read (${why})`;
     }
     try {
       if (refused.refusal === undefined) refused = this.markRefusal(checkpoints, run) ?? {};
@@ -553,7 +579,11 @@ export class MaskingJournals {
       refused = { refusal: refused.refusal ?? resumeRefusals.markUnread(run, why) };
     }
     const { refusal } = refused;
-    return { checkpoints, ...(refusal !== undefined ? { refusal } : {}) };
+    return {
+      checkpoints,
+      ...(refusal !== undefined ? { refusal } : {}),
+      ...(left !== undefined ? { left } : {}),
+    };
   }
 
   /**
@@ -805,6 +835,21 @@ export class MaskingJournals {
       this.take(file);
       return { state: 'none' };
     }
+    if ('unopened' in read) {
+      const goingOn = this.goingOn(checkpoints, run);
+      if (goingOn !== undefined) return { state: 'writing', refusal: goingOn };
+      this.deps.log(
+        `[WARN] dataops:anonymize: ${file}, the journal of a masking run of ${templateId} on ` +
+          `${orgId}, could not be opened (${read.unopened}): it is left as it is.`,
+      );
+      return {
+        state: 'unread',
+        refusal: resumeRefusals.journalUnopened(run, file, read.unopened),
+        left:
+          `Its journal, ${file}, could not be opened (${read.unopened}): close what holds it, ` +
+          'or give yourself the right to read it',
+      };
+    }
     if ('unread' in read) {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} does not read as the journal of a masking run ` +
@@ -949,7 +994,11 @@ export class MaskingJournals {
         `[WARN] dataops:anonymize: where masking run ${head.runId} stopped was not kept: ` +
           `${why}; its journal stays.`,
       );
-      return { state: 'kept', refusal: resumeRefusals.notKept(run, head.runId, why) };
+      return {
+        state: 'kept',
+        refusal: resumeRefusals.notKept(run, head.runId, why),
+        left: `Where it stopped could not be kept (${why}): free room on the disk`,
+      };
     }
     takeNotes();
     this.take(file);
