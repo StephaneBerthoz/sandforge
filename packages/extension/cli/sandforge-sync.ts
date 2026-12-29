@@ -434,8 +434,11 @@ import {
   FILES_AS_IS_FLAG,
   SALT_FILE_FLAG,
   readSyncSalt,
+  copiedAsHeldBetween,
+  copiedAsHeldLine,
   syncAnonymizationJson,
   syncAnonymizeLine,
+  syncCopiedAsHeldLines,
 } from './syncAnonymize.js';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
@@ -531,6 +534,8 @@ Options:
                          false) wins over both; a value of the variable other
                          than everything and standard is refused, exit 2; --json
                          says anonymizationMode, anonymized and anonymizedFields
+                         or, of a run that does not anonymize, the personal
+                         fields it copies, under personalFieldsCopied
   ${SALT_FILE_FLAG} <file>     the file holding the salt the pseudonyms are keyed
                          by, the one Frozen reads, when ${FROZEN_SALT_ENV_VAR}
                          is not set. Neither given, a run that anonymizes
@@ -1239,58 +1244,6 @@ export function parseArgs(
     ...asked,
     ...(sfdmu ? { sfdmu } : {}),
   };
-}
-
-/**
- * What a run says, before it reads anything, in the mode `everything` of a
- * configuration that says `anonymize: false`: that it copies the personal
- * data as the source holds it — emails and phone numbers aside — and the two
- * ways that do not. Nothing for a run that anonymizes, nor in the mode
- * `standard`, which promised nothing of the kind.
- *
- * @param anonymizes - Whether the run anonymizes (`syncAnonymizes`).
- */
-export function copiedAsHeldLine(
-  args: Pick<CliArgs, 'anonymizationMode' | 'source' | 'target'>,
-  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
-  anonymizes = false,
-): string | undefined {
-  if (args.anonymizationMode !== 'everything' || anonymizes) return undefined;
-  const typed = (words: readonly string[]): string => words.map((w) => typedWord(w)).join(' ');
-  return (
-    `anonymize everything: the configuration says anonymize: false, and Sync copies the ` +
-    `personal data as ${args.source} holds it (emails and phone numbers neutralized unless ` +
-    `kept). A copy that ` +
-    `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, objects))}; or mask ` +
-    `the target afterwards: ${commandOf('dataops')} ` +
-    `${typed(['anonymize', '--org', args.target, ANONYMIZE_EVERYTHING_FLAG])}.`
-  );
-}
-
-/**
- * The line of a clone that copies what a run of Sync copies, anonymized: the
- * run's orgs, each of its objects with its filter, every personal field. It
- * named the command alone, with no org and no object: copied as it stood, it
- * did not run.
- *
- * @param objects - The objects the run copies, each with its filter.
- */
-export function anonymizedCopyArgs(
-  args: Pick<CliArgs, 'source' | 'target'>,
-  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
-): string[] {
-  return [
-    '--source',
-    args.source,
-    '--target',
-    args.target,
-    ...objects.flatMap((o) => [
-      '--object',
-      o.objectApiName,
-      ...(o.where !== undefined && o.where.trim() !== '' ? ['--where', o.where] : []),
-    ]),
-    ANONYMIZE_EVERYTHING_FLAG,
-  ];
 }
 
 /** Turn the command line into the config the orchestrator executes. */
@@ -2608,6 +2561,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     targetFieldsByObject.set(objectApiName, answer);
     return answer;
   };
+  // The personal fields a run that does not anonymize copies, named before it writes.
+  const copiedFields = anonymizes
+    ? undefined
+    : await copiedAsHeldBetween(config, sourceConn, describeTargetFields);
+  for (const line of syncCopiedAsHeldLines(copiedFields, args.source, config)) say(line);
+  const anonymizationJson = (report?: SyncSimulationResult['anonymization']) =>
+    syncAnonymizationJson(args.anonymizationMode, anonymizes, report, copiedFields);
 
   // What it writes over, read from the target first and kept in the backup
   // store DataOps' command lines keep their snapshots in, its owner's alone:
@@ -3283,7 +3243,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       // Each on its line on stderr too, as a seed's dry run says them.
       for (const refusal of wouldBeRefused) say(wouldBeRefusedLine(refusal));
       process.stdout.write(
-        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
+        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...anonymizationJson(simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
       if (verdict) sayDryRunVerdict(verdict, say);
       return;
@@ -3408,7 +3368,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
             target: args.target,
             dryRun: false,
             ...sfdmuJson(exported),
-            ...syncAnonymizationJson(args.anonymizationMode, anonymizes),
+            ...anonymizationJson(),
             refused: { code: refused.code, message: refused.message },
             ...(also.length > 0 ? { alsoRefused: also } : {}),
             ...(gateCheck ? { writeCheck: gateCheck } : {}),
@@ -3508,7 +3468,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
           ...(saved ? { configId: config.id } : {}),
           dryRun: args.dryRun,
           ...sfdmuJson(exported),
-          ...syncAnonymizationJson(args.anonymizationMode, anonymizes, result.anonymization),
+          ...anonymizationJson(result.anonymization),
           startedAt,
           finishedAt: new Date().toISOString(),
           // How it ended, partial when the bound cut a read, as its status

@@ -1901,6 +1901,8 @@
       "emptyDesc": "完了した同期がオブジェクト別の結果とともに表示されます。"
     },
     "piiWarningTitle": "PII を検出",
+    "piiClassified": "組織による分類：{{classes}}",
+    "piiClassificationUnread": "ソース組織は Setup での {{objects}} の項目の分類を返しませんでした。組織だけが個人データとして分類している項目は、ここには表示されません。",
     "mappingForObject": "対象オブジェクト",
     "mappingForObjectHint": "各オブジェクトは、それ自身のために作成したマッピングとルールを持ちます。どちらもないオブジェクトは項目をそのままコピーします。",
     "fieldMappingCount_other": "{{count}}件の項目マッピング",

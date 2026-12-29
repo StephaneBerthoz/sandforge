@@ -9,6 +9,7 @@ import type {
   CleanupRecommendation,
   CleanupScanResult,
   DataQualityScanTarget,
+  OrgFieldClassification,
   PiiInventoryResult,
   BackupSetSummary,
   RemovalOutcome,
@@ -586,7 +587,15 @@ export interface PIIScanResponse extends BaseMessage {
     success: boolean;
     results?: Array<{
       objectName: string;
-      piiFields: Array<{ fieldName: string; piiType: string; confidence: number }>;
+      piiFields: Array<{
+        fieldName: string;
+        piiType: string;
+        confidence: number;
+        /** How the org classifies it in Setup, when that designates it as personal. */
+        classification?: OrgFieldClassification;
+      }>;
+      /** The org did not say how it classifies the object's fields: those it alone classifies are not listed. */
+      classificationUnread?: true;
     }>;
     error?: string;
   };

@@ -2046,6 +2046,8 @@
       "emptyDesc": "Completed syncs appear here with their per-object results."
     },
     "piiWarningTitle": "PII Detected",
+    "piiClassified": "classified by the org: {{classes}}",
+    "piiClassificationUnread": "The source org did not say how it classifies the fields of {{objects}} in Setup: a field it alone classifies as personal is not listed here.",
     "mappingForObject": "Fields of",
     "mappingForObjectHint": "Each object carries the mappings and rules made for it. An object with neither is copied field for field.",
     "fieldMappingCount_one": "{{count}} field mapping",

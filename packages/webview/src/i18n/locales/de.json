@@ -2046,6 +2046,8 @@
       "emptyDesc": "Abgeschlossene Syncs erscheinen hier mit ihren Ergebnissen pro Objekt."
     },
     "piiWarningTitle": "PII erkannt",
+    "piiClassified": "von der Org klassifiziert: {{classes}}",
+    "piiClassificationUnread": "Die Quell-Org hat nicht mitgeteilt, wie sie die Felder von {{objects}} in Setup klassifiziert: Ein Feld, das nur sie als personenbezogen klassifiziert, ist hier nicht aufgeführt.",
     "mappingForObject": "Felder von",
     "mappingForObjectHint": "Jedes Objekt trägt die für es erstellten Zuordnungen und Regeln. Ein Objekt ohne beides wird Feld für Feld kopiert.",
     "fieldMappingCount_one": "{{count}} Feld-Zuordnung",

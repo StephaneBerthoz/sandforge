@@ -383,6 +383,32 @@ describe('sandforge-sync --json, its API requests', () => {
     expect(said.join('')).not.toContain('anonymize:');
   });
 
+  it('names the personal fields a run that does not anonymize copies, a dry run and a run alike', async () => {
+    const said: string[] = [];
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => {
+      said.push(String(chunk));
+      return true;
+    });
+    const line =
+      'copies as SRC holds them 1 field(s) of 1 object(s) it recognizes as personal: Account 1 ' +
+      '(--json names each); --anonymize-everything replaces them';
+
+    for (const flags of [['--dry-run', '--json'], ['--json']]) {
+      said.length = 0;
+      orgs();
+      const summary = (await summaryOf(argv(...flags))) as { personalFieldsCopied?: unknown };
+      expect(summary.personalFieldsCopied).toEqual({ Account: ['Name'] });
+      expect(said.join('')).toContain(line);
+    }
+
+    // A run that anonymizes copies none of them as held.
+    said.length = 0;
+    orgs();
+    const anonymized = await summaryOf(argv('--dry-run', '--json', '--anonymize-everything'));
+    expect(anonymized).not.toHaveProperty('personalFieldsCopied');
+    expect(said.join('')).not.toContain('it recognizes as personal');
+  });
+
   it('names the short texts it reads in the head of --json beside the fields it anonymizes, a dry run and a run alike, and says their line without --json', async () => {
     const said: string[] = [];
     vi.mocked(process.stderr.write).mockImplementation((chunk) => {

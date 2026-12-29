@@ -58,6 +58,7 @@ import {
   objectSetEntryOf,
   type MatchedOnly,
 } from './objectSetEntries';
+import type { SyncPersonalFieldsOfObject } from './SyncPersonalFields';
 import type { SyncTransformRule } from './TransformBuilder';
 import { runSettingsOf, writesOverHeld } from './heldRecordChoice';
 
@@ -131,12 +132,6 @@ interface SyncDraftState {
   transforms: SyncTransformRule[];
 }
 
-/** PII warning entry for display. */
-export interface PIIWarning {
-  objectName: string;
-  piiFields: Array<{ fieldName: string; piiType: string; confidence: number }>;
-}
-
 /** Return type for the useSyncPageData hook. */
 export interface SyncPageData {
   /** Available objects from the source org describe-global. */
@@ -173,8 +168,8 @@ export interface SyncPageData {
   errorCode: string | null;
   /** Clear the error message. */
   clearError: () => void;
-  /** PII warnings for objects being synced. */
-  piiWarnings: PIIWarning[];
+  /** The personal fields of the source's objects, as the scan of the review answered them. */
+  piiWarnings: SyncPersonalFieldsOfObject[];
   /** Current wizard step index. */
   currentStep: number;
   /** Set the current wizard step. */
@@ -918,12 +913,12 @@ export function useSyncPageData(): SyncPageData {
   const piiScan = useBridgeMutation<PIIScanResponse['payload']>('precheck:pii-scan');
 
   // State for PII warnings
-  const [piiWarnings, setPiiWarnings] = useState<PIIWarning[]>([]);
+  const [piiWarnings, setPiiWarnings] = useState<SyncPersonalFieldsOfObject[]>([]);
 
   // Update PII warnings when scan completes
   useEffect(() => {
     if (piiScan.data?.success && piiScan.data.results) {
-      setPiiWarnings(piiScan.data.results.filter((r) => r.piiFields.length > 0));
+      setPiiWarnings(piiScan.data.results);
     }
   }, [piiScan.data]);
 

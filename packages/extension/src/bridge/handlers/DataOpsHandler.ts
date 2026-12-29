@@ -115,7 +115,6 @@ import {
   dataOpsAnonymizePreviewPayloadSchema,
   anonymizationTemplateSavePayloadSchema,
   anonymizationTemplateDeletePayloadSchema,
-  piiScanPayloadSchema,
 } from '../validatePayload.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
@@ -278,6 +277,7 @@ import {
   type ResumeRefused,
 } from '../../modules/dataops/resumeOffer.js';
 import { maskingNotCovered, writtenByResume, type MaskingNotCovered } from './maskingGaps.js';
+import { answerPiiScan } from './piiScan.js';
 import {
   MASKING_UNDER_WAY,
   MaskingNoted,
@@ -1896,7 +1896,7 @@ export class DataOpsHandler implements DomainHandler {
         await this.handleAutomation(msg);
         return true;
       case 'precheck:pii-scan':
-        await this.handlePIIScan(msg);
+        await answerPiiScan(this.deps, msg);
         return true;
       default:
         return false;
@@ -8815,57 +8815,6 @@ export class DataOpsHandler implements DomainHandler {
         msg,
         err,
       );
-    }
-  }
-
-  private async handlePIIScan(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(piiScanPayloadSchema, msg, 'dataops:error', this.deps);
-    if (!parsed) return;
-    const { orgId, objectNames } = parsed;
-    try {
-      if (!this.deps.infraServices?.piiDetector) {
-        throw new Error('PII Detector not available.');
-      }
-      const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-      const results = await Promise.all(
-        objectNames.map(async (objectName: string) => {
-          const safeObj = sanitizeSoqlObjectName(objectName);
-          const desc = await conn.describe(safeObj);
-          checkApiLimits(conn.limitInfo, `precheck:pii-scan describe ${safeObj}`);
-          const fields = (
-            desc.fields as Array<{ name: string; label: string; type: string; length?: number }>
-          ).map((f: { name: string; label: string; type: string; length?: number }) => ({
-            apiName: f.name,
-            label: f.label,
-            type: f.type,
-            length: f.length,
-          }));
-          const piiResult = this.deps.infraServices!.piiDetector.detectPII(objectName, fields);
-          return {
-            objectName,
-            piiFields: piiResult.piiFields.map(
-              (f: { fieldApiName: string; classification: string; confidence: number }) => ({
-                fieldName: f.fieldApiName,
-                piiType: f.classification,
-                confidence: f.confidence,
-              }),
-            ),
-          };
-        }),
-      );
-      const response = buildResponse(this.deps, msg, 'precheck:pii-scan:response', {
-        success: true,
-        results,
-      });
-      this.deps.broker.postToWebview(response);
-    } catch (err: unknown) {
-      this.deps.log(`[ERR] precheck:pii-scan: ${extractErrorMessage(err)}`);
-      const errResp = buildResponse(this.deps, msg, 'precheck:pii-scan:response', {
-        success: false,
-        error: extractErrorMessage(err),
-      });
-      this.deps.broker.postToWebview(errResp);
     }
   }
 }

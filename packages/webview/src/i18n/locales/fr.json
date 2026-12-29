@@ -2046,6 +2046,8 @@
       "emptyDesc": "Les synchronisations terminées apparaissent ici avec leurs résultats par objet."
     },
     "piiWarningTitle": "PII détectées",
+    "piiClassified": "classé par l'org : {{classes}}",
+    "piiClassificationUnread": "L'org source n'a pas dit comment elle classe les champs de {{objects}} dans Setup : un champ qu'elle seule classe comme personnel n'est pas listé ici.",
     "mappingForObject": "Champs de",
     "mappingForObjectHint": "Chaque objet porte les mappings et les règles créés pour lui. Un objet qui n'en a pas est copié champ pour champ.",
     "fieldMappingCount_one": "{{count}} mapping de champ",

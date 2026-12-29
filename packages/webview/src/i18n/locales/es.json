@@ -2046,6 +2046,8 @@
       "emptyDesc": "Las sincronizaciones completadas aparecen aquí con sus resultados por objeto."
     },
     "piiWarningTitle": "PII detectada",
+    "piiClassified": "clasificado por la org: {{classes}}",
+    "piiClassificationUnread": "La org de origen no indicó cómo clasifica los campos de {{objects}} en Setup: un campo que solo ella clasifica como personal no aparece en esta lista.",
     "mappingForObject": "Campos de",
     "mappingForObjectHint": "Cada objeto lleva las asignaciones y reglas creadas para él. Un objeto sin ninguna se copia campo por campo.",
     "fieldMappingCount_one": "{{count}} mapeo de campos",

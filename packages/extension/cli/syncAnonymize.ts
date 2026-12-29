@@ -10,6 +10,7 @@
  * pseudonyms are its own.
  */
 
+import type { Connection } from 'jsforce';
 import type { NamesInTexts, RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
 import { ANONYMIZATION_ENV, ANONYMIZE_EVERYTHING_FLAG } from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
@@ -20,10 +21,19 @@ import {
   type FrozenSalt,
 } from '../src/modules/frozendataset/FrozenSalt.js';
 import {
+  readOrgClassification,
+  toolingReadOf,
+} from '../src/core/precheck/readOrgClassification.js';
+import {
+  syncCopiedAsHeldOf,
+  type CopiedAsHeldReads,
+  type SyncCopiedAsHeld,
+} from '../src/modules/sync/copiedAsHeld.js';
+import {
   syncAnonymizes,
   type SyncAnonymizationReportWithTexts,
 } from '../src/modules/sync/syncAnonymization.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 /** The flag naming the file that holds the salt, as `sandforge frozen` reads it. */
 export const SALT_FILE_FLAG = '--salt-file';
@@ -114,6 +124,126 @@ export function syncAnonymizeLine(
 }
 
 /**
+ * What a run says, before it reads anything, in the mode `everything` of a
+ * configuration that says `anonymize: false`: that it copies the personal
+ * data as the source holds it — emails and phone numbers aside — and the two
+ * ways that do not. Nothing for a run that anonymizes, nor in the mode
+ * `standard`, which promised nothing of the kind.
+ *
+ * @param anonymizes - Whether the run anonymizes (`syncAnonymizes`).
+ */
+export function copiedAsHeldLine(
+  args: { anonymizationMode: RunAnonymizationMode; source: string; target: string },
+  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
+  anonymizes = false,
+): string | undefined {
+  if (args.anonymizationMode !== 'everything' || anonymizes) return undefined;
+  const typed = (words: readonly string[]): string => words.map((w) => typedWord(w)).join(' ');
+  return (
+    `anonymize everything: the configuration says anonymize: false, and Sync copies the ` +
+    `personal data as ${args.source} holds it (emails and phone numbers neutralized unless ` +
+    `kept). A copy that ` +
+    `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, objects))}; or mask ` +
+    `the target afterwards: ${commandOf('dataops')} ` +
+    `${typed(['anonymize', '--org', args.target, ANONYMIZE_EVERYTHING_FLAG])}.`
+  );
+}
+
+/**
+ * The line of a clone that copies what a run of Sync copies, anonymized: the
+ * run's orgs, each of its objects with its filter, every personal field. It
+ * named the command alone, with no org and no object: copied as it stood, it
+ * did not run.
+ *
+ * @param objects - The objects the run copies, each with its filter.
+ */
+export function anonymizedCopyArgs(
+  args: { source: string; target: string },
+  objects: ReadonlyArray<{ objectApiName: string; where?: string }>,
+): string[] {
+  return [
+    '--source',
+    args.source,
+    '--target',
+    args.target,
+    ...objects.flatMap((o) => [
+      '--object',
+      o.objectApiName,
+      ...(o.where !== undefined && o.where.trim() !== '' ? ['--where', o.where] : []),
+    ]),
+    ANONYMIZE_EVERYTHING_FLAG,
+  ];
+}
+
+/**
+ * The personal fields a run that does not anonymize copies between two orgs
+ * (`syncCopiedAsHeldOf`): a describe of each object in both, and how the
+ * source classifies their fields.
+ *
+ * @param describeTarget - The target's describes, kept for the run.
+ */
+export function copiedAsHeldBetween(
+  config: Pick<SyncConfig, 'objects' | 'keepContactPoints'>,
+  source: Pick<Connection, 'sobject' | 'tooling'>,
+  describeTarget: CopiedAsHeldReads['describeTarget'],
+): Promise<SyncCopiedAsHeld> {
+  return syncCopiedAsHeldOf(config, {
+    describeTarget,
+    describeSource: async (objectApiName) => source.sobject(objectApiName).describe(),
+    classify: (objects) => readOrgClassification(toolingReadOf(source), objects),
+  });
+}
+
+/**
+ * What a run that does not anonymize says before it writes: how many personal
+ * fields it copies as the source holds them, by object, and what would
+ * replace them; then what was not read of them. Names under `--json` alone,
+ * as a clone's: no line when it copies none and read them all.
+ *
+ * @param copied - What it copies: `syncCopiedAsHeldOf`.
+ * @param source - The alias of the org it reads.
+ */
+export function syncCopiedAsHeldLines(
+  copied: SyncCopiedAsHeld | undefined,
+  source: string,
+  config: Pick<SyncConfig, 'anonymize'>,
+): string[] {
+  if (copied === undefined) return [];
+  const objects = Object.entries(copied.fields).sort(
+    ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
+  );
+  const fields = objects.reduce((sum, [, names]) => sum + names.length, 0);
+  const { classificationUnread = [], undescribed = [] } = copied;
+  return [
+    ...(fields > 0
+      ? [
+          `copies as ${source} holds them ${fields} field(s) of ${objects.length} object(s) ` +
+            'it recognizes as personal: ' +
+            `${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')} (--json ` +
+            'names each); ' +
+            (config.anonymize === false
+              ? 'the configuration says anonymize: false'
+              : `${ANONYMIZE_EVERYTHING_FLAG} replaces them, but for those the write matches on ` +
+                'and those the target holds unique'),
+        ]
+      : []),
+    ...(classificationUnread.length > 0
+      ? [
+          `${source} did not say how it classifies the fields of ` +
+            `${classificationUnread.join(', ')} in Setup: a field it alone classifies as personal ` +
+            'is copied and not counted',
+        ]
+      : []),
+    ...(undescribed.length > 0
+      ? [
+          `${undescribed.join(', ')}: not described by both orgs, so none of ` +
+            `${undescribed.length === 1 ? 'its' : 'their'} fields was looked at`,
+        ]
+      : []),
+  ];
+}
+
+/**
  * What `--json` says of the run's anonymization: the mode asked for, whether
  * the run anonymizes, and, once it read what it reads, the fields it
  * anonymizes per object, as `sandforge clone` names them, and the short
@@ -124,18 +254,27 @@ export function syncAnonymizeLine(
  * people and companies of the source every text was read for, and those it
  * was not (`namesInTexts`).
  *
+ * Of a run that does not anonymize, the personal fields it copies as the
+ * source holds them, per object, as `sandforge clone` names those it leaves
+ * (`personalFieldsCopied`), and the objects it could not tell them all of.
+ *
  * @param report - What the run anonymized, or a dry run would.
+ * @param copied - What a run that does not anonymize copies: `syncCopiedAsHeldOf`.
  */
 export function syncAnonymizationJson(
   mode: RunAnonymizationMode,
   anonymized: boolean,
   report?: SyncAnonymizationReportWithTexts,
+  copied?: SyncCopiedAsHeld,
 ): {
   anonymizationMode: RunAnonymizationMode;
   anonymized: boolean;
   anonymizedFields?: Record<string, string[]>;
   shortTexts?: Record<string, string[]>;
   namesInTexts?: NamesInTexts;
+  personalFieldsCopied?: Record<string, string[]>;
+  classificationUnread?: string[];
+  undescribed?: string[];
 } {
   const shortTexts = report?.shortTexts;
   const namesInTexts = report?.namesInTexts;
@@ -145,5 +284,14 @@ export function syncAnonymizationJson(
     ...(anonymized && report ? { anonymizedFields: report.fields } : {}),
     ...(anonymized && shortTexts && Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
     ...(anonymized && namesInTexts ? { namesInTexts } : {}),
+    ...(copied
+      ? {
+          personalFieldsCopied: copied.fields,
+          ...(copied.classificationUnread
+            ? { classificationUnread: copied.classificationUnread }
+            : {}),
+          ...(copied.undescribed ? { undescribed: copied.undescribed } : {}),
+        }
+      : {}),
   };
 }

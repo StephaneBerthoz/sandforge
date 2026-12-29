@@ -6,8 +6,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fingerprintOf } from '../src/modules/frozendataset/FrozenSalt.js';
 import { SyncRunAnonymizer } from '../src/modules/sync/syncAnonymization.js';
 import { targetWriteFieldsOf } from '../src/modules/sync/targetWriteFields.js';
-import { typedWord } from './invocation.js';
-import { readSyncSalt, syncAnonymizationJson, syncAnonymizeLine } from './syncAnonymize.js';
+import { commandOf, typedWord } from './invocation.js';
+import { parseArgs as parseCloneArgs } from './sandforge-clone.js';
+import {
+  anonymizedCopyArgs,
+  copiedAsHeldLine,
+  readSyncSalt,
+  syncAnonymizationJson,
+  syncAnonymizeLine,
+  syncCopiedAsHeldLines,
+} from './syncAnonymize.js';
 
 const SALT = 'a-team-salt-of-sixteen-characters';
 
@@ -96,7 +104,114 @@ describe('syncAnonymizeLine', () => {
   });
 });
 
+describe('copiedAsHeldLine', () => {
+  const run = { anonymizationMode: 'everything' as const, source: 'SRC', target: 'TGT' };
+
+  it('says nothing of a standard run', () => {
+    expect(
+      copiedAsHeldLine({ ...run, anonymizationMode: 'standard' }, [{ objectApiName: 'Account' }]),
+    ).toBeUndefined();
+  });
+
+  it('says nothing of a run that anonymizes, which copies no personal data as held', () => {
+    expect(copiedAsHeldLine(run, [{ objectApiName: 'Account' }], true)).toBeUndefined();
+  });
+
+  it('names the configuration that keeps the personal data as held in the mode everything', () => {
+    expect(copiedAsHeldLine(run, [{ objectApiName: 'Account' }], false)).toMatch(
+      /^anonymize everything: the configuration says anonymize: false, and Sync copies the personal data as SRC holds it/,
+    );
+  });
+
+  it('gives a clone command that runs as it stands: the run’s orgs, its objects and its filters', () => {
+    const where = "Industry = 'Tech'";
+    const said = copiedAsHeldLine(run, [
+      { objectApiName: 'Account', where },
+      { objectApiName: 'Contact' },
+    ]);
+
+    // It named the command alone, with no org and no object: copied as it
+    // stood, it did not run.
+    expect(said).toContain(
+      `A copy that anonymizes: ${commandOf('clone')} --source SRC --target TGT ` +
+        `--object Account --where ${typedWord(where)} --object Contact --anonymize-everything;`,
+    );
+    expect(said).toContain(
+      `or mask the target afterwards: ${commandOf('dataops')} anonymize --org TGT ` +
+        '--anonymize-everything.',
+    );
+  });
+
+  it('gives a line the clone reads as a copy of those tables, every personal field anonymized', () => {
+    const cloned = parseCloneArgs([
+      'node',
+      'sandforge-clone.ts',
+      ...anonymizedCopyArgs(run, [
+        { objectApiName: 'Account', where: "Industry = 'Tech'" },
+        { objectApiName: 'Contact' },
+      ]),
+    ]);
+    expect(cloned).toMatchObject({
+      source: 'SRC',
+      target: 'TGT',
+      anonymize: true,
+      anonymizationMode: 'everything',
+    });
+    expect(cloned.tables?.map((t) => t.objectApiName)).toEqual(['Account', 'Contact']);
+  });
+
+  it('quotes an alias the shell would split', () => {
+    const said = copiedAsHeldLine({ ...run, source: 'my org' }, [{ objectApiName: 'Lead' }]);
+    expect(said).toContain(`--source ${typedWord('my org')} --target TGT --object Lead`);
+  });
+});
+
+describe('syncCopiedAsHeldLines', () => {
+  it('counts the personal fields a run copies as they are, by object, and says what replaces them', () => {
+    const copied = { fields: { Account: ['Name'], Contact: ['Birthdate', 'LastName'] } };
+    expect(syncCopiedAsHeldLines(copied, 'SRC', {})).toEqual([
+      'copies as SRC holds them 3 field(s) of 2 object(s) it recognizes as personal: Contact 2, ' +
+        'Account 1 (--json names each); --anonymize-everything replaces them, but for those the ' +
+        'write matches on and those the target holds unique',
+    ]);
+    // The flag does not change a configuration that says otherwise.
+    expect(syncCopiedAsHeldLines(copied, 'SRC', { anonymize: false })[0]).toMatch(
+      /; the configuration says anonymize: false$/,
+    );
+  });
+
+  it('says what it could not read, and nothing of a run that anonymizes or copies none', () => {
+    expect(
+      syncCopiedAsHeldLines(
+        { fields: {}, classificationUnread: ['Contact'], undescribed: ['Asset'] },
+        'SRC',
+        {},
+      ),
+    ).toEqual([
+      'SRC did not say how it classifies the fields of Contact in Setup: a field it alone ' +
+        'classifies as personal is copied and not counted',
+      'Asset: not described by both orgs, so none of its fields was looked at',
+    ]);
+    expect(syncCopiedAsHeldLines({ fields: {} }, 'SRC', {})).toEqual([]);
+    expect(syncCopiedAsHeldLines(undefined, 'SRC', {})).toEqual([]);
+  });
+});
+
 describe('syncAnonymizationJson', () => {
+  it('names the personal fields a run that does not anonymize copies, and what it could not read', () => {
+    expect(
+      syncAnonymizationJson('standard', false, undefined, {
+        fields: { Contact: ['LastName'] },
+        classificationUnread: ['Contact'],
+      }),
+    ).toEqual({
+      anonymizationMode: 'standard',
+      anonymized: false,
+      personalFieldsCopied: { Contact: ['LastName'] },
+      classificationUnread: ['Contact'],
+    });
+  });
+
   it('says the mode, whether the run anonymizes, and the fields per object once read', () => {
     const report = {
       fields: { Contact: ['Email', 'LastName'] },

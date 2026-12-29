@@ -65,6 +65,7 @@ import { SplitView } from '../../components/ui/SplitView';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { SyncRunControls } from './SyncRunControls';
+import { SyncPersonalFields } from './SyncPersonalFields';
 import { SyncReviewObjects } from './SyncReviewObjects';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncDeltaLine } from './SyncDeltaLine';
@@ -1095,23 +1096,7 @@ export const SyncPage: React.FC = () => {
                   <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
                 )}
 
-                {/* PII scan warnings */}
-                {piiWarnings.length > 0 && (
-                  <Card data-testid="pii-warnings">
-                    <CardHeader
-                      title={t('sync.piiWarningTitle', { defaultValue: 'PII Detected' })}
-                    />
-                    <CardBody>
-                      {piiWarnings.map((w) => (
-                        <div key={w.objectName} className="text-xs mb-1">
-                          <span className="font-medium">{w.objectName}</span>
-                          {': '}
-                          {w.piiFields.map((f) => f.fieldName).join(', ')}
-                        </div>
-                      ))}
-                    </CardBody>
-                  </Card>
-                )}
+                <SyncPersonalFields objects={piiWarnings} />
                 <div className="flex gap-3 text-xs flex-wrap">
                   {mode === 'delta' && (
                     <Badge variant="info" data-testid="sync-review-delta">
