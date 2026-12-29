@@ -12,6 +12,7 @@ import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
+import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedOutcomeSentence } from '../SeedOutcome';
@@ -87,6 +88,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     (object) => object.currenciesReplaced ?? [],
   );
   const pricesSettled = result.objectResults.flatMap((object) => object.pricesSettled ?? []);
+  /** The relations of contacts with their own accounts, and whether the target kept a field of them out. */
+  const directRelations = result.objectResults.find(
+    (object) => object.directRelations,
+  )?.directRelations;
+  const relationsShort =
+    directRelations?.refusal !== undefined || directRelations?.without !== undefined;
 
   /** Per object, what a limit of the target's automation cost its records, then their updates. */
   const limitCosts = result.objectResults.flatMap(
@@ -305,7 +312,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             lookupsNotCarried.length +
             statusesLeftDraft.length +
             encryptedLeftOut.length +
-            (secondPassShort ? 1 : 0),
+            (secondPassShort ? 1 : 0) +
+            (relationsShort ? 1 : 0),
         })}
         failed={runDrawnAsFailed({
           status: result.status,
@@ -381,6 +389,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                 ))}
               </ul>
             )}
+
+            <ForgeDirectRelations said={directRelations} leavesHeld />
 
             {/* Read from the source and not in the target: left out of every
                 record, which the target would have refused whole. */}

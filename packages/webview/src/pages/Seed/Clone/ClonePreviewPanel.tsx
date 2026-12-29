@@ -74,6 +74,10 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   );
   const filledAfterInsert = previewResult.filledAfterInsert ?? [];
   const draftsFirst = previewResult.draftsFirst ?? [];
+  const copiesRelations = previewResult.objects.some(
+    ({ objectApiName, recordCount }) =>
+      objectApiName === 'AccountContactRelation' && recordCount > 0,
+  );
   const sourceOnlyLookups = previewResult.sourceOnlyLookups ?? [];
   const targetOnlyRequired = previewResult.targetOnlyRequiredLookups ?? [];
   const notCreateable = previewResult.notCreateableInTarget ?? [];
@@ -164,6 +168,16 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                 {draftsFirst.join(', ')}
               </span>
             </div>
+          )}
+          {/* Counted below as every relation is: which of them are of a contact
+              with its own account is known once the contacts are in. */}
+          {copiesRelations && (
+            <p
+              className="mt-3 text-xs text-(--sf-text-secondary)"
+              data-testid="clone-preview-direct-relations"
+            >
+              {t('autopilot.step4.scope.directRelations')}
+            </p>
           )}
           {/* A lookup the source has and the target lacks: the order above
               is the target's, and the clone leaves it out of every record. */}

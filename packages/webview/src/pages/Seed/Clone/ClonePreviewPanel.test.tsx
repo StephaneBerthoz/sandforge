@@ -272,6 +272,31 @@ describe('ClonePreviewPanel', () => {
     );
   });
 
+  it('says that the relation of a contact with its own account is linked to, when it copies relations', () => {
+    const { unmount } = render(
+      <ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('clone-preview-direct-relations')).toBeNull();
+    unmount();
+
+    const relations: ClonePreviewResult = {
+      ...mockPreview,
+      objects: [
+        ...mockPreview.objects,
+        {
+          objectApiName: 'AccountContactRelation',
+          recordCount: 4,
+          sampleRecords: [],
+          relationships: [],
+        },
+      ],
+    };
+    render(<ClonePreviewPanel previewResult={relations} onExecute={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.getByTestId('clone-preview-direct-relations').textContent).toContain(
+      'the run links to it, does not write it again',
+    );
+  });
+
   it('names the lookups only the source org has, whose values the clone will not write', () => {
     // A key contact deployed to the source alone: the run leaves it out of
     // every record, and its order does not go by it.

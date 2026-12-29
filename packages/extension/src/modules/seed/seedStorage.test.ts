@@ -793,6 +793,15 @@ describe('cloneRequestsEstimate', () => {
     ).toBe(13 + 2 + importRunReads(1));
   });
 
+  it('counts the reads of the relations the target makes with their contacts, and their updates', () => {
+    const known = { ...path, ...rules({ AccountContactRelation: false, Account: false }) };
+    const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);
+    // One read of those the target holds, and one call of updates.
+    expect(
+      cloneRequestsEstimate([{ objectApiName: 'AccountContactRelation', rows: 150 }], known),
+    ).toBe(inserted + 1 + 1);
+  });
+
   it('counts the reads of the contacts the platform writes with person accounts', () => {
     const contacts = [{ objectApiName: 'Contact', rows: 150 }];
     const inserted = cloneRequestsEstimate(contacts, path);

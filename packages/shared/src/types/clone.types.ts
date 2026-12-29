@@ -8,6 +8,7 @@ import type { CurrencyReplaced, PriceCurrencySettled } from './common.types.js';
 import type { ForgeContactPointsReport } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { SeedLimitCost } from './seed.types.js';
+import type { SyncObjectResult } from './sync.types.js';
 
 /**
  * Configuration for a single object to clone.
@@ -71,6 +72,13 @@ export interface CloneObjectResult {
    * were none.
    */
   writtenByThePlatform?: number;
+  /**
+   * Of `linkedCount`, the relations of contacts with their own accounts
+   * linked to the ones the target made with the contacts, and what the clone
+   * gave those of the contacts it created: `refusal` and `without` leave it
+   * partial. Absent when there were none.
+   */
+  directRelations?: SyncObjectResult['directRelations'];
   /**
    * Records found and never sent: the platform writes them itself and refuses
    * one from a copy — a tracked change — or they cannot go in without one it

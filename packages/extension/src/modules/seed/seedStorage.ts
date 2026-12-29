@@ -40,6 +40,8 @@ import {
   type RunRequestParts,
   type StorageCheck,
 } from '../forge/ForgeRunGate.js';
+import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import {
@@ -404,7 +406,9 @@ export function importRunReads(describes = 0, automation = 0): number {
  * opportunities a query and given the source's fields by the same writer,
  * as many as there are opportunities and roles to link; the contacts the
  * platform writes with person accounts, read 200 accounts a query where both
- * orgs hold them (`personAccounts`); the orders and contracts written as
+ * orgs hold them (`personAccounts`); the relations the target makes with
+ * the contacts, read 200 contacts a query and given the source's fields, any
+ * relation being one of them at most; the orders and contracts written as
  * drafts and given their status at the end (`startsAsDraft`), a read of the
  * target's statuses and an update of each record; its second pass,
  * an update of each record of an object written without a lookup the order
@@ -434,6 +438,10 @@ export function cloneRequestsEstimate(
   const rows = (name: string): number =>
     objects.find((object) => object.objectApiName === name)?.rows ?? 0;
   const roles = Math.min(rows('Opportunity'), rows('OpportunityContactRole'));
+  const relations = {
+    objectApiName: ACCOUNT_CONTACT_RELATION,
+    rows: rows(ACCOUNT_CONTACT_RELATION),
+  };
   const secondPass = objects
     .filter(({ objectApiName }) => path.secondPass?.has(objectApiName) === true)
     .map(({ rows: owing }) => ({ rows: owing }));
@@ -448,6 +456,10 @@ export function cloneRequestsEstimate(
         importRequestsEstimate([{ objectApiName: 'OpportunityContactRole', rows: roles }], path)
       : 0) +
     (path.personAccounts === true ? Math.ceil(rows('Contact') / PERSON_CONTACTS_PER_READ) : 0) +
+    (relations.rows > 0
+      ? Math.ceil(relations.rows / RELATION_READS_PER_STATEMENT) +
+        importRequestsEstimate([relations], path)
+      : 0) +
     runRequestsEstimate(secondPass) +
     (path.currencies === true ? CURRENCY_REQUESTS_MOST : 0) +
     (path.pricebooks === true ? STANDARD_PRICEBOOK_READ : 0) +

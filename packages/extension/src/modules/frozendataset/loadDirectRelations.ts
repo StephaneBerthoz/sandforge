@@ -16,10 +16,11 @@
 import {
   ACCOUNT_FIELD,
   directRelationsLines,
+  fieldsGiven,
   findDirectRelations,
   fixedFieldsOf,
   givenFieldsOf,
-  giveRelationsTheirFields,
+  giveRelationsOfItsContacts,
   idKey,
   isFilled,
   relationFieldsBut,
@@ -111,8 +112,6 @@ export async function linkDirectRelationsOfTheLoad(input: {
     query: input.query,
   });
   if (found.size === 0) return undefined;
-  const made = new Map<number, DirectRelation>();
-  const held = new Map<number, DirectRelation>();
   for (const [at, relation] of found) {
     const { referenceId, fields: row } = relations[at];
     mapping.set(referenceId, String(relation.id));
@@ -122,17 +121,13 @@ export async function linkDirectRelationsOfTheLoad(input: {
     // the contact" (Salesforce Help, "Considerations for Relating a Contact
     // to Multiple Accounts").
     input.withTheirRecord.set(referenceId, String(row[CONTACT_FIELD]));
-    if (!relation.ofItsContact) held.set(at, relation);
-    else {
-      made.set(at, relation);
-      input.pendingFk.push(...(owed.get(at) ?? []));
-    }
+    if (relation.ofItsContact) input.pendingFk.push(...(owed.get(at) ?? []));
   }
 
   let refusedByTheGuard: { cause: unknown } | undefined;
-  const said = await giveRelationsTheirFields({
+  const said = await giveRelationsOfItsContacts({
     rows,
-    found: made,
+    found,
     fields,
     fixedFields,
     update: async (records) => {
@@ -149,8 +144,7 @@ export async function linkDirectRelationsOfTheLoad(input: {
     },
   });
   if (refusedByTheGuard) throw refusedByTheGuard.cause;
-  const kept = keptOf(rows, held, [...fields, ...fixedFields]);
-  return { ...said, records: found.size, ...(kept ? { kept } : {}) };
+  return said;
 }
 
 /** A relation as an update gives it: its lookups at the target's records, those not written yet apart. */
@@ -181,23 +175,6 @@ function inTheTarget(
   return { payload, waiting };
 }
 
-/** Of the relations of contacts the load reused, those that hold another value, or none, of a field. */
-function keptOf(
-  rows: readonly RelationRow[],
-  held: ReadonlyMap<number, DirectRelation>,
-  fields: readonly string[],
-): DirectRelationsSaid['kept'] {
-  const asMade = new Map(
-    [...held].map(([at, relation]) => [at, { ...relation, ofItsContact: true }]),
-  );
-  const { updates } = relationsGiven(rows, asMade, fields);
-  if (updates.length === 0) return undefined;
-  return { records: updates.length, fields: fieldsOf(updates) };
-}
-
-const fieldsOf = (updates: ReadonlyArray<Record<string, unknown>>): string[] =>
-  [...new Set(updates.flatMap((record) => Object.keys(record)))].filter((f) => f !== 'Id').sort();
-
 /**
  * Of the relations a load would link to the ones the platform makes with the
  * contacts it inserts, those an update would give a field, and which:
@@ -219,7 +196,7 @@ export function relationsToGiveOf(
     made,
     givenFieldsOf(rows, relationFieldsBut(rows, fixedAtInsert)),
   );
-  return updates.length > 0 ? { records: updates.length, fields: fieldsOf(updates) } : undefined;
+  return updates.length > 0 ? { records: updates.length, fields: fieldsGiven(updates) } : undefined;
 }
 
 /** The lines a load's output says its direct relations in. */

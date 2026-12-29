@@ -65,6 +65,10 @@ import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
+import {
+  directRelationsOfTheClone,
+  type ClonedDirectRelations,
+} from '../../modules/seed/cloneDirectRelations.js';
 import { insertCopies } from '../../modules/seed/cloneInsert.js';
 import {
   mapCloneRecordTypes,
@@ -95,6 +99,7 @@ import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emai
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
   CONTACT,
   CONTACT_FIELD,
   EMAIL_MESSAGE,
@@ -113,6 +118,7 @@ import {
   type RequiredLookup,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import { directRelationsFell } from '../../core/common/directRelations.js';
 import { queryAll, ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import {
   carriesRecordType,
@@ -1703,6 +1709,8 @@ export class SeedCloneHandler implements DomainHandler {
        * a role of that contact with it (`rolesWrittenWithTheirOpportunity`).
        */
       const contactSentWith = new Map<string, string>();
+      /** The contacts the clone created, by their id in the target: see `directRelationsOfTheClone`. */
+      const contactsCreated = new Set<string>();
       /** The record of each role linked to the platform's, as read, by the role's source id. */
       const platformRoles = new Map<string, Readonly<Record<string, unknown>>>();
       /** The lookups written records went in without, for the second pass to fill. */
@@ -1865,6 +1873,30 @@ export class SeedCloneHandler implements DomainHandler {
       };
 
       /**
+       * Rows of an object as the target is sent them, inserted or given to a
+       * record it holds: made ready, and in a currency it holds active.
+       *
+       * @param sourceRecords - The records as read, index-aligned with the rows.
+       * @param counted - Whether the result says those put in another currency:
+       *   not the rows linked to a record the platform wrote.
+       */
+      const asTheyGo = async (
+        objectApiName: string,
+        writeRecords: Record<string, unknown>[],
+        sourceRecords: readonly Record<string, unknown>[],
+        counted = true,
+      ): Promise<void> => {
+        await makeReadyToGo(objectApiName, writeRecords);
+        await currencies.convert(
+          objectApiName,
+          describeMap.get(objectApiName),
+          writeRecords,
+          sourceRecords,
+          counted,
+        );
+      };
+
+      /**
        * Write rows of an object: its outcomes, one per row, and whether a
        * cancel stopped the write. An aborted upload wrote none of them, a REST
        * write stopped between two batches wrote the records before, which
@@ -1880,13 +1912,7 @@ export class SeedCloneHandler implements DomainHandler {
         writeRecords: Record<string, unknown>[],
         sourceRecords: readonly Record<string, unknown>[],
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
-        await makeReadyToGo(objectApiName, writeRecords);
-        await currencies.convert(
-          objectApiName,
-          describeMap.get(objectApiName),
-          writeRecords,
-          sourceRecords,
-        );
+        await asTheyGo(objectApiName, writeRecords, sourceRecords);
         if (writeRecords.length > 0) wrote = true;
         const { outcomes, stoppedBy } = await insertCopies({
           objectApiName,
@@ -1900,6 +1926,24 @@ export class SeedCloneHandler implements DomainHandler {
         });
         if (stoppedBy) stops.note(stoppedBy, objectApiName);
         return { outcomes, stopped: stoppedBy !== undefined };
+      };
+
+      /** Leave to the second pass the lookups `newId`, a record of the clone's, went in without. */
+      const owe = (
+        objectApiName: string,
+        newId: string,
+        sourceId: string,
+        owed: readonly OwedLookup[],
+      ): void => {
+        for (const { fieldName, sourceRefId } of owed) {
+          owedLookups.push({
+            objectApiName,
+            newId,
+            sourceId: sourceId || undefined,
+            fieldName,
+            sourceRefId,
+          });
+        }
       };
 
       /**
@@ -1924,17 +1968,8 @@ export class SeedCloneHandler implements DomainHandler {
               globalIdMap.set(sourceId, outcome.id);
               objectResult.idMappings.push({ sourceId, targetId: outcome.id });
             }
-            const newId = outcome.id;
-            if (newId) {
-              for (const { fieldName, sourceRefId } of owed[i] ?? []) {
-                owedLookups.push({
-                  objectApiName: objectResult.objectApiName,
-                  newId,
-                  sourceId: sourceId || undefined,
-                  fieldName,
-                  sourceRefId,
-                });
-              }
+            if (outcome.id) {
+              owe(objectResult.objectApiName, outcome.id, sourceId, owed[i] ?? []);
             }
           } else if (outcome.existingId) {
             // Refused because the target holds it, and named: the children
@@ -2038,6 +2073,51 @@ export class SeedCloneHandler implements DomainHandler {
           if (typeof sourceId === 'string') linked.set(sourceId, id);
         }
         return linked;
+      };
+
+      /**
+       * Of the relations between contacts and accounts about to be written,
+       * those the target holds of a contact with its own account, made as it
+       * took the contact. Not looked up, they go as read, and the target
+       * refuses each: "This contact already has a relationship with this
+       * account".
+       */
+      const directRelationsTheTargetHolds = async (
+        writeRecords: Record<string, unknown>[],
+      ): Promise<ClonedDirectRelations | undefined> => {
+        const described = describeMap.get(ACCOUNT_CONTACT_RELATION)?.fields ?? [];
+        try {
+          return await directRelationsOfTheClone({
+            rows: writeRecords,
+            created: (contactId) => contactsCreated.has(contactId),
+            query: readTarget,
+            fixed: new Set(described.filter((f) => f.updateable === false).map(({ name }) => name)),
+          });
+        } catch (err: unknown) {
+          this.deps.log(
+            `[seed:clone] ${ACCOUNT_CONTACT_RELATION}: the relations the target made with the ` +
+              `contacts not looked up, written as read: ${extractErrorMessage(err)}`,
+          );
+          return undefined;
+        }
+      };
+
+      /**
+       * Update records the clone linked to; the answers of those sent before
+       * a cancel, which then sends nothing more.
+       */
+      const updateLinked = async (
+        objectApiName: string,
+        records: Record<string, unknown>[],
+      ): ReturnType<BulkDataWriter['update']> => {
+        try {
+          return await writer.update(objectApiName, records, defaultBatchSize);
+        } catch (updateErr: unknown) {
+          if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
+          stops.note(updateErr, objectApiName);
+          cancelled = true;
+          return updateErr.written;
+        }
       };
 
       /**
@@ -2392,8 +2472,19 @@ export class SeedCloneHandler implements DomainHandler {
           writeRecords = writeRecords.filter((_, i) => sent[i]);
           owed = owed.filter((_, i) => sent[i]);
         }
-        const linked =
-          objectApiName === TASK
+        const directRelations =
+          objectApiName === ACCOUNT_CONTACT_RELATION
+            ? await directRelationsTheTargetHolds(writeRecords)
+            : undefined;
+        /** The relations linked whose contact the clone created, as they would have gone. */
+        const relationsOfTheClone: Record<string, unknown>[] = [];
+        /** The same relations as read, side by side. */
+        const relationsRead: Record<string, unknown>[] = [];
+        const linked = directRelations
+          ? new Map(
+              [...directRelations.linked].map(([i, id]) => [String(sourceRecords[i]?.['Id']), id]),
+            )
+          : objectApiName === TASK
             ? await tasksWrittenWithTheirEmail(sourceRecords)
             : objectApiName === OPPORTUNITY_CONTACT_ROLE
               ? await rolesWrittenWithTheirOpportunity(sourceRecords, writeRecords)
@@ -2410,8 +2501,14 @@ export class SeedCloneHandler implements DomainHandler {
           const sent = sourceRecords.map((record) => !linked.has(String(record['Id'])));
           sourceRecords.forEach((record, i) => {
             if (sent[i]) return;
-            linkedRows.push([record, linked.get(String(record['Id'])) ?? '']);
+            const id = linked.get(String(record['Id'])) ?? '';
+            linkedRows.push([record, id]);
             linkedWrites.push(writeRecords[i]);
+            if (directRelations?.isOfTheClone(i)) {
+              relationsOfTheClone.push(writeRecords[i]);
+              relationsRead.push(record);
+              owe(objectApiName, id, String(record['Id']), owed[i] ?? []);
+            }
           });
           sourceRecords = sourceRecords.filter((_, i) => sent[i]);
           writeRecords = writeRecords.filter((_, i) => sent[i]);
@@ -2470,6 +2567,19 @@ export class SeedCloneHandler implements DomainHandler {
             }
           });
         }
+        if (objectApiName === CONTACT) {
+          for (const { success, id } of outcomes) if (success && id) contactsCreated.add(id);
+        }
+        /** What the relations of contacts with their own accounts were given, and what each kept. */
+        let relationsSaid: CloneObjectResult['directRelations'];
+        if (directRelations && linkedRows.length > 0) {
+          await asTheyGo(objectApiName, relationsOfTheClone, relationsRead, false);
+          relationsSaid = await directRelations.give((records) =>
+            cancelled || abortController.signal.aborted
+              ? Promise.resolve([])
+              : updateLinked(objectApiName, records),
+          );
+        }
         if (objectApiName === OPPORTUNITY_CONTACT_ROLE && linkedRows.length > 0) {
           await currencies.convert(
             objectApiName,
@@ -2493,16 +2603,7 @@ export class SeedCloneHandler implements DomainHandler {
             objectApiName,
             linkedRows,
             (field) => describe?.fields.find((f) => f.name === field)?.updateable !== false,
-            async (records) => {
-              try {
-                return await writer.update(objectApiName, records, defaultBatchSize);
-              } catch (updateErr: unknown) {
-                if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
-                stops.note(updateErr, objectApiName);
-                cancelled = true;
-                return updateErr.written;
-              }
-            },
+            (records) => updateLinked(objectApiName, records),
             () => cancelled || abortController.signal.aborted,
           );
           if (flagsNotKept) this.deps.log(`[seed:clone] ${objectApiName}: ${flagsNotKept}`);
@@ -2517,6 +2618,7 @@ export class SeedCloneHandler implements DomainHandler {
           ...([OPPORTUNITY_CONTACT_ROLE, CONTACT].includes(objectApiName) && linked.size > 0
             ? { writtenByThePlatform: linked.size }
             : {}),
+          ...(relationsSaid ? { directRelations: relationsSaid } : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
           ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
           ...(fieldsNotInTarget.length > 0 ? { fieldsNotInTarget } : {}),
@@ -2651,7 +2753,11 @@ export class SeedCloneHandler implements DomainHandler {
       /** What the clone did with the email addresses and phone numbers it wrote. */
       const said = contactPointsReport();
       // A clone the cancel stopped did not write every object it was for.
-      const incomplete = cancelled || lookupsLeftEmpty || statuses.leftDraft.size > 0;
+      const incomplete =
+        cancelled ||
+        lookupsLeftEmpty ||
+        statuses.leftDraft.size > 0 ||
+        objectResults.some((r) => directRelationsFell(r.directRelations));
       /** Why its own file stopped the clone, no cancel asked for; undefined otherwise. */
       const stoppedByFile = cancelled ? stops.said()[0] : undefined;
       const status =

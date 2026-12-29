@@ -407,6 +407,39 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says what the relations of contacts with their own accounts were given, and is short of a field refused', () => {
+    const relations = (without: boolean): CloneExecutionResult => ({
+      ...mockSuccessResult,
+      status: without ? 'partial' : 'success',
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'AccountContactRelation',
+          insertedCount: 0,
+          linkedCount: 3,
+          directRelations: {
+            records: 3,
+            given: 2,
+            kept: { records: 1, fields: ['IsActive'] },
+            ...(without
+              ? { without: { records: 1, fields: ['Roles'], refusal: 'bad value for Roles' } }
+              : {}),
+          },
+        },
+      ],
+    });
+    const { unmount } = render(<CloneResultsPanel result={relations(false)} onDone={vi.fn()} />);
+    const said = screen.getByTestId('forge-results-direct-relations').textContent;
+    expect(said).toContain("given the source's fields they lacked: 2.");
+    expect(said).toContain('the target org held the contact before the run');
+    unmount();
+
+    render(<CloneResultsPanel result={relations(true)} onDone={vi.fn()} />);
+    expect(screen.getByTestId('forge-results-direct-relations').textContent).toContain(
+      'without Roles, which the target refused',
+    );
+  });
+
   it("says, of a contact's rows linked, those the platform wrote with their person account", () => {
     const result: CloneExecutionResult = {
       ...mockSuccessResult,

@@ -481,6 +481,46 @@ export async function giveRelationsTheirFields(input: {
 }
 
 /**
+ * {@link giveRelationsTheirFields}, for a run that writes nothing to a record
+ * it found in the target: those of the contacts it created are given what
+ * they lack, and those of a contact the target held are left whole, a field
+ * they hold empty included. Removing the run has then nothing to give back:
+ * a relation it wrote to goes with its contact. What the others hold another
+ * value of, or none, is said under `kept`.
+ */
+export async function giveRelationsOfItsContacts(
+  input: Parameters<typeof giveRelationsTheirFields>[0],
+): Promise<DirectRelationsSaid> {
+  const { found, fields, fixedFields = [] } = input;
+  const made = new Map([...found].filter(([, relation]) => relation.ofItsContact));
+  const held = [...found].filter(([, relation]) => !relation.ofItsContact);
+  const said = await giveRelationsTheirFields({ ...input, found: made });
+  const { updates } = relationsGiven(
+    input.rows.map(({ at, payload }) => ({
+      at,
+      payload: Object.fromEntries(Object.entries(payload).filter(([, value]) => isFilled(value))),
+    })),
+    // What each would be given were its contact the run's own.
+    new Map(held.map(([at, relation]) => [at, { ...relation, ofItsContact: true }])),
+    [...fields, ...fixedFields],
+  );
+  return {
+    ...said,
+    records: found.size,
+    ...(updates.length > 0
+      ? { kept: { records: updates.length, fields: fieldsGiven(updates) } }
+      : {}),
+  };
+}
+
+/** The fields these updates give, whichever relation each is for. */
+export function fieldsGiven(updates: ReadonlyArray<Readonly<Record<string, unknown>>>): string[] {
+  return [...new Set(updates.flatMap((record) => Object.keys(record)))]
+    .filter((field) => field !== 'Id')
+    .sort();
+}
+
+/**
  * What several writes of a run's relations came to, as one: a run reads and
  * gives them a page at a time. Of the target's words the first stand for them.
  */
@@ -566,10 +606,7 @@ export function directRelationsNotes(
   fields: readonly string[],
 ): string[] {
   const notes: string[] = [];
-  const namesOf = ({ updates }: RelationsGiven): string[] =>
-    [...new Set(updates.flatMap((record) => Object.keys(record)))]
-      .filter((field) => field !== 'Id')
-      .sort();
+  const namesOf = ({ updates }: RelationsGiven): string[] => fieldsGiven(updates);
   const only = (which: (relation: DirectRelation) => boolean): Map<number, DirectRelation> =>
     new Map([...found].filter(([, relation]) => which(relation)));
   const made = only((relation) => relation.ofItsContact);
