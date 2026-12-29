@@ -1114,6 +1114,12 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.callUnderway.explanation', 'errors.callUnderway.action'],
     severity: 'warning',
   },
+  // A restore of a Sync run's backup while the org may still be running a call
+  // of that run: it would write over what the restore gives back.
+  RESTORE_CALL_UNDERWAY: {
+    keys: ['errors.restoreCallUnderway.explanation', 'errors.restoreCallUnderway.action'],
+    severity: 'warning',
+  },
   // The org a past run wrote to, no longer registered. The same org added
   // again is registered under the same id, its Salesforce org id; a sandbox
   // refreshed since is another org.

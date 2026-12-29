@@ -10192,6 +10192,10 @@
       "explanation": "La ejecución se detuvo con una llamada a la org de destino aún sin respuesta, y puede que la org todavía la esté ejecutando: lo que escriba después de una eliminación se quedaría. No se eliminó nada.",
       "action": "Elimine de nuevo la ejecución cuando pase la hora que indica el mensaje, diez minutos después de la llamada como máximo: la eliminación se lleva lo que escribió."
     },
+    "restoreCallUnderway": {
+      "explanation": "La ejecución de Sync a la que pertenece este respaldo se detuvo mientras escribía estos registros, y puede que la org todavía los esté escribiendo: lo que escriba después de una restauración reemplazaría los valores restaurados. No se restauró nada.",
+      "action": "Restaure de nuevo cuando pase la hora que indica el mensaje, o cuando termine el trabajo de Bulk API que nombra."
+    },
     "inFlightUnread": {
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: eliminada sin ellas, los registros que escribieron esas llamadas se quedarían. No se eliminó nada.",
       "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) si su sesión expiró, y elimine de nuevo la ejecución: la eliminación busca primero esas llamadas."

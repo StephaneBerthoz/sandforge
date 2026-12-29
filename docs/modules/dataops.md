@@ -233,7 +233,11 @@ Restore data from a previously saved backup:
   --restore` leave them as they are too, and end on exit code 3, unless
   `--include-changed` is given, as the run's own `sandforge sync --remove
   --include-changed` gives them back. Its delete question says that removing
-  the run will no longer put these values back. A run
+  the run will no longer put these values back. While the org may still be
+  writing these records for the run -- killed during a Bulk API job that runs
+  on, or cut off from a call less than ten minutes old --, the restore is
+  refused before it writes (`RESTORE_CALL_UNDERWAY`), and says the job to wait
+  for or when to ask again: that call would write over the restored values. A run
   no longer kept on this machine has no known last write: every record of its
   backup reads as changed since
 

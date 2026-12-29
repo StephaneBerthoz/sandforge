@@ -953,5 +953,31 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         keptChanged: { total: 2, objects: [{ objectApiName: 'Task', count: 2 }] },
       });
     });
+
+    it('are not touched by the restore of what a Sync run wrote over while the org may still be writing them for the run', async () => {
+      const { org, tasks } = await backedUp();
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      const at = new Date(Date.now() - 60_000).toISOString();
+      const overwritesOpen = [{ objectApiName: 'Task', ids: tasks.map(({ Id }) => Id), at }];
+      handler.setSyncRuns({
+        get: async () => ({ runId: 'run-1', lastWriteAt: at, overwritesOpen }) as never,
+      });
+      for (const task of tasks) task.Subject = 'as the run wrote it';
+
+      for (const includeChanged of [false, true]) {
+        await send(
+          'dataops:rollback',
+          { operationId: 'bk-1', includeChanged },
+          `rb-${includeChanged}`,
+        );
+        expect(last('dataops:error')).toMatchObject({
+          code: 'RESTORE_CALL_UNDERWAY',
+          message: expect.stringContaining('Nothing was restored.'),
+        });
+      }
+      expect(org.sent).toEqual([]);
+      expect(last('dataops:rollback:response')).toBeUndefined();
+    });
   });
 });

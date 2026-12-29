@@ -10192,6 +10192,10 @@
       "explanation": "The run stopped with a call to the target still without its answer, and the org may still be running it: what it writes after a removal would stay behind. Nothing was deleted.",
       "action": "Remove the run again once the time the message gives has passed, ten minutes after the call at most: the removal takes what it wrote."
     },
+    "restoreCallUnderway": {
+      "explanation": "The Sync run this backup belongs to stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
+      "action": "Restore again once the time the message gives has passed, or once the Bulk API job it names has ended."
+    },
     "inFlightUnread": {
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: removed without them, the records those calls wrote would stay behind. Nothing was deleted.",
       "action": "Reconnect the org on the Organizations page (Try Reconnect on its card) if its session expired, then remove the run again: the removal looks for those calls first."

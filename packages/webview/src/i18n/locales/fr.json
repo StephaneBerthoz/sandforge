@@ -10192,6 +10192,10 @@
       "explanation": "L'exécution s'est arrêtée alors qu'un appel à l'org cible attendait encore sa réponse, et l'org l'exécute peut-être encore : ce qu'il écrirait après une suppression y resterait. Rien n'a été supprimé.",
       "action": "Supprimez de nouveau l'exécution une fois passée l'heure que donne le message, dix minutes au plus après l'appel : la suppression prend ce qu'il a écrit."
     },
+    "restoreCallUnderway": {
+      "explanation": "L'exécution Sync à laquelle appartient cette sauvegarde s'est arrêtée pendant qu'elle écrivait ces enregistrements, et l'org les écrit peut-être encore : ce qu'elle écrirait après une restauration remplacerait les valeurs restaurées. Rien n'a été restauré.",
+      "action": "Relancez la restauration une fois passée l'heure que donne le message, ou une fois terminé le job Bulk API qu'il nomme."
+    },
     "inFlightUnread": {
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : supprimée sans eux, les enregistrements écrits par ces appels resteraient. Rien n'a été supprimé.",
       "action": "Reconnectez l'org depuis la page Organisations (Reconnecter, sur sa carte) si sa session a expiré, puis supprimez de nouveau l'exécution : la suppression cherche d'abord ces appels."

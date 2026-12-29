@@ -175,6 +175,7 @@ import {
 } from '../../modules/dataops/maskingVerification.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
+import { RESTORE_CALL_UNDERWAY, syncRunOfBackup } from '../../modules/sync/syncRunOfBackup.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
 import { aheadAt } from '../../modules/sync/clockReadings.js';
 import {
@@ -338,6 +339,7 @@ import {
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import {
   PIPELINE_MASKING_REFUSAL,
@@ -4085,6 +4087,24 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
+      // The Sync run whose backup this is, read before anything is asked: a call
+      // of it the org still runs would write over what the restore gives back.
+      const ofRun =
+        backupMeta.origin === 'sync'
+          ? await syncRunOfBackup(
+              this.syncRuns,
+              backupMeta.runId,
+              {
+                serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+                ingestJobs: jsforceBulk(conn),
+              },
+              this.deps.log,
+            )
+          : undefined;
+      if (ofRun?.wait !== undefined) {
+        refuseBeforeWrite(RESTORE_CALL_UNDERWAY, ofRun.wait, run);
+        return;
+      }
       // A copy kept before a subject erasure still holds the person. Run for
       // real, the restore of a masking's snapshot brought an erased contact
       // back from the recycle bin with its values, unasked, where the rewind
@@ -4302,15 +4322,7 @@ export class DataOpsHandler implements DomainHandler {
       let runEnd = Number.NEGATIVE_INFINITY;
       let runNotKept = false;
       if (heldToRun) {
-        const kept =
-          backupMeta.runId !== undefined
-            ? await this.syncRuns?.get(backupMeta.runId).catch((err: unknown) => {
-                this.deps.log(
-                  `[WARN] Rollback: the Sync run of backup ${payload.operationId} could not be read — ${extractErrorMessage(err)}`,
-                );
-                return undefined;
-              })
-            : undefined;
+        const kept = ofRun?.run;
         const lastWriteAt = kept ? writtenUntil(kept) : undefined;
         runNotKept = lastWriteAt === undefined;
         runEnd = await runEndOnOrgClock(
