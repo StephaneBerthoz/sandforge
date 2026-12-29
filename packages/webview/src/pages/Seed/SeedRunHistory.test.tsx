@@ -349,7 +349,7 @@ describe('SeedRunHistory', () => {
     const said = screen.getByTestId('seed-run-history-stopped-by-file-op-full').textContent;
     expect(said).toContain('it stopped by itself');
     expect(said).toContain('Free some disk space, or restore the right to write there.');
-    expect(said).toContain('remove it with “Sweep first” ticked');
+    expect(said).toContain("delete this seed's records with “Sweep first” ticked");
     expect(screen.getByTestId('seed-run-history-op-full').textContent).not.toContain(
       'its window closed',
     );

@@ -100,10 +100,10 @@ describe('what is said of them', () => {
     expect(callsUnderwayWords(calls, 'DEV', 'run this line again', now)).toEqual([
       '15 Contact row(s) went in 2 calls, the last one sent at 2026-01-05T14:00:00.000Z, which ' +
         'DEV may still be running: run this line again from 2026-01-05T14:10:00.000Z, in about ' +
-        '6 minute(s), which takes what it wrote.',
+        '6 minute(s), which deletes what it wrote.',
     ]);
     expect(removalWaitsForCalls(calls, 'DEV')).toMatch(
-      /remove the run again from .+ Nothing was deleted\.$/,
+      /run the removal again from .+ Nothing was deleted\.$/,
     );
   });
 

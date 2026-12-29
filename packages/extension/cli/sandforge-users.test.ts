@@ -1633,7 +1633,7 @@ describe('in a sandbox the editor marks Staging', () => {
     expect(codes()).toEqual(['STAGING_UNCONFIRMED']);
     expect(stderr).toContain(
       'refused (STAGING_UNCONFIRMED): uat is a sandbox marked Staging, which may hold real data. ' +
-        'SandForge asks before accesses are taken back from users there, or more than 10,000 ' +
+        'SandForge asks before accesses are withdrawn from users there, or more than 10,000 ' +
         'records written. Run refused; give --accept-staging to go on all the same.',
     );
     expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--json')).toBe(1);

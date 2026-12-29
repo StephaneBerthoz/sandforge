@@ -166,7 +166,7 @@ export function rewindHint(answer: unknown): string[] {
   const once = 'Give it only once the person using you has accepted that';
   return [
     `checkpoint_rewind with checkpoint "${checkpoint.checkpointId}" returns the org to how it ` +
-      'was before this run, and takes back what anyone did since on the objects it holds: ' +
+      'was before this run, and undoes what anyone did since on the objects it holds: ' +
       'checkpoint_preview says what it would do first.',
     ...(rewindRuns
       ? [

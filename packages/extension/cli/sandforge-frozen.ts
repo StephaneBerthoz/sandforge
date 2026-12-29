@@ -423,7 +423,7 @@ Options:
                          deleted; without the flag the load or the reload writes
                          nothing (AUTOMATION_NOT_ACCEPTED), the removal deletes
                          nothing, exit 1; --dry-run says so
-${REMOVAL_STAGING_HELP.replace('remove although', 'with remove: remove although')}  --accept-emails        with load: write although the target delivers every email
+${REMOVAL_STAGING_HELP.replace('delete although', 'with remove: delete although')}  --accept-emails        with load: write although the target delivers every email
                          what still runs sends as the records go in, a reload's
                          purge and sweep included (Setup > Deliverability: All
                          email), or would not say whether it does: without it

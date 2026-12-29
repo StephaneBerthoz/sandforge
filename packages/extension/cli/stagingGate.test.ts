@@ -9,6 +9,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import type { PromptStreams } from './prompt.js';
 import {
+  removalToDo,
   removalUnconfirmed,
   runStagingStop,
   stagingArgsOf,
@@ -85,7 +86,7 @@ describe('what a command line asks of a sandbox marked Staging', () => {
 
     await expect(stagingUnconfirmed(accepted)).resolves.toBeUndefined();
     await expect(
-      stagingStop(accepted, 'remove what the run created', { streams: io }),
+      stagingStop(accepted, 'delete what the run created', { streams: io }),
     ).resolves.toBeUndefined();
     expect(asked()).toBe('');
     expect(stagingArgsOf(['--remove', 'run.json'])).toEqual({});
@@ -97,15 +98,23 @@ describe('what a command line asks of a sandbox marked Staging', () => {
     const no = streams('y');
 
     await expect(
-      stagingStop(ask(), 'remove what the run created', { streams: yes.io }),
+      stagingStop(ask(), 'delete what the run created', { streams: yes.io }),
     ).resolves.toBeUndefined();
     await expect(
-      stagingStop(ask(), 'remove what the run created', { streams: no.io }),
+      stagingStop(ask(), 'delete what the run created', { streams: no.io }),
     ).resolves.toEqual({ code: 'DECLINED', message: 'Nothing was deleted.' });
     expect(yes.asked()).toBe(
-      'UAT is a sandbox marked Staging, which may hold real data. Type UAT to remove what the ' +
+      'UAT is a sandbox marked Staging, which may hold real data. Type UAT to delete what the ' +
         'run created: ',
     );
+  });
+
+  it('says of a removal what it deletes and what it gives back, and no delete of one that has none', () => {
+    expect(removalToDo({ deletes: 3 })).toBe('delete what the run created');
+    expect(removalToDo({ deletes: 3, others: 2 })).toBe(
+      'delete what the run created and give back what it changed',
+    );
+    expect(removalToDo({ deletes: 0, others: 12_000 })).toBe('give back what the run changed');
   });
 
   it('refuses where no terminal is there to answer, and asks nothing of a command stopped before', async () => {
@@ -210,7 +219,7 @@ describe('a removal in a sandbox marked Staging', () => {
       removalUnconfirmed({ target: 'UAT' }, { id: ORG_ID }, { delete: ['Contact'] }),
     ).resolves.toMatchObject({
       code: 'STAGING_UNCONFIRMED',
-      message: expect.stringContaining('give --accept-staging to remove what the run created'),
+      message: expect.stringContaining('give --accept-staging to run the removal'),
     });
     await expect(
       removalUnconfirmed(

@@ -363,7 +363,7 @@ describe('RecoveryUsers', () => {
     );
     expect(result).toHaveTextContent('the next run takes over from run 1 and writes what is left');
     expect(result).toHaveTextContent(
-      'To take back what it wrote or may have written, run this in a terminal',
+      'To undo what it wrote or may have written, run this in a terminal',
     );
     expect(screen.getByTestId('recovery-users-take-back')).toHaveTextContent(
       'npx sandforge users remove --org UAT --run 1',

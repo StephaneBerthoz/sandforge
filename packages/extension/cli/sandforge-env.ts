@@ -427,7 +427,7 @@ destroy:
                              records of the checkpoint's objects in the hour before: on a
                              sandbox or a Developer Edition, refused without it (exit 1),
                              unless the file says checkpoint.reset.refuseWhenActive: false
-  --accept-staging           with --yes, take the environment back from a sandbox marked Staging
+  --accept-staging           with --yes, delete the environment from a sandbox marked Staging
                              on the extension's Organizations page, which may hold real data, or
                              rewind it: refused without it (STAGING_UNCONFIRMED); on a terminal
                              the question says the mark, and the alias typed answers it
@@ -572,7 +572,7 @@ production source without anonymize or accept: { realData: true }, no checkpoint
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 --accept-unseen, a rewind refused for people at work without --accept-people-at-work
 (PEOPLE_ACTIVE), a rewind of a sandbox marked Staging, or an apply or a destroy that deletes,
-replays, takes accesses back or writes more than 10,000 records there, with --yes and without
+replays, withdraws accesses or writes more than 10,000 records there, with --yes and without
 --accept-staging (STAGING_UNCONFIRMED), a frozen resource there (STAGING_ORG), a rewind past
 checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from before DataOps erased a
 person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds, is a day old or was

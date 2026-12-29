@@ -652,7 +652,7 @@ function undoLostLine(lost: DataOpsEmptyUndoLost): string {
     case 'relatedToOtherAccounts':
       return (
         `${lost.objectApiName} of contacts to other accounts: Salesforce does not bring them back ` +
-        'once deleted on their own, or once the contact and that account have both gone'
+        'once deleted on their own, or once the contact and that account are both deleted'
       );
     default:
       return (

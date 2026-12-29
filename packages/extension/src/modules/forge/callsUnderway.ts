@@ -123,7 +123,7 @@ export function callsUnderwayWords(
   ).map(
     (object) =>
       `${sentWords(object, org)}: ${again} from ${callEndsWords(object.until, object.leftMs)}, ` +
-      'which takes what it wrote.',
+      'which deletes what it wrote.',
   );
 }
 
@@ -148,7 +148,7 @@ export function removalStatusWithCalls(
  * again: made now, what the call writes after it would stay in the org.
  */
 export function removalWaitsForCalls(calls: readonly ForgeCallUnderway[], org: string): string {
-  return [...callsUnderwayWords(calls, org, 'remove the run again'), 'Nothing was deleted.'].join(
+  return [...callsUnderwayWords(calls, org, 'run the removal again'), 'Nothing was deleted.'].join(
     ' ',
   );
 }

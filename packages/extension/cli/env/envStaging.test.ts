@@ -107,7 +107,7 @@ describe('the gate of a plan there', () => {
       stagingRefusal('UAT', 'apply'),
     );
     expect(stagingGateRefusal(gate, 'UAT', 'destroy', undefined)?.message).toContain(
-      'give --accept-staging to take the environment back all the same',
+      'give --accept-staging to destroy the environment all the same',
     );
     expect(stagingGateRefusal(gate, 'UAT', 'apply', 'line')).toBeUndefined();
     expect(stagingGateRefusal(gate, 'UAT', 'apply', 'question')).toBeUndefined();

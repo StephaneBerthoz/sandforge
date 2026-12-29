@@ -1445,7 +1445,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         message:
           'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
           'removal deletes records there, or gives back more than 10,000. Removal refused; give ' +
-          '--accept-staging to remove what the run created all the same. No record was written.',
+          '--accept-staging to run the removal all the same. No record was written.',
       });
       expect(org.deletes).toEqual([]);
 

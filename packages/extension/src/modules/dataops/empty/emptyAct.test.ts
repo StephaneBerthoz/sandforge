@@ -476,7 +476,7 @@ describe('a run, and its undo', () => {
     const { account, contact, relation, specs } = relatedAccounts();
     const words =
       'AccountContactRelation of contacts to other accounts, which Salesforce does not bring back ' +
-      'once the contact and that account have both gone';
+      'once the contact and that account are both deleted';
     for (const more of [[], ['AccountContactRelation'], ['Contact']]) {
       const org = new MemoryEmptyOrg(specs());
       org.memory.comesBackOnlyWithParent.add('AccountContactRelation');

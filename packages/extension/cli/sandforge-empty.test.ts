@@ -908,7 +908,7 @@ describe('sandforge-empty: what a count leaves out, said', () => {
 
     expect(lines).toContain(
       '  AccountContactRelation of contacts to other accounts: Salesforce does not bring them ' +
-        'back once deleted on their own, or once the contact and that account have both gone: ' +
+        'back once deleted on their own, or once the contact and that account are both deleted: ' +
         '3 at most',
     );
   });

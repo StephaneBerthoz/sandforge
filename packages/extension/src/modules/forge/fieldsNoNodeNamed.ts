@@ -114,7 +114,7 @@ export function holdsWhatARedactionReplaces(text: string): boolean {
 export function notAnonymizedMessage(asked: boolean): string {
   return asked
     ? 'This run did not anonymize, though Anonymize was on: no field was selected in the graph it ' +
-        "started from, and its records hold the source's values as they are. Remove what it " +
+        "started from, and its records hold the source's values as they are. Delete what it " +
         'created and clone again: a new clone selects the personal fields it finds.'
     : "This run did not anonymize: its records hold the source's values as they are, and " +
         'there is no masking to verify. Verify what this run wrote reads its records; a run ' +

@@ -102,7 +102,7 @@ async function aliasTyped(target: string, toDo: string, at: AtTerminal): Promise
  * alias is typed, as the panel has a delete confirmed; without one the line
  * is refused as {@link stagingUnconfirmed} says.
  *
- * @param toDo - What the alias is typed to do: `remove what the run created`.
+ * @param toDo - What the alias is typed to do: `delete what the run created`.
  * @param at - The terminal, and what stops the command while it waits: once
  *   stopped nothing more is asked, and the command stops at its next call.
  * @returns Why the command goes no further, or nothing when it may.
@@ -229,7 +229,7 @@ export function runStagingHelp(more = ''): string {
 }
 
 /** What a removal's help says of the flag, on the lines above its next option. */
-export const REMOVAL_STAGING_HELP = `  --accept-staging       remove although the target is a sandbox marked Staging
+export const REMOVAL_STAGING_HELP = `  --accept-staging       delete although the target is a sandbox marked Staging
                          in the extension on this machine, which may hold real
                          data. Without it the removal asks for the target's
                          alias at a terminal, and is refused elsewhere, exit 1
@@ -263,6 +263,17 @@ const removalAsk = (
   ...(acceptStaging ? { acceptStaging } : {}),
 });
 
+/** What the alias is typed to do: the deletion, what is given or brought back, or both. */
+export function removalToDo({
+  deletes,
+  others = 0,
+}: Pick<StagingAsk, 'deletes' | 'others'>): string {
+  if (others === 0) return 'delete what the run created';
+  return deletes === 0
+    ? 'give back what the run changed'
+    : 'delete what the run created and give back what it changed';
+}
+
 /** {@link stagingUnconfirmed} of a removal, for its preview. */
 export function removalUnconfirmed(
   line: RemovalLine,
@@ -281,9 +292,8 @@ export function removalStop(
   gives: GivenBack,
   stop: AbortController,
 ): Promise<RunRefusal | undefined> {
-  return stagingStop(removalAsk(line, org, steps, gives), 'take the run back', {
-    stopped: stop.signal,
-  });
+  const ask = removalAsk(line, org, steps, gives);
+  return stagingStop(ask, removalToDo(ask), { stopped: stop.signal });
 }
 
 /**

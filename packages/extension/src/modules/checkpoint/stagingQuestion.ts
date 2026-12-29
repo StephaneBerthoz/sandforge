@@ -158,7 +158,7 @@ const ASKED_ACTS = {
   removal: {
     before: 'a removal deletes records there, or gives back more than 10,000',
     refused: 'Removal',
-    toGoOn: 'remove what the run created',
+    toGoOn: 'run the removal',
   },
   cleanup: {
     before: 'a cleanup deletes records there',
@@ -166,7 +166,7 @@ const ASKED_ACTS = {
     toGoOn: 'delete the records it finds',
   },
   accesses: {
-    before: 'accesses are taken back from users there, or more than 10,000 records written',
+    before: 'accesses are withdrawn from users there, or more than 10,000 records written',
     refused: 'Run',
     toGoOn: 'go on',
   },
@@ -187,15 +187,15 @@ const ASKED_ACTS = {
   },
   apply: {
     before:
-      'an apply deletes records there, replays a checkpoint, takes accesses back or writes more ' +
+      'an apply deletes records there, replays a checkpoint, withdraws accesses or writes more ' +
       'than 10,000 records',
     refused: 'Apply',
     toGoOn: 'apply it',
   },
   destroy: {
-    before: 'a destroy deletes records there, or takes accesses back',
+    before: 'a destroy deletes records there, or withdraws accesses',
     refused: 'Destroy',
-    toGoOn: 'take the environment back',
+    toGoOn: 'destroy the environment',
   },
   sync: {
     before: 'a sync deletes records there, or writes more than 10,000',

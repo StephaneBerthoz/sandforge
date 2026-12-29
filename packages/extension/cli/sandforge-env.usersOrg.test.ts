@@ -595,8 +595,8 @@ describe('in a sandbox the editor marks Staging', () => {
     const gone = await envAsked(typed('TGT'), 'destroy', '--file', file);
     expect({ code: gone.code, ...held() }).toEqual({ code: 0, ...TAKEN_BACK });
     expect(asked).toEqual([
-      `${stagingWords('TGT')} Type TGT to take uat back from it:`,
-      `${stagingWords('TGT')} Type TGT to take uat back from it:`,
+      `${stagingWords('TGT')} Type TGT to delete uat from it:`,
+      `${stagingWords('TGT')} Type TGT to delete uat from it:`,
     ]);
     expect(gone.answer['plan']).toMatchObject({ gates: { staging: { accepted: true } } });
   });

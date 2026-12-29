@@ -48,7 +48,7 @@ describe('CallStaysReason', () => {
 
   it('says the records the call or a person made, when they were made, and that no one can tell which', () => {
     expect(said(left({ handWork: 25 }))).toMatch(
-      /^25 Lead records created from 2026-10-17 \d\d:59:59 to 2026-10-17 \d\d:02:00 are still in DEV-SANDBOX: the call wrote them, 25 at most, or someone did by hand, and nothing tells which\. No sweep takes them: look at them in DEV-SANDBOX, and delete there the call's own\.$/,
+      /^25 Lead records created from 2026-10-17 \d\d:59:59 to 2026-10-17 \d\d:02:00 are still in DEV-SANDBOX: the call wrote them, 25 at most, or someone did by hand, and nothing tells which\. No sweep deletes them: look at them in DEV-SANDBOX, and delete there the call's own\.$/,
     );
     // More than the call sent: the rest is someone's.
     expect(said(left({ handWork: 40 }))).toContain('the call wrote them, 25 at most');

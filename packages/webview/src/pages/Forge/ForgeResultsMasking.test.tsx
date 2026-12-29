@@ -278,7 +278,7 @@ describe('ForgeResultsMasking', () => {
 
     expect(screen.getByTestId('masking-verify-not-anonymized-Account').textContent).toBe(
       'Account: this run did not anonymize Name, Description, though it was to: the graph it ' +
-        'started from did not select them. A new clone does. Remove what this run created before ' +
+        'started from did not select them. A new clone does. Delete what this run created before ' +
         'you start it.',
     );
   });

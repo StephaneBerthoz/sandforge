@@ -1787,7 +1787,7 @@ export function inFlightLines(
         'still be running: ' +
         (before === 'resume'
           ? `a resume ${from}, knows what it wrote`
-          : `a removal ${from}, takes what it wrote`),
+          : `a removal ${from}, deletes what it wrote`),
     );
   }
   for (const { objectApiName, rows } of reconciled.untold ?? []) {

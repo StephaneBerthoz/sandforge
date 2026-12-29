@@ -163,7 +163,7 @@ describe('rewindHint', () => {
   it('gives the call that rewinds to the checkpoint a run kept, and nothing of any other answer', () => {
     expect(rewindHint({ checkpoint: taken })).toEqual([
       'checkpoint_rewind with checkpoint "ck-20261101-110000-c3d4" returns the org to how it ' +
-        'was before this run, and takes back what anyone did since on the objects it holds: ' +
+        'was before this run, and undoes what anyone did since on the objects it holds: ' +
         'checkpoint_preview says what it would do first.',
     ]);
     for (const answer of [

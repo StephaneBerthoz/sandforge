@@ -2252,7 +2252,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(said).toContain(
           '2 Contact row(s) went in a call sent at 2026-12-22T10:00:03.000Z, which TGT may still ' +
             'be running: run this line again from 2026-12-22T10:10:03Z, in about 10 minute(s), ' +
-            'which takes what it wrote.',
+            'which deletes what it wrote.',
         );
       });
 

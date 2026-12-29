@@ -584,7 +584,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       );
       for (const before of ['removal', 'preview'] as const) {
         expect(inFlightLines(outcome, 'TGT', before)).toContain(
-          `${sent}a removal from 2026-10-20T10:10:00Z, in about 9 minute(s), takes what it wrote`,
+          `${sent}a removal from 2026-10-20T10:10:00Z, in about 9 minute(s), deletes what it wrote`,
         );
       }
     });

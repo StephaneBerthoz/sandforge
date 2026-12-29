@@ -1506,7 +1506,7 @@
       "historyNothingLeft": "nothing left to delete",
       "historyRefused": "its records cannot be deleted from here",
       "historyUnfinished": "partial: the seed stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted",
-      "historyStoppedByFile": "partial: it stopped by itself — the file on this machine that lists what it creates took no more lines — and sent nothing after that. Free some disk space, or restore the right to write there. The last records it wrote may be missing here: remove it with “Sweep first” ticked, which looks for them",
+      "historyStoppedByFile": "partial: it stopped by itself — the file on this machine that lists what it creates took no more lines — and sent nothing after that. Free some disk space, or restore the right to write there. The last records it wrote may be missing here: delete this seed's records with “Sweep first” ticked, which looks for them",
       "historyInFlight_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count, and a removal deletes it only once the call has answered.",
       "historyInFlight_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count, and a removal deletes them only once the call has answered.",
       "historyInFlightCall_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count. Delete this seed's records with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
@@ -3624,11 +3624,11 @@
         "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
         "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as, or shows them masked without View Encrypted Data.",
         "notWritten": "{{object}}: the target does not show {{fields}}, so the run wrote none of them: no copy holds one to compare.",
-        "notAnonymized": "{{object}}: this run did not anonymize {{fields}}, though it was to: the graph it started from did not select them. A new clone does. Remove what this run created before you start it.",
+        "notAnonymized": "{{object}}: this run did not anonymize {{fields}}, though it was to: the graph it started from did not select them. A new clone does. Delete what this run created before you start it.",
         "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
       },
       "refused": {
-        "valuesGone": "The values this masking wrote over are no longer on this machine: the run may have kept none, or the retention, or a person, removed them since. There is nothing to compare the org with.",
+        "valuesGone": "The values this masking wrote over are no longer on this machine: the run may have kept none, or the retention, or a person, deleted them since. There is nothing to compare the org with.",
         "notAMasking": "This backup is no masking's: nothing in it says what a masking wrote. Verify the backup a masking run took, or its set of slices."
       }
     },
@@ -5613,7 +5613,7 @@
       "statusSuccess": "Success",
       "statusPartial": "Partial",
       "statusInterrupted": "Interrupted",
-      "stoppedByFile": "It stopped by itself: its journal on this machine took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write there, before you resume it, remove what it created or run it again.",
+      "stoppedByFile": "It stopped by itself: its journal on this machine took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write there, before you resume it, delete what it created or run it again.",
       "statusFailure": "Failed",
       "remove": "Delete the records this run created",
       "removeLeft": "Delete what is left of this run's records",
@@ -8539,7 +8539,7 @@
         "action": "Tick “Load although {{org}} runs automation as the records go in” to load all the same, tick Mute automation to keep quiet what tests the org's bypass, or turn that automation off in {{org}}."
       },
       "loadJournalRefused": {
-        "action": "Free some disk space, or restore the right to write in the sas. What the load wrote before that is in the target: the card of this tab names it and takes it back. Then load again."
+        "action": "Free some disk space, or restore the right to write in the sas. What the load wrote before that is in the target: the card of this tab names it and deletes it. Then load again."
       }
     },
     "replay": {
@@ -8768,16 +8768,16 @@
         "clockUnread": "The clock of {{org}} could not be read, and the call is dated by this computer's: it cannot be placed in the window.",
         "stillRunning": "{{org}} may still be running the call, which it lets last ten minutes at most: what the call has yet to write was not seen. Ask for the removal again from {{at}} on.",
         "windowShort": "The window the sweep looked through does not reach a minute past the call.",
-        "overBound": "The run's user created {{formatted}} {{object}} records or more in the window, past what a sweep takes of one object: none was deleted. Look at them in {{org}}, and delete there the call's own.",
+        "overBound": "The run's user created {{formatted}} {{object}} records or more in the window, past what a sweep deletes of one object: none was deleted. Look at them in {{org}}, and delete there the call's own.",
         "unread": "The sweep could not read {{object}}: check in {{org}} what the call left there.",
-        "tied_one": "{{formatted}} {{object}} record tied to the run is still in {{org}}: a removal with “Sweep first” ticked takes it.",
-        "tied_other": "{{formatted}} {{object}} records tied to the run are still in {{org}}: a removal with “Sweep first” ticked takes them.",
-        "late_one": "{{formatted}} {{object}} record that came late is still in {{org}}: the sweep takes it with its box for what came late ticked.",
-        "late_other": "{{formatted}} {{object}} records that came late are still in {{org}}: the sweep takes them with its box for what came late ticked.",
-        "untied_one": "{{formatted}} {{object}} record tied to nothing of the run is still in {{org}}: the sweep takes it with its box for what is tied to nothing ticked, unless that box is refused.",
-        "untied_other": "{{formatted}} {{object}} records tied to nothing of the run are still in {{org}}: the sweep takes them with its box for what is tied to nothing ticked, unless that box is refused.",
-        "handWork_one": "{{formatted}} {{object}} record created from {{from}} to {{to}} is still in {{org}}: the call wrote it, or someone did by hand, and nothing tells which. No sweep takes it: look at it in {{org}}, and delete it there if it is the call's.",
-        "handWork_other": "{{formatted}} {{object}} records created from {{from}} to {{to}} are still in {{org}}: the call wrote them, {{rows}} at most, or someone did by hand, and nothing tells which. No sweep takes them: look at them in {{org}}, and delete there the call's own.",
+        "tied_one": "{{formatted}} {{object}} record tied to the run is still in {{org}}: a removal with “Sweep first” ticked deletes it.",
+        "tied_other": "{{formatted}} {{object}} records tied to the run are still in {{org}}: a removal with “Sweep first” ticked deletes them.",
+        "late_one": "{{formatted}} {{object}} record that came late is still in {{org}}: the sweep deletes it with its box for what came late ticked.",
+        "late_other": "{{formatted}} {{object}} records that came late are still in {{org}}: the sweep deletes them with its box for what came late ticked.",
+        "untied_one": "{{formatted}} {{object}} record tied to nothing of the run is still in {{org}}: the sweep deletes it with its box for what is tied to nothing ticked, unless that box is refused.",
+        "untied_other": "{{formatted}} {{object}} records tied to nothing of the run are still in {{org}}: the sweep deletes them with its box for what is tied to nothing ticked, unless that box is refused.",
+        "handWork_one": "{{formatted}} {{object}} record created from {{from}} to {{to}} is still in {{org}}: the call wrote it, or someone did by hand, and nothing tells which. No sweep deletes it: look at it in {{org}}, and delete it there if it is the call's.",
+        "handWork_other": "{{formatted}} {{object}} records created from {{from}} to {{to}} are still in {{org}}: the call wrote them, {{rows}} at most, or someone did by hand, and nothing tells which. No sweep deletes them: look at them in {{org}}, and delete there the call's own.",
         "kept_one": "{{formatted}} {{object}} record the sweep found is still in {{org}}: it kept it, or the org refused to delete it, as its result says.",
         "kept_other": "{{formatted}} {{object}} records the sweep found are still in {{org}}: it kept them, or the org refused to delete them, as its result says.",
         "undated": "The dates of the run's records could not be read, and nothing else tells how the clock of {{org}} stood against this computer's: the call cannot be placed in the window.",
@@ -10005,7 +10005,7 @@
     },
     "activatedContract": {
       "explanation": "The contract is activated, and no approval holds it: it keeps what it holds, and never goes back to Draft.",
-      "action": "To take it out, delete the contract as it stands, with a user allowed to delete activated contracts: what it holds goes with it. The note on the contract, when there is one, says what was left."
+      "action": "To take it out, delete the contract as it stands, with a user allowed to delete activated contracts: what it holds is deleted with it. The note on the contract, when there is one, says what was left."
     },
     "apiDisabledForOrg": {
       "explanation": "This org does not allow API access: its edition has no API, such as Professional or Essentials without the API add-on.",
@@ -10208,7 +10208,7 @@
     },
     "callUnderway": {
       "explanation": "The run stopped with a call to the target still without its answer, and the org may still be running it: what it writes after a removal would stay behind. Nothing was deleted.",
-      "action": "Remove the run again once the time the message gives has passed, ten minutes after the call at most: the removal takes what it wrote."
+      "action": "Start the removal again once the time the message gives has passed, ten minutes after the call at most: it deletes what the call wrote."
     },
     "restoreCallUnderway": {
       "explanation": "A Sync run or a masking stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
@@ -11522,8 +11522,8 @@
         "maybeWritten": "May have been written in {{alias}}, no answer came back: {{kinds}}.",
         "left": "Not written: {{kinds}}.",
         "goOn": "To go on, simulate again, then apply: the next run takes over from run {{run}} and writes what is left.",
-        "takeBackMaybe": "To take back what it wrote or may have written, run this in a terminal, which reads {{alias}} first and asks before it writes:",
-        "takeBack": "To take back what it wrote, run this in a terminal, which asks before it writes:"
+        "takeBackMaybe": "To undo what it wrote or may have written, run this in a terminal, which reads {{alias}} first and asks before it writes:",
+        "takeBack": "To undo what it wrote, run this in a terminal, which asks before it writes:"
       },
       "save": "Save the list for the next refresh",
       "export": "Export users.json",
@@ -11873,7 +11873,7 @@
       "undoLostTitle": "What Undo would not bring back",
       "undoLost": "{{records}} {{object}}: deleted before {{parent}}, Undo cannot bring them back once both are deleted",
       "undoLostNotRestorable": "{{records}} {{object}}: sent on their own, which Salesforce doesn't bring back from the recycle bin",
-      "undoLostRelated": "{{records}} indirect {{object}}: Salesforce doesn't bring them back once they were deleted on their own, or once their contact and the account they lead to have both gone",
+      "undoLostRelated": "{{records}} indirect {{object}}: Salesforce doesn't bring them back once they were deleted on their own, or once their contact and the account they lead to are both deleted",
       "acceptNoUndo": "Empty all the same: these records stay gone after Undo",
       "cost": {
         "title": "What it costs {{org}}",

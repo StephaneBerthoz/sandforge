@@ -265,7 +265,7 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
-      '10 Contact row(s) went in a call sent at 2026-01-05T14:00:00.000Z, which DEV may still be running: remove the run again from 2026-01-05T14:10:00.000Z, in about 7 minute(s), which takes what it wrote. Nothing was deleted.',
+      '10 Contact row(s) went in a call sent at 2026-01-05T14:00:00.000Z, which DEV may still be running: run the removal again from 2026-01-05T14:10:00.000Z, in about 7 minute(s), which deletes what it wrote. Nothing was deleted.',
     code: 'CALL_UNDERWAY',
     hint: 'callUnderway',
     severity: 'warning',

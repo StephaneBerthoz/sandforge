@@ -412,7 +412,7 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(stderr).toContain(
         'refused (STAGING_UNCONFIRMED): TGT is a sandbox marked Staging, which may hold real data. ' +
           'SandForge asks before a removal deletes records there, or gives back more than 10,000. ' +
-          'Removal refused; give --accept-staging to remove what the run created all the same.',
+          'Removal refused; give --accept-staging to run the removal all the same.',
       );
       expect(JSON.parse(stdout)).toMatchObject({
         action: 'remove',
@@ -441,7 +441,7 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     it('asks at a terminal for the alias, and deletes nothing on anything else', async () => {
       expect(await answered('yes')).toBe(1);
       expect(stderr).toContain(
-        'TGT is a sandbox marked Staging, which may hold real data. Type TGT to take the run back:',
+        'TGT is a sandbox marked Staging, which may hold real data. Type TGT to delete what the run created:',
       );
       expect(stderr).toContain('refused (DECLINED): Nothing was deleted.');
       expect(org.deletes).toEqual([]);

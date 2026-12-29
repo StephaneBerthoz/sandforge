@@ -3153,7 +3153,7 @@ export const TOOLS: readonly ServedTool[] = [
             'it the removal stops before its first delete and names them. Only once the person ' +
             'using you has accepted it.',
         ),
-        acceptStaging: stagingFor('Remove the run from'),
+        acceptStaging: stagingFor('Delete the records of the run from'),
         store: z
           .string()
           .min(1)
@@ -3824,7 +3824,7 @@ export const TOOLS: readonly ServedTool[] = [
             'it deletes, or would not say what it runs: only once the person using you has ' +
             'accepted it.',
         ),
-        acceptStaging: stagingFor('Remove the replay from'),
+        acceptStaging: stagingFor('Delete the records of the replay from'),
         muteAutomation: muteActFor('the removal'),
       })
       .superRefine(refuseReplayOf)
@@ -4043,7 +4043,7 @@ export const TOOLS: readonly ServedTool[] = [
       ),
       acceptStaging: stagingFor(
         'Plan what env_apply would do with acceptStaging in',
-        'deletes records, replays a checkpoint or takes accesses back',
+        'deletes records, replays a checkpoint or withdraws accesses',
       ),
     }),
     flags: ENV_ACCEPTS,
@@ -4079,7 +4079,7 @@ export const TOOLS: readonly ServedTool[] = [
       'longer holds, each by its own script, into the state kept on this machine; applied ' +
       'again, it writes nothing. A production org is ' +
       'refused, and a sandbox the file does not list; in one marked Staging, what it deletes, ' +
-      'replays or takes back is, unless acceptStaging. Needs confirm, the alias of org: env_plan ' +
+      'replays or withdraws is, unless acceptStaging. Needs confirm, the alias of org: env_plan ' +
       'first. acceptNoState lets it apply to an org this machine has no state of, where records ' +
       "an earlier apply left would be created twice. A resource's accept: { automation: true } " +
       'in the file is what lets its records be deleted although the org runs automation. ' +
@@ -4124,7 +4124,7 @@ export const TOOLS: readonly ServedTool[] = [
       ),
       acceptStaging: stagingFor(
         'Apply to',
-        'deletes records, replays a checkpoint or takes accesses back',
+        'deletes records, replays a checkpoint or withdraws accesses',
       ),
     }),
     writesTo: (args) => args.org,
@@ -4180,7 +4180,7 @@ export const TOOLS: readonly ServedTool[] = [
         'Delete also the records changed since the apply, or as it wrote, and what was created under ' +
           "them since: on a shared sandbox, others' work. Only once the person using you has accepted it.",
       ),
-      acceptStaging: stagingFor('Take the environment back from'),
+      acceptStaging: stagingFor('Delete the environment from'),
     }),
     writesTo: (args) => args.org,
     writes:

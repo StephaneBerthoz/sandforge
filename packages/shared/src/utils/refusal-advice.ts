@@ -58,7 +58,7 @@ const ADVICE: ReadonlyArray<{ match: RegExp; says: string }> = [
     says:
       'the contract is activated, and no approval holds it: it keeps what it holds, and never ' +
       'goes back to Draft. To take it out, delete it as it stands, with a user allowed to delete ' +
-      'activated contracts: what it holds goes with it',
+      'activated contracts: what it holds is deleted with it',
   },
 ];
 

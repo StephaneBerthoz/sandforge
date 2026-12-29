@@ -74,7 +74,7 @@ describe('EmptyPreview', () => {
     });
     expect(screen.getByTestId('empty-preview-undo-lost')).toHaveTextContent(
       "at least 3 indirect AccountContactRelation: Salesforce doesn't bring them back once they " +
-        'were deleted on their own, or once their contact and the account they lead to have both gone',
+        'were deleted on their own, or once their contact and the account they lead to are both deleted',
     );
   });
 

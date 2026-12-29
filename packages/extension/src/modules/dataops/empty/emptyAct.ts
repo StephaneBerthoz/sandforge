@@ -432,7 +432,7 @@ export function undoLostWords(entry: EmptyPreview['undoLost'][number]): string {
     case 'relatedToOtherAccounts':
       return (
         `${entry.objectApiName} of contacts to other accounts, which Salesforce does not bring ` +
-        'back once the contact and that account have both gone'
+        'back once the contact and that account are both deleted'
       );
     default:
       return `${entry.objectApiName} before ${entry.parent ?? 'their parent'}`;

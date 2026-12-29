@@ -1415,7 +1415,7 @@ describe('a run whose ids are in its journal', () => {
       const refused = answerTo('wv-undo', 'forge:undo:error');
       expect(refused).toMatchObject({ code: 'CALL_UNDERWAY' });
       expect(refused?.message).toMatch(
-        /^1 Contact row\(s\) went in a call sent at \S+, which .+ may still be running: remove the run again from \S+, in about 10 minute\(s\), which takes what it wrote\. Nothing was deleted\.$/,
+        /^1 Contact row\(s\) went in a call sent at \S+, which .+ may still be running: run the removal again from \S+, in about 10 minute\(s\), which deletes what it wrote\. Nothing was deleted\.$/,
       );
 
       // The target ends the call, and the ten minutes pass.
