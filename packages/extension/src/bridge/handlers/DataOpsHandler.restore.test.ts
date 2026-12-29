@@ -329,9 +329,24 @@ describe('DataOpsHandler — a backup of every field put back', () => {
   describe('the records deleted since the backup', () => {
     const ACCOUNT_ID = '001000000000001AAA';
     const contactId = (n: number): string => `00300000000000${n}AAA`;
+    /** An org's own lookup of an account to a contact, which has the two point at each other. */
+    const MAIN_CONTACT: Field = {
+      name: 'MainContact__c',
+      type: 'reference',
+      createable: true,
+      updateable: true,
+      permissionable: true,
+    };
 
-    /** An account with four contacts, three of them its own, backed up in the order given. */
-    async function backedUp(order: string[]): Promise<RestoreOrg> {
+    /**
+     * An account with four contacts, three of them its own, backed up in the
+     * order given: each object a slice of a set with `slices`, the account
+     * pointing at a contact too with `circle`.
+     */
+    async function backedUp(
+      order: string[],
+      { slices, circle }: { slices?: true; circle?: true } = {},
+    ): Promise<RestoreOrg> {
       const contacts = [1, 2, 3, 4].map((n) => ({
         Id: contactId(n),
         LastName: `Contact ${n}`,
@@ -345,13 +360,27 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           contacts,
           { field: 'AccountId', object: 'Account' },
         ),
-        new RestoreObject('Account', fieldsOf('Account', ['Id', 'Name']), [
-          { Id: ACCOUNT_ID, Name: 'Shop' },
-        ]),
+        new RestoreObject(
+          'Account',
+          [...fieldsOf('Account', ['Id', 'Name']), ...(circle ? [MAIN_CONTACT] : [])],
+          [{ Id: ACCOUNT_ID, Name: 'Shop' }],
+          circle && { field: MAIN_CONTACT.name, object: 'Contact' },
+        ),
       ]);
-      await send('backup:execute', { objects: order }, 'bk-1');
+      await send('backup:execute', { objects: order, ...(slices ? { slices } : {}) }, 'bk-1');
       return org;
     }
+
+    /** A masking of the org stopped past its last contact, which a resume does not read again. */
+    const maskingPastTheContacts = (): void =>
+      new MaskingCheckpointStore(deps.configStore!).save({
+        id: 'mask-1',
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        fingerprint: 'a'.repeat(64),
+        savedAt: new Date().toISOString(),
+        objects: [{ objectApiName: 'Contact', done: true, afterId: contactId(4), refused: [] }],
+      });
 
     it('come back parents first, whatever the order of the backup, before any value is written', async () => {
       const org = await backedUp(['Contact', 'Account']);
@@ -435,14 +464,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       // none was written, and the masking that had stopped past them was not
       // told. Its resume read on and left them in clear.
       const org = await backedUp(['Contact', 'Account']);
-      new MaskingCheckpointStore(deps.configStore!).save({
-        id: 'mask-1',
-        orgId: 'org-1',
-        templateId: 'tpl-gdpr-standard',
-        fingerprint: 'a'.repeat(64),
-        savedAt: new Date().toISOString(),
-        objects: [{ objectApiName: 'Contact', done: true, afterId: contactId(4), refused: [] }],
-      });
+      maskingPastTheContacts();
       org.delete('Account', ACCOUNT_ID);
 
       await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
@@ -450,6 +472,64 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(org.sent).toEqual([]);
       expect(last('dataops:rollback:response')).toMatchObject({ totalBroughtBack: 4 });
       expect(last('dataops:rollback:response')?.message).toContain(RUN_FORGOTTEN);
+    });
+
+    it('are all counted when their account is put back first and points at a contact too', async () => {
+      const org = await backedUp(['Account', 'Contact'], { circle: true });
+      org.delete('Account', ACCOUNT_ID);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.object('Contact').rows).toHaveLength(4);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 0,
+        totalBroughtBack: 4,
+        message: expect.stringContaining(
+          'Rollback completed: 4 records brought back from the recycle bin;',
+        ),
+      });
+    });
+
+    it('are counted, and masked by the next run of a masking, when their slice is left out of the restore', async () => {
+      // The slice of the accounts alone: their contacts come back with them, of
+      // another slice, and nothing counted them nor told the masking.
+      const org = await backedUp(['Account', 'Contact'], { slices: true });
+      maskingPastTheContacts();
+      org.delete('Contact', contactId(4));
+      org.delete('Account', ACCOUNT_ID);
+
+      await send('dataops:rollback', { operationId: 'bk-1', slices: [1] }, 'rb-1');
+
+      // The one deleted apart is the other slice's to put back.
+      expect(org.object('Contact').bin.map((row) => row.Id)).toEqual([contactId(4)]);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 0,
+        totalBroughtBack: 4,
+        slices: [{ index: 1, objectApiName: 'Account', broughtBack: 1 }],
+      });
+      expect(last('dataops:rollback:response')?.message).toContain(RUN_FORGOTTEN);
+      expect(new AuditTrailStore(deps.configStore!).list().entries[0]?.objects).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', broughtBack: 1 }),
+        expect.objectContaining({ objectApiName: 'Contact', updated: 0, broughtBack: 3 }),
+      ]);
+    });
+
+    it('leave a masking its place when the slice put back brings none of them along', async () => {
+      const org = await backedUp(['Account', 'Contact'], { slices: true });
+      maskingPastTheContacts();
+      org.delete('Contact', contactId(4));
+      (org.object('Account').rows[0] as Row).Name = 'changed since';
+
+      await send('dataops:rollback', { operationId: 'bk-1', slices: [1] }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 1,
+        totalBroughtBack: 0,
+      });
+      expect(last('dataops:rollback:response')?.message).not.toContain(RUN_FORGOTTEN);
     });
 
     it('make a restore partial, not failed, when the org refuses the rows it writes after them', async () => {

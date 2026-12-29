@@ -148,7 +148,7 @@ import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
-import { leftMaskedByOrder } from '../../modules/dataops/slices/restoreOrder.js';
+import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
@@ -4404,6 +4404,7 @@ export class DataOpsHandler implements DomainHandler {
             fromTheBin.atLeast = true;
           },
         },
+        slicesLeftOut(restoreSet, parts, describes.describe),
       );
       for (let i = 0; i < parts.length; i++) {
         if (stop.signal.aborted) {

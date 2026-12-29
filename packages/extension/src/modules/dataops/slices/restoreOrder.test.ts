@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parentsAmong, PartsBroughtBack } from '../restoreBin.js';
 import type { BackupSet, BackupSlice } from './backupSet.js';
-import { leftMaskedByOrder, slicesToRestore } from './restoreOrder.js';
+import { leftMaskedByOrder, slicesLeftOut, slicesToRestore } from './restoreOrder.js';
 
 function slice(index: number, over: Partial<BackupSlice> = {}): BackupSlice {
   return {
@@ -94,6 +94,34 @@ describe('slicesToRestore', () => {
       accounts,
     ];
     expect(order(setOf({ objects }))).toEqual([3, 1]);
+  });
+});
+
+describe('slicesLeftOut', () => {
+  const describes = async () => ({ fields: [] });
+
+  it('gives the slices taken that the restore does not put back, and since when to look, an hour before the set', () => {
+    const [contacts, accounts] = setOf().objects;
+    const pending = { ...contacts, slices: [slice(1), slice(2, { state: 'pending' as const })] };
+    const set = setOf({ objects: [pending, accounts] });
+
+    expect(slicesLeftOut(set, some(set, 3), describes)).toEqual({
+      parts: [{ objectApiName: 'Contact', snapshotId: 'set-1-s1', recordCount: 10 }],
+      objects: ['Contact', 'Account'],
+      since: '2025-12-31T23:00:00.000Z',
+      describe: describes,
+    });
+    // By the org's clock, once the set kept it.
+    const onOrgClock = { ...set, serverStartedAt: '2026-01-01T02:00:00.000Z' };
+    expect(slicesLeftOut(onOrgClock, some(set, 3), describes)?.since).toBe(
+      '2026-01-01T01:00:00.000Z',
+    );
+  });
+
+  it('gives nothing of a set put back whole, nor of a backup that is no set', () => {
+    const set = setOf();
+    expect(slicesLeftOut(set, slicesToRestore(set), describes)).toBeUndefined();
+    expect(slicesLeftOut(undefined, [], describes)).toBeUndefined();
   });
 });
 

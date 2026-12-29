@@ -788,7 +788,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * recycle bin. One that came back as the backup holds it was not written,
      * and is in `totalUnchanged` too; one written over is in `totalRestored`
      * too. One that came back along with its parent counts when the backup
-     * holds it. The least there were when the restore was stopped before it
+     * holds it, in a slice the restore left out too: `slices` does not name
+     * that one. The least there were when the restore was stopped before it
      * could look for them all, as `message` says.
      */
     totalBroughtBack?: number;

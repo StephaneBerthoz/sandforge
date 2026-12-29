@@ -4,7 +4,7 @@ import type { Connection } from 'jsforce';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { BackFromTheBin, PartsBroughtBack, parentsAmong } from './restoreBin.js';
 
-/** A record in a recycle bin; `along`, the record it was deleted with. */
+/** A record in a recycle bin; `along`, the record it was deleted with, which its lookup names. */
 interface Binned {
   object: string;
   id: string;
@@ -18,8 +18,11 @@ interface Binned {
 function orgOf(bin: Binned[], stuck: string[] = []) {
   const query = vi.fn(async (soql: string, _options?: unknown) => {
     const object = / FROM (\w+) /.exec(soql)?.[1];
-    const held = bin.filter((row) => row.object === object && soql.includes(`'${row.id}'`));
-    return { records: held.map(({ id }) => ({ Id: id })) };
+    const byId = soql.includes(' Id IN (');
+    const held = bin.filter(
+      (row) => row.object === object && (!byId || soql.includes(`'${row.id}'`)),
+    );
+    return { records: held.map(({ id, along }) => ({ Id: id, ParentId: along ?? null })) };
   });
   const undelete = vi.fn(async (ids: string[]) =>
     ids.map((id) => {
@@ -31,7 +34,10 @@ function orgOf(bin: Binned[], stuck: string[] = []) {
       return { id, success: true };
     }),
   );
-  const conn = { query, soap: { undelete } } as unknown as Pick<Connection, 'query' | 'soap'>;
+  const conn = { query, soap: { undelete } } as unknown as Pick<
+    Connection,
+    'query' | 'queryMore' | 'soap'
+  >;
   return { query, undelete, conn };
 }
 
@@ -177,6 +183,101 @@ describe('PartsBroughtBack', () => {
       ['Contact', ['p1', 'p2']],
       ['Account', ['a1']],
     ]);
+  });
+
+  it('counts those a parent brought back that were refused before it, of two objects that point at each other', async () => {
+    // Asked for first, as the account points at them too: the bin gives back
+    // the one deleted apart, and refuses the two that went with the account.
+    const parts = [part('Account', ['a1']), part('Contact', ['p1', 'p2', 'p3'])];
+    const { conn, undelete } = orgOf([
+      { object: 'Contact', id: 'p1', along: 'a1' },
+      { object: 'Contact', id: 'p2', along: 'a1' },
+      { object: 'Contact', id: 'p3' },
+      { object: 'Account', id: 'a1' },
+    ]);
+    const bin = binOf();
+
+    await new PartsBroughtBack(conn, parts, parents, bin).before(parts[0]);
+
+    expect(undelete.mock.calls).toEqual([[['p1', 'p2', 'p3']], [['a1']]]);
+    // Each once, whichever call brought it back.
+    expect(bin.back.mock.calls).toEqual([
+      ['Contact', ['p3']],
+      ['Account', ['a1']],
+      ['Contact', ['p1', 'p2']],
+    ]);
+    expect(bin.before.mock.calls).toEqual([
+      ['Account', ['a1']],
+      ['Contact', ['p1', 'p2', 'p3']],
+    ]);
+    expect(bin.unsure).not.toHaveBeenCalled();
+  });
+
+  describe('of some slices of a set', () => {
+    /** Slices left out of a restore of the accounts alone. */
+    const leftOut = (...parts: Part[]) => ({
+      parts,
+      objects: ['Account', 'Contact'],
+      since: '2026-12-01T09:00:00.000Z',
+      describe: async () => ({
+        fields: [{ name: 'ParentId', referenceTo: ['Account', 'Contact'] }],
+      }),
+    });
+
+    it('counts, and tells first, those of the slices left out that come back with a parent', async () => {
+      const accounts = part('Account', ['a1', 'a2']);
+      const { conn, undelete } = orgOf([
+        { object: 'Account', id: 'a1' },
+        { object: 'Contact', id: 'p1', along: 'a1' },
+        { object: 'Contact', id: 'p9', along: 'a9' },
+      ]);
+      const bin = binOf();
+      bin.before.mockImplementation(async () => expect(undelete).not.toHaveBeenCalled());
+      const slices = leftOut(part('Contact', ['p1', 'p2', 'p9'], 2));
+
+      await new PartsBroughtBack(conn, [accounts], new Map(), bin, slices).before(accounts);
+
+      // Asked for alone: the restore of the accounts puts no contact back itself.
+      expect(undelete.mock.calls).toEqual([[['a1']]]);
+      expect(bin.before.mock.calls).toEqual([
+        ['Contact', ['p1']],
+        ['Account', ['a1']],
+      ]);
+      expect(bin.back.mock.calls).toEqual([
+        ['Account', ['a1']],
+        ['Contact', ['p1']],
+      ]);
+      expect(bin.unsure).not.toHaveBeenCalled();
+    });
+
+    it('says it is not sure, and brings back the rest, when the bin of a slice left out is not read', async () => {
+      const accounts = part('Account', ['a1']);
+      const { conn, query } = orgOf([{ object: 'Account', id: 'a1' }]);
+      const answer = query.getMockImplementation()!;
+      query.mockImplementation(async (soql: string, options?: unknown) => {
+        if (soql.includes(' FROM Contact ')) throw new Error('QUERY_TIMEOUT');
+        return answer(soql, options);
+      });
+      const bin = binOf();
+      const slices = leftOut(part('Contact', ['p1'], 2));
+
+      await new PartsBroughtBack(conn, [accounts], new Map(), bin, slices).before(accounts);
+
+      expect(bin.back.mock.calls).toEqual([['Account', ['a1']]]);
+      expect(bin.unsure).toHaveBeenCalled();
+      expect(bin.log).toHaveBeenCalledWith(expect.stringContaining('QUERY_TIMEOUT'));
+    });
+
+    it('asks nothing of the slices left out when it brings no record back', async () => {
+      const accounts = part('Account', ['a1']);
+      const { conn, query } = orgOf([{ object: 'Contact', id: 'p1' }]);
+      const bin = binOf();
+      const slices = leftOut(part('Contact', ['p1'], 2));
+
+      await new PartsBroughtBack(conn, [accounts], new Map(), bin, slices).before(accounts);
+
+      expect(query).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('says it is not sure of what came along when it is stopped before it looks', async () => {

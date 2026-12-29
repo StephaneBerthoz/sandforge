@@ -10,6 +10,8 @@
  */
 
 import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
+import { lookedBackFrom } from '../createdMeanwhile.js';
+import type { LeftOutOfSet } from '../leftOutInBin.js';
 import { PERSON_ACCOUNT_FLAG } from '../personAccountMasking.js';
 import type { BackupSet, BackupSetObject, BackupSlice } from './backupSet.js';
 
@@ -36,6 +38,41 @@ export function slicesToRestore(set: BackupSet): SliceOfObject[] {
   return set.kind === 'masking'
     ? taken.flat()
     : taken.flat().sort((a, b) => a.slice.index - b.slice.index);
+}
+
+/** A slice's backup, as a restore reads it. */
+interface PartOfSet {
+  objectApiName: string;
+  snapshotId: string;
+  recordCount: number;
+}
+
+/**
+ * The slices of a set a restore does not put back, those put back before among
+ * them: records of theirs come back from the recycle bin with those it does.
+ * Undefined when it leaves none out, or restores no set.
+ */
+export function slicesLeftOut(
+  set: BackupSet | undefined,
+  restored: ReadonlyArray<{ slice?: BackupSlice }>,
+  describe: LeftOutOfSet<PartOfSet>['describe'],
+): LeftOutOfSet<PartOfSet> | undefined {
+  if (!set) return undefined;
+  const indexes = new Set(restored.map((part) => part.slice?.index));
+  const parts = slicesToRestore(set)
+    .filter(({ slice }) => !indexes.has(slice.index))
+    .map(({ objectApiName, slice }) => ({
+      objectApiName,
+      snapshotId: slice.snapshotId,
+      recordCount: slice.rows,
+    }));
+  if (parts.length === 0) return undefined;
+  return {
+    parts,
+    objects: set.objects.map((object) => object.objectApiName),
+    since: lookedBackFrom(set.serverStartedAt ?? set.startedAt),
+    describe,
+  };
 }
 
 /** Whether an object is `name`, whatever the case a run was asked for it in. */

@@ -18,6 +18,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { insertionGroups } from '../../core/common/insertionOrder.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { BackupRecord } from './BackupRecordStore.js';
+import { LeftOutInBin, type LeftOutOfSet, type RecordsOf } from './leftOutInBin.js';
 import { idLists, RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** Reads the fields of an object, as a describe answers them. */
@@ -75,19 +76,29 @@ export interface BinOfRestore<Part> {
  */
 export class PartsBroughtBack<Part extends { objectApiName: string }> {
   private readonly done = new Set<Part>();
-  /** Per part, its records that were in the bin as one they may have gone there with came back. */
-  private readonly beside = new Map<Part, readonly string[]>();
+  /**
+   * Per part looked at, its records the bin still holds: not brought back yet,
+   * or refused, as one deleted along with another is until that one is back.
+   */
+  private readonly inBin = new Map<Part, readonly string[]>();
+  /** What comes along of the slices the restore leaves out, and which of it was told of. */
+  private readonly leftOut?: LeftOutInBin<Part>;
+  private readonly told = new Set<string>();
 
   /**
    * @param parts - The objects of a backup, or the slices of a set.
    * @param parents - What {@link parentsAmong} read of its objects.
+   * @param leftOut - Of a set, the slices the restore leaves out.
    */
   constructor(
-    private readonly conn: Pick<Connection, 'query' | 'soap'>,
+    private readonly conn: Pick<Connection, 'query' | 'queryMore' | 'soap'>,
     private readonly parts: readonly Part[],
     private readonly parents: ReadonlyMap<string, ReadonlySet<string>>,
     private readonly bin: BinOfRestore<Part>,
-  ) {}
+    leftOut?: LeftOutOfSet<Part>,
+  ) {
+    if (leftOut) this.leftOut = new LeftOutInBin(conn, leftOut, bin);
+  }
 
   /** Bring back what `part` holds, and first what the objects it points at hold. */
   async before(part: Part): Promise<void> {
@@ -105,25 +116,20 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
     this.done.add(part);
     const objectApiName = sanitizeSoqlObjectName(part.objectApiName);
     const deleted = await this.deletedOf(part);
-    if (!deleted || deleted.length === 0) return;
+    if (!deleted) return;
+    const told = new Set(this.inBin.get(part));
+    this.inBin.set(part, deleted);
+    if (deleted.length === 0) return;
     // What was deleted along with these comes back with them, unasked and
-    // unanswered: looked for now, and again once they are back.
-    const along: Part[] = [];
-    for (const child of this.below(objectApiName.toLowerCase())) {
-      if (this.done.has(child)) continue;
-      if (!this.beside.has(child)) {
-        const read = await this.deletedOf(child);
-        if (!read && !this.bin.stopped()) this.bin.unsure();
-        const ids = read ?? [];
-        this.beside.set(child, ids);
-        if (ids.length > 0) {
-          await this.bin.before(sanitizeSoqlObjectName(child.objectApiName), ids);
-        }
-      }
-      if ((this.beside.get(child) ?? []).length > 0) along.push(child);
-    }
-    const told = new Set(this.beside.get(part));
-    const back: string[] = [];
+    // unanswered: looked for now, and again once they are back. Of a part
+    // gone over before this one, as of two objects that point at each other,
+    // it is what the bin refused then.
+    const along = await this.partsBelow(objectApiName);
+    const leftOut = await this.leftOutAlong([
+      ...deleted,
+      ...along.flatMap((child) => this.inBin.get(child) ?? []),
+    ]);
+    const back = new Set<string>();
     try {
       for (let at = 0; at < deleted.length && !this.bin.stopped(); at += RECORDS_PER_CALL) {
         const call = deleted.slice(at, at + RECORDS_PER_CALL);
@@ -131,27 +137,68 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
         if (untold.length > 0) await this.bin.before(objectApiName, untold);
         const answers = await this.conn.soap.undelete(call);
         // One answer a record, in the order they were asked for.
-        for (const [i, id] of call.entries()) if (answers[i]?.success) back.push(id);
+        for (const [i, id] of call.entries()) if (answers[i]?.success) back.add(id);
       }
     } finally {
-      if (back.length > 0) this.bin.back(objectApiName, back);
+      this.inBin.set(
+        part,
+        deleted.filter((id) => !back.has(id)),
+      );
+      if (back.size > 0) this.bin.back(objectApiName, [...back]);
     }
-    if (back.length > 0) for (const child of along) await this.cameAlong(child);
+    if (back.size === 0) return;
+    for (const child of along) {
+      const name = sanitizeSoqlObjectName(child.objectApiName);
+      this.inBin.set(child, await this.cameAlong(name, this.inBin.get(child) ?? []));
+    }
+    for (const { objectApiName: name, ids } of leftOut) await this.cameAlong(name, ids);
   }
 
-  /** Tell the records of a part that came back with others: those the bin no longer holds. */
-  private async cameAlong(part: Part): Promise<void> {
-    const objectApiName = sanitizeSoqlObjectName(part.objectApiName);
-    const ids = this.beside.get(part) ?? [];
+  /** The parts of the objects below `object` that have records in the bin, each told of. */
+  private async partsBelow(object: string): Promise<Part[]> {
+    const below: Part[] = [];
+    for (const child of this.below(object.toLowerCase())) {
+      if (!this.inBin.has(child)) {
+        const read = await this.deletedOf(child);
+        if (!read && !this.bin.stopped()) this.bin.unsure();
+        const ids = read ?? [];
+        this.inBin.set(child, ids);
+        if (ids.length > 0) {
+          await this.bin.before(sanitizeSoqlObjectName(child.objectApiName), ids);
+        }
+      }
+      if ((this.inBin.get(child) ?? []).length > 0) below.push(child);
+    }
+    return below;
+  }
+
+  /** The records of the parts left out that may come back with `ids`, each told of. */
+  private async leftOutAlong(ids: readonly string[]): Promise<RecordsOf[]> {
+    if (!this.leftOut) return [];
+    const along = await this.leftOut.along(ids);
+    if (this.leftOut.unread) this.bin.unsure();
+    for (const { objectApiName, ids: found } of along) {
+      const untold = found.filter((id) => !this.told.has(id));
+      for (const id of untold) this.told.add(id);
+      if (untold.length > 0) await this.bin.before(objectApiName, untold);
+    }
+    return along;
+  }
+
+  /**
+   * Tell the records of an object that came back with others, those the bin no
+   * longer holds, and give those it still does.
+   */
+  private async cameAlong(objectApiName: string, ids: readonly string[]): Promise<string[]> {
     const left = await this.deletedAmong(objectApiName, ids);
     if (!left) {
       this.bin.unsure();
-      return;
+      return [...ids];
     }
     const still = new Set(left);
     const came = ids.filter((id) => !still.has(id));
-    this.beside.set(part, left);
     if (came.length > 0) this.bin.back(objectApiName, came);
+    return left;
   }
 
   /** The records of a part the recycle bin holds; undefined when it was not read whole. */
