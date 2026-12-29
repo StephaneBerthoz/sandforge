@@ -11073,6 +11073,9 @@
     "forge": {
       "notWritten": "Pas écrit : {{field}} ne peut pas rester vide, et {{why}}.",
       "notWrittenNames": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
+      "noSuchUser": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un utilisateur qui n'a pas d'équivalent dans la cible.",
+      "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, Retenter les échecs l'écrit ensuite. En ligne de commande, retirez l'exécution avec --remove, puis relancez-la.",
+      "keepTheOwners": "Une exécution qui garde les propriétaires (--owners same) le retrouve par nom d'utilisateur, quand la cible a un utilisateur actif du même nom.",
       "leftAside": "Laissé de côté, pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "la cible ne contient aucun enregistrement {{parent}} de l'Id qu'il nomme, hors de l'exécution",
@@ -11215,6 +11218,7 @@
       "wholeReadBound": "Erreur interne : {{object}} contient plus de lignes qu'un clone de toute l'org n'en lit en entier{{limit}}, et le contrôle d'avant l'exécution aurait dû le refuser. L'exécution s'est arrêtée plutôt que d'en écrire une partie : augmentez sandforge.forge.maxRecordsPerObject, ou laissez l'objet de côté.",
       "leftOut": {
         "uncounted": "Les enregistrements {{object}} placés sous les enregistrements clonés et qui nomment, dans {{fields}}, un enregistrement hors du clone n'ont pas pu être comptés : ils ont été laissés de côté, car ils ne peuvent pas être écrits sans lui. Un clone qui part de ces enregistrements {{parents}} les apporte.",
+        "usersKept": "Celui qui nomme un utilisateur est apporté quand le clone garde les mêmes propriétaires (--owners same).",
         "underAParent_one": "{{count}} enregistrement {{object}} sous les enregistrements clonés a été laissé de côté : il nomme, dans {{fields}}, un enregistrement hors du clone, sans lequel il ne peut pas être écrit. Un clone qui part de cet enregistrement {{parents}} l'apporte.",
         "underAParent_other": "{{count}} enregistrements {{object}} sous les enregistrements clonés ont été laissés de côté : chacun nomme, dans {{fields}}, un enregistrement hors du clone, sans lequel il ne peut pas être écrit. Un clone qui part de ces enregistrements {{parents}} les apporte.",
         "atLeastUnderAParent_one": "Au moins {{count}} enregistrement {{object}} sous les enregistrements clonés a été laissé de côté : il nomme, dans {{fields}}, un enregistrement hors du clone, sans lequel il ne peut pas être écrit. Un clone qui part de cet enregistrement {{parents}} l'apporte.",

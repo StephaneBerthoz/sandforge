@@ -11073,6 +11073,9 @@
     "forge": {
       "notWritten": "No escrito: {{field}} no puede quedar vacío, y {{why}}.",
       "notWrittenNames": "No escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
+      "noSuchUser": "No escrito: {{field}} no puede quedar vacío, y nombra un usuario que no tiene equivalente en el destino.",
+      "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, Reintentar fallidos lo escribe después. En la línea de comandos, retire la ejecución con --remove y ejecútela de nuevo.",
+      "keepTheOwners": "Una ejecución que conserva los propietarios (--owners same) lo encuentra por el nombre de usuario, cuando el destino tiene un usuario activo con el mismo.",
       "leftAside": "Dejado aparte, no escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "el destino no tiene ningún registro {{parent}} con el Id que nombra, fuera de la ejecución",
@@ -11215,6 +11218,7 @@
       "wholeReadBound": "Error interno: {{object}} tiene más filas de las que un clon de toda la org lee por completo{{limit}}, y el control antes de la ejecución debería haberlo rechazado. La ejecución se detuvo en vez de escribir una parte: aumente sandforge.forge.maxRecordsPerObject, o deje fuera el objeto.",
       "leftOut": {
         "uncounted": "Los registros {{object}} bajo los registros clonados que nombran, en {{fields}}, un registro fuera del clon no se pudieron contar: se dejaron fuera, ya que no se pueden escribir sin él. Un clon que parta de esos registros {{parents}} los trae.",
+        "usersKept": "El que nombra un usuario se trae cuando el clon conserva los mismos propietarios (--owners same).",
         "underAParent_one": "{{count}} registro {{object}} bajo los registros clonados se dejó fuera: nombra, en {{fields}}, un registro fuera del clon, sin el cual no se puede escribir. Un clon que parta de ese registro {{parents}} lo trae.",
         "underAParent_other": "{{count}} registros {{object}} bajo los registros clonados se dejaron fuera: cada uno nombra, en {{fields}}, un registro fuera del clon, sin el cual no se puede escribir. Un clon que parta de esos registros {{parents}} los trae.",
         "atLeastUnderAParent_one": "Al menos {{count}} registro {{object}} bajo los registros clonados se dejó fuera: nombra, en {{fields}}, un registro fuera del clon, sin el cual no se puede escribir. Un clon que parta de ese registro {{parents}} lo trae.",

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { runNoteWords } from '@sandforge/shared';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../../core/common/wideRead.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import type { LeftOutRows } from '../ScopedSoqlBuilder.js';
@@ -77,6 +78,15 @@ describe('leftOutForAParent', () => {
     for (const said of [counted, refused]) {
       expect(said?.samples[0].messages[0]).toContain(way);
     }
+    // The page says each of them in its own language.
+    expect(
+      [counted, refused].map((said) =>
+        runNoteWords(said?.samples[0].messages[0] ?? '')?.words.map(({ key }) => key),
+      ),
+    ).toEqual([
+      ['runNotes.forge.leftOut.underAParent', 'runNotes.forge.leftOut.usersKept'],
+      ['runNotes.forge.leftOut.uncounted', 'runNotes.forge.leftOut.usersKept'],
+    ]);
     // Kept already, the ones left out name a contact: nothing of it is said.
     const kept = await note({
       objectApiName: 'CaseTeamMember',

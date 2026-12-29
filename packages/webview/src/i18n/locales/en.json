@@ -11073,6 +11073,9 @@
     "forge": {
       "notWritten": "Not written: {{field}} may not be left empty, and {{why}}.",
       "notWrittenNames": "Not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
+      "noSuchUser": "Not written: {{field}} may not be left empty, and names a user the target has nobody for.",
+      "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it. From the command line, take the run back with --remove, then run it again.",
+      "keepTheOwners": "A run that keeps the owners (--owners same) finds it by username, when the target has an active user of the same one.",
       "leftAside": "Left aside, not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
       "held": {
         "noneInTarget": "the target holds no {{parent}} record of the id it names, outside the run",
@@ -11215,6 +11218,7 @@
       "wholeReadBound": "Internal error: {{object}} holds more rows than a clone of the whole org reads whole{{limit}}, and the check before the run should have refused it. The run stopped rather than write part of it: raise sandforge.forge.maxRecordsPerObject, or leave the object out.",
       "leftOut": {
         "uncounted": "The {{object}} records under the records cloned that name, in {{fields}}, a record outside the clone could not be counted: any such record was left out, as it cannot be written without it. A clone that starts from those {{parents}} records brings them.",
+        "usersKept": "One that names a user comes when the clone keeps the same owners (--owners same).",
         "underAParent_one": "{{count}} {{object}} record under the records cloned was left out: it names, in {{fields}}, a record outside the clone, which it cannot be written without. A clone that starts from that {{parents}} record brings it.",
         "underAParent_other": "{{count}} {{object}} records under the records cloned were left out: each names, in {{fields}}, a record outside the clone, which it cannot be written without. A clone that starts from those {{parents}} records brings them.",
         "atLeastUnderAParent_one": "At least {{count}} {{object}} record under the records cloned was left out: it names, in {{fields}}, a record outside the clone, which it cannot be written without. A clone that starts from that {{parents}} record brings it.",

@@ -11073,6 +11073,9 @@
     "forge": {
       "notWritten": "Não gravado: {{field}} não pode ficar vazio, e {{why}}.",
       "notWrittenNames": "Não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
+      "noSuchUser": "Não gravado: {{field}} não pode ficar vazio, e nomeia um usuário que não tem equivalente no destino.",
+      "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, Repetir falhos o grava depois. Na linha de comando, retire a execução com --remove e execute-a de novo.",
+      "keepTheOwners": "Uma execução que mantém os proprietários (--owners same) o encontra pelo nome de usuário, quando o destino tem um usuário ativo com o mesmo.",
       "leftAside": "Deixado de lado, não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "o destino não tem nenhum registro {{parent}} com o Id que ele nomeia, fora da execução",
@@ -11215,6 +11218,7 @@
       "wholeReadBound": "Erro interno: {{object}} tem mais linhas do que um clone da org inteira lê por completo{{limit}}, e a verificação antes da execução deveria tê-lo recusado. A execução parou em vez de gravar uma parte: aumente sandforge.forge.maxRecordsPerObject, ou deixe o objeto de fora.",
       "leftOut": {
         "uncounted": "Os registros {{object}} sob os registros clonados que nomeiam, em {{fields}}, um registro fora do clone não puderam ser contados: foram deixados de fora, pois não podem ser gravados sem ele. Um clone que parta desses registros {{parents}} os traz.",
+        "usersKept": "O que nomeia um usuário vem quando o clone mantém os mesmos proprietários (--owners same).",
         "underAParent_one": "{{count}} registro {{object}} sob os registros clonados foi deixado de fora: ele nomeia, em {{fields}}, um registro fora do clone, sem o qual não pode ser gravado. Um clone que parta desse registro {{parents}} o traz.",
         "underAParent_other": "{{count}} registros {{object}} sob os registros clonados foram deixados de fora: cada um nomeia, em {{fields}}, um registro fora do clone, sem o qual não pode ser gravado. Um clone que parta desses registros {{parents}} os traz.",
         "atLeastUnderAParent_one": "Pelo menos {{count}} registro {{object}} sob os registros clonados foi deixado de fora: ele nomeia, em {{fields}}, um registro fora do clone, sem o qual não pode ser gravado. Um clone que parta desse registro {{parents}} o traz.",

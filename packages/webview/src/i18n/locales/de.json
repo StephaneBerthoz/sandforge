@@ -11073,6 +11073,9 @@
     "forge": {
       "notWritten": "Nicht geschrieben: {{field}} darf nicht leer bleiben, und {{why}}.",
       "notWrittenNames": "Nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Datensatz {{parent}}, {{why}}.",
+      "noSuchUser": "Nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Benutzer, für den es im Ziel keine Entsprechung gibt.",
+      "giveTheUser": "Legen Sie im Ziel einen aktiven Benutzer mit demselben Benutzernamen an. In VS Code schreibt „Fehlgeschlagene wiederholen“ ihn dann. In der Befehlszeile nehmen Sie den Lauf mit --remove zurück und führen ihn erneut aus.",
+      "keepTheOwners": "Ein Lauf, der die Besitzer beibehält (--owners same), findet ihn über den Benutzernamen, wenn das Ziel einen aktiven Benutzer mit demselben hat.",
       "leftAside": "Beiseitegelassen, nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Datensatz {{parent}}, {{why}}.",
       "held": {
         "noneInTarget": "das Ziel enthält außerhalb des Laufs keinen Datensatz {{parent}} mit der genannten ID",
@@ -11215,6 +11218,7 @@
       "wholeReadBound": "Interner Fehler: {{object}} enthält mehr Zeilen, als ein Klon der gesamten Org vollständig liest{{limit}}, und die Prüfung vor dem Lauf hätte ihn ablehnen müssen. Der Lauf hielt an, statt nur einen Teil zu schreiben: Erhöhen Sie sandforge.forge.maxRecordsPerObject oder lassen Sie das Objekt weg.",
       "leftOut": {
         "uncounted": "Die Datensätze {{object}} unter den geklonten Datensätzen, die in {{fields}} einen Datensatz außerhalb des Klons nennen, konnten nicht gezählt werden: Sie wurden weggelassen, da sie ohne ihn nicht geschrieben werden können. Ein Klon, der von diesen Datensätzen {{parents}} ausgeht, bringt sie mit.",
+        "usersKept": "Einer, der einen Benutzer nennt, kommt mit, wenn der Klon dieselben Besitzer beibehält (--owners same).",
         "underAParent_one": "{{count}} Datensatz {{object}} unter den geklonten Datensätzen wurde weggelassen: Er nennt in {{fields}} einen Datensatz außerhalb des Klons, ohne den er nicht geschrieben werden kann. Ein Klon, der von diesem Datensatz {{parents}} ausgeht, bringt ihn mit.",
         "underAParent_other": "{{count}} Datensätze {{object}} unter den geklonten Datensätzen wurden weggelassen: Jeder nennt in {{fields}} einen Datensatz außerhalb des Klons, ohne den er nicht geschrieben werden kann. Ein Klon, der von diesen Datensätzen {{parents}} ausgeht, bringt sie mit.",
         "atLeastUnderAParent_one": "Mindestens {{count}} Datensatz {{object}} unter den geklonten Datensätzen wurde weggelassen: Er nennt in {{fields}} einen Datensatz außerhalb des Klons, ohne den er nicht geschrieben werden kann. Ein Klon, der von diesem Datensatz {{parents}} ausgeht, bringt ihn mit.",

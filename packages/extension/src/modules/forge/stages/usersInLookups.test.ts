@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { runNoteWords } from '@sandforge/shared';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   canNameAUserToo,
@@ -116,6 +117,11 @@ describe('rowsOfNobodyThere', () => {
         '--owner-map on the command line). For a mapping, or from the command line, delete ' +
         'what the run created with --remove, then run it again.',
     });
+    // What the run says of the row, the page says in its own language.
+    expect(runNoteWords(`Not written: ${held.get(1)?.reason}`)?.words).toEqual([
+      { key: 'runNotes.forge.noSuchUser', params: { field: 'MemberId' } },
+      { key: 'runNotes.forge.giveTheUser', params: {} },
+    ]);
     // Never the contact, whose copy the run knows of.
     expect(users.learn).toHaveBeenCalledWith([ADA, BEN, CY], { absentById: false });
   });
@@ -139,6 +145,11 @@ describe('rowsOfNobodyThere', () => {
     expect([...held.keys()]).toEqual([2, 3]);
     expect(held.get(2)?.reason).toContain('(--owners same)');
     expect(held.get(2)?.reason).toContain('(--owner-map)');
+    const words = runNoteWords(`Not written: ${held.get(2)?.reason}`)?.words;
+    expect(words?.map(({ key }) => key)).toEqual([
+      'runNotes.forge.noSuchUser',
+      'runNotes.forge.keepTheOwners',
+    ]);
   });
 
   it('sends the rows of a user mapped to one of the target for that one, when nobody there is the same', async () => {

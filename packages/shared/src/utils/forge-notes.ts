@@ -226,6 +226,20 @@ export const FORGE_LISTS: WordingLists = {
 const HELD_SENTENCES: readonly Wording[] = [
   wording('runNotes.forge.notWritten', `Not written: ${MAY_NOT_BE_EMPTY}{{why:held}}.`),
   wording('runNotes.forge.notWrittenNames', `Not written: ${NAMES_A_RECORD}`),
+  wording(
+    'runNotes.forge.noSuchUser',
+    `Not written: ${MAY_NOT_BE_EMPTY}names a user the target has nobody for.`,
+  ),
+  wording(
+    'runNotes.forge.giveTheUser',
+    'Give the target an active user of the same username. In VS Code, Retry failed then writes ' +
+      'it. From the command line, take the run back with --remove, then run it again.',
+  ),
+  wording(
+    'runNotes.forge.keepTheOwners',
+    'A run that keeps the owners (--owners same) finds it by username, when the target has an ' +
+      'active user of the same one.',
+  ),
   wording('runNotes.forge.leftAside', `Left aside, not written: ${NAMES_A_RECORD}`),
   wording(
     'runNotes.forge.namedByHeld',
@@ -412,6 +426,10 @@ const OBJECT_SENTENCES: readonly Wording[] = [
     'The {{object}} records under the records cloned that name, in {{fields}}, a record outside ' +
       `the clone ${NOT_COUNTED}such record was left out, as it cannot be written without it. A ` +
       'clone that starts from those {{parents}} records brings them.',
+  ),
+  wording(
+    'runNotes.forge.leftOut.usersKept',
+    'One that names a user comes when the clone keeps the same owners (--owners same).',
   ),
   wording('runNotes.forge.leftOut.atLeastUnderAParent', `At least ${UNDER_A_PARENT}`),
   wording('runNotes.forge.leftOut.underAParent', UNDER_A_PARENT),
