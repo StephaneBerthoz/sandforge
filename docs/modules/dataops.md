@@ -1154,16 +1154,19 @@ sends no Bulk API batch.
   neither refused nor left; a restore brings it back from the recycle bin, as
   it does any record deleted since a backup
 - **Created during the run.** Once every object was read to its end, the run
-  counts the records created since it began, by the org's clock, in a range
-  a slice had masked, and past the last slice: no backup holds them, and they
-  were not masked. The result says how many, the run ends partial, and Resume
-  masks them, each such range a slice of its own, marked late, backed up
-  first. A count the org refuses is said with the object, as records that may
-  have been left: the run ends partial, exit code 3 on the command line, its
-  set open (`slices.lateNotCounted`), and Resume counts them again and masks
-  those it finds. One a load or a trigger inserted before the run read its
-  range, and that the org showed only after, is not counted: mask while neither
-  is at work
+  counts the records past the last slice, and, in each range a slice had
+  masked, those created since an hour before that slice was read, by the org's
+  clock, that no slice holds: one request a range, and where some are that
+  recent, one more per 2,000 of them, to tell by Id those the slices hold. No
+  backup holds the others, and they were not masked. The hour is for a load or
+  a trigger already at work, as in a run of whole objects. The result says how
+  many, the run ends partial, and Resume masks them, each such range a slice of
+  its own, marked late, backed up first. A count the org refuses is said with
+  the object, as records that may have been left: the run ends partial, exit
+  code 3 on the command line, its set open (`slices.lateNotCounted`), and Resume
+  counts them again and masks those it finds. It does not find a record loaded
+  with a creation date set in the past, nor one whose transaction had been open
+  for more than an hour as its range was read: stop such a load first
 - **What it says at the end.** One row per slice -- the records its backup
   holds, masked, refused, deleted since, and its state -- then the records
   created during the run, and **Open the set in Backups**. A run that left

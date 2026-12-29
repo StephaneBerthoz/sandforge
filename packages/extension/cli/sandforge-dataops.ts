@@ -353,7 +353,8 @@ back.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
-at its end the records created during it in a range a slice masked, which
+at its end the records created during it in a range a slice masked, those a load
+had inserted within the hour before the slice was read among them, which
 --resume masks with a slice of their own. The key the run hashes and draws its
 people with is kept in the store's keys/ until its set is done or given up, so a
 resume, in another process too, masks the same values the same way. While the

@@ -316,11 +316,13 @@ import {
   lateUnreadSentence,
 } from '../../modules/dataops/slices/setReach.js';
 import {
-  lateCountStatement,
-  sliceStatement,
-  tailCountStatement,
-  type SliceBounds,
-} from '../../modules/dataops/slices/sliceStatement.js';
+  countLateRows,
+  LATE_IDS_A_PAGE,
+  lateBoundsOf,
+  tookLateRows,
+  type LateRowsReads,
+} from '../../modules/dataops/slices/lateRows.js';
+import { sliceStatement, type SliceBounds } from '../../modules/dataops/slices/sliceStatement.js';
 import {
   bytesWords,
   diskNeeded,
@@ -5846,69 +5848,44 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Of a set whose every object was read to its end, count what was created
-   * while the runs went: past each object's last slice, a read of its own;
-   * then in the ranges its slices masked, once a count over all of them says
-   * there are any, slice by slice, created since that slice was read. A
-   * count the org refuses is logged, and said with the run's end.
+   * What the count of a set's late rows reads (`lateRows.ts`).
    *
-   * @returns The objects whose late rows were not counted, each with why.
+   * @param onRequest - Called after each request the org answered.
+   * @param halted - Whether the run is to make no call more.
    */
-  private async countLateRows(
+  private lateRowsReads(
     conn: Connection,
-    set: Pick<BackupSet, 'setId' | 'serverStartedAt' | 'objects'>,
-    onRequest: () => void,
-  ): Promise<string[]> {
-    const unread: string[] = [];
-    for (const entry of set.objects) {
-      const where = maskedRowsOf(entry.objectApiName, entry.where);
-      const count = async (soql: string): Promise<number> => {
-        const answer = await throughArchive(conn, entry.objectApiName).query(soql);
-        onRequest();
+    onRequest: (context: string) => void,
+    halted: () => boolean,
+  ): LateRowsReads {
+    return {
+      count: async (objectApiName, soql) => {
+        const answer = await throughArchive(conn, objectApiName).query(soql);
+        onRequest(`dataops:anonymize count ${objectApiName}`);
         return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
-      };
-      try {
-        entry.lateCounted = true;
-        const ranges = entry.slices.filter((s) => !s.late && s.lastId !== undefined);
-        const lastEnd = ranges.at(-1)?.lastId;
-        const tail = await count(
-          lastEnd !== undefined
-            ? tailCountStatement(entry.objectApiName, where, lastEnd)
-            : `SELECT COUNT() FROM ${entry.objectApiName}${rowsOfTheRun(where, undefined)}`,
-        );
-        if (tail > 0) {
-          entry.tailLeft = tail;
-          entry.done = false;
-        } else {
-          delete entry.tailLeft;
-        }
-        const since = set.serverStartedAt;
-        if (lastEnd === undefined || since === undefined) continue;
-        const late = await count(
-          lateCountStatement(entry.objectApiName, where, since, { untilId: lastEnd }),
-        );
-        if (late === 0) continue;
-        for (const slice of ranges) {
-          if (slice.lastId === undefined) continue;
-          const left = await count(
-            lateCountStatement(entry.objectApiName, where, slice.readSince ?? since, {
-              ...(slice.afterId !== undefined ? { afterId: slice.afterId } : {}),
-              untilId: slice.lastId,
-            }),
-          );
-          if (left > 0) slice.lateLeft = left;
-          else delete slice.lateLeft;
-        }
-      } catch (err: unknown) {
-        delete entry.lateCounted;
-        this.deps.log(
-          `[WARN] dataops: the ${entry.objectApiName} records created during set ` +
-            `${set.setId} were not counted: ${extractErrorMessage(err)}`,
-        );
-        unread.push(`${entry.objectApiName} (${extractErrorMessage(err)})`);
+      },
+      page: async ({ objectApiName, where }, bounds) => {
+        const page = await idPage(conn, objectApiName, where, bounds, LATE_IDS_A_PAGE);
+        onRequest(`dataops:anonymize query ${objectApiName}`);
+        return page;
+      },
+      held: (entry, slice) => this.heldInRange(entry, slice),
+      halted,
+      log: this.deps.log,
+    };
+  }
+
+  /** The Ids held in a range by its slice and the slices of its late rows. */
+  private async heldInRange(entry: BackupSetObject, range: BackupSlice): Promise<Set<string>> {
+    const held = new Set<string>();
+    for (const slice of entry.slices) {
+      if (slice !== range && slice.lateOf !== range.index) continue;
+      if (slice.state === 'pending') continue;
+      for await (const batch of await this.backupBatches(slice.snapshotId, entry.objectApiName)) {
+        for (const row of batch) if (typeof row.Id === 'string') held.add(row.Id);
       }
     }
-    return unread;
+    return held;
   }
 
   /**
@@ -6562,6 +6539,8 @@ export class DataOpsHandler implements DomainHandler {
       };
       /** Where the org's API usage stood when the run stopped on it, if it did. */
       const usageAtStop = (): SforceLimitInfo | undefined => apiLimit;
+      /** Whether the run is to make no call more: a cancel, or the org's day. */
+      const halted = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
 
       // Every object is counted before the guard is asked and before anything
       // is written. The guard was asked first, with no count: a production
@@ -6572,7 +6551,8 @@ export class DataOpsHandler implements DomainHandler {
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
       // What came during the runs before and was not counted is, and masked by this one.
-      if (sliceSet) await this.countLateRows(conn, lateToCount(sliceSet), () => requestsSent++);
+      const lateReads = this.lateRowsReads(conn, noteApiUsage, halted);
+      if (sliceSet) await countLateRows(lateToCount(sliceSet), lateReads);
       /** The objects of a run in slices counted by the org's approximate figure. */
       const approximate = new Set<string>();
       for (const objectName of plannedObjects) {
@@ -7044,8 +7024,6 @@ export class DataOpsHandler implements DomainHandler {
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work);
-      /** Whether the run is to make no call more: a cancel, or the org's day. */
-      const halted = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
       /** A page of an object the run holds to, by Id. */
       const idsOf = async (w: MaskingWork, bounds: SliceBounds, read: string): Promise<IdPage> => {
         const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize, read);
@@ -7258,19 +7236,6 @@ export class DataOpsHandler implements DomainHandler {
           }
         }
 
-        /** The ids held in a range by its slice and the slices of its late rows: not masked twice. */
-        const heldIn = async (behind: BackupSlice): Promise<Set<string>> => {
-          const held = new Set<string>();
-          for (const slice of entry.slices) {
-            if (slice !== behind && slice.lateOf !== behind.index) continue;
-            if (slice.state === 'pending') continue;
-            for await (const batch of await this.backupBatches(slice.snapshotId, safeObj)) {
-              for (const row of batch) if (typeof row.Id === 'string') held.add(row.Id);
-            }
-          }
-          return held;
-        };
-
         /** Mask a slice from its snapshot's file, past the row the run stopped at in it. */
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
@@ -7410,15 +7375,12 @@ export class DataOpsHandler implements DomainHandler {
               return 'stopped';
             }
             const bounds: SliceBounds = behind
-              ? {
-                  ...(slice.afterId !== undefined ? { afterId: slice.afterId } : {}),
-                  ...(behind.lastId !== undefined ? { untilId: behind.lastId } : {}),
-                  createdSince: behind.readSince ?? set.serverStartedAt ?? set.startedAt,
-                }
+              ? lateBoundsOf(behind, set, slice.afterId)
               : slice.afterId !== undefined
                 ? { afterId: slice.afterId }
                 : {};
-            const held = behind ? await heldIn(behind) : undefined;
+            // What its slices hold already is not masked twice.
+            const held = behind ? await this.heldInRange(entry, behind) : undefined;
             // Said as it goes: the slice is backed up before it is masked.
             const about = slicesFor(Math.max(tally.total, doneWith(tally)), slice.sizeUsed);
             sliceStep = `slice ${slice.index} of about ${Math.max(about, slice.index)}`;
@@ -7453,18 +7415,13 @@ export class DataOpsHandler implements DomainHandler {
               sliceStop = { code: taken.code, message: this.sliceNotTakenMessage(safeObj, taken) };
               return 'stopped';
             }
-            if (taken.lastId === undefined) {
-              // Nothing past the last slice: the object is in slices whole,
-              // or the late rows of a range were all taken.
+            if (taken.lastId === undefined || (behind && taken.rows === 0)) {
+              // Nothing past the last slice: the object is in slices whole.
+              // Or, of those read again in a range, none its slices do not hold.
               await this.removeBackup(`backup:${slice.snapshotId}`);
               entry.slices = entry.slices.filter((s) => s !== slice);
-              if (behind) {
-                delete behind.lateLeft;
-                delete behind.lateAfterId;
-                if (taken.readSince) behind.readSince = taken.readSince;
-              } else {
-                entry.done = true;
-              }
+              if (behind) tookLateRows(behind, taken);
+              else entry.done = true;
               keepSlicePosition();
               continue;
             }
@@ -7473,16 +7430,7 @@ export class DataOpsHandler implements DomainHandler {
             slice.sizeUsed = taken.sizeUsed;
             slice.takenAt = new Date().toISOString();
             if (taken.readSince) slice.readSince = taken.readSince;
-            if (behind) {
-              // A slice of late rows that came back full may leave more of them.
-              if (taken.read < taken.sizeUsed) {
-                delete behind.lateLeft;
-                delete behind.lateAfterId;
-                if (taken.readSince) behind.readSince = taken.readSince;
-              } else {
-                behind.lateAfterId = taken.lastId;
-              }
-            }
+            if (behind) tookLateRows(behind, taken);
             slice.state = 'masking';
             progress.slice = { setId: set.setId, index: slice.index };
             delete progress.afterId;
@@ -7902,9 +7850,7 @@ export class DataOpsHandler implements DomainHandler {
       // no snapshot holds those rows, so they are left, and said.
       if (sliceSet) {
         if (!cancelled && !usageAtStop() && !sliceStop) {
-          lateUnread = await this.countLateRows(conn, sliceSet, () => {
-            requestsSent++;
-          });
+          lateUnread = await countLateRows(sliceSet, lateReads);
         }
         for (const t of tallies) {
           const entry = sliceSet.objects.find((o) => o.objectApiName === t.objectApiName);

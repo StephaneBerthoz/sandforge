@@ -45,6 +45,11 @@ const CREATED_DATE = 'CreatedDate';
  */
 const LOOKED_BACK_MS = 60 * 60 * 1_000;
 
+/** The moment {@link LOOKED_BACK_MS} before one, as an org's clock gave it. */
+export function lookedBackFrom(at: string): string {
+  return new Date(Date.parse(at) - LOOKED_BACK_MS).toISOString();
+}
+
 /** What is asked of the org. */
 export interface MeanwhileOrg<T extends MaskedWork> extends RunUserOrg {
   /** Its time now. */
@@ -307,7 +312,7 @@ async function lookedForFrom(
     () => Number.NaN,
   );
   const ahead = Number.isFinite(now) ? machine - now : 0;
-  return new Date(began - ahead - LOOKED_BACK_MS).toISOString();
+  return lookedBackFrom(new Date(began - ahead).toISOString());
 }
 
 /**

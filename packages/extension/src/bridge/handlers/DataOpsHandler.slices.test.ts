@@ -889,6 +889,71 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(set?.state).toBe('done');
   });
 
+  describe('beside rows a load inserted minutes before the run began', () => {
+    const BEGAN = Date.parse('2026-11-14T10:00:00.000Z');
+    /** Created five minutes before the run began, on the org's clock. */
+    const RECENT = new Date(BEGAN - 5 * 60_000).toISOString();
+
+    /** 2,500 contacts, three of them the load's; `shown`, a fourth the org shows once the run read past it. */
+    function orgLoaded(shown: boolean): SlicedOrg {
+      let clock = BEGAN;
+      const contacts = contactsOf(2500, 2);
+      for (const row of contacts.slice(4, 7)) row.CreatedDate = RECENT;
+      let inserted = !shown;
+      const org = orgOf(contacts, {
+        now: () => (clock += 1000),
+        beforeQuery: (soql) => {
+          // The load ends once the first slice was read: the org shows its row from then on.
+          if (!inserted && soql.includes(`Id > '${idOf(2000)}'`) && soql.includes('LIMIT 1000')) {
+            inserted = true;
+            org.insert({
+              ...contactsOf(1)[0]!,
+              Id: idOf(3),
+              Email: 'late@example.com',
+              CreatedDate: RECENT,
+            });
+          }
+        },
+      });
+      return org;
+    }
+
+    it('counts the one the org showed once the run had read past it, and a resume masks that one alone', async () => {
+      const org = orgLoaded(true);
+
+      await send('dataops:anonymize', MASK);
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'partial',
+        slices: { lateRecords: 1, state: 'open' },
+      });
+      expect(org.row(idOf(3))?.Email).toBe('late@example.com');
+
+      const resumeFrom = await checkpointId();
+      timeline.length = 0;
+      await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        slices: { state: 'done' },
+      });
+      expect(updated()).toEqual([idOf(3)]);
+      expect(org.row(idOf(3))?.Email).not.toBe('late@example.com');
+      expect(await verification()).toMatchObject({ verdict: 'clean', totals: { verified: 2501 } });
+    });
+
+    it('leaves out those its slices hold: with no other, the run ends its set in success', async () => {
+      orgLoaded(false);
+
+      await send('dataops:anonymize', MASK);
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        slices: { lateRecords: 0, state: 'done' },
+      });
+    });
+  });
+
   it('masks a slice from its snapshot, never from the org: a row created in its range as it is masked keeps its values (I1)', async () => {
     // Created just after the first slice was backed up: before the next
     // statement the org answers, whatever the run sends then.
