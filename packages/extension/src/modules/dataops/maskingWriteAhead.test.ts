@@ -314,6 +314,7 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
       journals,
       sets: () => new BackupSetStore(config),
       templateOf: () => undefined,
+      writtenByOthers: () => [],
       isKept: () => false,
     }).saidOn('org-1');
 

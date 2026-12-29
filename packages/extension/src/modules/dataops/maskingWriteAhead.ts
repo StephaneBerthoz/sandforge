@@ -1130,7 +1130,10 @@ export class MaskingJournals {
     of: NotesOf,
   ): string | undefined {
     const { orgId, templateId } = run;
-    const goingOn = this.goingOn(checkpoints, run, of);
+    // A journal no line of which reads names its line by its file, and no run:
+    // one whose note says no line may be what writes it now.
+    const unnamed = file !== undefined && journal === undefined;
+    const goingOn = this.goingOn(checkpoints, run, unnamed ? { line: of.line } : of);
     if (goingOn !== undefined) return goingOn;
     // A set of slices left open keeps its place in the same entry, and is what a resume carries on.
     const inSlices = checkpoints

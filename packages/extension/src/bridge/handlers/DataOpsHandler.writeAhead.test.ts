@@ -24,6 +24,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { askedOfMasking } from '../../modules/dataops/maskingLine.js';
 import type { MaskingJournals } from '../../modules/dataops/maskingWriteAhead.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
@@ -1038,6 +1039,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         fingerprint: 'a'.repeat(64),
         savedAt: '2026-12-01T10:00:00.000Z',
         objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+        // Of the same objects as the run beside it, so kept in its place.
+        asked: askedOfMasking(POINTS, POINTS.objects),
       });
       const { journals: journalsOfIt } = processOver().handler as unknown as {
         journals: MaskingJournals;
@@ -1053,8 +1056,9 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     it('resumes no run that another program still writes, its note and its journal not reading', async () => {
       await runTwoKilled(true);
       writeFileSync(journalFile(), 'cut\n');
-      const note = 'anonymization:writing:org-1:tpl-contact-points:run-2';
-      expect(config.has(note)).toBe(true);
+      const [note, ...others] = config.getKeysByPrefix('anonymization:writing');
+      expect(note).toContain(':run-2');
+      expect(others).toEqual([]);
       config.set(note, { v: 2 }, 'anonymizationCheckpoints');
       // What a masking notes for the other programs of the machine as it begins, in the process that started this one.
       const orgId = '00D000000000001AAA';
