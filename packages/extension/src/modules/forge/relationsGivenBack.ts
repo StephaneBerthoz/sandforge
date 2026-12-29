@@ -236,12 +236,18 @@ export async function relationsToGiveBack(
   };
 }
 
-/** How a removal ended once they are counted: one that left some is no success. */
+/**
+ * How a removal ended once they are counted: one that left some is no
+ * success, and one that emptied some is no failure, whatever became of the
+ * run's records.
+ */
 export function removalStatusWithRelations(
   status: ForgeUndoStatus,
   said: ForgeRelationsGivenBack | undefined,
 ): ForgeUndoStatus {
-  return status === 'success' && said && relationsLeftOf(said) > 0 ? 'partial' : status;
+  if (!said) return status;
+  const partial = status === 'success' ? relationsLeftOf(said) > 0 : said.givenBack > 0;
+  return partial && status !== 'cancelled' ? 'partial' : status;
 }
 
 /** What a removal gave back and what the org refused of them, for the audit trail. */

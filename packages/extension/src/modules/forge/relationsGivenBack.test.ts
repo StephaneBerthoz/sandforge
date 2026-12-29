@@ -344,7 +344,11 @@ describe('what a removal says of them', () => {
     expect(relationsLeftOf(said)).toBe(3);
     expect(relationsLeftOf({ ...said, keptChanged: 0, refused: 0 })).toBe(0);
     expect(removalStatusWithRelations('success', said)).toBe('partial');
-    expect(removalStatusWithRelations('failure', said)).toBe('failure');
+    // Every record refused, two relations emptied all the same: not a removal
+    // that did nothing.
+    expect(removalStatusWithRelations('failure', said)).toBe('partial');
+    expect(removalStatusWithRelations('failure', { ...said, givenBack: 0 })).toBe('failure');
+    expect(removalStatusWithRelations('cancelled', said)).toBe('cancelled');
     expect(removalStatusWithRelations('success', { ...said, keptChanged: 0, refused: 0 })).toBe(
       'success',
     );
