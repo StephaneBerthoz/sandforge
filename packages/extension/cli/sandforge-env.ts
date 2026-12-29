@@ -100,6 +100,14 @@ import {
   type CommandRunner,
   type SpawnOptions,
 } from './scriptRunner.js';
+import {
+  stagingAccepted,
+  stagingAnswered,
+  stagingHeard,
+  stagingHeldBack,
+  stagingQuestion,
+  type StagingAnswer,
+} from './env/envStaging.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { SfSessionError, doctorSentence, withoutDoctor } from './sfFailure.js';
@@ -228,6 +236,7 @@ import {
   planChanges,
   planDrifts,
   planLines,
+  planRefusals,
   refusalsOfAnswer,
   refusalsOfRun,
   refusedJson,
@@ -347,7 +356,7 @@ plan:
   --quick                    skip the dry runs and the removal previews: no counts, and no word
                              on what the org holds, so --fail-on-drift does not go with it
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,
-  --accept-user-emails, --accept-no-state
+  --accept-user-emails, --accept-no-state, --accept-staging
                              plan what apply would do with them; --out keeps them with the plan
   --accept-other-masking     plan what apply would do with it; --out does not keep it
   --out <file>               keep the plan in <file>, for apply --plan: outside the repository
@@ -383,6 +392,13 @@ apply:
                              of: records an earlier apply left there would be created twice; on a
                              terminal, without --yes, the alias typed at the question accepts it,
                              unless the journal directory keeps runs of the environment
+  --accept-staging           apply to a sandbox marked Staging on the extension's Organizations
+                             page, which may hold real data, what SandForge asks about there: a
+                             delete, a replay, accesses taken back, more than 10,000 records
+                             masked. On a terminal the question says the mark, and the alias
+                             typed answers it; without it the plan refuses an apply --yes
+                             (STAGING_UNCONFIRMED). A frozen resource is refused there, and no
+                             flag lifts it (STAGING_ORG)
   --handoff <file.md>        write the handoff note there once the apply ended, outside the
                              repository that holds the file unless --out-in-repository; without
                              it, a file whose audits ask handoff: true keeps it in handoff/ of
@@ -411,8 +427,10 @@ destroy:
                              records of the checkpoint's objects in the hour before: on a
                              sandbox or a Developer Edition, refused without it (exit 1),
                              unless the file says checkpoint.reset.refuseWhenActive: false
-  --accept-staging           with --rewind and --yes, rewind a sandbox marked Staging on the
-                             extension's Organizations page, which may hold real data
+  --accept-staging           with --yes, take the environment back from a sandbox marked Staging
+                             on the extension's Organizations page, which may hold real data, or
+                             rewind it: refused without it (STAGING_UNCONFIRMED); on a terminal
+                             the question says the mark, and the alias typed answers it
   --yes                      as for apply
 reset:
   --accept-automation        rewind although the org runs automation as records are written back
@@ -422,7 +440,7 @@ reset:
                              deletes
   --accept-unseen            as for destroy --rewind
   --accept-people-at-work    as for destroy --rewind
-  --accept-staging           as for destroy --rewind
+  --accept-staging           as for destroy
   --yes                      as for apply
 audit:
   --save                     keep the scheduled jobs read, in audits/ of the journal directory by
@@ -552,11 +570,13 @@ checkpoint the file asks that its script refuses, a
 production source without anonymize or accept: { realData: true }, no checkpoint to reset or
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 --accept-unseen, a rewind refused for people at work without --accept-people-at-work
-(PEOPLE_ACTIVE), one of a sandbox marked Staging with --yes and without --accept-staging
-(STAGING_UNCONFIRMED), past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from
-before DataOps erased a person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds,
-is a day old or was refused when it was made, no state for output to
-read, a state recover of a state that reads, of another org or of a later SandForge, of a summary
+(PEOPLE_ACTIVE), a rewind of a sandbox marked Staging, or an apply or a destroy that deletes,
+replays or takes accesses back there, with --yes and without --accept-staging
+(STAGING_UNCONFIRMED), a frozen resource there (STAGING_ORG), a rewind past
+checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from before DataOps erased a
+person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds, is a day old or was
+refused when it was made, no state for output to read, a state recover of a state that reads, of
+another org or of a later SandForge, of a summary
 of another org or that does not read, of two runs of one rank, or of no run at all —, or nothing
 written; 2 a bad command line, a file that does not validate, or for init one that is there
 already, a variable not set, the journal directory or a dataset inside the file's repository, --out
@@ -609,6 +629,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-user-emails',
       '--accept-other-masking',
       '--accept-no-state',
+      '--accept-staging',
       '--out-in-repository',
     ],
     values: ['--file', '--org', '--alias', '--replace', '--out', '--summary'],
@@ -623,6 +644,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-user-emails',
       '--accept-other-masking',
       '--accept-no-state',
+      '--accept-staging',
       '--out-in-repository',
       '--yes',
     ],
@@ -715,7 +737,7 @@ export interface CliArgs {
   acceptUnseen: boolean;
   /** reset and destroy --rewind: rewind although people changed records in the hour before. */
   acceptPeopleAtWork: boolean;
-  /** reset and destroy --rewind: what a write to a sandbox marked Staging asks, answered. */
+  /** What is asked first in a sandbox marked Staging, answered: a delete there, a replay, a rewind. */
   acceptStaging: boolean;
   yes: boolean;
   /** plan: where to keep the plan for `apply --plan`, absolute. */
@@ -895,6 +917,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
       '--accept-emails',
       '--accept-user-emails',
       '--accept-no-state',
+      '--accept-staging',
     ];
     const given = own.filter((flag) => args.includes(flag));
     if (given.length > 0) {
@@ -920,7 +943,6 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
       '--accept-no-undo',
       '--accept-unseen',
       '--accept-people-at-work',
-      '--accept-staging',
     ]) {
       if (args.includes(flag)) {
         refuseLine(`${flag} goes with --rewind: a destroy by removal is no rewind.`);
@@ -1605,11 +1627,15 @@ async function previewRuns(
         checkpointStore: envCheckpointStoreOf(prepared.journalDir),
         ...(options.sweep === true ? { sweep: true } : {}),
       });
-      const given = withWhatResetsGaveBack(prepared.store, where);
+      const given = {
+        ...withWhatResetsGaveBack(prepared.store, where),
+        relayLine: stagingHeldBack,
+      };
       const ran = await prepared.runner(line.script, line.args, signal, given);
       let preview: EnvRunPreview;
       try {
-        preview = { n: run.n, preview: readPreviewOf(resource.kind, ran.stdout) };
+        const { stdout, ...staged } = stagingHeard(ran.stdout);
+        preview = { n: run.n, preview: readPreviewOf(resource.kind, stdout), ...staged };
       } catch (err: unknown) {
         if (!(err instanceof StepAnswerError)) throw err;
         runs.push({ n: run.n, failed: `exit ${ran.code}: ${lastLine(ran.stderr)}` });
@@ -1872,13 +1898,17 @@ async function dryRun(
         acceptEmails,
       );
       const line = withOtherMaskingAccepted(emailsAccepted, acceptOtherMasking);
-      const given = withWhatResetsGaveBack(prepared.store, {
-        organizationId: target.organizationId,
-        env: resolved.checked.file.name,
-      });
+      const given = {
+        ...withWhatResetsGaveBack(prepared.store, {
+          organizationId: target.organizationId,
+          env: resolved.checked.file.name,
+        }),
+        relayLine: stagingHeldBack,
+      };
       const ran = await prepared.runner(line.script, line.args, signal, given);
       try {
-        dryRuns[resource.name] = { answer: readDryRunOf(resource.kind, ran.stdout) };
+        const { stdout, ...staged } = stagingHeard(ran.stdout);
+        dryRuns[resource.name] = { answer: readDryRunOf(resource.kind, stdout), ...staged };
       } catch (err: unknown) {
         if (!(err instanceof StepAnswerError)) throw err;
         // Refused by its script before it counted anything, as the real run
@@ -1962,6 +1992,7 @@ async function planOf(
   args: CliArgs,
   say: (line: string) => void,
   signal: AbortSignal,
+  staging: StagingAnswer | undefined,
   seeds: Readonly<Record<string, number>> = {},
 ): Promise<{ plan: EnvPlan; dryRuns: Record<string, EnvDryRun> }> {
   const org = {
@@ -1981,6 +2012,7 @@ async function planOf(
     warnings: prepared.warnings,
     maskStores: maskStoresOf(prepared),
     acceptUserEmails: args.acceptUserEmails,
+    ...(staging !== undefined ? { staging } : {}),
     ...(Object.keys(usersUnknown).length > 0 ? { usersUnknown } : {}),
     ...(Object.keys(replayed).length > 0 ? { replayed } : {}),
     runModes: modesOfState(prepared.state, (path) =>
@@ -2713,10 +2745,28 @@ async function confirmed(
   return false;
 }
 
-/** The deps of an apply's or a destroy's steps. */
-function stepDeps(prepared: Prepared, deps: EnvCliDeps, say: (line: string) => void): EnvStepDeps {
+/**
+ * What answers for what a sandbox marked Staging is asked first: the line, or
+ * the question of a line that asks one.
+ */
+function stagingAnswerOf(args: CliArgs, asks: boolean): StagingAnswer | undefined {
+  return args.acceptStaging ? 'line' : asks ? 'question' : undefined;
+}
+
+/**
+ * The deps of an apply's or a destroy's steps.
+ *
+ * @param staging - Whether what a sandbox marked Staging is asked first was
+ *   accepted: each run that takes the flag is then handed it.
+ */
+function stepDeps(
+  prepared: Prepared,
+  deps: EnvCliDeps,
+  say: (line: string) => void,
+  staging = false,
+): EnvStepDeps {
   return {
-    runner: prepared.runner,
+    runner: stagingAccepted(prepared.runner, staging),
     store: prepared.store,
     locksDir: prepared.locksDir,
     journalDir: prepared.journalDir,
@@ -2758,11 +2808,13 @@ async function rewindVerb(
   const refused = rewindRefusalOf(input);
   if (refused !== undefined) throw stopWith(refused);
   for (const warning of prepared.warnings) say(`warning: ${warning}`);
-  if (verb === 'destroy') await usersTakenBackAfterRewind(prepared, args, deps, say);
+  const users = verb === 'destroy' && (await usersTakenBackAfterRewind(prepared, args, deps, say));
   let asked: AskedRewind | undefined;
   try {
-    if (!args.yes) asked = await askedRewind(prepared, input, args, deps, say);
-    const outcome = await rewindEnvironment(stepDeps(prepared, deps, say), input, asked);
+    if (!args.yes) asked = await askedRewind(prepared, input, args, deps, say, users);
+    // The mark was in the question answered: it answers for the users taken back after it too.
+    const staging = args.acceptStaging || asked?.preview.staging === true;
+    const outcome = await rewindEnvironment(stepDeps(prepared, deps, say, staging), input, asked);
     for (const line of rewindResultLines(outcome.result)) say(line);
     answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
     endWith(outcome.exitCode);
@@ -2776,6 +2828,10 @@ async function rewindVerb(
  * The rewind held at its question, once its alias was typed. Refused — by the
  * org, by its bounds, by an answer that is not the alias —, it is told no,
  * and ends having written nothing.
+ *
+ * @param users - Whether a sandbox marked Staging is asked about the users
+ *   taken back after it: the question says the mark, though the rewind itself
+ *   deletes nothing.
  */
 async function askedRewind(
   prepared: Prepared,
@@ -2783,6 +2839,7 @@ async function askedRewind(
   args: CliArgs,
   deps: EnvCliDeps,
   say: (line: string) => void,
+  users: boolean,
 ): Promise<AskedRewind> {
   const read = await stoppable(deps, 'reading what a rewind would do', (signal) =>
     previewEnvRewind(stepDeps(prepared, deps, say), input, signal),
@@ -2793,7 +2850,7 @@ async function askedRewind(
       FAILED_EXIT,
     );
   }
-  const { preview } = read;
+  const preview = users ? { ...read.preview, staging: true as const } : read.preview;
   let going = false;
   try {
     for (const line of rewindPreviewLines(input.verb, prepared.target.alias, preview)) say(line);
@@ -2804,7 +2861,7 @@ async function askedRewind(
     }
     // Nothing to ask of a rewind with nothing to write, nor of one its flags
     // have refused, which says why as it ends.
-    const asks = preview.differs && !preview.wouldBeRefused;
+    const asks = (preview.differs || users) && !preview.wouldBeRefused;
     if (asks && !(await confirmed(args, deps, rewindQuestionOf(input, preview), say))) {
       throw new Stop(
         { refusal: { code: 'DECLINED', message: 'Nothing was written.' } },
@@ -2812,7 +2869,7 @@ async function askedRewind(
       );
     }
     going = true;
-    return read;
+    return { ...read, preview };
   } finally {
     if (!going) await read.held.drop();
   }
@@ -2824,13 +2881,16 @@ async function askedRewind(
  * each is taken back by its own removal once the org is rewound. Refused
  * then, everyone's work since the first apply was already taken back and
  * the users were left as the environment set them up.
+ *
+ * @returns Whether the question of the rewind says the mark of a sandbox
+ *   marked Staging for them: accesses are taken back there.
  */
 async function usersTakenBackAfterRewind(
   prepared: Prepared,
   args: CliArgs,
   deps: EnvCliDeps,
   say: (line: string) => void,
-): Promise<void> {
+): Promise<boolean> {
   const previews = await stoppable(
     deps,
     'reading what the org runs as users are put back',
@@ -2850,12 +2910,21 @@ async function usersTakenBackAfterRewind(
   );
   const plan = destructionPlan({
     resolved: prepared.resolved,
-    org: { organizationId: prepared.target.organizationId, kind: prepared.target.kind },
+    org: {
+      organizationId: prepared.target.organizationId,
+      kind: prepared.target.kind,
+      alias: prepared.target.alias,
+    },
     state: prepared.state,
     previews,
+    staging: stagingAnswerOf(args, !args.yes),
   });
   const blocked = plan.actions.filter((action) => action.action === 'blocked');
-  if (blocked.length === 0) return;
+  if (blocked.length === 0) {
+    const [refusal] = planRefusals(plan);
+    if (refusal !== undefined) throw new Stop({ refusal }, FAILED_EXIT);
+    return plan.gates.staging?.accepted === false;
+  }
   throw new Stop(
     {
       refusal: {
@@ -2914,7 +2983,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         }
         const prepared = await prepare(args, deps, say);
         const { plan, dryRuns } = await stoppable(deps, 'planning', (signal) =>
-          planOf(prepared, args, say, signal),
+          planOf(prepared, args, say, signal, stagingAnswerOf(args, asksOnTerminal(args, deps))),
         );
         const audits = auditsPlanLineOf(prepared.resolved);
         for (const line of planLines(plan, 'apply', audits !== undefined ? { audits } : {})) {
@@ -2933,6 +3002,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
               ...(args.acceptEmails ? { acceptEmails: true } : {}),
               acceptNoState: args.acceptNoState,
               ...(args.acceptUserEmails ? { acceptUserEmails: true } : {}),
+              ...(args.acceptStaging ? { acceptStaging: true } : {}),
             },
             dryRuns,
             sandforgeVersion: sandforgeVersion(),
@@ -2983,6 +3053,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             ...saved.line,
             acceptEmails: saved.line.acceptEmails === true,
             acceptUserEmails: saved.line.acceptUserEmails === true,
+            acceptStaging: saved.line.acceptStaging === true,
           };
         }
         const prepared = await prepare(applied, deps, say);
@@ -2996,7 +3067,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           if (moved !== undefined) throw stopWith(moved);
         }
         const { plan, dryRuns } = await stoppable(deps, 'planning', (signal) =>
-          planOf(prepared, applied, say, signal, saved?.seeds),
+          planOf(prepared, applied, say, signal, stagingAnswerOf(applied, !args.yes), saved?.seeds),
         );
         if (saved !== undefined && args.plan !== undefined) {
           const differences = planDifferences(saved.plan, plan);
@@ -3016,9 +3087,13 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           !(await confirmed(
             args,
             deps,
-            prepared.noStateAsked === true
-              ? `${noStateQuestion(plan.env, prepared.target.alias)} ${question}`
-              : question,
+            stagingQuestion(
+              plan.gates,
+              prepared.target.alias,
+              prepared.noStateAsked === true
+                ? `${noStateQuestion(plan.env, prepared.target.alias)} ${question}`
+                : question,
+            ),
             say,
           ))
         ) {
@@ -3028,8 +3103,10 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           );
         }
         const kept = writes ? sayCommittedWithHome(prepared.journalDir) : undefined;
-        const outcome = await applyPlan(stepDeps(prepared, deps, say), {
-          plan,
+        const answered = writes ? stagingAnswered(plan) : plan;
+        const accepted = applied.acceptStaging || answered.gates.staging?.accepted === true;
+        const outcome = await applyPlan(stepDeps(prepared, deps, say, accepted), {
+          plan: answered,
           resolved: prepared.resolved,
           target: prepared.target,
           state: prepared.state,
@@ -3118,6 +3195,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           previews,
           warnings: prepared.warnings,
           maskStores: maskStoresOf(prepared),
+          staging: stagingAnswerOf(args, !args.yes),
         });
         for (const line of planLines(plan, 'destroy')) say(line);
         if (
@@ -3126,10 +3204,14 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           !(await confirmed(
             args,
             deps,
-            `Type ${prepared.target.alias} to take ${plan.env} back from it` +
-              (args.includeChanged
-                ? ', the records changed since included — on a shared org, others’ work:'
-                : ':'),
+            stagingQuestion(
+              plan.gates,
+              prepared.target.alias,
+              `Type ${prepared.target.alias} to take ${plan.env} back from it` +
+                (args.includeChanged
+                  ? ', the records changed since included — on a shared org, others’ work:'
+                  : ':'),
+            ),
             say,
           ))
         ) {
@@ -3138,8 +3220,10 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             FAILED_EXIT,
           );
         }
-        const outcome = await destroyEnvironment(stepDeps(prepared, deps, say), {
-          plan,
+        const answered = plan.refusal === undefined ? stagingAnswered(plan) : plan;
+        const accepted = args.acceptStaging || answered.gates.staging?.accepted === true;
+        const outcome = await destroyEnvironment(stepDeps(prepared, deps, say, accepted), {
+          plan: answered,
           resolved: prepared.resolved,
           target: prepared.target,
           state: prepared.state,

@@ -50,6 +50,8 @@ import type { CommandRunner } from './scriptRunner.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { main } from './sandforge-env.js';
 import { main as usersMain } from './sandforge-users.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { stagingRefusal, stagingWords } from '../src/modules/checkpoint/stagingQuestion.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { EnvWorld, runInProcess } from './testing/envWorld.js';
 
@@ -145,13 +147,13 @@ function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
     locksDir: join(dir, 'locks'),
     tick: () => later(30_000),
   });
-  runner = async (script, args, signal) => {
+  runner = async (script, args, signal, options) => {
     onScript(script, args);
     const seedRun = !args.includes('--dry-run') && !args.includes('--remove');
     if (failSeed && script === 'sandforge-seed' && seedRun) {
       return { code: 1, stdout: '', stderr: 'the seed failed\n' };
     }
-    if (script !== 'sandforge-users') return others(script, args, signal);
+    if (script !== 'sandforge-users') return others(script, args, signal, options);
     if (args[0] === 'apply' && failNextApply) {
       failNextApply = false;
       vi.mocked(loadOrg).mockRejectedValueOnce(new Error('ECONNRESET'));
@@ -184,11 +186,16 @@ afterEach(() => {
 });
 
 /** A verb of `sandforge env` on the org, with `--json`: its exit code and its answer. */
-async function env(
+const env = (...args: string[]) => envAsked(undefined, ...args);
+
+/** {@link env}, at a terminal where `typed` answers its question. */
+async function envAsked(
+  typed: ((question: string) => Promise<string>) | undefined,
   ...args: string[]
 ): Promise<{ code: number; answer: Record<string, unknown>; said: string }> {
   const ran = await runInProcess(() =>
     main(['node', 'sandforge-env.ts', ...args, '--org', 'TGT', '--json'], {
+      ...(typed !== undefined ? { ask: typed } : {}),
       runner,
       journalDir: join(dir, 'journal'),
       locksDir: join(dir, 'locks'),
@@ -514,6 +521,191 @@ describe('a users resource taken back while the org runs automation on User', ()
       active: false,
       sets: 0,
     });
+  });
+});
+
+describe('in a sandbox the editor marks Staging', () => {
+  /** The lines the environment gave its scripts, in order. */
+  let lines: string[][];
+  const given = (script: string, word: string): string[][] =>
+    lines.filter((line) => line[0] === script && line.includes(word));
+  /** What the org holds of the environment. */
+  const held = () => ({
+    accounts: world.records('Account').length,
+    active: user(ACME.users.paul).isActive,
+    sets: sets(ACME.users.paul),
+  });
+  const APPLIED = { accounts: 2, active: true, sets: 1 };
+  const TAKEN_BACK = { accounts: 0, active: false, sets: 0 };
+  const uat = (more: object = {}, count = 2): string =>
+    write('uat', { testers: users(PAUL), accounts: seed(count) }, more);
+
+  beforeEach(async () => {
+    lines = [];
+    onScript = (script, args) => void lines.push([script, ...args]);
+    await keepStagingMark(ACME.organizationId, true);
+  });
+
+  it('applies what deletes nothing there without a word, as the panel does', async () => {
+    const applied = await env('apply', '--file', uat(), '--yes');
+
+    expect({ code: applied.code, ...held() }).toEqual({ code: 0, ...APPLIED });
+    expect(applied.answer['plan']).not.toHaveProperty('gates.staging');
+    expect(applied.said).not.toContain('marked Staging');
+  });
+
+  it('refuses destroy --yes there before anything is deleted, and takes it back with --accept-staging, handed to each removal', async () => {
+    const file = uat();
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    lines = [];
+
+    const refused = await env('destroy', '--file', file, '--yes');
+
+    expect({ code: refused.code, ...held() }).toEqual({ code: 1, ...APPLIED });
+    expect(refused.answer['refused']).toEqual(stagingRefusal('TGT', 'destroy'));
+    expect(refused.answer['plan']).toMatchObject({
+      gates: { staging: { resources: ['accounts', 'testers'], accepted: false } },
+    });
+    expect(refused.said).toContain('a destroy now would be refused (STAGING_UNCONFIRMED): ');
+    // Once, in the environment's words: no removal's own.
+    expect(refused.said).not.toContain('SandForge asks before a removal');
+    expect(lines.every((line) => line.includes('--preview'))).toBe(true);
+
+    const gone = await env('destroy', '--file', file, '--yes', '--accept-staging');
+    expect({ code: gone.code, ...held() }).toEqual({ code: 0, ...TAKEN_BACK });
+    expect(lines.filter((line) => line.includes('--accept-staging'))).toEqual([
+      expect.arrayContaining(['sandforge-seed', '--remove']),
+      expect.arrayContaining(['sandforge-users', 'remove', '--yes']),
+    ]);
+  });
+
+  it('asks at a terminal, the mark said first, and only the alias typed takes it back', async () => {
+    const file = uat();
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    const asked: string[] = [];
+    const typed = (answer: string) => (question: string) => {
+      asked.push(question);
+      return Promise.resolve(answer);
+    };
+
+    const declined = await envAsked(typed('yes'), 'destroy', '--file', file);
+    expect({ code: declined.code, ...held() }).toEqual({ code: 1, ...APPLIED });
+    expect(declined.answer['refused']).toMatchObject({ code: 'DECLINED' });
+
+    const gone = await envAsked(typed('TGT'), 'destroy', '--file', file);
+    expect({ code: gone.code, ...held() }).toEqual({ code: 0, ...TAKEN_BACK });
+    expect(asked).toEqual([
+      `${stagingWords('TGT')} Type TGT to take uat back from it:`,
+      `${stagingWords('TGT')} Type TGT to take uat back from it:`,
+    ]);
+    expect(gone.answer['plan']).toMatchObject({ gates: { staging: { accepted: true } } });
+  });
+
+  it('refuses an apply that replaces what it wrote there, says so in the plan, exit 0, and lets it go once accepted', async () => {
+    expect((await env('apply', '--file', uat(), '--yes')).code).toBe(0);
+    const file = uat({}, 3);
+    const refusal = stagingRefusal('TGT', 'apply');
+
+    const planned = await env('plan', '--file', file);
+    expect(planned.code).toBe(0);
+    expect(planned.answer).toMatchObject({
+      refused: refusal,
+      wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+      // The testers are kept: nothing of theirs is taken back.
+      gates: { staging: { resources: ['accounts'], accepted: false } },
+    });
+    expect(planned.said).toContain(
+      'sandbox marked Staging: asked before accounts, which the line accepts with --accept-staging',
+    );
+    const accepted = await env('plan', '--file', file, '--accept-staging');
+    expect(accepted.answer).not.toHaveProperty('refused');
+    expect(accepted.said).toMatch(/sandforge-env\.ts apply .*--accept-staging/);
+
+    const refused = await env('apply', '--file', file, '--yes');
+    expect({ code: refused.code, ...held() }).toEqual({ code: 1, ...APPLIED });
+    expect(refused.answer['refused']).toEqual(refusal);
+
+    const asked: string[] = [];
+    const applied = await envAsked(
+      (question) => {
+        asked.push(question);
+        return Promise.resolve('TGT');
+      },
+      'apply',
+      '--file',
+      file,
+    );
+    expect({ code: applied.code, ...held() }).toEqual({ code: 0, ...APPLIED, accounts: 3 });
+    expect(asked).toEqual([`${stagingWords('TGT')} Type TGT to apply uat to it as planned:`]);
+    // The removal is handed the answer; the seed that runs again takes no such flag.
+    expect(lines.filter((line) => line.includes('--accept-staging'))).toEqual([
+      expect.arrayContaining(['sandforge-seed', '--remove']),
+    ]);
+  });
+
+  it('keeps the acceptance with the plan --out keeps, which apply --plan goes by', async () => {
+    expect((await env('apply', '--file', uat(), '--yes')).code).toBe(0);
+    const file = uat({}, 3);
+    const out = join(dir, 'uat.plan.json');
+    expect((await env('plan', '--file', file, '--out', out, '--accept-staging')).code).toBe(0);
+
+    expect((await env('apply', '--file', file, '--plan', out, '--accept-staging')).code).toBe(2);
+    const applied = await env('apply', '--file', file, '--plan', out, '--yes');
+
+    expect({ code: applied.code, ...held() }).toEqual({ code: 0, ...APPLIED, accounts: 3 });
+  });
+
+  it('answers once, at the question of destroy --rewind, for the users taken back after the rewind', async () => {
+    const file = uat({ checkpoint: { before: true } });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+
+    const refused = await env('destroy', '--file', file, '--rewind', '--yes');
+    expect({ code: refused.code, ...held() }).toEqual({ code: 1, ...APPLIED });
+    expect(refused.answer['refused']).toMatchObject({ code: 'STAGING_UNCONFIRMED' });
+    expect(given('sandforge-checkpoint', 'rewind')).toEqual([]);
+
+    const asked: string[] = [];
+    const gone = await envAsked(
+      (question) => {
+        asked.push(question);
+        return Promise.resolve('TGT');
+      },
+      'destroy',
+      '--file',
+      file,
+      '--rewind',
+    );
+    expect(gone.code, gone.said).toBe(0);
+    expect(held()).toEqual(TAKEN_BACK);
+    expect(asked).toEqual([
+      expect.stringMatching(
+        /^TGT is a sandbox marked Staging, which may hold real data\. Type TGT to rewind it to before uat /,
+      ),
+    ]);
+    expect(given('sandforge-users', 'remove').at(-1)).toEqual(
+      expect.arrayContaining(['--yes', '--accept-staging']),
+    );
+  });
+
+  it('says the mark for the users alone where the rewind finds nothing to write', async () => {
+    const file = write('uat', { testers: users(PAUL) }, { checkpoint: { before: true } });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    const asked: string[] = [];
+
+    const kept = await envAsked(
+      (question) => {
+        asked.push(question);
+        return Promise.resolve('');
+      },
+      'destroy',
+      '--file',
+      file,
+      '--rewind',
+    );
+
+    expect(kept.code).toBe(1);
+    expect(asked).toEqual([expect.stringMatching(/^TGT is a sandbox marked Staging, /)]);
+    expect(held()).toMatchObject({ active: true, sets: 1 });
   });
 });
 

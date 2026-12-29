@@ -142,6 +142,12 @@ import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import { wouldBeRefusedJson, type RunRefusal } from '../runRefused.js';
 import { usersLicenseRefusals, usersMovedRefusals } from './envUsersTogether.js';
+import {
+  stagingGateLine,
+  stagingGateOf,
+  stagingGateRefusal,
+  type StagingAnswer,
+} from './envStaging.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -152,7 +158,13 @@ export type EnvRefreshed = { failed: string[]; notChecked?: string } | { unread:
 
 /** What a removal preview of one run of a resource said, or why it said nothing. */
 export type EnvRunPreview =
-  | { n: number; preview: EnvPreviewAnswer; refreshed?: EnvRefreshed }
+  | {
+      n: number;
+      preview: EnvPreviewAnswer;
+      refreshed?: EnvRefreshed;
+      /** Its removal is asked about first, in a sandbox marked Staging (`envStaging.ts`). */
+      staging?: true;
+    }
   /** The run left nothing to take back from: no summary, no run file, so it wrote nothing. */
   | { n: number; nothing: true }
   | { n: number; failed: string };
@@ -163,7 +175,11 @@ export type EnvRunPreview =
  * and said why under its code.
  */
 export type EnvDryRun =
-  | { answer: EnvDryRunAnswer }
+  | {
+      answer: EnvDryRunAnswer;
+      /** Its run is asked about first, in a sandbox marked Staging (`envStaging.ts`). */
+      staging?: true;
+    }
   | { failed: string; refused?: { code: string; message: string } };
 
 /** What the target has left today, read once from its `/limits`. */
@@ -209,6 +225,12 @@ export interface EnvPlanInput {
    * address a users resource asks back. Only the line accepts it.
    */
   acceptUserEmails?: boolean;
+  /**
+   * What answers for what a sandbox marked Staging is asked about first: the
+   * line's `--accept-staging`, or the question of an apply. Neither, the plan
+   * refuses it.
+   */
+  staging?: StagingAnswer;
   /**
    * Of each users resource whose last run was stopped before it answered,
    * why which run of `sandforge users` it was is not known: what it created
@@ -1532,14 +1554,17 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
       .flatMap((action) => action.objects)
       .reduce((sum, object) => sum + (object.wouldCreate ?? 0), 0),
   );
-  const gates = sumGates(
-    drafts,
-    input.dryRuns,
-    input.budget,
-    before,
-    checkpointRequestsOf(checkpoints),
-    input.acceptUserEmails === true,
-  );
+  const gates = {
+    ...sumGates(
+      drafts,
+      input.dryRuns,
+      input.budget,
+      before,
+      checkpointRequestsOf(checkpoints),
+      input.acceptUserEmails === true,
+    ),
+    ...stagingGateOf(drafts, input, input.staging),
+  };
   const alias = input.org.alias ?? input.org.organizationId;
   // What the users resources of the file meet together, which no plan of one reads.
   for (const [name, moved] of usersMovedRefusals(actions)) {
@@ -1566,6 +1591,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
 
   const blocked = actions.filter((action) => action.action === 'blocked');
   const people = emailsToPeopleRefusal(gates, actions);
+  const staging = stagingGateRefusal(gates, alias, 'apply', input.staging);
   const refusal =
     input.refusal ??
     (summed.length > 0
@@ -1576,6 +1602,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
           `${blocked.map((action) => `${action.resource} (${action.refusal ?? action.why})`).join('; ')}`
         : undefined) ??
     people ??
+    staging?.message ??
     checkpointRefusalOf(checkpoints);
   // The codes of what `refusal` says, as a destroy's and an apply's carry
   // theirs: the guard's; the blocked resources', their scripts' or
@@ -1591,9 +1618,11 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
           ? blocked.flatMap(codesOfBlocked)
           : people !== undefined
             ? [USERS_EMAILS_NOT_ACCEPTED]
-            : checkpoints.flatMap((checkpoint) =>
-                checkpoint.refusal !== undefined ? [checkpoint.refusal.code] : [],
-              );
+            : staging !== undefined
+              ? [staging.code]
+              : checkpoints.flatMap((checkpoint) =>
+                  checkpoint.refusal !== undefined ? [checkpoint.refusal.code] : [],
+                );
   // A Frozen load's dry run counts its emails, which the day's gate adds: it
   // counted none, and a load of 73 contacts into a Developer Edition of 15
   // single emails a day was let through, said nothing of.
@@ -1639,7 +1668,10 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
  * would be gone and its own records would keep theirs.
  */
 export function destructionPlan(
-  input: Pick<EnvPlanInput, 'resolved' | 'org' | 'state' | 'previews' | 'warnings' | 'maskStores'>,
+  input: Pick<
+    EnvPlanInput,
+    'resolved' | 'org' | 'state' | 'previews' | 'warnings' | 'maskStores' | 'staging'
+  >,
 ): EnvPlan {
   const names = removalOrder(
     input.state,
@@ -1689,6 +1721,13 @@ export function destructionPlan(
     .filter((action) => action.kind !== 'mask')
     .map((action) => `the removal of the runs of ${action.resource}`);
   const state = input.state;
+  const staging = stagingGateOf(actions, input, input.staging);
+  const unconfirmed = stagingGateRefusal(
+    staging,
+    input.org.alias ?? input.org.organizationId,
+    'destroy',
+    input.staging,
+  );
   return {
     env: input.resolved.checked.file.name,
     org: input.org,
@@ -1710,6 +1749,7 @@ export function destructionPlan(
       },
       storage: { bytes: 0 },
       emails: [],
+      ...staging,
     },
     ...(blocked.length > 0
       ? {
@@ -1718,7 +1758,9 @@ export function destructionPlan(
             'Nothing was deleted.',
           refusalCodes: blockedCodes,
         }
-      : {}),
+      : unconfirmed !== undefined
+        ? { refusal: unconfirmed.message, refusalCodes: [unconfirmed.code] }
+        : {}),
     ...(input.previews === undefined ? { quick: true as const } : {}),
     ...(input.warnings !== undefined && input.warnings.length > 0
       ? { warnings: [...input.warnings] }
@@ -1909,6 +1951,7 @@ export function planLines(
           : 'which the line accepts with --accept-user-emails'),
     );
   }
+  lines.push(...stagingGateLine(plan.gates));
   lines.push(...checkpointPlanLines(plan));
   if (extra.audits !== undefined) lines.push(extra.audits);
   for (const warning of plan.warnings ?? []) lines.push(`warning: ${warning}`);

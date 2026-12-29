@@ -40,6 +40,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { openEnvStore } from './env/envState.js';
@@ -1239,5 +1240,35 @@ describe('plan and apply a frozen resource', () => {
       expect(applied.code, applied.said).toBe(0);
       expect(named('Account', 'claim')).toHaveLength(2);
     });
+  });
+});
+
+describe('a frozen resource in a sandbox the editor marks Staging', () => {
+  it('is blocked, as its page refuses a load there, whatever the line accepts; one loaded before the mark is taken back once it is accepted', async () => {
+    world = new EnvWorld({
+      organizationId: ORG_ID,
+      sandbox: true,
+      tick: () => vi.setSystemTime(Date.now() + 30_000),
+    });
+    writeFile(file({ targets: { kinds: ['sandbox'], sandboxes: [ORG_ID] } }));
+    expect((await apply('--accept-no-state')).code).toBe(0);
+    await keepStagingMark(ORG_ID, true);
+
+    const refused = await run(['destroy', '--org', 'TGT', '--yes', '--json']);
+    expect(refused.code).toBe(1);
+    expect(refused.answer).toMatchObject({ refusalCodes: ['STAGING_UNCONFIRMED'] });
+    expect(named('Account', 'claim')).toHaveLength(2);
+
+    const gone = await run(['destroy', '--org', 'TGT', '--yes', '--json', '--accept-staging']);
+    expect(gone.code, gone.said).toBe(0);
+    expect(named('Account', 'claim')).toEqual([]);
+    expect(linesOf('sandforge-frozen').at(-1)).toEqual(
+      expect.arrayContaining(['remove', '--yes', '--accept-staging']),
+    );
+
+    const again = await apply('--accept-staging');
+    expect(again.code).toBe(1);
+    expect(again.result.refusalCodes).toEqual(['STAGING_ORG']);
+    expect(named('Account', 'claim')).toEqual([]);
   });
 });

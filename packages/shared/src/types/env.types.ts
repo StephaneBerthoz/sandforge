@@ -907,6 +907,13 @@ export interface EnvPlanGates {
    * before 1.82.
    */
   emailsToPeople?: { count: number; accepted: boolean };
+  /**
+   * The resources whose act a sandbox marked Staging is asked about first, as
+   * the panel asks it: records deleted there, a replay, accesses taken back,
+   * more than 10,000 records written over; and whether that was accepted. None
+   * where nothing is asked, nor in a plan made before 1.96.
+   */
+  staging?: { resources: string[]; accepted: boolean };
 }
 
 /**
@@ -1364,6 +1371,12 @@ export interface EnvSavedPlanLine {
    * none.
    */
   acceptUserEmails?: boolean;
+  /**
+   * `--accept-staging`: what the plan does in a sandbox marked Staging, which
+   * may hold real data. Absent from a plan saved before 1.96, which accepts
+   * none.
+   */
+  acceptStaging?: boolean;
 }
 
 /**

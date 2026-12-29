@@ -2349,6 +2349,40 @@ describe('sandforge-mcp: the environment tools', () => {
     await c.close();
   });
 
+  it('hands acceptStaging to a plan, an apply and a destroy as --accept-staging, and names it where a sandbox marked Staging refuses them', async () => {
+    const refused = (act: 'apply' | 'destroy'): Partial<CommandRun> => {
+      const { code, message } = stagingRefusal('SB', act);
+      return { code: 1, stderr: `refused (${code}): ${message}\n` };
+    };
+    const answers = [refused('apply'), refused('apply'), refused('destroy')];
+    const { ran, run } = scripts(() => answers.shift() ?? { code: 0, stdout: '{}' });
+    const c = client(run);
+    await c.initialized();
+    const on = { file: 'sandforge.yaml', org: 'SB' };
+    const line = ['--file', 'sandforge.yaml', '--org', 'SB'];
+
+    for (const answered of [
+      await c.call('env_plan', on),
+      await c.call('env_apply', { ...on, confirm: 'SB' }),
+      await c.call('env_destroy', { ...on, confirm: 'SB' }),
+    ]) {
+      expect(textOf(answered)).toContain(
+        "--accept-staging, named above, is this tool's acceptStaging: true.",
+      );
+    }
+    ran.length = 0;
+    await c.call('env_plan', { ...on, acceptStaging: true });
+    await c.call('env_apply', { ...on, confirm: 'SB', acceptStaging: true });
+    await c.call('env_destroy', { ...on, confirm: 'SB', acceptStaging: true });
+
+    expect(ran.map((each) => each.args)).toEqual([
+      ['plan', ...line, '--accept-staging', '--json'],
+      ['apply', ...line, '--accept-staging', '--yes', '--json'],
+      ['destroy', ...line, '--accept-staging', '--yes', '--json'],
+    ]);
+    await c.close();
+  });
+
   it('hands acceptOtherMasking to a plan and an apply as --accept-other-masking, and names it where a mask resource is refused for the masking under way', async () => {
     const refused =
       'refused (MASKING_UNDER_WAY): Another masking of SB is under way: run r-1, begun at ' +
@@ -2456,7 +2490,13 @@ describe('sandforge-mcp: the environment tools', () => {
     const destroy = (
       listed.result?.tools as Array<{ name: string; inputSchema: { properties: object } }>
     ).find((tool) => tool.name === 'env_destroy')?.inputSchema.properties;
-    expect(Object.keys(destroy ?? {})).toEqual(['file', 'org', 'confirm', 'includeChanged']);
+    expect(Object.keys(destroy ?? {})).toEqual([
+      'file',
+      'org',
+      'confirm',
+      'includeChanged',
+      'acceptStaging',
+    ]);
     await c.close();
   });
 

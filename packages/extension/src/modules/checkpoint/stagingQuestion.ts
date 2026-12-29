@@ -170,6 +170,18 @@ const ASKED_ACTS = {
     refused: 'Restore',
     toGoOn: 'put them back',
   },
+  apply: {
+    before:
+      'an apply deletes records there, replays a checkpoint, takes accesses back or writes over ' +
+      'more than 10,000 records',
+    refused: 'Apply',
+    toGoOn: 'apply it',
+  },
+  destroy: {
+    before: 'a destroy deletes records there, or takes accesses back',
+    refused: 'Destroy',
+    toGoOn: 'take the environment back',
+  },
 } as const satisfies Record<string, AskedAct>;
 
 /** The acts {@link stagingRefusal} words. */

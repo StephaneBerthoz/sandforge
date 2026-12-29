@@ -528,6 +528,30 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
     ]);
   });
 
+  it('says once why a sandbox marked Staging takes no load, which the guard and the script both refuse', () => {
+    const count = frozenDryRunCount(
+      answer({
+        objects: undefined,
+        posted: [
+          {
+            type: 'frozen:load:preview:error',
+            payload: {
+              message: 'Refusing frozen-dataset load on TGT: it is a sandbox marked Staging.',
+              code: 'GUARD_REFUSED',
+            },
+          },
+        ],
+        refusals: ['TGT is a sandbox marked Staging. A frozen dataset is loaded into none.'],
+        refusalCodes: ['STAGING_ORG'],
+      }),
+    );
+
+    expect(count.refusal).toBe(
+      'TGT is a sandbox marked Staging. A frozen dataset is loaded into none.',
+    );
+    expect(count.refusalCodes).toEqual(['STAGING_ORG']);
+  });
+
   it('refuses one the handler refused, in its words; one past its count gate; and one that would insert nothing', () => {
     const refused = answer({
       objects: undefined,

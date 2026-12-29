@@ -2073,6 +2073,17 @@ const envPlanGatesSchema = z.strictObject({
    * Absent from a plan made before 1.82.
    */
   emailsToPeople: z.strictObject({ count: countSchema, accepted: z.boolean() }).optional(),
+  /**
+   * The resources whose act a sandbox marked Staging is asked about first, and
+   * whether it was accepted (`--accept-staging`). Absent where nothing is
+   * asked, and from a plan made before 1.96.
+   */
+  staging: z
+    .strictObject({
+      resources: z.array(envNameSchema).max(ENV_MAX_RESOURCES * 2),
+      accepted: z.boolean(),
+    })
+    .optional(),
 });
 
 /**
@@ -2611,6 +2622,8 @@ const envSavedPlanLineSchema = z.strictObject({
   acceptNoState: z.boolean(),
   // Absent from a plan saved before 1.82: no email to a person accepted.
   acceptUserEmails: z.boolean().optional(),
+  // Absent from a plan saved before 1.96: nothing of a sandbox marked Staging accepted.
+  acceptStaging: z.boolean().optional(),
 });
 
 /**

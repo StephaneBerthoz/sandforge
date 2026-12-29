@@ -50,6 +50,7 @@ describe('the apply a plan’s line leads to', () => {
           '--replace-drifted',
           '--accept-automation',
           '--accept-emails',
+          '--accept-staging',
         ],
         'p.json',
       ),

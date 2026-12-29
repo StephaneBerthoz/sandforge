@@ -670,7 +670,13 @@ function frozenEmailsOf(plan: Record<string, unknown> | undefined): EnvDryRunCou
  * of a record; the script estimates no request.
  */
 export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
-  const error = postedError(answer.posted);
+  const posted = postedError(answer.posted);
+  // A sandbox marked Staging is refused by the handler's guard and by the
+  // script, for the one reason: said once, under the script's code.
+  const error =
+    posted?.code === 'GUARD_REFUSED' && answer.refusalCodes?.includes('STAGING_ORG') === true
+      ? undefined
+      : posted;
   const said = [...(error !== undefined ? [error.message] : []), ...(answer.refusals ?? [])];
   const objects = answer.objects ?? [];
   const total = objects.reduce((sum, object) => sum + object.toInsert, 0);

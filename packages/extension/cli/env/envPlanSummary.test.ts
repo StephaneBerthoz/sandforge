@@ -69,6 +69,17 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text.endsWith('\n')).toBe(true);
   });
 
+  it('says what a sandbox marked Staging is asked before, and whether the line accepted it', () => {
+    const text = (accepted: boolean) =>
+      planSummaryMarkdown(
+        plan({ gates: { ...plan().gates, staging: { resources: ['accounts'], accepted } } }),
+      );
+
+    expect(text(false)).toContain('A sandbox marked Staging: asked before accounts.');
+    expect(text(true)).toContain('A sandbox marked Staging: asked before accounts, accepted.');
+    expect(planSummaryMarkdown(plan())).not.toContain('Staging');
+  });
+
   it("never carries what the org or a script said: no Organization Id, no host, no why, no refusal's words, no username", () => {
     const text = planSummaryMarkdown(
       plan({

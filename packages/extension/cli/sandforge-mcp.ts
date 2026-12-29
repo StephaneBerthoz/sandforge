@@ -87,6 +87,7 @@ import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
+import { ENV_ACCEPTS, envAcceptLine } from './mcpEnvAccepts.js';
 import { fileAcceptsAutomation } from './env/acceptAutomationWords.js';
 import { valuesLeftOut } from './withoutRecordValues.js';
 import {
@@ -4036,13 +4037,12 @@ export const TOOLS: readonly ServedTool[] = [
         'Plan what env_apply would do with acceptOtherMasking: a mask resource is otherwise ' +
           'blocked while another masking of the org is under way on this machine.',
       ),
+      acceptStaging: stagingFor(
+        'Plan what env_apply would do with acceptStaging in',
+        'deletes records, replays a checkpoint or takes accesses back',
+      ),
     }),
-    flags: {
-      '--accept-no-state': 'acceptNoState',
-      '--accept-emails': 'acceptEmails',
-      '--accept-user-emails': 'acceptUserEmails',
-      '--accept-other-masking': 'acceptOtherMasking',
-    },
+    flags: ENV_ACCEPTS,
     named: envReplaceNamed('plan'),
     exits: {
       [PARTIAL_EXIT]:
@@ -4060,10 +4060,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.failOnDrift === true ? ['--fail-on-drift'] : []),
         ...(args.replace ?? []).flatMap((name) => ['--replace', name]),
         ...(args.replaceDrifted === true ? ['--replace-drifted'] : []),
-        ...(args.acceptNoState === true ? ['--accept-no-state'] : []),
-        ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-        ...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),
-        ...(args.acceptOtherMasking === true ? ['--accept-other-masking'] : []),
+        ...envAcceptLine(args),
         '--json',
       ],
     }),
@@ -4077,7 +4074,8 @@ export const TOOLS: readonly ServedTool[] = [
       'name; replaceDrifted: every drifted resource) and deletes the resources the file no ' +
       'longer holds, each by its own script, into the state kept on this machine; applied ' +
       'again, it writes nothing. A production org is ' +
-      'refused, and a sandbox the file does not list. Needs confirm, the alias of org: env_plan ' +
+      'refused, and a sandbox the file does not list; in one marked Staging, what it deletes, ' +
+      'replays or takes back is, unless acceptStaging. Needs confirm, the alias of org: env_plan ' +
       'first. acceptNoState lets it apply to an org this machine has no state of, where records ' +
       "an earlier apply left would be created twice. A resource's accept: { automation: true } " +
       'in the file is what lets its runs be taken back although the org runs automation. ' +
@@ -4120,18 +4118,17 @@ export const TOOLS: readonly ServedTool[] = [
         'Let a mask resource run although another masking of the org is under way in a VS Code ' +
           'window or on a command line of this machine (MASKING_UNDER_WAY, which names it).',
       ),
+      acceptStaging: stagingFor(
+        'Apply to',
+        'deletes records, replays a checkpoint or takes accesses back',
+      ),
     }),
     writesTo: (args) => args.org,
     writes:
       'creates, replaces and deletes the resources of the file there as its plan says, taking ' +
       'back the earlier runs a replace or a delete takes back',
     readFirst: 'env_plan of the same file says what it would do, writing nothing',
-    flags: {
-      '--accept-no-state': 'acceptNoState',
-      '--accept-emails': 'acceptEmails',
-      '--accept-user-emails': 'acceptUserEmails',
-      '--accept-other-masking': 'acceptOtherMasking',
-    },
+    flags: ENV_ACCEPTS,
     named: {
       ...envReplaceNamed('apply'),
       '--accept-automation': fileAcceptsAutomation('env_apply'),
@@ -4152,10 +4149,7 @@ export const TOOLS: readonly ServedTool[] = [
         args.org,
         ...(args.replace ?? []).flatMap((name) => ['--replace', name]),
         ...(args.replaceDrifted === true ? ['--replace-drifted'] : []),
-        ...(args.acceptNoState === true ? ['--accept-no-state'] : []),
-        ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-        ...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),
-        ...(args.acceptOtherMasking === true ? ['--accept-other-masking'] : []),
+        ...envAcceptLine(args),
         '--yes',
         '--json',
       ],
@@ -4168,7 +4162,8 @@ export const TOOLS: readonly ServedTool[] = [
       'Take back from org what env_apply created there from file, the last resource first, ' +
       'into its recycle bin, as sandforge env destroy --yes --json does; what it cannot take ' +
       'back is named, with why. Records changed since the apply, or by someone else as it ' +
-      'wrote, are kept unless includeChanged: a colleague’s work. A production org is refused. ' +
+      'wrote, are kept unless includeChanged: a colleague’s work. A production org is refused, ' +
+      'and a sandbox marked Staging unless acceptStaging. ' +
       'Needs confirm, the alias of org. It takes back by removal alone: no rewind to a ' +
       'checkpoint.',
     readOnly: false,
@@ -4181,13 +4176,14 @@ export const TOOLS: readonly ServedTool[] = [
         'Take also the records changed since the apply, or as it wrote, and what was created under ' +
           "them since: on a shared sandbox, others' work. Only once the person using you has accepted it.",
       ),
+      acceptStaging: stagingFor('Take the environment back from'),
     }),
     writesTo: (args) => args.org,
     writes:
       'deletes the records its applies created, into the recycle bin, the last resource first',
     readFirst:
       'env_plan of the same file says what the org holds of the environment and what changed since',
-    flags: { '--include-changed': 'includeChanged' },
+    flags: { '--include-changed': 'includeChanged', '--accept-staging': 'acceptStaging' },
     named: { '--accept-automation': fileAcceptsAutomation('env_destroy') },
     run: (args) => ({
       script: 'sandforge-env',
@@ -4198,6 +4194,7 @@ export const TOOLS: readonly ServedTool[] = [
         '--org',
         args.org,
         ...(args.includeChanged === true ? ['--include-changed'] : []),
+        ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         '--yes',
         '--json',
       ],

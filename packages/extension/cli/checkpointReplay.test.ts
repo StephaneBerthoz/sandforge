@@ -82,7 +82,8 @@ import {
   replayRefusalOf,
   replayWords,
 } from './checkpointReplay.js';
-import { readReplayDryRun, replayDryRunCount } from './env/kinds/replay.js';
+import { stagingHeard } from './env/envStaging.js';
+import { readReplayDryRun, readReplayPreview, replayDryRunCount } from './env/kinds/replay.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
   keepReplayValues,
@@ -1029,6 +1030,28 @@ describe('sandforge checkpoint replay', () => {
       expect(given).toContain('--accept-staging');
       expect(await run(world, ...wordsOf(given), '--yes')).toBe(0);
       expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+    });
+
+    it('answers an environment, which asks for it once in its own words, without that refusal', async () => {
+      const world = await marked();
+      const heard = async (...flags: string[]) => {
+        expect(await run(world, ...of(world, ...flags, '--json'))).toBe(1);
+        expect(stdout).toContain('STAGING_UNCONFIRMED');
+        const { stdout: answer, staging } = stagingHeard(stdout);
+        expect(staging).toBe(true);
+        expect(answer).not.toContain('STAGING_UNCONFIRMED');
+        return answer;
+      };
+
+      const planned = replayDryRunCount(readReplayDryRun(await heard('--dry-run')));
+      expect(planned).toMatchObject({ total: 9 });
+      expect(planned).not.toHaveProperty('refusal');
+
+      expect(await run(world, ...of(world, '--yes', '--accept-staging'))).toBe(0);
+      const preview = readReplayPreview(await heard('--remove', '--preview'));
+      expect(preview.preview.planned).toBe(9);
+      expect(preview.refusals).toEqual([]);
+      expect(preview).not.toHaveProperty('refusalCodes');
     });
 
     it('reads the mark in the store --store names too', async () => {

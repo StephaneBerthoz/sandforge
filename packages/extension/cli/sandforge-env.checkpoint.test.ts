@@ -1107,7 +1107,6 @@ describe('checkpoint.before, and destroy --rewind', () => {
     const changed = await run(line('destroy', '--rewind', '--include-changed', '--yes'));
     const noUndo = await run(line('destroy', '--accept-no-undo', '--yes'));
     const unseen = await run(line('destroy', '--accept-unseen', '--yes'));
-    const staging = await run(line('destroy', '--accept-staging', '--yes'));
 
     expect(changed.code).toBe(2);
     expect(changed.said).toContain('--include-changed take back records by removal');
@@ -1115,8 +1114,6 @@ describe('checkpoint.before, and destroy --rewind', () => {
     expect(noUndo.said).toContain('--accept-no-undo goes with --rewind');
     expect(unseen.code).toBe(2);
     expect(unseen.said).toContain('--accept-unseen goes with --rewind');
-    expect(staging.code).toBe(2);
-    expect(staging.said).toContain('--accept-staging goes with --rewind');
   });
 });
 

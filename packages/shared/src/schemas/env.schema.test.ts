@@ -2212,6 +2212,25 @@ describe('a saved plan', () => {
     ).toBe(false);
   });
 
+  it('reads what a sandbox marked Staging is asked first, and whether the line accepted it', () => {
+    const asked = {
+      ...saved,
+      line: { ...saved.line, acceptStaging: true },
+      plan: {
+        ...saved.plan,
+        gates: { ...saved.plan.gates, staging: { resources: ['accounts'], accepted: true } },
+      },
+    };
+
+    const read = envSavedPlanSchema.parse(asked);
+    expect(read.line.acceptStaging).toBe(true);
+    expect(read.plan.gates.staging).toEqual({ resources: ['accounts'], accepted: true });
+    expect(envSavedPlanSchema.parse(saved).line).not.toHaveProperty('acceptStaging');
+    const unsaid = { ...asked, plan: { ...asked.plan, gates: { ...saved.plan.gates } } };
+    Object.assign(unsaid.plan.gates, { staging: { resources: ['accounts'] } });
+    expect(envSavedPlanSchema.safeParse(unsaid).success).toBe(false);
+  });
+
   it('refuses a key it does not name, a state found with no lineage, and a version it does not know', () => {
     expect(envSavedPlanSchema.safeParse({ ...saved, accessToken: 'x' }).success).toBe(false);
     expect(

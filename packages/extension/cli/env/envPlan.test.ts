@@ -1250,6 +1250,28 @@ describe('the lines of a plan', () => {
     // None to people, none said.
     expect(planLines(plan()).some((line) => line.startsWith('emails to people'))).toBe(false);
   });
+
+  it('say what a sandbox marked Staging is asked before, accepted by the line or not', () => {
+    const asked = (accepted: boolean) =>
+      planLines(
+        plan({
+          gates: {
+            apiRequests: { estimate: 0, partial: false },
+            storage: { bytes: 0 },
+            emails: [],
+            staging: { resources: ['accounts', 'cases'], accepted },
+          },
+        }),
+      );
+
+    expect(asked(false)).toContain(
+      'sandbox marked Staging: asked before accounts, cases, which the line accepts with --accept-staging',
+    );
+    expect(asked(true)).toContain(
+      'sandbox marked Staging: asked before accounts, cases, accepted by the line (--accept-staging)',
+    );
+    expect(planLines(plan()).some((line) => line.includes('Staging'))).toBe(false);
+  });
 });
 
 describe('the plan of a destroy', () => {

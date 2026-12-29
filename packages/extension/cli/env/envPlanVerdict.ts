@@ -20,6 +20,7 @@ const KEPT_IN_THE_PLAN = [
   '--accept-emails',
   '--accept-user-emails',
   '--accept-no-state',
+  '--accept-staging',
 ];
 
 /**

@@ -111,6 +111,13 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
     budget.push(`${people.count} emails to people${people.accepted ? ', accepted' : ''}`);
   }
   lines.push(`**Budget:** ${budget.join('; ')}.`, '');
+  const staging = plan.gates.staging;
+  if (staging !== undefined) {
+    lines.push(
+      `A sandbox marked Staging: asked before ${markdownCell(staging.resources.join(', '))}` +
+        `${staging.accepted ? ', accepted' : ''}.`,
+    );
+  }
   if (plan.quick === true) lines.push('A quick plan: no dry run, no count of what the org holds.');
   const drift = driftLine(plan);
   if (drift !== undefined) lines.push(drift);
