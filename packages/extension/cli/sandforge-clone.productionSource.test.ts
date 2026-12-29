@@ -590,6 +590,53 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
     expect(names).not.toContain('One bis');
   });
 
+  it.each([
+    ['none, as every template before 1.86.0', undefined],
+    ['standard', 'standard' as const],
+    ['everything', 'everything' as const],
+  ])(
+    'refuses and says of the fields of a template what the clone does with them, its mode %s',
+    async (_case, anonymizationMode) => {
+      // Contact named with its email alone: held to that list, the clone leaves its names.
+      const { template } = runOf({ ...base, anonymize: { rules: {} } }).rest;
+      const saved = {
+        ...template,
+        id: 'tpl-cases',
+        config: { ...template?.config, ...(anonymizationMode ? { anonymizationMode } : {}) },
+        anonymization: { rules: {}, fields: [{ objectApiName: 'Contact', fieldNames: ['Email'] }] },
+      };
+      writeFileSync(join(journalDir, 'forge-templates.json'), JSON.stringify([saved]));
+      const resource: EnvForgeResource = {
+        ...base,
+        template: { file: 'forge-templates.json', id: 'tpl-cases' },
+      };
+      const refused = runOf({ ...resource, accept: undefined }).rest;
+
+      const names = await written(resource);
+      const asRead = names.includes('One') || names.includes('One bis');
+      const refusal = realDataRefusal(refused, 'the uat org (SRC)', PRODUCTION_ORG);
+      const [note] = realDataNotes(runOf(resource).rest, {
+        role: 'uat',
+        alias: 'SRC',
+        read: READ,
+      });
+
+      // The mode everything sets the list aside, and the names go anonymized.
+      expect(asRead).toBe(anonymizationMode !== 'everything');
+      expect(forgeAnonymizes(refused)).toBe(!asRead);
+      if (asRead) {
+        expect(refusal).toContain('any other personal field of it would be written as read');
+        expect(note).toContain('any other personal field of it is written as read');
+      } else {
+        expect(refusal).toBeUndefined();
+        expect(note).toBe(
+          'real data: its source, the uat org (SRC), is a production org; what it clones is ' +
+            'anonymized, each category by its default method',
+        );
+      }
+    },
+  );
+
   it('counts fields that name no object as no restriction: the clone anonymizes every personal field', async () => {
     const anonymize = { rules: {}, fields: [] };
 

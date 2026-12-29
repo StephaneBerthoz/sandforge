@@ -2278,7 +2278,7 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     );
     expect(real).toContain('It is met before a record of the source is read');
     // One that sets no method anonymizes by the defaults, as the clone does
-    // with it; one whose fields name an object does not count.
+    // with it; one whose fields name an object does not count in standard.
     expect(FORGE_KIND).toContain(
       'return run.template?.config.anonymizePII === true && objectsOfItsFields(run).length === 0;',
     );
@@ -2292,7 +2292,16 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     expect(real).toContain(
       'a `personal data:` line of the plan says what that replaces and what it copies as it is',
     );
-    expect(real).toContain('One whose `fields` names an object does not count');
+    expect(real).toContain(
+      'One whose `fields` names an object does not count in the mode `standard`',
+    );
+    // Where the clone sets the list aside, the plan does with it.
+    expect(FORGE_KIND).toContain(
+      'if (forgeTemplateObjectsSetAside(template, mode).length > 0) return [];',
+    );
+    expect(real).toContain(
+      'The clone sets that list aside, and the resource is not refused for it',
+    );
     // Of a template's fields: the template named, and the resource's own anonymize the way out.
     expect(joined(FORGE_KIND)).toContain(
       'Give the resource its own anonymize, which takes the place of the template’s',

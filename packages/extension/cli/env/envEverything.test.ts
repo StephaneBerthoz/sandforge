@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { anonymizationWords, replayMaskingWords } from '../anonymizationWords.js';
 import { changedWhys } from './envChangedWhy.js';
 import { envSettingRefusal, everythingAskedOf } from './envEverything.js';
 import { documentOf, readEnvFile, type EnvFileResolved } from './envFile.js';
 import { applyLineOf, dryRunLineOf, notesOf } from './envKinds.js';
-import type { EnvSourceRead } from './kinds/forge.js';
+import { parseArgs } from '../sandforge-clone.js';
+import { realDataRefusal, type EnvSourceRead } from './kinds/forge.js';
 
 /*
  * The mode everything of an environment: asked by a resource, by the file or
@@ -75,13 +79,14 @@ function resolvedOf(
   env: NodeJS.ProcessEnv = {},
   text = FILE,
   source: EnvSourceRead = PRODUCTION,
+  folder = '/nowhere/project',
 ): EnvFileResolved {
   const parsed = documentOf(text);
   if ('refusal' in parsed) throw new Error(parsed.refusal);
   const read = { checkpointId: 'ck-20261113-091500-k3m9', organizationId: '00D000000000002AAA' };
-  const file = readEnvFile(parsed.document, '/nowhere/project', env, {
+  const file = readEnvFile(parsed.document, folder, env, {
     now: new Date('2026-12-24T00:00:00.000Z'),
-    sources: { pilot: source, catalogue: source, whole: source },
+    sources: { pilot: source, catalogue: source, whole: source, accounts: source },
     checkpoints: { work: read, settings: read },
   });
   if ('refusals' in file) throw new Error(JSON.stringify(file.refusals));
@@ -282,6 +287,132 @@ describe('the mode everything asked of one resource', () => {
     const byFile = fingerprintsOf(resolvedOf({}, WHOLE_FILE));
     expect(resourceOf(resolved, 'catalogue').fingerprint).toBe(byFile['catalogue']);
     expect(resourceOf(resolved, 'work').fingerprint).toBe(byFile['work']);
+  });
+});
+
+describe('a template that lists fields, from a production org', () => {
+  /** A resource of its own that asks everything, in a file where the one of the template asks nothing. */
+  const ELSEWHERE = `  other:
+    kind: forge
+    source: production
+    tables: [{ object: Product2 }]
+    anonymize: { everything: true }
+`;
+  const file = (id: string, more = '') => `
+version: 1
+name: qa
+orgs:
+  production: { alias: ACME-PROD }
+resources:
+  accounts:
+    kind: forge
+    source: production
+    record: { id: 001000000000001AAA }
+    template: { file: templates.json, id: ${id} }
+${more}`;
+  const byFile = (text: string) =>
+    text.replace('name: qa', 'name: qa\nanonymize: { everything: true }');
+  let folder: string;
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'sandforge-env-everything-'));
+    const entry = (id: string, mode: object) => ({
+      id,
+      name: id,
+      description: '',
+      config: { depth: 'direct', anonymizePII: true, skipEmpty: true, batchSize: 'auto', ...mode },
+      anonymization: { rules: {}, fields: [{ objectApiName: 'Contact', fieldNames: ['Email'] }] },
+      objectCount: 1,
+      recordCount: 1,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      lastUsedAt: '2026-12-01T08:00:00.000Z',
+    });
+    const entries = [
+      { ...entry('of-standard', {}) },
+      { ...entry('of-everything', { anonymizationMode: 'everything' }) },
+      { ...entry('switched-off', { anonymizationMode: 'everything', anonymizePII: false }) },
+    ].map(({ config, ...rest }) => ({ ...rest, config: { inputMode: 'record', ...config } }));
+    writeFileSync(join(folder, 'templates.json'), JSON.stringify(entries));
+  });
+
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['everything', 'the template', 'of-everything', {}, (text: string) => text],
+    ['everything', 'the template, beside one asked it', 'of-everything', {}, undefined],
+    ['everything', 'the file', 'of-everything', {}, byFile],
+    ['everything', 'the file', 'of-standard', {}, byFile],
+    ['everything', 'the variable', 'of-everything', EVERYTHING, (text: string) => text],
+    ['everything', 'the variable', 'of-standard', EVERYTHING, (text: string) => text],
+    ['standard', 'nothing', 'of-standard', {}, (text: string) => text],
+    ['standard', 'nothing, beside one asked it', 'of-standard', {}, undefined],
+  ])(
+    'goes in the mode %s where %s asks it of the template %s, and its refusal and notes say so',
+    (mode, _asker, id, env, change) => {
+      const resolved = resolvedOf(
+        env,
+        change ? change(file(id)) : file(id, ELSEWHERE),
+        PRODUCTION,
+        folder,
+      );
+      const resource = resourceOf(resolved, 'accounts');
+      if (resource.kind !== 'forge') throw new Error('not a forge resource');
+      // What the clone makes of the resource's own line, the template beside it.
+      const templateFile = join(folder, 'accounts.json');
+      writeFileSync(templateFile, JSON.stringify(resource.run.template));
+      const line = dryRunLineOf(resource, { target: 'TGT', templateFile } as never).args;
+      const args = parseArgs(['node', 'sandforge-clone.ts', ...line], env);
+      expect(args.anonymizationMode).toBe(mode);
+      expect(args.anonymizeFields === undefined).toBe(mode === 'everything');
+
+      const refusal = realDataRefusal(resource.run, 'the production org (ACME-PROD)', {
+        id: '00D000000000001AAA',
+        sandbox: false,
+        edition: 'Enterprise Edition',
+      });
+      const notes = notesOfResource(resolved, 'accounts').join('\n');
+      if (mode === 'everything') {
+        expect(refusal).toBeUndefined();
+        expect(notes).toContain(
+          'what it clones is anonymized, each category by its default method',
+        );
+        expect(notes).toContain(anonymizationWords('everything'));
+        expect(notes).not.toMatch(/only the fields named|written as read, as the file/);
+      } else {
+        expect(refusal).toContain(
+          'the template of-standard of templates.json names the fields it anonymizes on Contact ' +
+            '(fields): any other personal field of it would be written as read',
+        );
+        expect(notes).toContain('any other personal field of it is written as read');
+      }
+    },
+  );
+
+  it('is still refused where the template names the mode everything and does not anonymize', () => {
+    const resource = resourceOf(
+      resolvedOf({}, file('switched-off'), PRODUCTION, folder),
+      'accounts',
+    );
+    if (resource.kind !== 'forge') throw new Error('not a forge resource');
+
+    expect(
+      realDataRefusal(resource.run, 'the production org (ACME-PROD)', {
+        id: '00D000000000001AAA',
+        sandbox: false,
+      }),
+    ).toContain('the resource says neither to anonymize it nor that it may be written as read');
+  });
+
+  it('says nothing of a list the file went past where the template set it aside already', () => {
+    const said = (id: string) =>
+      personalData(resolvedOf({}, byFile(file(id)), PRODUCTION, folder), 'accounts');
+
+    expect(said('of-standard').join()).toContain(
+      'The fields the template of-standard of templates.json names are no longer the only ones replaced.',
+    );
+    expect(said('of-everything').join()).not.toContain('no longer the only ones');
   });
 });
 
