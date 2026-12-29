@@ -110,8 +110,7 @@ const SHAPED: Readonly<Record<string, string>> = {
   /** The id of one record, and of several, set apart by commas. */
   recordId: AN_ID,
   recordIds: `${AN_ID}(?:, ${AN_ID})*`,
-  /** A host by its full name, and a whole address, which holds no space. */
-  host: '[\\w-]+(?:\\.[\\w-]+)+(?::\\d+)?',
+  /** A whole address, which holds no space. */
   url: '[^\\s,]+',
   /** The status of an HTTP answer, with its standard words. */
   httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
@@ -155,8 +154,10 @@ function endsOpen({ said }: Wording): boolean {
   return name !== undefined && heldPattern(name, bracketed !== undefined).endsWith('?');
 }
 
-/** An item that is a name and nothing else. */
-const ANY_NAME = /^\{\{\w+\}\}$/;
+/** Whether an item may be any name and nothing else: such a list holds one item, commas and all. */
+function holdsAnyName(items: readonly Wording[]): boolean {
+  return items.some(({ said }) => /^\{\{\w+\}\}$/.test(said));
+}
 
 let onces = 0;
 /**
@@ -172,9 +173,9 @@ function listPattern(items: readonly Wording[], lists: WordingLists): string {
     const name = `_${++onces}`;
     return `(?=(?<${name}>${any}))\\k<${name}>`;
   };
-  // An item that may be any name is said once: repeated, a line with many
-  // commas could be cut in more ways than there is time to try.
-  if (items.some(({ said }) => ANY_NAME.test(said))) return item();
+  // Repeated, a line with many commas could be cut in more ways than there is
+  // time to try.
+  if (holdsAnyName(items)) return item();
   return `${item()}(?:${ITEMS}${item()})*`;
 }
 
@@ -229,10 +230,11 @@ function wordsOf(
   const read = readersOf(wordings, lists, between);
   // One that ends before the others is read so first: a reason, or a date, would else
   // run on to the end of the last sentence said the same way.
+  const one = between === ITEMS && holdsAnyName(wordings);
   const tries = [
-    { part: 'first', of: read.filter(({ closed }) => closed) },
+    { part: 'first', of: one ? [] : read.filter(({ closed }) => closed) },
     { part: 'whole', of: read },
-    { part: 'first', of: read.filter(({ closed }) => !closed) },
+    { part: 'first', of: one ? [] : read.filter(({ closed }) => !closed) },
   ] as const;
   for (const { part, of } of tries) {
     for (const reader of of) {

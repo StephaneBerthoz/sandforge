@@ -45,3 +45,19 @@ export function useRunNoteText(): (text: string) => string {
     [notes, t],
   );
 }
+
+/**
+ * How a results page says what a line is about, in the interface language when
+ * the run named it itself (`runTitleText`), and as it came until its words are
+ * in or when they could not be fetched.
+ */
+export function useRunTitleText(): (text: string) => string {
+  const { t } = useTranslation();
+  const notes = useLoaded(loadRunNotes);
+  return useMemo(
+    () =>
+      (text: string): string =>
+        notes ? notes.runTitleText(t, text) : text,
+    [notes, t],
+  );
+}

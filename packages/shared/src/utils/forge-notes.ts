@@ -46,8 +46,24 @@ const NOT_IN =
   'Object is not in the target org, or the user the run writes as cannot see it: none of its ' +
   'records can be written there';
 
+/** A call an automation of the target broke, over a limit. */
+const HIT = '{{who:automation}} hit {{hit:reached}} on a call of {{from}}';
+const NOT_SMALLER = '{{count}} not sent in smaller calls: ';
+
 /** The lists a clone's sentence holds, each item said by a key of its own. */
 export const FORGE_LISTS: WordingLists = {
+  /** What hit a limit: a trigger, named by the org's answer, or something of its. */
+  automation: [
+    // A seed names the object before it.
+    wording('runNotes.forge.limit.automationOf', "{{object}}: The target's automation"),
+    wording('runNotes.forge.limit.someAutomation', "The target's automation"),
+    wording('runNotes.forge.limit.named', '{{name}}'),
+  ],
+  /** The limit it hit, in the platform's words. */
+  reached: [
+    wording('runNotes.forge.limit.aLimit', 'a Salesforce limit'),
+    wording('runNotes.forge.limit.named', '{{name}}'),
+  ],
   /** What a lookup no row may leave empty met. */
   held: [
     wording(
@@ -630,11 +646,6 @@ const CALL_SENTENCES: readonly Wording[] = [
       'the mute kept quiet.',
   ),
   wording(
-    'runNotes.forge.call.journalRefused',
-    "The run's journal could not take a line ({{why}}): the run stopped there, and sent no call " +
-      'after it.',
-  ),
-  wording(
     'runNotes.forge.call.cancelled',
     'Forge execution was aborted by user request. No further batches will be processed.',
   ),
@@ -740,12 +751,36 @@ const FILE_SENTENCES: readonly Wording[] = [
   ),
 ];
 
+/** Of the calls a limit of the target's automation refused, and what sending them smaller cost. */
+const LIMIT_SENTENCES: readonly Wording[] = [
+  wording(
+    'runNotes.forge.limit.smaller',
+    `${HIT}: sent {{size}} at a time, {{count}} [call|calls] more.`,
+  ),
+  wording(
+    'runNotes.forge.limit.refusedAlone',
+    `${HIT}, and {{number}} records sent on their own were refused too: not sent in smaller ` +
+      'calls, {{count}} [call|calls] more.',
+  ),
+  wording('runNotes.forge.limit.more', `${HIT}: {{count}} [call|calls] more.`),
+  wording('runNotes.forge.limit.hit', `${HIT}.`),
+  wording(
+    'runNotes.forge.limit.spent',
+    `${NOT_SMALLER}the run had spent the {{max}} smaller calls it allows itself.`,
+  ),
+  wording(
+    'runNotes.forge.limit.none',
+    `${NOT_SMALLER}what the org has left today allowed the run none.`,
+  ),
+];
+
 /** Every sentence of a clone that stands whole. */
 export const FORGE_SENTENCES: readonly Wording[] = [
   ...HELD_SENTENCES,
   ...OBJECT_SENTENCES,
   ...DRAFT_SENTENCES,
   ...CALL_SENTENCES,
+  ...LIMIT_SENTENCES,
   ...FILE_SENTENCES,
 ];
 

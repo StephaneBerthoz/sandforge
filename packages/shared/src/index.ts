@@ -622,6 +622,7 @@ export {
   runNoteWordings,
   type RunNoteWords,
 } from './utils/run-notes.js';
+export { runTitleKeys, runTitleWordings, runTitleWords } from './utils/run-titles.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';

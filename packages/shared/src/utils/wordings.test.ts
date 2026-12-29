@@ -68,6 +68,26 @@ describe('wordsIn', () => {
     expect(performance.now() - asked).toBeLessThan(2_000);
     expect(wordsIn(`${waits} Ask again.`, wordings, lists)?.[0].params.jobs).toHaveLength(200);
   });
+
+  it('reads at once a line of many names, where a list may hold any name', () => {
+    const lists: WordingLists = {
+      who: [wording('who.org', 'The org'), wording('who.named', '{{name}}')],
+    };
+    const hit = [wording('hit', '{{who:who}} hit {{what:who}} on a call.')];
+    expect(wordsIn('The org hit CPU, or heap on a call.', hit, lists)).toEqual([
+      {
+        key: 'hit',
+        params: {
+          who: [{ key: 'who.org', params: {} }],
+          what: [{ key: 'who.named', params: { name: 'CPU, or heap' } }],
+        },
+      },
+    ]);
+    const names = Array.from({ length: 13 }, (_, at) => `Field_${String(at)}__c`).join(', ');
+    const before = performance.now();
+    expect(wordsIn(`${names} hit ${names} on a caller.`, hit, lists)).toBeUndefined();
+    expect(performance.now() - before).toBeLessThan(1_000);
+  });
 });
 
 describe('partsIn', () => {

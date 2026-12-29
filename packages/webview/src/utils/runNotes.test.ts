@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { runNoteKeys } from '@sandforge/shared';
+import { runNoteKeys, runTitleKeys } from '@sandforge/shared';
 import i18n from '../i18n';
 import de from '../i18n/locales/de.json';
 import en from '../i18n/locales/en.json';
@@ -7,7 +7,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
-import { runNoteText } from './runNotes';
+import { runNoteText, runTitleText } from './runNotes';
 
 const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
 const REFUSAL = 'DUPLICATE_VALUE: duplicate value found on record 001000000000001AAA.';
@@ -114,6 +114,22 @@ describe('runNoteText', () => {
     },
   );
 
+  it('says what hit a limit on a call of a seed, after the object it names', async () => {
+    await i18n.changeLanguage('fr');
+    const said = (who: string): string =>
+      runNoteText(
+        i18n.t,
+        `Contact: ${who} hit Too many SOQL queries on a call of 150: sent 75 at a time, 1 call more.`,
+      );
+    const end =
+      ' a dépassé Too many SOQL queries sur un appel de 150 : les enregistrements ont été ' +
+      'envoyés par 75 à la fois, 1 appel de plus.';
+    expect(said('Ledger_Trigger')).toBe(`Contact: Ledger_Trigger${end}`);
+    expect(said("The target's automation")).toBe(
+      `Contact : un déclencheur ou un Flow de la cible${end}`,
+    );
+  });
+
   it('gives back any other line as it came', async () => {
     await i18n.changeLanguage('fr');
     expect(runNoteText(i18n.t, REFUSAL)).toBe(REFUSAL);
@@ -123,10 +139,39 @@ describe('runNoteText', () => {
     'holds every sentence in %s, with what each names',
     (_, held) => {
       const holes = (text = ''): string[] => [...new Set(text.match(/\{\{\w+\}\}/g) ?? [])].sort();
-      for (const key of [...runNoteKeys(), ...BESIDE]) {
+      for (const key of [...runNoteKeys(), ...runTitleKeys(), ...BESIDE]) {
         expect(textAt(held, key), key).toBeTruthy();
         expect(holes(textAt(held, key)), key).toEqual(holes(textAt(en, key)));
       }
     },
   );
+});
+
+describe('runTitleText', () => {
+  beforeAll(() => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says what a line of a clone is about, its counts and what the platform writes among it', async () => {
+    await i18n.changeLanguage('fr');
+    const said = (text: string): string => runTitleText(i18n.t, text);
+    expect(said('AccountId → Account (1 record)')).toBe('AccountId → Account (1 enregistrement)');
+    expect(said('FeedItemId → tracked change (3 records)')).toBe(
+      'FeedItemId → changement suivi (3 enregistrements)',
+    );
+    expect(said('Contact batch 1/3: 200 records not written')).toBe(
+      'Contact, lot 1/3 : 200 enregistrements non écrits',
+    );
+    expect(said('(node-level skip)')).toBe("(l'objet entier)");
+  });
+
+  it('gives back the name of one record as it came', async () => {
+    await i18n.changeLanguage('fr');
+    const name = 'Order 801000000000001AAA Status=Activated';
+    expect(runTitleText(i18n.t, name)).toBe(name);
+  });
 });

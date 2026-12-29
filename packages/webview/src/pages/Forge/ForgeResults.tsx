@@ -141,7 +141,7 @@ import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
-import { rowNoteText, useRunNoteText } from '../../utils/rowNote';
+import { useRunNoteText, useRunTitleText } from '../../utils/rowNote';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -2394,6 +2394,7 @@ const PERHAPS_DRAFT_STYLE = { ...LEFT_DRAFT_STYLE, labelKey: 'forgeRun.stage.may
 const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors }) => {
   const { t } = useTranslation();
   const noteText = useRunNoteText();
+  const titleText = useRunTitleText();
   /** The rows opened or closed by hand; any other is closed, but the first. */
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
 
@@ -2500,7 +2501,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
                       className="rounded-sm border border-status-error/20 bg-surface-1 px-3 py-2"
                     >
                       <div className="font-mono text-text-secondary mb-1 break-all">
-                        {sample.recordSummary}
+                        {titleText(sample.recordSummary)}
                       </div>
                       <ul className="space-y-2">
                         {sample.messages.map((msg, mi) => {
@@ -2584,6 +2585,7 @@ function samplesWithHints(note: ForgeExecutionError): NoteSample[] {
 const ForgeNotesPanel: React.FC<{ notes: readonly ForgeExecutionError[] }> = ({ notes }) => {
   const { t } = useTranslation();
   const noteText = useRunNoteText();
+  const titleText = useRunTitleText();
   return (
     <m.section
       variants={slideUp}
@@ -2615,12 +2617,14 @@ const ForgeNotesPanel: React.FC<{ notes: readonly ForgeExecutionError[] }> = ({ 
             <ul className="mt-1 space-y-2">
               {samplesWithHints(note).map(({ recordSummary, messages }, s) => (
                 <li key={s} className="space-y-1">
-                  <div className="font-mono text-text-secondary break-all">{recordSummary}</div>
+                  <div className="font-mono text-text-secondary break-all">
+                    {titleText(recordSummary)}
+                  </div>
                   {messages.map(({ text, hint }, mi) => (
                     <div key={mi} className="space-y-1">
                       <div className="font-mono text-text-primary wrap-break-word">
                         <span aria-hidden="true">└ </span>
-                        {noteText(text)}
+                        {noteText(runFileStopWords(t, text))}
                       </div>
                       {hint && <ErrorExplanation hint={hint} className="ml-4" />}
                     </div>

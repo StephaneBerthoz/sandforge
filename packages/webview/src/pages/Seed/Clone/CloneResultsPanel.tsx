@@ -32,7 +32,7 @@ import { invitesNoUser, isCalendarObject } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
-import { rowNoteText, useRunNoteText } from '../../../utils/rowNote';
+import { useRunNoteText } from '../../../utils/rowNote';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;

@@ -4086,6 +4086,36 @@ describe('ForgeResults', () => {
         errors: [
           lookupsLeftEmpty,
           {
+            objectApiName: '',
+            stage: 'scope' as const,
+            failedCount: 0,
+            attemptedCount: 0,
+            samples: [
+              {
+                recordSummary: '(the run stopped)',
+                messages: [
+                  "The run's journal could not take a line (ENOSPC): the run stopped there, and " +
+                    'sent no call after it.',
+                ],
+              },
+            ],
+          },
+          {
+            objectApiName: 'Contact',
+            stage: 'scope' as const,
+            failedCount: 0,
+            attemptedCount: 129,
+            samples: [
+              {
+                recordSummary: 'Contact: 129 records sent 65 at a time',
+                messages: [
+                  'Contact_Trigger (before insert) hit Too many SOQL queries on a call of 129: ' +
+                    'sent 65 at a time, 3 calls more.',
+                ],
+              },
+            ],
+          },
+          {
             objectApiName: 'Quote',
             stage: 'scope' as const,
             failedCount: 3,
@@ -4120,6 +4150,21 @@ describe('ForgeResults', () => {
             "qu'il nomme a échoué dans cette exécution.",
         );
         expect(errors.textContent).not.toContain('Not written');
+        // And what each is about, which the run wrote in English too.
+        expect(errors.textContent).toContain('OpportunityId → Opportunity (3 enregistrements)');
+        expect(notes.textContent).toContain('SourceQuoteId (1 enregistrement)');
+        expect(notes.textContent).toContain(
+          'Contact : 129 enregistrements envoyés par 65 à la fois',
+        );
+        expect(notes.textContent).toContain(
+          'Contact_Trigger (before insert) a dépassé Too many SOQL queries sur un appel de 129 : ' +
+            'les enregistrements ont été envoyés par 65 à la fois, 3 appels de plus.',
+        );
+        expect(notes.textContent).not.toMatch(/\brecords?\b/);
+        expect(notes.textContent).toContain(
+          `(l'exécution s'est arrêtée)└ ${i18n.t('common.runFileStop.call')}`,
+        );
+        expect(notes.textContent).not.toContain('could not take a line');
       } finally {
         await i18n.changeLanguage('en');
       }

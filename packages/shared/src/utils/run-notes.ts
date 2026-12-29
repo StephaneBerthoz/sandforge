@@ -80,6 +80,15 @@ const ROW_WHYS: readonly Wording[] = [
   wording('runNotes.seed.rowParentRefused', 'its {{parent}} {{key}} was refused ({{why}})'),
 ];
 
+/** What the platform writes itself, and no run sends. */
+export const RUN_NOUNS: readonly Wording[] = [
+  wording('runNotes.noun.trackedChange', 'tracked change'),
+  wording('runNotes.noun.whatRelation', 'what relation'),
+  wording('runNotes.noun.emailRelation', 'email relation'),
+  wording('runNotes.noun.directRelation', 'direct relation'),
+  wording('runNotes.noun.feedItemUnread', 'feed item whose type the dataset does not carry'),
+];
+
 /** The lists a sentence holds, each item said by a key of its own. */
 const LISTS: WordingLists = {
   ...FORGE_LISTS,
@@ -124,14 +133,7 @@ const LISTS: WordingLists = {
     ),
     wording('runNotes.parent.noLaterSet', 'this run sets no lookup once a record is in'),
   ],
-  /** What the platform writes itself, and no run sends. */
-  nouns: [
-    wording('runNotes.noun.trackedChange', 'tracked change'),
-    wording('runNotes.noun.whatRelation', 'what relation'),
-    wording('runNotes.noun.emailRelation', 'email relation'),
-    wording('runNotes.noun.directRelation', 'direct relation'),
-    wording('runNotes.noun.feedItemUnread', 'feed item whose type the dataset does not carry'),
-  ],
+  nouns: RUN_NOUNS,
   /** Why fields of a template were left out of a seed's records. */
   dropped: [
     wording(

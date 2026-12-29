@@ -1,10 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { runNoteWordings, runNoteWords, type SyncNoteWords } from '@sandforge/shared';
+import {
+  runNoteWordings,
+  runNoteWords,
+  runTitleWordings,
+  runTitleWords,
+  type SyncNoteWords,
+} from '@sandforge/shared';
 
 import { fieldsLeftOutNote } from '../common/refusedFields.js';
-import { leftToThePlatformReason, rolesMadeAlikeWords } from '../common/platformRecords.js';
+import type { SmallerCalls } from '../common/governorLimit.js';
+import {
+  leftToThePlatformReason,
+  leftToThePlatformSummary,
+  rolesMadeAlikeWords,
+} from '../common/platformRecords.js';
 import {
   recordTypeBlockedMessage,
   recordTypeBlockedMessageWithoutMapping,
@@ -14,6 +25,7 @@ import {
   matchedOnTheRunsOwnNote,
   uncheckedRuleMatchNote,
 } from '../../modules/forge/duplicateRuleMatch.js';
+import { smallerCallsReports } from '../../modules/forge/callsOfTheRun.js';
 import { fictionalNumberNote } from '../../modules/forge/fictionalNumberLink.js';
 import { ForgeJournalRefusedError, journalRefusedNote } from '../../modules/forge/forgeAborted.js';
 import { BulkJobLostError } from '../../modules/forge/forgeBulkWrite.js';
@@ -33,7 +45,7 @@ import {
   draftsLeftByAStop,
   statusesToGiveBackNote,
 } from '../../modules/forge/stages/DraftStatuses.js';
-import { storageShortfall } from '../../modules/forge/stages/FileCopier.js';
+import { filesRunError, storageShortfall } from '../../modules/forge/stages/FileCopier.js';
 import { shareAsTheSource } from '../../modules/forge/stages/fileSharing.js';
 import {
   leftOutForAParent,
@@ -61,12 +73,14 @@ const WRITERS = [
 ];
 /** The shortest part of a sentence that tells it from another. */
 const TELLING = 8;
-/** What the source joins of two constants under a telling length, said by a function below. */
+/** What the source joins of two parts, one of them under a telling length. */
 const JOINED = [
   "; or turn the target's duplicate rule off while the run writes, and it is written as a new record.",
   '", so there is nothing for ',
   'leave each of them out of ',
   ' To change it in the target, open the file there, then Share.',
+  ' → the default)',
+  ": The target's automation",
 ];
 
 const USE: UnavailableRecordTypeUse = {
@@ -163,6 +177,10 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     ['left.records', 'left.without', 'left.with'],
   ],
   [
+    "Contact: The target's automation hit a Salesforce limit on a call of 150.",
+    ['forge.limit.hit'],
+  ],
+  [
     'Skipped: no Account record in the org matches "Name != null", so there is nothing for ' +
       'Contact to point at.',
     ['seed.noParentMatches'],
@@ -170,11 +188,17 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
 ];
 
 interface Reported {
-  samples: readonly { messages: readonly string[] }[];
+  samples: readonly { recordSummary?: string; messages: readonly string[] }[];
 }
 /** The lines a clone's report shows, one after the other. */
 const linesOf = (...reports: readonly (Reported | undefined)[]): string[] =>
   reports.flatMap((report) => report?.samples.flatMap(({ messages }) => [...messages]) ?? []);
+
+/** What each of those lines is about. */
+const titlesOf = (...reports: readonly (Reported | undefined)[]): string[] =>
+  reports.flatMap(
+    (report) => report?.samples.map(({ recordSummary }) => recordSummary ?? '') ?? [],
+  );
 
 const ACCOUNT_ID = '001000000000001AAA';
 /** The rows an object's read left out, of which the source counts `left`. */
@@ -218,11 +242,39 @@ const shared = (made: 'read' | 'unread', refusal = 'NO: it may not.'): Promise<s
       rows.map((row) => ({ id: String(row['Id']), success: false, errors: [refusal] })),
     refusedAccess: new Map(),
   });
-const archived = (dryRun: boolean): string[] => {
+const archivedNotes = (dryRun: boolean): Reported[] => {
   const notes: Parameters<typeof sayArchivedActivities>[0] = [];
   sayArchivedActivities(notes, 'Task', [{ IsArchived: true }, { IsArchived: false }], { dryRun });
-  return linesOf(...notes);
+  return notes;
 };
+const archived = (dryRun: boolean): string[] => linesOf(...archivedNotes(dryRun));
+const SMALLER = { to: 65, rows: 129, extraCalls: 3, limit: 'Too many SOQL queries' };
+/** The notes of a run on the calls a limit refused, which cost what `report` says. */
+const limitNotes = (report: Partial<SmallerCalls>, allowed = 30): Reported[] =>
+  smallerCallsReports({
+    sizes: {
+      reports: (op: string) =>
+        op !== (report.op ?? 'insert')
+          ? []
+          : [
+              {
+                objectApiName: 'Contact',
+                op: 'insert',
+                from: 129,
+                to: 200,
+                rows: 0,
+                extraCalls: 2,
+                alone: 0,
+                notSplit: 0,
+                keptWhole: 0,
+                wholeAlone: false,
+                spent: false,
+                ...report,
+              },
+            ],
+    },
+    allowance: { perObject: allowed, granted: allowed, spent: 0, taken: () => 0 },
+  } as never);
 const refusedUnread = (): string[] => {
   const sample = { recordSummary: 'Contract', messages: ['FAILED_ACTIVATION: no.'] };
   explainRefusedUnread([sample], 'Contract', 'gone away');
@@ -376,7 +428,7 @@ const CLONED: ReadonlyArray<
     ],
   ],
   [
-    'what a call, a job or a journal did not say',
+    'what a call or a job did not say',
     () => [
       new BulkJobLostError('750000000000001AAA', 'still running').message,
       ...linesOf(
@@ -384,7 +436,6 @@ const CLONED: ReadonlyArray<
           { objectApiName: 'Case', jobId: '750000000000001AAA' } as never,
           { objectApiName: 'Case', jobId: '' } as never,
         ]),
-        journalRefusedNote(new ForgeJournalRefusedError('ENOSPC')),
         lookupsToFillInNote('Contact', 2),
         {
           samples: [recordTypeReadSample({ recordType: 'Partner', leftOut: ['Tier__c'] } as never)],
@@ -396,10 +447,124 @@ const CLONED: ReadonlyArray<
       ['forge.call.jobLost'],
       ['forge.call.jobPastTheMute'],
       ['forge.call.jobWithNoId'],
-      ['forge.call.journalRefused'],
       ['forge.lookup.retryFillsIn'],
       ['forge.picklistLeftOut'],
       ['forge.heldRecordsUnread'],
+    ],
+  ],
+  [
+    'calls a limit refused',
+    () =>
+      linesOf(
+        ...limitNotes({ ...SMALLER, automation: 'Contact_Trigger', event: 'before insert' }),
+        ...limitNotes({ alone: 2, keptWhole: 127, wholeAlone: true }),
+        ...limitNotes({ notSplit: 129 }),
+        ...limitNotes({ notSplit: 129, extraCalls: 0 }, 0),
+      ),
+    [
+      ['forge.limit.smaller'],
+      ['forge.limit.refusedAlone'],
+      ['forge.limit.more'],
+      ['forge.limit.spent'],
+      ['forge.limit.hit'],
+      ['forge.limit.none'],
+    ],
+  ],
+];
+
+/** What a clone's own functions name a line by, and the key the panel says each by. */
+const TITLED: ReadonlyArray<
+  readonly [
+    what: string,
+    titles: () => string[] | Promise<string[]>,
+    keys: readonly (string | undefined)[],
+  ]
+> = [
+  [
+    'rows the platform writes itself',
+    () => [
+      leftToThePlatformSummary(1, { rows }),
+      leftToThePlatformSummary(2, { rows, through: 'FeedItemId' }),
+      leftToThePlatformSummary(3, { rows, untied: 'target' }),
+      leftToThePlatformSummary(4, { rows: { ...rows, empty: true } }),
+      leftToThePlatformSummary(5, { rows: { noun: 'email relation', from: 'it' } }),
+    ],
+    [
+      'title.records.of',
+      'title.records.lookupAt',
+      'title.records.noMatch',
+      'title.records.empty',
+      'title.records.every',
+    ],
+  ],
+  [
+    'records left out, or archived',
+    async () =>
+      titlesOf(
+        await underAParent(3),
+        await underAParent(new Error('no')),
+        await underItself(1, true),
+        await underItself(new Error('no'), true),
+        ...archivedNotes(false),
+      ),
+    [
+      'title.leftOut.counted',
+      'title.leftOut.notCounted',
+      'title.leftOut.under',
+      'title.leftOut.underNotCounted',
+      'title.archived',
+    ],
+  ],
+  [
+    'a job, a journal, the files and the values of a record type',
+    () =>
+      titlesOf(
+        ...pastMuteNotes([
+          { objectApiName: 'Case', jobId: '750000000000001AAA' } as never,
+          { objectApiName: 'Case', jobId: '' } as never,
+        ]),
+        journalRefusedNote(new ForgeJournalRefusedError('ENOSPC')),
+        filesRunError('gone'),
+        {
+          samples: [
+            recordTypeReadSample({ recordType: 'Partner', leftOut: ['Tier__c'] } as never),
+            recordTypeReadSample({ recordType: 'Partner', error: 'gone' } as never),
+          ],
+        },
+      ),
+    [
+      'title.job',
+      'title.jobNoId',
+      'title.runStopped',
+      'title.files',
+      'title.picklistsNotGiven',
+      'title.picklistsUnread',
+    ],
+  ],
+  [
+    'lookups and drafts a retry finds, and the name of one record, as it came',
+    () =>
+      titlesOf(
+        lookupsToFillInNote('Contact', 2),
+        statusesToGiveBackNote('Order', 1),
+        draftsLeftByAStop('Contract', 1, [{ id: '800000000000001AAA', status: 'Activated' }]),
+      ),
+    ['title.lookupsEmpty', 'title.leftDrafts', undefined],
+  ],
+  [
+    'calls a limit refused',
+    () =>
+      titlesOf(
+        ...limitNotes(SMALLER),
+        ...limitNotes({ ...SMALLER, op: 'update' }),
+        ...limitNotes({ notSplit: 129 }),
+        ...limitNotes({ notSplit: 129, op: 'update' }),
+      ),
+    [
+      'title.sentSmaller',
+      'title.updatesSentSmaller',
+      'title.refusedForLimit',
+      'title.updatesRefusedForLimit',
     ],
   ],
 ];
@@ -439,7 +604,7 @@ describe('what a run writes on a results page, as the panel is told it', () => {
   };
 
   it('is written word for word in the sources of the run', () => {
-    const lost = runNoteWordings()
+    const lost = [...runNoteWordings(), ...runTitleWordings()]
       .flatMap((said) => said.split(/\{\{[^}]*\}\}|\[[^\]]*\]/))
       .filter((part) => part.trim().length >= TELLING && !JOINED.includes(part))
       .filter((part) => unwritten(part) !== undefined);
@@ -452,6 +617,12 @@ describe('what a run writes on a results page, as the panel is told it', () => {
 
   it.each(CLONED)('says every line of a clone on %s', async (_, lines, keys) => {
     expect((await lines()).map((line) => keysOf(runNoteWords(line)?.words))).toEqual(keys);
+  });
+
+  it.each(TITLED)('says what a line is about, for %s', async (_, titles, keys) => {
+    expect((await titles()).map((title) => runTitleWords(title)?.key)).toEqual(
+      keys.map((key) => key && `runNotes.${key}`),
+    );
   });
 
   it('holds apart what the target said before, and the fields the refusal names after', () => {

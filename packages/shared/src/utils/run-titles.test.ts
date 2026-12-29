@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { runTitleKeys, runTitleWordings, runTitleWords } from './run-titles.js';
+
+const RECORD_ID = '750000000000001AAA';
+
+describe('what a clone calls the records a line is about', () => {
+  it('tells a lookup, a value or a record type, and how many records hold it', () => {
+    expect(runTitleWords('AccountId → Account (1 record)')).toEqual({
+      key: 'runNotes.title.records.of',
+      params: { field: 'AccountId → Account', count: 1 },
+    });
+    expect(runTitleWords('RecordType=ns__Retail (12 records)')).toEqual({
+      key: 'runNotes.title.records.of',
+      params: { field: 'RecordType=ns__Retail', count: 12 },
+    });
+    expect(runTitleWords('named by PricebookEntry.Product2Id (2 records)')).toEqual({
+      key: 'runNotes.title.records.namedBy',
+      params: { field: 'PricebookEntry.Product2Id', count: 2 },
+    });
+    expect(runTitleWords('FeedItemId → tracked change (4 records)')).toEqual({
+      key: 'runNotes.title.records.lookupAt',
+      params: {
+        field: 'FeedItemId',
+        noun: [{ key: 'runNotes.noun.trackedChange', params: {} }],
+        count: 4,
+      },
+    });
+  });
+
+  it.each([
+    ['Account batch 2/3: 200 records not written', 'notWritten.inCall'],
+    ['Account batch 2/3 (Bulk API job): 1 record may have been written', 'mayBeWritten.inJob'],
+    ['Account, sent again: 1 record may have been written', 'mayBeWritten.sentAgain'],
+    ['Account batch failed', 'callFailed'],
+    ['Account, Contact: 12 lookups not sent', 'lookupsNotSent'],
+    ['Account: a Bulk API job of 400 updates was lost', 'jobLost'],
+    [`Bulk API job ${RECORD_ID}`, 'job'],
+    ['Order: at least 4 left out under ParentId', 'leftOut.atLeastUnder'],
+    ['Order: 4 left out', 'leftOut.counted'],
+    ['Contact (1 lookup left as it is)', 'lookupsLeft'],
+    ['Order (3 left as drafts)', 'leftDrafts'],
+    ['(record type Retail → the default)', 'recordTypeDefault'],
+    ['(record type Retail → Trade)', 'recordType'],
+    ['(target describe failed)', 'describeFailed'],
+    ['(target describe failed — falling back to source schema)', 'describedBySource'],
+    [
+      '(more rows, which the Order records read after it cannot be written without)',
+      'readForRequired',
+    ],
+    ['6 more', 'more'],
+    ['(empty)', 'noField'],
+    ['Order (6 more)', 'moreOfThem'],
+  ])('tells: %s', (title, key) => {
+    expect(runTitleWords(title)?.key).toBe(`runNotes.title.${key}`);
+  });
+
+  it('recognizes the name of no record', () => {
+    for (const name of [
+      `Order ${RECORD_ID} Status=Activated`,
+      `Id=${RECORD_ID} matchValue=null`,
+      'Name=Acme Industry=null',
+      'Name=Acme (3 more)',
+      'note.txt (12 KB)',
+      `Account/${RECORD_ID}`,
+      'Order (6 more) Order (3 more)',
+    ]) {
+      expect(runTitleWords(name), name).toBeUndefined();
+    }
+  });
+
+  it('says each under a key of its own', () => {
+    expect(runTitleKeys().every((key) => key.startsWith('runNotes.title.'))).toBe(true);
+    expect(runTitleKeys()).toHaveLength(runTitleWordings().length);
+  });
+});

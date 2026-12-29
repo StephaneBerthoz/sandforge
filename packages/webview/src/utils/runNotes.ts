@@ -3,6 +3,7 @@ import {
   namedAndMore,
   rowNoteWords,
   runNoteWords,
+  runTitleWords,
   type SyncNoteValue,
   type SyncNoteWords,
 } from '@sandforge/shared';
@@ -64,4 +65,17 @@ export function runNoteText(t: TFunction, text: string): string {
   const before = said.before.trimEnd();
   const words = said.words.map((each) => sentence(t, each)).join(' ');
   return `${before === '' ? '' : `${runNoteText(t, before)} `}${words}${said.after}`;
+}
+
+/**
+ * What a line of a clone's results is about, in the interface language when the
+ * run named it itself: a lookup and how many records hold it, a call that
+ * broke, the files. The name of one record is shown as it came.
+ *
+ * @param t - The page's translator.
+ * @param text - The title as the run wrote it.
+ */
+export function runTitleText(t: TFunction, text: string): string {
+  const words = runTitleWords(text);
+  return words === undefined ? text : sentence(t, words);
 }
