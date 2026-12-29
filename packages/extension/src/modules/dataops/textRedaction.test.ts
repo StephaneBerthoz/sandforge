@@ -783,11 +783,10 @@ describe('redactText', () => {
       { original: 'Rose', masked: 'Jordan', field: 'FirstName' },
       { original: 'Dupont', masked: 'Birch', field: 'LastName' },
     ];
-    const text =
-      'Rose Dupont has the key of the rose garden. Rose garden closed; the rose bed too.';
+    const text = 'Rose Dupont has the key of the rose garden. Rose garden closed; the rose is red.';
     const redacted = redactText(text, { known: rose, digest });
     expect(redacted).toBe(
-      'Jordan Birch has the key of the rose garden. Jordan garden closed; the rose bed too.',
+      'Jordan Birch has the key of the rose garden. Jordan garden closed; the rose is red.',
     );
     expect(knownValuesLeftIn(redacted, rose)).toEqual([]);
 
@@ -811,6 +810,19 @@ describe('redactText', () => {
     ['Vu pierre hier', 'Pierre', 'Vu Jordan hier'],
     ['Falei com a rosa ontem', 'Rosa', 'Falei com a Jordan ontem'],
     ['Mary Ann called', 'Mary Ann', 'Jordan called'],
+    ['Bitte kümmern Sie sich um rosa', 'Rosa', 'Bitte kümmern Sie sich um Jordan'],
+    ['um rosa zu erreichen, abends anrufen', 'Rosa', 'um Jordan zu erreichen, abends anrufen'],
+    ['Hoy no está rosa en la oficina', 'Rosa', 'Hoy no está Jordan en la oficina'],
+    ['¿está rosa? llamar', 'Rosa', '¿está Jordan? llamar'],
+    ['está rosa de vacaciones', 'Rosa', 'está Jordan de vacaciones'],
+    ['como está rosa hoje?', 'Rosa', 'como está Jordan hoje?'],
+    ['esta rosa enferma', 'Rosa', 'esta Jordan enferma'],
+    ['está victoria en casa', 'Victoria', 'está Jordan en casa'],
+    ['hoy está victoria', 'Victoria', 'hoy está Jordan'],
+    ['is this mark?', 'Mark', 'is this Jordan?'],
+    ['can this max call me', 'Max', 'can this Jordan call me'],
+    ['close the rose file', 'Rose', 'close the Jordan file'],
+    ['ein max hat angerufen', 'Max', 'ein Jordan hat angerufen'],
   ])('takes for the person of the record what may name them: %s', (text, original, expected) => {
     const known: KnownValue[] = [{ original, masked: 'Jordan', field: 'FirstName' }];
     expect(redactText(text, { known, digest })).toBe(expected);

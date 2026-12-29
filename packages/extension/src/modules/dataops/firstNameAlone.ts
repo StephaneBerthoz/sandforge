@@ -34,6 +34,7 @@
  */
 
 import {
+  bothAreWords,
   isAPlaceToo,
   isAThingAsWell,
   isAWordAlone,
@@ -137,6 +138,13 @@ const folded = (word: string): string =>
     .replace(/\p{M}+/gu, '')
     .toLowerCase();
 
+/**
+ * The word before a name, its case aside and its accents kept: "está" says
+ * where she is, "esta" which one, and "él" is no "el".
+ */
+const wordBefore = (before: string): string =>
+  (WORD_BEFORE.exec(before)?.[1] ?? '').normalize('NFC').toLowerCase();
+
 /** Whether what stands before a name, or after it, says someone. */
 const isSomeone = (before: string, after: string): boolean =>
   SOMEONE_BEFORE.test(before) || SOMEONE_AFTER.test(after);
@@ -157,43 +165,60 @@ function namesThemInLowerCase(
   return isSomeone(before, after);
 }
 
-/**
- * What stands before a thing and never before a first name, in the languages
- * the texts are read in: "the rose", "une pierre", "keine Rose". Left out,
- * what some speakers put before a name as well: "a rosa ligou", "la rose",
- * "die rose", "notre pierre".
- */
-const NEVER_BEFORE_A_NAME: ReadonlySet<string> = new Set(
-  (
-    'the this these those an each every any some un une des cet cette ces ein eine einen einem ' +
-    'einer kein keine keinen una uno um uma este esta ese esa questo questa'
-  ).split(' '),
-);
-
 /** First names that are a verb before another one, and what says so beside it: "she will call", "it may be late". */
 const BEFORE_A_VERB = /^(?:will|may|can)$/;
-const SUBJECT_BEFORE = /(?<![\p{L}\p{M}])(?:i|we|he|she|they|there|who|which)\s+$/iu;
-const VERB_AFTER = /^\s+(?:be|have|not|never)(?![\p{L}\p{M}])/u;
+/** "Hi there will here" greets someone. */
+const SUBJECT_BEFORE =
+  /(?<![\p{L}\p{M}])(?:i|we|he|she|they|(?<!(?:hi|hello|hey)\s+)there|who|which)\s+$/iu;
+/** Before "not" and "never" alone, "will never called back" is Will's. */
+const VERB_AFTER = /^\s+(?:not\s+)?(?:be|have)(?![\p{L}\p{M}])/u;
 
 /**
- * What makes a thing with the word before it, "rose garden", "max power",
- * "grace period": each no one's last name, nor what someone does, as "rose
- * white" and "rose works" may be.
+ * What each of these makes a thing with, "rose garden", "max power", "grace
+ * period": no one's last name, what no one has nor does. "Rose sales manager",
+ * "max weight 82 kg" and "max schedule" may speak of the person.
  */
-const THING_AFTER =
-  /^\s+(?:gardens?|petals?|bush(?:es)?|seasons?|sales?|holidays?|collection|schedule|period|power|length|height|width|weight|value|speed|capacity|size|temperature|pressure)(?![\p{L}\p{M}\p{N}])/u;
+const THING_AFTER: ReadonlyMap<string, RegExp> = new Map(
+  Object.entries({
+    rose: 'gardens?|petals?|bush(?:es)?',
+    max: 'power|speed|length|width|capacity|voltage|load|value',
+    grace: 'periods?',
+    summer: 'seasons?|sale|collection|camp',
+    mark: 'as\\s+(?:done|read|unread|paid|closed|resolved|completed?|sent|spam)',
+  }).map(([first, things]) => [
+    first,
+    new RegExp(`^\\s+(?:${things})(?![\\p{L}\\p{M}\\p{N}])`, 'u'),
+  ]),
+);
 
-/** "Mark as done": what a status is set to. */
-const MARK_AS =
-  /^\s+as\s+(?:done|read|unread|paid|closed|resolved|completed?|sent|spam)(?![\p{L}\p{M}])/u;
+/**
+ * What goes on after "the rose" and says the thing: a sign that ends it, or
+ * what it is or is of. "The rose file", "the rose we met" and "the max from
+ * accounting" may be someone.
+ */
+const THE_THING_ENDS = /^\s*(?:$|[.;:!?)])|^\s+(?:of|is|was|are|were)(?![\p{L}\p{M}])/u;
+
+/** Titles, which call and sign as someone does: "the dean called". No other word does, and "the rose called" is hers. */
+const A_TITLE = /^(?:dean|guy|prince|duke|king|marshal|bishop|baron|major)$/;
+
+/** "This" and "a", of French, Spanish, Italian and Portuguese, before a thing and its colour: "esta rosa roja". */
+const WHICH_ONE = /^(?:une|cette|una|esta|esa|uma|essa|questa)$/;
+const COLOUR =
+  /^(?:blanche|rouge|jaune|noire|verte|bleue|blanca|roja|amarilla|negra|verde|azul|branca|vermelha|amarela|preta|roxa|bianca|rossa|gialla|nera)$/;
+
+/** "Une pierre": a man's name after a feminine word is the stone. */
+const A_STONE = /^(?:une|cette) pierre$/;
 
 /**
  * Whether a first name in lower case is the word it also is, by what stands
- * beside it and says so whoever wrote the text: a word no name takes before
- * it, "the rose", "this summer", the other word of a thing, "rose garden",
- * the subject or the verb of an auxiliary, "she will call". Nothing else is
- * enough: "saw rose yesterday" was typed in haste, and the place of a word in
- * its sentence, or the capitals of the others, tell nothing of it.
+ * beside it and says so whoever wrote the text: the other word of a thing,
+ * "rose garden", the subject or the verb of an auxiliary, "she will call",
+ * what a thing alone is said with, "the summer was", "esta rosa roja". An
+ * article or a "this" is not enough: "llamó una rosa", "ein max hat
+ * angerufen", "is this mark?" and "close the rose file" name someone, and
+ * "esta rosa enferma" is "está" typed in haste. Nor is anything else: the
+ * place of a word in its sentence, or the capitals of the others, tell
+ * nothing of it.
  *
  * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
  */
@@ -205,11 +230,17 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
   const after = text.slice(end, end + BESIDE_REACH);
   if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
-  if (NEVER_BEFORE_A_NAME.has(folded(WORD_BEFORE.exec(before)?.[1] ?? ''))) return true;
+  const previous = wordBefore(before);
+  if (previous === 'the') {
+    if (THE_THING_ENDS.test(after)) return true;
+    if (A_TITLE.test(first) && SOMEONE_AFTER.test(after)) return true;
+  }
   if (isSomeone(before, after)) return false;
   if (BEFORE_A_VERB.test(first)) return SUBJECT_BEFORE.test(before) || VERB_AFTER.test(after);
-  if (first === 'mark') return MARK_AS.test(after);
-  return THING_AFTER.test(after);
+  if (THING_AFTER.get(first)?.test(after)) return true;
+  if (A_STONE.test(`${previous} ${first}`)) return true;
+  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
+  return WHICH_ONE.test(previous) && COLOUR.test(next) && bothAreWords(first, next);
 }
 
 /**
@@ -225,7 +256,7 @@ export function namesThemAlone(text: string, start: number, end: number): boolea
   if (SAINT.test(before) || OF.test(after)) return false;
   if (STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
   const first = folded(name);
-  const previous = folded(WORD_BEFORE.exec(before)?.[1] ?? '');
+  const previous = wordBefore(before);
   if (!CAPITAL.test(name)) return namesThemInLowerCase(first, before, after, previous);
   if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return false;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');

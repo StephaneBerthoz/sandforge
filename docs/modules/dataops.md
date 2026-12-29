@@ -778,9 +778,10 @@ mask:
   a first name alone too, a common word among them: a text is read by a
   tester, and "Dean called" names him. In lower case it stays, since 1.96.0,
   where what stands beside it says the word and could say no one: "the rose
-  garden", "this summer", "max power", "she will call", "mark as done".
-  Anywhere else the doubt goes to the person, "Saw rose yesterday" and "Dean
-  of Students" on Dean's own record --, never a placeholder the record
+  garden", "the summer was long", "max power", "she will call", "mark as
+  done". Anywhere else the doubt goes to the person: "Saw rose yesterday",
+  "close the rose file", "hoy no está rosa", "is this mark?", and "Dean of
+  Students" on Dean's own record --, never a placeholder the record
   holds for one, `Unknown`, `N/A`, `Non renseigné` (see short texts below); a
   phone by its last eight digits, whatever its layout -- spaces, dots,
   slashes, dashes, en dashes or brackets between its digits, one or several,
