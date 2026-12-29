@@ -85,7 +85,12 @@ import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
-import { PRICEBOOK_OBJECT, exclusiveFieldsToDrop, isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
+import {
+  PRICEBOOK_OBJECT,
+  exclusiveFieldsToDrop,
+  isRequiredLookup,
+  isUncopyableObject,
+} from '@sandforge/shared';
 import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
 import {
   ACTIVITY_OF_RELATION,

@@ -15,7 +15,12 @@ import type {
   RunCheckpointEstimate,
   SeedTemplate,
 } from '@sandforge/shared';
-import { BYTES_PER_MB, PRICEBOOK_ENTRY_OBJECT, seedsStandardPricebook, seedObjectRecords } from '@sandforge/shared';
+import {
+  BYTES_PER_MB,
+  PRICEBOOK_ENTRY_OBJECT,
+  seedsStandardPricebook,
+  seedObjectRecords,
+} from '@sandforge/shared';
 import {
   apiBudgetCheckOf,
   apiBudgetRefusal,
