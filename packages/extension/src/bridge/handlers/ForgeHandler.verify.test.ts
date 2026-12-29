@@ -246,6 +246,31 @@ describe('forge:verify:request', () => {
     ]);
   });
 
+  it('counts a run that took up another from its own first write, as its part of the journal dates it', async () => {
+    const own = { first: '2026-10-01T07:59:20.000Z', last: '2026-10-01T07:59:50.000Z' };
+    const writtenBetween = vi.fn(async () => own);
+    const runJournal = { present: async (ids: string[]) => new Set(ids), writtenBetween };
+    handler.setForgeOrchestrator({} as never, { runJournal } as never);
+    const verified = async (journalPart: number) => {
+      data.set('forge:history', [pastRun({ journalId: 'run', journalPart })]);
+      await handler.handle(request({ forgeId: 'forge-run' }));
+      return verifierCalls.at(-1)?.run;
+    };
+
+    expect(await verified(1)).toMatchObject({
+      runStartedAt: new Date(own.first),
+      runEndedAt: new Date('2026-10-01T07:59:58.000Z'),
+      takenUp: true,
+    });
+    expect(writtenBetween).toHaveBeenCalledWith('run', { name: 'tgt-org' }, 1, 'part');
+
+    // One that took up no other is dated as it was, its journal asked nothing.
+    const alone = await verified(0);
+    expect(alone?.runStartedAt).toEqual(new Date('2026-10-01T07:59:00.000Z'));
+    expect(alone).not.toHaveProperty('takenUp');
+    expect(writtenBetween).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the verdict on the run's entry in the history, and the other runs as they were", async () => {
     const other = pastRun({ forgeId: 'forge-other' });
     data.set('forge:history', [pastRun(), other]);

@@ -527,7 +527,6 @@ import {
   writeWhole,
   removeMain,
   typeRunOrg,
-  datedFromItsJournal,
   sameRecord,
 } from './clone/remove.js';
 import {
@@ -564,7 +563,6 @@ import {
 } from './clone/stagingAsk.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
-import { recordedAhead } from './removal/writtenOver.js';
 import { textNamedBy } from './savedText.js';
 import {
   keyNamesOf,
@@ -583,6 +581,7 @@ import {
   typeDryRunCloneTarget,
 } from './clone/dryRunRefusals.js';
 import { cloneDryRunVerdict } from './clone/verdict.js';
+import { windowToVerify } from './clone/windowToVerify.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
@@ -4936,7 +4935,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     process.stderr.write(`--values: ${args.summaryPath} ${saidLine(anonymized.refusal)}\n`);
     process.exit(2);
   }
-  let { summary } = read;
+  const { summary } = read;
   if (summary.targetOrgId === undefined && summary.target !== args.target) {
     process.stderr.write(
       `The run wrote to ${summary.target}, and its records are verified in that org only: ` +
@@ -4996,7 +4995,6 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     }
     process.exit(1);
   }
-  summary = await datedFromItsJournal(conn, summary);
   // Of a clone from records, its roots by their source ids, as its journal
   // names them: how many of those it wrote or linked to the target holds.
   const roots =
@@ -5030,14 +5028,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     }).verify({
       records,
       remapTable: summary.result.remapTable,
-      ...(summary.result.writtenBetween
-        ? {
-            runStartedAt: new Date(summary.result.writtenBetween.first),
-            runEndedAt: new Date(summary.result.writtenBetween.last),
-          }
-        : summary.finishedAt
-          ? { runRecordedAt: new Date(summary.finishedAt), ...recordedAhead(summary) }
-          : {}),
+      ...(await windowToVerify(conn, summary)),
       ...(removalStamps ? { removalStamps } : {}),
       ...(written.success
         ? { writtenWithout: writtenWithoutByObject(written.data.result.writtenWithoutFields) }

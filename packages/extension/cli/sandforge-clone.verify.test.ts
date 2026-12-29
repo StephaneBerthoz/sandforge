@@ -359,6 +359,42 @@ describe('sandforge-clone --verify', () => {
       expect(printed).toContain('verification: VERIFIED (2 readings of TGT)');
     });
 
+    it('hands the verification of a resume the window its own part of the journal says, not the one the killed part began', async () => {
+      const [killed, resumed] = ['2026-10-01T09:54:00.000Z', '2026-10-01T09:59:00.000Z'];
+      const journal = file(
+        [
+          { run: { journalId: 'run', targetOrgId: TARGET_ORG, startedAt: killed } },
+          { part: { n: 0, startedAt: killed } },
+          ['c', SRC('001', 1), TGT('001', 1), 'Account'],
+          { part: { n: 1, startedAt: resumed } },
+          ['c', SRC('003', 1), TGT('003', 1), 'Contact'],
+        ]
+          .map((line) => `${JSON.stringify(line)}\n`)
+          .join(''),
+        'run.ndjson',
+      );
+      organization = { ...organization, CreatedDate: '2026-10-01T09:59:10.000Z' } as never;
+      const window = { first: '2026-10-01T09:55:00.000Z', last: '2026-10-01T10:00:05.000Z' };
+      const summary = file(
+        runSummary(
+          { journal, part: 1 },
+          {
+            writtenBetween: window,
+            createdByObject: [{ objectApiName: 'Contact', sourceIds: [SRC('003', 1)] }],
+          },
+        ),
+      );
+
+      expect(await run(['--verify', summary, '--target', 'TGT'])).toBeUndefined();
+
+      expect(verifierCalls[0].run).toMatchObject({
+        records: [{ objectApiName: 'Contact', ids: [TGT('003', 1)] }],
+        runStartedAt: new Date('2026-10-01T09:59:10.000Z'),
+        runEndedAt: new Date(window.last),
+        takenUp: true,
+      });
+    });
+
     // Run for real on a whole org: the second of a pair of accounts under one
     // external id was linked to the first, which the run had written. Left
     // out of the records verified, the run's own account was counted among

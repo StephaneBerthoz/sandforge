@@ -841,6 +841,11 @@ export class ForgeRunStore {
     this.clock = read && new JournalClock(read, (line) => void this.write(line));
   }
 
+  /** How far the target's clock stood ahead of this machine's as the part first wrote, where it was read. */
+  async clockAhead(): Promise<number | undefined> {
+    return this.clock?.aheadAtFirst();
+  }
+
   /** The part ended: wait for what the target says of its clock, a few seconds at most. */
   async settleClock(): Promise<void> {
     await this.clock?.ended();

@@ -431,6 +431,35 @@ describe('ForgeExecutor, the dates the target gave a clone of the whole org', ()
     ).toEqual([]);
   });
 
+  it('dates a part that takes a run up from its own first write, by the org’s clock, and not from what the part before it wrote minutes earlier', async () => {
+    // Live, a clone of the whole org killed then resumed within ten minutes:
+    // its window began with the killed part, whose 270 contacts its
+    // verification then counted as written twice.
+    const { deps, sums, at } = datedOrgs();
+    const answered = deps.queryRecords.getMockImplementation()!;
+    /** An account the killed part wrote two minutes before, in what the target sums. */
+    const before = at(-120);
+    deps.queryRecords.mockImplementation(async (org: string, soql: string) => {
+      const rows = await answered(org, soql);
+      const since = / f, MAX.* >= (\S+)$/.exec(soql)?.[1];
+      if (!since || Date.parse(since) > Date.parse(before)) return rows;
+      return [{ f: before, l: at(30) }];
+    });
+    const written = async (orgTime?: () => Promise<string>) => {
+      const store = ForgeRunStore.open(memoryRunFile());
+      const summary = await new ForgeExecutor({
+        ...deps,
+        ...(orgTime ? { orgTime } : {}),
+      }).execute(graph, 'src', 'tgt', () => undefined, { stream: { everything: true, store } });
+      return summary.writtenBetween?.first;
+    };
+
+    expect(await written(async () => new Date().toISOString())).toBe(at(5));
+    expect(Date.parse(/>= (\S+)$/.exec(sums[0])?.[1] ?? '')).toBeGreaterThan(Date.parse(before));
+    // Its clock unread, the org's may be behind this machine's: from a while before.
+    expect(await written()).toBe(before);
+  });
+
   it('dates the run to the slack past now when the target will not sum the dates of an object it wrote', async () => {
     const { deps, sums } = datedOrgs(true);
     const store = ForgeRunStore.open(memoryRunFile());

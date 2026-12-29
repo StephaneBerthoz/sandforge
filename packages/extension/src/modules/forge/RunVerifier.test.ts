@@ -1072,6 +1072,27 @@ describe('RunVerifier — lookups the target explains', () => {
       expect(counts[0]).toMatch(/AND CreatedDate <= 2026-10-01T10:00:00Z$/);
     });
 
+    it('counts none of what the part before it wrote as past a run that took it up, and still counts what the run wrote twice', async () => {
+      // The killed part's last contacts, four seconds before the resume's first write.
+      const before = withCopies(270, '2026-10-01T08:59:56.000+0000');
+      const verify = async (
+        { target, source, run }: ReturnType<typeof withCopies>,
+        takenUp = true,
+      ) =>
+        new RunVerifier({ target, source }).verify(
+          { ...run, ...(takenUp ? { takenUp: true as const } : {}) },
+          NO_WAIT,
+        );
+
+      const verification = await verify(before);
+
+      expect(objectOf(verification, 'Contact').moreInTheWindow).toBeUndefined();
+      expect(verification.verdict).toBe('verified');
+      expect(before.counts[0]).toContain('CreatedDate >= 2026-10-01T09:00:00Z');
+      expect(objectOf(await verify(withCopies(1)), 'Contact').moreInTheWindow).toBe(1);
+      expect(objectOf(await verify(before, false), 'Contact').moreInTheWindow).toBe(270);
+    });
+
     it('is verified when the run’s user created no more than the run wrote', async () => {
       const { target, source, run } = withCopies(0);
 
@@ -1504,6 +1525,25 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
 
     expect(objectOf(verification, 'Contact')).toMatchObject({
       present: 1,
+      withTheirRecord: 1,
+      moreInTheWindow: 1,
+    });
+    expect(verification.verdict).toBe('partial');
+  });
+
+  it('hides no contact written twice behind the one the platform wrote with a person account of the part before it', async () => {
+    const { source, rows, run } = wholeOrgClone([
+      { Id: tid('003', 3), AccountId: A1.t, ...stamps(RUN_USER, DURING) },
+    ]);
+    rows.Contact.set(PC2.t, { ...rows.Contact.get(PC2.t), ...stamps(RUN_USER, BEFORE) });
+
+    const verification = await new RunVerifier({ target: org(rows), source }).verify(
+      { ...run, takenUp: true },
+      NO_WAIT,
+    );
+
+    // It is there, and said; the window holds the other alone.
+    expect(objectOf(verification, 'Contact')).toMatchObject({
       withTheirRecord: 1,
       moreInTheWindow: 1,
     });

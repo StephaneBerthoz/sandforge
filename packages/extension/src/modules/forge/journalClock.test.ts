@@ -67,6 +67,28 @@ describe('JournalClock', () => {
     vi.useRealTimers();
   });
 
+  it('says how far ahead the target stood as the part first wrote, nothing before it wrote nor where the target did not say', async () => {
+    let ahead = HOUR_MS;
+    const clock = new JournalClock(
+      async () => ({ at: new Date(NOW).toISOString(), ahead }),
+      () => undefined,
+    );
+    expect(await clock.aheadAtFirst()).toBeUndefined();
+
+    clock.wrote();
+    ahead = 2 * HOUR_MS;
+    vi.setSystemTime(NOW + READ_AGAIN_AFTER_MS);
+    clock.wrote();
+
+    expect(await clock.aheadAtFirst()).toBe(HOUR_MS);
+    const unsaid = new JournalClock(
+      async () => undefined,
+      () => undefined,
+    );
+    unsaid.wrote();
+    expect(await unsaid.aheadAtFirst()).toBeUndefined();
+  });
+
   it('keeps a reading as the part first writes, one more past ten minutes, and one as it ends', async () => {
     const read = anHourAhead();
     const kept: string[] = [];

@@ -58,6 +58,7 @@ export function targetClock(
 /** Keeps the readings of the part under way. No write of the run waits for one; its end does. */
 export class JournalClock {
   private readings: Promise<void> | undefined;
+  private first: Promise<ClockReading | undefined> | undefined;
   private askedAt = Number.NEGATIVE_INFINITY;
 
   /** @param keep - Adds a line to the journal. */
@@ -79,9 +80,16 @@ export class JournalClock {
     await this.readings;
   }
 
+  /** How far the target's clock stood ahead as the part first wrote; undefined where it was not read. */
+  async aheadAtFirst(): Promise<number | undefined> {
+    return (await this.first?.catch(() => undefined))?.ahead;
+  }
+
   private note(): void {
     this.askedAt = Date.now();
-    const reading = this.read().then((read) => {
+    const asked = this.read();
+    this.first ??= asked;
+    const reading = asked.then((read) => {
       if (read) this.keep(clockLine(read));
     });
     this.readings = Promise.all([this.readings, reading]).then(() => undefined);

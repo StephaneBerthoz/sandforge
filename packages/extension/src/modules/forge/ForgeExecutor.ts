@@ -6399,10 +6399,11 @@ export class ForgeExecutor {
     state: ExecutionState,
     store: ForgeRunStore,
   ): Promise<void> {
-    // The org's clock may be behind this machine's: the run's records are
-    // asked from a while before it began, which takes none of another's but
-    // those the run's user wrote just before.
-    const since = soqlDateTime(state.startedAt.getTime() - JOURNAL_LAST_WRITE_SLACK_MS);
+    // From when it began, on the org's clock. That clock not read, from a while
+    // before, as it may be behind this machine's: what the run's user wrote
+    // just then, the part before it among it, is taken with the run's.
+    const ahead = (await store.clockAhead()) ?? -JOURNAL_LAST_WRITE_SLACK_MS;
+    const since = soqlDateTime(state.startedAt.getTime() + ahead);
     let first = Number.POSITIVE_INFINITY;
     let last = Number.NEGATIVE_INFINITY;
     let undated = false;

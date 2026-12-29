@@ -181,6 +181,12 @@ export interface RunToVerify {
    */
   runStartedAt?: Date;
   /**
+   * Set on a run that took up another where it stopped: what its user created
+   * in the seconds before its first write is what the parts before it wrote,
+   * and is counted from that write alone.
+   */
+  takenUp?: true;
+  /**
    * Of a clone from records, its roots by their source ids
    * (`ForgeRunRoots`): the verification says how many of those it wrote or
    * linked to the target holds (`ForgeRunVerification.roots`).
@@ -332,6 +338,11 @@ interface ObjectReading {
   createdInTheWindow?: number;
   /** Records the platform wrote with the run's, read back: see `ForgeVerificationObject.withTheirRecord`. */
   withTheirRecord: number;
+  /**
+   * Of these, those that window holds: a run that took up another links to
+   * what the platform wrote with a record of the part before it.
+   */
+  withTheirRecordInTheWindow?: number;
   /** Of the run's records read back, those the window `createdInTheWindow` counts holds. */
   ofTheRunInTheWindow?: number;
   /**
@@ -565,6 +576,8 @@ export class RunVerifier {
    * dates to the second, so what it made in that second is in. Counted ten
    * seconds past it, a contact the run's user made by hand five seconds after
    * the run read as one more created "during the run" than the run wrote.
+   * And from the first write alone of a run that took up another
+   * ({@link RunToVerify.takenUp}).
    */
   private explaining(run: RunToVerify, runEnd: number): Explaining {
     const emptiedByFilter = new Set<string>();
@@ -600,7 +613,10 @@ export class RunVerifier {
       ...(known
         ? {
             window,
-            counted: run.runEndedAt ? { from: window.from, to: runEnd } : window,
+            counted: {
+              from: run.takenUp ? from : window.from,
+              to: run.runEndedAt ? runEnd : window.to,
+            },
           }
         : {}),
     };
@@ -1014,34 +1030,50 @@ export class RunVerifier {
    * record, a removal's or anyone's, the target counts them no more among
    * what the run's user created, and neither do they. Unread, none is
    * counted: the window is counted against the run's records alone.
+   *
+   * @returns How many are there, and how many of them the window counted
+   *   holds, a record that says neither who created it nor when among them.
    */
   private async withTheirRecordThere(
     object: ForgeRunObjectRecords,
     explaining: Explaining,
     prefix: string | undefined = object.ids[0]?.slice(0, 3),
-  ): Promise<number> {
-    if (prefix === undefined) return 0;
+    user?: string,
+  ): Promise<Pick<ObjectReading, 'withTheirRecord' | 'withTheirRecordInTheWindow'>> {
+    const none = { withTheirRecord: 0 };
+    if (prefix === undefined) return none;
     const own = new Set(object.ids.map(recordKey));
     const ids = explaining.withTheirRecord.filter(
       (id) => id.slice(0, 3) === prefix && !own.has(recordKey(id)),
     );
-    if (ids.length === 0) return 0;
-    try {
-      const rows = await readRecordsById(
-        byIdReadsOf(this.deps.target, object.objectApiName),
-        object.objectApiName,
-        [],
-        ids,
-      );
-      return new Set(
-        rows
-          .map(idOf)
-          .filter((id): id is string => id !== undefined)
-          .map(recordKey),
-      ).size;
-    } catch {
-      return 0;
+    if (ids.length === 0) return none;
+    const { counted } = explaining;
+    for (const columns of [[CREATED_BY, CREATED_DATE], []]) {
+      try {
+        const rows = await readRecordsById(
+          byIdReadsOf(this.deps.target, object.objectApiName),
+          object.objectApiName,
+          columns,
+          ids,
+        );
+        const there = new Map(
+          rows.flatMap((row) => {
+            const id = idOf(row);
+            return id === undefined ? [] : [[recordKey(id), row]];
+          }),
+        );
+        if (user === undefined || !counted) return { withTheirRecord: there.size };
+        return {
+          withTheirRecord: there.size,
+          withTheirRecordInTheWindow: [...there.values()].filter(
+            (row) => createdInTheWindow(row, user, counted) !== false,
+          ).length,
+        };
+      } catch {
+        // Without their dates, then none.
+      }
     }
+    return none;
   }
 
   /**
@@ -1094,11 +1126,12 @@ export class RunVerifier {
       linksChecked: 0,
       broken: [],
       explained: [],
-      withTheirRecord: await this.withTheirRecordThere(
+      ...(await this.withTheirRecordThere(
         { objectApiName: object.objectApiName, ids: [] },
         explaining,
         object.prefix,
-      ),
+        user,
+      )),
     };
     if (user !== undefined && explaining.counted) {
       const counted = await this.countInTheWindow(object.objectApiName, user, explaining.counted);
@@ -1177,7 +1210,7 @@ export class RunVerifier {
       }
     }
     reading.present = read.size + archived;
-    reading.withTheirRecord = await this.withTheirRecordThere(object, explaining);
+    Object.assign(reading, await this.withTheirRecordThere(object, explaining, undefined, user));
     if (user !== undefined && explaining.counted) {
       const window = explaining.counted;
       const counted = await this.countInTheWindow(name, user, window);
@@ -1377,7 +1410,10 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
   // records' creations it posted: each counted by what the window holds.
   const posted = reading.postedWithTheirRecord ?? 0;
   const withTheirRecord = reading.withTheirRecord + posted;
-  const ofTheRun = (reading.ofTheRunInTheWindow ?? reading.present) + withTheirRecord;
+  const ofTheRun =
+    (reading.ofTheRunInTheWindow ?? reading.present) +
+    (reading.withTheirRecordInTheWindow ?? reading.withTheirRecord) +
+    posted;
   return {
     objectApiName: reading.objectApiName,
     expected: reading.expected,

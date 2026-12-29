@@ -134,6 +134,7 @@ import type { PendingStart } from '../../core/engine/BackgroundOperationRegistry
 import { ordersOfTheRun, type ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
+import { windowOfThePart } from '../../modules/forge/partWindow.js';
 import { reviewComparison } from '../../modules/forge/reviewOrgReads.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
@@ -7443,21 +7444,20 @@ export class ForgeHandler implements DomainHandler {
       // its journal for a run a closed window stopped, its own part's span
       // alone, since the records its user created in it are counted against
       // what the part wrote; one the target did not date is dated by when it
-      // was recorded.
-      const dated =
-        entry.writtenBetween ??
-        (await this.datedByItsJournal(
-          { journalId: entry.journalId, part: entry.journalPart, scope: 'part' },
-          conn,
-        ));
+      // was recorded. One that took up another counts from its own first write.
+      const own =
+        entry.writtenBetween && !entry.journalPart
+          ? undefined
+          : await this.datedByItsJournal(
+              { journalId: entry.journalId, part: entry.journalPart, scope: 'part' },
+              conn,
+            );
+      const dated = entry.writtenBetween ?? own;
       const verification = await verifier.verify({
         records,
         remapTable: withIds.idRemapTable ?? {},
         ...(dated
-          ? {
-              runStartedAt: new Date(dated.first),
-              runEndedAt: new Date(dated.last),
-            }
+          ? windowOfThePart(dated, entry.journalPart, own)
           : { runRecordedAt: new Date(entry.timestamp) }),
         ...(withIds.removalStamps ? { removalStamps: withIds.removalStamps } : {}),
         ...(entry.config?.fieldExclusions ? { fieldExclusions: entry.config.fieldExclusions } : {}),
