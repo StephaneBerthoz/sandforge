@@ -78,6 +78,25 @@ describe('bothRecorders', () => {
     ]);
   });
 
+  it('names in the summary and in the file the records of a job no row was matched to, once each', () => {
+    const told: unknown[] = [];
+    const kept = memoryCreations('run-1');
+    const both = bothRecorders(kept, {
+      runId: 'run-1',
+      note: () => undefined,
+      answered: (...call) => void told.push(call),
+      flush: async () => undefined,
+    });
+    const [OF_A_ROW, OF_NONE] = ['003000000000001AAA', '003000000000002AAA'];
+
+    both.answered?.('Contact', [OF_A_ROW, OF_NONE], [OF_NONE]);
+    both.noteUnanswered?.('Contact', [OF_A_ROW, OF_NONE]);
+
+    expect(told).toEqual([['Contact', [OF_A_ROW, OF_NONE], [OF_NONE]]]);
+    expect(kept.created()).toEqual([{ objectApiName: 'Contact', ids: [OF_NONE, OF_A_ROW] }]);
+    expect([...(both.createdOfNoRow?.() ?? [])]).toEqual([['Contact', 1]]);
+  });
+
   it('counts in the summary each call answered or broken once out, either of which may have written', () => {
     const kept = memoryCreations('run-1');
     const both = bothRecorders(kept, {

@@ -60,6 +60,24 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   const times = new WritingTimes();
   let settled = 0;
   let broke = 0;
+  /** Per object, how many records its calls created that no row was matched to. */
+  const createdOfNoRow = new Map<string, number>();
+  /** Keep `ids` among what it created, each once; answers how many it did not name yet. */
+  const name = (objectApiName: string, ids: readonly string[]): number => {
+    // Each id once, as the panel's file reads a run back (`readRunFile`):
+    // an id noted twice went into the summary twice, and its removal
+    // counted the second as already gone.
+    const fresh = ids.filter((id) => {
+      const key = id.slice(0, 15);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (fresh.length > 0) {
+      byObject.set(objectApiName, [...(byObject.get(objectApiName) ?? []), ...fresh]);
+    }
+    return fresh.length;
+  };
   /** A call goes or answers: the first dates the run's first write, each its last. */
   const calling = (rows: number, call?: string): void => {
     if (rows <= 0) return;
@@ -82,10 +100,16 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       else if (rows > 0) settling(`update ${objectApiName}`);
     },
     // An answer dates the run's last write, an upsert that matched every row
-    // included, however few it created.
-    answered: (objectApiName) => {
+    // included, however few it created. The records of its rows are noted once
+    // the write returned; those no row was matched to are named here alone.
+    answered: (objectApiName, _ids, ofNoRow = []) => {
       settled++;
       settling(objectApiName);
+      const named = name(objectApiName, ofNoRow);
+      if (named === 0) return;
+      createdOfNoRow.set(objectApiName, (createdOfNoRow.get(objectApiName) ?? 0) + named);
+      last = lastWrite;
+      first ??= last;
     },
     // A call that broke once out may have written: kept as one the org answered.
     broken: () => {
@@ -104,18 +128,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     },
     note: (objectApiName, ids) => {
       if (ids.length === 0) return;
-      // Each id once, as the panel's file reads a run back (`readRunFile`):
-      // an id noted twice went into the summary twice, and its removal
-      // counted the second as already gone.
-      const fresh = ids.filter((id) => {
-        const key = id.slice(0, 15);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      if (fresh.length > 0) {
-        byObject.set(objectApiName, [...(byObject.get(objectApiName) ?? []), ...fresh]);
-      }
+      name(objectApiName, ids);
       last = new Date().toISOString();
       first ??= last;
       lastWrite = last;
@@ -152,6 +165,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       calling(ids.length);
     },
     overwrittenCount: () => overwrites.count,
+    createdOfNoRow: () => createdOfNoRow,
     flush: async () => undefined,
     created: () => [...byObject].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] })),
     lastWrittenAt: () => last,
@@ -201,9 +215,9 @@ export function bothRecorders(
         summary.sending?.(objectApiName, rows, call),
         file.sending?.(objectApiName, rows, call),
       ),
-    answered: (objectApiName, ids) => {
-      summary.answered?.(objectApiName, ids);
-      file.answered?.(objectApiName, ids);
+    answered: (objectApiName, ids, ofNoRow) => {
+      summary.answered?.(objectApiName, ids, ofNoRow);
+      file.answered?.(objectApiName, ids, ofNoRow);
     },
     // A call that broke once out: the summary counts it as a call that may have written.
     broken: (objectApiName, rows) => {
@@ -271,6 +285,7 @@ export function bothRecorders(
       file.checkpoint?.(taken);
     },
     overwrittenCount: () => summary.overwrittenCount?.() ?? file.overwrittenCount?.() ?? 0,
+    createdOfNoRow: () => summary.createdOfNoRow?.() ?? file.createdOfNoRow?.() ?? new Map(),
     flush: async () => (await summary.flush()) ?? (await file.flush()),
   };
 }
