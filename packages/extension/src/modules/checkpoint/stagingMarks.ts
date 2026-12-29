@@ -1,0 +1,104 @@
+/**
+ * Which sandboxes the editor marks Staging, kept on this machine for the
+ * command line, whose rewinds then ask what the panel's do.
+ *
+ * The mark is set in the org's edit dialog, on the Organizations page, and lives in the editor's own
+ * storage, which no command reads: Production Guard asked before every delete
+ * of a sandbox so marked, and `sandforge checkpoint rewind` deleted there
+ * without a word of it. The mark goes beside the org's checkpoints, in the
+ * store the panel and the command line share:
+ *
+ * ```
+ * <store>/<organizationId>/staging.json
+ * ```
+ *
+ * It says whether the sandbox is marked, and since when: a mark taken off in
+ * the editor is kept as taken off. A checkpoint taken in the panel says it
+ * too, as of when it was taken (`CheckpointOrg.staging`), whatever machine
+ * it was imported from: the later word of the two holds. An environment's
+ * checkpoints are in a store of its own: the shared one is read beside it.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import * as z from 'zod';
+import type { CheckpointOrg, OrgCheckpoint } from '@sandforge/shared';
+import {
+  CHECKPOINT_FILE_MODE,
+  defaultCheckpointStoreRoot,
+  makePrivateDir,
+  organizationKey,
+} from './OrgCheckpointStore.js';
+
+/** The file of an org's folder that says whether the editor marks it Staging. */
+export const STAGING_FILE = 'staging.json';
+
+const stagingSchema = z.object({ staging: z.boolean(), at: z.iso.datetime() });
+
+const fileOf = (root: string, organizationId: string): string =>
+  join(root, organizationKey(organizationId), STAGING_FILE);
+
+/** The mark the store at `root` keeps of an org; none when it keeps none, or one that does not read. */
+async function keptIn(
+  root: string,
+  organizationId: string,
+): Promise<z.infer<typeof stagingSchema> | undefined> {
+  try {
+    return stagingSchema.parse(JSON.parse(await readFile(fileOf(root, organizationId), 'utf8')));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Keep whether the editor marks the org Staging. A mark kept already as it is
+ * stays, with its date; one taken off that was never kept keeps nothing.
+ *
+ * @throws When the Organization Id is not one, or the file cannot be written.
+ */
+export async function keepStagingMark(
+  organizationId: string,
+  staging: boolean,
+  options: { root?: string; now?: Date } = {},
+): Promise<void> {
+  const root = options.root ?? defaultCheckpointStoreRoot();
+  const file = fileOf(root, organizationId);
+  if (((await keptIn(root, organizationId))?.staging ?? false) === staging) return;
+  const written = `${file}.${randomBytes(4).toString('hex')}`;
+  await makePrivateDir(dirname(file));
+  try {
+    const at = (options.now ?? new Date()).toISOString();
+    await writeFile(written, `${JSON.stringify({ staging, at })}\n`, {
+      encoding: 'utf8',
+      mode: CHECKPOINT_FILE_MODE,
+    });
+    await rename(written, file);
+  } catch (err: unknown) {
+    await rm(written, { force: true });
+    throw err;
+  }
+}
+
+/**
+ * Whether the org of a checkpoint is a sandbox marked Staging, as this
+ * machine knows it: by the latest of what the editor kept, in the
+ * checkpoint's store or the shared one, and of what the checkpoint says.
+ */
+export async function markedStaging(
+  checkpoint: Pick<OrgCheckpoint, 'takenAt'> & {
+    org: Pick<CheckpointOrg, 'organizationId' | 'staging'>;
+  },
+  root: string,
+  // The editor may not be told of the folder a shell's SANDFORGE_JOURNAL_DIR names.
+  shared: readonly string[] = [defaultCheckpointStoreRoot(), defaultCheckpointStoreRoot({})],
+): Promise<boolean> {
+  const words: Array<{ staging: boolean; at: string }> = [];
+  if (checkpoint.org.staging === true) words.push({ staging: true, at: checkpoint.takenAt });
+  for (const each of new Set([root, ...shared].map((dir) => resolve(dir)))) {
+    const kept = await keptIn(each, checkpoint.org.organizationId);
+    if (kept) words.push(kept);
+  }
+  words.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return words[0]?.staging === true;
+}

@@ -5,6 +5,7 @@ import type { RegisteredOperation } from '../core/engine/BackgroundOperationRegi
 import { OfflineManager } from '../core/connection/OfflineManager';
 import {
   ProductionGuard,
+  RECORDS_ALSO_GIVEN_BACK,
   RELATED_RECORDS_ALSO_WRITTEN,
   checkpointQuestionLines,
   inQuestionOrder,
@@ -2204,6 +2205,18 @@ function takesSingular(count: number): boolean {
   return new Intl.PluralRules(uiLocaleOf(undefined, vscode.env.language)).select(count) === 'one';
 }
 
+/** What a run writes besides the records counted, in the UI language. */
+function besidesWord(alsoWrites: string): string {
+  switch (alsoWrites) {
+    case RELATED_RECORDS_ALSO_WRITTEN:
+      return vscode.l10n.t('the related records the run adds');
+    case RECORDS_ALSO_GIVEN_BACK:
+      return vscode.l10n.t('the records it gives back or brings back');
+    default:
+      return alsoWrites;
+  }
+}
+
 /**
  * The confirmation's question in the UI language. Every piece is a whole
  * phrase with its placeholders, so a language orders the operation, the
@@ -2241,13 +2254,7 @@ export const L10N_QUESTION_WORDS: QuestionWords = {
       : vscode.l10n.t('{0} records', count);
   },
   besides: (counted, alsoWrites) =>
-    vscode.l10n.t(
-      '{0}, plus {1},',
-      counted,
-      alsoWrites === RELATED_RECORDS_ALSO_WRITTEN
-        ? vscode.l10n.t('the related records the run adds')
-        : alsoWrites,
-    ),
+    vscode.l10n.t('{0}, plus {1},', counted, besidesWord(alsoWrites)),
   org: (tier, name, named) =>
     named
       ? vscode.l10n.t('the {0} org "{1}"', tierWord(tier), name)

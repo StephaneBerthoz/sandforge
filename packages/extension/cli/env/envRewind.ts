@@ -46,6 +46,7 @@ import type {
 } from '@sandforge/shared';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
 import { ERASED_LIFTED_BY } from '../../src/modules/checkpoint/dataChangeMarks.js';
+import { stagingWords } from '../../src/modules/checkpoint/stagingQuestion.js';
 import { commandOf, typedWord } from '../invocation.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { isStopCode, removeResource, usersStepLines, type EnvStepDeps } from './envApply.js';
@@ -103,6 +104,11 @@ export interface EnvRewindInput {
    * checkpoint's objects in the hour before: the line's. Not given, not accepted.
    */
   acceptPeopleAtWork?: boolean;
+  /**
+   * Rewind a sandbox marked Staging, which may hold real data: the line's, or
+   * the alias typed under the question that says it. Not given, not accepted.
+   */
+  acceptStaging?: boolean;
 }
 
 /** What a rewind is held to: whether people at work refuse it, and the most records it writes. */
@@ -373,6 +379,8 @@ export async function previewEnvRewind(
       acceptEmails: input.acceptEmails,
       acceptNoUndo: input.acceptNoUndo,
       acceptUnseen: input.acceptUnseen,
+      // Its question says it, and is answered there: nothing is written before.
+      acceptStaging: true,
       ...bounds,
     }),
     signal,
@@ -409,10 +417,11 @@ export function rewindQuestionOf(
     (changedByWords(preview.lastChangedBy) !== ''
       ? `, last changed by ${changedByWords(preview.lastChangedBy)}`
       : '');
+  const staging = preview.staging === true ? `${stagingWords(alias)} ` : '';
   return input.verb === 'reset'
-    ? `Type ${alias} to reset it to '${preview.checkpoint.name}', as ` +
+    ? `${staging}Type ${alias} to reset it to '${preview.checkpoint.name}', as ` +
         `${input.resolved.checked.file.name} was applied: ${what}:`
-    : `Type ${alias} to rewind it to before ${input.resolved.checked.file.name} was first ` +
+    : `${staging}Type ${alias} to rewind it to before ${input.resolved.checked.file.name} was first ` +
         `applied: ${what}; the environment's checkpoints are then deleted, and this is not ` +
         'undone:';
 }
@@ -616,6 +625,7 @@ export async function rewindEnvironment(
         acceptEmails: input.acceptEmails,
         acceptNoUndo: input.acceptNoUndo,
         acceptUnseen: input.acceptUnseen,
+        acceptStaging: input.acceptStaging,
         ...held,
       }),
       stop.signal,

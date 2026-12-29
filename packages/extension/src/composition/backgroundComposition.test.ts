@@ -63,6 +63,7 @@ import type {
 import { RELATED_RECORDS_ALSO_WRITTEN } from '../core/precheck/ProductionGuard';
 import { OfflineManager } from '../core/connection/OfflineManager';
 import { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry';
+import { stagingRequest } from '../modules/checkpoint/stagingQuestion';
 import { noteRunBegun } from '../modules/audit/auditTrail';
 import { uncountedWritesOf } from '../modules/forge/storageWritten';
 import type { ConfigStore } from '../core/storage/ConfigStore';
@@ -358,6 +359,30 @@ describe('production confirmation modal (localized)', () => {
       'Insérer ou mettre à jour au plus 60 enregistrements (Account, Case), ainsi que les ' +
         "enregistrements liés que l'exécution ajoute, dans l'org de production « Acme Prod ».",
     );
+  });
+
+  it('says in the UI language what a rewind of a sandbox marked Staging writes besides what it deletes', () => {
+    l10nBundle.current = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
+    ) as Record<string, string>;
+    const { productionGuard } = createBackgroundComposition({
+      configStore: createMockConfigStore(),
+      orgNameOf: () => 'UAT',
+    });
+
+    const { question } = productionGuard.check(
+      stagingRequest('org-uat-1', {
+        deletes: 3,
+        others: 1,
+        adds: false,
+        deletedObjects: ['Account', 'Case'],
+        objects: ['Account', 'Case'],
+      }),
+    );
+
+    expect(question).toContain('Supprimer au plus 3 enregistrements (Account, Case)');
+    expect(question).toContain('ainsi que les enregistrements ');
+    expect(question).not.toMatch(/records|brings back/);
   });
 
   it.each([

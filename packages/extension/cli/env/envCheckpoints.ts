@@ -208,6 +208,8 @@ export function checkpointRewindLine(
     acceptNoUndo: boolean;
     /** Not given, not accepted. */
     acceptUnseen?: boolean;
+    /** What a write to a sandbox marked Staging asks, answered. Not given, not accepted. */
+    acceptStaging?: boolean;
     /** Refuse it while people other than its user changed records in the hour before. */
     refuseWhenActive?: boolean;
     /** The most records it deletes, gives back and brings back together. */
@@ -224,6 +226,7 @@ export function checkpointRewindLine(
     ...(input.acceptEmails === true ? ['--accept-emails'] : []),
     ...(input.acceptNoUndo ? ['--accept-no-undo'] : []),
     ...(input.acceptUnseen === true ? ['--accept-unseen'] : []),
+    ...(input.acceptStaging === true ? ['--accept-staging'] : []),
     ...(input.refuseWhenActive === true ? ['--refuse-when-active'] : []),
     ...(input.maxRecords !== undefined && input.maxRecords > 0
       ? ['--max-records', String(input.maxRecords)]
@@ -292,6 +295,8 @@ const previewAnswerSchema = z.union([
     toBringBack: countSchema,
     toRecreate: countSchema,
     differs: z.boolean(),
+    // Only of a rewind Production Guard asks about: of a sandbox marked Staging.
+    staging: z.literal(true).optional(),
     diff: z.object({
       objects: z.array(
         z.object({
@@ -758,6 +763,8 @@ export interface RewindPreview {
   /** By the name of each user, the records to delete or give back they last changed. */
   lastChangedBy: Record<string, number>;
   differs: boolean;
+  /** The org is a sandbox marked Staging, and the rewind one asked about there. */
+  staging?: true;
   refusal?: EnvCheckpointRefusal;
   /**
    * What a rewind held to the same bounds would be refused for — people at
@@ -798,6 +805,7 @@ export function rewindPreviewOf(run: CommandRun): RewindPreview | { refusal: str
     toRecreate: answer.toRecreate,
     lastChangedBy: by,
     differs: answer.differs,
+    ...(answer.staging === true ? { staging: true } : {}),
     ...(answer.refusal !== undefined ? { refusal: answer.refusal } : {}),
     ...(bounded !== undefined ? { bounded } : {}),
   };

@@ -145,17 +145,22 @@ import { POST_OBJECT } from '../src/core/common/platformPosts.js';
 import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
 import {
-  readRewindJournal,
-  undoCannotOfJournal,
-  undoPlansOf,
-} from '../src/modules/checkpoint/rewindJournal.js';
-import {
   undoChangedSince,
   undoMaskedParts,
   undoPredatesRefusal,
 } from '../src/modules/checkpoint/undoPredates.js';
-import { REWIND_AUTOMATION_LIFTED_BY, undoCannotOfJournal } from '../src/modules/checkpoint/rewindOrg.js';
 import { sureOf } from '../src/modules/checkpoint/undoDeeper.js';
+import { undoCounts, type UndoCounts } from '../src/modules/checkpoint/undoCounts.js';
+import { markedStaging } from '../src/modules/checkpoint/stagingMarks.js';
+import {
+  asksOnStaging,
+  rewindWrites,
+  stagingRefusal,
+  stagingWords,
+  undoWrites,
+  type ActWrites,
+} from '../src/modules/checkpoint/stagingQuestion.js';
+import { REWIND_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/rewindOrg.js';
 import { UNDO_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/undoCheckpoint.js';
 import { HELD_WHEN_PICKED } from '../src/modules/checkpoint/checkpointScope.js';
 import {
@@ -323,6 +328,11 @@ rewind:
                                  since the checkpoint was taken: it still holds the person's
                                  records, and the rewind brings them back. Without it such a
                                  rewind writes nothing, exit 1
+  --accept-staging               with --yes, rewind a sandbox marked Staging, which may hold real
+                                 data, though the rewind deletes records there or writes more than
+                                 10,000: what Production Guard asks in the extension, and this
+                                 command's own question says. Without it such a rewind writes
+                                 nothing, exit 1 (STAGING_UNCONFIRMED)
   --max-records <n>              refuse, before it writes, a rewind that would delete, give back,
                                  bring back and make again more than <n> records together, exit 1:
                                  with --yes in a cron job or a CI step, what stands in for reading
@@ -350,6 +360,7 @@ undo:
   --accept-erased                undo even though a DataOps subject erasure on this machine ended
                                  since the rewind: what it brings back may be the person's. Without
                                  it such an undo writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
+  --accept-staging               as for rewind
   --yes                          as for rewind
 delete:
   --all                          every checkpoint of the org
@@ -746,7 +757,8 @@ kept, or was already); 1 refused before it read or wrote, or a rewind --dry-run 
 missing permissions, automation without --accept-automation, emails the org delivers or would not
 say it withholds without --accept-emails (refusal code EMAILS_DELIVERED), deletions undo could not
 bring back without --accept-no-undo, records to make again with new Ids without --accept-recreate,
-deletions taking along records the user is not proven to see without --accept-unseen, more than
+deletions taking along records the user is not proven to see without --accept-unseen, with --yes a
+rewind or an undo that deletes in a sandbox marked Staging without --accept-staging, more than
 --max-total records, more records to rewind than --max-records, people working in the org in the
 hour before with --refuse-when-active, more API requests or emails than the org
 has left today, files to bring back taking more file storage than it has left, a checkpoint of
@@ -830,6 +842,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-unseen',
       '--accept-unmask',
       '--accept-erased',
+      '--accept-staging',
       '--refuse-when-active',
       '--yes',
     ],
@@ -844,6 +857,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--mute-automation',
       '--accept-unmask',
       '--accept-erased',
+      '--accept-staging',
       '--yes',
     ],
     values: [...COMMON.values, '--checkpoint'],
@@ -977,6 +991,8 @@ export type CliArgs =
       acceptUnmask: boolean;
       /** Rewind even though a subject erasure of DataOps ended since the checkpoint. */
       acceptErased: boolean;
+      /** What Production Guard asks before a write to a sandbox marked Staging, answered for `yes`. */
+      acceptStaging: boolean;
       /** The most records it may delete, give back, bring back and make again, all together. */
       maxRecords?: number;
       /** Refused when people other than its own writers changed the org in the hour before. */
@@ -999,6 +1015,8 @@ export type CliArgs =
       acceptUnmask: boolean;
       /** Undo even though a subject erasure of DataOps ended since the rewind. */
       acceptErased: boolean;
+      /** As for a rewind. */
+      acceptStaging: boolean;
       yes: boolean;
     })
   | (CommonArgs & {
@@ -1222,6 +1240,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         acceptUnseen: args.includes('--accept-unseen'),
         acceptUnmask: args.includes('--accept-unmask'),
         acceptErased: args.includes('--accept-erased'),
+        acceptStaging: args.includes('--accept-staging'),
         ...(maxRecords !== undefined ? { maxRecords } : {}),
         refuseWhenActive: args.includes('--refuse-when-active'),
         ignoreFields,
@@ -1242,6 +1261,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         muteAutomation: args.includes('--mute-automation'),
         acceptUnmask: args.includes('--accept-unmask'),
         acceptErased: args.includes('--accept-erased'),
+        acceptStaging: args.includes('--accept-staging'),
         yes: args.includes('--yes'),
       };
     }
@@ -2798,6 +2818,7 @@ export function previewJson(
   answer: PreviewAnswer,
   selection?: Selection,
   kept?: Selection,
+  staging = false,
 ): Record<string, unknown> {
   // Of a rewind limited to some objects, its numbers; the diff whole. Of one
   // that keeps what records outside the checkpoint hang from, what it
@@ -2810,6 +2831,8 @@ export function previewJson(
       takenAt: checkpoint.takenAt,
       org: orgName,
     },
+    // Asked about before it writes: `sandforge env` says it in its own question.
+    ...(staging ? { staging: true } : {}),
     ...(selection ? { objects: [...selection.plan.objects] } : {}),
     ...previewTotals(counted),
     carriers: counted.objects.reduce((total, o) => total + carriersOf(o), 0),
@@ -3279,6 +3302,29 @@ function refusalsOf(
   gates: readonly CheckpointRefusal[],
 ): CheckpointRefusal[] {
   return [...(own ? [own] : []), ...gates.filter((each) => each.code !== own?.code)];
+}
+
+/**
+ * Whether a rewind or an undo that writes `writes` is one Production Guard
+ * asks about in the extension: of a sandbox marked Staging there, or as its
+ * checkpoint was taken (`stagingMarks.ts`).
+ */
+async function stagingAsks(
+  checkpoint: OrgCheckpoint,
+  storeRoot: string,
+  writes: ActWrites | undefined,
+): Promise<boolean> {
+  return asksOnStaging(writes) && (await markedStaging(checkpoint, storeRoot));
+}
+
+/**
+ * The line of a refusal a rewind meets now, under the numbers of its dry run.
+ * The one of a sandbox marked Staging holds with `--yes` alone: at a terminal
+ * the question says it.
+ */
+function wouldBeRefused({ code, message }: CheckpointRefusal): string {
+  const which = code === 'STAGING_UNCONFIRMED' ? 'a rewind with --yes' : 'a rewind now';
+  return `  ${which} would be refused (${code}): ${message}`;
 }
 
 /** The question a rewind asks before it writes: what it does, typed as the page asks it. */
@@ -4275,9 +4321,9 @@ export async function main(
         // preview's own refusal, then each acceptance it needs. A preview of a
         // contact the recycle bin no longer gave back said "1 to make again"
         // and no refusal, and its rewind was refused RECREATE, live.
-        const refused = refusalsOf(
-          preview.refusal,
-          await boundsRefusals({
+        const staging = await stagingAsks(checkpoint, args.storeRoot, rewindWrites(shown.diff));
+        const refused = refusalsOf(preview.refusal, [
+          ...(await boundsRefusals({
             orgName: args.org,
             preview: shown,
             bounds: { refuseWhenActive: false },
@@ -4285,8 +4331,9 @@ export async function main(
             writers: () => Promise.resolve([]),
             words: COMMAND_LINE_WORDS,
             user: org.username,
-          }),
-        );
+          })),
+          ...(staging ? [stagingRefusal(args.org, 'rewind')] : []),
+        ]);
         const [first] = refused;
         for (const line of previewLines(
           args.org,
@@ -4301,7 +4348,7 @@ export async function main(
         for (const line of selection ? selectionLines(selection.plan) : []) say(line);
         for (const line of kept ? keptLines(kept.plan) : []) say(line);
         for (const each of refused.slice(preview.refusal ? 1 : 0)) {
-          say(`  a rewind now would be refused (${each.code}): ${each.message}`);
+          say(wouldBeRefused(each));
         }
         // Its refusal, the first of them: the one a rewind would meet now.
         answerJson(
@@ -4311,6 +4358,7 @@ export async function main(
             { ...preview, ...(first ? { refusal: first } : {}) },
             selection,
             kept,
+            staging,
           ),
         );
         // Whether the org differs is the whole diff's, whatever the rewind keeps.
@@ -5026,7 +5074,14 @@ async function rewind(
     preview.diff.erasedSince !== undefined && !acceptErased
       ? [erasedSinceRefusal(args.org, preview.diff.erasedSince, 'No record was written.')]
       : [];
-  const refused = refusalsOf(preview.refusal, [...gates, ...erased]);
+  // A sandbox marked Staging: said in the question, and answered by its flag
+  // where none is asked.
+  const staging = await stagingAsks(checkpoint, args.storeRoot, rewindWrites(preview.diff));
+  const unanswered =
+    staging && !args.acceptStaging && (args.yes || args.dryRun)
+      ? [stagingRefusal(args.org, 'rewind')]
+      : [];
+  const refused = refusalsOf(preview.refusal, [...gates, ...erased, ...unanswered]);
   const outsideStays = keepsOutside(checkpoint, preview.diff, args.acceptOutside);
   if (outsideStays) {
     say(
@@ -5038,15 +5093,14 @@ async function rewind(
     // Said one at a time, a rewind on All email whose flow sends one was said
     // refused for its automation, and for its emails only once
     // --accept-automation was given, live.
-    for (const each of refused.slice(preview.refusal ? 1 : 0))
-      say(`  a rewind now would be refused (${each.code}): ${each.message}`);
+    for (const each of refused.slice(preview.refusal ? 1 : 0)) say(wouldBeRefused(each));
     // Said in the summary as in the lines: a script read what a rewind's flags
     // would be refused for from no key, its code from nowhere. Not under
     // `refusal`, the preview's own: `reset` stops on that before its question.
     // What a rewind's mute would assign, silence, leave running and lift
     // beside, in the summary as in the lines.
     answerJson({
-      ...previewJson(args.org, checkpoint, whole, selection, kept),
+      ...previewJson(args.org, checkpoint, whole, selection, kept, staging),
       ...(muted ? { mutedAutomation: muted.planned, mutePlan: muted.plan } : {}),
       // Each code beside it too, under the key every dry run gives them.
       ...(refused.length > 0
@@ -5079,7 +5133,8 @@ async function rewind(
   const [first, ...also] = refused;
   if (first) throw new Stop(first, FAILED_EXIT, also);
   if (writes && !args.yes) {
-    const answer = await typed(rewindQuestion(args.org, checkpoint, preview.diff, objects));
+    const question = rewindQuestion(args.org, checkpoint, preview.diff, objects);
+    const answer = await typed(staging ? `${stagingWords(args.org)} ${question}` : question);
     if (answer !== args.org) throw new Stop({ code: 'DECLINED', message: 'Nothing was written.' });
   }
 
@@ -5147,29 +5202,6 @@ async function rewind(
     ...(told.length > 0 ? { maskingsTold: told } : {}),
   });
   endWith(resultExitCode(result.status, sent.stoppedBy));
-}
-
-/** What an undo takes back, read from its rewind's journal: see {@link undoCounts}. */
-export interface UndoCounts {
-  bringBack: number;
-  giveBack: number;
-  /** What it sends back to the bin on its own, what it made again among it. */
-  remove: number;
-  /** What goes back to the bin with a record of {@link remove}. */
-  along: number;
-  /** What comes back with a record of {@link bringBack}; absent, none the journal names. */
-  bringBackAlong?: number;
-  remade: number;
-  /**
-   * Of what it made again, the orders: set back to Draft first when past it,
-   * the one way Salesforce deletes one — an update.
-   */
-  drafted: number;
-  /**
-   * Of {@link bringBack}, what the rewind said Undo couldn't bring back:
-   * tried, and named as it fails. Absent, none.
-   */
-  cannot?: number;
 }
 
 /**
@@ -5257,47 +5289,6 @@ export function undoChangedSinceLines(
 }
 
 /**
- * What an undo of the rewind `rewindId` takes back, read from its journal on
- * this machine, or nothing when the journal cannot be read: the handler then
- * refuses the undo itself.
- */
-async function undoCounts(
-  store: OrgCheckpointStore,
-  entry: CheckpointListEntry,
-  checkpoint: OrgCheckpoint,
-  rewindId: string,
-): Promise<UndoCounts | undefined> {
-  try {
-    const folder = store.folderOf(entry.organizationId, entry.checkpointId);
-    const plans = await undoPlansOf(folder, rewindId, checkpoint.objects);
-    try {
-      const cannot = undoCannotOfJournal(
-        await readRewindJournal(folder, rewindId),
-        checkpoint.objects,
-      ).reduce((total, { count }) => total + count, 0);
-      return {
-        ...(cannot > 0 ? { cannot } : {}),
-        bringBack: plans.bringBack.count,
-        bringBackAlong: plans.comesWithParent.count,
-        giveBack: plans.giveBack.count,
-        // What came back with a parent goes back to the bin with it, never
-        // sent on its own: not counted among what it sends.
-        remove: plans.remove.spool.count,
-        along: plans.goesWithParent.count,
-        remade: plans.remade.keys.size,
-        drafted: plans.remade.objects
-          .filter(({ objectApiName }) => setBackToDraftOf([objectApiName]).length > 0)
-          .reduce((total, { count }) => total + count, 0),
-      };
-    } finally {
-      await plans.dispose();
-    }
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * `undo`: the org's last rewind, by the checkpoint it went back to unless
  * one is named; what it takes back, said from its journal; the question,
  * unless --yes; then the undo, and what still differs, said.
@@ -5333,15 +5324,14 @@ async function undo(
     });
   }
   const { rewindId, until } = entry.undo;
-  const counts = await undoCounts(context.store, entry, checkpoint, rewindId);
+  const folder = context.store.folderOf(entry.organizationId, entry.checkpointId);
+  const counts = await undoCounts(folder, checkpoint, rewindId);
   say(undoLine(args.org, checkpoint, rewindId, until, counts));
   say(UNDO_AUTOMATION_RULE);
   // One that cannot be read is the undo's own to refuse, in its words.
-  const since: ChangedSince = await undoChangedSince(
-    context.store.folderOf(entry.organizationId, entry.checkpointId),
-    rewindId,
-    checkpoint.objects,
-  ).catch(() => ({}));
+  const since: ChangedSince = await undoChangedSince(folder, rewindId, checkpoint.objects).catch(
+    () => ({}),
+  );
   for (const line of undoChangedSinceLines(since, args)) say(line);
   // Asked, a person would type the org's name for an undo then refused: the
   // refusal comes first, of what is sure alone. What it only may bring back is
@@ -5350,10 +5340,13 @@ async function undo(
     ? undefined
     : undoPredatesRefusal(args.org, sureOf(since), args, 'No record was written.');
   if (predates) throw new Stop(predates);
+  const staging = await stagingAsks(checkpoint, args.storeRoot, undoWrites(counts));
+  if (staging && args.yes && !args.acceptStaging) throw new Stop(stagingRefusal(args.org, 'undo'));
   const org = await context.connect(args.org);
   sameOrgOrStop(org, entry, checkpoint, args.org, 'undo');
   if (!args.yes) {
-    const answer = await typed(`Type ${args.org} to undo its rewind:`);
+    const question = `Type ${args.org} to undo its rewind:`;
+    const answer = await typed(staging ? `${stagingWords(args.org)} ${question}` : question);
     if (answer !== args.org) throw new Stop({ code: 'DECLINED', message: 'Nothing was written.' });
   }
 

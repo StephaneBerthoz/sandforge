@@ -659,7 +659,8 @@ describe('extension', () => {
     // + the context its Fill step completes on, once a seed has succeeded = 42
     // + the handler of the links that open a page
     // + the Reconnect offered on an org that refused its session
-    expect(context.subscriptions.length).toBe(44);
+    // + the sandboxes marked Staging, kept for the command line
+    expect(context.subscriptions.length).toBe(45);
   });
 
   it('tells the editor at activation that no org is registered yet, which Get Started reads', async () => {

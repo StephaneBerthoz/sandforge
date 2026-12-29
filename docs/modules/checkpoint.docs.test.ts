@@ -19,6 +19,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { STAGING_FILE } from '../../packages/extension/src/modules/checkpoint/stagingMarks.js';
+import {
+  asksOnStaging,
+  stagingRefusal,
+} from '../../packages/extension/src/modules/checkpoint/stagingQuestion.js';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
 
@@ -156,7 +162,8 @@ describe('docs/modules/checkpoint.md', () => {
     // --org was given, letter for letter; the org is reached by what --org
     // gives before the question, an alias or the username it stands for, as
     // sf takes either.
-    expect(CLI).toContain('const answer = await typed(rewindQuestion(args.org, ');
+    expect(CLI).toContain('const question = rewindQuestion(args.org, checkpoint, ');
+    expect(CLI.match(/await typed\(staging \? `\$\{stagingWords\(args\.org\)\} /g)).toHaveLength(2);
     expect(CLI.match(/if \(answer !== args\.org\) throw new Stop/g)).toHaveLength(2);
     expect(PANEL_HOST).toContain('const session = await loadOrg(alias);');
     expect(source('packages/extension/cli/sfSession.ts')).toContain(
@@ -181,6 +188,29 @@ describe('docs/modules/checkpoint.md', () => {
     }
   });
 
+  it('says what a rewind and an undo of a sandbox marked Staging ask, on the page and on the command line, and by what the command line knows the mark', () => {
+    // Anchors: the page consults the guard for both, the guard asks before any
+    // delete and past 10,000 records, and the mark is a file of the store.
+    expect(HANDLER.match(/await this\.askGuard\(m, at, '(rewind|undo)', /g)).toHaveLength(2);
+    const asks = { others: 0, adds: false, deletedObjects: [], objects: [] };
+    expect(asksOnStaging({ ...asks, deletes: 1 })).toBe(true);
+    expect(asksOnStaging({ ...asks, deletes: 0, others: 10_000 })).toBe(false);
+    expect(asksOnStaging({ ...asks, deletes: 0, others: 10_001 })).toBe(true);
+    expect(STAGING_FILE).toBe('staging.json');
+
+    const rewinding = section(DOC, '## Rewinding');
+    expect(rewinding).toContain(
+      'before a rewind that deletes anything there, or writes to more than 10,000 records',
+    );
+    expect(rewinding).toContain(`\`${STAGING_FILE}\`, which says no more than that and since when`);
+    const { code } = stagingRefusal('DEV-SB', 'rewind');
+    for (const text of [section(DOC, '## From the command line'), helpAsPrinted()]) {
+      expect(text).toContain('--accept-staging');
+      expect(text).toContain(code);
+    }
+    expect(section(DOC, '## Undo')).toContain('Production Guard asks before an undo as it does');
+  });
+
   it('says an undo asks for the alias too, exactly as --org gives it, once it said what it takes back', () => {
     // Positive control: the undo says its line, reaches the org, then asks
     // for what --org was given; the help said so of the rewind alone. What
@@ -188,8 +218,9 @@ describe('docs/modules/checkpoint.md', () => {
     const inOrder = [
       'say(undoLine(args.org, checkpoint, rewindId, until, counts));\n',
       'for (const line of undoChangedSinceLines(since, args)) say(line);\n',
-      'if (predates) throw new Stop(predates);\n  const org = await context.connect(args.org);',
-      'const answer = await typed(`Type ${args.org} to undo its rewind:`);',
+      'if (predates) throw new Stop(predates);\n',
+      "throw new Stop(stagingRefusal(args.org, 'undo'));\n  const org = await context.connect(args.org);",
+      'const question = `Type ${args.org} to undo its rewind:`;',
     ].map((text) => CLI.indexOf(text));
     expect(inOrder).not.toContain(-1);
     expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));

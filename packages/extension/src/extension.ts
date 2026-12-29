@@ -60,7 +60,7 @@ import { panelTitleOf } from './composition/panelTitles';
 import { registerFrozenSaltCommands } from './composition/frozenSaltCommands';
 import { wireSandboxRefreshDetection } from './composition/sandboxRefreshComposition';
 import { wirePipelineTriggers } from './composition/pipelineTriggerComposition';
-import { wireHasOrgContext } from './composition/orgContextComposition';
+import { wireHasOrgContext, wireStagingMarks } from './composition/orgContextComposition';
 import { wireSessionEndedOffer } from './composition/sessionEndedComposition';
 import { fileTriggerClaims } from './modules/automation/TriggerClaims';
 import * as path from 'node:path';
@@ -566,6 +566,14 @@ export function activate(context: vscode.ExtensionContext): void {
       broker,
       nextId: () => `session-ended-${++sessionEndedSeq}`,
       log,
+    }),
+  );
+  // The sandboxes marked Staging, which the command line asks about too. Its
+  // module loads only once one is marked.
+  context.subscriptions.push(
+    wireStagingMarks(orgManager, async (organizationId, staging) => {
+      const { keepStagingMark } = await import('./modules/checkpoint/stagingMarks.js');
+      await keepStagingMark(organizationId, staging);
     }),
   );
   // The walkthrough's Fill step, ticked once a seed has succeeded: from this

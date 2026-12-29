@@ -1166,6 +1166,13 @@ export type CheckpointRefusalCode =
    */
   | 'NOT_CONFIRMED'
   /**
+   * The org is a sandbox marked Staging, and the question Production Guard
+   * asks before a delete there, or a write of more than 10,000 records, was
+   * answered by nobody: a rewind or an undo of the command line given `--yes`
+   * and no `--accept-staging`. The panel asks it (`GUARD_DECLINED`, answered no).
+   */
+  | 'STAGING_UNCONFIRMED'
+  /**
    * Asked to mute the org's automation (`muteAutomation`), the rewind or the
    * undo could not: the org is a production org, its user cannot assign
    * permission sets, or a set could not be assigned. Said with why; nothing

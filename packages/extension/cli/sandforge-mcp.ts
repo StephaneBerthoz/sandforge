@@ -667,6 +667,13 @@ const muteActFor = (act: string) =>
       'once the person using you has agreed to it.',
   );
 
+/** The answer to what a rewind or an undo of a sandbox marked Staging asks. */
+const stagingFor = (what: string) =>
+  acceptance(
+    `${what} a sandbox marked Staging on the extension's Organizations page, which may hold real ` +
+      'data, although it deletes records there. Only once the person using you, told so, has agreed.',
+  );
+
 /** The flags a rewind's refusals name, and the parameters of checkpoint_rewind each stands for. */
 const REWIND_FLAGS: Readonly<Record<string, string>> = {
   '--accept-automation': 'acceptAutomation',
@@ -678,6 +685,7 @@ const REWIND_FLAGS: Readonly<Record<string, string>> = {
   '--accept-unseen': 'acceptUnseen',
   '--accept-unmask': 'acceptUnmask',
   '--accept-erased': 'acceptErased',
+  '--accept-staging': 'acceptStaging',
 };
 
 /**
@@ -3375,7 +3383,8 @@ export const TOOLS: readonly ServedTool[] = [
       'recycle bin would be made again with new Ids, without acceptUnseen when, for a user ' +
       'without View All Data and Modify All Data, what it deletes takes along records the user ' +
       'is not proven to see, without acceptErased when DataOps erased a person since the ' +
-      'checkpoint. Fields DataOps masked since are left masked unless acceptUnmask. ' +
+      'checkpoint, without acceptStaging when org is a sandbox marked Staging. Fields DataOps ' +
+      'masked since are left masked unless acceptUnmask. ' +
       'Given objects, it rewinds those alone, never adding what they depend on: its answer names ' +
       'what it left of them, the objects to add, and what still differs in the others. A ' +
       'production org is refused.',
@@ -3425,6 +3434,7 @@ export const TOOLS: readonly ServedTool[] = [
         'Rewind although DataOps erased a person on this machine since the checkpoint: the ' +
           "person's records come back. Only once the person using you has accepted it.",
       ),
+      acceptStaging: stagingFor('Rewind'),
       objects: rewindObjects(),
     }),
     writesTo: (args) => args.org,
@@ -3452,6 +3462,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptUnseen === true ? ['--accept-unseen'] : []),
         ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
         ...(args.acceptErased === true ? ['--accept-erased'] : []),
+        ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         '--json',
       ],
     }),
@@ -3466,7 +3477,7 @@ export const TOOLS: readonly ServedTool[] = [
       'change made in the second before an update. Needs confirm, the alias of org. ' +
       'acceptAutomation and acceptEmails as for checkpoint_rewind. ' +
       'Refused when DataOps masked or erased since the rewind what it would bring back, without ' +
-      'acceptUnmask or acceptErased.',
+      'acceptUnmask or acceptErased, and in a sandbox marked Staging without acceptStaging.',
     readOnly: false,
     destructive: true,
     args: z.strictObject({
@@ -3493,6 +3504,7 @@ export const TOOLS: readonly ServedTool[] = [
         'Undo although DataOps erased a person on this machine since the rewind: their records ' +
           'may come back. Only once the person using you has accepted it.',
       ),
+      acceptStaging: stagingFor('Undo a rewind of'),
     }),
     writesTo: (args) => args.org,
     writes:
@@ -3505,6 +3517,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--mute-automation': 'muteAutomation',
       '--accept-unmask': 'acceptUnmask',
       '--accept-erased': 'acceptErased',
+      '--accept-staging': 'acceptStaging',
     },
     run: (args) => ({
       script: 'sandforge-checkpoint',
@@ -3520,6 +3533,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
         ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
         ...(args.acceptErased === true ? ['--accept-erased'] : []),
+        ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         '--json',
       ],
     }),

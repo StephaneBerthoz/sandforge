@@ -1121,6 +1121,12 @@ function unitOf(request: OperationRequest): string {
  */
 export const RELATED_RECORDS_ALSO_WRITTEN = 'the related records the run adds';
 
+/** What a rewind or its undo writes besides the records it deletes. */
+export const RECORDS_ALSO_GIVEN_BACK = 'the records it gives back or brings back';
+
+/** What a rewind or an undo is named by when what it writes could not be counted. */
+export const UNCOUNTED_REWIND = 'RewindData';
+
 /**
  * The words a confirmation's question is put in, piece by piece, so a
  * language can order them its own way: the sentence of each operation, how
@@ -1194,7 +1200,13 @@ export const ENGLISH_QUESTION_WORDS: QuestionWords = {
  * none to give before it runs: no object of the org, and nothing for the
  * person asked.
  */
-const NO_OBJECT_NAMES = new Set(['SeedData', 'SyncData', 'CloneData', 'AutopilotData']);
+const NO_OBJECT_NAMES = new Set([
+  'SeedData',
+  'SyncData',
+  'CloneData',
+  'AutopilotData',
+  UNCOUNTED_REWIND,
+]);
 
 /**
  * The question a confirmation puts, in plain words: what the operation does,

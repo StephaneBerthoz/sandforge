@@ -43,6 +43,7 @@ import {
   openCheckpointStore,
   type OrgCheckpointStore,
 } from '../../modules/checkpoint/OrgCheckpointStore.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { newArchiveKey, parseArchiveKey } from '../../modules/checkpoint/checkpointArchive.js';
 import { markDataChange, type DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
@@ -2969,6 +2970,123 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     // gate G-D2 (`rewindEstimate.requests.test.ts`).
     expect(commandLine.sent).toBeLessThan(panel.sent);
     expect(panel.said - commandLine.said).toBe(panel.sent - commandLine.sent);
+  });
+});
+
+// ─── A sandbox marked Staging ────────────────────────────────────────────────
+
+describe('CheckpointHandler — the rewind and the undo of a sandbox marked Staging', () => {
+  /** A harness of a sandbox marked Staging, whose guard is the real one, answered `answers` in turn. */
+  function staging(answers: boolean[], marked = true): { h: Harness; asked: string[] } {
+    const h = harness({ registered: registered({ staging: marked }) });
+    noAutomation(h);
+    const asked: string[] = [];
+    const guard = new ProductionGuard({
+      orgNameOf: () => 'DEV-SB',
+      requestConfirmation: (_summary, _tier, question) => {
+        asked.push(question ?? '');
+        return Promise.resolve(answers.shift() ?? false);
+      },
+    });
+    h.productionGuard.check.mockImplementation((request) => guard.check(request) as never);
+    h.productionGuard.confirmIfNeeded.mockImplementation((check, tier) =>
+      guard.confirmIfNeeded(check, tier),
+    );
+    Object.assign(h.productionGuard, { canAskForConfirmation: true });
+    return { h, asked };
+  }
+
+  it('asks Production Guard’s question before it rewinds, and writes nothing when it is answered no', async () => {
+    const { h, asked } = staging([false, true]);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const before = stateOf(h.org);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+    const sent = h.org.requests;
+
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+
+    expect(asked).toEqual([
+      'Delete at most 1 records (Case), plus the records it gives back or brings back, in the ' +
+        'staging org "DEV-SB".',
+    ]);
+    expect(answerOf(h, 'wv-rewind-1')).toMatchObject({
+      type: 'checkpoint:error',
+      payload: {
+        code: 'GUARD_DECLINED',
+        message:
+          'The question asked before the rewind of DEV-SB, a sandbox marked Staging, was ' +
+          'answered no. No record was read or written.',
+      },
+    });
+    expect(h.org.requests).toBe(sent);
+    expect(stateOf(h.org)).toEqual(before);
+    expect(h.trail()[0]).toMatchObject({ outcome: 'stopped', guard: 'declined' });
+
+    // Asked again, and answered yes: the same preview rewinds.
+    await h.send('wv-rewind-2', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+    expect(resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response').status).toBe('success');
+    expect(asked).toHaveLength(2);
+    expect(h.trail()[0]).toMatchObject({ outcome: 'success', guard: 'confirmed' });
+  });
+
+  it('asks before the undo too, of what the rewind’s journal says it sends to the recycle bin', async () => {
+    const { h, asked } = staging([true, false, true]);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+    const { rewindId } = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    const rewoundTo = stateOf(h.org);
+
+    await h.send('wv-undo-1', 'checkpoint:undo', {
+      checkpointId,
+      rewindId,
+      acceptAutomation: false,
+    });
+    expect(asked[1]).toBe(
+      'Delete at most 1 records (Case), plus the records it gives back or brings back, in the ' +
+        'staging org "DEV-SB".',
+    );
+    expect(answerOf(h, 'wv-undo-1').payload).toMatchObject({ code: 'GUARD_DECLINED' });
+    expect(stateOf(h.org)).toEqual(rewoundTo);
+
+    await h.send('wv-undo-2', 'checkpoint:undo', {
+      checkpointId,
+      rewindId,
+      acceptAutomation: false,
+    });
+    expect(resultOf(h, 'wv-undo-2', 'checkpoint:undo:response').status).toBe('success');
+    expect(h.trail()[0]).toMatchObject({ guard: 'confirmed' });
+  });
+
+  it('counts the objects ticked alone, and asks nothing of a rewind that deletes none of them', async () => {
+    const { h, asked } = staging([]);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+
+    await h.send(
+      'wv-rewind-1',
+      'checkpoint:rewind',
+      rewindOf(checkpointId, previewId, { objects: ['Account'] }),
+    );
+
+    expect(resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response').status).toBe('success');
+    expect(asked).toEqual([]);
+  });
+
+  it('asks nothing in a sandbox that is not marked, as no other write there does', async () => {
+    const { h, asked } = staging([], false);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+
+    expect(resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response').status).toBe('success');
+    expect(asked).toEqual([]);
+    expect(h.productionGuard.check).not.toHaveBeenCalled();
   });
 });
 

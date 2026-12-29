@@ -183,6 +183,7 @@ describe('the lines of the checkpoint script', () => {
             acceptEmails: accept,
             acceptNoUndo: accept,
             acceptUnseen: accept,
+            acceptStaging: accept,
           }),
         ),
       );
@@ -196,6 +197,7 @@ describe('the lines of the checkpoint script', () => {
       acceptNoUndo: true,
       acceptRecreate: false,
       acceptUnseen: true,
+      acceptStaging: true,
     });
     expect(rewind(true, false)).toMatchObject({
       dryRun: true,
@@ -204,6 +206,7 @@ describe('the lines of the checkpoint script', () => {
       acceptEmails: false,
       acceptNoUndo: false,
       acceptUnseen: false,
+      acceptStaging: false,
     });
     expect(
       parseCheckpointArgs(argv(checkpointDeleteLine({ ...base, checkpoint: CK }))),
@@ -516,6 +519,10 @@ describe('a rewind, as the checkpoint script answers it', () => {
       toRecreate: 0,
       lastChangedBy: { Colleague: 2, '005xx000002gPLEAY': 1 },
       differs: true,
+    });
+    expect(rewindPreviewOf(ran(0, { ...previewAnswer, staging: true }))).toEqual({
+      ...preview,
+      staging: true,
     });
     if ('refusal' in preview && !('differs' in preview)) throw new Error('refused');
     expect(changedByWords(preview.lastChangedBy)).toBe('Colleague 2, 005xx000002gPLEAY 1');

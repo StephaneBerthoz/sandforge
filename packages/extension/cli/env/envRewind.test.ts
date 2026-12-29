@@ -270,6 +270,12 @@ describe('what a reset and a destroy by rewind refuse before the org is read', (
         'created since, gives 1 their values back and brings 0 back from the recycle bin — ' +
         'whoever made these changes:',
     );
+    // Of a sandbox marked Staging, the alias typed answers what a write there asks.
+    expect(
+      rewindQuestionOf(input('destroy', undefined), { ...preview, staging: true as const }),
+    ).toMatch(
+      /^pool-1 is a sandbox marked Staging, which may hold real data\. Type pool-1 to rewind it /,
+    );
   });
 });
 

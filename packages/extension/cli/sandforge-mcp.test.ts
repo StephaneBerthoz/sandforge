@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_SCENARIO_PACKS, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
+import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { undoPredatesRefusal } from '../src/modules/checkpoint/undoPredates.js';
 import { removalAutomationRefusal } from '../src/modules/forge/ForgeRunGate.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
@@ -704,6 +705,7 @@ describe('sandforge-mcp: confirm', () => {
       acceptUnseen: true,
       acceptUnmask: true,
       acceptErased: true,
+      acceptStaging: true,
     });
     await c.call('checkpoint_rewind', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
     await c.call('checkpoint_undo', {
@@ -714,6 +716,7 @@ describe('sandforge-mcp: confirm', () => {
       acceptEmails: true,
       acceptUnmask: true,
       acceptErased: true,
+      acceptStaging: true,
     });
     await c.call('checkpoint_undo', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
     await c.call('checkpoint_delete', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
@@ -816,6 +819,7 @@ describe('sandforge-mcp: confirm', () => {
           '--accept-unseen',
           '--accept-unmask',
           '--accept-erased',
+          '--accept-staging',
           '--json',
         ],
       },
@@ -836,6 +840,7 @@ describe('sandforge-mcp: confirm', () => {
           '--accept-emails',
           '--accept-unmask',
           '--accept-erased',
+          '--accept-staging',
           '--json',
         ],
       },
@@ -1172,6 +1177,29 @@ describe("sandforge-mcp: a script's answer", () => {
     );
     await c.close();
   });
+
+  it.each([['checkpoint_rewind', 'rewind'] as const, ['checkpoint_undo', 'undo'] as const])(
+    'names acceptStaging as the person’s answer when %s is refused in a sandbox marked Staging',
+    async (tool, act) => {
+      const { code, message } = stagingRefusal('UAT', act);
+      const { run } = scripts(() => ({
+        code: 1,
+        stdout: JSON.stringify({ refusal: { code, message } }),
+        stderr: `${message}\n`,
+      }));
+      const c = client(run);
+      await c.initialized();
+
+      const result = await c.call(tool, { org: 'UAT', checkpoint: 'baseline', confirm: 'UAT' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(
+        "--accept-staging, named above, is this tool's acceptStaging: true. Give it only once " +
+          'the person using you has accepted what it lets through.',
+      );
+      await c.close();
+    },
+  );
 
   it('names the parameter a flag the script names stands for, as the person’s to give', async () => {
     const refusal =

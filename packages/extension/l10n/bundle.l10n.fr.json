@@ -195,6 +195,7 @@
   "{0} components": "{0} composants",
   "{0}, plus {1},": "{0}, ainsi que {1},",
   "the related records the run adds": "les enregistrements liés que l'exécution ajoute",
+  "the records it gives back or brings back": "les enregistrements dont il rend les valeurs ou qu'il ramène",
   "the {0} org \"{1}\"": "l'org {0} « {1} »",
   "the {0} org {1}": "l'org {0} {1}",
   "SandForge deploys metadata only to a sandbox, a scratch org or a Developer Edition org, not to {0}: bring the change there through your release process, as a change set or a deployment from source control.": "SandForge ne déploie des métadonnées que vers une sandbox, une scratch org ou une org Developer Edition, pas vers {0} : faites-y passer la modification par votre processus de mise en production, un change set ou un déploiement depuis le contrôle de version.",

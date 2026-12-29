@@ -58,6 +58,10 @@ import {
   fakeAuditOrg,
   type FakeAuditOrgInit,
 } from '../packages/extension/cli/env/audit/auditFakeOrg.js';
+import {
+  stagingRefusal,
+  stagingWords,
+} from '../packages/extension/src/modules/checkpoint/stagingQuestion.js';
 import { checkEnvFile, documentOf, readEnvFile } from '../packages/extension/cli/env/envFile.js';
 import { frozenUnderEverythingNotes } from '../packages/extension/cli/env/envEverything.js';
 import { INIT_TEMPLATE, initFileText } from '../packages/extension/cli/env/envInit.js';
@@ -964,6 +968,7 @@ describe('docs/environments.md', () => {
         '--accept-no-undo',
         '--accept-unseen',
         '--accept-people-at-work',
+        '--accept-staging',
         '--yes',
         '--file',
         '--org',
@@ -2117,11 +2122,19 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
   it('says what reset does, asks and offers, as the rewind and the checkpoint script do', () => {
     const reset = section(DOC, '### Between two suites: `reset`');
     // The question's words.
-    expect(REWIND).toContain("`Type ${alias} to reset it to '${preview.checkpoint.name}', as `");
+    expect(REWIND).toContain(
+      "`${staging}Type ${alias} to reset it to '${preview.checkpoint.name}', as `",
+    );
     expect(joined(REWIND)).toContain('back from the recycle bin — whoever made these changes');
     expect(reset).toContain(
       "`Type pool-1 to reset it to 'baseline', as case-flow was applied: it deletes 1 record(s) created since, gives 1 their values back and brings 0 back from the recycle bin — whoever made these changes, last changed by Colleague 2:`",
     );
+    // Of a sandbox marked Staging, its first words, and the refusal of --yes without the flag.
+    expect(REWIND).toContain(
+      "const staging = preview.staging === true ? `${stagingWords(alias)} ` : '';",
+    );
+    expect(reset).toContain(`it begins with \`${stagingWords('pool-1')}\` when the reset deletes`);
+    expect(reset).toContain(`(\`${stagingRefusal('pool-1', 'rewind').code}\`), exit \`1\``);
     // Never with new Ids, and the refusal said so.
     expect(source(`${CLI_DIR}/env/envCheckpoints.ts`)).not.toContain('--accept-recreate');
     expect(joined(REWIND)).toContain('never makes records again with new Ids');

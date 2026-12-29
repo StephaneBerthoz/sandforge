@@ -1,3 +1,5 @@
+import { guardTierOf } from '@sandforge/shared';
+
 import type { OrgManager } from '../core/connection/OrgManager';
 
 /**
@@ -52,4 +54,37 @@ export function wireHasOrgContext(
   say();
   const stop = orgManager.onOrgChange(say);
   return { dispose: stop };
+}
+
+/**
+ * Keep on this machine, for the command line, which sandboxes are marked
+ * Staging (`modules/checkpoint/stagingMarks.ts`): those registered marked, as
+ * the window opens, and each mark set or taken off while it is open. A mark
+ * this window never read is not said taken off: another profile of the editor
+ * may have set it.
+ *
+ * @param orgManager - The registered orgs.
+ * @param keep - Keeps the mark of an org, by its Organization Id.
+ * @returns What stops listening.
+ */
+export function wireStagingMarks(
+  orgManager: Pick<OrgManager, 'getAllOrgs' | 'onOrgChange'>,
+  keep: (organizationId: string, staging: boolean) => Promise<void>,
+): { dispose(): void } {
+  const marked = new Set<string>();
+  /** One after the other: a mark set, then taken off at once, ends taken off. */
+  let kept: Promise<void> = Promise.resolve();
+  const say = (): void => {
+    for (const org of orgManager.getAllOrgs()) {
+      const staging = guardTierOf(org) === 'staging';
+      if (staging === marked.has(org.orgId)) continue;
+      if (staging) marked.add(org.orgId);
+      else marked.delete(org.orgId);
+      // Not kept, the panel still asks; the command line learns of it at the
+      // next change, or as the next window opens.
+      kept = kept.then(() => keep(org.orgId, staging)).catch(() => undefined);
+    }
+  };
+  say();
+  return { dispose: orgManager.onOrgChange(say) };
 }

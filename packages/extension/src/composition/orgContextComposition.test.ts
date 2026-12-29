@@ -5,6 +5,7 @@ import {
   HAS_ORG_CONTEXT,
   HAS_TWO_ORGS_CONTEXT,
   wireHasOrgContext,
+  wireStagingMarks,
   type ExecuteCommand,
 } from './orgContextComposition';
 import { OrgManager } from '../core/connection/OrgManager';
@@ -165,5 +166,64 @@ describe('the context the Forge step of Get Started shows on', () => {
     await registry.saveOrg(org('org-2', 'Uat'));
 
     expect(contextValues(executeCommand, HAS_TWO_ORGS_CONTEXT)).toEqual([false]);
+  });
+});
+
+describe('the sandboxes marked Staging, kept for the command line', () => {
+  const sandbox = (staging: boolean): SalesforceOrg => ({
+    ...org('org-1', 'Uat'),
+    orgType: 'Sandbox',
+    staging,
+  });
+  let orgManager: OrgManager;
+  let registry: OrgRegistry;
+  let kept: Array<[string, boolean]>;
+  const keep = (organizationId: string, staging: boolean): Promise<void> => {
+    kept.push([organizationId, staging]);
+    return Promise.resolve();
+  };
+
+  beforeEach(() => {
+    const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
+    configStore.initialize();
+    orgManager = new OrgManager();
+    registry = new OrgRegistry(configStore, vault(), orgManager);
+    kept = [];
+  });
+
+  it('keeps each mark set, as the window opens and while it is open, and one taken off', async () => {
+    await registry.saveOrg(sandbox(true));
+    const wired = wireStagingMarks(orgManager, keep);
+    await vi.waitFor(() => expect(kept).toEqual([['org-1', true]]));
+
+    registry.updateOrgMetadata({ ...sandbox(true), alias: 'Renamed' });
+    registry.updateOrgMetadata(sandbox(false));
+    await vi.waitFor(() =>
+      expect(kept).toEqual([
+        ['org-1', true],
+        ['org-1', false],
+      ]),
+    );
+    wired.dispose();
+    registry.updateOrgMetadata(sandbox(true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(kept).toHaveLength(2);
+  });
+
+  it('says nothing of a sandbox it never read marked: another profile of the editor may have marked it', async () => {
+    await registry.saveOrg(sandbox(false));
+    wireStagingMarks(orgManager, keep);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(kept).toEqual([]);
+  });
+
+  it('goes on after a mark that could not be kept', async () => {
+    await registry.saveOrg(sandbox(true));
+    const failed = vi.fn(() => Promise.reject(new Error('EACCES')));
+    wireStagingMarks(orgManager, failed);
+    registry.updateOrgMetadata(sandbox(false));
+
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
   });
 });

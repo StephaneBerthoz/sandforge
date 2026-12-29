@@ -19,6 +19,7 @@ import type {
   CheckpointTakeRequests,
   ExtensionToWebViewType,
   ForgeTargetAutomation,
+  GuardDecision,
   ISODateString,
   MutedAutomation,
   OrgCheckpoint,
@@ -38,6 +39,7 @@ import {
   CHECKPOINT_BEFORE_RUN_KEEP_DAYS,
   CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
   auditMutedOf,
+  guardTierOf,
   isDevelopmentOrg,
   pipelineCheckpointStepConfigSchema,
   pipelineRewindStepConfigSchema,
@@ -54,6 +56,8 @@ import type {
   Undeclared,
 } from './HandlerTypes.js';
 import {
+  GUARD_REFUSAL,
+  PRODUCTION_GUARD_MISSING,
   buildResponse,
   sendHandlerError,
   sendNotification,
@@ -85,6 +89,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
+import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import {
   ABORTED_BEFORE_START,
   noteRunBegun,
@@ -131,6 +136,7 @@ import type {
 import type { ArchiveRead } from '../../modules/checkpoint/checkpointArchive.js';
 import type { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
 import type { SinceAccepted } from '../../modules/checkpoint/sinceAccepted.js';
+import type { ActWrites } from '../../modules/checkpoint/stagingQuestion.js';
 
 /** Message types handled by CheckpointHandler. */
 const CHECKPOINT_TYPES = new Set([
@@ -494,6 +500,8 @@ interface ActAt {
   ) => void;
   /** The pipeline step that runs it, recorded with it in the audit trail. */
   pipeline?: PipelineRewindAudit;
+  /** What Production Guard decided of it, on an org it asks about: a sandbox marked Staging. */
+  guard?: GuardDecision;
 }
 
 /** What a take kept, as its answer says it. */
@@ -551,6 +559,8 @@ async function loadCheckpointModules() {
     marks,
     predates,
     journals,
+    counts,
+    staging,
   ] = await Promise.all([
     import('../../modules/checkpoint/OrgCheckpointStore.js'),
     import('../../modules/checkpoint/takeCheckpoint.js'),
@@ -568,6 +578,8 @@ async function loadCheckpointModules() {
     import('../../modules/checkpoint/dataChangeMarks.js'),
     import('../../modules/checkpoint/undoPredates.js'),
     import('../../modules/checkpoint/rewindJournal.js'),
+    import('../../modules/checkpoint/undoCounts.js'),
+    import('../../modules/checkpoint/stagingQuestion.js'),
   ]);
   return {
     rewindBeganAt: journals.rewindBeganAt,
@@ -575,6 +587,10 @@ async function loadCheckpointModules() {
     dataChangesOf: marks.dataChangesOf,
     maskedAsideOf: marks.maskedAsideOf,
     undoChangedSince: predates.undoChangedSince,
+    undoCounts: counts.undoCounts,
+    rewindWrites: staging.rewindWrites,
+    undoWrites: staging.undoWrites,
+    stagingRequest: staging.stagingRequest,
     pageEmailsRefusal: emails.pageEmailsRefusal,
     planSelection: plan.planSelection,
     snapshotRowsOf: plan.snapshotRowsOf,
@@ -946,9 +962,13 @@ export class CheckpointHandler implements DomainHandler {
   private previewsAnswered?: Map<string, RewindDiff>;
   /**
    * When each preview this handler answered read the org, by its id: what the
-   * plan of a selection made from its folder holds the records to.
+   * plan of a selection made from its folder holds the records to. And what
+   * it found, which Production Guard's question counts.
    */
-  private readonly previewReads = new Map<string, { checkpointId: string; readAt: string }>();
+  private readonly previewReads = new Map<
+    string,
+    { checkpointId: string; readAt: string; diff: RewindDiff }
+  >();
   /** Told each time the checkpoints kept on this machine change: see {@link onCheckpointsChanged}. */
   private readonly changeListeners = new Set<() => void>();
   /**
@@ -2857,7 +2877,7 @@ export class CheckpointHandler implements DomainHandler {
    * has no field of its own for where a run came from.
    */
   private audit(
-    at: Pick<ActAt, 'operationId' | 'pipeline'>,
+    at: Pick<ActAt, 'operationId' | 'pipeline' | 'guard'>,
     act: 'rewind' | 'undo',
     org: SalesforceOrg,
     checkpoint: OrgCheckpoint,
@@ -2892,6 +2912,7 @@ export class CheckpointHandler implements DomainHandler {
           }
         : {}),
       ...(code !== undefined ? { code } : {}),
+      ...(at.guard !== undefined ? { guard: at.guard } : {}),
       ...(muted ? { muted: auditMutedOf(muted) } : {}),
       details: {
         checkpointId: checkpoint.checkpointId,
@@ -3193,6 +3214,7 @@ export class CheckpointHandler implements DomainHandler {
       this.previewReads.set(outcome.diff.previewId, {
         checkpointId: checkpoint.checkpointId,
         readAt: outcome.diff.readAt,
+        diff: outcome.diff,
       });
       this.respond(msg, 'checkpoint:preview:response', {
         diff: outcome.diff,
@@ -3290,6 +3312,21 @@ export class CheckpointHandler implements DomainHandler {
       );
       const conn = await this.connect(org);
       const at = this.pageAt(msg);
+      await this.askGuard(m, at, 'rewind', org, checkpoint, async () => {
+        const read = this.previewReads.get(parsed.previewId);
+        if (read === undefined) return undefined;
+        // Of the objects ticked alone, and of what the rewind does to the others.
+        if (!objects) return m.rewindWrites(read.diff);
+        const plan = await m.planSelection({
+          checkpoint,
+          previewDir: m.previewDirOf(folder, parsed.previewId),
+          readAt: read.readAt,
+          objects: new Set(objects),
+          acceptOutside: parsed.acceptOutside,
+          heldRows: m.snapshotRowsOf(checkpoint, folder),
+        });
+        return m.rewindWrites(m.selectionDiff(read.diff, plan));
+      });
       if (pending?.signal.aborted) {
         this.audit(at, 'rewind', org, checkpoint, 'stopped', { code: ABORTED_BEFORE_START });
         throw new Refused(CANCELLED, new m.RewindStopped().message, true);
@@ -3396,6 +3433,9 @@ export class CheckpointHandler implements DomainHandler {
       const org = this.connectedOrgOf(checkpoint, `undo its rewind to '${checkpoint.name}'`);
       const conn = await this.connect(org);
       const at = this.pageAt(msg);
+      await this.askGuard(m, at, 'undo', org, checkpoint, async () =>
+        m.undoWrites(await m.undoCounts(folder, checkpoint, parsed.rewindId)),
+      );
       if (pending?.signal.aborted) {
         this.audit(at, 'undo', org, checkpoint, 'stopped', {
           code: ABORTED_BEFORE_START,
@@ -3469,6 +3509,44 @@ export class CheckpointHandler implements DomainHandler {
         'Undo of the rewind',
       );
     }
+  }
+
+  /**
+   * Production Guard's question before a rewind or an undo of a sandbox marked
+   * Staging, as before every other delete there: asked once the page's name
+   * was typed and before the org is read, so nobody's work moves while it
+   * waits. Its answer goes with the act in the audit trail; answered no,
+   * nothing is written. A production org is refused by the checkpoint's own
+   * guard, and any other org asks nothing.
+   */
+  private async askGuard(
+    m: CheckpointModules,
+    at: ActAt,
+    act: 'rewind' | 'undo',
+    org: SalesforceOrg,
+    checkpoint: OrgCheckpoint,
+    writes: () => Promise<ActWrites | undefined>,
+  ): Promise<void> {
+    if (guardTierOf(org) !== 'staging') return;
+    const guard = this.deps.infraServices?.productionGuard;
+    if (!guard) {
+      const { code, message } = PRODUCTION_GUARD_MISSING;
+      this.audit(at, act, org, checkpoint, 'stopped', { code });
+      throw new Refused(code, message);
+    }
+    const { decision } = await consultProductionGuard(
+      guard,
+      m.stagingRequest(org.id, await writes()),
+    );
+    at.guard = decision;
+    if (decision !== 'declined' && decision !== 'refused') return;
+    const code = decision === 'declined' ? GUARD_REFUSAL.declined : GUARD_REFUSAL.blocked;
+    this.audit(at, act, org, checkpoint, 'stopped', { code });
+    throw new Refused(
+      code,
+      `The question asked before the ${act} of ${nameOf(org)}, a sandbox marked Staging, was ` +
+        'answered no. No record was read or written.',
+    );
   }
 
   /**

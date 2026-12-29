@@ -409,6 +409,8 @@ destroy:
                              records of the checkpoint's objects in the hour before: on a
                              sandbox or a Developer Edition, refused without it (exit 1),
                              unless the file says checkpoint.reset.refuseWhenActive: false
+  --accept-staging           with --rewind and --yes, rewind a sandbox marked Staging on the
+                             extension's Organizations page, which may hold real data
   --yes                      as for apply
 reset:
   --accept-automation        rewind although the org runs automation as records are written back
@@ -418,6 +420,7 @@ reset:
                              deletes
   --accept-unseen            as for destroy --rewind
   --accept-people-at-work    as for destroy --rewind
+  --accept-staging           as for destroy --rewind
   --yes                      as for apply
 audit:
   --save                     keep the scheduled jobs read, in audits/ of the journal directory by
@@ -547,7 +550,8 @@ checkpoint the file asks that its script refuses, a
 production source without anonymize or accept: { realData: true }, no checkpoint to reset or
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 --accept-unseen, a rewind refused for people at work without --accept-people-at-work
-(PEOPLE_ACTIVE), past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from
+(PEOPLE_ACTIVE), one of a sandbox marked Staging with --yes and without --accept-staging
+(STAGING_UNCONFIRMED), past checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from
 before DataOps erased a person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds,
 is a day old or was refused when it was made, no state for output to
 read, a state recover of a state that reads, of another org or of a later SandForge, of a summary
@@ -633,6 +637,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-no-undo',
       '--accept-unseen',
       '--accept-people-at-work',
+      '--accept-staging',
       '--yes',
     ],
     values: ['--file', '--org', '--alias'],
@@ -646,6 +651,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-no-undo',
       '--accept-unseen',
       '--accept-people-at-work',
+      '--accept-staging',
       '--yes',
     ],
     values: ['--file', '--org', '--alias'],
@@ -706,6 +712,8 @@ export interface CliArgs {
   acceptUnseen: boolean;
   /** reset and destroy --rewind: rewind although people changed records in the hour before. */
   acceptPeopleAtWork: boolean;
+  /** reset and destroy --rewind: what a write to a sandbox marked Staging asks, answered. */
+  acceptStaging: boolean;
   yes: boolean;
   /** plan: where to keep the plan for `apply --plan`, absolute. */
   out?: string;
@@ -909,6 +917,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
       '--accept-no-undo',
       '--accept-unseen',
       '--accept-people-at-work',
+      '--accept-staging',
     ]) {
       if (args.includes(flag)) {
         refuseLine(`${flag} goes with --rewind: a destroy by removal is no rewind.`);
@@ -942,6 +951,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     acceptNoUndo: args.includes('--accept-no-undo'),
     acceptUnseen: args.includes('--accept-unseen'),
     acceptPeopleAtWork: args.includes('--accept-people-at-work'),
+    acceptStaging: args.includes('--accept-staging'),
     yes: args.includes('--yes'),
     ...(out !== undefined ? { out: resolve(cwd, out) } : {}),
     outInRepository: args.includes('--out-in-repository'),
@@ -2729,6 +2739,7 @@ async function rewindVerb(
     acceptNoUndo: args.acceptNoUndo,
     acceptUnseen: args.acceptUnseen,
     acceptPeopleAtWork: args.acceptPeopleAtWork,
+    acceptStaging: args.acceptStaging,
   };
   const refused = rewindRefusalOf(input);
   if (refused !== undefined) throw stopWith(refused);
@@ -2759,6 +2770,8 @@ async function rewindVerb(
         FAILED_EXIT,
       );
     }
+    // Typed under a question that said the org is marked Staging: answered.
+    if (read.staging === true) input.acceptStaging = true;
   }
   const outcome = await rewindEnvironment(stepDeps(prepared, deps, say), input, preview);
   for (const line of rewindResultLines(outcome.result)) say(line);

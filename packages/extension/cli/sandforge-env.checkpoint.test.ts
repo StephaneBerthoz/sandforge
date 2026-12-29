@@ -30,6 +30,8 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 }));
 
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { openEnvStore } from './env/envState.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
@@ -611,6 +613,55 @@ describe('checkpoint.after, and reset', () => {
       expect(rewinds.at(-1)?.args).toEqual(expect.arrayContaining(['--max-records', '1']));
     });
 
+    it('asks before a reset of a sandbox marked Staging: with --yes, refused until --accept-staging; at a terminal, the question says it and the alias typed answers it', async () => {
+      onSandbox({ refuseWhenActive: false });
+      expect((await run(line('apply', '--yes', '--accept-no-state'))).code).toBe(0);
+      // The mark the extension keeps on this machine, set after the checkpoint.
+      await keepStagingMark(ORG_ID, true, {
+        root: join(journalDir, 'checkpoints'),
+        now: new Date(),
+      });
+      const made = (n: number): void =>
+        void world.org.add('Account', {
+          Id: `00100000000077${n}AAA`,
+          Name: 'Made by a tester',
+          CreatedById: COLLEAGUE,
+          LastModifiedById: COLLEAGUE,
+        });
+      made(1);
+
+      const refused = await run(line('reset', '--yes', '--json'));
+
+      expect(refused.code, refused.said).toBe(1);
+      const answer = envRewindResultSchema.parse(refused.answer) as EnvRewindResult;
+      expect(answer.refused).toEqual({
+        code: 'STAGING_UNCONFIRMED',
+        message: stagingRefusal('POOL', 'rewind').message,
+      });
+      expect(world.records('Account').map((r) => r['Name'])).toContain('Made by a tester');
+
+      const accepted = await run(line('reset', '--yes', '--json', '--accept-staging'));
+      expect(accepted.code, accepted.said).toBe(0);
+      expect(world.records('Account').map((r) => r['Name'])).not.toContain('Made by a tester');
+
+      made(2);
+      const asked: string[] = [];
+      const typed = await run(line('reset'), {
+        ask: async (question) => {
+          asked.push(question);
+          return 'POOL';
+        },
+      });
+      expect(typed.code, typed.said).toBe(0);
+      expect(asked).toEqual([
+        expect.stringMatching(
+          /^POOL is a sandbox marked Staging, which may hold real data\. Type POOL to reset it to /,
+        ),
+      ]);
+      expect(world.records('Account').map((r) => r['Name'])).not.toContain('Made by a tester');
+      expect(typed.said).not.toContain('STAGING_UNCONFIRMED');
+    });
+
     it('takes checkpoint.reset from the file, said once and reviewed with it', async () => {
       onSandbox({ refuseWhenActive: false });
       await run(line('apply', '--yes', '--accept-no-state'));
@@ -637,6 +688,7 @@ describe('checkpoint.after, and reset', () => {
         '--accept-emails',
         '--accept-no-undo',
         '--accept-unseen',
+        '--accept-staging',
       ),
     );
     await run(line('reset', '--yes'));
@@ -651,9 +703,11 @@ describe('checkpoint.after, and reset', () => {
         '--accept-emails',
         '--accept-no-undo',
         '--accept-unseen',
+        '--accept-staging',
         '--json',
       ]),
     );
+    expect(rewinds[1]?.args).not.toContain('--accept-staging');
     expect(rewinds[1]?.args).not.toContain('--accept-automation');
     expect(rewinds[1]?.args).not.toContain('--accept-emails');
     expect(rewinds[1]?.args).not.toContain('--accept-unseen');
@@ -865,6 +919,7 @@ describe('checkpoint.before, and destroy --rewind', () => {
     const changed = await run(line('destroy', '--rewind', '--include-changed', '--yes'));
     const noUndo = await run(line('destroy', '--accept-no-undo', '--yes'));
     const unseen = await run(line('destroy', '--accept-unseen', '--yes'));
+    const staging = await run(line('destroy', '--accept-staging', '--yes'));
 
     expect(changed.code).toBe(2);
     expect(changed.said).toContain('--include-changed take back records by removal');
@@ -872,6 +927,8 @@ describe('checkpoint.before, and destroy --rewind', () => {
     expect(noUndo.said).toContain('--accept-no-undo goes with --rewind');
     expect(unseen.code).toBe(2);
     expect(unseen.said).toContain('--accept-unseen goes with --rewind');
+    expect(staging.code).toBe(2);
+    expect(staging.said).toContain('--accept-staging goes with --rewind');
   });
 });
 

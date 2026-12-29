@@ -23,6 +23,8 @@ import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
 import { main, undoChangedSinceLines } from './sandforge-checkpoint.js';
 import { commandOf, typedWord } from './invocation.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import {
   openCheckpointStore,
@@ -3176,6 +3178,88 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
     expect(done.stdout + done.stderr).toContain(
       '  went with them, outside the checkpoint: Contact 1',
     );
+  });
+});
+
+describe('sandforge-checkpoint, a sandbox marked Staging', () => {
+  const REWIND = ['rewind', '--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--accept-automation'];
+  const UNDO = ['undo', '--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--accept-automation'];
+  const WORDS = 'DEV-SB is a sandbox marked Staging, which may hold real data.';
+
+  it('asks before a rewind there: --yes is refused until --accept-staging, its dry run and its preview say so, and the question itself says it', async () => {
+    const h = harness();
+    const checkpoint = await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const before = stateOf(h.org);
+    // Marked in the editor since the checkpoint, which the command line took.
+    await keepStagingMark(ORG_ID, true, { root: h.storeDir });
+    const refusal = stagingRefusal('DEV-SB', 'rewind');
+
+    const refused = await h.run(...REWIND, '--yes', '--json');
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout)).toEqual({ refusal });
+
+    const dry = await h.run(...REWIND, '--dry-run', '--json');
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      staging: true,
+      wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+    });
+    expect(dry.stderr).toContain(
+      `  a rewind with --yes would be refused (STAGING_UNCONFIRMED): ${refusal.message}`,
+    );
+    const preview = await h.run('preview', '--org', 'DEV-SB', '--checkpoint', 'Before UAT');
+    expect(preview.stdout).toContain('a rewind with --yes would be refused (STAGING_UNCONFIRMED)');
+
+    const asked = await h.run(...REWIND);
+    expect(asked.code).toBe(2);
+    expect(asked.stderr).toContain(`${WORDS} Rewind DEV-SB to 'Before UAT': it deletes`);
+    expect(stateOf(h.org)).toEqual(before);
+    expect(journalsOf(h, checkpoint)).toEqual([]);
+
+    const accepted = await h.run(...REWIND, '--yes', '--accept-staging', '--json');
+    expect(accepted.code, accepted.stderr).toBe(0);
+  });
+
+  it('asks before its undo too, before the org is reached', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const beforeRewind = stateOf(h.org);
+    expect((await h.run(...REWIND, '--yes')).code).toBe(0);
+    await keepStagingMark(ORG_ID, true, { root: h.storeDir });
+    clock += 60_000;
+    const connected = h.connected.length;
+
+    const refused = await h.run(...UNDO, '--yes', '--json');
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout)).toEqual({ refusal: stagingRefusal('DEV-SB', 'undo') });
+    expect(h.connected.length).toBe(connected);
+    const asked = await h.run(...UNDO);
+    expect(asked.code).toBe(2);
+    expect(asked.stderr).toContain(`${WORDS} Type DEV-SB to undo its rewind:`);
+
+    const accepted = await h.run(...UNDO, '--yes', '--accept-staging');
+    expect(accepted.code, accepted.stderr).toBe(0);
+    expect(stateOf(h.org).live).toEqual(beforeRewind.live);
+  });
+
+  it('asks nothing of a rewind that deletes nothing there, nor once the mark is taken off', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    clock = T0 + 60_000;
+    h.org.edit('Account', id('001', 1), { Name: 'Renamed' }, COLLEAGUE);
+    clock = T0 + 120_000;
+    h.org.ticking = true;
+    await keepStagingMark(ORG_ID, true, { root: h.storeDir });
+
+    const given = await h.run(...REWIND, '--yes');
+    expect(given.code, given.stderr).toBe(0);
+
+    clock += 60_000;
+    demo(h);
+    await keepStagingMark(ORG_ID, false, { root: h.storeDir });
+    const unmarked = await h.run(...REWIND, '--yes');
+    expect(unmarked.code, unmarked.stderr).toBe(0);
   });
 });
 

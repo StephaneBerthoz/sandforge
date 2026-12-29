@@ -1,0 +1,128 @@
+/**
+ * What Production Guard asks before a rewind, or its undo, of a sandbox marked
+ * Staging: the question it puts before every other write there — any delete,
+ * and more than 10,000 records at once.
+ *
+ * A rewind asked none. It deletes what was created since its checkpoint, and
+ * its typed alias says which org, never that this one holds real data: a full
+ * copy was rewound as a scratch org is. The panel puts the guard's own
+ * question; the command line, which has no such window, says it in the
+ * question it asks, or refuses with `--yes` until `--accept-staging` answers
+ * it. The rule is the guard's, asked here by both.
+ */
+
+import type { CheckpointRefusal, RewindDiff } from '@sandforge/shared';
+import {
+  ProductionGuard,
+  RECORDS_ALSO_GIVEN_BACK,
+  UNCOUNTED_REWIND,
+  type OperationRequest,
+} from '../../core/precheck/ProductionGuard.js';
+import { deletedOutsideOf } from './relationsOutside.js';
+import { objectsWrittenBy, previewTotals } from './rewindBounds.js';
+import type { UndoCounts } from './undoCounts.js';
+
+/** How many objects a question names: a checkpoint of everything writes to dozens. */
+const OBJECTS_NAMED = 8;
+
+/** What a rewind or an undo is about to write, at most. */
+export interface ActWrites {
+  /** The records it sends to the recycle bin. */
+  deletes: number;
+  /** Those it gives back, brings back or makes again. */
+  others: number;
+  /** Whether some of {@link others} are not in the org yet. */
+  adds: boolean;
+  /** The objects it deletes records of. */
+  deletedObjects: readonly string[];
+  /** Every object it writes to. */
+  objects: readonly string[];
+}
+
+/** What a rewind writes, as its preview counted it. */
+export function rewindWrites(
+  diff: Pick<RewindDiff, 'objects'> & Partial<Pick<RewindDiff, 'files' | 'undoCannot'>>,
+): ActWrites {
+  const { toDelete, toGiveBack, toBringBack, toRecreate } = previewTotals(diff);
+  const outside = deletedOutsideOf(diff);
+  return {
+    deletes: outside.reduce((total, { count }) => total + count, toDelete),
+    others: toGiveBack + toBringBack + toRecreate,
+    adds: toBringBack + toRecreate > 0,
+    deletedObjects: [
+      ...outside.map(({ objectApiName }) => objectApiName),
+      ...diff.objects
+        .filter((object) => previewTotals({ objects: [object] }).toDelete > 0)
+        .map(({ objectApiName }) => objectApiName),
+    ],
+    objects: objectsWrittenBy(diff),
+  };
+}
+
+/** What an undo writes, as its rewind's journal counts it; none when it could not be read. */
+export function undoWrites(counts: UndoCounts | undefined): ActWrites | undefined {
+  if (counts === undefined) return undefined;
+  return {
+    deletes: counts.remove + counts.along,
+    others: counts.bringBack + (counts.bringBackAlong ?? 0) + counts.giveBack,
+    adds: counts.bringBack > 0,
+    deletedObjects: counts.objects?.removed ?? [],
+    objects: counts.objects?.written ?? [],
+  };
+}
+
+/**
+ * What the guard is asked of a rewind or an undo of the org `orgId`, a
+ * sandbox marked Staging: a delete when it deletes anything, or when what it
+ * writes was not counted, since it may.
+ */
+export function stagingRequest(orgId: string, writes: ActWrites | undefined): OperationRequest {
+  const base = { orgId, orgTier: 'staging', module: 'checkpoint' } as const;
+  if (writes === undefined) {
+    return { ...base, operation: 'delete', objectName: UNCOUNTED_REWIND, recordCount: 'unknown' };
+  }
+  const named = (objects: readonly string[]): string =>
+    objects.length > OBJECTS_NAMED
+      ? `${objects.slice(0, OBJECTS_NAMED).join(', ')}, …`
+      : objects.join(', ');
+  if (writes.deletes === 0) {
+    return {
+      ...base,
+      operation: writes.adds ? 'upsert' : 'update',
+      objectName: named(writes.objects),
+      recordCount: { atMost: writes.others },
+    };
+  }
+  return {
+    ...base,
+    operation: 'delete',
+    objectName: named(writes.deletedObjects),
+    recordCount: { atMost: writes.deletes },
+    ...(writes.others > 0 ? { alsoWrites: RECORDS_ALSO_GIVEN_BACK } : {}),
+  };
+}
+
+/** Whether a rewind or an undo that writes `writes` is asked about on a sandbox marked Staging. */
+export function asksOnStaging(writes: ActWrites | undefined): boolean {
+  return new ProductionGuard().check(stagingRequest('', writes)).requiresConfirmation;
+}
+
+/** What the command line's question says first, before a rewind or an undo it asks about. */
+export function stagingWords(orgName: string): string {
+  return `${orgName} is a sandbox marked Staging, which may hold real data.`;
+}
+
+/**
+ * The refusal of a rewind or an undo of a sandbox marked Staging that nobody
+ * answered the guard's question of, as the command line lifts it.
+ */
+export function stagingRefusal(orgName: string, act: 'rewind' | 'undo'): CheckpointRefusal {
+  const what = act === 'rewind' ? 'a rewind' : 'the undo of a rewind';
+  return {
+    code: 'STAGING_UNCONFIRMED',
+    message:
+      `${stagingWords(orgName)} SandForge asks before ${what} deletes records there, or writes ` +
+      `more than 10,000. ${act === 'rewind' ? 'Rewind' : 'Undo'} refused; give --accept-staging ` +
+      `to ${act === 'rewind' ? 'rewind' : 'undo the rewind'} all the same. No record was written.`,
+  };
+}

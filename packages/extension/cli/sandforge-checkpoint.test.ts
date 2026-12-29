@@ -208,6 +208,7 @@ describe('parseArgs', () => {
       acceptUnseen: false,
       acceptUnmask: false,
       acceptErased: false,
+      acceptStaging: false,
       refuseWhenActive: false,
       ignoreFields: [],
       yes: false,
@@ -232,6 +233,7 @@ describe('parseArgs', () => {
           '--accept-unseen',
           '--accept-unmask',
           '--accept-erased',
+          '--accept-staging',
           '--ignore-field',
           'Case.Last_Touched__c',
           '--json',
@@ -250,6 +252,7 @@ describe('parseArgs', () => {
       acceptUnseen: true,
       acceptUnmask: true,
       acceptErased: true,
+      acceptStaging: true,
       ignoreFields: ['Case.Last_Touched__c'],
       json: true,
     });
