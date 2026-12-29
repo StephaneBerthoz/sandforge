@@ -7,6 +7,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
+import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 
 /**
@@ -166,7 +167,8 @@ export async function inPool<T>(tasks: Array<() => Promise<T>>, limit: number): 
  * relationship the describe marks `cascadeDelete` to an object people work
  * with, how many of its records point at one of `ids`. An account takes its
  * contacts and opportunities with it, a contact its tasks and campaign
- * memberships — none of which the delete itself names.
+ * memberships — none of which the delete itself names. The tasks and events
+ * the org archived go with the others, and are counted with them.
  *
  * @param conn - The org.
  * @param object - The describe of the object whose records are deleted.
@@ -190,6 +192,7 @@ export async function countRelated(
       .map((r) => worked.get(r.childSObject) ?? r.childSObject),
   );
   const lists = idLists(ids);
+  const ask = askedWithArchived((soql, options) => conn.query(soql, options));
 
   const answers = await inPool(
     counted.map((relationship) => async () => {
@@ -198,7 +201,7 @@ export async function countRelated(
         const field = assertSoqlIdentifier(relationship.field);
         let records = 0;
         for (const list of lists) {
-          records += (await conn.query(`SELECT COUNT() FROM ${child} WHERE ${field} IN (${list})`))
+          records += (await ask(`SELECT COUNT() FROM ${child} WHERE ${field} IN (${list})`))
             .totalSize;
         }
         return { relationship, records };

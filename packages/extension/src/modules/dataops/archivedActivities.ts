@@ -11,7 +11,7 @@
 import type { Connection } from 'jsforce';
 
 import { articleReads, isArticleVersionObject } from '../../core/common/articleReads.js';
-import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
+import { ARCHIVED_ACTIVITIES } from '../../core/common/archivedObjects.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 
@@ -144,6 +144,16 @@ export function withArchivedActivities(conn: PagedReads): PagedReads {
       return options === undefined ? conn.query(soql) : conn.query(soql, options);
     }) as Connection['query'],
     queryMore: ((locator: string) => conn.queryMore(locator)) as Connection['queryMore'],
+  };
+}
+
+/** `query`, a statement of tasks or events answered with those the org archived ({@link archivedAsked}). */
+export function askedWithArchived<R>(
+  query: (soql: string, options?: { scanAll?: boolean }) => Promise<R>,
+): (soql: string) => Promise<R> {
+  return (statement) => {
+    const { soql, options } = archivedAsked<{ scanAll?: boolean }>(statement);
+    return options === undefined ? query(soql) : query(soql, options);
   };
 }
 

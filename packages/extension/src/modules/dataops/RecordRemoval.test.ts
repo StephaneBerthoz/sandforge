@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 
+import { archivingOrg } from '../../test/archivingOrg.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import {
   countRelated,
@@ -94,6 +95,37 @@ describe('record removal', () => {
     const asked = query.mock.calls.map(([soql]) => soql);
     expect(asked.some((soql) => soql.includes('FROM Case'))).toBe(false);
     expect(asked.some((soql) => soql.includes('AccountHistory'))).toBe(false);
+  });
+
+  it('counts the tasks and events the org archived with the others a delete takes along', async () => {
+    const query = archivingOrg({
+      Task: [
+        { Id: '00T000000000001AAA', IsArchived: true },
+        { Id: '00T000000000002AAA' },
+        { Id: '00T000000000003AAA', IsArchived: true, IsDeleted: true },
+      ],
+      Event: [{ Id: '00U000000000001AAA', IsArchived: true }],
+    });
+    const contact: DescribedObject = {
+      name: 'Contact',
+      label: 'Contact',
+      fields: [],
+      childRelationships: [
+        { childSObject: 'Task', field: 'WhoId', cascadeDelete: true },
+        { childSObject: 'Event', field: 'WhoId', cascadeDelete: true },
+      ],
+    };
+    const people = new Map([
+      ['Task', 'Task'],
+      ['Event', 'Event'],
+    ]);
+
+    const result = await countRelated({ query }, contact, contactIds(1), people);
+
+    expect(result.related).toEqual([
+      { objectApiName: 'Task', label: 'Task', records: 2 },
+      { objectApiName: 'Event', label: 'Event', records: 1 },
+    ]);
   });
 
   it('names the related objects it could not count rather than count them as none', async () => {

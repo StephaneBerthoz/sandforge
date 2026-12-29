@@ -15,6 +15,7 @@
 import { appendFile } from 'node:fs/promises';
 import type { Connection } from 'jsforce';
 
+import { ARCHIVED_ACTIVITIES } from '../common/archivedObjects.js';
 import { assertSoqlIdentifier } from '../common/soqlValidator.js';
 import {
   CHECKPOINT_FILE_MODE,
@@ -23,11 +24,7 @@ import {
 import { closeSpool, idsFileOf, type IdSpool } from '../../modules/checkpoint/spooledRunRecords.js';
 import { FORGE_CURSOR_MAX_EMPTY_PAGES, type QueryPage } from '../../modules/forge/queryAllPages.js';
 
-/**
- * The activities an org archives, which a query no longer answers once they
- * are: read through `queryAll`, the recycle bin left out by the statement.
- */
-export const ARCHIVED_ACTIVITIES: ReadonlySet<string> = new Set(['Task', 'Event']);
+export { ARCHIVED_ACTIVITIES };
 
 /** A Salesforce id, of either length. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
