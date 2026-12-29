@@ -1647,8 +1647,8 @@ them as they are, and is not told.
 The removal of a Sync run and the undo of an emptying say it before they write
 too: in the question that opens before each, and on the command line in
 `sync --remove <run> --preview`, in `empty --undo <run> --dry-run`, and before
-the first write of either. They say per object how many records come back in
-clear that a masking had gone past, those that come back with the record they
+the first write of either. They say per object how many records come back
+unmasked that a masking had gone past, those that come back with the record they
 hang from included, as contacts with their account, and what becomes of the
 masking: one of whole objects forgotten, to be run again, or one in slices
 that takes them again once resumed. The count is the most there can be: the
@@ -2551,7 +2551,7 @@ It asks no question: without `--dry-run` or `--yes` it is refused, exit `1`,
 before any org is reached. With `--yes` it reads the org as its dry run does,
 says it all, and empties only when nothing refuses it. `--undo <run> --dry-run`
 says how many records of each object the undo would bring back, and
-[which of them come back in clear](#told-of-what-comes-back); it writes
+[which of them come back unmasked](#told-of-what-comes-back); it writes
 nothing, and does not read which are still in the recycle bin. `--hard-delete` deletes
 for good, `--accept-no-undo` accepts what no undo would bring back,
 `--accept-people-active` lets go the work of the people the dry run counts
