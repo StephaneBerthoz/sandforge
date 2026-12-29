@@ -209,6 +209,14 @@ async function* undoIdsOf(
   }
 }
 
+/** The ids of every record an undo of `journal` is about to bring back, a page of one object at a time. */
+export async function* undoPagesOf(journal: EmptyJournal): AsyncGenerator<string[]> {
+  const start = await undoStartOf(journal);
+  for (const { objectApiName } of journal.head.passes) {
+    yield* undoIdsOf(journal, objectApiName, start);
+  }
+}
+
 /** Where a run's attempts left its journal, as an undo reads it. */
 interface UndoStart {
   /** Per pass whose ids an attempt read: their place, how many, and which attempt. */

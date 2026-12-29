@@ -40,12 +40,14 @@ import {
   syncRemovalInfoPayloadSchema,
   syncRemovalListPayloadSchema,
   syncRemoveAutomationPayloadSchema,
+  syncRemoveMaskingsPayloadSchema,
   syncRemovePayloadSchema,
   syncRemoveSweepPayloadSchema,
 } from '../validatePayload.js';
 import { withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
 import { idLists, isRecordId } from '../../modules/dataops/RecordRemoval.js';
 import { earlierCopiesOf } from '../../modules/sync/syncEarlierCopies.js';
+import { maskingsAheadOfRemoval } from '../../modules/sync/removalMaskingsAhead.js';
 import type {
   BackgroundOperationRegistry,
   PendingStart,
@@ -148,6 +150,7 @@ const SYNC_REMOVAL_TYPES = new Set([
   'sync:remove',
   'sync:remove:sweep',
   'sync:remove:automation',
+  'sync:remove:maskings',
   'sync:earlier-copies',
 ]);
 
@@ -185,6 +188,9 @@ const RUNNING_ELSEWHERE =
  * - `sync:remove:automation` — what the target runs as the removal takes
  *   the run back, read only, for the confirmation to list
  *   (`firedOnRemovalStepsOf`).
+ * - `sync:remove:maskings` — what the removal would do to the DataOps
+ *   maskings left stopped on the target, read only, for the confirmation
+ *   (`maskingsAheadOfRemoval`).
  * - `sync:remove` — the removal itself, its sweep first when asked: Forge's,
  *   on what the run kept (see `SyncRunRemoval`), judged by Production Guard
  *   as the delete it is, at the tier Forge's and Frozen's removals take the
@@ -324,6 +330,9 @@ export class SyncRemovalHandler implements DomainHandler {
         return true;
       case 'sync:remove:automation':
         await this.handleRemovalAutomation(msg);
+        return true;
+      case 'sync:remove:maskings':
+        await this.handleRemovalMaskings(msg);
         return true;
       case 'sync:earlier-copies':
         await this.handleEarlierCopies(msg);
@@ -1122,6 +1131,53 @@ export class SyncRemovalHandler implements DomainHandler {
         err,
         { code: isTimeout ? 'TIMEOUT' : 'AUTOMATION_ERROR', retryable: true },
       );
+    }
+  }
+
+  /**
+   * `sync:remove:maskings`: what a removal of the run would do to the DataOps
+   * maskings left stopped on the target, and how many records come back in
+   * clear behind them. The org is asked nothing where none is. Read only.
+   */
+  private async handleRemovalMaskings(msg: InboundRequest): Promise<void> {
+    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const parsed = validatePayload(
+      syncRemoveMaskingsPayloadSchema,
+      msg,
+      'sync:remove:maskings:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    try {
+      const run = await this.runOf(parsed.runId);
+      const maskings =
+        run && this.deps.orgManager.getOrg(run.targetOrgId)
+          ? await maskingsAheadOfRemoval(this.maskingRuns?.(run.targetOrgId), {
+              run,
+              org: removalOrg(
+                await getJsforceConnection(
+                  run.targetOrgId,
+                  this.deps.orgRegistry,
+                  this.deps.orgManager,
+                ),
+                'sync:remove:maskings',
+              ),
+              includeChanged: parsed.includeChanged === true,
+              givesBack: this.keptBack(syncRestorePlan(run)).kept,
+              ...(this.backups ? { backups: this.backups } : {}),
+            })
+          : undefined;
+      const response = buildResponse(this.deps, msg, 'sync:remove:maskings:response', {
+        runId: parsed.runId,
+        ...(maskings ? { maskings } : {}),
+      });
+      this.deps.broker.postToWebview(response);
+      this.deps.log(`[TX] ${response.type} id=${response.id}`);
+    } catch (err: unknown) {
+      sendHandlerError(this.deps, 'sync:remove:maskings', 'sync:remove:maskings:error', msg, err, {
+        code: 'MASKINGS_ERROR',
+        retryable: true,
+      });
     }
   }
 

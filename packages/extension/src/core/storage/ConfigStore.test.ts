@@ -556,4 +556,18 @@ describe('ConfigStore', () => {
       expect(second.get('audit:trail')).toEqual(['seed run', 'sync run', 'forge run']);
     });
   });
+
+  it('hands out a copy held in memory, which reads what it holds and never writes it', () => {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.set('masking:a', { at: 1 }, 'maskings');
+
+    const held = store.heldInMemory();
+    expect(held.get('masking:a')).toEqual({ at: 1 });
+    held.set('masking:a', { at: 2 }, 'maskings');
+    held.set('masking:b', { at: 3 }, 'maskings');
+    held.delete('masking:a');
+
+    expect(held.getKeysByPrefix('masking:')).toEqual(['masking:b']);
+    expect(store.getByCategory('maskings')).toEqual({ 'masking:a': { at: 1 } });
+  });
 });

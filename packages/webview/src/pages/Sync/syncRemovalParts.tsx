@@ -16,11 +16,12 @@ import { lazyPart } from '../../utils/loadOnce';
  */
 
 const LoadedRunRemoval = lazyPart(() =>
-  withEnglish(() => import('./SyncRunRemoval'), ['orgAutomation', 'runRemoval'])().then(
-    (module) => ({
-      default: module.SyncRunRemoval,
-    }),
-  ),
+  withEnglish(
+    () => import('./SyncRunRemoval'),
+    ['maskingsAhead', 'orgAutomation', 'runRemoval'],
+  )().then((module) => ({
+    default: module.SyncRunRemoval,
+  })),
 );
 
 // The verification of what a run wrote, with Forge's words for what its
@@ -35,19 +36,21 @@ const LoadedRunVerify = lazyPart(() =>
 );
 
 const LoadedUnfinishedRuns = lazyPart(() =>
-  withEnglish(() => import('./SyncUnfinishedRuns'), ['orgAutomation', 'runRemoval'])().then(
-    (module) => ({
-      default: module.SyncUnfinishedRuns,
-    }),
-  ),
+  withEnglish(
+    () => import('./SyncUnfinishedRuns'),
+    ['maskingsAhead', 'orgAutomation', 'runRemoval'],
+  )().then((module) => ({
+    default: module.SyncUnfinishedRuns,
+  })),
 );
 
 const LoadedSessionRuns = lazyPart(() =>
-  withEnglish(() => import('./RealtimeSessionRuns'), ['orgAutomation', 'runRemoval'])().then(
-    (module) => ({
-      default: module.RealtimeSessionRuns,
-    }),
-  ),
+  withEnglish(
+    () => import('./RealtimeSessionRuns'),
+    ['maskingsAhead', 'orgAutomation', 'runRemoval'],
+  )().then((module) => ({
+    default: module.RealtimeSessionRuns,
+  })),
 );
 
 /** A run's removal card: what it created and wrote over, and how to take it back. */

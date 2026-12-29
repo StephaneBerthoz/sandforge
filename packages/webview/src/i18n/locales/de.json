@@ -12187,5 +12187,23 @@
       "thanks": "Schön zu hören. Wenn Sie eine Minute haben, sagen Sie es dort, wo andere nachsehen:",
       "opened": "GitHub öffnet sein Fehlerformular in Ihrem Browser: Schreiben Sie dort, was Sie erwartet haben. Nichts wird veröffentlicht, bevor Sie es absenden."
     }
+  },
+  "maskingsAhead": {
+    "reading": "Es wird gelesen, ob eine in {{org}} angehaltene Maskierung Datensätze maskiert hatte, die hier zurückkommen oder ihre Werte zurückerhalten …",
+    "inClear_one": "{{object}}: bis zu {{formatted}} Datensatz kommt im Klartext zurück: Eine in {{org}} angehaltene Maskierung hatte ihn bereits durchlaufen.",
+    "inClear_other": "{{object}}: bis zu {{formatted}} Datensätze kommen im Klartext zurück: Eine in {{org}} angehaltene Maskierung hatte sie bereits durchlaufen.",
+    "along_one": "{{formatted}} davon kommt mit dem Datensatz zurück, von dem er abhängt, wie ein Kontakt mit seinem Account.",
+    "along_other": "{{formatted}} davon kommen mit dem Datensatz zurück, von dem sie abhängen, wie Kontakte mit ihrem Account.",
+    "forgotten": "Wo diese Maskierung angehalten hatte, wird dann vergessen: Wenden Sie sie auf der Registerkarte „Maskierung“ von DataOps erneut an, dann maskiert sie jeden Datensatz.",
+    "maskAgain_one": "Die Maskierung in Abschnitten {{setId}} maskiert {{formatted}} Datensatz erneut, sobald sie auf der Registerkarte „Maskierung“ von DataOps fortgesetzt wird; aufgegeben, lässt sie ihn im Klartext.",
+    "maskAgain_other": "Die Maskierung in Abschnitten {{setId}} maskiert {{formatted}} Datensätze erneut, sobald sie auf der Registerkarte „Maskierung“ von DataOps fortgesetzt wird; aufgegeben, lässt sie sie im Klartext.",
+    "readAgain_one": "Die durch einen Filter begrenzte Maskierung in Abschnitten {{setId}} liest {{formatted}} Datensatz erneut, sobald sie fortgesetzt wird: Sie maskiert ihn, wenn der Filter ihn noch auswählt, und lässt ihn sonst im Klartext.",
+    "readAgain_other": "Die durch einen Filter begrenzte Maskierung in Abschnitten {{setId}} liest {{formatted}} Datensätze erneut, sobald sie fortgesetzt wird: Sie maskiert die, die der Filter noch auswählt, und lässt die anderen im Klartext.",
+    "neverRead_one": "{{object}}: bis zu {{formatted}} Datensatz kommt zurück, den die durch einen Filter begrenzte Maskierung in Abschnitten {{setId}} nie gelesen hat: Fortgesetzt, lässt sie ihn, wie er ist. Ist sie fertig, maskiert ihn ein neuer Lauf mit demselben Filter, wenn der Filter ihn auswählt.",
+    "neverRead_other": "{{object}}: bis zu {{formatted}} Datensätze kommen zurück, die die durch einen Filter begrenzte Maskierung in Abschnitten {{setId}} nie gelesen hat: Fortgesetzt, lässt sie sie, wie sie sind. Ist sie fertig, maskiert ein neuer Lauf mit demselben Filter die, die der Filter auswählt.",
+    "unread": "{{object}}: Welche Datensätze mit den anderen zurückkommen, konnte nicht gelesen werden ({{reason}}). Es können mehr im Klartext zurückkommen als hier angegeben.",
+    "stops": "Dieser Vorgang würde anhalten, bevor er diese Datensätze zurückschreibt: Eine in {{org}} angehaltene Maskierung konnte nicht darüber informiert werden. {{reason}}. Starten Sie ihn danach erneut.",
+    "failed": "Was dies mit einer in {{org}} angehaltenen Maskierung macht, wurde nicht vollständig gelesen ({{reason}}). Es können mehr Datensätze im Klartext zurückkommen als hier angegeben: Schließen Sie dieses Fenster und öffnen Sie es erneut, um es zu lesen.",
+    "unanswered": "Ob eine in {{org}} angehaltene Maskierung diese Datensätze maskiert hatte, konnte nicht gelesen werden ({{reason}}). Sie können im Klartext zurückkommen: Schließen Sie dieses Fenster und öffnen Sie es erneut, um es zu lesen."
   }
 }

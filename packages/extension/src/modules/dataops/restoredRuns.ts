@@ -72,6 +72,27 @@ export interface RunsPutBackDeps {
   sets: Pick<BackupSetStore, 'list' | 'get' | 'save'>;
   /** The backups' files, which a set of slices needs: without them, no set was ever taken. */
   files?: RefusedRowsFiles;
+  /** Told of the records put back in clear that a masking had gone past: what a preview counts. */
+  inClear?: InClear;
+  /** These deps as a preview has them, `inClear` told: see {@link RunsPutBack.rehearsed}. */
+  rehearsal?: (inClear: InClear) => RunsPutBackDeps;
+}
+
+/** Told of records of an object put back in clear, by Id. */
+export type InClear = (objectApiName: string, ids: readonly string[]) => void;
+
+/** What becomes of the masking runs records are put back behind, counted. */
+export interface RunsTouched {
+  /** Whether where a run of whole objects stopped is forgotten. */
+  forgotten: boolean;
+  /** Whether a journal was left on the disk: which objects its run went through is not known. */
+  unread: boolean;
+  /** Per set of slices, how many records its resume masks again. */
+  maskAgain: ReadonlyMap<string, number>;
+  /** Per set held to a filter, how many its resume reads again, and may leave. */
+  readAgain: ReadonlyMap<string, number>;
+  /** Per object of a set held to a filter, how many records back from the recycle bin it never read. */
+  neverRead: ReadonlyArray<{ setId: string; objectApiName: string; records: number }>;
 }
 
 /**
@@ -100,16 +121,22 @@ function waysOf(
   );
 }
 
-/**
- * What stops an act before it puts back records a stopped masking could not be told of.
- *
- * @param objectApiName - Their object, when the act knows it.
- */
-function untold(objectApiName: string | undefined, left: string): Error {
-  return new Error(
-    `No more ${objectApiName === undefined ? '' : `${objectApiName} `}records were put back: a masking left stopped on this org would ` +
-      `leave them unmasked once resumed. ${left}. Then start this again.`,
-  );
+/** What stops an act before it puts back records a stopped masking could not be told of. */
+export class MaskingUntold extends Error {
+  /**
+   * @param objectApiName - Their object, when the act knows it.
+   * @param left - Why it could not be told.
+   */
+  constructor(
+    objectApiName: string | undefined,
+    readonly left: string,
+  ) {
+    super(
+      `No more ${objectApiName === undefined ? '' : `${objectApiName} `}records were put back: a masking left stopped on this org would ` +
+        `leave them unmasked once resumed. ${left}. Then start this again.`,
+    );
+    this.name = 'MaskingUntold';
+  }
 }
 
 /** The masking runs of an org that stopped, as one restore puts records back. */
@@ -117,6 +144,8 @@ export class RunsPutBack {
   /** The sets of slices of the org left open: no other opens while a restore holds the org. */
   private open: string[] | undefined;
   private readonly adopted = new Set<string>();
+  /** The templates whose journal was left on the disk, to be read again. */
+  private readonly unread = new Set<string>();
   private forgotten = false;
   /** Per slice, by its snapshot, the records on its list, by their first fifteen characters. */
   private readonly listed = new Map<string, Set<string>>();
@@ -163,7 +192,7 @@ export class RunsPutBack {
       const ids = rows
         .filter(({ fields }) => !fields || mayMask(rules, objectApiName, fields))
         .map(({ id }) => id);
-      if (left !== undefined && ids.length > 0) throw untold(objectApiName, left);
+      if (left !== undefined && ids.length > 0) throw new MaskingUntold(objectApiName, left);
       if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids, heldAt)) {
         this.forgotten = true;
       }
@@ -188,7 +217,7 @@ export class RunsPutBack {
       const left = this.adopt(templateId);
       const rules = this.deps.rulesOf?.(templateId) ?? [];
       if (!rows.some((fields) => mayMask(rules, objectApiName, fields))) continue;
-      if (left !== undefined) throw untold(objectApiName, left);
+      if (left !== undefined) throw new MaskingUntold(objectApiName, left);
       if (checkpoints.forgetMadeAgain(orgId, templateId, objectApiName)) this.forgotten = true;
     }
     await this.eachOpen(objectApiName, async (set) => {
@@ -214,6 +243,8 @@ export class RunsPutBack {
       left = why;
     });
     if (left === undefined) this.adopted.add(templateId);
+    if (left === undefined) this.unread.delete(templateId);
+    else this.unread.add(templateId);
     return left;
   }
 
@@ -247,6 +278,33 @@ export class RunsPutBack {
         );
       }
     }
+  }
+
+  /**
+   * These runs for a preview to tell of what an act would put back: nothing
+   * told to them is kept, and the act finds them as they are.
+   *
+   * @param inClear - Told of each record that would come back in clear though
+   *   a run had gone past it, and of one again for each run.
+   */
+  rehearsed(inClear: InClear): RunsPutBack[] {
+    const { rehearsal } = this.deps;
+    return rehearsal ? [new RunsPutBack(rehearsal(inClear))] : [];
+  }
+
+  /** What became of the runs told, as {@link lines} says it. */
+  counts(): RunsTouched {
+    return {
+      forgotten: this.forgotten,
+      unread: this.unread.size > 0,
+      maskAgain: this.toMaskAgain,
+      readAgain: this.toReadAgain,
+      neverRead: [...this.neverRead.values()].map(({ setId, object, ids }) => ({
+        setId,
+        objectApiName: object,
+        records: ids.size,
+      })),
+    };
   }
 
   /** Whether a run is to start over, a set to mask again what was put back, or to leave some of it. */
@@ -343,7 +401,7 @@ export class RunsPutBack {
     // The journal of a run killed outright may alone hold what it went through.
     for (const templateId of checkpoints.templatesOf(orgId)) {
       const left = this.adopt(templateId);
-      if (left !== undefined) throw untold(undefined, left);
+      if (left !== undefined) throw new MaskingUntold(undefined, left);
     }
     const objects = new Map<string, string>();
     const know = (objectApiName: string, id: string | undefined): void => {
@@ -376,7 +434,7 @@ export class RunsPutBack {
     if (!entry || !files) return;
     const progress = checkpoints.progressInSet(set, entry.objectApiName);
     const perSlice = new Map<BackupSlice, PutBackIn>();
-    let past = 0;
+    const past: string[] = [];
     for (const { id, fields } of rows) {
       // Put back in fields the run does not mask, it stays masked.
       if (fields && !holdsMasked(masked, fields)) continue;
@@ -384,7 +442,7 @@ export class RunsPutBack {
       if (slice === undefined) {
         // Past its last slice: read by the resume, unless every row was in a slice.
         const counted = this.goingOn.has(key) && this.made.has(idKey(id));
-        if ((entry.done || this.goingOn.has(key)) && !counted) past += 1;
+        if ((entry.done || this.goingOn.has(key)) && !counted) past.push(id);
         continue;
       }
       if (slice.state === 'pending') continue;
@@ -394,7 +452,8 @@ export class RunsPutBack {
       else if (undeleted && !of.sentAgain(id)) of.toCome.push(id);
     }
     let noted = 0;
-    if (past > 0) {
+    if (past.length > 0) {
+      this.deps.inClear?.(entry.objectApiName, past);
       entry.done = false;
       this.goingOn.add(key);
     }
@@ -422,13 +481,14 @@ export class RunsPutBack {
         for (const id of fresh) if (!held?.has(idKey(id))) left.ids.add(idKey(id));
       }
       if (mine.length === 0) continue;
+      this.deps.inClear?.(entry.objectApiName, mine);
       await lists.add(slice, mine);
       for (const id of mine) this.listed.get(slice.snapshotId)?.add(idKey(id));
       slice.putBack = (slice.putBack ?? 0) + mine.length;
       takeOff(slice, mine.length, undeleted);
       noted += mine.length;
     }
-    if (noted + past > 0) this.noted(set, entry, noted, past);
+    if (noted + past.length > 0) this.noted(set, entry, noted, past.length);
   }
 
   /**

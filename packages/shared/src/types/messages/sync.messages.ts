@@ -18,6 +18,7 @@ import type { ExportFormat } from '../reporting.types.js';
 import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { SyncRunVerification } from '../syncVerification.types.js';
+import type { MaskingsAhead } from '../maskingsAhead.types.js';
 
 /** Sync messages */
 export interface SyncExecuteRequest extends BaseMessage {
@@ -507,6 +508,29 @@ export interface SyncRemoveAutomationResponse extends BaseMessage {
 /** `sync:remove:automation:error`. Extension -> WebView. The read of what the removal fires failed. */
 export interface SyncRemoveAutomationErrorResponse extends BaseMessage {
   type: 'sync:remove:automation:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `sync:remove:maskings`. WebView -> Extension. What a removal of the run
+ * would do to the DataOps maskings left stopped on the target, for its
+ * confirmation to say. Read only.
+ */
+export interface SyncRemoveMaskingsRequest extends BaseMessage {
+  type: 'sync:remove:maskings';
+  /** `includeChanged`: of the records changed since the run too, as `sync:remove` takes them. */
+  payload: { runId: string; includeChanged?: boolean };
+}
+
+/** `sync:remove:maskings:response`. Extension -> WebView. No `maskings` when it does nothing to any. */
+export interface SyncRemoveMaskingsResponse extends BaseMessage {
+  type: 'sync:remove:maskings:response';
+  payload: { runId: string; maskings?: MaskingsAhead };
+}
+
+/** `sync:remove:maskings:error`. Extension -> WebView. That read failed. */
+export interface SyncRemoveMaskingsErrorResponse extends BaseMessage {
+  type: 'sync:remove:maskings:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

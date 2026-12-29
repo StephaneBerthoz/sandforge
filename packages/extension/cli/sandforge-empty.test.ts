@@ -277,13 +277,15 @@ describe('sandforge-empty: the line', () => {
     expect(h.connected).toEqual([]);
   });
 
-  it('refuses, exit 1, an undo with no --yes, before any org is reached', async () => {
+  it('refuses, exit 1, an undo with neither --dry-run nor --yes, before any org is reached', async () => {
     const h = harness();
 
     const { code, stderr } = await h.run('--target', 'DEV', '--undo', 'em-20261113-101500-ab12');
 
     expect(code).toBe(1);
-    expect(stderr).toContain('add --yes to undo the emptying');
+    expect(stderr).toContain(
+      'add --dry-run to read what it would bring back, or --yes to undo the emptying',
+    );
     expect(h.connected).toEqual([]);
   });
 
@@ -347,6 +349,11 @@ describe('sandforge-empty: the line', () => {
     [['--undo', 'em-20261113-101500-ab12', '--whole-org', '--yes'], 'does not go with --whole-org'],
     [['--objects', 'Contact', '--dry-run', '--yes'], '--dry-run and --yes go apart'],
     [['--objects', 'Contact; DROP', '--dry-run'], 'is not an object API name'],
+    [
+      ['--undo', 'em-20261113-101500-ab12', '--dry-run', '--yes'],
+      '--dry-run and --yes go apart: a dry run writes nothing',
+    ],
+    [['--resume', 'em-20261113-101500-ab12', '--dry-run'], 'does not go with --dry-run'],
     [['--undo', 'last', '--yes'], 'names no emptying'],
     [['--undo', 'em-20261113-101500-ab12', '--objects', 'Contact', '--yes'], 'does not go with'],
     [['--org', '--dry-run', '--audit', 'trail.json'], 'a dry run adds no entry'],
@@ -1016,9 +1023,35 @@ describe('sandforge-empty: a Partial Copy or Full sandbox', () => {
       lastId: '003zzzzzzzzzzzzAAA',
       lastActivityAt: new Date(Date.now() + 60_000).toISOString(),
     });
+    const inClear =
+      'Contact: up to 3 records back in clear, which a masking left stopped on DEV had gone past';
     try {
-      const undone = await h.run('--target', 'DEV', '--undo', result.runId, '--yes', '--json');
+      // Its dry run says so first, and has the masking take nothing yet.
+      const undo = ['--target', 'DEV', '--undo', result.runId];
+      const dry = await h.run(...undo, '--dry-run', '--json');
+      expect([dry.code, h.org.live('Contact'), await listed()]).toEqual([0, [], []]);
+      const answer = JSON.parse(dry.stdout) as Record<string, unknown>;
+      expect(answer).toMatchObject({
+        action: 'undo',
+        runId: result.runId,
+        dryRun: true,
+        preview: {
+          objects: [{ objectApiName: 'Contact', records: 3 }],
+          maskings: {
+            inClear: [{ objectApiName: 'Contact', records: 3 }],
+            slices: [{ setId: 'set-1', maskAgain: 3 }],
+          },
+        },
+      });
+      const said = await h.run(...undo, '--dry-run');
+      expect(said.stdout).toContain(inClear);
+      expect(said.stdout).toContain(`--undo ${result.runId} --yes brings them back`);
 
+      const undone = await h.run(...undo, '--yes', '--json');
+
+      // Said with the count before its first write, then done.
+      expect(undone.stderr).toContain(inClear);
+      expect(undone.stderr.indexOf(inClear)).toBeLessThan(undone.stderr.indexOf('undid the'));
       expect((await listed()).sort()).toEqual(h.org.live('Contact').sort());
       expect(JSON.parse(undone.stdout)).toMatchObject({
         result: {
@@ -1432,6 +1465,9 @@ describe('sandforge-empty: a run', () => {
     expect(h.org.sent.map((sent) => sent.via)).toEqual(['hardDelete']);
     expect(stderr).toContain('no undo: it deleted for good');
 
+    const dry = await h.run('--target', 'DEV', '--undo', result.runId, '--dry-run', '--json');
+    expect(dry.code).toBe(1);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ refused: { code: 'UNDO_UNAVAILABLE' } });
     const undo = await h.run('--target', 'DEV', '--undo', result.runId, '--yes', '--json');
     expect(undo.code).toBe(1);
     expect(JSON.parse(undo.stdout)).toMatchObject({ refused: { code: 'UNDO_UNAVAILABLE' } });

@@ -12187,5 +12187,23 @@
       "thanks": "Good to hear. If you have a minute, say so where others look:",
       "opened": "GitHub opens its bug form in your browser: say there what you expected. Nothing is published until you submit it."
     }
+  },
+  "maskingsAhead": {
+    "reading": "Reading whether a masking left stopped on {{org}} had masked any of the records this brings back or gives back…",
+    "inClear_one": "{{object}}: up to {{formatted}} record comes back in clear: a masking left stopped on {{org}} had gone past it.",
+    "inClear_other": "{{object}}: up to {{formatted}} records come back in clear: a masking left stopped on {{org}} had gone past them.",
+    "along_one": "{{formatted}} of them comes back with the record it hangs from, as a contact with its account.",
+    "along_other": "{{formatted}} of them come back with the record they hang from, as contacts with their account.",
+    "forgotten": "Where that masking stopped is then forgotten: apply it again, on the Masking tab of DataOps, and it masks every record.",
+    "maskAgain_one": "The masking in slices {{setId}} masks {{formatted}} record again once resumed, on the Masking tab of DataOps; abandoned, it leaves it in clear.",
+    "maskAgain_other": "The masking in slices {{setId}} masks {{formatted}} records again once resumed, on the Masking tab of DataOps; abandoned, it leaves them in clear.",
+    "readAgain_one": "The masking in slices {{setId}}, held to a filter, reads {{formatted}} record again once resumed: it masks it if the filter still chooses it, and leaves it in clear otherwise.",
+    "readAgain_other": "The masking in slices {{setId}}, held to a filter, reads {{formatted}} records again once resumed: it masks those the filter still chooses, and leaves the others in clear.",
+    "neverRead_one": "{{object}}: up to {{formatted}} record comes back that the masking in slices {{setId}}, held to a filter, never read: resumed, it leaves it as it is. Once it is done, a new run with the same filter masks it if the filter keeps it.",
+    "neverRead_other": "{{object}}: up to {{formatted}} records come back that the masking in slices {{setId}}, held to a filter, never read: resumed, it leaves them as they are. Once it is done, a new run with the same filter masks those the filter keeps.",
+    "unread": "{{object}}: which records come back with the others could not be read ({{reason}}). More may come back in clear than said here.",
+    "stops": "This would stop before it puts these records back: a masking left stopped on {{org}} could not be told of them. {{reason}}. Then start this again.",
+    "failed": "What this does to a masking left stopped on {{org}} was not read whole ({{reason}}). More records may come back in clear than said here: close this and open it again to read it.",
+    "unanswered": "Whether a masking left stopped on {{org}} had masked these records could not be read ({{reason}}). They may come back in clear: close this and open it again to read it."
   }
 }

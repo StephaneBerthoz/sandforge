@@ -248,6 +248,17 @@ describe('DataOpsEmptyHandler', () => {
       'dataops:empty:run:response',
     );
 
+    // Read for its confirmation, nothing brought back nor audited.
+    await handler.handle(
+      request('dataops:empty:undo:preview', { orgId: 'org-1', runId: result.runId }),
+    );
+    expect(answer(deps, 'dataops:empty:undo:preview:response')).toMatchObject({
+      runId: result.runId,
+      objects: [{ objectApiName: 'Contact', records: 3 }],
+    });
+    expect(org.live('Contact')).toEqual([]);
+    expect(new AuditTrailStore(deps.configStore).list().entries[0]?.action).toBe('cleanup_delete');
+
     await handler.handle(
       request('dataops:empty:undo', { orgId: 'org-1', runId: result.runId }, 'undo-1'),
     );
@@ -264,6 +275,12 @@ describe('DataOpsEmptyHandler', () => {
       objects: [{ objectApiName: 'Contact', created: 3 }],
       details: { empty: 'undo', runId: result.runId },
     });
+
+    // Undone, its preview is refused as the undo would be.
+    await handler.handle(
+      request('dataops:empty:undo:preview', { orgId: 'org-1', runId: result.runId }),
+    );
+    expect(answer<{ code: string }>(deps, 'dataops:error').code).toBe('UNDO_UNAVAILABLE');
   });
 
   it('refuses, with when to ask again, the undo of a run whose delete the org may still be running', async () => {

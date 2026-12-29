@@ -57,6 +57,7 @@ import {
   untypedWords,
   type TypedTarget,
 } from '../../../core/precheck/orgKindLive.js';
+import type { EmptyOrg } from './emptyOrg.js';
 import type { EmptyMode } from './emptyScope.js';
 
 /** What a refusal before anything was read says. */
@@ -64,6 +65,16 @@ export const NOTHING_READ = 'No record was read or deleted.';
 
 /** What a refusal once the org was read says. */
 const NOTHING_DELETED = 'Nothing was deleted.';
+
+/** The connection the guards and the user's permissions are read through: queries alone. */
+export function guardConnectionOf(
+  org: Pick<EmptyOrg, 'query' | 'queryMore'>,
+): Pick<Connection, 'query' | 'queryMore'> {
+  return {
+    query: (soql: string) => org.query(soql),
+    queryMore: (url: string) => org.queryMore(url),
+  } as unknown as Pick<Connection, 'query' | 'queryMore'>;
+}
 
 /** What the guard is asked. */
 export interface EmptyGuardRequest {

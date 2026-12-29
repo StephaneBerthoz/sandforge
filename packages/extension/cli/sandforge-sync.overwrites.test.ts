@@ -206,8 +206,33 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
     await markDataChange(ORG_ID, { kind: 'masked', ...masking }, { now: before });
     await markDataChange(ORG_ID, { kind: 'restored', ...masking });
     await expect(dataChangesOfOrg(ORG_ID)).resolves.toEqual([]);
+
+    // Its preview says the account comes back in clear, and has the masking take nothing yet.
+    const inClear =
+      'Account: up to 1 record back in clear, which a masking left stopped on TGT had gone past';
     stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+    expect(JSON.parse(stdout).preview.maskings).toEqual({
+      inClear: [{ objectApiName: 'Account', records: 1 }],
+      slices: [{ setId: 'set-1', maskAgain: 1 }],
+    });
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+    expect(stdout).toContain(inClear);
+    expect(stdout).toContain('the masking in slices set-1 takes 1 of them again');
+    expect(await listed()).toEqual([]);
+
+    // The removal says it with the count too, before its first write.
+    stdout = '';
+    stderr = '';
+    const writes = vi.spyOn(target, 'update');
+    let saidFirst = false;
+    writes.mockImplementationOnce(async (...asked) => {
+      saidFirst = stderr.includes(inClear);
+      return target.update(...asked);
+    });
     await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+    expect(saidFirst).toBe(true);
 
     // What it gave back was masked: a rewind of the target reads it so again.
     await expect(dataChangesOfOrg(ORG_ID)).resolves.toMatchObject([{ fields: ['Account.Name'] }]);

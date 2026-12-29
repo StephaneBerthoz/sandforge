@@ -12187,5 +12187,23 @@
       "thanks": "Tant mieux. Si vous avez une minute, dites-le là où d'autres regardent :",
       "opened": "GitHub ouvre son formulaire de bug dans votre navigateur : dites-y ce que vous attendiez. Rien n'est publié avant que vous l'envoyiez."
     }
+  },
+  "maskingsAhead": {
+    "reading": "Lecture en cours : un masquage arrêté sur {{org}} avait-il masqué des enregistrements qui reviennent ou retrouvent leurs valeurs ?",
+    "inClear_one": "{{object}} : jusqu'à {{formatted}} enregistrement revient en clair : un masquage arrêté sur {{org}} l'avait déjà traité.",
+    "inClear_other": "{{object}} : jusqu'à {{formatted}} enregistrements reviennent en clair : un masquage arrêté sur {{org}} les avait déjà traités.",
+    "along_one": "{{formatted}} d'entre eux revient avec l'enregistrement dont il dépend, comme un contact avec son compte.",
+    "along_other": "{{formatted}} d'entre eux reviennent avec l'enregistrement dont ils dépendent, comme des contacts avec leur compte.",
+    "forgotten": "L'endroit où ce masquage s'était arrêté est alors oublié : appliquez-le de nouveau, dans l'onglet Masquage de DataOps, et il masque chaque enregistrement.",
+    "maskAgain_one": "Le masquage par tranches {{setId}} masque de nouveau {{formatted}} enregistrement une fois repris, dans l'onglet Masquage de DataOps ; abandonné, il le laisse en clair.",
+    "maskAgain_other": "Le masquage par tranches {{setId}} masque de nouveau {{formatted}} enregistrements une fois repris, dans l'onglet Masquage de DataOps ; abandonné, il les laisse en clair.",
+    "readAgain_one": "Le masquage par tranches {{setId}}, limité par un filtre, relit {{formatted}} enregistrement une fois repris : il le masque si le filtre le retient encore, et le laisse en clair sinon.",
+    "readAgain_other": "Le masquage par tranches {{setId}}, limité par un filtre, relit {{formatted}} enregistrements une fois repris : il masque ceux que le filtre retient encore, et laisse les autres en clair.",
+    "neverRead_one": "{{object}} : jusqu'à {{formatted}} enregistrement revient que le masquage par tranches {{setId}}, limité par un filtre, n'a jamais lu : repris, il le laisse tel quel. Une fois terminé, une nouvelle exécution avec le même filtre le masque si le filtre le retient.",
+    "neverRead_other": "{{object}} : jusqu'à {{formatted}} enregistrements reviennent que le masquage par tranches {{setId}}, limité par un filtre, n'a jamais lus : repris, il les laisse tels quels. Une fois terminé, une nouvelle exécution avec le même filtre masque ceux que le filtre retient.",
+    "unread": "{{object}} : impossible de lire quels enregistrements reviennent avec les autres ({{reason}}). Il peut en revenir en clair plus que ce qui est dit ici.",
+    "stops": "Cette action s'arrêterait avant de remettre ces enregistrements : un masquage arrêté sur {{org}} ne peut pas en être informé. {{reason}}. Relancez-la ensuite.",
+    "failed": "L'effet sur un masquage arrêté sur {{org}} n'a pas été lu en entier ({{reason}}). Il peut revenir en clair plus d'enregistrements que ce qui est dit ici : fermez cette fenêtre et rouvrez-la pour relire.",
+    "unanswered": "Impossible de lire si un masquage arrêté sur {{org}} avait masqué ces enregistrements ({{reason}}). Ils peuvent revenir en clair : fermez cette fenêtre et rouvrez-la pour relire."
   }
 }

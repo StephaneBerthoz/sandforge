@@ -430,6 +430,18 @@ export function whoChanged(
   return { options: { readWhoChanged: true, ofPart }, ...(wroteOver ? { wroteOver } : {}) };
 }
 
+/**
+ * How far the org's clock was ahead of this machine's as the run started, in
+ * milliseconds, the drift allowed for: what the run deleted, the org dates
+ * after that.
+ */
+export async function runStartAheadOf(
+  run: Pick<SyncRunKept, 'clock' | 'startedAt'>,
+  org: Pick<RemovalOrg, 'serverTime'>,
+): Promise<number> {
+  return (aheadAt(run.clock, run.startedAt) ?? (await orgAheadOf(org))) - CLOCK_LEEWAY_MS;
+}
+
 /** The objects whose records or files the removal took, deleted or found gone. */
 function objectsTaken(objects: readonly ForgeUndoObjectResult[]): string[] {
   return objects.filter((o) => o.deleted + o.alreadyGone > 0).map((o) => o.objectApiName);
@@ -467,8 +479,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // A contact the run deleted with its account comes back with it, unnamed.
   const along = tellingWhatComesAlong(input.maskings, input.org, told.undelete, {
     heldAt: run.startedAt,
-    aheadMs: async () =>
-      (aheadAt(run.clock, run.startedAt) ?? (await orgAheadOf(input.org))) - CLOCK_LEEWAY_MS,
+    aheadMs: () => runStartAheadOf(run, input.org),
   });
   const undelete = input.undelete ? along.undelete : undefined;
   if (bringBack.length > 0 && !undelete) {
@@ -1038,6 +1049,37 @@ async function previewGivenBack(
       object.keptChanged++;
       if (change?.by === 'someone') object.keptChangedDuring = (object.keptChangedDuring ?? 0) + 1;
     }
+  }
+}
+
+/**
+ * Of `givesBack`, the records a removal run now gives their values back, some
+ * at a time, told as {@link previewGivenBack} counts them. Those that could
+ * not be read are left out, as the removal leaves them.
+ *
+ * @param overwrote - The run's updates that got no answer and have ended.
+ */
+export async function* toGiveBackNow(
+  input: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged' | 'runUserId'>,
+  givesBack: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
+  overwrote: readonly CallEnded[],
+): AsyncGenerator<{ objectApiName: string; ids: string[] }> {
+  const { run, org, includeChanged } = input;
+  const { wroteOver } = whoChanged(run, org, input.runUserId);
+  const { stamps } = await landedLate(org, run, overwrote, {
+    lastWriteAt: writtenUntil(run),
+    runUserId: input.runUserId ?? run.runUserId,
+  });
+  const reads = readOverwritten(
+    org,
+    givesBack,
+    await endOnOrgClock(org, run),
+    { ...run.removal?.removalStamps, ...stamps },
+    includeChanged ? undefined : wroteOver,
+  );
+  for await (const { objectApiName, rows } of reads) {
+    const ids = rows.filter(({ unchanged }) => unchanged || includeChanged).map(({ id }) => id);
+    yield { objectApiName, ids };
   }
 }
 

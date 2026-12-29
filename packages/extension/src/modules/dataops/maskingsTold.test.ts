@@ -20,6 +20,7 @@ function store(calls: string[], name: string, lines: string[] = []): MaskingsTol
     beforeCreate: vi.fn(kept('beforeCreate')),
     goneThrough: () => ['Contact', name],
     madeAgain: (ids) => void calls.push(`${name} madeAgain ${ids.join()}`),
+    rehearsed: () => [],
     touched: lines.length > 0,
     lines: () => lines,
     sentence: () => lines.map((line) => `; ${line}`).join(''),

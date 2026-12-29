@@ -23,10 +23,11 @@ import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/Backu
 import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
 import { maskingsElsewhere } from '../src/modules/dataops/maskingElsewhere.js';
 import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
+import { runsPutBackOf } from '../src/modules/dataops/maskingsAhead.js';
 import { everyMaskingTold, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
 import { MaskingsWaiting } from '../src/modules/dataops/maskingsWaiting.js';
 import { MaskingJournals } from '../src/modules/dataops/maskingWriteAhead.js';
-import { RunsPutBack } from '../src/modules/dataops/restoredRuns.js';
+import type { RunsPutBackDeps } from '../src/modules/dataops/restoredRuns.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { defaultBackupStoreOf } from './backupStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -98,30 +99,31 @@ export function maskingsOfStore(
     });
     // An alias may name another org than it did, a sandbox refreshed: the set
     // that says which org it masked is of that org alone.
-    const sets: Pick<BackupSetStore, 'list' | 'get' | 'save'> = {
-      list: (orgId) =>
-        all
-          .list(orgId)
-          .filter(
-            ({ organizationId }) =>
-              organizationId === undefined || sameOrg(organizationId, org.organizationId),
-          ),
-      get: (setId) => all.get(setId),
-      save: (set) => all.save(set),
+    const setsIn = (store: ConfigStore): RunsPutBackDeps['sets'] => {
+      const kept = new BackupSetStore(store);
+      return {
+        list: (orgId) =>
+          kept
+            .list(orgId)
+            .filter(
+              ({ organizationId }) =>
+                organizationId === undefined || sameOrg(organizationId, org.organizationId),
+            ),
+        get: (setId) => kept.get(setId),
+        save: (set) => kept.save(set),
+      };
     };
     const told = everyMaskingTold(
-      namesOf(config, org).map(
-        (orgId) =>
-          new RunsPutBack({
-            orgId,
-            checkpoints,
-            journals,
-            rulesOf: (id) =>
-              checkpoints.keptRules(orgId, id) ??
-              (SHIPPED.find((template) => template.id === id) ?? templates.load(id))?.rules,
-            sets,
-            files,
-          }),
+      namesOf(config, org).map((orgId) =>
+        runsPutBackOf({
+          orgId,
+          config,
+          journals,
+          templateRules: (id) =>
+            (SHIPPED.find((template) => template.id === id) ?? templates.load(id))?.rules,
+          setsIn,
+          files,
+        }),
       ),
     );
     if (!told) return undefined;
@@ -132,6 +134,7 @@ export function maskingsOfStore(
       beforeCreate: (...args) => told.beforeCreate(...args),
       goneThrough: (heldAt) => told.goneThrough(heldAt),
       madeAgain: (ids) => told.madeAgain(ids),
+      rehearsed: (inClear) => told.rehearsed(inClear),
       get touched() {
         return told.touched;
       },

@@ -12187,5 +12187,23 @@
       "thanks": "Nos alegra. Si tiene un minuto, dígalo donde otros miran:",
       "opened": "GitHub abre su formulario de errores en su navegador: diga allí lo que esperaba. No se publica nada hasta que lo envíe."
     }
+  },
+  "maskingsAhead": {
+    "reading": "Leyendo si un enmascaramiento detenido en {{org}} había enmascarado algún registro de los que vuelven o recuperan sus valores…",
+    "inClear_one": "{{object}}: hasta {{formatted}} registro vuelve en claro: un enmascaramiento detenido en {{org}} ya lo había procesado.",
+    "inClear_other": "{{object}}: hasta {{formatted}} registros vuelven en claro: un enmascaramiento detenido en {{org}} ya los había procesado.",
+    "along_one": "{{formatted}} de ellos vuelve con el registro del que depende, como un contacto con su cuenta.",
+    "along_other": "{{formatted}} de ellos vuelven con el registro del que dependen, como contactos con su cuenta.",
+    "forgotten": "El punto en que se detuvo ese enmascaramiento se olvida entonces: aplíquelo de nuevo, en la pestaña Enmascaramiento de DataOps, y enmascara cada registro.",
+    "maskAgain_one": "El enmascaramiento por tramos {{setId}} vuelve a enmascarar {{formatted}} registro al reanudarse, en la pestaña Enmascaramiento de DataOps; si se abandona, lo deja en claro.",
+    "maskAgain_other": "El enmascaramiento por tramos {{setId}} vuelve a enmascarar {{formatted}} registros al reanudarse, en la pestaña Enmascaramiento de DataOps; si se abandona, los deja en claro.",
+    "readAgain_one": "El enmascaramiento por tramos {{setId}}, limitado por un filtro, vuelve a leer {{formatted}} registro al reanudarse: lo enmascara si el filtro aún lo elige y, si no, lo deja en claro.",
+    "readAgain_other": "El enmascaramiento por tramos {{setId}}, limitado por un filtro, vuelve a leer {{formatted}} registros al reanudarse: enmascara los que el filtro aún elige y deja los demás en claro.",
+    "neverRead_one": "{{object}}: vuelve hasta {{formatted}} registro que el enmascaramiento por tramos {{setId}}, limitado por un filtro, nunca leyó: al reanudarse, lo deja como está. Una vez terminado, una nueva ejecución con el mismo filtro lo enmascara si el filtro lo elige.",
+    "neverRead_other": "{{object}}: vuelven hasta {{formatted}} registros que el enmascaramiento por tramos {{setId}}, limitado por un filtro, nunca leyó: al reanudarse, los deja como están. Una vez terminado, una nueva ejecución con el mismo filtro enmascara los que el filtro elige.",
+    "unread": "{{object}}: no se pudo leer qué registros vuelven con los demás ({{reason}}). Pueden volver en claro más de los que se dicen aquí.",
+    "stops": "Esta acción se detendría antes de devolver estos registros: no se pudo informar de ellos a un enmascaramiento detenido en {{org}}. {{reason}}. Después, iníciela de nuevo.",
+    "failed": "No se leyó por completo lo que esto hace a un enmascaramiento detenido en {{org}} ({{reason}}). Pueden volver en claro más registros de los que se dicen aquí: cierre esta ventana y ábrala de nuevo para leerlo.",
+    "unanswered": "No se pudo leer si un enmascaramiento detenido en {{org}} había enmascarado estos registros ({{reason}}). Pueden volver en claro: cierre esta ventana y ábrala de nuevo para leerlo."
   }
 }

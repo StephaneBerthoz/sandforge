@@ -678,6 +678,11 @@ export const syncRemoveAutomationPayloadSchema = z.object({
   // As the sweep's list reads them: its objects, for this read alone.
   sweptObjects: sweptObjectsSchema.optional(),
 });
+// What a run's removal would do to the maskings left stopped on the target: the run is named, never its records.
+export const syncRemoveMaskingsPayloadSchema = z.object({
+  runId: opaqueIdSchema,
+  includeChanged: z.boolean().optional(),
+});
 // ── seed:removal:info / seed:remove payload schemas ─────────────────────────
 // The run is named, never its records: what is removed is what the run kept.
 export const seedRemovalInfoPayloadSchema = z.object({ runId: opaqueIdSchema });
@@ -1500,6 +1505,12 @@ export const dataOpsEmptyUndoPayloadSchema = z.object({
   runId: z.string().regex(/^em-\d{8}-\d{6}-[a-z0-9]{4}$/),
   ...dataOpsWriteAccordShape,
   ...dataOpsAskedFromShape,
+});
+
+/** `dataops:empty:undo:preview`: what the undo of the org's last emptying would bring back. */
+export const dataOpsEmptyUndoPreviewPayloadSchema = dataOpsEmptyUndoPayloadSchema.pick({
+  orgId: true,
+  runId: true,
 });
 
 // ── monitor:* payload schemas ─────────────────────────────────────────────

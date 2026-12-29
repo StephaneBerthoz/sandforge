@@ -202,6 +202,24 @@ export class ConfigStore {
   }
 
   /**
+   * A store of what this one holds now, in memory alone: what is written to
+   * it is read back from it, and never reaches this one. What a preview runs
+   * an act's own code over.
+   */
+  heldInMemory(): ConfigStore {
+    let held = { ...this.current() };
+    return new ConfigStore(
+      {
+        getData: () => held,
+        setData: (data) => {
+          held = data;
+        },
+      },
+      this.logWarning,
+    );
+  }
+
+  /**
    * The entries as the backend holds them now, which another window may have
    * changed — or as this store last wrote them, when what the backend holds
    * is the echo of one of this store's earlier writes.

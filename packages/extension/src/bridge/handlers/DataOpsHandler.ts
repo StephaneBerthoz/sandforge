@@ -170,7 +170,8 @@ import {
 } from '../../modules/dataops/recognizedSince.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { ValuesNotPutBack, type RowAnswer } from '../../modules/dataops/putBackWithout.js';
-import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
+import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
@@ -3795,13 +3796,11 @@ export class DataOpsHandler implements DomainHandler {
 
   /** The masking runs of an org that stopped part way, for what puts records of it back. */
   runsPutBack(orgId: string): RunsPutBack {
-    const checkpoints = new MaskingCheckpointStore(this.deps.configStore);
-    return new RunsPutBack({
+    return runsPutBackOf({
       orgId,
-      checkpoints,
+      config: this.deps.configStore,
       journals: this.journals,
-      rulesOf: (id) => checkpoints.keptRules(orgId, id) ?? this.findTemplate(id)?.rules,
-      sets: this.sliceSets,
+      templateRules: (id) => this.findTemplate(id)?.rules,
       ...(this.backupRecords ? { files: this.backupRecords } : {}),
     });
   }

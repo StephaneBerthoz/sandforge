@@ -723,6 +723,8 @@ const rewindObjects = () =>
     );
 /** The run of an emptying: its id, as its journal names it. */
 const EMPTY_RUN = /^em-\d{8}-\d{6}-[a-z0-9]{4}$/;
+const emptyRun = (of: string) =>
+  z.string().regex(EMPTY_RUN, 'the run id of an emptying, em-...').describe(of);
 
 /** What an emptying empties: the objects named, or every object people work in, and how. */
 const emptyScope = {
@@ -785,10 +787,10 @@ const emptyScope = {
   acceptStaging: stagingFor('Empty the objects picked of'),
 };
 
-/** One of objects, wholeOrg and resume: what an emptying acts on. */
-function oneScope(args: { objects?: unknown; wholeOrg?: unknown; resume?: unknown }): boolean {
-  const given = [args.objects, args.wholeOrg, args.resume].filter((each) => each !== undefined);
-  return given.length === 1;
+/** One of objects, wholeOrg, resume and undo: what an emptying, or its preview, acts on. */
+function oneScope(args: Partial<Record<'objects' | 'wholeOrg' | 'resume' | 'undo', unknown>>) {
+  const given = [args.objects, args.wholeOrg, args.resume, args.undo];
+  return given.filter((each) => each !== undefined).length === 1;
 }
 
 /** An emptying's scope and options, as its script's line takes them. */
@@ -3887,12 +3889,19 @@ export const TOOLS: readonly ServedTool[] = [
       'leaves out and why; the API requests, Bulk API batches and time against what the org has ' +
       'left today, and the recycle bin; what the user is not proven to see; what the org runs as ' +
       'it deletes, its emails, and what Change Data Capture publishes of it; and every ' +
-      'refusal a run with the same parameters would ' +
-      'meet now. Reads the org, deletes nothing.',
+      'refusal a run with the same parameters would meet now. Given undo instead, what ' +
+      'empty_undo would bring back of that run, and how many records in clear, behind a masking ' +
+      'left stopped there. Reads the org, writes nothing.',
     readOnly: true,
     args: z
-      .strictObject({ org: alias('The org: its sf CLI alias.'), ...emptyScope })
-      .refine(oneScope, { message: 'give objects or wholeOrg, one of them' }),
+      .strictObject({
+        org: alias('The org: its sf CLI alias.'),
+        ...emptyScope,
+        undo: emptyRun(
+          "The org's last emptying, by its run id, to preview the undo of.",
+        ).optional(),
+      })
+      .refine(oneScope, { message: 'give objects, wholeOrg or undo, one of them' }),
     flags: EMPTY_FLAGS,
     named: EMPTY_RUN_NAMED,
     run: (args) => ({
@@ -3900,7 +3909,7 @@ export const TOOLS: readonly ServedTool[] = [
       args: [
         '--target',
         args.org,
-        ...emptyScopeLine(args),
+        ...(args.undo !== undefined ? ['--undo', args.undo] : emptyScopeLine(args)),
         ...accordLine(args),
         ...(args.acceptPeopleActive === true ? ['--accept-people-active'] : []),
         '--dry-run',
@@ -3931,14 +3940,10 @@ export const TOOLS: readonly ServedTool[] = [
         org: alias('The org: its sf CLI alias.'),
         confirm: confirmOf('org').optional(),
         ...emptyScope,
-        resume: z
-          .string()
-          .regex(EMPTY_RUN, 'the run id of an emptying, em-...')
-          .optional()
-          .describe(
-            "Take up the org's last emptying stopped part way, by its run id, in place of " +
-              'objects or wholeOrg: on what its journal confirmed.',
-          ),
+        resume: emptyRun(
+          "Take up the org's last emptying stopped part way, by its run id, in place of " +
+            'objects or wholeOrg: on what its journal confirmed.',
+        ).optional(),
       })
       .refine(oneScope, { message: 'give objects, wholeOrg or resume, one of them' }),
     writesTo: (args) => args.org,
@@ -3974,10 +3979,7 @@ export const TOOLS: readonly ServedTool[] = [
     destructive: true,
     args: z.strictObject({
       org: alias('The org: its sf CLI alias.'),
-      run: z
-        .string()
-        .regex(EMPTY_RUN, 'the run id of an emptying, em-...')
-        .describe("The org's last emptying, by the run id its answer gave."),
+      run: emptyRun("The org's last emptying, by the run id its answer gave."),
       confirm: confirmOf('org').optional(),
       acceptAutomation: acceptance(
         'Undo although the org runs flows, Apex triggers, processes or workflow rules as ' +
@@ -3992,7 +3994,7 @@ export const TOOLS: readonly ServedTool[] = [
     }),
     writesTo: (args) => args.org,
     writes: "brings back from the recycle bin what the org's last emptying deleted",
-    readFirst: "empty_run's answer names the run and whether its undo is offered",
+    readFirst: 'empty_preview with undo says what it would bring back, writing nothing',
     flags: EMPTY_UNDO_FLAGS,
     run: (args) => ({
       script: 'sandforge-empty',

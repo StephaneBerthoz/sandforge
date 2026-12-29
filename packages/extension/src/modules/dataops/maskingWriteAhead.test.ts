@@ -491,6 +491,22 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
     expect(existsSync(journalFile())).toBe(false);
   });
 
+  it('reads ahead where a run killed stopped into the checkpoints it is given alone, and leaves the run it writes', () => {
+    const journals = journalsOf();
+    const progress = contactProgress();
+    begin(journals, progress)?.sent(progress, batchOf(1, 2));
+    const held = new MaskingCheckpointStore(new ConfigStore(new InMemoryConfigStoreBackend()));
+
+    journals.readAhead(held).adopted('org-1', 'tpl-1');
+    expect(held.stopped('org-1', 'tpl-1')).toBeUndefined();
+
+    journalsOf().readAhead(held).adopted('org-1', 'tpl-1');
+    expect(held.stopped('org-1', 'tpl-1')).toBeDefined();
+    expect(checkpoints.stopped('org-1', 'tpl-1')).toBeUndefined();
+    expect(existsSync(journalFile())).toBe(true);
+    expect(said).toEqual([]);
+  });
+
   it('leaves the journal of a run this handler writes, and adopts one another handler of the process left', () => {
     const journals = journalsOf();
     const progress = contactProgress();

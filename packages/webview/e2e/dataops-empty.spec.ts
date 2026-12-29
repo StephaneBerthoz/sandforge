@@ -412,6 +412,19 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     await expect(page.getByTestId('danger-title')).toHaveText(
       `Bring back what ${RUN_ID} deleted from ${EMPTY_ORG.alias}?`,
     );
+    // Contacts come back in clear with their accounts, behind a masking left stopped.
+    await respondToLast(page, 'dataops:empty:undo:preview', 'dataops:empty:undo:preview:response', {
+      runId: RUN_ID,
+      objects: [{ objectApiName: 'Account', records: 25 }],
+      maskings: {
+        inClear: [{ objectApiName: 'Contact', records: 12, along: 12 }],
+        forgotten: true,
+      },
+    });
+    await expect(page.getByTestId('empty-undo-maskings')).toContainText(
+      'Contact: up to 12 records come back in clear',
+    );
+    await passesAxe(page);
     await page.getByTestId('empty-act-accept-automation').check();
     await confirmByKeyboard(page, EMPTY_ORG.alias);
 

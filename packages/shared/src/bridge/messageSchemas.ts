@@ -216,6 +216,9 @@ const SyncMessages = [
   msg('sync:remove:automation'),
   msg('sync:remove:automation:response'),
   msg('sync:remove:automation:error'),
+  msg('sync:remove:maskings'),
+  msg('sync:remove:maskings:response'),
+  msg('sync:remove:maskings:error'),
   msg('sync:schedule:list'),
   msg('sync:schedule:list:response'),
   msg('sync:schedule:upsert'),
@@ -338,6 +341,8 @@ const DataOpsMessages = [
   msg('dataops:empty:cancel:response'),
   msg('dataops:empty:undo'),
   msg('dataops:empty:undo:response'),
+  msg('dataops:empty:undo:preview'),
+  msg('dataops:empty:undo:preview:response'),
   // Error channel for backup/rollback/anonymize failures, and for
   // the inventory, subject-request and cleanup requests that cannot start.
   msg('dataops:error'),

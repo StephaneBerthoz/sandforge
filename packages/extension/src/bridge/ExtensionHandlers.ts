@@ -1341,6 +1341,7 @@ export class ExtensionHandlers {
         'sync:remove',
         'sync:remove:sweep',
         'sync:remove:automation',
+        'sync:remove:maskings',
         'sync:earlier-copies',
       ],
       this.syncRemovalHandler,
@@ -1474,6 +1475,7 @@ export class ExtensionHandlers {
         'dataops:empty:run',
         'dataops:empty:cancel',
         'dataops:empty:undo',
+        'dataops:empty:undo:preview',
       ],
       this.emptyHandler,
     );

@@ -13,15 +13,17 @@
  * and the preview says so.
  */
 import type { Connection } from 'jsforce';
-import type { ForgeRemovalSteps, ForgeSweepListing } from '@sandforge/shared';
+import type { ForgeRemovalSteps, ForgeSweepListing, MaskingsAhead } from '@sandforge/shared';
 import {
   removalStepsBypassesOf,
   removalStepsWithSweep,
   sweepTakenObjects,
 } from '@sandforge/shared';
+import { maskingsAheadLines } from '../../src/modules/dataops/maskingsAhead.js';
 import {
   removalOrg,
   setBackToDraftOf,
+  type RemovalOrg,
   type RemovalPreviewObject,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
@@ -137,6 +139,12 @@ export interface RunRemovalPreview {
    * org may still be deleting.
    */
   bringBack?: BringBackCounts[];
+  /**
+   * Of a Sync run, what its removal would do to the maskings of
+   * `sandforge dataops` left stopped on the target, and how many records come
+   * back in clear behind them: absent when nothing.
+   */
+  maskings?: MaskingsAhead;
 }
 
 /**
@@ -252,6 +260,8 @@ export function removalPreviewLines(
   refusals: readonly RunRefusal[],
   notes: readonly string[],
   includeChanged: boolean,
+  /** The org, as the command names it. */
+  target = 'the target',
 ): string[] {
   const lines = ['preview: what a removal would do; nothing was written'];
   // Given back and brought back first, as the removal writes them before it deletes.
@@ -272,6 +282,7 @@ export function removalPreviewLines(
   if (preview.giveBack?.keptUntil !== undefined && preview.giveBack.objects.length > 0) {
     lines.push(`  values from before kept until ${preview.giveBack.keptUntil}`);
   }
+  lines.push(...maskingsAheadLines(preview.maskings, target));
   lines.push(
     ...previewObjectLines(preview.objects, {
       includeChanged,
@@ -333,6 +344,8 @@ export interface PreviewCommand {
   sweepInput: (conn: Connection, organizationId: string, clock: OrgClock) => Promise<SweepInput>;
   /** Of a Sync run, what its removal gives back and brings back. */
   back?: PreviewBack;
+  /** Of a Sync run, what its removal would do to the maskings left stopped on the org. */
+  maskings?: (organizationId: string, org: RemovalOrg) => Promise<MaskingsAhead | undefined>;
   /** What only the command knows of the records it would keep as changed, or not give back for it. */
   changedWords?: (
     objects: ReadonlyArray<Pick<RemovalPreviewObject, 'keptChanged' | 'keptChangedDuring'>>,
@@ -494,7 +507,8 @@ export async function previewRemoval(
       return;
     }
     say('');
-    for (const line of removalPreviewLines(preview, refusals, notes, args.includeChanged)) {
+    const { includeChanged, target } = args;
+    for (const line of removalPreviewLines(preview, refusals, notes, includeChanged, target)) {
       say(line);
     }
     const next = left ? previewNextLine(refusals) : undefined;
@@ -619,11 +633,17 @@ export async function previewRemoval(
   const gives = back ? [...back.bringBack, ...back.giveBack] : [];
   const staging = await removalUnconfirmed(args, org, steps, gives);
   if (staging) refusals.push(staging);
+  // What it gives back or brings back may have been masked since, by a
+  // masking left stopped: said with the count, as the removal then does it.
+  const maskings = backLeft
+    ? await command.maskings?.(org.id, removalOrg(conn, `${command.name} --remove --preview`))
+    : undefined;
+  const ahead = maskings ? { maskings } : {};
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {
     if (!backLeft) notes.push('nothing left of the run to delete');
-    answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls) }, refusals);
+    answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls), ...ahead }, refusals);
     return;
   }
 
@@ -708,6 +728,7 @@ export async function previewRemoval(
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
       ...backOf(back, calls, read.givenBack),
+      ...ahead,
     },
     refusals,
   );

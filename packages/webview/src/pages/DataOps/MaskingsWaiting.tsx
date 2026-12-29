@@ -15,7 +15,7 @@ import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
-import { ruleTypeLabel } from './AnonymizationTemplateEditor';
+import { ruleTypeLabel } from './ruleTypeLabel';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';

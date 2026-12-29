@@ -137,6 +137,53 @@ describe('SyncRunRemoval', () => {
     useOrgStore.setState({ orgs: [DEV] });
   });
 
+  it('says in the confirmation how many records come back in clear behind a masking left stopped, read again as changed records are included', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        overwritten: 2,
+        putBack: [{ objectApiName: 'Contact', count: 2 }],
+        bringBack: [{ objectApiName: 'Account', count: 1 }],
+      },
+    });
+    expect(sentAll('sync:remove:maskings')).toEqual([]);
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+    expect(sentAll('sync:remove:maskings').pop()?.payload).toEqual({
+      runId: 'run-1',
+      includeChanged: false,
+    });
+    expect(screen.getByTestId('sync-removal-maskings-reading')).toBeTruthy();
+    answer('sync:remove:maskings', 'sync:remove:maskings:response', {
+      runId: 'run-1',
+      maskings: { inClear: [{ objectApiName: 'Contact', records: 3, along: 2 }], forgotten: true },
+    });
+    const said = screen.getByTestId('sync-removal-maskings').textContent;
+    expect(said).toContain('Contact: up to 3 records come back in clear');
+    expect(said).toContain('2 of them come back with the record they hang from');
+    expect(said).toContain('Where that masking stopped is then forgotten');
+
+    // Another answer is another count: the first one goes until it comes.
+    fireEvent.click(screen.getByTestId('sync-removal-include-changed'));
+    expect(screen.queryByTestId('sync-removal-maskings')).toBeNull();
+    expect(sentAll('sync:remove:maskings').pop()?.payload).toEqual({
+      runId: 'run-1',
+      includeChanged: true,
+    });
+    answer('sync:remove:maskings', 'sync:remove:maskings:response', { runId: 'run-1' });
+    expect(screen.queryByTestId('sync-removal-maskings')).toBeNull();
+    expect(screen.queryByTestId('sync-removal-maskings-reading')).toBeNull();
+  });
+
+  it('asks nothing of the maskings for a run that only created records', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+    expect(sentAll('sync:remove:maskings')).toEqual([]);
+  });
+
   it('asks what the run kept, by its id, and says what it created and where', () => {
     render(<SyncRunRemoval runId="run-1" />);
     expect(sentAll('sync:removal:info').pop()?.payload).toEqual({ runId: 'run-1' });

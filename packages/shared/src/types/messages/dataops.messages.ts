@@ -43,6 +43,7 @@ import type {
   DataOpsEmptyRunResult,
   DataOpsEmptyScopeRequest,
   DataOpsEmptyTier,
+  DataOpsEmptyUndoPreview,
   DataOpsEmptyUndoResult,
 } from '../dataOpsEmpty.types.js';
 import type { ForgeTargetAutomation, RunDeliverability } from '../forge.types.js';
@@ -1546,6 +1547,18 @@ export interface DataOpsEmptyUndoRequest extends BaseMessage {
 export interface DataOpsEmptyUndoResponse extends BaseMessage {
   type: 'dataops:empty:undo:response';
   payload: { operationId: string; result: DataOpsEmptyUndoResult };
+}
+
+/** What `dataops:empty:undo` would bring back, and do to the maskings left stopped on the org. Read only. */
+export interface DataOpsEmptyUndoPreviewRequest extends BaseMessage {
+  type: 'dataops:empty:undo:preview';
+  payload: { orgId: string; runId: string };
+}
+
+/** Result of `dataops:empty:undo:preview`. */
+export interface DataOpsEmptyUndoPreviewResponse extends BaseMessage {
+  type: 'dataops:empty:undo:preview:response';
+  payload: DataOpsEmptyUndoPreview;
 }
 
 /**

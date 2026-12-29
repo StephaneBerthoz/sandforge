@@ -2068,6 +2068,24 @@ describe('sandforge-mcp: emptying objects or an org', () => {
     await c.close();
   });
 
+  it('reads with no confirm what the undo of a run would bring back, and refuses it beside objects to empty', async () => {
+    const { ran, run } = scripts(() => ({ stdout: '{}' }));
+    const c = client(run);
+    await c.initialized();
+    const undo = 'em-20261113-101500-ab12';
+
+    await c.call('empty_preview', { org: 'DEV', undo });
+    const both = await c.call('empty_preview', { org: 'DEV', undo, objects: ['Contact'] });
+    const unconfirmed = await c.call('empty_undo', { org: 'DEV', run: undo });
+
+    expect(ran.map((each) => each.args)).toEqual([
+      ['--target', 'DEV', '--undo', undo, '--dry-run', '--json'],
+    ]);
+    expect(textOf(both)).toContain('give objects, wholeOrg or undo, one of them');
+    expect(textOf(unconfirmed)).toContain('empty_preview with undo says what it would bring back');
+    await c.close();
+  });
+
   it('passes the acceptance of the people at work to a dry run, a run and a resume, and never to an undo', async () => {
     const { ran, run } = scripts(() => ({ stdout: '{}' }));
     const c = client(run);

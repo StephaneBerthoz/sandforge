@@ -9,6 +9,7 @@ import {
   type DataOpsEmptyRunResponse,
   type DataOpsEmptyScopeRequest,
   type DataOpsEmptyScopeResponse,
+  type DataOpsEmptyUndoPreviewResponse,
   type DataOpsEmptyUndoResponse,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
@@ -22,6 +23,10 @@ import { Button } from '../../../components/ui/Button';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import {
+  MASKINGS_AHEAD_TIMEOUT_MS,
+  MaskingsAheadNote,
+} from '../../../components/ui/MaskingsAheadNote';
 import { formatNumber } from '../../../utils/formatters';
 import { useActReport, type ActReport } from '../useKeptPanels';
 import { NO_BOXES, notPickable, type EmptyBox, type EmptyBoxes } from './emptyFacts';
@@ -182,6 +187,24 @@ function useEmptyStop(requestId: string | null): { requested: boolean; stop: () 
   }, [requestId, mutate]);
   return { requested, stop };
 }
+
+/**
+ * What the undo of `runId` would do to the maskings left stopped on the org,
+ * and how many records come back in clear behind them, read as its
+ * confirmation opens.
+ */
+const UndoMaskingsAhead: React.FC<{ orgId: string; runId: string; org: string }> = ({
+  orgId,
+  runId,
+  org,
+}) => {
+  const read = useBridgeQuery<DataOpsEmptyUndoPreviewResponse['payload']>(
+    'dataops:empty:undo:preview',
+    { orgId, runId },
+    { errorType: 'dataops:error', timeoutMs: MASKINGS_AHEAD_TIMEOUT_MS },
+  );
+  return <MaskingsAheadNote read={read} org={org} testId="empty-undo-maskings" />;
+};
 
 /**
  * Cleanup's "Empty objects" and "Empty the org": every record of the objects
@@ -818,6 +841,9 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
               : t('dataopsEmpty.resume.button')
           }
         >
+          {askedAct.act === 'undo' && (
+            <UndoMaskingsAhead orgId={orgId} runId={askedAct.runId} org={orgName} />
+          )}
           {/* Never ticked unasked: without it, an org that runs automation as
               the act writes refuses it before it writes, and says what runs. */}
           <label className="flex items-start gap-2">
@@ -848,8 +874,8 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
             />
             <span>{t('dataops.automation.acceptEmails', { org: orgName })}</span>
           </label>
-          {/* The confirmation reads nothing of the org: what a mute silences
-              is read as the act starts, and its result says it. */}
+          {/* The confirmation does not read what the org runs: what a mute
+              silences is read as the act starts, and its result says it. */}
           {askedAct.act === 'resume' && (
             // Never ticked unasked either: without it, the resume is refused
             // while others changed records of these objects in the last hour.

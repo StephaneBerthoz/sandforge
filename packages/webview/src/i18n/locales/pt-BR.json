@@ -12187,5 +12187,23 @@
       "thanks": "Que bom. Se tiver um minuto, diga isso onde outros procuram:",
       "opened": "O GitHub abre o formulário de bug no seu navegador: diga lá o que você esperava. Nada é publicado até você enviar."
     }
+  },
+  "maskingsAhead": {
+    "reading": "Lendo se um mascaramento parado em {{org}} havia mascarado algum registro que volta ou recupera seus valores…",
+    "inClear_one": "{{object}}: até {{formatted}} registro volta em texto claro: um mascaramento parado em {{org}} já o havia processado.",
+    "inClear_other": "{{object}}: até {{formatted}} registros voltam em texto claro: um mascaramento parado em {{org}} já os havia processado.",
+    "along_one": "{{formatted}} deles volta com o registro do qual depende, como um contato com sua conta.",
+    "along_other": "{{formatted}} deles voltam com o registro do qual dependem, como contatos com sua conta.",
+    "forgotten": "O ponto em que esse mascaramento parou é então esquecido: aplique-o de novo, na aba Mascaramento do DataOps, e ele mascara cada registro.",
+    "maskAgain_one": "O mascaramento em partes {{setId}} mascara {{formatted}} registro de novo ao ser retomado, na aba Mascaramento do DataOps; abandonado, deixa-o em texto claro.",
+    "maskAgain_other": "O mascaramento em partes {{setId}} mascara {{formatted}} registros de novo ao ser retomado, na aba Mascaramento do DataOps; abandonado, deixa-os em texto claro.",
+    "readAgain_one": "O mascaramento em partes {{setId}}, limitado por um filtro, lê {{formatted}} registro de novo ao ser retomado: mascara-o se o filtro ainda o escolher e, se não, deixa-o em texto claro.",
+    "readAgain_other": "O mascaramento em partes {{setId}}, limitado por um filtro, lê {{formatted}} registros de novo ao ser retomado: mascara os que o filtro ainda escolhe e deixa os outros em texto claro.",
+    "neverRead_one": "{{object}}: volta até {{formatted}} registro que o mascaramento em partes {{setId}}, limitado por um filtro, nunca leu: ao ser retomado, deixa-o como está. Depois de concluído, uma nova execução com o mesmo filtro o mascara se o filtro o escolher.",
+    "neverRead_other": "{{object}}: voltam até {{formatted}} registros que o mascaramento em partes {{setId}}, limitado por um filtro, nunca leu: ao ser retomado, deixa-os como estão. Depois de concluído, uma nova execução com o mesmo filtro mascara os que o filtro escolhe.",
+    "unread": "{{object}}: não foi possível ler quais registros voltam com os outros ({{reason}}). Podem voltar em texto claro mais do que o dito aqui.",
+    "stops": "Esta ação pararia antes de devolver estes registros: não foi possível informar deles um mascaramento parado em {{org}}. {{reason}}. Depois, inicie-a de novo.",
+    "failed": "O que isto faz a um mascaramento parado em {{org}} não foi lido por inteiro ({{reason}}). Podem voltar em texto claro mais registros do que o dito aqui: feche esta janela e abra-a de novo para ler.",
+    "unanswered": "Não foi possível ler se um mascaramento parado em {{org}} havia mascarado estes registros ({{reason}}). Eles podem voltar em texto claro: feche esta janela e abra-a de novo para ler."
   }
 }

@@ -211,6 +211,9 @@ import type {
   SyncRemoveAutomationRequest,
   SyncRemoveAutomationResponse,
   SyncRemoveAutomationErrorResponse,
+  SyncRemoveMaskingsRequest,
+  SyncRemoveMaskingsResponse,
+  SyncRemoveMaskingsErrorResponse,
   SyncScheduleListRequest,
   SyncScheduleUpsertRequest,
   SyncScheduleToggleRequest,
@@ -325,6 +328,8 @@ import type {
   DataOpsEmptyCancelResponse,
   DataOpsEmptyUndoRequest,
   DataOpsEmptyUndoResponse,
+  DataOpsEmptyUndoPreviewRequest,
+  DataOpsEmptyUndoPreviewResponse,
   DataOpsErrorResponse,
 } from './dataops.messages.js';
 import type {
@@ -807,6 +812,7 @@ export type WebViewToExtensionMessage =
   | SyncRemoveRequest
   | SyncRemoveSweepRequest
   | SyncRemoveAutomationRequest
+  | SyncRemoveMaskingsRequest
   | SyncHistoryExportRequest
   | SyncScheduleListRequest
   | SyncScheduleUpsertRequest
@@ -861,6 +867,7 @@ export type WebViewToExtensionMessage =
   | DataOpsEmptyRunRequest
   | DataOpsEmptyCancelRequest
   | DataOpsEmptyUndoRequest
+  | DataOpsEmptyUndoPreviewRequest
   | DataOpsAnonymizeVerifyRequest
   | DataOpsAnonymizeVerifyExportRequest
   | DataOpsAnonymizeVerifyOpenRequest
@@ -1121,6 +1128,8 @@ export type ExtensionToWebViewMessage =
   | SyncRemoveSweepErrorResponse
   | SyncRemoveAutomationResponse
   | SyncRemoveAutomationErrorResponse
+  | SyncRemoveMaskingsResponse
+  | SyncRemoveMaskingsErrorResponse
   | SyncScheduleListResponse
   | SyncScheduleUpsertResponse
   | SyncScheduleToggleResponse
@@ -1189,6 +1198,7 @@ export type ExtensionToWebViewMessage =
   | DataOpsEmptyRunResponse
   | DataOpsEmptyCancelResponse
   | DataOpsEmptyUndoResponse
+  | DataOpsEmptyUndoPreviewResponse
   | DataOpsAnonymizeVerifyResponse
   | DataOpsAnonymizeVerifyExportResponse
   | DataOpsAnonymizeVerifyOpenResponse

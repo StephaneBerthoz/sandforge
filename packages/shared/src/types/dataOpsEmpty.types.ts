@@ -14,6 +14,7 @@ import type { GuardTier } from '../utils/org-kind.js';
 import type { MutedAutomation } from '../utils/automation-mute.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { ISODateString } from './common.types.js';
+import type { MaskingsAhead } from './maskingsAhead.types.js';
 
 /** The objects picked, or every object people work in. */
 export type DataOpsEmptyMode = 'objects' | 'org';
@@ -426,6 +427,17 @@ export interface DataOpsEmptyUndoObject {
   refused: number;
   notReached?: number;
   reasons: string[];
+}
+
+/** What an undo of an emptying would bring back, read before it is confirmed. */
+export interface DataOpsEmptyUndoPreview {
+  runId: string;
+  /** Per object, the records the run deleted of it, which the undo sets out to bring back. */
+  objects: Array<{ objectApiName: string; records: number }>;
+  /** What it would do to the maskings left stopped on the org; absent when nothing. */
+  maskings?: MaskingsAhead;
+  /** Every request the preview sent the org, counted as sent; absent where nothing counts them. */
+  requestsSent?: number;
 }
 
 /** What an undo of an emptying did. */

@@ -64,7 +64,6 @@ import { removalStepsWrites, stillRunningOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { limitSplitting, splitAllowanceAnswerOf } from '../../../core/common/governorLimit.js';
 import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
-import type { Connection } from 'jsforce';
 import type { DeleteMode } from '../../../core/removal/deleteRecords.js';
 import { REFUSING_CASCADES } from '../../../core/removal/refusingCascades.js';
 import type { MuteLeaseOptions, HeldMute } from '../../forge/AutomationMuteLease.js';
@@ -98,6 +97,7 @@ import {
   ACTIVE_WINDOW_MS,
   NOTHING_READ,
   emptyPermissionsOf,
+  guardConnectionOf,
   guardEmpty,
   hardDeleteRefusal,
   namedPeople,
@@ -126,6 +126,7 @@ import { previewEmpty, type EmptyPreview } from './emptyPreview.js';
 import { emptyPasses } from './emptyRun.js';
 import type { EmptyScopeRequest } from './emptyScope.js';
 import { undoAddsOf, undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
+import { emptyingToUndo } from './emptyUndoAhead.js';
 
 /** What refuses a run once it stands before its first delete. */
 const NOTHING_DELETED = 'Nothing was deleted.';
@@ -268,14 +269,6 @@ export type EmptyUndoAnswer =
     };
 
 // ─── Small reads ─────────────────────────────────────────────────────────────
-
-/** The connection the guards and the user's permissions are read through: queries alone. */
-function guardConnectionOf(org: EmptyOrg): Pick<Connection, 'query' | 'queryMore'> {
-  return {
-    query: (soql: string) => org.query(soql),
-    queryMore: (url: string) => org.queryMore(url),
-  } as unknown as Pick<Connection, 'query' | 'queryMore'>;
-}
 
 const limitSchema = z.object({ Max: z.number(), Remaining: z.number() }).loose();
 const limitsSchema = z
@@ -1414,45 +1407,9 @@ export async function undoEmptyAct(
   const { org, orgName } = context;
   const now = context.now ?? (() => new Date());
   const sentBefore = context.requestsSent?.() ?? 0;
-  const conn = guardConnectionOf(org);
-  // An undo deletes nothing: a sandbox marked Staging may be given back what
-  // its emptying took, objects or whole org alike.
-  const guard = await guardEmpty(conn, {
-    orgName,
-    registered: context.registered,
-    mode: 'objects',
-  });
-  if (!guard.allowed) return { ran: false, refusal: guard.refusal };
-  const organizationId = guard.org.id;
-  const unavailable = (code: string, message: string): EmptyUndoAnswer => ({
-    ran: false,
-    refusal: { code, message: `${message} Nothing was brought back.` },
-  });
-
-  let journal: EmptyJournal;
-  try {
-    journal = await context.store.open(organizationId, ask.runId);
-  } catch (err: unknown) {
-    if (err instanceof EmptyJournalDamaged) return unavailable('RUN_GONE', err.message);
-    throw err;
-  }
-  const last = await context.store.lastOf(organizationId);
-  if (last?.runId !== ask.runId) {
-    return unavailable(
-      'NOT_LAST_RUN',
-      `${ask.runId} is not the last emptying of ${orgName}: Undo reaches the last one alone, as ` +
-        'what a later emptying deleted may hang from what this one did.',
-    );
-  }
-  const state = await journal.state();
-  if (journal.head.deleteMode === 'hard') {
-    return unavailable(
-      'UNDO_UNAVAILABLE',
-      `${ask.runId} deleted for good: Salesforce brings back nothing a hard delete deleted, along ` +
-        'with other records or not.',
-    );
-  }
-  if (state.undone) return unavailable('UNDO_UNAVAILABLE', `${ask.runId} was undone already.`);
+  const found = await emptyingToUndo(context, ask.runId);
+  if ('refusal' in found) return { ran: false, refusal: found.refusal };
+  const { journal, organizationId } = found;
 
   const writing = await context.runWriting?.(organizationId);
   const refusals: DataOpsEmptyRefusal[] = [];

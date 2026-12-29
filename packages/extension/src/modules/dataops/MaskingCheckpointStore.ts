@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import * as z from 'zod';
-import type { AnonymizationTemplateRule, MaskingResumeObject, AnonymizationMethod, MaskedValueRefusal } from '@sandforge/shared';
+import type {
+  AnonymizationTemplateRule,
+  MaskingResumeObject,
+  AnonymizationMethod,
+  MaskedValueRefusal,
+} from '@sandforge/shared';
 import { PERSON_ACCOUNT_FLAG } from '../../core/common/platformRecords.js';
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';

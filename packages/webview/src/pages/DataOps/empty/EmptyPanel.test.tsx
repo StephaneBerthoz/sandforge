@@ -59,6 +59,7 @@ beforeEach(() => {
     'dataops:empty:preview': idle(),
     'dataops:empty:run': idle(),
     'dataops:empty:undo': idle(),
+    'dataops:empty:undo:preview': idle(),
     'dataops:empty:cancel': idle(),
     'reports:audit': { ...idle(), data: { entries: [] } },
     'org:assign-right': idle(),
@@ -311,7 +312,31 @@ describe('EmptyPanel', () => {
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev' } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
+    // Read before the org's name is typed: the contacts back in clear with their account, counted.
+    hooks['dataops:empty:undo:preview'] = {
+      ...idle(),
+      data: {
+        runId: RUN_ID,
+        objects: [{ objectApiName: 'Account', records: 4 }],
+        maskings: {
+          inClear: [{ objectApiName: 'Contact', records: 12, along: 12 }],
+          slices: [{ setId: 'set-1', maskAgain: 12 }],
+        },
+      },
+    };
     fireEvent.click(screen.getByTestId('empty-result-undo'));
+    expect(queried).toContainEqual({
+      type: 'dataops:empty:undo:preview',
+      payload: { orgId: 'org-1', runId: RUN_ID },
+      skip: false,
+    });
+    expect(screen.getByTestId('empty-undo-maskings')).toHaveTextContent(
+      'Contact: up to 12 records come back in clear: a masking left stopped on dev had gone past ' +
+        'them. 12 of them come back with the record they hang from, as contacts with their account.',
+    );
+    expect(screen.getByTestId('empty-undo-maskings')).toHaveTextContent(
+      'The masking in slices set-1 masks 12 records again once resumed',
+    );
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev' } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     expect(lastPayload('dataops:empty:undo')).toEqual({

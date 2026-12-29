@@ -163,6 +163,9 @@ export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   SampleCancelled: 'a drawing stopped by its signal',
   SamplePlanSweepError: 'a sweep of the sample plans past their day, on this machine',
   RootPlanSweepError: 'a sweep of the plans of roots past their day, on this machine',
+  MaskingUntold:
+    'a restore, a removal or an undo stopped before records a stopped masking could not be told ' +
+    'of, with what it had put back: restoredRuns.test.ts plays it, and its way out',
   FrozenLoadCancelledError: 'a load cancelled between two writes',
   FrozenLoadFailedError: 'a load that failed once it wrote',
   CoverageSelectionError:

@@ -11,6 +11,7 @@ import type {
   RunRemovalCall,
   SyncRemovalRefusalCode,
   SyncRemovalResult,
+  SyncRemoveMaskingsResponse,
   SyncRunRemovalInfo,
 } from '@sandforge/shared';
 import {
@@ -31,6 +32,10 @@ import { useBridgeMutation, type BridgeMutationState } from '../../hooks/useBrid
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import {
+  MASKINGS_AHEAD_TIMEOUT_MS,
+  MaskingsAheadNote,
+} from '../../components/ui/MaskingsAheadNote';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import {
   RestoredResult,
@@ -1257,6 +1262,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             ))}
           </ul>
         )}
+        {confirming && putBack.length + bringBack.length > 0 && (
+          <SyncMaskingsAhead runId={runId} includeChanged={includeChanged} org={org} />
+        )}
         {undoneOn !== undefined && (
           <p data-testid="sync-removal-again-note">
             {t('runRemoval.removeAgainNote', { date: undoneOn })}
@@ -1315,6 +1323,28 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       </DangerConfirm>
     </section>
   );
+};
+
+/**
+ * What the removal would do to the maskings left stopped on the target, and
+ * how many records come back in clear behind them: read as its confirmation
+ * opens, and again as the changed records are included or not.
+ */
+const SyncMaskingsAhead: React.FC<{ runId: string; includeChanged: boolean; org: string }> = ({
+  runId,
+  includeChanged,
+  org,
+}) => {
+  const read = useBridgeQuery<SyncRemoveMaskingsResponse['payload']>(
+    'sync:remove:maskings',
+    { runId, includeChanged },
+    {
+      errorType: 'sync:remove:maskings:error',
+      timeoutMs: MASKINGS_AHEAD_TIMEOUT_MS,
+      dropOnChange: true,
+    },
+  );
+  return <MaskingsAheadNote read={read} org={org} testId="sync-removal-maskings" />;
 };
 
 /**

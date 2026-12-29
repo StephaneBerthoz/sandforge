@@ -31,6 +31,7 @@ import {
   dataOpsEmptyRunPayloadSchema,
   dataOpsEmptyScopePayloadSchema,
   dataOpsEmptyUndoPayloadSchema,
+  dataOpsEmptyUndoPreviewPayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -63,6 +64,7 @@ import { defaultEmptyRoot, EmptyJournalStore } from '../../modules/dataops/empty
 import { emptyOrgOf, type EmptyOrg } from '../../modules/dataops/empty/emptyOrg.js';
 import { EmptyPreviewStore } from '../../modules/dataops/empty/emptyPreviews.js';
 import { emptyScopeOf } from '../../modules/dataops/empty/emptyScope.js';
+import { previewUndoEmpty } from '../../modules/dataops/empty/emptyUndoAhead.js';
 import type { MaskingsTold } from '../../modules/dataops/maskingsTold.js';
 
 /** How long the read of what the org runs may take: Seed's, Forge's and a cleanup's bound. */
@@ -81,6 +83,7 @@ const EMPTY_TYPES = new Set([
   'dataops:empty:run',
   'dataops:empty:cancel',
   'dataops:empty:undo',
+  'dataops:empty:undo:preview',
 ]);
 
 /** What else of this machine writes to an org, as a refusal names it; nothing when none does. */
@@ -296,6 +299,9 @@ export class DataOpsEmptyHandler implements DomainHandler {
         return true;
       case 'dataops:empty:cancel':
         this.handleCancel(msg);
+        return true;
+      case 'dataops:empty:undo:preview':
+        await this.handleUndoPreview(msg);
         return true;
       default:
         await this.handleUndo(msg);
@@ -785,6 +791,28 @@ export class DataOpsEmptyHandler implements DomainHandler {
       );
     } catch (err: unknown) {
       this.fail(msg, err, 'EMPTY_RUN_ERROR');
+    }
+  }
+
+  /**
+   * `dataops:empty:undo:preview`: what the undo would bring back, and do to
+   * the maskings left stopped on the org, for its confirmation. Read only.
+   */
+  private async handleUndoPreview(msg: InboundRequest): Promise<void> {
+    const parsed = validatePayload(
+      dataOpsEmptyUndoPreviewPayloadSchema,
+      msg,
+      'dataops:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    try {
+      const context = await this.contextOf(parsed.orgId, msg.id, {});
+      const answer = await previewUndoEmpty(context, parsed.runId);
+      if ('refusal' in answer) throw new EmptyRefused(answer.refusal);
+      this.respond(msg, 'dataops:empty:undo:preview:response', answer.preview);
+    } catch (err: unknown) {
+      this.fail(msg, err, 'EMPTY_UNDO_PREVIEW_ERROR');
     }
   }
 

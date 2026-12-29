@@ -31,8 +31,8 @@ import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/Backup
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
-import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
-import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
+import { MaskingJournals } from '../../modules/dataops/maskingWriteAhead.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { openMasking } from '../../test/openMasking.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -891,16 +891,32 @@ describe('SyncRemovalHandler', () => {
         // Went on after the run: the value the run kept is from before it.
         lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       });
-      handler.setMaskingRuns(
-        (orgId) =>
-          new RunsPutBack({
-            orgId,
-            checkpoints: new MaskingCheckpointStore(store),
-            journals: { adopted: () => new MaskingCheckpointStore(store) },
-            sets: new BackupSetStore(store),
-            files: new BackupRecordStore(nodeBackupFiles(dir)),
-          }),
+      const journals = new MaskingJournals({
+        backups: () => path.join(dir, 'backups'),
+        checkpoints: () => new MaskingCheckpointStore(store),
+        log: () => undefined,
+      });
+      handler.setMaskingRuns((orgId) =>
+        runsPutBackOf({
+          orgId,
+          config: store,
+          journals,
+          templateRules: () => undefined,
+          files: new BackupRecordStore(nodeBackupFiles(dir)),
+        }),
       );
+
+      // Its confirmation says it first, with the count, and nothing is written.
+      await handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-over' }));
+      const [ahead] = posted<BaseMessage & { payload: unknown }>('sync:remove:maskings:response');
+      expect(ahead?.payload).toEqual({
+        runId: 'run-over',
+        maskings: {
+          inClear: [{ objectApiName: 'Account', records: 1 }],
+          slices: [{ setId: 'set-1', maskAgain: 1 }],
+        },
+      });
+      expect([await listed(), target.updates]).toEqual([[], []]);
 
       await handler.handle(buildMsg('sync:remove', { runId: 'run-over' }));
 
@@ -918,6 +934,23 @@ describe('SyncRemovalHandler', () => {
             'as they are now.',
         }),
       ]);
+    });
+
+    it('names no masking to its confirmation where none is left stopped, the org asked nothing, and answers a target it cannot reach in the page’s words', async () => {
+      const ask = (): Promise<unknown> =>
+        handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-over' }));
+      const query = vi.spyOn(target, 'query');
+      await ask();
+      const [none] = posted<BaseMessage & { payload: unknown }>('sync:remove:maskings:response');
+      expect(none?.payload).toEqual({ runId: 'run-over' });
+      expect(query).not.toHaveBeenCalled();
+
+      vi.mocked(getJsforceConnection).mockRejectedValueOnce(new Error('the session has expired'));
+      await ask();
+      const [failed] = posted<BaseMessage & { payload: { code: string } }>(
+        'sync:remove:maskings:error',
+      );
+      expect(failed?.payload.code).toBe('MASKINGS_ERROR');
     });
 
     it('gives the record its values back, records it updated in the audit trail, and is not offered again', async () => {

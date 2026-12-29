@@ -644,7 +644,12 @@ mask:
   or still what they held, and the method to give the field in a template
   (`values` in `--json`, per object). A record that keeps a value is counted
   as not masked, `keepAValue`, and named by its Id: the run ends partial, exit
-  code 3, and offers no resume for it. A refusal about no field the run writes
+  code 3, and offers no resume for it. A resume that masks the rest says it
+  again, and ends partial too; a run in slices ends `done` once nothing is left
+  to mask, partial still, and says it with them all (`recordsKeepingAValue`).
+  A way 200 records like it were refused is no longer tried: a record that
+  keeps its value untried with every other says so (`untried`), and masked on
+  its own, by its Id, it is tried with them all. A refusal about no field the run writes
   -- a rule on a closed record, a locked one -- leaves the whole record as it
   was; its Id is in `failedIds`
 - **Duplicate rules.** A masking writes one kind of value over every record
@@ -1639,6 +1644,18 @@ last slice, such as a record made again: the resume reads them with the run's
 filter, and masks those it still chooses. A masking that did nothing since the values put back were read had left
 them as they are, and is not told.
 
+The removal of a Sync run and the undo of an emptying say it before they write
+too: in the question that opens before each, and on the command line in
+`sync --remove <run> --preview`, in `empty --undo <run> --dry-run`, and before
+the first write of either. They say per object how many records come back in
+clear that a masking had gone past, those that come back with the record they
+hang from included, as contacts with their account, and what becomes of the
+masking: one of whole objects forgotten, to be run again, or one in slices
+that takes them again once resumed. The count is the most there can be: the
+org may refuse some, or its bin hold them no more. With no masking left
+stopped, nothing is read for it and nothing is said. Under `--json`, it is
+`maskings` of the preview.
+
 - **Each side tells its own.** The page and the pipelines it runs tell the
   maskings of this editor. `sandforge checkpoint`, `sync --remove`, `empty
   --undo` and `sandforge pipeline` tell those of `sandforge dataops` in its
@@ -2526,12 +2543,16 @@ lock ([every flag](../../ci-examples/README.md)):
 ```sh
 pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --objects Case,Contact --dry-run
 pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --whole-org --exclude-object Lead --yes
+pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo <run> --dry-run
 pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target DEV --undo <run> --yes
 ```
 
 It asks no question: without `--dry-run` or `--yes` it is refused, exit `1`,
 before any org is reached. With `--yes` it reads the org as its dry run does,
-says it all, and empties only when nothing refuses it. `--hard-delete` deletes
+says it all, and empties only when nothing refuses it. `--undo <run> --dry-run`
+says how many records of each object the undo would bring back, and
+[which of them come back in clear](#told-of-what-comes-back); it writes
+nothing, and does not read which are still in the recycle bin. `--hard-delete` deletes
 for good, `--accept-no-undo` accepts what no undo would bring back,
 `--accept-people-active` lets go the work of the people the dry run counts
 at work in the last hour, each by user Id with their last change, the objects

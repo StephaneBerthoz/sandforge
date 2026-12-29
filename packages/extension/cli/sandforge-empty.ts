@@ -47,6 +47,7 @@ import type {
   DataOpsEmptyScopeRequest,
   DataOpsEmptyStatus,
   DataOpsEmptyUndoLost,
+  DataOpsEmptyUndoPreview,
   DataOpsEmptyUndoResult,
   DataOpsWriteAccord,
   SalesforceOrg,
@@ -98,6 +99,7 @@ import {
   openCheckpointStore,
   storeRefusalWords,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { maskingsAheadLines } from '../src/modules/dataops/maskingsAhead.js';
 import { copySandboxRefusal } from '../src/modules/dataops/empty/emptyCopySandbox.js';
 import type { EmptyMode } from '../src/modules/dataops/empty/emptyScope.js';
 import {
@@ -118,7 +120,7 @@ Examples (DEV stands for the sf alias of your org):
 
 Usage:
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> (--objects <A,B> | --whole-org [--exclude-object <ApiName>]...) (--dry-run | --yes) [options]
-  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --undo <run> --yes [options]
+  pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --undo <run> (--dry-run | --yes) [options]
   pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --resume <run> --yes [options]
 
   Run from the repository root of a checkout, after pnpm install and
@@ -142,7 +144,8 @@ Required:
                          --org <alias> is refused, exit 2
   --dry-run              read the org and say everything a run would do and
                          meet, deleting nothing; exit 1 when a run would be
-                         refused, its refusals listed
+                         refused, its refusals listed. With --undo, what it
+                         would bring back, below
   --yes                  empty: the dry run is read and said first, and the
                          run goes only when nothing refuses it. Without
                          --dry-run or --yes, refused, exit 1: this command
@@ -207,11 +210,17 @@ Undo and resume:
                          while the org may still be running a delete of a run
                          cut off (RUN_WRITING, "retryAt" under --json the time
                          to ask again when it can be told). <run> is its id
-                         (em-...), or the folder of its journal
+                         (em-...), or the folder of its journal. With
+                         --dry-run, says how many records of each object it
+                         would bring back, and how many of them, those that
+                         come back with their account included, are back in
+                         clear behind a masking of sandforge dataops left
+                         stopped there, which the undo says before its first
+                         write too; nothing is written
   --resume <run>         take up the org's last emptying where it stopped, on
                          what its journal confirmed: records already gone count
                          as deleted
-  Both need --yes, and take --accept-automation, --accept-emails,
+  Both need --yes to write, and take --accept-automation, --accept-emails,
   --mute-automation and --audit; --resume takes --accept-people-active and
   --accept-staging too.
 
@@ -304,7 +313,7 @@ export type EmptyArgs =
       acceptNoUndo: boolean;
       checkpointFirst: boolean;
     } & CommonArgs)
-  | ({ act: 'undo' | 'resume'; runId: string } & CommonArgs);
+  | ({ act: 'undo' | 'resume'; runId: string; dryRun?: true } & CommonArgs);
 
 interface CommonArgs extends StagingArgs {
   target: string;
@@ -413,6 +422,11 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     has,
   );
 
+  const dryRun = has('--dry-run');
+  const yes = has('--yes');
+  if (dryRun && yes) badLine('--dry-run and --yes go apart: a dry run writes nothing.');
+  if (dryRun && audit !== undefined) badLine('--audit records a run: a dry run adds no entry.');
+
   if (undo !== undefined || resume !== undefined) {
     const flag = undo !== undefined ? '--undo' : '--resume';
     if (undo !== undefined && resume !== undefined) badLine('--undo and --resume go apart.');
@@ -425,7 +439,8 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
       ...(wholeOrg !== undefined ? [wholeOrg] : []),
       ...(excluded.length > 0 ? ['--exclude-object'] : []),
       ...options,
-      ...['--hard-delete', '--accept-no-undo', '--checkpoint-first', '--dry-run'].filter(has),
+      ...['--hard-delete', '--accept-no-undo', '--checkpoint-first'].filter(has),
+      ...(undo === undefined && has('--dry-run') ? ['--dry-run'] : []),
     ];
     if (scoped.length > 0) {
       badLine(
@@ -437,8 +452,10 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     if (runId === undefined) {
       badLine(`${flag} ${value} names no emptying: give its id (em-...) or its journal's folder.`);
     }
-    if (!has('--yes')) refuseUnasked(common, undo !== undefined ? 'undo' : 'resume');
-    return { act: undo !== undefined ? 'undo' : 'resume', runId, ...common };
+    const act = undo !== undefined ? 'undo' : 'resume';
+    if (dryRun) return { act, runId, dryRun, ...common };
+    if (!yes) refuseUnasked(common, act);
+    return { act, runId, ...common };
   }
 
   if (objectsValue !== undefined && wholeOrg !== undefined) {
@@ -462,11 +479,7 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
   for (const name of [...(objects ?? []), ...excluded]) {
     if (!OBJECT_API_NAME.test(name)) badLine(`${name} is not an object API name.`);
   }
-  const dryRun = has('--dry-run');
-  const yes = has('--yes');
-  if (dryRun && yes) badLine('--dry-run and --yes go apart: a dry run deletes nothing.');
   if (!dryRun && !yes) refuseUnasked(common, 'empty');
-  if (dryRun && audit !== undefined) badLine('--audit records a run: a dry run adds no entry.');
   const request: DataOpsEmptyScopeRequest = orgMode
     ? {
         mode: 'org',
@@ -499,8 +512,11 @@ function refuseUnasked(common: CommonArgs, act: 'empty' | 'undo' | 'resume'): ne
       act === 'empty'
         ? `${nameOf(TOOL)} asks no question: add --dry-run to read what it would delete, or --yes to ` +
           'empty once the dry run said it. Nothing was read or deleted.'
-        : `${nameOf(TOOL)} asks no question: add --yes to ${act === 'undo' ? 'undo' : 'take up'} the ` +
-          'emptying. Nothing was read or written.',
+        : `${nameOf(TOOL)} asks no question: add ` +
+          (act === 'undo'
+            ? '--dry-run to read what it would bring back, or --yes to undo '
+            : '--yes to take up ') +
+          'the emptying. Nothing was read or written.',
   };
   process.stderr.write(`${refusedLine(refused)}\n`);
   if (common.json) {
@@ -966,6 +982,22 @@ export function runLines(target: string, result: DataOpsEmptyRunResult, staging 
   return lines;
 }
 
+/** The lines the dry run of an undo says of what it would bring back. */
+export function undoPreviewLines(target: string, preview: DataOpsEmptyUndoPreview): string[] {
+  return [
+    `dry run: what the undo of ${preview.runId} would bring back; nothing was written`,
+    ...preview.objects.map(
+      ({ objectApiName, records }) =>
+        `  ${objectApiName.padEnd(40)} up to ${count(records)}, while the recycle bin holds them`,
+    ),
+    ...(preview.objects.length === 0 ? ['  nothing: its journal names no record deleted'] : []),
+    ...maskingsAheadLines(preview.maskings, target),
+    'not read by this dry run: which of them are still in the recycle bin, and what the org runs ' +
+      'as they come back, which the undo reads, and refuses for, before its first write',
+    `${commandOf('empty')} --target ${target} --undo ${preview.runId} --yes brings them back`,
+  ];
+}
+
 /** The lines an undo says once it ended. */
 export function undoLines(target: string, result: DataOpsEmptyUndoResult): string[] {
   const lines = [`undid the emptying ${result.runId} of ${target}: ${result.status}`];
@@ -1270,6 +1302,27 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
 
     if (args.act !== 'empty') {
       const undoing = args.act === 'undo';
+      /** What the undo would bring back, and do to the maskings left stopped there. */
+      const ahead = undoing
+        ? await host.request({
+            type: 'dataops:empty:undo:preview',
+            payload: { orgId: org.id, runId: args.runId },
+            timeoutMs: PREVIEW_TIMEOUT_MS,
+          })
+        : undefined;
+      if (ahead && args.dryRun) {
+        if (ahead.outcome !== 'answered') throw stopOf(ahead, 'The dry run');
+        const { requestsSent, ...preview } = payloadOf(ahead) as unknown as DataOpsEmptyUndoPreview;
+        for (const line of undoPreviewLines(args.target, preview)) say(line);
+        answerJson({
+          runId: args.runId,
+          dryRun: true,
+          preview,
+          ...apiRequestsJson(undefined, connecting(), requestsSent),
+        });
+        endWith(DONE_EXIT);
+        return;
+      }
       // What a run taken up has left to delete is counted as it goes: the
       // panel asks of it as of any delete.
       const refused = mode === 'objects' ? await unconfirmed(1) : undefined;
@@ -1279,6 +1332,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           ? `undo the emptying ${args.runId} of ${args.target}: bring back what it deleted, parents first`
           : `take up the emptying ${args.runId} of ${args.target} where it stopped`,
       );
+      // One that was refused, the undo is refused for too, in its own words.
+      const before =
+        ahead?.outcome === 'answered'
+          ? (payloadOf(ahead) as unknown as DataOpsEmptyUndoPreview)
+          : undefined;
+      for (const line of maskingsAheadLines(before?.maskings, args.target)) say(line);
       const sent = await stoppable(
         registry,
         undoing
@@ -1305,10 +1364,17 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       if (undoing) {
         const result = payloadOf(sent.answer).result as DataOpsEmptyUndoResult;
         for (const line of undoLines(args.target, result)) say(line);
+        const read = before?.requestsSent ?? 0;
+        const estimate = result.requestsEstimate;
         answerJson({
           runId: args.runId,
           result,
-          ...apiRequestsJson(result.requestsEstimate, connecting(), result.requestsSent),
+          ...apiRequestsJson(
+            estimate === undefined ? undefined : estimate + read,
+            connecting(),
+            read,
+            result.requestsSent,
+          ),
         });
         endWith(emptyExitCode(result.status, sent.stoppedBy));
       } else {

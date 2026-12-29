@@ -35,11 +35,12 @@ const LoadedCleanupPanel = lazyPart(() =>
 // Emptying objects or the whole org: its own chunk and its own words, fetched
 // once the Emptying tab is opened, as what the page paints first leaves out.
 const LoadedEmptyPanel = lazyPart(() =>
-  withEnglish(() => import('./empty/EmptyPanel'), ['checkpointNotes', 'dataopsEmpty'])().then(
-    (module) => ({
-      default: module.EmptyPanel,
-    }),
-  ),
+  withEnglish(
+    () => import('./empty/EmptyPanel'),
+    ['checkpointNotes', 'dataopsEmpty', 'maskingsAhead'],
+  )().then((module) => ({
+    default: module.EmptyPanel,
+  })),
 );
 
 const LoadedAnonymizePanel = lazyPart(() =>

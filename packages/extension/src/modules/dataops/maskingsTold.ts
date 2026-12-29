@@ -21,6 +21,7 @@ export type MaskingsTold = Pick<
   | 'beforeCreate'
   | 'goneThrough'
   | 'madeAgain'
+  | 'rehearsed'
   | 'touched'
   | 'sentence'
   | 'lines'
@@ -46,6 +47,7 @@ export function everyMaskingTold(
     madeAgain: (ids) => {
       for (const store of all) store.madeAgain(ids);
     },
+    rehearsed: (inClear) => all.flatMap((store) => store.rehearsed(inClear)),
     get touched() {
       return all.some((store) => store.touched);
     },

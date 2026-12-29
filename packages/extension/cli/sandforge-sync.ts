@@ -185,6 +185,11 @@ import {
 import { storeOverwriteBackup, syncOverwriteKeeper } from '../src/modules/sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
+import { maskingsAheadLines } from '../src/modules/dataops/maskingsAhead.js';
+import {
+  maskingsAheadOfRemoval,
+  type RemovalToCome,
+} from '../src/modules/sync/removalMaskingsAhead.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
 import { maskingsSaid } from '../src/modules/dataops/maskingsTold.js';
 import { jobsJson } from './jobLines.js';
@@ -690,7 +695,8 @@ Delete what a run created:
                          those left the bin is not read —, what the run
                          deleted that Salesforce brings back no more, what it
                          wrote over that it gives back, and what it leaves as
-                         someone changed it,
+                         someone changed it, how many of them come back in
+                         clear behind a masking left stopped on the target,
                          per object the records it would delete, keep as
                          changed since and who changed them, keep for records
                          that stay and hang from them, find gone, or leave
@@ -4251,9 +4257,16 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         'it has ended. Nothing was deleted.',
     });
   }
+  /** The removal, as what it does to the maskings left stopped on the target is read. */
+  const toCome = (back: Pick<RemovalToCome, 'givesBack' | 'backups'>) => ({
+    ...back,
+    run,
+    includeChanged: args.includeChanged,
+    runUserId: subject.runUserId,
+  });
   // What it would give back, bring back and delete, read and said; nothing written.
   if (args.preview) {
-    const { kept, refused } = backupsOfRun(run);
+    const { kept, backups, refused } = backupsOfRun(run);
     const again = await writtenAgainLines({ ...subject, run }, args);
     return previewRemoval(
       {
@@ -4269,6 +4282,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           bringBack: syncUndeletePlan(run),
           ...(refused !== undefined ? { unread: refused } : {}),
         },
+        maskings: (organizationId, target) =>
+          maskingsAheadOfRemoval(maskingsOfStore({ alias: args.target, organizationId }, say), {
+            ...toCome({ givesBack: kept.kept, backups }),
+            org: target,
+          }),
         changedWords: (objects) => [
           ...again,
           ...notToldApartLines(subject, { objects }, args, argv.slice(2)),
@@ -4511,6 +4529,14 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     say(line);
   }
   for (const line of await writtenAgainLines({ ...subject, run }, args)) say(line);
+  // The maskings `sandforge dataops` left stopped there, told of what it puts
+  // back: what it does to them is said before its first write, with the count.
+  const maskings = maskingsOfStore({ alias: args.target, organizationId: org.id }, say);
+  const maskingsAhead = await maskingsAheadOfRemoval(maskings, {
+    ...toCome({ givesBack: kept.kept, backups }),
+    org: removalOrg(conn, 'sandforge sync --remove'),
+  });
+  for (const line of maskingsAheadLines(maskingsAhead, args.target)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
@@ -4674,8 +4700,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   let emptied: Awaited<ReturnType<typeof duplicateSets.take>> = {};
   /** Why it stopped for objects its user may not delete, once it did. */
   let undeletableRefused: RunRefusal | undefined;
-  // The maskings `sandforge dataops` left stopped there, told of what it puts back.
-  const maskings = maskingsOfStore({ alias: args.target, organizationId: org.id }, say);
   try {
     const around = await earlierRunsBeside(subject);
     outcome = await removeSyncRun({

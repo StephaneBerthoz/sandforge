@@ -672,6 +672,23 @@ export class MaskingJournals {
   }
 
   /**
+   * These journals as a preview reads them: where the run of one stopped goes
+   * to `checkpoints` alone, held in memory, the journal stays on the disk,
+   * and nothing is said in the log.
+   */
+  readAhead(checkpoints: MaskingCheckpointStore): MaskingJournals {
+    const ahead = new MaskingJournals({
+      ...this.deps,
+      checkpoints: () => checkpoints,
+      readOnly: () => true,
+      log: () => undefined,
+    });
+    for (const file of this.writing) ahead.writing.add(file);
+    for (const runId of this.runsHere) ahead.runsHere.add(runId);
+    return ahead;
+  }
+
+  /**
    * The checkpoints once the journal is adopted, as {@link adopted} gives
    * them, and why a resume of whole objects carries none of them on, when it
    * does not: the journal of the last run does not read, or was not read; a

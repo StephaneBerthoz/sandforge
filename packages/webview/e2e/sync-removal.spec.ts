@@ -241,6 +241,18 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('sync-removal-automation-delete-Account')).toContainText(
         'AccountGuard · before delete',
       );
+      // The case comes back in clear behind a masking left stopped: said with the count.
+      await answerAll(bridge, 'sync:remove:maskings', 'sync:remove:maskings:response', {
+        runId: 'run-deleted',
+        maskings: {
+          inClear: [{ objectApiName: 'Case', records: 1 }],
+          slices: [{ setId: 'set-1', maskAgain: 1 }],
+        },
+      });
+      await expect(page.getByTestId('sync-removal-maskings')).toContainText(
+        `Case: up to 1 record comes back in clear: a masking left stopped on ${QA_SANDBOX.alias} ` +
+          'had gone past it.',
+      );
       const confirming = await checkAccessibility(page);
       expect(confirming.violations.length, formatViolations(confirming.violations)).toBe(0);
     });
