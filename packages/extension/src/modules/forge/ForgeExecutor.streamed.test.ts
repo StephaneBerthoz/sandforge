@@ -2141,6 +2141,32 @@ describe('a run of whole tables read page by page', () => {
       ]);
       expect(paged.summary.successCount).toBe(63);
     });
+
+    it('names past its bound the records of the call the disk refused the lines of, and those alone', async () => {
+      const { schema, graph } = selfLookups();
+      const kept = memoryRunFile();
+      let full = false;
+      const store = ForgeRunStore.open({
+        ...kept,
+        append: (added) => {
+          // Full as the target answers the third page of accounts.
+          if (full) throw new Error('ENOSPC: no space left on device, write');
+          kept.append(added);
+          full = kept.text().split('"x"').length > 3;
+        },
+      });
+      const stopped: unknown = await runOver(schema, graph, {
+        stream: { pageSize: 5, store, summaryBound: 10 },
+      }).catch((err: unknown) => err);
+
+      const summary = partialSummaryOf(stopped);
+      expect(summary).toMatchObject({ remapInJournal: true, remapCount: 15 });
+      const named = Object.keys(summary?.remapTable ?? {});
+      expect(named).toHaveLength(5);
+      expect(summary?.createdByObject).toEqual([{ objectApiName: 'Account', sourceIds: named }]);
+      const inTheJournal = kept.text();
+      expect(named.filter((id) => inTheJournal.includes(`["c","${id}"`))).toEqual([]);
+    });
   });
 
   it('stops between two pages once cancelled, and writes no page after', async () => {

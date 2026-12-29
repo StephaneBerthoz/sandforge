@@ -40,7 +40,17 @@ vi.mock('./sfSession.js', async (original) => ({
   loadOrg: vi.fn(),
   makeConn: vi.fn(),
 }));
+// A removal is the real one; the org it deletes from, one in memory where a test gives it.
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => {
+  const actual = await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>();
+  return { ...actual, removalOrg: vi.fn(actual.removalOrg) };
+});
 
+import type { Connection } from 'jsforce';
+import { callsInFlight } from '../src/modules/forge/ForgeInFlight.js';
+import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { nodeRunFile } from '../src/modules/forge/ForgeRunStore.js';
+import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { typedWord } from './invocation.js';
@@ -86,6 +96,60 @@ function orgs(onCreate?: (call: TargetCreate) => void) {
   vi.mocked(makeConn).mockImplementation((org) => conns[org.alias as keyof typeof conns]);
   return { creates: target.creates, writes } satisfies ArrangedOrgs & { creates: TargetCreate[] };
 }
+
+/**
+ * The same orgs, the target keeping the records it creates — their industry
+ * changed as it saves them, as a flow of its own does before the save — and
+ * answering the reads and the deletes of a removal. `onCreate` hears each call
+ * once the target committed it.
+ */
+function orgsKeepingRecords(onCreate?: (call: TargetCreate) => void) {
+  const held = new MemoryRemovalOrg({
+    Account: [
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
+    ],
+  });
+  const arranged = orgs();
+  const conn = vi.mocked(makeConn).getMockImplementation()!({ alias: 'TGT' } as never);
+  const { sobject, query } = conn as unknown as {
+    sobject: (name: string) => { create: (rows: TargetCreate['rows']) => Promise<unknown> };
+    query: (soql: string, options?: { scanAll?: boolean }) => Promise<unknown>;
+  };
+  Object.assign(conn, {
+    sobject: (name: string) => {
+      const object = sobject(name);
+      return {
+        ...object,
+        create: async (rows: TargetCreate['rows']) => {
+          const answers = (await object.create(rows)) as Array<{ id: string }>;
+          answers.forEach(({ id }, i) =>
+            held.add(name, {
+              ...rows[i],
+              Id: id,
+              ...(name === 'Account' ? { Industry: 'Utilities' } : {}),
+              CreatedById: MEMORY_ORG_USER,
+              LastModifiedById: MEMORY_ORG_USER,
+            }),
+          );
+          onCreate?.({ name, rows });
+          return answers;
+        },
+      };
+    },
+    identity: async () => ({ user_id: MEMORY_ORG_USER }),
+    query: (soql: string, options?: { scanAll?: boolean }) =>
+      / FROM (?:Account|Contact|Opportunity)\b/.test(soql)
+        ? held.query(soql, options)
+        : query(soql, options),
+  } satisfies Partial<Record<keyof Connection, unknown>>);
+  vi.mocked(removalOrg).mockReturnValue(held as unknown as RemovalOrg);
+  return { ...arranged, held };
+}
+
+/** The ids `held` holds of what the clone writes. */
+const inTheTarget = (held: MemoryRemovalOrg): string[] =>
+  ['Account', 'Contact', 'Opportunity'].flatMap((name) => held.all(name).map(({ Id }) => Id));
 
 const clone = (...line: string[]) =>
   runInProcess(() => main(['node', 'sandforge-clone.ts', ...line]));
@@ -193,12 +257,12 @@ describe('sandforge-clone, a run whose journal the disk refuses', () => {
       "refused (RUN_FILE_UNWRITTEN): The run's journal could not take a line (ENOSPC: no space " +
         'left on device, write): the run stopped there, and sent no call after it.',
     );
-    const journal = journalOf();
-    expect(ran.stderr).toContain('What it wrote is in TGT. Free some space on that disk');
-    expect(ran.stderr).toContain(`--remove ${typedWord(journal)} --target TGT takes it back`);
     expect(ran.stderr).toContain(
-      `--resume ${typedWord(journal)} writes what is left, and nothing twice`,
+      'What it wrote is in TGT. The journal does not name 3 Contact it created; the summary does. ' +
+        'Free some space on that disk',
     );
+    expect(ran.stderr).toContain('--remove <file> --target TGT takes all of it back');
+    expect(ran.stderr).toContain('--resume <file> writes what is left, and nothing twice.');
   });
 
   it('exits on 3 under --fail-on-partial, and says the same without --json', async () => {
@@ -213,19 +277,84 @@ describe('sandforge-clone, a run whose journal the disk refuses', () => {
     expect(ran.stdout + ran.stderr).toContain('refused (RUN_FILE_UNWRITTEN)');
   });
 
-  it('is taken back by the summary it printed, once the disk has room', async () => {
-    orgs(({ name }) => {
-      if (name === 'Contact') disk.room = 10;
+  it.each(['Account', 'Contact'])(
+    'is taken back whole by the summary it printed, its journal cut before the answer of the %s call',
+    async (last) => {
+      const { held } = orgsKeepingRecords(({ name }) => {
+        if (name === last) disk.room = 10;
+      });
+      const ran = await clone(...lineOf('--json'));
+      const summary = join(dir, 'clone.json');
+      writeFileSync(summary, ran.stdout);
+      const named = Object.values((JSON.parse(ran.stdout) as Said).result.remapTable);
+      expect(named.sort()).toEqual(inTheTarget(held).sort());
+      expect(named).not.toEqual([]);
+      disk.room = Number.POSITIVE_INFINITY;
+
+      const preview = await clone('--remove', summary, '--target', 'TGT', '--preview', '--json');
+      const removed = await clone('--remove', summary, '--target', 'TGT', '--json');
+
+      expect(JSON.parse(preview.stdout)).toMatchObject({ preview: { planned: named.length } });
+      expect(removed.stderr).not.toContain('they stay');
+      expect(inTheTarget(held)).toEqual([]);
+      expect(JSON.parse(removed.stdout)).toMatchObject({
+        result: { status: 'success', planned: named.length },
+      });
+      expect(JSON.parse(removed.stdout).result.mayHaveBeenWritten).toBeUndefined();
+      expect(removed.code).toBe(DONE_EXIT);
+      // Its journal names them from here on: nothing of the run is left unknown.
+      expect(callsInFlight(nodeRunFile(journalOf(), { readOnly: true }))).toBe(0);
+    },
+  );
+
+  it.each(['--summary', '--json'])(
+    'is taken up by its summary, which names what its journal does not, the target having changed it: %s',
+    async (how) => {
+      const { creates, held } = orgsKeepingRecords(({ name }) => {
+        if (name === 'Account') disk.room = 10;
+      });
+      const summary = join(dir, 'clone.json');
+      const cut = await clone(...lineOf(...(how === '--json' ? [how] : [how, summary])));
+      if (how === '--json') writeFileSync(summary, cut.stdout);
+      const said = cut.stdout + cut.stderr;
+      expect(said).toContain('does not name 2 Account it created; the summary does.');
+      expect(said).toContain(
+        how === '--json'
+          ? '--resume <file> writes what is left'
+          : `--resume ${typedWord(summary)}, and another --summary file, writes what is left`,
+      );
+      disk.room = Number.POSITIVE_INFINITY;
+
+      const ran = await clone(
+        ...lineOf('--resume', summary, '--summary', join(dir, 'taken-up.json')),
+      );
+
+      expect(ran.stdout + ran.stderr).not.toContain('refused');
+      expect(ran.code).toBe(DONE_EXIT);
+      expect(sentNames(creates)['Account']).toHaveLength(2);
+      expect(held.all('Contact')).toHaveLength(3);
+    },
+  );
+
+  it('names them itself when no summary does, and is not taken up while it cannot tell them, as it said', async () => {
+    const { creates, held } = orgsKeepingRecords(({ name }) => {
+      if (name === 'Account') disk.room = 10;
     });
-    const ran = await clone(...lineOf('--json'));
-    const summary = join(dir, 'clone.json');
-    writeFileSync(summary, ran.stdout);
+    const cut = await clone(...lineOf());
+    const journal = journalOf();
+    const ids = inTheTarget(held);
+    expect(ids).toHaveLength(2);
+    expect(cut.stdout).toContain(`does not name 2 Account it created: ${ids.join(', ')}.`);
+    expect(cut.stdout).toContain(
+      `--resume ${typedWord(journal)} looks for those in TGT first, by the values they were sent ` +
+        'with, and is refused when it cannot tell them: it writes nothing twice.',
+    );
     disk.room = Number.POSITIVE_INFINITY;
 
-    const removed = await clone('--remove', summary, '--target', 'TGT', '--preview', '--json');
+    const ran = await clone(...lineOf('--resume', journal, '--json'));
 
-    expect(removed.stderr).not.toContain('refused');
-    expect(removed.code).toBe(DONE_EXIT);
+    expect(JSON.parse(ran.stdout)).toMatchObject({ refused: { code: 'RESUME_UNCERTAIN' } });
+    expect(sentNames(creates)['Account']).toHaveLength(2);
   });
 
   it('is taken up once the disk has room, and writes only what is left', async () => {

@@ -1,4 +1,4 @@
-import type { ForgeRunStore } from './ForgeRunStore.js';
+import type { ForgeRunStore, StoredMapping } from './ForgeRunStore.js';
 
 /**
  * Manages ID remapping for cloned records during Forge operations.
@@ -16,6 +16,18 @@ import type { ForgeRunStore } from './ForgeRunStore.js';
 export class IdRemapper {
   /** @param store - The store of the run's journal; absent, every mapping is held in memory. */
   constructor(private readonly store?: ForgeRunStore) {}
+
+  /** One that holds `mappings` in memory, each as the run came to it. */
+  static of(mappings: Iterable<StoredMapping>): IdRemapper {
+    const remapper = new IdRemapper();
+    for (const { kind, sourceId, targetId, objectApiName } of mappings) {
+      if (kind === 'created') remapper.add(sourceId, targetId, objectApiName);
+      else if (kind === 'updated' && objectApiName)
+        remapper.addUpdated(sourceId, targetId, objectApiName);
+      else remapper.addExisting(sourceId, targetId, objectApiName);
+    }
+    return remapper;
+  }
 
   private readonly map = new Map<string, string>();
   /**

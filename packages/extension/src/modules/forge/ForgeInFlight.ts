@@ -97,6 +97,7 @@ import {
   SENT_TAG,
   UNATTRIBUTED_TAG,
   type OwedAtInsert,
+  type RemapKind,
   type RunFile,
 } from './ForgeRunStore.js';
 import { HashedKeys, unattributedOf } from './journalRecords.js';
@@ -431,6 +432,16 @@ function mappingOf(
   }
 }
 
+/** Every source id a line of the journal `file` names a record of, whichever part it is of. */
+export function sourceIdsNamedIn(file: RunFile): Set<string> {
+  const named = new Set<string>();
+  for (const line of journalLines(file)) {
+    const mapping = mappingOf(line.text);
+    if (mapping) named.add(mapping.sourceId);
+  }
+  return named;
+}
+
 /** The times a line of the journal holds: its head's start, a part's, an end, a call sent. */
 function timeOf(text: string): number {
   const match = /"(?:startedAt|at)":"([^"]{10,40})"/.exec(text);
@@ -513,10 +524,59 @@ export interface InFlightJobUnderway {
   graceLeftMs?: number;
 }
 
+/**
+ * What a run says itself of the records it wrote, in its summary or its
+ * history entry: of a call whose answer it heard and its journal could not
+ * take, the only word there is. The disk full as the call was answered, the
+ * journal names the call and none of its records.
+ */
+export interface HeardAnswers {
+  /** What each source id maps onto, and how the run came to it. */
+  records: ReadonlyMap<string, { kind: RemapKind; targetId: string }>;
+  /** The rows of the calls whose answer the run lost too. */
+  lost: ReadonlySet<string>;
+  /** The records Bulk API jobs of the run wrote that no row was matched to. */
+  unattributed: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+}
+
+/**
+ * {@link HeardAnswers} of the ids a run kept: its table, and which of them it
+ * created or linked to a record the target held; it wrote over the others.
+ */
+export function heardAnswersOf(kept: {
+  table: Readonly<Record<string, string>>;
+  created: ReadonlyArray<{ sourceIds: readonly string[] }>;
+  existing: readonly string[];
+  mayHaveBeenWritten?: ReadonlyArray<{ sourceIds: readonly string[] }>;
+  unattributed?: HeardAnswers['unattributed'];
+}): HeardAnswers {
+  const created = new Set(kept.created.flatMap(({ sourceIds }) => sourceIds));
+  const existing = new Set(kept.existing);
+  return {
+    records: new Map(
+      Object.entries(kept.table).map(([sourceId, targetId]) => [
+        sourceId,
+        {
+          kind: created.has(sourceId) ? 'created' : existing.has(sourceId) ? 'existing' : 'updated',
+          targetId,
+        },
+      ]),
+    ),
+    lost: new Set((kept.mayHaveBeenWritten ?? []).flatMap(({ sourceIds }) => sourceIds)),
+    unattributed: kept.unattributed ?? [],
+  };
+}
+
 /** What a reconciliation found of the calls a run had under way when it stopped. */
 export interface InFlightReconciliation {
-  /** Insert calls the journal names no answer of. */
+  /** Insert calls the journal names no answer of, nor what the run says of itself. */
   calls: number;
+  /**
+   * Per object, the records of the calls the run heard the answer of and its
+   * journal could not take, as the run names them ({@link HeardAnswers}): now
+   * in the journal as the run's, none of them looked for.
+   */
+  heard?: InFlightObjectRows[];
   /** Per object, the rows found in the target: now in the journal as the run's. */
   found: InFlightObjectRows[];
   /** Per object, the rows not in the target: the resume writes them. */
@@ -618,17 +678,85 @@ function foundLines(call: SentCall, row: SentRow, id: string): string[] {
       call.objectApiName,
       call.owesKept ? FOUND_OWING_KEPT : FOUND_AFTER_STOP,
     ]),
-    ...row.owes.map(({ field, sourceRefId, insertOnly }) =>
-      owedLine({
-        objectApiName: call.objectApiName,
-        newId: id,
-        sourceId: row.sourceId,
-        fieldName: field,
-        sourceRefId,
-        ...(insertOnly ? { insertOnly } : {}),
-      }),
-    ),
+    ...owedLinesOf(call, row, id),
   ];
+}
+
+/** The lines that owe the second pass the lookups `row`, written as the record `id`, went in without. */
+function owedLinesOf(call: SentCall, row: SentRow, id: string): string[] {
+  return row.owes.map(({ field, sourceRefId, insertOnly }) =>
+    owedLine({
+      objectApiName: call.objectApiName,
+      newId: id,
+      sourceId: row.sourceId,
+      fieldName: field,
+      sourceRefId,
+      ...(insertOnly ? { insertOnly } : {}),
+    }),
+  );
+}
+
+/**
+ * The lines that keep `row` as linked to the record `id` the target held,
+ * which it wrote nothing of, or as having written over it, short of the
+ * lookups it went in without.
+ */
+function heldLines(
+  call: SentCall,
+  row: SentRow,
+  id: string,
+  kind: 'existing' | 'updated',
+): string[] {
+  const line = (tag: string): string => JSON.stringify([tag, row.sourceId, id, call.objectApiName]);
+  return kind === 'updated' ? [line('u'), ...owedLinesOf(call, row, id)] : [line('e')];
+}
+
+/**
+ * Keep what `heard` says of the rows of `calls` the journal does not name, and
+ * close each call it says the answer of: a row it says nothing of was refused,
+ * or never sent. Returns the calls left to look for: those it says nothing of,
+ * or lost the answer of a row of. Adds to `lines`, and to what the journal
+ * names (`mapped`, `named`).
+ */
+function withHeardAnswers(
+  calls: readonly SentCall[],
+  heard: HeardAnswers,
+  { mapped, named, lines }: { mapped: Set<string>; named: HashedKeys; lines: string[] },
+  outcome: InFlightReconciliation,
+): SentCall[] {
+  const answered = new Set<string>();
+  const left = calls.filter((call) => {
+    const told = call.rows.filter(
+      ({ sourceId }) => !mapped.has(sourceId) && heard.records.has(sourceId),
+    );
+    if (told.length === 0) return true;
+    for (const row of told) {
+      const { kind, targetId } = heard.records.get(row.sourceId)!;
+      mapped.add(row.sourceId);
+      named.add(targetId.slice(0, 15));
+      if (kind !== 'created') {
+        lines.push(...heldLines(call, row, targetId, kind));
+        continue;
+      }
+      lines.push(...foundLines(call, row, targetId));
+      tally((outcome.heard ??= []), call.objectApiName);
+    }
+    answered.add(call.objectApiName);
+    if (call.rows.some(({ sourceId }) => !mapped.has(sourceId) && heard.lost.has(sourceId))) {
+      return true;
+    }
+    lines.push(JSON.stringify([ANSWERED_TAG, call.callId]));
+    return false;
+  });
+  for (const { objectApiName, ids } of heard.unattributed) {
+    if (!answered.has(objectApiName)) continue;
+    const newly = ids.filter((id) => !named.has(id.slice(0, 15)));
+    if (newly.length === 0) continue;
+    lines.unshift(JSON.stringify([UNATTRIBUTED_TAG, objectApiName, newly]));
+    for (const id of newly) named.add(id.slice(0, 15));
+    tally((outcome.heard ??= []), objectApiName, newly.length);
+  }
+  return left;
 }
 
 /** What a reconciliation made of a call read back by its job. */
@@ -1129,11 +1257,17 @@ export function rowsSentIn(
  * @param file - The journal, opened to add to.
  * @param target - The org the run wrote to.
  * @param now - This machine's clock, set against the org's.
+ * @param heard - What the run says itself of the records it wrote, taken at
+ *   its word for the calls it heard the answer of ({@link HeardAnswers}): the
+ *   records of a call its journal was cut before were looked for by their
+ *   values, and those the target had changed as it saved them were left there,
+ *   named by nothing, with the summary that named them in hand.
  */
 export async function reconcileInFlight(
   file: RunFile,
   target: InFlightTarget,
   now: () => Date = () => new Date(),
+  heard?: HeardAnswers,
 ): Promise<InFlightReconciliation> {
   const outcome = noCallsInFlight();
   // The calls left open, the jobs they went as, and the journal's last time.
@@ -1186,14 +1320,13 @@ export async function reconcileInFlight(
     }
   }
   if (open.size === 0) return outcome;
-  const calls: SentCall[] = [];
+  const unanswered: SentCall[] = [];
   for (const { offset, length } of open.values()) {
     const call = sentCallOf(file.read(offset, length).toString('utf8'));
-    if (call) calls.push(call);
+    if (call) unanswered.push(call);
   }
-  outcome.calls = calls.length;
-  const objects = new Set(calls.map((call) => call.objectApiName));
-  const openSources = new Set(calls.flatMap((call) => call.rows.map((row) => row.sourceId)));
+  const objects = new Set(unanswered.map((call) => call.objectApiName));
+  const openSources = new Set(unanswered.flatMap((call) => call.rows.map((row) => row.sourceId)));
   outcome.lookedFor = openSources;
   // What the journal names already: the rows of the open calls it mapped —
   // their answer came in, and the line that closes their call did not —
@@ -1223,6 +1356,12 @@ export async function reconcileInFlight(
     }
   }
 
+  const lines: string[] = [];
+  const calls = heard
+    ? withHeardAnswers(unanswered, heard, { mapped, named, lines }, outcome)
+    : unanswered;
+  outcome.calls = calls.length;
+
   // This machine's clock against the org's: a call's records are dated by the
   // org. As the run kept the two (`journalClock`), or, for one that kept no
   // reading, as they stand now.
@@ -1240,7 +1379,6 @@ export async function reconcileInFlight(
   let user: string | undefined;
   let userUnread: string | undefined;
 
-  const lines: string[] = [];
   // The calls sent as jobs first, each read back by its job: what they took
   // is no record for the calls looked for in the window to match.
   const readJob = target.readJob?.bind(target);
@@ -1466,7 +1604,8 @@ export function inFlightLines(
   org: string,
   before: 'resume' | 'removal' | 'preview' = 'resume',
 ): string[] {
-  if (reconciled.calls === 0) return [];
+  const heard = reconciled.heard ?? [];
+  if (reconciled.calls === 0 && heard.length === 0) return [];
   const each = (list: InFlightObjectRows[]): string =>
     list.map(({ objectApiName, rows }) => `${rows} ${objectApiName}`).join(', ');
   /** What becomes of the records found, as each says it. */
@@ -1477,9 +1616,19 @@ export function inFlightLines(
       'which a removal keeps as written by the run and removes with its records, counted here',
   }[before];
   const lines = [
-    `${reconciled.calls} insert or upsert call(s) were under way when the run stopped, their answer ` +
-      `never kept: their rows were looked for in ${org}` +
-      (before === 'preview' ? ', as a removal looks for them first' : ''),
+    ...(heard.length > 0
+      ? [
+          `the run's journal was cut before the last records it wrote, named by the run itself, ` +
+            `${kept}: ${each(heard)}`,
+        ]
+      : []),
+    ...(reconciled.calls > 0
+      ? [
+          `${reconciled.calls} insert or upsert call(s) were under way when the run stopped, their ` +
+            `answer never kept: their rows were looked for in ${org}` +
+            (before === 'preview' ? ', as a removal looks for them first' : ''),
+        ]
+      : []),
   ];
   if (reconciled.found.length > 0) {
     lines.push(`  found in ${org}, ${kept}: ${each(reconciled.found)}`);

@@ -413,6 +413,7 @@ import {
 } from '../../modules/forge/ForgeInFlight.js';
 import {
   entryWithRowsFound,
+  heardInEntry,
   interruptedRunOf,
   planWithRowsFound,
 } from '../../modules/forge/journalEntry.js';
@@ -3694,8 +3695,13 @@ export class ForgeHandler implements DomainHandler {
                 throw unread(err);
               });
               const said: { err?: unknown } = {};
+              const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
               const reconciled = await journal
-                .reconcile(id, sayingWhatFailed(inFlightTargetOf(conn), said))
+                .reconcile(
+                  id,
+                  sayingWhatFailed(inFlightTargetOf(conn), said),
+                  heardInEntry(resumed),
+                )
                 .catch((err: unknown) => {
                   throw said.err !== undefined ? unread(said.err) : err;
                 });
@@ -3706,7 +3712,6 @@ export class ForgeHandler implements DomainHandler {
               jobsUnderway = reconciled.underway;
               // The rows found are the part's that sent them: its entry
               // takes them in, and a removal of it takes them back.
-              const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
               if (resumed && tookSome(reconciled)) {
                 await this.withRowsFoundAfterStop(resumed, reconciled);
               }
@@ -6354,6 +6359,7 @@ export class ForgeHandler implements DomainHandler {
           targetOrgId: target,
           journalId,
           removedBefore: (entry ?? kept)?.undo !== undefined,
+          entry,
         });
         if ('unread' in looked) {
           refuse(looked.unread, looked.code ?? 'IN_FLIGHT_UNREAD');
@@ -6720,6 +6726,7 @@ export class ForgeHandler implements DomainHandler {
     journalId: string;
     removedBefore: boolean;
     retry?: true;
+    entry?: ForgeExecutionResult;
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
     | { unread: string; code?: string }
@@ -6748,7 +6755,8 @@ export class ForgeHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const reconciled = await journal.reconcile(journalId, inFlightTargetOf(conn));
+      const heard = heardInEntry(run.entry);
+      const reconciled = await journal.reconcile(journalId, inFlightTargetOf(conn), heard);
       for (const line of inFlightLines(reconciled, org, 'removal')) {
         logger.info(`Forge removal: ${line.trim()}`);
       }
@@ -6786,7 +6794,8 @@ export class ForgeHandler implements DomainHandler {
     const lock = this.lockToRemove(journalId, targetOrgId, RETRIED_WHILE_WRITTEN);
     if (lock && 'busy' in lock) return { refused: lock.busy };
     try {
-      const run = { forgeId, journalId, targetOrgId, removedBefore: false, retry: true as const };
+      const asked = { forgeId, journalId, targetOrgId, entry };
+      const run = { ...asked, removedBefore: false, retry: true as const };
       const looked = await this.callsLookedForBeforeRemoval(run);
       if ('unread' in looked) return { refused: looked.unread };
       const { reconciled } = looked;

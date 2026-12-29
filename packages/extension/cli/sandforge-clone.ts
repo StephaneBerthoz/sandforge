@@ -494,7 +494,12 @@ import {
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, typedWord } from './invocation.js';
-import { targetAutomationReader, runSummaryOfFile, removalPlan } from './removal/sweepCli.js';
+import {
+  runOfSummary,
+  targetAutomationReader,
+  runSummaryOfFile,
+  removalPlan,
+} from './removal/sweepCli.js';
 import {
   type CliArgs,
   type CliSample,
@@ -1158,10 +1163,13 @@ export { journalDirOf };
 export { readEarlierRemovals, removalsPath, runKey, type EarlierRemovals, type RunRemovals };
 
 /**
- * The journal file `--resume` names: the file it gives, or the journal of the
- * run id it gives. Exported so it can be tested.
+ * The journal file `--resume` names: the file it gives, the journal of the
+ * run id it gives, or of the run whose summary it gives. Exported so it can be
+ * tested.
  */
 export function resumedJournalPath(value: string, journals: ForgeRunJournal): string {
+  const run = runOfSummary(value);
+  if (run) return run.journal;
   return value.endsWith('.ndjson') || /[\\/]/.test(value)
     ? resolvePath(value)
     : journals.pathOf(value);
@@ -6445,7 +6453,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // written, and what it holds of them kept as the run's. Taken up from the
     // journal alone, a run killed during a call wrote that call's rows twice.
     const reconciled = await journals
-      .reconcileAt(journalPath, inFlightTargetOf(conns.get(args.target)!))
+      .reconcileAt(
+        journalPath,
+        inFlightTargetOf(conns.get(args.target)!),
+        runOfSummary(args.resume)?.heard,
+      )
       .catch((err: unknown) => {
         if (!(err instanceof JournalUnwrittenError)) throw err;
         return refuseBeforeRead(journalNotBegun(args.resume!, err));
@@ -8320,6 +8332,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       );
     }
   };
+  /** What the disk had no room for of what the run wrote, once its journal is let go. */
+  const unkeptSaid = () => ({
+    unkept: journalStore?.unkept() ?? [],
+    ...(args.summary && !summaryUnwritable ? { summary: args.summary } : {}),
+    json: args.json,
+  });
   let rowsKept = -1;
   const keepSoFar = (): void => {
     const soFar = executor.summarySoFar();
@@ -8593,7 +8611,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       say(
         byTheUser
           ? interruptedLine(args.summary)
-          : (unkept ? journalStoppedLine : targetLostLine)(err, args.target, keptJournal()),
+          : unkept
+            ? journalStoppedLine(args.target, keptJournal(), unkeptSaid())
+            : targetLostLine(err, args.target, keptJournal()),
       );
       if (unkept) process.exit(runExitCode(unkept.status, args.failOnPartial || wholeOrg));
       process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
@@ -8615,7 +8635,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const left = leftToTakeUp(summary, args.target, journalPath);
   await endJournal(left.length > 0 ? 'failure' : 'success', true);
   if (journalPath && journalStore?.unwritten !== undefined)
-    console.error(saidLine(journalCutLine(args.target, journalPath, journalStore.unwritten)));
+    console.error(
+      saidLine(journalCutLine(args.target, journalPath, journalStore.unwritten, unkeptSaid())),
+    );
   if (journalPath) for (const line of left) say(line);
 
   // The run's entry, as the panel records a run that ended: per object what it

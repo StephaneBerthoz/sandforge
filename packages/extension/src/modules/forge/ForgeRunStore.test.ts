@@ -697,6 +697,41 @@ describe('ForgeRunStore', () => {
       expect(callsInFlight(kept)).toBe(0);
     });
 
+    it('names what it mapped on no line the disk took, until the disk takes them as the file is let go', () => {
+      for (const roomAtTheEnd of [false, true]) {
+        const kept = memoryRunFile();
+        let room = Number.POSITIVE_INFINITY;
+        const store = ForgeRunStore.open({
+          ...kept,
+          append: (text) => {
+            const bytes = Buffer.from(text);
+            kept.append(bytes.subarray(0, room));
+            const over = bytes.length > room;
+            room = Math.max(0, room - bytes.length);
+            if (over) throw new Error('ENOSPC: no space left on device');
+          },
+        });
+        store.beginPart(at);
+        store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
+        store.flush();
+        expect(store.unkept()).toEqual([]);
+        // Room for the line of the second record, and the start of the third's.
+        room = JSON.stringify(['c', src('001', 2), tgt('001', 2), 'Account']).length + 10;
+        store.setMapping('created', src('001', 2), tgt('001', 2), 'Account');
+        store.setMapping('created', src('001', 3), tgt('001', 3), 'Account');
+        store.setMapping('existing', src('001', 4), tgt('001', 4), 'Account');
+        const unkept = [
+          { kind: 'created', sourceId: src('001', 3), targetId: tgt('001', 3) },
+          { kind: 'existing', sourceId: src('001', 4), targetId: tgt('001', 4) },
+        ].map((mapping) => ({ ...mapping, objectApiName: 'Account', earlier: false }));
+        expect(store.unkept()).toEqual(unkept);
+
+        if (roomAtTheEnd) room = Number.POSITIVE_INFINITY;
+        store.close();
+        expect(store.unkept()).toEqual(roomAtTheEnd ? [] : unkept);
+      }
+    });
+
     it('starts a part on a line of its own in a journal whose last line was cut', () => {
       const cut = memoryRunFile('{"run":{}}\n["c","001S0');
       const store = ForgeRunStore.open(cut);

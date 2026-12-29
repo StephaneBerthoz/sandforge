@@ -50,7 +50,10 @@ describe('a journal the disk refuses', () => {
     held.append('one\n');
     held.append('two\n');
 
+    expect(held.onDisk).toBe(2);
     room.left = 3;
+    held.retry();
+    expect([held.onDisk, held.size()]).toEqual([5, 8]);
     held.close();
     expect(kept.text()).toBe('one\nt');
     expect(held.unwritten).toBe(true);

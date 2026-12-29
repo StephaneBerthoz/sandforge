@@ -19,7 +19,7 @@ import {
 import { ForgeHandler } from './ForgeHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
-import { ForgeAbortedError } from '../../modules/forge/ForgeExecutor.js';
+import { ForgeAbortedError, ForgeJournalRefusedError } from '../../modules/forge/forgeAborted.js';
 import type { ExecuteOptions, ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import { ForgeRunJournal, HISTORY_IDS_BOUND } from '../../modules/forge/ForgeRunJournal.js';
 import { memoryRunFile, type ForgeRunStore } from '../../modules/forge/ForgeRunStore.js';
@@ -1289,6 +1289,71 @@ describe('a run whose ids are in its journal', () => {
       expect(contacts).toHaveLength(PAST_THE_BOUND);
       expect(contacts).toContain(FOUND);
     });
+
+    it.each([
+      ['its ids', 3],
+      ['its counts', PAST_THE_BOUND - 1],
+    ])(
+      'removes what the run wrote as the disk refused its journal, by the word of its entry, which keeps %s',
+      async (_what, contacts) => {
+        const OTHER = sourceOf('003', 900_002);
+        execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+          const { store, summaryBound } = (options as ExecuteOptions).stream ?? {};
+          writeTheRun(store, contacts);
+          const fields = fingerprintFields([SENT]);
+          for (const sourceId of [IN_FLIGHT, OTHER]) {
+            store?.sent('Contact', fields, [
+              { sourceId, fingerprint: rowFingerprint(SENT, fields) },
+            ]);
+          }
+          // The answer of the first came as the disk was full, the other's never did.
+          const error = new ForgeJournalRefusedError('ENOSPC: no space left on device, write');
+          const kept = summaryOf(store!, summaryBound);
+          keepPartialSummary(error, {
+            ...kept,
+            remapTable: { ...kept.remapTable, [IN_FLIGHT]: FOUND },
+            remapCount: kept.remapCount + 1,
+            successCount: kept.successCount + 1,
+            remapByObject: kept.remapByObject.map((object) =>
+              object.objectApiName === 'Contact'
+                ? { ...object, created: object.created + 1 }
+                : object,
+            ),
+            createdByObject: [
+              ...kept.createdByObject.filter(({ objectApiName }) => objectApiName !== 'Contact'),
+              {
+                objectApiName: 'Contact',
+                sourceIds: [
+                  ...kept.createdByObject.flatMap(({ objectApiName, sourceIds }) =>
+                    objectApiName === 'Contact' ? sourceIds : [],
+                  ),
+                  IN_FLIGHT,
+                ],
+              },
+            ],
+          });
+          throw error;
+        });
+        await send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+        const entry = stored()[0];
+        // The org changed the first as it saved it: no value tells it.
+        const LATER = targetOf('003', 900_002);
+        held = [
+          { Id: FOUND, ...SENT, LastName: 'Changed' },
+          { Id: LATER, ...SENT },
+        ];
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry?.forgeId });
+
+        const taken = removals[0]?.find((object) => object.objectApiName === 'Contact')?.ids;
+        expect(taken).toHaveLength(contacts + 2);
+        expect(taken).toEqual(expect.arrayContaining([FOUND, LATER]));
+        expect(answerTo('wv-undo', 'forge:undo:response')?.result).not.toHaveProperty(
+          'mayHaveBeenWritten',
+        );
+        expect(stored()[0]?.createdCount).toBe(contacts + 3);
+      },
+    );
 
     it('takes nothing of what the target may hold of the call, and says how many rows may be there', async () => {
       const entry = await closedDuringTheCall(3);

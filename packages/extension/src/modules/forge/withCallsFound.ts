@@ -12,6 +12,7 @@ import type { ForgeExecutionResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { inFlightTargetOf, tookSome } from './ForgeInFlight.js';
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
+import { heardInEntry, idsOfBoth } from './journalEntry.js';
 
 /**
  * `entry` with the ids of the records the target holds of the calls its run
@@ -39,18 +40,16 @@ export async function withCallsFound(
   }
   const target = inFlightTargetOf(await connect(), { leaveOpen: true });
   const held = journal.addingInMemory(journal.pathOf(journalId));
-  const reconciled = await held.reconcile(journalId, target);
-  const ids = tookSome(reconciled) ? await held.idsOf(journalId, journalPart) : undefined;
+  const reconciled = await held.reconcile(journalId, target, heardInEntry(entry));
+  const more = tookSome(reconciled) || reconciled.heard !== undefined;
+  const ids = more ? await held.idsOf(journalId, journalPart) : undefined;
   if (!ids) return entry;
   return {
     ...entry,
-    // Its ids are with it from here on, whichever kept them.
+    // Its ids are with it from here on, whichever kept them, and those a Bulk
+    // API job wrote that no row was matched to: left out, the sweep named
+    // them as the work of the target's automation.
     remapInJournal: undefined,
-    idRemapTable: ids.table,
-    idRemapExisting: ids.existing,
-    idRemapCreated: ids.createdByObject,
-    // And those a Bulk API job wrote that no row was matched to: left out,
-    // the sweep named them as the work of the target's automation.
-    unattributed: ids.unattributed,
+    ...idsOfBoth(entry, ids),
   };
 }

@@ -2061,7 +2061,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * Set when the run mapped more source ids than `stream.summaryBound`: the
    * ids are in its journal, and `remapTable`, `createdByObject`,
    * `existingSourceIds`, `updatedSourceIds` and `withTheirRecordSourceIds`
-   * are left empty — the counts beside them stand.
+   * are left empty, but for those its disk refused — the counts beside them
+   * stand.
    */
   remapInJournal?: true;
   /**
@@ -12424,7 +12425,8 @@ export class ForgeExecutor {
   /**
    * The summary of a run whose ids are in its journal: every count of
    * `summaryOf`, and none of the ids — the table, the records created, linked
-   * and written over — which the journal holds. See `stream.summaryBound`.
+   * and written over — which the journal holds, but those its disk refused,
+   * which nothing else names. See `stream.summaryBound`.
    */
   private summaryOfTheJournal(
     state: ExecutionState,
@@ -12436,7 +12438,7 @@ export class ForgeExecutor {
         ...state.config,
         stream: state.config.stream && { ...state.config.stream, summaryBound: undefined },
       },
-      remapper: new IdRemapper(),
+      remapper: IdRemapper.of(state.store?.unkept() ?? []),
       // Nor the ids its journal marks: counted below.
       store: undefined,
       withTheirRecord: new Set<string>(),

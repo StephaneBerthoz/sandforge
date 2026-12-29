@@ -3662,8 +3662,8 @@ export interface ForgeExecutionResult {
    * Set on a run that mapped more records than the history keeps the ids of
    * (50 000): the ids of what it created and linked to are in its journal
    * (`journalId`, part `journalPart`), and `idRemapTable`, `idRemapExisting`
-   * and `idRemapCreated` are left empty — the counts beside them stand, per
-   * object in `idRemapByObject`. Every reader of the ids reads them from the
+   * and `idRemapCreated` are left empty, but for the ids its disk refused —
+   * the counts beside them stand, per object in `idRemapByObject`. Every reader of the ids reads them from the
    * journal: kept in the history, a run of a million records put them all in
    * the extension's global state, rewritten whole at every change.
    */

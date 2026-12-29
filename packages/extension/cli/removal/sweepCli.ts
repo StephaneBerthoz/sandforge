@@ -11,7 +11,7 @@
  * load the clone script whole; what this module spares is the edit: a change
  * to one removal no longer touches the clone script.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
 import type { Connection } from 'jsforce';
 import { z } from 'zod';
@@ -69,7 +69,13 @@ import {
   toolingCompositeBody,
   toolingRetrievesOver,
 } from '../../src/modules/forge/TargetAutomationReader.js';
-import { ForgeRunJournal, nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import {
+  ForgeRunJournal,
+  nodeRunJournal,
+  type ForgeRunJournalRead,
+} from '../../src/modules/forge/ForgeRunJournal.js';
+import { heardAnswersOf, type HeardAnswers } from '../../src/modules/forge/ForgeInFlight.js';
+import { createdTogether, unattributedTogether } from '../../src/modules/forge/idsTogether.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
@@ -297,7 +303,9 @@ export type RunSummary = z.infer<typeof runSummarySchema>;
  * while its journal held 5 400, and a removal from the summary would have
  * left 5 340 behind. Read from the journal, the summary's ids are what the
  * run wrote, and what a reconciliation found since of the calls it had under
- * way; the summary's own stand when the journal is gone.
+ * way; the summary's own stand when the journal is gone, and beside the
+ * journal's where the disk filled up before the journal took them
+ * ({@link namedByTheSummaryAlone}).
  *
  * @param target - The org the command was told to reach: what a journal,
  *   which names its org by id, is reached by.
@@ -346,9 +354,89 @@ export async function runSummaryOfFile(
           ? { withTheirRecordSourceIds: kept.remap.withTheirRecord }
           : {}),
         ...(kept.unattributed ? { unattributed: kept.unattributed } : {}),
+        ...namedByTheSummaryAlone(kept, read.summary.result, () => journals.sourceIdsAt(journal!)),
       },
     },
   };
+}
+
+/**
+ * What a summary names itself that the part of its journal it is of, `kept`,
+ * does not, with the ids of `kept`: nothing when that part names it all. The
+ * disk full as the target answered a call, the journal names none of the
+ * call's records and the summary printed after it names them all: read from
+ * the journal alone, a removal left them there, said the run had created
+ * nothing, and ended well.
+ *
+ * What the run linked to or wrote over is added only when no line of the
+ * journal names it: a record matched by its name is on a line that says no
+ * object, which `kept` leaves out.
+ *
+ * @param named - The source ids every line of the journal names, read only
+ *   when the summary names one `kept` does not.
+ */
+function namedByTheSummaryAlone(
+  kept: Pick<ForgeRunJournalRead, 'remap' | 'unattributed'>,
+  own: RunSummary['result'],
+  named: () => ReadonlySet<string>,
+): Partial<RunSummary['result']> {
+  const { table, linked, withTheirRecord, createdByObject } = kept.remap;
+  const unsaid = (id: string): boolean =>
+    table[id] === undefined && own.remapTable[id] !== undefined;
+  let onALine: ReadonlySet<string> | undefined;
+  const onNoLine = (id: string): boolean => unsaid(id) && !(onALine ??= named()).has(id);
+  const created = own.createdByObject.flatMap(({ sourceIds }) => sourceIds.filter(unsaid));
+  const held = own.existingSourceIds.filter(onNoLine);
+  const updated = own.updatedSourceIds.filter(onNoLine);
+  const added = [...created, ...held, ...updated];
+  const remapTable = {
+    ...table,
+    ...Object.fromEntries(added.map((id) => [id, own.remapTable[id]])),
+  };
+  const heldNow = new Set(held);
+  return {
+    ...(added.length > 0
+      ? {
+          remapTable,
+          existingSourceIds: [...linked, ...held],
+          updatedSourceIds: updated,
+          createdByObject: createdTogether(createdByObject, own.createdByObject, unsaid),
+          withTheirRecordSourceIds: [
+            ...(withTheirRecord ?? []),
+            ...(own.withTheirRecordSourceIds ?? []).filter((id) => heldNow.has(id)),
+          ],
+        }
+      : {}),
+    ...(own.unattributed
+      ? {
+          unattributed: unattributedTogether(kept.unattributed ?? [], own.unattributed, remapTable),
+        }
+      : {}),
+  };
+}
+
+/** What the summary of a run says of the records it wrote, for the calls its journal names no answer of. */
+function heardOf({ result }: Pick<RunSummary, 'result'>): HeardAnswers {
+  return heardAnswersOf({
+    table: result.remapTable,
+    created: result.createdByObject,
+    existing: result.existingSourceIds,
+    mayHaveBeenWritten: result.mayHaveBeenWritten,
+    unattributed: result.unattributed,
+  });
+}
+
+/**
+ * The run whose summary `file` holds, as `--resume` and `--remove` are given
+ * it: its journal, and what the summary says of the records that journal
+ * could not take. Nothing for a journal, or a file that is no summary of a
+ * run that kept one.
+ */
+export function runOfSummary(file: string): { journal: string; heard: HeardAnswers } | undefined {
+  if (file.endsWith('.ndjson') || !existsSync(file)) return undefined;
+  const read = parseRunSummary(readFileSync(file, 'utf8'));
+  if ('refusal' in read || read.summary.journal === undefined) return undefined;
+  return { journal: resolvePath(read.summary.journal), heard: heardOf(read.summary) };
 }
 
 /**

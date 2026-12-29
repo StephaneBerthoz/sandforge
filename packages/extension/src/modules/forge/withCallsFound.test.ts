@@ -94,6 +94,46 @@ describe('withCallsFound', () => {
     },
   );
 
+  it.each<[string, Partial<ForgeExecutionResult>]>([
+    ['holds its ids', {}],
+    ['counts them, but for what its journal could not take', { remapInJournal: true }],
+  ])(
+    'takes an entry that %s at its word for the call, where the target changed the record it created',
+    async (_what, more) => {
+      keep();
+      held = [{ Id: CONTACT.target, ...SENT, LastName: 'Changed' }];
+      const linked = { source: '001000000000002AAA', target: '001000000000902AAA' };
+      const named = {
+        ...entry,
+        ...more,
+        idRemapTable: {
+          ...(more.remapInJournal ? {} : entry.idRemapTable),
+          [linked.source]: linked.target,
+          [CONTACT.source]: CONTACT.target,
+        },
+        idRemapExisting: [linked.source],
+        idRemapCreated: [
+          ...(more.remapInJournal ? [] : entry.idRemapCreated!),
+          { objectApiName: 'Contact', sourceIds: [CONTACT.source] },
+        ],
+      } as ForgeExecutionResult;
+
+      const run = await withCallsFound(named, journal, connect);
+
+      expect(run.remapInJournal).toBeUndefined();
+      expect(run.idRemapTable).toEqual({
+        [ACCOUNT.source]: ACCOUNT.target,
+        [linked.source]: linked.target,
+        [CONTACT.source]: CONTACT.target,
+      });
+      expect(run.idRemapExisting).toEqual([linked.source]);
+      expect(run.idRemapCreated).toEqual([
+        { objectApiName: 'Account', sourceIds: [ACCOUNT.source] },
+        { objectApiName: 'Contact', sourceIds: [CONTACT.source] },
+      ]);
+    },
+  );
+
   it('gives the entry as it is when the target holds nothing sure of the call', async () => {
     keep();
     held.push({ Id: '003000000000902AAA', ...SENT });

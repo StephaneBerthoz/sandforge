@@ -1160,6 +1160,35 @@ describe('a run taken up where it stopped', () => {
       });
     });
 
+    it('takes the run up by what its entry names, where the disk refused the lines of the call and the target changed its record', async () => {
+      const first = windowRunning(async (_graph, _config, options) => {
+        const store = options?.stream?.store;
+        store?.beginPart(new Date());
+        const fields = fingerprintFields([SENT]);
+        store?.sent('Contact', fields, [
+          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
+        ]);
+        const error = new ForgeJournalRefusedError('ENOSPC: no space left on device, write');
+        keepPartialSummary(error, stoppedSummary());
+        throw error;
+      });
+      await send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+      const [entry] = await history(first.handler);
+      targetHolding([{ Id: NEW_CONTACT, ...SENT, LastName: 'Changed' }]);
+      const { handler, execute } = windowRunning(async (_graph, _config, options) => {
+        const store = options?.stream?.store;
+        store?.beginPart(new Date());
+        expect(store?.mapping(CONTACT)).toMatchObject({ kind: 'created', targetId: NEW_CONTACT });
+        // Nothing left to ask about before it writes.
+        return throughTheGate(_graph, _config, options);
+      });
+
+      await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(refusal('wv-resume')).toBeUndefined();
+    });
+
     it('asks before it writes a row the target may hold already, and writes nothing when declined', async () => {
       const entry = await closedDuringTheCall();
       // Two records like the one the call sent: which is the call's cannot be told.

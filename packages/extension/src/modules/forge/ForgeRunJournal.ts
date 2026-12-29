@@ -51,6 +51,8 @@ import {
   objectsInFlight,
   reconcileInFlight,
   rowsSentIn,
+  sourceIdsNamedIn,
+  type HeardAnswers,
   type InFlightReconciliation,
   type InFlightTarget,
 } from './ForgeInFlight.js';
@@ -573,16 +575,27 @@ export class ForgeRunJournal {
    * `journalId` names no answer of — a process killed while one was under
    * way — and keep in the journal what was found (`reconcileInFlight`):
    * before a part takes the run up, or its records are removed.
+   *
+   * @param heard - What the run's summary or history entry names, for the
+   *   calls whose answer the run heard and its journal could not take.
    */
-  reconcile(journalId: string, target: InFlightTarget): Promise<InFlightReconciliation> {
-    return this.reconcileAt(this.filePath(journalId), target);
+  reconcile(
+    journalId: string,
+    target: InFlightTarget,
+    heard?: HeardAnswers,
+  ): Promise<InFlightReconciliation> {
+    return this.reconcileAt(this.filePath(journalId), target, heard);
   }
 
   /**
    * {@link reconcile}, of the journal at `filePath`. Throws a
    * `JournalUnwrittenError` when the disk refuses what was found.
    */
-  async reconcileAt(filePath: string, target: InFlightTarget): Promise<InFlightReconciliation> {
+  async reconcileAt(
+    filePath: string,
+    target: InFlightTarget,
+    heard?: HeardAnswers,
+  ): Promise<InFlightReconciliation> {
     const file = this.deps.openRunFile(filePath);
     const adding: RunFile = {
       size: () => file.size(),
@@ -597,7 +610,7 @@ export class ForgeRunJournal {
       close: () => file.close(),
     };
     try {
-      return await reconcileInFlight(adding, target);
+      return await reconcileInFlight(adding, target, undefined, heard);
     } finally {
       file.close();
     }
@@ -844,6 +857,16 @@ export class ForgeRunJournal {
     const file = this.deps.openRunFile(filePath);
     try {
       return callsInFlight(file);
+    } finally {
+      file.close();
+    }
+  }
+
+  /** Every source id the journal at `filePath` names a record of, under an object or none. */
+  sourceIdsAt(filePath: string): Set<string> {
+    const file = this.deps.openRunFile(filePath);
+    try {
+      return sourceIdsNamedIn(file);
     } finally {
       file.close();
     }

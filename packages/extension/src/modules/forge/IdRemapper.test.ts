@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import type { StoredMapping } from './ForgeRunStore.js';
 import { IdRemapper } from './IdRemapper.js';
 
 describe('IdRemapper', () => {
@@ -23,6 +24,27 @@ describe('IdRemapper', () => {
       remapper.add('001OLD', '001NEW2');
       expect(remapper.get('001OLD')).toBe('001NEW2');
     });
+  });
+
+  it('is made of what a journal names, each record as the run came to it', () => {
+    const earlier = false;
+    const of = (kind: StoredMapping['kind'], n: number, objectApiName?: string): StoredMapping => ({
+      kind,
+      sourceId: `s${n}`,
+      targetId: `t${n}`,
+      ...(objectApiName ? { objectApiName } : {}),
+      earlier,
+    });
+    const made = IdRemapper.of([
+      of('created', 1, 'Account'),
+      of('existing', 2, 'Account'),
+      of('updated', 3, 'Account'),
+      of('existing', 4),
+    ]);
+    expect(made.toJSON()).toEqual({ s1: 't1', s2: 't2', s3: 't3', s4: 't4' });
+    expect(made.createdByObject()).toEqual([{ objectApiName: 'Account', sourceIds: ['s1'] }]);
+    expect(made.existingSourceIds()).toEqual(['s2', 's4']);
+    expect(made.updatedSourceIds()).toEqual(['s3']);
   });
 
   describe('a record the run created', () => {

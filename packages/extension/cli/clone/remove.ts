@@ -148,6 +148,7 @@ import {
   targetAutomationReader,
   type RunSummary,
   runSummaryOfFile,
+  runOfSummary,
   removalPlan,
   platformCopiesWords,
   tookAlongLines,
@@ -1490,9 +1491,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     const recordsOf = (summary: RunSummary) =>
       recordsByRemovalsFile(journalsHere, toHold, args.summaryPath, summary);
     const had = await recordsOf(read.summary);
+    // Told by the summary of the run alone: a copy of its journal names what
+    // an earlier removal took, which the org no longer holds.
+    const heard = runOfSummary(args.summaryPath)?.heard;
     for (const journal of withCallsOpen) {
       const found = await journalsHere
-        .reconcileAt(journal, inFlightTargetOf(conn))
+        .reconcileAt(journal, inFlightTargetOf(conn), heard)
         .catch((err: unknown) => {
           if (!(err instanceof JournalUnwrittenError)) throw err;
           return refuseBeforeAnyRead(removalNotKept(journal, err));
@@ -2544,6 +2548,7 @@ async function previewRemoval(
     reconciled = await journals.reconcileAt(
       journalOfRun,
       inFlightTargetOf(conn, { leaveOpen: true }),
+      runOfSummary(args.summaryPath)?.heard,
     );
     notes.push(...inFlightLines(reconciled, args.target, 'preview'));
     const again = await runSummaryOfFile(

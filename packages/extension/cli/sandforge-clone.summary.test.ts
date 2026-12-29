@@ -33,6 +33,7 @@ import {
   withTheJournal,
 } from './sandforge-clone';
 import { keepBesideItsJournal } from './clone/remove.js';
+import { runOfSummary } from './removal/sweepCli.js';
 import { interruptedLine, uncertainRetryAt } from './cloneTakeUp.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
@@ -1548,6 +1549,41 @@ describe('sandforge-clone --summary', () => {
         join(dir, 'forge-runs', 'sandforge-clone-run.ndjson'),
       );
       expect(resumedJournalPath(join(dir, 'kept.ndjson'), journals)).toBe(join(dir, 'kept.ndjson'));
+    });
+
+    it('takes a run up by its summary too, and reads any other file as the journal it is said to be', () => {
+      const journals = nodeRunJournal(dir);
+      const file = join(dir, 'clone.json');
+      const [account, target] = ['001000000000001AAA', '001000000000901AAA'];
+      const summary = {
+        tool: 'sandforge-clone',
+        version: 1,
+        source: 'SRC',
+        target: 'TGT',
+        dryRun: false,
+        elapsedMs: 10,
+        journal: join(dir, 'kept.ndjson'),
+        part: 0,
+        result: {
+          remapTable: { [account]: target },
+          existingSourceIds: [],
+          updatedSourceIds: [],
+          createdByObject: [{ objectApiName: 'Account', sourceIds: [account] }],
+        },
+      };
+      writeFileSync(file, JSON.stringify(summary), 'utf8');
+      expect(resumedJournalPath(file, journals)).toBe(summary.journal);
+      expect(runOfSummary(file)?.heard.records.get(account)).toEqual({
+        kind: 'created',
+        targetId: target,
+      });
+
+      // A summary that names no journal, a file of anything else, and none at all.
+      writeFileSync(file, JSON.stringify({ ...summary, journal: undefined }), 'utf8');
+      expect(resumedJournalPath(file, journals)).toBe(file);
+      writeFileSync(file, '{"run":{}}', 'utf8');
+      expect(resumedJournalPath(file, journals)).toBe(file);
+      expect(runOfSummary(join(dir, 'none.json'))).toBeUndefined();
     });
 
     it('hands the run its journal, and keeps the ids there past 50 000 records', () => {

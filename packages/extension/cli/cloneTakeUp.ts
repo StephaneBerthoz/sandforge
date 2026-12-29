@@ -15,6 +15,7 @@ import {
   journalRefusedWords,
 } from '../src/modules/forge/forgeAborted.js';
 import { uncertainRows, type InFlightReconciliation } from '../src/modules/forge/ForgeInFlight.js';
+import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { wroteSome } from '../src/modules/forge/wroteSome.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
@@ -79,30 +80,104 @@ export function journalNotBegun(path: string, why: unknown): RunRefusal {
   };
 }
 
+/**
+ * What a run knows it wrote and the disk had no room for in its journal
+ * (`ForgeRunStore.unkept`), and where the run says it.
+ */
+export interface UnkeptSaid {
+  unkept: readonly StoredMapping[];
+  /** The file --summary wrote, when it was given. */
+  summary?: string;
+  /** Whether --json printed the run's summary. */
+  json?: boolean;
+}
+
+/** The ids a line names at most, of records nothing else does: a call's worth. */
+const IDS_SAID = 200;
+
+/**
+ * Of a run whose journal does not name all it created: which records those
+ * are, the removal that takes them back with the rest, and the resume that
+ * goes on. Its summary names them, and either reads it; without one, the line
+ * does, and either looks for them by what they were sent with. Nothing when
+ * the journal names them all.
+ */
+function takenBackWith(
+  { unkept, summary, json }: UnkeptSaid,
+  target: string,
+  journal: string,
+): { which: string; back: string; on: string } | undefined {
+  const created = unkept.filter(({ kind }) => kind === 'created');
+  if (created.length === 0) return undefined;
+  const byObject = new Map<string, number>();
+  for (const { objectApiName = 'record' } of created)
+    byObject.set(objectApiName, (byObject.get(objectApiName) ?? 0) + 1);
+  const counts = [...byObject].map(([object, rows]) => `${String(rows)} ${object}`).join(', ');
+  const back = (file: string): string =>
+    `${commandOf('clone')} --remove ${file} --target ${typedWord(target)}`;
+  const left = 'writes what is left, and nothing twice.';
+  if (summary !== undefined || json === true) {
+    const file = summary !== undefined ? typedWord(summary) : '<file>';
+    return {
+      which: `The journal does not name ${counts} it created; the summary does.`,
+      back:
+        (summary !== undefined ? '' : 'save the summary above to a file, and ') +
+        `${back(file)} takes all of it back`,
+      // A --summary file already there is not written over: see `summaryArg`.
+      on:
+        `, or the same line with --resume ${file}` +
+        `${summary !== undefined ? ', and another --summary file,' : ''} ${left}`,
+    };
+  }
+  const ids = created.slice(0, IDS_SAID).map(({ targetId }) => targetId);
+  const more = created.length - ids.length;
+  return {
+    which:
+      `The journal does not name ${counts} it created: ${ids.join(', ')}` +
+      `${more > 0 ? `, and ${String(more)} more` : ''}.`,
+    back:
+      `${back(typedWord(journal))} takes back what the journal names, and what it finds of those ` +
+      'by the values they were sent with',
+    on:
+      `. The same line with --resume ${typedWord(journal)} looks for those in ${target} first, by ` +
+      'the values they were sent with, and is refused when it cannot tell them: it writes ' +
+      'nothing twice.',
+  };
+}
+
 /** What a run its journal stopped says last: what takes back what it wrote, and how it goes on. */
 export function journalStoppedLine(
-  _stop: unknown,
   target: string,
   journal: string | undefined,
+  said: UnkeptSaid,
 ): string {
   if (journal === undefined) return `${MAKE_ROOM}.`;
   const at = typedWord(journal);
-  const back = `${commandOf('clone')} --remove ${at} --target ${typedWord(target)} takes it back`;
+  const cut = takenBackWith(said, target, journal);
+  const { back, on } = cut ?? {
+    back: `${commandOf('clone')} --remove ${at} --target ${typedWord(target)} takes it back`,
+    on: `, or the same line with --resume ${at} writes what is left, and nothing twice.`,
+  };
   return (
-    `What it wrote is in ${target}. ${MAKE_ROOM}: then ${back}` +
+    `What it wrote is in ${target}. ${cut ? `${cut.which} ` : ''}${MAKE_ROOM}: then ${back}` +
     // An environment never takes a run up: its next apply takes it back.
-    (relayedByAnEnvironment()
-      ? '.'
-      : `, or the same line with --resume ${at} writes what is left, and nothing twice.`)
+    (relayedByAnEnvironment() ? '.' : on)
   );
 }
 
-/** What a run that went to its end says of last lines the disk would not take: its removal looks for them. */
-export function journalCutLine(target: string, journal: string, why: string): string {
-  return (
-    `The journal ${journal} did not take the last lines of the run (${why}). ${MAKE_ROOM} before ` +
-    `a removal of the run, which looks in ${target} for the records they named.`
-  );
+/** What a run that went to its end says of last lines the disk would not take: how it is taken back whole. */
+export function journalCutLine(
+  target: string,
+  journal: string,
+  why: string,
+  said: UnkeptSaid,
+): string {
+  const lost = `The journal ${journal} did not take the last lines of the run (${why}).`;
+  const cut = takenBackWith(said, target, journal);
+  return cut
+    ? `${lost} ${cut.which} ${MAKE_ROOM}: then ${cut.back}.`
+    : `${lost} ${MAKE_ROOM} before a removal of the run, which looks in ${target} for the ` +
+        'records they named.';
 }
 
 /** The refusal of a removal whose journal could not take what was found of the calls it had under way. */

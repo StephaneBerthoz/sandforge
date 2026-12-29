@@ -11,12 +11,19 @@ import type {
   ForgeRemovalLeftCount,
   ForgeRemovalPlan,
 } from '@sandforge/shared';
-import type { InFlightObjectRows, InFlightReconciliation } from './ForgeInFlight.js';
+import {
+  heardAnswersOf,
+  type HeardAnswers,
+  type InFlightObjectRows,
+  type InFlightReconciliation,
+} from './ForgeInFlight.js';
 import {
   HISTORY_IDS_BOUND,
   type ForgeRunJournal,
+  type ForgeRunJournalIds,
   type ForgeRunJournalRead,
 } from './ForgeRunJournal.js';
+import { createdTogether, unattributedTogether } from './idsTogether.js';
 import { writtenByThePlatformOf } from './runResult.js';
 
 /** What a search of the target for a run's lost calls put in its journal as the run's. */
@@ -127,6 +134,47 @@ export function interruptedRunOf(
   };
 }
 
+/**
+ * What a run's history entry names of the records it wrote, for the calls its
+ * journal names no answer of: the disk full as a call was answered, the entry
+ * alone names what that call wrote. Nothing of a run without an entry.
+ */
+export function heardInEntry(entry: ForgeExecutionResult | undefined): HeardAnswers | undefined {
+  if (!entry?.idRemapTable) return undefined;
+  return heardAnswersOf({
+    table: entry.idRemapTable,
+    created: entry.idRemapCreated ?? [],
+    existing: entry.idRemapExisting ?? [],
+    mayHaveBeenWritten: entry.mayHaveBeenWritten,
+    unattributed: entry.unattributed,
+  });
+}
+
+/**
+ * The ids of what a run wrote: those its journal names, `ids`, and those its
+ * `entry` alone does, which its disk refused. Read again from the journal
+ * alone, an entry lost them as another record of the run was found.
+ */
+export function idsOfBoth(
+  entry: ForgeExecutionResult,
+  ids: ForgeRunJournalIds,
+): Required<Pick<ForgeExecutionResult, 'idRemapTable' | 'idRemapExisting' | 'idRemapCreated'>> &
+  Pick<ForgeExecutionResult, 'unattributed'> {
+  const unnamed = (sourceId: string): boolean => ids.table[sourceId] === undefined;
+  const table = { ...entry.idRemapTable, ...ids.table };
+  const unattributed = unattributedTogether(
+    ids.unattributed ?? [],
+    entry.unattributed ?? [],
+    table,
+  );
+  return {
+    idRemapTable: table,
+    idRemapExisting: [...ids.existing, ...(entry.idRemapExisting ?? []).filter(unnamed)],
+    idRemapCreated: createdTogether(ids.createdByObject, entry.idRemapCreated ?? [], unnamed),
+    ...(unattributed.length > 0 ? { unattributed } : {}),
+  };
+}
+
 /** A run's counts per object, the rows found in the target of its calls under way added as created. */
 function withFoundCounted(
   byObject: ForgeExecutionResult['idRemapByObject'],
@@ -183,16 +231,14 @@ export async function entryWithRowsFound(
         : {}),
     };
   }
-  const ids = await journal.idsOf(journalId, journalPart).catch(() => undefined);
-  if (!ids) return entry;
+  const read = await journal.idsOf(journalId, journalPart).catch(() => undefined);
+  if (!read) return entry;
+  const ids = idsOfBoth(entry, read);
   return {
     ...entry,
-    idRemapTable: ids.table,
-    idRemapExisting: ids.existing,
-    idRemapCreated: ids.createdByObject,
-    ...(ids.unattributed ? { unattributed: ids.unattributed } : {}),
-    idRemapCount: Object.keys(ids.table).length,
-    createdCount: ids.createdByObject.reduce((sum, { sourceIds }) => sum + sourceIds.length, 0),
+    ...ids,
+    idRemapCount: Object.keys(ids.idRemapTable).length,
+    createdCount: ids.idRemapCreated.reduce((sum, { sourceIds }) => sum + sourceIds.length, 0),
     ...(byObject ? { idRemapByObject: byObject } : {}),
   };
 }

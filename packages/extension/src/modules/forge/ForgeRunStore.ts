@@ -720,6 +720,8 @@ export class ForgeRunStore {
 
   private readonly file: HeldRunFile;
   private toldRefused?: (why: string) => void;
+  /** What {@link unkept} names once the file is let go. */
+  private unkeptAtEnd?: StoredMapping[];
 
   private constructor(file: RunFile) {
     this.file = new HeldRunFile(file, (why) => this.toldRefused?.(why));
@@ -754,6 +756,18 @@ export class ForgeRunStore {
   /** Why lines of the journal are not on the disk; undefined when they all are. */
   get unwritten(): string | undefined {
     return this.file.unwritten ? this.file.refused : undefined;
+  }
+
+  /**
+   * The source ids mapped by a line the disk did not take whole: what the run
+   * knows it wrote and its journal does not name, which its summary has to.
+   * None while the disk takes every line, nor once it took them as the file
+   * was let go.
+   */
+  unkept(): StoredMapping[] {
+    if (this.unkeptAtEnd) return this.unkeptAtEnd;
+    this.flush();
+    return this.unwritten === undefined ? [] : [...this.mappings(this.file.onDisk)];
   }
 
   /** Write every line held, before what they name goes: refused, it must not. */
@@ -1071,10 +1085,12 @@ export class ForgeRunStore {
   /**
    * Every source id mapped, as last registered, in the order of those last
    * registrations: the journal read from its start.
+   *
+   * @param endingPast - Only those of the lines that end past this offset.
    */
-  *mappings(): Generator<StoredMapping> {
+  *mappings(endingPast = 0): Generator<StoredMapping> {
     for (const line of this.lines()) {
-      if (!line.text.startsWith('["')) continue;
+      if (line.offset + line.length < endingPast || !line.text.startsWith('["')) continue;
       const value = parseLine(line.text);
       if (!value) continue;
       const code = CODE_OF_TAG[String(value[0])];
@@ -1644,6 +1660,8 @@ export class ForgeRunStore {
   close(): void {
     this.settleReads();
     this.flush();
+    this.file.retry();
+    this.unkeptAtEnd = this.unkept();
     this.file.close();
   }
 

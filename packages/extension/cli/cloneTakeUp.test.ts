@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from '../src/modules/forge/forgeAborted.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
+import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
 import {
   journalCutLine,
   journalNotBegun,
@@ -12,6 +13,7 @@ import {
   removalNotKept,
   stoppedByJournal,
   targetLostLine,
+  type UnkeptSaid,
 } from './cloneTakeUp.js';
 import { typedWord } from './invocation.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
@@ -147,18 +149,75 @@ describe('a clone its journal stopped', () => {
 
   it('names the line that takes it back and the one that takes it up, and no --resume to an environment', () => {
     const back = `--remove ${typedWord(journal)} --target TGT takes it back`;
-    const said = journalStoppedLine(stop, 'TGT', journal);
+    const said = journalStoppedLine('TGT', journal, { unkept: [] });
     expect(said).toContain('What it wrote is in TGT. Free some space on that disk');
     expect(said).toContain(back);
     expect(said).toContain(
       `--resume ${typedWord(journal)} writes what is left, and nothing twice.`,
     );
-    expect(journalStoppedLine(stop, 'TGT', undefined)).not.toContain('--remove');
+    expect(journalStoppedLine('TGT', undefined, { unkept: [] })).not.toContain('--remove');
 
     vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env apply');
-    const relayed = journalStoppedLine(stop, 'TGT', journal);
+    const relayed = journalStoppedLine('TGT', journal, { unkept: [] });
     expect(relayed).toContain(back);
     expect(relayed).not.toContain('--resume');
+  });
+
+  describe('of a run whose journal does not name all it created', () => {
+    const mapped = (kind: StoredMapping['kind'], n: number): StoredMapping => ({
+      kind,
+      sourceId: `001S0000000000${String(n).padStart(4, '0')}`,
+      targetId: `001T0000000000${String(n).padStart(4, '0')}`,
+      objectApiName: 'Account',
+      earlier: false,
+    });
+    const unkept = [mapped('created', 1), mapped('existing', 2), mapped('created', 3)];
+    const lines = (said: UnkeptSaid): string[] => [
+      journalStoppedLine('TGT', journal, said),
+      journalCutLine('TGT', journal, 'ENOSPC', said),
+    ];
+
+    it('has the summary that names them take it back, or up', () => {
+      for (const said of lines({ unkept, summary: 'clone.json', json: true })) {
+        expect(said).toContain('does not name 2 Account it created; the summary does.');
+        expect(said).toContain('--remove clone.json --target TGT takes all of it back');
+      }
+      expect(lines({ unkept, summary: 'clone.json' })[0]).toContain(
+        ', or the same line with --resume clone.json, and another --summary file, writes what is ' +
+          'left, and nothing twice.',
+      );
+      for (const said of lines({ unkept, json: true })) {
+        expect(said).toContain('then save the summary above to a file, and ');
+        expect(said).toContain('--remove <file> --target TGT takes all of it back');
+      }
+      expect(lines({ unkept, json: true })[0]).toContain(
+        ', or the same line with --resume <file> writes what is left, and nothing twice.',
+      );
+    });
+
+    it('names them itself when no summary does, a call of them at most, and says the removal looks for them', () => {
+      for (const said of lines({ unkept })) {
+        expect(said).toContain(
+          'does not name 2 Account it created: 001T00000000000001, 001T00000000000003.',
+        );
+        expect(said).toContain(
+          `--remove ${typedWord(journal)} --target TGT takes back what the journal names, and ` +
+            'what it finds of those by the values they were sent with',
+        );
+      }
+      // Promised with its condition: nothing it is given names them.
+      expect(lines({ unkept })[0]).toContain(
+        `. The same line with --resume ${typedWord(journal)} looks for those in TGT first, by the ` +
+          'values they were sent with, and is refused when it cannot tell them',
+      );
+      const many = Array.from({ length: 203 }, (_, n) => mapped('created', n));
+      expect(lines({ unkept: many })[0]).toContain('001T00000000000199, and 3 more.');
+    });
+
+    it('says nothing of records it only linked to', () => {
+      const linked = [mapped('existing', 1), mapped('updated', 2)];
+      expect(lines({ unkept: linked })).toEqual(lines({ unkept: [] }));
+    });
   });
 
   it('says a run refused, a removal refused and last lines lost with the file, why and what to do', () => {
@@ -167,7 +226,7 @@ describe('a clone its journal stopped', () => {
       journalNotBegun(journal, full).message,
       journalNotBegun(journal, stop).message,
       removalNotKept(journal, full).message,
-      journalCutLine('TGT', journal, full.message),
+      journalCutLine('TGT', journal, full.message, { unkept: [] }),
     ]) {
       expect(said).toContain(journal);
       expect(said).toContain('ENOSPC');

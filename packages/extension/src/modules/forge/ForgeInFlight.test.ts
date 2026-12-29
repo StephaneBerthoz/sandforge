@@ -6,6 +6,7 @@ import {
   callsInFlight,
   externalIdKey,
   fingerprintFields,
+  heardAnswersOf,
   inFlightLines,
   inFlightTargetOf,
   openCallsOf,
@@ -533,6 +534,107 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       expect(outcome.calls).toBe(0);
       expect(file.text()).toBe(text);
     });
+  });
+});
+
+describe('the calls a run heard the answer of and its journal could not take', () => {
+  /** What the target holds of the contacts sent: each changed as it was saved. */
+  const changed = (n: number): Record<string, unknown> => ({ ...held(n), LastName: 'Changed' });
+  const table = (rows: number[]): Record<string, string> =>
+    Object.fromEntries(rows.map((n) => [source(n), target(n)]));
+  const created = (rows: number[]) => [{ sourceIds: rows.map(source) }];
+
+  it('names their records by what the run says of itself, asks the target nothing, and closes them', async () => {
+    const file = memoryRunFile(journalOf([1], [2, 3, 4, 5]));
+    const before = file.text();
+    const org = targetHolding([1, 2, 3].map(changed));
+    const outcome = await reconcileInFlight(
+      file,
+      org,
+      undefined,
+      // The third linked to a record the target held, the fourth written over
+      // one; the target refused the fifth, which the run names nowhere.
+      heardAnswersOf({
+        table: table([1, 2, 3, 4]),
+        created: created([1, 2]),
+        existing: [source(3)],
+      }),
+    );
+
+    expect(added(before, file.text()).map((line) => line.slice(0, 3))).toEqual([
+      ['c', source(2), target(2)],
+      ['e', source(3), target(3)],
+      ['u', source(4), target(4)],
+      ['a', expect.any(String)],
+    ]);
+    expect(outcome).toMatchObject({
+      calls: 0,
+      heard: [{ objectApiName: 'Contact', rows: 1 }],
+      found: [],
+      notFound: [],
+      uncertain: [],
+    });
+    expect(org.queries).toEqual([]);
+    expect(callsInFlight(file)).toBe(0);
+    expect(inFlightLines(outcome, 'TGT', 'removal')).toEqual([
+      expect.stringMatching(
+        /^the run's journal was cut before the last records it wrote, .*: 1 Contact$/,
+      ),
+    ]);
+  });
+
+  it('looks in the target for the rows whose answer the run lost too, and for a call it says nothing of', async () => {
+    for (const kept of [
+      { table: table([2]), created: created([2]), existing: [], mayHaveBeenWritten: created([3]) },
+      { table: {}, created: [], existing: [] },
+    ]) {
+      const file = memoryRunFile(journalOf([], [2, 3]));
+      const org = targetHolding([held(2), held(3)]);
+      const outcome = await reconcileInFlight(file, org, undefined, heardAnswersOf(kept));
+
+      expect(outcome.calls).toBe(1);
+      expect(ForgeRunStore.open(file).targetOf(source(2))).toBe(target(2));
+      expect(ForgeRunStore.open(file).targetOf(source(3))).toBe(target(3));
+      expect(org.queries.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('owes a row written over a record the lookups it went in without, and keeps the records a job wrote for no row', async () => {
+    const disk = memoryRunFile(HEAD);
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(new Date(SENT_AT));
+    const fields = fingerprintFields([contact(2)]);
+    const owes = [{ field: 'ReportsToId', sourceRefId: source(9) }];
+    store.sent(
+      'Contact',
+      fields,
+      [{ sourceId: source(2), fingerprint: rowFingerprint(contact(2), fields), owes }],
+      new Date(SENT_AT),
+    );
+    store.flush();
+    const before = disk.text();
+    const outcome = await reconcileInFlight(
+      disk,
+      targetHolding([]),
+      undefined,
+      heardAnswersOf({
+        table: table([2]),
+        created: [],
+        existing: [],
+        unattributed: [
+          { objectApiName: 'Contact', ids: [target(7), target(2)] },
+          { objectApiName: 'Case', ids: [idOf('500T', 1)] },
+        ],
+      }),
+    );
+
+    expect(added(before, disk.text())).toEqual([
+      ['n', 'Contact', [target(7)]],
+      ['u', source(2), target(2), 'Contact'],
+      ['o', 'Contact', target(2), source(2), 'ReportsToId', source(9), 0],
+      ['a', expect.any(String)],
+    ]);
+    expect(outcome.heard).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
   });
 });
 

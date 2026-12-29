@@ -11,7 +11,12 @@ import {
   type ForgeRunJournalIds,
   type ForgeRunJournalRead,
 } from './ForgeRunJournal.js';
-import { entryWithRowsFound, interruptedRunOf, planWithRowsFound } from './journalEntry.js';
+import {
+  entryWithRowsFound,
+  heardInEntry,
+  interruptedRunOf,
+  planWithRowsFound,
+} from './journalEntry.js';
 
 const GRAPH = { nodes: [], edges: [] } as unknown as ForgeGraph;
 const ACCOUNT = { source: '001000000000001AAA', target: '001000000000901AAA' };
@@ -107,6 +112,50 @@ describe('a run’s entry once its lost calls were looked for', () => {
       { objectApiName: 'Case', count: 2 },
       { objectApiName: 'Account', count: 1 },
     ]);
+  });
+
+  it('keeps the ids it alone names, which the disk refused its journal', async () => {
+    const refused = { source: '001000000000007AAA', target: '001000000000907AAA' };
+    const updated = await entryWithRowsFound(
+      {
+        ...entry,
+        idRemapTable: { ...entry.idRemapTable, [refused.source]: refused.target },
+        idRemapCreated: [{ objectApiName: 'Account', sourceIds: [ACCOUNT.source, refused.source] }],
+        unattributed: [{ objectApiName: 'Case', ids: [caseOf(0), caseOf(5), caseOf(9)] }],
+      },
+      journalOf(async () => ids),
+      rows,
+    );
+
+    expect(updated).toMatchObject({
+      createdCount: 3,
+      idRemapCount: 3,
+      idRemapTable: { ...ids.table, [refused.source]: refused.target },
+      idRemapCreated: [
+        { objectApiName: 'Account', sourceIds: [ACCOUNT.source, refused.source] },
+        { objectApiName: 'Case', sourceIds: ['500000000000001AAA'] },
+      ],
+      // The last is the case a row was matched to since.
+      unattributed: [{ objectApiName: 'Case', ids: [caseOf(0), caseOf(5)] }],
+    });
+  });
+
+  it('says what it names of the calls the journal names no answer of, and nothing without ids', () => {
+    expect(heardInEntry(undefined)).toBeUndefined();
+    expect(heardInEntry({ ...entry, idRemapTable: undefined })).toBeUndefined();
+    const heard = heardInEntry({
+      ...entry,
+      idRemapTable: { s1: 't1', s2: 't2', s3: 't3' },
+      idRemapCreated: [{ objectApiName: 'Case', sourceIds: ['s1'] }],
+      idRemapExisting: ['s2'],
+      mayHaveBeenWritten: [{ objectApiName: 'Case', sourceIds: ['s4'] }],
+    });
+    expect([...(heard?.records ?? [])].map(([id, { kind }]) => [id, kind])).toEqual([
+      ['s1', 'created'],
+      ['s2', 'existing'],
+      ['s3', 'updated'],
+    ]);
+    expect([...(heard?.lost ?? [])]).toEqual(['s4']);
   });
 
   it('is raised by them when its ids stay in the journal, and the plan kept of it as well', async () => {

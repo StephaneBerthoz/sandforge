@@ -35,6 +35,11 @@ export class HeldRunFile implements RunFile {
     return this.held.length > 0;
   }
 
+  /** The bytes the disk holds: a line that ends past them is in memory alone. */
+  get onDisk(): number {
+    return this.file.size();
+  }
+
   size(): number {
     return this.file.size() + this.held.length;
   }
@@ -64,16 +69,20 @@ export class HeldRunFile implements RunFile {
     return Buffer.concat([this.file.read(offset, onDisk - offset), ofHeld]);
   }
 
-  close(): void {
-    if (this.held.length > 0) {
-      const before = this.file.size();
-      try {
-        this.file.append(this.held);
-      } catch {
-        // Still refused: what is held is told as not written (`unwritten`).
-      }
-      this.held = Buffer.from(this.held.subarray(this.file.size() - before));
+  /** Give the disk what is held once more, as the file is about to be let go. */
+  retry(): void {
+    if (this.held.length === 0) return;
+    const before = this.file.size();
+    try {
+      this.file.append(this.held);
+    } catch {
+      // Still refused: what is held is told as not written (`unwritten`).
     }
+    this.held = Buffer.from(this.held.subarray(this.file.size() - before));
+  }
+
+  close(): void {
+    this.retry();
     this.file.close();
   }
 }

@@ -94,6 +94,23 @@ describe('what a run says of the records a job wrote under no row', () => {
     });
   });
 
+  it('names them beside their count once the disk refused lines of the journal, which may be theirs', () => {
+    const kept = memoryRunFile();
+    const store = ForgeRunStore.open({
+      ...kept,
+      append: () => {
+        throw new Error('ENOSPC: no space left on device');
+      },
+    });
+    insertCallsIn(store).unattributed?.('Contact', [WRITTEN]);
+    store.flush();
+
+    expect(unattributedCountOf(store)).toEqual({
+      unattributed: [{ objectApiName: 'Contact', ids: [WRITTEN] }],
+      unattributedCount: [{ objectApiName: 'Contact', count: 1 }],
+    });
+  });
+
   it('leaves to the parts before what their jobs wrote', () => {
     const { store, lines } = opened();
     insertCallsIn(store).unattributed?.('Contact', [WRITTEN]);

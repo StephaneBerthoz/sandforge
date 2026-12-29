@@ -74,11 +74,15 @@ export function unattributedOf(store: ForgeRunStore | undefined): UnattributedSa
   return unattributed.length > 0 ? { unattributed } : {};
 }
 
-/** Those of the part `store` writes, counted; nothing when there are none. */
+/**
+ * Those of the part `store` writes, counted, and by id once the disk refused
+ * lines of its journal, which may be theirs; nothing when there are none.
+ */
 export function unattributedCountOf(store: ForgeRunStore | undefined): UnattributedSaid {
   const unattributed = store?.unattributed() ?? [];
   return unattributed.length > 0
     ? {
+        ...(store?.unwritten !== undefined ? { unattributed } : {}),
         unattributedCount: unattributed.map(({ objectApiName, ids }) => ({
           objectApiName,
           count: ids.length,

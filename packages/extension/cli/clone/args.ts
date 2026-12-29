@@ -804,10 +804,12 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          --list-objects or --rehearse.
   --resume <journal|id>  take up where it stopped a run that did not end — a
                          Ctrl-C, a failure, a process killed — from its journal:
-                         its file, or its run id in the journal directory. Each
-                         record that run wrote is linked to and never written
-                         again, the lookups and statuses it still owed are
-                         given, and the rest is written. The same record, orgs,
+                         its file, or its run id in the journal directory, or
+                         the summary that run wrote (--summary, or --json saved
+                         to a file), which names what the journal could not
+                         take. Each record that run wrote is linked to and
+                         never written again, the lookups and statuses it still
+                         owed are given, and the rest is written. The same record, orgs,
                          depth, choices and flags as the run it takes up, or it
                          is refused; a run that ended is refused too. Every run
                          that writes keeps its journal there (see
@@ -2806,7 +2808,9 @@ function resumeArg(args: readonly string[]): string | undefined {
   if (at < 0) return undefined;
   const value = args[at + 1];
   if (value === undefined || value.startsWith('--')) {
-    process.stderr.write('--resume takes the journal of the run to take up, or its run id.\n');
+    process.stderr.write(
+      '--resume takes the journal of the run to take up, its run id or its summary.\n',
+    );
     process.exit(2);
   }
   const without = ['--dry-run', '--rehearse', '--list-objects'].filter((flag) =>
