@@ -641,6 +641,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.syncEarlierRunOpen.explanation', 'errors.syncEarlierRunOpen.action'],
   },
+  // A run refused because an earlier one anonymized the field an upsert of it
+  // matches on: it would write the copies that run made a second time. Under
+  // the host's message, which names the object, the field and that run's file.
+  SYNC_KEY_ANONYMIZED: {
+    severity: 'error',
+    own: true,
+    keys: ['errors.syncKeyAnonymized.explanation', 'errors.syncKeyAnonymized.action'],
+  },
   // A run refused because another run of its saved configuration into the same
   // org goes on, and both would create the same records: the panel says to wait
   // for it or cancel it, under the host's message, which names since when.

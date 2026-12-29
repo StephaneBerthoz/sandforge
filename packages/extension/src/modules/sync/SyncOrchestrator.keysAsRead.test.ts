@@ -6,7 +6,10 @@
  * one does. Matched on, it goes as read, run after run, and no record is
  * written a second time.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
@@ -14,6 +17,12 @@ import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { scopeFingerprint, type SyncDeltaStore, type SyncWatermark } from './SyncDelta.js';
+import {
+  nodeSyncRunCreations,
+  syncMatchFieldsOf,
+  type SyncRunCreations,
+} from './SyncRunCreations.js';
+import { SYNC_KEY_ANONYMIZED } from './earlierKeys.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
 
@@ -359,5 +368,123 @@ describe('SyncOrchestrator, a name an upsert may match on', () => {
     const second = await run(asked, delta);
     expect(second.objectResults[1].delta?.read).toBe('delta');
     expect(names()).toHaveLength(2);
+  });
+});
+
+describe('SyncOrchestrator, the key of a configuration changed between two runs', () => {
+  let dir: string;
+  let files: SyncRunCreations;
+  let count = 0;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-keys-'));
+    files = nodeSyncRunCreations(dir);
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** What a run keeps on this machine, and reads of the runs before it, as a caller gives it. */
+  const keeping = (asked: SyncConfig): Partial<SyncOrchestratorDeps> => ({
+    creations: files.recorder({
+      runId: `run-${++count}`,
+      configId: asked.id,
+      configName: asked.name,
+      sourceOrgId: asked.sourceOrgId,
+      targetOrgId: asked.targetOrgId,
+      matchFields: syncMatchFieldsOf(asked.objects),
+    }),
+    earlierRuns: {
+      list: () => files.list(),
+      pathOf: (runId) => `${runId}.ndjson`,
+      target: { targetOrgId: asked.targetOrgId },
+      wayOut: (file) => `take back ${file}`,
+    },
+  });
+  const runKept = (asked: SyncConfig, over: Partial<SyncOrchestratorDeps> = {}) =>
+    run(asked, { ...keeping(asked), ...over });
+  const standard = { anonymization: { mode: 'standard' as const } };
+  const byName = config({ operation: 'upsert', externalIdField: 'Name' });
+  const byKey = config({ operation: 'upsert', externalIdField: 'Ext_Id__c' });
+
+  it.each([
+    ['anonymizes', {}],
+    ['does not', standard],
+  ])(
+    'refuses an upsert on a name an earlier run anonymized, and its dry run, when the run %s: no copy is made twice',
+    async (_which, over) => {
+      const first = `run-${count + 1}.ndjson`;
+      await runKept(config({}));
+      const copied = names();
+      expect(copied[0]).not.toMatch(OF_MARIE);
+
+      const said =
+        `1 Opportunity record an earlier run copied and anonymized (${first}) no longer holds the ` +
+        "source's value in Name: matched on it, it would be written a second time. Match " +
+        'Opportunity on a field no run anonymizes, such as an External ID; or take back ' +
+        `${first}, then run again. Nothing was written.`;
+      const held = structuredClone(target.held);
+      await expect(runKept(byName, over)).rejects.toMatchObject({
+        code: SYNC_KEY_ANONYMIZED,
+        message: said,
+      });
+      const simulated = await new SyncOrchestrator(deps({ ...keeping(byName), ...over })).simulate(
+        byName,
+      );
+      expect(simulated).toMatchObject({ error: said, errorCode: SYNC_KEY_ANONYMIZED });
+      expect(target.held).toEqual(held);
+
+      // Its two ways out: another key, or the run taken back.
+      const other = await runKept(byKey, over);
+      expect(other.status).toBe('success');
+      expect(names()).toHaveLength(2);
+      target.held.Opportunity = [];
+      expect((await runKept(byName, over)).status).toBe('success');
+      expect(names()).toEqual([`Contrat ${PERSONAL}`, 'Marie Galante, lot 12']);
+    },
+  );
+
+  it('refuses it on the fields of a key too, and not a name the run replaced nothing in', async () => {
+    const byBoth = config({ operation: 'upsert', matchKey: ['Name', 'StageName'] });
+    await runKept(config({}));
+    await expect(runKept(byBoth)).rejects.toMatchObject({ code: SYNC_KEY_ANONYMIZED });
+    expect(names()).toHaveLength(2);
+
+    source.Opportunity = [source.Opportunity[1]];
+    expect((await runKept(byBoth)).status).toBe('success');
+    expect((await runKept(byName)).status).toBe('success');
+    expect(names()).toHaveLength(2);
+  });
+
+  it('writes over the record that holds the name, where an older run already made one more', async () => {
+    await runKept(config({}));
+    target.insert('Opportunity', [SOURCE().Opportunity[0]]);
+
+    const result = await runKept(byName);
+
+    expect(result.status).toBe('success');
+    expect(names()).toHaveLength(3);
+  });
+
+  it('leaves as read still a name an earlier run matched on, so that the configuration may go back to it', async () => {
+    await runKept(byName);
+    const changed = await runKept(byKey);
+    expect(changed.anonymization?.shortTexts?.Opportunity).toEqual(['NextStep', 'StageName']);
+    expect(names()).toEqual([`Contrat ${PERSONAL}`, 'Marie Galante, lot 12']);
+
+    expect((await runKept(byName)).status).toBe('success');
+    expect(names()).toHaveLength(2);
+
+    // Another configuration never matched on it.
+    await runKept({ ...byKey, id: 'config-2' });
+    expect(names()[0]).not.toMatch(OF_MARIE);
+  });
+
+  it('replaces the name an earlier run that copied everything as read matched on', async () => {
+    await runKept(byName, standard);
+    await runKept(byKey);
+
+    expect(names()).toHaveLength(2);
+    expect(names()[0]).not.toMatch(OF_MARIE);
   });
 });

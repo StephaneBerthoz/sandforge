@@ -76,6 +76,8 @@ interface SyncOrgs {
   limits?: Record<string, unknown>;
   /** Why the source gave no count of its accounts, which it gives all the same when they are read. */
   countFails?: string;
+  /** The accounts the target holds. */
+  held?: Array<Record<string, unknown>>;
   /**
    * Why sf could not show TGT, when it could not: made as sf is asked, as
    * the real one is, which notes its code as it is made.
@@ -121,6 +123,7 @@ function syncOrgs(over: SyncOrgs = {}): ArrangedOrgs {
       if (soql.includes('FROM Account') && side === 'source') {
         return page(SOURCE_IDS.map((Id, n) => ({ Id, Name: `Account ${n + 1}` })));
       }
+      if (/ FROM Account WHERE Id IN /.test(soql)) return page(over.held ?? []);
       return page([]);
     },
     queryMore: async () => page([]),
@@ -267,6 +270,46 @@ function leftPartWay(): string {
       .join('\n') + '\n',
   );
   return file;
+}
+
+/** The copy an earlier run made of the first account, whose name it anonymized. */
+const ANONYMIZED_COPY = { Id: '001000000000020AAA', Name: 'Nettle & Sons' };
+
+/**
+ * A sync of the accounts matched on their name, once an earlier run of the
+ * line copied one of them into TGT and anonymized it, its file in the
+ * command's folder of runs.
+ */
+function matchedOnAnonymizedName(): string[] {
+  const runs = join(dir, 'sync-runs');
+  mkdirSync(runs, { recursive: true });
+  const at = new Date(Date.now() - 60_000).toISOString();
+  writeFileSync(
+    join(runs, 'sandforge-sync-anonymized.ndjson'),
+    [
+      {
+        run: {
+          runId: 'sandforge-sync-anonymized',
+          configId: 'sandforge-sync',
+          configName: 'sandforge-sync',
+          sourceOrgId: 'SRC',
+          targetOrgId: '00D000000000002AAA',
+          targetAlias: 'TGT',
+          targetOrganizationId: '00D000000000002AAA',
+          startedAt: at,
+          answersNameJobs: true,
+          namesNotAsRead: true,
+        },
+      },
+      { notAsRead: { object: 'Account', anonymized: ['Name'] } },
+      { created: { object: 'Account', ids: [ANONYMIZED_COPY.Id], at } },
+      { copies: { object: 'Account', pairs: [[SOURCE_IDS[0], ANONYMIZED_COPY.Id]] } },
+      { end: { at, status: 'success' } },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join('\n') + '\n',
+  );
+  return ['--source', 'SRC', '--target', 'TGT', '--object', 'Account:Name'];
 }
 
 /**
@@ -422,6 +465,17 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     ],
     exit: FAILED_EXIT,
     // Stopped there, as the run is: what the earlier run left would be copied again.
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'accounts matched on the name an earlier run anonymized',
+    code: 'SYNC_KEY_ANONYMIZED',
+    refusalClass: 'SyncRunRefused',
+    line: [],
+    lineIs: matchedOnAnonymizedName,
+    orgs: { held: [ANONYMIZED_COPY] },
+    exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },

@@ -474,12 +474,16 @@ let detector: PIIDetector | undefined;
  * @param target - The target's describe of the object.
  * @param classified - The target fields the source's classification reaches (`classifiedTargetsOf`).
  * @param matchField - The field the write matches on, or the fields of its key.
+ * @param matchedBefore - In lower case, those an earlier run of the
+ *   configuration matched on (`EarlierKeys.matchedBefore`): a text no rule
+ *   names among them is left as read still.
  */
 export function syncAnonymizedFieldsOf(
   objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
   target: AnonymizedTarget,
   classified: ReadonlyMap<string, PiiClassification>,
   matchField: string | readonly string[],
+  matchedBefore: ReadonlySet<string> = new Set(),
 ): SyncObjectAnonymization {
   const matched = new Set(
     (typeof matchField === 'string' ? [matchField] : matchField).map((f) => f.toLowerCase()),
@@ -541,12 +545,12 @@ export function syncAnonymizedFieldsOf(
     objectApiName,
     candidates.map((field) => ({ ...field, type: field.type ?? '' })),
     [...named, ...keys, ...kept],
-    // What this configuration matches on, and the External IDs, which the
-    // describe's fields do not mark: keys a load finds its records by. Not
-    // every field an upsert may match on (`idLookup`): an opportunity's name
-    // is one, and the person it names went as read in a run that never
-    // matched on it.
-    [...matched, ...(target.externalIds ?? [])],
+    // What this configuration matches on, or did in an earlier run, and the
+    // External IDs, which the describe's fields do not mark: keys a load finds
+    // its records by. Not every field an upsert may match on (`idLookup`): an
+    // opportunity's name is one, and the person it names went as read in a run
+    // that never matched on it.
+    [...matched, ...matchedBefore, ...(target.externalIds ?? [])],
   );
   if (texts.length > 0) {
     result.texts = texts.map((field) => ({
@@ -762,6 +766,8 @@ export class SyncRunAnonymizer {
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   private values = 0;
   private readonly names: SyncNames;
+  /** By object, what earlier runs of the configuration matched on: see {@link keepMatchedBefore}. */
+  private matchedBefore: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   /** The texts left out of the write, by object: see {@link noteTextsLeft}. */
   private readonly textsLeft = new Map<string, number>();
 
@@ -811,6 +817,14 @@ export class SyncRunAnonymizer {
     return kept
       ? new SyncRunAnonymizer(kept.salt, kept.source, classification, objects, deps?.names)
       : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification, objects, deps?.names);
+  }
+
+  /**
+   * Leave as read the texts earlier runs of the configuration matched on
+   * (`EarlierKeys.matchedBefore`): said before the run's first rows.
+   */
+  keepMatchedBefore(fields: ReadonlyMap<string, ReadonlySet<string>>): void {
+    this.matchedBefore = fields;
   }
 
   /** Reads the names of the run's other records, given by {@link namesOf}. */
@@ -1035,6 +1049,7 @@ export class SyncRunAnonymizer {
       target,
       classifiedTargetsOf(objectConfig, classified),
       matchField,
+      this.matchedBefore.get(objectConfig.objectApiName),
     );
   }
 

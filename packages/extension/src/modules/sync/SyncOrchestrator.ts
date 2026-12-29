@@ -53,6 +53,7 @@ import {
   type OwedLookupsPaid,
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
+import { EarlierKeys, SYNC_KEY_ANONYMIZED } from './earlierKeys.js';
 import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
 import type {
@@ -1942,7 +1943,8 @@ export class SyncOrchestrator {
     // mode everything or as the configuration asks: see `syncAnonymization`.
     // Made before the first read is planned: a delta object's watermark
     // recorded under another anonymization has it read whole.
-    const anonymizer = await this.anonymizerOf(config, sortedObjects);
+    const earlierKeys = this.earlierKeysOf(config);
+    const anonymizer = await this.anonymizerOf(config, sortedObjects, earlierKeys);
     const deltaLoad = await this.deltaLoadOf(config, anonymizer);
     // An org replaced since the last run is noted for the runs after this one
     // too, and what the configuration wrote in the target replaced forgotten,
@@ -2016,6 +2018,9 @@ export class SyncOrchestrator {
       throw refuse(earlierUnreadRefusal(open.unread, inserts), SYNC_EARLIER_UNREAD);
     }
     if (open.refusal !== undefined) throw refuse(open.refusal, SYNC_EARLIER_RUN_OPEN);
+    // Nor an upsert on a field an earlier run anonymized: see `earlierKeys`.
+    const lost = await this.keysLost(config, sortedObjects, deltaLoad, earlierKeys);
+    if (lost !== undefined) throw refuse(lost, SYNC_KEY_ANONYMIZED);
     // The records of the objects it matches and never writes, which the
     // lookups of those it writes name: found before anything is counted.
     let matched: MatchedParents;
@@ -4839,12 +4844,54 @@ export class SyncOrchestrator {
   private async anonymizerOf(
     config: SyncConfig,
     objects: readonly SyncObjectConfig[],
+    earlierKeys: EarlierKeys | undefined,
   ): Promise<SyncRunAnonymizer | undefined> {
     if (!syncAnonymizes(config, this.deps.anonymization?.mode)) return undefined;
-    return SyncRunAnonymizer.begin(
+    const anonymizer = await SyncRunAnonymizer.begin(
       this.deps.anonymization,
       objects.map((object) => object.objectApiName),
     );
+    if (earlierKeys) anonymizer.keepMatchedBefore(await earlierKeys.matchedBefore(objects));
+    return anonymizer;
+  }
+
+  /**
+   * Why a run is refused before its first write: an upsert that would find
+   * none of the copies an earlier run made, which that run wrote with the key
+   * anonymized (`EarlierKeys`). The rows are read as the run reads them, for
+   * the objects the runs' files say so of alone: none, for a configuration
+   * whose key did not change.
+   */
+  private async keysLost(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    deltaLoad: DeltaRun | undefined,
+    earlierKeys: EarlierKeys | undefined,
+  ): Promise<string | undefined> {
+    const refusals: string[] = [];
+    for (const object of objects) {
+      if (this.deps.signal?.aborted || !(await earlierKeys?.rewroteKeyOf(object))) continue;
+      const { plan } = await this.readPlan(config, object, deltaLoad);
+      const changedSince =
+        plan?.read === 'delta' ? changedSinceLiteral(plan.since, plan.readAt) : undefined;
+      const { unsettled, sources } = await this.prepare(
+        config,
+        object,
+        new RowsLeftToThePlatform(),
+        plan ? { changedSince, rows: 0, cut: false } : undefined,
+      );
+      const refusal = await earlierKeys?.refusalOf(object, unsettled, sources, async () =>
+        this.deps.describeTargetFields?.(object.objectApiName),
+      );
+      if (refusal !== undefined) refusals.push(refusal);
+    }
+    return refusals.length > 0 ? `${refusals.join(' ')} Nothing was written.` : undefined;
+  }
+
+  /** What the runs kept before one of `config` say of the fields it matches on. */
+  private earlierKeysOf(config: SyncConfig): EarlierKeys | undefined {
+    const { earlierRuns: runs, queryTargetRows: query } = this.deps;
+    return runs && query ? new EarlierKeys(config, { runs, query }) : undefined;
   }
 
   /**
@@ -4946,7 +4993,8 @@ export class SyncOrchestrator {
     // The rows anonymized as the run anonymizes them, which a bidirectional
     // configuration compares with the target's: said once the simulation
     // reads its objects.
-    const anonymizer = await this.anonymizerOf(config, ordered);
+    const earlierKeys = this.earlierKeysOf(config);
+    const anonymizer = await this.anonymizerOf(config, ordered, earlierKeys);
     // What reads the target for the keys of the objects matched on fields,
     // as the run reads it.
     const matchKeys = this.matchKeysOfRun();
@@ -4989,6 +5037,8 @@ export class SyncOrchestrator {
     if (open.refusal !== undefined) {
       return answer({ error: open.refusal, errorCode: SYNC_EARLIER_RUN_OPEN });
     }
+    const lost = await this.keysLost(config, ordered, deltaLoad, earlierKeys);
+    if (lost !== undefined) return answer({ error: lost, errorCode: SYNC_KEY_ANONYMIZED });
     try {
       matched = await this.matchedParentsOf(config, ordered, lookups);
     } catch (err: unknown) {
