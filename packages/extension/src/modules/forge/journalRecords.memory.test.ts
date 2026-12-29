@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { heapMeter } from '../../test/liveMemory.js';
 import { removeRunRecords, type RemovalOrg } from './ForgeRunRemoval.js';
 import { nodeRunFile } from './ForgeRunStore.js';
 import { JournalPart } from './journalRecords.js';
@@ -38,11 +39,8 @@ function writeTheJournal(): void {
   }
 }
 
-/** What the process holds now: its heap, and the buffers outside it. */
-function held(): number {
-  const { heapUsed, arrayBuffers } = process.memoryUsage();
-  return heapUsed + arrayBuffers;
-}
+/** What the process holds now, the garbage collected. */
+const held = heapMeter();
 
 /** The most held at any time since `reset`, sampled as the org is called. */
 const peak = {

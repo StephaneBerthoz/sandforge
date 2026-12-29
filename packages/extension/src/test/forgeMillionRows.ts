@@ -1,5 +1,3 @@
-import { runInNewContext } from 'node:vm';
-import * as v8 from 'node:v8';
 import type { ForgeGraph } from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../modules/forge/ForgeExecutor.js';
 import { WHOLE_ORG_WINDOW } from '../modules/forge/ForgeExecutor.js';
@@ -209,17 +207,6 @@ export function wholeOrgDeps(
     },
   };
   return { deps, sampled };
-}
-
-/** The heap, and the buffers outside it the index's arrays live in, once collected. */
-export function heapMeter(): () => number {
-  v8.setFlagsFromString('--expose-gc');
-  const collect = runInNewContext('gc') as () => void;
-  return () => {
-    collect();
-    const { heapUsed, arrayBuffers } = process.memoryUsage();
-    return heapUsed + arrayBuffers;
-  };
 }
 
 /** The stream a clone of the whole org is given by the orchestrator (`forgeExecuteOptions`). */

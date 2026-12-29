@@ -11,9 +11,9 @@ import {
   SHIPPED,
   invoicesOf,
   wholeOrgDeps,
-  heapMeter,
   wholeOrgStream,
 } from '../../test/forgeMillionRows.js';
+import { heapMeter } from '../../test/liveMemory.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },

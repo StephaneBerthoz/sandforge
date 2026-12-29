@@ -3,7 +3,6 @@ import { BulkApiManager } from '../core/engine/BulkApiManager.js';
 import {
   CURSOR_PAGE,
   graphOfAccounts,
-  heapMeter,
   idOf,
   INVOICE_FIELDS,
   invoicesOf,
@@ -66,15 +65,5 @@ describe('forgeMillionRows', () => {
     expect(second.answers[1]?.id).toBe(idOf('a0T', 1));
     expect(sampled).toMatchObject({ inserted: 60_000, updated: 60_000, jobs: 2, rest: 0 });
     expect([sampled.samples, measures]).toEqual([1, 1]);
-  });
-
-  it('measures what the heap holds, not what was let go', () => {
-    const heapNow = heapMeter();
-    const before = heapNow();
-    const held = new Float64Array(4 * 1024 * 1024);
-    const during = heapNow();
-
-    // 32 MB of numbers held, less the little the measure itself may free.
-    expect(during - before).toBeGreaterThan(held.byteLength * 0.9);
   });
 });

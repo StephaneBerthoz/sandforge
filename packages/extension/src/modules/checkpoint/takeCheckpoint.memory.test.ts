@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { heldWhile } from '../../test/liveMemory.js';
 import type { MemoryOrgRequest, MemoryQueryPage } from '../../test/memoryRemovalOrg.js';
 import {
   RewindTestOrg,
@@ -149,33 +150,24 @@ class HugeOrg extends RewindTestOrg {
 const dir = mkdtempSync(join(tmpdir(), 'sandforge-take-memory-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** What the process holds now: its heap, and the buffers outside it. */
-function held(): number {
-  const { heapUsed, arrayBuffers } = process.memoryUsage();
-  return heapUsed + arrayBuffers;
-}
-
 /** The most `run` held over what was held before it, in bytes, and the longest it kept the process, in milliseconds. */
 async function costOf<T>(
   run: () => Promise<T>,
-): Promise<{ result: T; peak: number; waited: number }> {
-  const before = held();
-  let peak = before;
+): Promise<{ result: T; most: number; waited: number }> {
   let waited = 0;
   let last = performance.now();
-  const sample = (): void => {
+  const beat = (): void => {
     const now = performance.now();
     waited = Math.max(waited, now - last);
     last = now;
-    peak = Math.max(peak, held());
   };
-  const sampling = setInterval(sample, 5);
+  const beating = setInterval(beat, 5);
   try {
-    const result = await run();
-    sample();
-    return { result, peak: peak - before, waited };
+    const { result, most } = await heldWhile(run);
+    beat();
+    return { result, most, waited };
   } finally {
-    clearInterval(sampling);
+    clearInterval(beating);
   }
 }
 
@@ -266,8 +258,8 @@ describeShipped('a checkpoint at the ceiling of one object', () => {
         'SELECT COUNT() FROM Opportunity',
       ]);
 
-      // The rows of a million contacts held together take more than twice this.
-      expect(take.peak).toBeLessThan(300 * MB);
+      // The rows of a million contacts held together take three times this.
+      expect(take.most).toBeLessThan(200 * MB);
       expect(take.waited).toBeLessThan(paced(3_000));
 
       const read = org.pages;
@@ -278,7 +270,7 @@ describeShipped('a checkpoint at the ceiling of one object', () => {
       expect(preview.result.diff.objects).toEqual([]);
       expect(preview.result.diff.unread).toEqual([]);
       expect(org.pages).toBe(read);
-      expect(preview.peak).toBeLessThan(200 * MB);
+      expect(preview.most).toBeLessThan(150 * MB);
       expect(preview.waited).toBeLessThan(paced(5_000));
     },
     paced(240_000),
