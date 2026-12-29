@@ -2,6 +2,7 @@ import type { BaseMessage } from './base.messages.js';
 import type {
   ForgeAnonymizationCategory,
   ForgeClassificationResult,
+  ForgeTextsLikeNames,
   ForgeConfig,
   ForgeExecutionResult,
   ForgeFileCopyOption,
@@ -334,6 +335,16 @@ export interface ForgePlanRequest extends BaseMessage {
  */
 export interface ForgeClassificationRequest extends BaseMessage {
   type: 'forge:classification:request';
+  payload: { sourceOrgId: string; objects: string[] };
+}
+
+/**
+ * `forge:texts-like-names:request`. WebView -> Extension. Which texts of the
+ * objects of a run that anonymizes hold values that read as the first and last
+ * name of a person, counted over the last records of each: a query an object.
+ */
+export interface ForgeTextsLikeNamesRequest extends BaseMessage {
+  type: 'forge:texts-like-names:request';
   payload: { sourceOrgId: string; objects: string[] };
 }
 
@@ -903,6 +914,18 @@ export interface ForgeClassificationResponse extends BaseMessage {
 /** `forge:classification:error`. Extension -> WebView (emitted via sendHandlerError). */
 export interface ForgeClassificationErrorMessage extends BaseMessage {
   type: 'forge:classification:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/** `forge:texts-like-names:response`. Extension -> WebView. The texts that read as names, counted. */
+export interface ForgeTextsLikeNamesResponse extends BaseMessage {
+  type: 'forge:texts-like-names:response';
+  payload: ForgeTextsLikeNames;
+}
+
+/** `forge:texts-like-names:error`. Extension -> WebView (emitted via sendHandlerError). */
+export interface ForgeTextsLikeNamesErrorMessage extends BaseMessage {
+  type: 'forge:texts-like-names:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

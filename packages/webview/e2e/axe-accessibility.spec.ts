@@ -3489,6 +3489,37 @@ for (const theme of SCANNED_THEMES) {
       await page.getByTestId('anonymization-switch').check();
       await expect(page.getByTestId('anonymization-preset-select')).toBeVisible();
       expectNoViolations(await checkAccessibility(page));
+
+      // The texts that read as names, once the classification of the same org is read.
+      await answerAll(page, 'forge:classification:request', 'forge:classification:response', {
+        objects: [],
+        requests: 1,
+        refused: [],
+      });
+      await expect(page.getByTestId('texts-like-names-reading')).toBeVisible();
+      await answerAll(page, 'forge:texts-like-names:request', 'forge:texts-like-names:response', {
+        rowsMost: 200,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            rows: 200,
+            fields: [{ fieldApiName: 'Referred_By__c', count: 12 }],
+          },
+        ],
+        requests: 2,
+        refused: [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }],
+        notRead: [],
+      });
+      await expect(page.getByTestId('texts-like-names-Contact.Referred_By__c')).toContainText(
+        '12 of 200 rows read',
+      );
+      await expect(page.getByTestId('tab-anonymization')).toContainText('To read');
+      await toMiddle(page, 'texts-like-names');
+      const names = await checkAccessibility(page);
+      expectNoViolations(names);
+      expect(
+        await contrastMeasuredIn(page, names, '[data-testid="texts-like-names"]'),
+      ).toBeGreaterThan(0);
     });
 
     test('Forge results verifying what the run wrote: asked, read, and the verdict with what it found', async ({

@@ -236,10 +236,29 @@ export function gapsRowSaid(
   return { summary: t('forgeRun.gaps.none'), state: 'ready' };
 }
 
-/** The anonymization part of the Personal data row. */
-export function anonymizationRowSaid(
+/** What the anonymization part of the Personal data row is told. */
+export interface AnonymizationRowInput {
+  personalFields: number;
+  anonymizes: boolean;
+  /** The texts no rule replaces that hold what reads as someone's name. */
+  textsLikeNames?: number;
+}
+
+/** The anonymization part of the Personal data row, the texts to look at after it. */
+export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
+  const fields = personalFieldsSaid(t, input);
+  const texts = input.anonymizes ? (input.textsLikeNames ?? 0) : 0;
+  if (texts === 0) return fields;
+  return {
+    summary: `${fields.summary} ${t('forgeRun.review.row.anonymization.texts', { count: texts })}`,
+    state: 'toRead',
+  };
+}
+
+/** The personal fields found, and whether the run anonymizes them. */
+function personalFieldsSaid(
   t: TFunction,
-  { personalFields, anonymizes }: { personalFields: number; anonymizes: boolean },
+  { personalFields, anonymizes }: AnonymizationRowInput,
 ): ReviewRowSaid {
   if (personalFields === 0) {
     return { summary: t('forgeRun.review.row.anonymization.none'), state: 'ready' };
@@ -294,7 +313,7 @@ const PRESSING: readonly ReviewRowState[] = ['decide', 'failed', 'toRead', 'work
  */
 export function personalDataRowSaid(
   t: TFunction,
-  anonymization: { personalFields: number; anonymizes: boolean },
+  anonymization: AnonymizationRowInput,
   compliance: ComplianceRowStatus,
 ): ReviewRowSaid {
   const anonymized = anonymizationRowSaid(t, anonymization);

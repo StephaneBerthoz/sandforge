@@ -176,6 +176,19 @@ function createMockOrchestrator(): ForgeOrchestrator {
       requests: 2,
       refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
     })),
+    readTextsLikeNames: vi.fn(async () => ({
+      rowsMost: 200,
+      objects: [
+        {
+          objectApiName: 'Case',
+          rows: 40,
+          fields: [{ fieldApiName: 'Referred_By__c', count: 12 }],
+        },
+      ],
+      requests: 1,
+      refused: [],
+      notRead: [],
+    })),
   } as unknown as ForgeOrchestrator;
 }
 
@@ -4853,6 +4866,51 @@ describe('ForgeHandler', () => {
         .mocked(deps.broker.postToWebview)
         .mock.calls.map((c) => (c[0] as BaseMessage).type);
       expect(types).toContain('forge:classification:error');
+    });
+  });
+
+  describe('forge:texts-like-names:request', () => {
+    /** What the handler posted of a type. */
+    const posted = (type: string) =>
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map((c) => c[0] as BaseMessage & { payload?: unknown; correlationId?: string })
+        .find((m) => m.type === type);
+
+    it("answers which texts of the run's objects read as names, by a count", async () => {
+      handler.setForgeOrchestrator(orchestrator);
+      const msg = buildMsg('forge:texts-like-names:request', {
+        sourceOrgId: 'org-source',
+        objects: ['Case'],
+      });
+      expect(await handler.handle(msg)).toBe(true);
+      expect(orchestrator.readTextsLikeNames).toHaveBeenCalledWith(
+        'org-source',
+        ['Case'],
+        expect.anything(),
+      );
+      const reply = posted('forge:texts-like-names:response');
+      expect(reply?.correlationId).toBe(msg.id);
+      expect(reply?.payload).toMatchObject({
+        rowsMost: 200,
+        objects: [{ objectApiName: 'Case', rows: 40 }],
+      });
+    });
+
+    it('says it could not be read, and refuses an object name that is not one', async () => {
+      handler.setForgeOrchestrator(orchestrator);
+      vi.mocked(orchestrator.readTextsLikeNames).mockResolvedValueOnce(undefined);
+      const ask = (objects: string[]) =>
+        handler.handle(
+          buildMsg('forge:texts-like-names:request', { sourceOrgId: 'org-source', objects }),
+        );
+      await ask(['Case']);
+      expect(posted('forge:texts-like-names:error')?.payload).toMatchObject({
+        code: 'TEXTS_LIKE_NAMES_ERROR',
+        retryable: true,
+      });
+      await ask(["Case' OR Name != '"]);
+      expect(orchestrator.readTextsLikeNames).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -13,7 +13,9 @@ import {
   orgClassifiedFieldsOf,
 } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import type { ForgeClassificationState } from './useForgeClassification';
+import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
 
 /** All anonymization categories in display order. */
 const CATEGORIES: ForgeAnonymizationCategory[] = [
@@ -55,6 +57,8 @@ const CATEGORY_LABEL_KEYS: Record<ForgeAnonymizationCategory, string> = {
 export interface ReviewAnonymizationTabProps {
   /** Review's read of how the source org classifies the run's fields (`useForgeClassification`). */
   classification?: ForgeClassificationState;
+  /** Review's read of the texts no rule replaces that read as someone's name (`useForgeTextsLikeNames`). */
+  textsLikeNames?: ForgeTextsLikeNamesState;
 }
 
 /**
@@ -189,11 +193,12 @@ const ReviewOrgClassification: React.FC<{
  *
  * Opens on the switch that anonymizes the fields discovery found personal,
  * for the run Review shows; on, the fields the source org classifies as
- * personal, then a table with one row per PII category and a dropdown to
+ * personal, the texts no rule replaces that read as someone's name, then a table with one row per PII category and a dropdown to
  * select the anonymization method for each category.
  */
 export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
   classification,
+  textsLikeNames,
 }) => {
   const { t } = useTranslation();
   const rules = useForgeStore((s) => s.anonymizationRules);
@@ -227,6 +232,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
         </p>
       )}
       {anonymizePII && <ReviewOrgClassification graph={graph} state={classification} />}
+      {anonymizePII && textsLikeNames && <ReviewTextsLikeNames read={textsLikeNames} />}
       {anonymizePII && (
         <ReviewAnonymizationMethods
           piiFieldCount={piiFieldCount}

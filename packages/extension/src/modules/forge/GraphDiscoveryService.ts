@@ -1,5 +1,6 @@
 import type {
   ForgeClassificationResult,
+  ForgeTextsLikeNames,
   ForgeConfig,
   ForgeGraph,
   ForgeGraphNode,
@@ -28,6 +29,7 @@ import type { CreateFacts } from './targetCreators.js';
 import { discoverWholeOrg, refusedByTheOrg } from './WholeOrgDiscovery.js';
 import { isMasterDetailLookup } from './masterDetail.js';
 import type { ForgeClassificationDeps } from './forgeClassification.js';
+import type { TextsLikeNamesDeps } from './textsLikeNames.js';
 import { readForgeClassification } from './forgeClassification.js';
 
 /** Describe result for an object returned by the org connection. */
@@ -169,6 +171,11 @@ export interface GraphDiscoveryDeps {
    * beside the detector's. Absent, the org's classification is never read.
    */
   readFieldClassification?: ForgeClassificationDeps['readFieldClassification'];
+  /**
+   * One page of a query of the source: what Review reads the texts of a run
+   * that anonymizes with (`readTextsLikeNames`). Absent, they are not read.
+   */
+  queryRows?: TextsLikeNamesDeps['queryRows'];
 }
 
 /**
@@ -980,6 +987,22 @@ export class GraphDiscoveryService {
       objectApiNames,
       signal,
     );
+  }
+
+  /**
+   * Which texts of the objects a run writes hold values that read as someone's
+   * full name, as Review asks for it once the run anonymizes
+   * (`readTextsLikeNames`). Undefined when the session reads no records.
+   */
+  async readTextsLikeNames(
+    sourceOrgId: string,
+    objectApiNames: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ForgeTextsLikeNames | undefined> {
+    const { queryRows, describeObject } = this.deps;
+    if (queryRows === undefined) return undefined;
+    const { readTextsLikeNames } = await import('./textsLikeNames.js');
+    return readTextsLikeNames({ describeObject, queryRows }, sourceOrgId, objectApiNames, signal);
   }
 
   /**

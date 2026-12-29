@@ -411,6 +411,7 @@ import type {
   ForgeRecordAsApexRequest,
   ForgePlanRequest,
   ForgeClassificationRequest,
+  ForgeTextsLikeNamesRequest,
   ForgeComplianceRequest,
   ForgeMetadataDiffRequest,
   ForgeRehearseRequest,
@@ -453,6 +454,8 @@ import type {
   ForgePlanErrorMessage,
   ForgeClassificationResponse,
   ForgeClassificationErrorMessage,
+  ForgeTextsLikeNamesResponse,
+  ForgeTextsLikeNamesErrorMessage,
   ForgeComplianceResponse,
   ForgeComplianceErrorMessage,
   ForgeMetadataDiffResponse,
@@ -897,6 +900,7 @@ export type WebViewToExtensionMessage =
   | ForgeRecordAsApexRequest
   | ForgePlanRequest
   | ForgeClassificationRequest
+  | ForgeTextsLikeNamesRequest
   | ForgeComplianceRequest
   | ForgeMetadataDiffRequest
   | ForgeRehearseRequest
@@ -1234,6 +1238,8 @@ export type ExtensionToWebViewMessage =
   | ForgePlanErrorMessage
   | ForgeClassificationResponse
   | ForgeClassificationErrorMessage
+  | ForgeTextsLikeNamesResponse
+  | ForgeTextsLikeNamesErrorMessage
   | ForgeComplianceResponse
   | ForgeComplianceErrorMessage
   | ForgeMetadataDiffResponse

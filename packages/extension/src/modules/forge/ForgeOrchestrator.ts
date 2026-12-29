@@ -1,6 +1,7 @@
 import { TypedEventEmitter } from '../../core/common/TypedEventEmitter.js';
 import type {
   ForgeClassificationResult,
+  ForgeTextsLikeNames,
   ForgeConfig,
   ForgeFileCopyOption,
   ForgeGraph,
@@ -250,6 +251,18 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     signal?: AbortSignal,
   ): Promise<ForgeClassificationResult | undefined> {
     return this.deps.discoveryService.readClassification(sourceOrgId, objectApiNames, signal);
+  }
+
+  /**
+   * The texts of a run's objects that hold what reads as someone's full name
+   * — see {@link GraphDiscoveryService.readTextsLikeNames}.
+   */
+  readTextsLikeNames(
+    sourceOrgId: string,
+    objectApiNames: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ForgeTextsLikeNames | undefined> {
+    return this.deps.discoveryService.readTextsLikeNames(sourceOrgId, objectApiNames, signal);
   }
 
   /**

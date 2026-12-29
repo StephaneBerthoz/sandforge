@@ -6216,7 +6216,9 @@
           "on_one": "{{count}} campo personal encontrado, anonimizado al escribirlo la ejecución.",
           "on_other": "{{count}} campos personales encontrados, anonimizados al escribirlos la ejecución.",
           "off_one": "{{count}} campo personal encontrado, escrito tal como lo tiene el origen.",
-          "off_other": "{{count}} campos personales encontrados, escritos tal como los tiene el origen."
+          "off_other": "{{count}} campos personales encontrados, escritos tal como los tiene el origen.",
+          "texts_one": "{{count}} campo de texto contiene lo que se lee como un nombre.",
+          "texts_other": "{{count}} campos de texto contienen lo que se lee como un nombre."
         },
         "compliance": {
           "failed": "No se pudo generar el informe de cumplimiento.",
@@ -6389,6 +6391,22 @@
         "executeWaits": "La ejecución espera la clasificación de los campos de la org de origen, que también anonimiza.",
         "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados.",
         "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una casilla de verificación ni una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto."
+      },
+      "textsLikeNames": {
+        "reading": "Leyendo qué textos de estos objetos contienen lo que se lee como un nombre y un apellido…",
+        "error": "No se pudo leer qué textos se leen como el nombre de alguien: {{error}}. Vuelva a abrir la revisión para leerlos.",
+        "foundEverything_one": "{{formatted}} campo de texto contiene valores que se leen como un nombre y un apellido, y ninguna regla lo sustituye. El clon escribe ahí los nombres de las personas que copia; el de cualquier otra persona llega al destino tal cual:",
+        "foundEverything_other": "{{formatted}} campos de texto contienen valores que se leen como un nombre y un apellido, y ninguna regla los sustituye. El clon escribe ahí los nombres de las personas que copia; el de cualquier otra persona llega al destino tal cual:",
+        "foundStandard_one": "{{formatted}} campo de texto contiene valores que se leen como un nombre y un apellido, y ninguna regla lo sustituye: el clon lo copia tal cual.",
+        "foundStandard_other": "{{formatted}} campos de texto contienen valores que se leen como un nombre y un apellido, y ninguna regla los sustituye: el clon los copia tal cual.",
+        "field_one": "{{held}} de {{formatted}} fila leída",
+        "field_other": "{{held}} de {{formatted}} filas leídas",
+        "cover": "Se leyeron las últimas filas de cada objeto en el origen. Una ciudad o un producto de dos palabras también cuenta: mire el campo en el origen. Para que se sustituya, clasifíquelo como personal en Configuración (Compliance Categorization) y vuelva a descubrir; para que no llegue a la copia, deje el campo fuera de las filas de su objeto.",
+        "none_one": "En la {{formatted}} fila leída, ningún otro campo de texto contiene un valor que se lea como un nombre y un apellido.",
+        "none_other": "En las {{formatted}} filas leídas, ningún otro campo de texto contiene un valor que se lea como un nombre y un apellido.",
+        "refused": "Textos no leídos de {{objects}}: {{message}}. Busque ahí usted mismo los nombres escritos como texto.",
+        "notRead_one": "Textos de {{formatted}} objeto no leídos, los más grandes se leen primero: {{objects}}.",
+        "notRead_other": "Textos de {{formatted}} objetos no leídos, los más grandes se leen primero: {{objects}}."
       },
       "everything": "Anonimizar todo: además de los campos que se nombran personales, se anonimizan los nombres de cuentas y empresas, el nombre de un asistente, los sitios web, el resto de la mayoría de las direcciones, una fecha de nacimiento con un nombre como DOB__c y los textos. En un texto se reemplazan los correos, los números de teléfono y los nombres: los del propio registro, los nombres completos de las demás personas del clon y la empresa a la que está vinculado el registro. Un apellido solo, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien que el clon no copia, una dirección postal y cualquier campo que SandForge no reconozca se quedan: lea los textos antes de compartir la copia. Desmarque un campo en el detalle de su objeto para copiarlo tal cual."
     },

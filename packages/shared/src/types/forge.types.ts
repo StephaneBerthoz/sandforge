@@ -875,6 +875,28 @@ export interface ForgeClassificationResult extends ForgeClassificationRead {
 }
 
 /**
+ * The texts of a run's objects whose values read as the first and last name of
+ * a person, as `forge:texts-like-names` answers: counts over the last records
+ * of the source, with the names of the objects and fields, never a value.
+ */
+export interface ForgeTextsLikeNames {
+  /** The most records read of an object. */
+  rowsMost: number;
+  /** Per object read, how many records were, and how many hold such a value in each field that has one. */
+  objects: Array<{
+    objectApiName: string;
+    rows: number;
+    fields: Array<{ fieldApiName: string; count: number }>;
+  }>;
+  /** Queries sent. */
+  requests: number;
+  /** The objects the org refused to read, with its answer. */
+  refused: Array<{ objectApiName: string; message: string }>;
+  /** The objects not read: past the most one read takes, or past its time. */
+  notRead: string[];
+}
+
+/**
  * Why a clone of the whole org leaves an object of the source org out.
  *
  * - `missingInTarget`: the target org has no such object.

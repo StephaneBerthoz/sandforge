@@ -422,6 +422,12 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
             return readOrgClassification(toolingReadOf(conn), objects);
           },
+          // The last records of the run's objects, for Review to count the
+          // texts that read as someone's full name (`forge:texts-like-names`).
+          queryRows: async (orgId, soql) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            return conn.query<Record<string, unknown>>(soql);
+          },
           describeGlobal: async (orgId, signal) => {
             const cached = describeGlobalCache.get(orgId);
             if (cached) return cached;

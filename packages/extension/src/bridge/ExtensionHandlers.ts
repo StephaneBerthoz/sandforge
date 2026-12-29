@@ -1551,6 +1551,7 @@ export class ExtensionHandlers {
         'forge:export-ids:request',
         'forge:plan:request',
         'forge:classification:request',
+        'forge:texts-like-names:request',
         'forge:compliance:request',
         'forge:metadata-diff:request',
         'forge:rehearse:request',

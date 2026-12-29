@@ -1311,6 +1311,7 @@ const FORGE_TYPES = new Set([
   'forge:export-ids:request',
   'forge:plan:request',
   'forge:classification:request',
+  'forge:texts-like-names:request',
   'forge:compliance:request',
   'forge:metadata-diff:request',
   'forge:rehearse:request',
@@ -1336,6 +1337,8 @@ const ROOTS_PREVIEW_TIMEOUT_MS = 60_000;
  * hundreds of them included.
  */
 const CLASSIFICATION_TIMEOUT_MS = 180_000;
+/** Past the time the read itself starts no more objects in: what its last queries may take. */
+const TEXTS_LIKE_NAMES_TIMEOUT_MS = 90_000;
 
 /** Timeout for compliance report generation in milliseconds. */
 const COMPLIANCE_TIMEOUT_MS = 30_000;
@@ -2304,6 +2307,9 @@ export class ForgeHandler implements DomainHandler {
         return true;
       case 'forge:classification:request':
         await this.handleClassificationRequest(msg);
+        return true;
+      case 'forge:texts-like-names:request':
+        await this.handleTextsLikeNamesRequest(msg);
         return true;
       case 'forge:compliance:request':
         await this.handleComplianceRequest(msg);
@@ -9251,6 +9257,36 @@ export class ForgeHandler implements DomainHandler {
         error,
         { code: isTimeout ? 'TIMEOUT' : 'CLASSIFICATION_ERROR', retryable: true },
       );
+    }
+  }
+
+  /**
+   * Answer `forge:texts-like-names:request`: which texts of a run's objects
+   * hold values that read as someone's full name, by a count over the last
+   * records of each. A read only; what the org refuses is in the answer.
+   */
+  private async handleTextsLikeNamesRequest(msg: InboundRequest): Promise<void> {
+    const failed = 'forge:texts-like-names:error';
+    const parsed = parsePayload(classificationRequestPayloadSchema, msg, failed, this.deps);
+    if (!parsed) return;
+    const orchestrator = this.orchestrator;
+    try {
+      const result = orchestrator
+        ? await new TimeoutManager(TEXTS_LIKE_NAMES_TIMEOUT_MS).withTimeout(
+            'forge:texts-like-names',
+            (signal) => orchestrator.readTextsLikeNames(parsed.sourceOrgId, parsed.objects, signal),
+          )
+        : undefined;
+      if (!result) throw new Error('This session cannot read the records of the source org.');
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'forge:texts-like-names:response', { ...result }),
+      );
+    } catch (error: unknown) {
+      const code = error instanceof TimeoutError ? 'TIMEOUT' : 'TEXTS_LIKE_NAMES_ERROR';
+      sendHandlerError(this.deps, 'forge:texts-like-names', failed, msg, error, {
+        code,
+        retryable: true,
+      });
     }
   }
 

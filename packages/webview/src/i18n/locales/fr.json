@@ -6216,7 +6216,9 @@
           "on_one": "{{count}} champ personnel trouvé, anonymisé quand l'exécution l'écrit.",
           "on_other": "{{count}} champs personnels trouvés, anonymisés quand l'exécution les écrit.",
           "off_one": "{{count}} champ personnel trouvé, écrit tel que la source le détient.",
-          "off_other": "{{count}} champs personnels trouvés, écrits tels que la source les détient."
+          "off_other": "{{count}} champs personnels trouvés, écrits tels que la source les détient.",
+          "texts_one": "{{count}} champ texte contient ce qui se lit comme un nom.",
+          "texts_other": "{{count}} champs texte contiennent ce qui se lit comme un nom."
         },
         "compliance": {
           "failed": "Le rapport de conformité n'a pas pu être établi.",
@@ -6389,6 +6391,22 @@
         "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
         "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une case à cocher ni une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet."
+      },
+      "textsLikeNames": {
+        "reading": "Lecture des textes de ces objets, à la recherche de ce qui se lit comme un prénom et un nom…",
+        "error": "Impossible de lire quels textes se lisent comme le nom de quelqu’un : {{error}}. Rouvrez la revue pour relancer la lecture.",
+        "foundEverything_one": "{{formatted}} champ texte contient des valeurs qui se lisent comme un prénom et un nom, et aucune règle ne le remplace. Le clonage y écrit les noms des personnes qu’il copie ; celui de toute autre personne part tel quel vers la cible :",
+        "foundEverything_other": "{{formatted}} champs texte contiennent des valeurs qui se lisent comme un prénom et un nom, et aucune règle ne les remplace. Le clonage y écrit les noms des personnes qu’il copie ; celui de toute autre personne part tel quel vers la cible :",
+        "foundStandard_one": "{{formatted}} champ texte contient des valeurs qui se lisent comme un prénom et un nom, et aucune règle ne le remplace : le clonage le copie tel quel.",
+        "foundStandard_other": "{{formatted}} champs texte contiennent des valeurs qui se lisent comme un prénom et un nom, et aucune règle ne les remplace : le clonage les copie tels quels.",
+        "field_one": "{{held}} sur {{formatted}} ligne lue",
+        "field_other": "{{held}} sur {{formatted}} lignes lues",
+        "cover": "Les dernières lignes de chaque objet de la source ont été lues. Une ville ou un produit de deux mots est compté aussi : regardez le champ dans la source. Pour le faire remplacer, classez-le comme personnel dans la Configuration (Compliance Categorization), puis relancez la découverte ; pour le garder hors de la copie, laissez le champ hors des lignes de son objet.",
+        "none_one": "Dans la {{formatted}} ligne lue, aucun autre champ texte ne contient de valeur qui se lit comme un prénom et un nom.",
+        "none_other": "Dans les {{formatted}} lignes lues, aucun autre champ texte ne contient de valeur qui se lit comme un prénom et un nom.",
+        "refused": "Textes non lus pour {{objects}} : {{message}}. Cherchez-y vous-même les noms saisis en texte.",
+        "notRead_one": "Textes de {{formatted}} objet non lus, les plus gros étant lus d’abord : {{objects}}.",
+        "notRead_other": "Textes de {{formatted}} objets non lus, les plus gros étant lus d’abord : {{objects}}."
       },
       "everything": "Tout anonymiser : outre les champs dits personnels, les noms de comptes et de sociétés, le nom d’un assistant, les sites web, le reste de la plupart des adresses, une date de naissance sous un nom comme DOB__c et les textes sont anonymisés. Dans un texte, les e-mails, les numéros de téléphone et les noms sont remplacés : ceux de l’enregistrement, les noms complets des autres personnes du clonage et la société à laquelle l’enregistrement est lié. Un nom seul, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom de quelqu’un que le clonage ne copie pas, une adresse postale et tout champ que SandForge ne reconnaît pas restent : relisez les textes avant de partager la copie. Décochez un champ dans le détail de son objet pour le copier tel quel."
     },

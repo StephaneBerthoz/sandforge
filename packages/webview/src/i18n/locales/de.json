@@ -6216,7 +6216,9 @@
           "on_one": "{{count}} personenbezogenes Feld gefunden, beim Schreiben anonymisiert.",
           "on_other": "{{count}} personenbezogene Felder gefunden, beim Schreiben anonymisiert.",
           "off_one": "{{count}} personenbezogenes Feld gefunden, geschrieben, wie die Quelle es enthält.",
-          "off_other": "{{count}} personenbezogene Felder gefunden, geschrieben, wie die Quelle sie enthält."
+          "off_other": "{{count}} personenbezogene Felder gefunden, geschrieben, wie die Quelle sie enthält.",
+          "texts_one": "{{count}} Textfeld enthält, was sich wie ein Name liest.",
+          "texts_other": "{{count}} Textfelder enthalten, was sich wie ein Name liest."
         },
         "compliance": {
           "failed": "Der Compliance-Bericht konnte nicht erstellt werden.",
@@ -6389,6 +6391,22 @@
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
         "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt ein Kontrollkästchen oder eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
+      },
+      "textsLikeNames": {
+        "reading": "Es wird gelesen, welche Texte dieser Objekte etwas enthalten, das sich wie ein Vor- und Nachname liest…",
+        "error": "Welche Texte sich wie ein Name lesen, konnte nicht gelesen werden: {{error}}. Öffnen Sie die Überprüfung erneut, um sie zu lesen.",
+        "foundEverything_one": "{{formatted}} Textfeld enthält Werte, die sich wie ein Vor- und Nachname lesen, und keine Regel ersetzt es. Der Klon schreibt dort die Namen der Personen, die er kopiert; der Name jeder anderen Person gelangt unverändert in das Ziel:",
+        "foundEverything_other": "{{formatted}} Textfelder enthalten Werte, die sich wie ein Vor- und Nachname lesen, und keine Regel ersetzt sie. Der Klon schreibt dort die Namen der Personen, die er kopiert; der Name jeder anderen Person gelangt unverändert in das Ziel:",
+        "foundStandard_one": "{{formatted}} Textfeld enthält Werte, die sich wie ein Vor- und Nachname lesen, und keine Regel ersetzt es: Der Klon kopiert es unverändert.",
+        "foundStandard_other": "{{formatted}} Textfelder enthalten Werte, die sich wie ein Vor- und Nachname lesen, und keine Regel ersetzt sie: Der Klon kopiert sie unverändert.",
+        "field_one": "{{held}} von {{formatted}} gelesenen Zeile",
+        "field_other": "{{held}} von {{formatted}} gelesenen Zeilen",
+        "cover": "Gelesen wurden die letzten Zeilen jedes Objekts in der Quelle. Auch ein Ort oder ein Produkt aus zwei Wörtern wird gezählt: Sehen Sie sich das Feld in der Quelle an. Damit es ersetzt wird, klassifizieren Sie es im Setup als personenbezogen (Compliance Categorization) und starten Sie die Ermittlung erneut; um es aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
+        "none_one": "In der {{formatted}} gelesenen Zeile enthält kein anderes Textfeld einen Wert, der sich wie ein Vor- und Nachname liest.",
+        "none_other": "In den {{formatted}} gelesenen Zeilen enthält kein anderes Textfeld einen Wert, der sich wie ein Vor- und Nachname liest.",
+        "refused": "Texte nicht gelesen für {{objects}}: {{message}}. Suchen Sie dort selbst nach Namen, die als Text eingegeben wurden.",
+        "notRead_one": "Texte von {{formatted}} Objekt nicht gelesen, die größten werden zuerst gelesen: {{objects}}.",
+        "notRead_other": "Texte von {{formatted}} Objekten nicht gelesen, die größten werden zuerst gelesen: {{objects}}."
       },
       "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, Websites, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und Texte anonymisiert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen des Klons und die Firma, mit der der Datensatz verknüpft ist. Ein Nachname allein, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Klon nicht kopiert, eine Postanschrift und jedes Feld, das SandForge nicht erkennt, bleiben unverändert: Lesen Sie die Texte, bevor Sie die Kopie weitergeben. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
     },

@@ -471,6 +471,8 @@ const AutomationMessages = [
   msg('forge:plan:request'),
   // How the source org classifies the fields of a run that anonymizes.
   msg('forge:classification:request'),
+  // Which texts of these objects hold values that read as someone's full name.
+  msg('forge:texts-like-names:request'),
   msg('forge:compliance:request'),
   msg('forge:metadata-diff:request'),
   // Rehearses a run: its rows created in the target, every write rolled back.
@@ -523,6 +525,8 @@ const AutomationMessages = [
   msg('forge:plan:error'),
   msg('forge:classification:response'),
   msg('forge:classification:error'),
+  msg('forge:texts-like-names:response'),
+  msg('forge:texts-like-names:error'),
   msg('forge:compliance:response'),
   msg('forge:compliance:error'),
   msg('forge:metadata-diff:response'),

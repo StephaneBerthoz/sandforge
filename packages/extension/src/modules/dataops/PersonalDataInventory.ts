@@ -62,10 +62,10 @@ export const SAMPLE_FIELDS_PER_QUERY = 100;
  * each. The Id order makes every query of a wide object return the same
  * records, which are then put back together.
  */
-async function readSample(
+export async function readSample(
   conn: Pick<OrgSession, 'query'>,
   objectApiName: string,
-  fields: readonly DescribedField[],
+  fields: ReadonlyArray<Pick<DescribedField, 'name'>>,
 ): Promise<Array<Record<string, unknown>>> {
   const byId = new Map<string, Record<string, unknown>>();
   const order: string[] = [];

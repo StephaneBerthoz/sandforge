@@ -309,6 +309,20 @@ describe('the line of each row', () => {
     ).toBe('toRead');
   });
 
+  it('Personal data: is to read where a text no rule replaces reads as a name, on a run that anonymizes', () => {
+    const t = i18n.t as TFunction;
+    const said = { personalFields: 3, anonymizes: true, textsLikeNames: 2 };
+    expect(anonymizationRowSaid(t, said)).toEqual({
+      summary:
+        '3 personal fields found, anonymized as the run writes them. ' +
+        '2 text fields hold what reads as a name.',
+      state: 'toRead',
+    });
+    expect(anonymizationRowSaid(t, { ...said, textsLikeNames: 0 }).state).toBe('ready');
+    expect(anonymizationRowSaid(t, { ...said, anonymizes: false }).summary).not.toContain('reads');
+    expect(anonymizationRowSaid(t, { ...said, personalFields: 0 }).state).toBe('toRead');
+  });
+
   it('Personal data: adds the verdict of the framework chosen, its row standing where the more pressing part stands', () => {
     const t = i18n.t as TFunction;
     const anonymized = { personalFields: 3, anonymizes: true };

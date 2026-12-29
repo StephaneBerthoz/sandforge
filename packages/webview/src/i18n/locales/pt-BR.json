@@ -6216,7 +6216,9 @@
           "on_one": "{{count}} campo pessoal encontrado, anonimizado ao ser gravado pela execução.",
           "on_other": "{{count}} campos pessoais encontrados, anonimizados ao serem gravados pela execução.",
           "off_one": "{{count}} campo pessoal encontrado, gravado como a origem o mantém.",
-          "off_other": "{{count}} campos pessoais encontrados, gravados como a origem os mantém."
+          "off_other": "{{count}} campos pessoais encontrados, gravados como a origem os mantém.",
+          "texts_one": "{{count}} campo de texto contém o que se lê como um nome.",
+          "texts_other": "{{count}} campos de texto contêm o que se lê como um nome."
         },
         "compliance": {
           "failed": "Não foi possível gerar o relatório de conformidade.",
@@ -6389,6 +6391,22 @@
         "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados.",
         "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui uma caixa de seleção ou um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto."
+      },
+      "textsLikeNames": {
+        "reading": "Lendo quais textos destes objetos contêm algo que se lê como nome e sobrenome…",
+        "error": "Não foi possível ler quais textos se leem como o nome de alguém: {{error}}. Abra a revisão de novo para lê-los.",
+        "foundEverything_one": "{{formatted}} campo de texto contém valores que se leem como nome e sobrenome, e nenhuma regra o substitui. O clone grava ali os nomes das pessoas que copia; o de qualquer outra pessoa vai para o destino como está:",
+        "foundEverything_other": "{{formatted}} campos de texto contêm valores que se leem como nome e sobrenome, e nenhuma regra os substitui. O clone grava ali os nomes das pessoas que copia; o de qualquer outra pessoa vai para o destino como está:",
+        "foundStandard_one": "{{formatted}} campo de texto contém valores que se leem como nome e sobrenome, e nenhuma regra o substitui: o clone o copia como está.",
+        "foundStandard_other": "{{formatted}} campos de texto contêm valores que se leem como nome e sobrenome, e nenhuma regra os substitui: o clone os copia como estão.",
+        "field_one": "{{held}} de {{formatted}} linha lida",
+        "field_other": "{{held}} de {{formatted}} linhas lidas",
+        "cover": "Foram lidas as últimas linhas de cada objeto na origem. Uma cidade ou um produto de duas palavras também conta: veja o campo na origem. Para que seja substituído, classifique-o como pessoal na Configuração (Compliance Categorization) e descubra de novo; para mantê-lo fora da cópia, deixe o campo fora das linhas do seu objeto.",
+        "none_one": "Na {{formatted}} linha lida, nenhum outro campo de texto contém um valor que se lê como nome e sobrenome.",
+        "none_other": "Nas {{formatted}} linhas lidas, nenhum outro campo de texto contém um valor que se lê como nome e sobrenome.",
+        "refused": "Textos não lidos de {{objects}}: {{message}}. Procure ali você mesmo os nomes digitados como texto.",
+        "notRead_one": "Textos de {{formatted}} objeto não lidos, os maiores são lidos primeiro: {{objects}}.",
+        "notRead_other": "Textos de {{formatted}} objetos não lidos, os maiores são lidos primeiro: {{objects}}."
       },
       "everything": "Anonimizar tudo: além dos campos apontados como pessoais, são anonimizados os nomes de contas e empresas, o nome de um assistente, os sites, o restante da maioria dos endereços, uma data de nascimento com um nome como DOB__c e os textos. Em um texto, são substituídos os e-mails, os números de telefone e os nomes: os do próprio registro, os nomes completos das outras pessoas do clone e a empresa à qual o registro está vinculado. Um sobrenome sozinho, o primeiro nome sozinho de alguém de quem o registro não trata, o nome de alguém que o clone não copia, um endereço postal e qualquer campo que o SandForge não reconheça ficam: leia os textos antes de compartilhar a cópia. Desmarque um campo no detalhe do seu objeto para copiá-lo como está."
     },

@@ -254,6 +254,11 @@ const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split
 const OF_A_TEXT = setOf(WORDS_OF_A_TEXT);
 const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE);
 
+/** Whether a word, without its case nor its accents, is one a sales or a support team writes in any text: "service", "order". */
+export function isAWordOfWork(word: string): boolean {
+  return OF_A_TEXT.has(word);
+}
+
 /** The fewest letters and digits of what is left of a name: "Air", "SAP" and "3M" are too short to say who. */
 const FEWEST = 4;
 

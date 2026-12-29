@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act, within } from '@testing-library/react';
 import '../../i18n';
 import { ForgeReview } from './ForgeReview';
 import type { ForgeGraphNode, ForgeGraph } from '../../stores/useForgeStore';
@@ -312,17 +312,28 @@ describe('ForgeReview', () => {
     expect(compliance.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('asks for no more as Review opens than the diff, the automation and the gaps', () => {
+  it('asks for no more as Review opens than the texts that read as names, the diff, the automation and the gaps', () => {
     // Seven tabs read nothing until opened, the rows no more: Controls'
     // owners, drawn from the start, would read the target's users on every
     // Review.
     render(<ForgeReview />);
-    expect(mockSendBridgeMessage.mock.calls.map(([type]) => type)).toEqual([
+    const others = [
       'forge:metadata-diff:request',
       'forge:automation:request',
       'forge:gaps:request',
+    ];
+    expect(mockSendBridgeMessage.mock.calls.map(([type]) => type)).toEqual([
+      'forge:texts-like-names:request',
+      ...others,
     ]);
     expect(screen.queryByTestId('review-controls-tab')).toBeNull();
+
+    // A run that does not anonymize has no text to look at.
+    cleanup();
+    mockSendBridgeMessage.mockClear();
+    mockConfig = { ...defaultConfig, anonymizePII: false };
+    render(<ForgeReview />);
+    expect(mockSendBridgeMessage.mock.calls.map(([type]) => type)).toEqual(others);
   });
 
   it("reads the source org's classification as a run that anonymizes opens, and holds Execute and Simulate until it answers", () => {

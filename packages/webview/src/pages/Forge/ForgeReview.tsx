@@ -42,6 +42,7 @@ import { clonesFromRecords, clonesWholeOrg } from './forgeRunConfig';
 import { PERSONAL_AS_IS_ID, ReviewWholeOrgNotes } from './ReviewWholeOrgNotes';
 import { useForgeGaps } from './useForgeGaps';
 import { useForgeClassification } from './useForgeClassification';
+import { useForgeTextsLikeNames } from './useForgeTextsLikeNames';
 import { ReviewGapsRead } from './ReviewGapsRead';
 import { ReviewDiscoveryCost } from './ReviewDiscoveryCost';
 import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
@@ -231,6 +232,8 @@ export const ForgeReview: React.FC = () => {
   // GDPR would be copied as the source holds it.
   const classification = useForgeClassification();
   const classificationReading = classification.pending;
+  // Then which texts no rule replaces read as someone's name: said, waited on by nothing.
+  const textsLikeNames = useForgeTextsLikeNames(classificationReading);
   // The plan, and why it could not be made, are the store's: the input step
   // asks for it as it moves the page here, before this screen's chunk has
   // loaded (useForgeStore's plan listener). After a discovery it is asked
@@ -536,7 +539,11 @@ export const ForgeReview: React.FC = () => {
   });
   const personalDataSaid = personalDataRowSaid(
     t,
-    { personalFields: piiFieldCount, anonymizes: config?.anonymizePII === true },
+    {
+      personalFields: piiFieldCount,
+      anonymizes: config?.anonymizePII === true,
+      textsLikeNames: textsLikeNames.fields.length,
+    },
     compliance,
   );
   const metadataSaid = metadataRowSaid(t, {
@@ -740,7 +747,10 @@ export const ForgeReview: React.FC = () => {
             onToggle={() => toggleRow('anonymization')}
           >
             <div className="flex flex-col gap-4">
-              <ReviewAnonymizationTab classification={classification} />
+              <ReviewAnonymizationTab
+                classification={classification}
+                textsLikeNames={textsLikeNames}
+              />
               <div className="flex flex-col gap-2 border-t border-subtle pt-3">
                 <h4 className="text-xs font-semibold text-text-primary">
                   {t('forgeRun.review.complianceTab')}
