@@ -70,6 +70,29 @@ describe('useSmartAction', () => {
     });
   });
 
+  it('analyses the sandbox selected before its kind is read: Forge copies into it, though no fill is offered to it', () => {
+    useOrgStore.setState({
+      orgs: [createMockOrg({ id: 'dev', orgType: 'Developer' }), createMockOrg({ id: 'uat' })],
+      selectedOrgId: 'uat',
+    });
+    renderHook(() => useSmartAction(true));
+
+    expect(queryCalls.at(-1)?.payload).toEqual({ targetOrgId: 'uat', sourceOrgId: 'dev' });
+  });
+
+  it('passes over the sandbox selected once it is marked Staging, a copy of production', () => {
+    useOrgStore.setState({
+      orgs: [
+        createMockOrg({ id: 'dev', orgType: 'Developer' }),
+        createMockOrg({ id: 'uat', staging: true }),
+      ],
+      selectedOrgId: 'uat',
+    });
+    renderHook(() => useSmartAction(true));
+
+    expect(queryCalls.at(-1)?.payload).toMatchObject({ targetOrgId: 'dev' });
+  });
+
   it('never analyses a production org as the org to fill: it is the source', () => {
     const production = {
       orgType: 'Production' as const,

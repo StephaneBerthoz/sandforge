@@ -44,15 +44,16 @@ describe('orgToFill', () => {
     const prod = org('prod', 'Production');
     expect(orgToFill([unread, full, dev], null)?.id).toBe('dev');
     expect(orgToFill([full, prod, unread], 'prod')).toBeUndefined();
-    // Selected, a sandbox whose kind is not read yet is the person's own
-    // choice; a copy of production is not one to fill all the same.
-    expect(orgToFill([unread, dev], 'unread')?.id).toBe('unread');
+    // Selected or not: an import may have selected it, and it may be a copy of production.
+    expect(orgToFill([unread, dev], 'unread')?.id).toBe('dev');
+    expect(orgToFill([unread, prod], 'unread')).toBeUndefined();
     expect(orgToFill([full, dev], 'full')?.id).toBe('dev');
   });
 
   it('still fills the one org connected before its kind is read, never when it is a copy of production', () => {
     const expired = org('old', 'Scratch', 'expired');
     expect(orgToFill([org('unread', 'Sandbox'), expired], null)?.id).toBe('unread');
+    expect(orgToFill([org('unread', 'Sandbox')], 'unread')?.id).toBe('unread');
     const uat = { ...org('uat', 'Sandbox'), staging: true };
     expect(orgToFill([uat], 'uat')).toBeUndefined();
   });

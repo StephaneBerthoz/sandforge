@@ -42,9 +42,10 @@ export function orgsToFill<T extends OrgFacts>(orgs: readonly T[]): T[] {
 /**
  * The org "Fill it with demo data" fills: the selected org when it is one to
  * fill, otherwise the first of {@link orgsToFill}, else the one org connected,
- * whose kind may still be to read, else a Dev Hub. None when every connected
- * org is a production org or a copy of one, or none is connected: no call to
- * action offers to seed those.
+ * whose kind may still be to read, else a Dev Hub. A sandbox whose kind is not
+ * read is none to fill beside another org, selected or not. None when every
+ * connected org is a production org or a copy of one, or none is connected: no
+ * call to action offers to seed those.
  *
  * @param orgs - The orgs the panel knows.
  * @param selectedOrgId - The org selected in the panel, if any.
@@ -53,9 +54,13 @@ export function orgToFill<T extends OrgFacts>(
   orgs: readonly T[],
   selectedOrgId: string | null | undefined,
 ): T | undefined {
-  const fillable = orgs.filter((org) => canFill(org) && !holdsProductionCopy(org));
-  const selected = fillable.find((org) => org.id === selectedOrgId);
-  if (selected) return selected;
   const alone = orgs.filter((org) => org.status === 'connected').length === 1;
-  return orgsToFill(fillable)[0] ?? fillable.find((org) => alone || org.devHub === true);
+  const fillable = orgs.filter(
+    (org) => canFill(org) && !holdsProductionCopy(org) && (alone || !kindUnread(org)),
+  );
+  return (
+    fillable.find((org) => org.id === selectedOrgId) ??
+    orgsToFill(fillable)[0] ??
+    fillable.find((org) => alone || org.devHub === true)
+  );
 }

@@ -37,4 +37,19 @@ describe('SeedInsteadHint', () => {
 
     expect(screen.queryByTestId('hint')).toBeNull();
   });
+
+  it('is not shown for a sandbox selected before its kind is read, a production org beside it', () => {
+    const uat = { id: 'uat', status: 'connected', orgType: 'Sandbox' };
+    useOrgStore.setState({
+      orgs: [uat, { id: 'prod', status: 'connected', orgType: 'Production' }] as never,
+      selectedOrgId: 'uat',
+    });
+    const { unmount } = render(<SeedInsteadHint testId="hint" />);
+    expect(screen.queryByTestId('hint')).toBeNull();
+    unmount();
+
+    useOrgStore.setState({ orgs: [uat] as never });
+    render(<SeedInsteadHint testId="hint" />);
+    expect(screen.getByTestId('hint-action')).toBeDefined();
+  });
 });

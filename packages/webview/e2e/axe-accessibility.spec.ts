@@ -8553,7 +8553,10 @@ for (const theme of SCANNED_THEMES) {
     test('Welcome overlay for two connected orgs: no step asks for one, its three ways and its last step', async ({
       page,
     }) => {
-      await navigateToModule(bridge, page, 'home', 'home-page', { theme, orgs: true });
+      await navigateToModule(bridge, page, 'home', 'home-page', { theme });
+      // The tour names no org to fill before its kind is read.
+      const kindRead = { ...DEV_SANDBOX, sandboxType: 'Developer' };
+      await bridge.seedOrgs([kindRead, QA_SANDBOX]);
       await bridge.stream([{ type: 'onboarding:show', payload: {} }]);
 
       const dialog = page.getByRole('dialog', { name: 'Welcome wizard' });

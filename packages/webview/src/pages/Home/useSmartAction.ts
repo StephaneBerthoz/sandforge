@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import type { SmartActionRecommendation } from '@sandforge/shared';
+import { holdsProductionCopy, type SmartActionRecommendation } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOrgStore } from '../../stores/useOrgStore';
-import { canFill, orgToFill } from '../../utils/orgToFill';
+import { canFill, kindUnread, orgToFill } from '../../utils/orgToFill';
 
 /** Payload returned by the smart-action:analyze bridge response. */
 interface SmartActionPayload {
@@ -47,8 +47,14 @@ export function useSmartAction(asked: boolean, fillOrgId?: string): SmartActionS
 
   const connectedOrgs = useMemo(() => orgs.filter((o) => o.status === 'connected'), [orgs]);
 
-  // Forge copies into a sandbox whose kind is still to read too.
-  const target = orgToFill(connectedOrgs, selectedOrgId) ?? connectedOrgs.find(canFill);
+  // Forge copies into a sandbox whose kind is still to read too, though no
+  // fill is offered to it: the one selected first.
+  const target =
+    connectedOrgs.find(
+      (org) => org.id === selectedOrgId && kindUnread(org) && !holdsProductionCopy(org),
+    ) ??
+    orgToFill(connectedOrgs, selectedOrgId) ??
+    connectedOrgs.find(canFill);
   const targetOrgId = fillOrgId ?? target?.id ?? '';
   const sourceOrgId =
     targetOrgId && fillOrgId === undefined

@@ -460,6 +460,28 @@ describe('after the first org is connected', () => {
       expect(screen.getByTestId('org-connected-next-clone')).toBeDefined();
     });
 
+    it('passes over a sandbox whose kind is not read yet when it is the org selected too, and lists none it says is not listed', () => {
+      const second: SalesforceOrg = { ...scratch, id: 'org-second', alias: 'feature-y' };
+      importOrgs([prod, uat, scratch, second], 'org-uat');
+
+      const card = screen.getByTestId('org-connected-next');
+      const options = within(within(card).getByLabelText('Org to fill')).getAllByRole('option');
+      expect(options.map((option) => option.textContent)).toEqual([
+        'feature-x [SCRATCH]',
+        'feature-y [SCRATCH]',
+      ]);
+      expect(within(card).getByTestId('fill-org-why').textContent?.trim()).toBe(
+        'feature-x comes first in your list of orgs.',
+      );
+      expect(within(card).getByTestId('fill-org-left-out').textContent).toContain(
+        'sandboxes whose kind has not been read yet',
+      );
+      expect(within(card).queryByTestId('fill-org-unread')).toBeNull();
+      expect(screen.getByTestId('org-connected-next-fill').textContent).toBe(
+        'Fill feature-x with demo data',
+      );
+    });
+
     it('never offers to fill a Dev Hub, which holds your own work', () => {
       importOrgs([hub, prod], null);
 

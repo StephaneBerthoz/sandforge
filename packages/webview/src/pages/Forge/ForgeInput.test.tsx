@@ -180,6 +180,7 @@ vi.mock('../../stores/useOrgStore', () => ({
           instanceUrl: 'https://src.salesforce.com',
           status: 'connected',
           orgType: 'Sandbox',
+          sandboxType: 'Developer',
           safetyTier: 'low',
         },
         {
