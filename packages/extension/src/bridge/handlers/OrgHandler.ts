@@ -1236,7 +1236,18 @@ export class OrgHandler implements DomainHandler {
     // failing `removeOrg` cannot leave the credential behind either.
     getConnectionPool().remove(payload.orgId as UUID);
 
-    await this.deps.orgRegistry.removeOrg(payload.orgId);
+    try {
+      await this.deps.orgRegistry.removeOrg(payload.orgId);
+    } catch (err: unknown) {
+      // Said with why, and the list given as it still is: the page had taken
+      // the org's card off with the click.
+      sendHandlerError(this.deps, 'org:disconnect', 'org:error', msg, err, {
+        code: 'ORG_DISCONNECT_FAILED',
+        retryable: true,
+      });
+      this.syncOrgState();
+      return;
+    }
 
     const statusMsg = buildResponse(this.deps, msg, 'org:statusChanged', {
       orgId: payload.orgId,

@@ -332,6 +332,27 @@ describe('OrgRegistry', () => {
       const storedCreds = await registry.getCredentials('030');
       expect(storedCreds).toBeUndefined();
     });
+
+    it('keeps the org whole when its credentials cannot be deleted, to be removed again', async () => {
+      const storage = createMockSecretStorage();
+      const locked = new OrgRegistry(configStore, new SecretVault(storage), orgManager);
+      await locked.saveOrg(createTestOrg('031'), {
+        loginUrl: 'https://login.salesforce.com',
+        accessToken: 'tok',
+      });
+      vi.mocked(storage.delete).mockRejectedValueOnce(new Error('The keyring is locked.'));
+
+      await expect(locked.removeOrg('031')).rejects.toThrow('The keyring is locked.');
+
+      // Off the list on disk alone, it was gone at the next start, its token
+      // left in the keyring with nothing to delete it by.
+      expect(configStore.get('org.031')).toBeDefined();
+      expect(orgManager.getOrg('031')).toBeDefined();
+
+      await locked.removeOrg('031');
+      expect(configStore.get('org.031')).toBeUndefined();
+      expect(orgManager.getOrg('031')).toBeUndefined();
+    });
   });
 
   describe('updateOrgMetadata', () => {

@@ -231,10 +231,15 @@ export class OrgRegistry {
     }
   }
 
-  /** Remove org from both stores and OrgManager. */
+  /**
+   * Remove org from both stores and OrgManager. Its credentials go first: a
+   * keyring that does not let them go leaves the org whole, to be removed
+   * again, where one off the list left its token behind with nothing to
+   * delete it by.
+   */
   async removeOrg(orgId: string): Promise<void> {
-    this.configStore.delete(`${ORG_KEY_PREFIX}${orgId}`);
     await this.secretVault.deleteSecret(`${CRED_KEY_PREFIX}${orgId}`);
+    this.configStore.delete(`${ORG_KEY_PREFIX}${orgId}`);
     this.orgManager.removeOrg(orgId);
   }
 

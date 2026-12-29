@@ -81,6 +81,23 @@ describe('OrgHandler', () => {
     expect(response.payload.status).toBe('disconnected');
   });
 
+  it('answers why an org was not disconnected, and gives the list as it still is', async () => {
+    vi.mocked(deps.orgRegistry.removeOrg).mockRejectedValue(new Error('The keyring is locked.'));
+
+    expect(await handler.handle(createMsg('org:disconnect', { orgId: 'org-1' }))).toBe(true);
+
+    const posted = vi.mocked(deps.broker.postToWebview).mock.calls.map(([message]) => message);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      type: 'org:error',
+      correlationId: 'req-99',
+      payload: { message: 'The keyring is locked.', code: 'ORG_DISCONNECT_FAILED' },
+    });
+    expect(deps.stateSync.updateState).toHaveBeenCalledWith({
+      orgs: [expect.objectContaining({ id: 'org-1' })],
+    });
+  });
+
   it('handles org:select: invokes the selection callback and broadcasts org:selected', async () => {
     deps.onOrgSelected = vi.fn();
     (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
