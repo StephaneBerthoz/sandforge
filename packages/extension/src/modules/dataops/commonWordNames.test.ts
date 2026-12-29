@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothAreWords, isFirstNameToo } from './commonWordNames.js';
+import { bothAreWords, isFirstNameToo, maySayTheVerb } from './commonWordNames.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText } from './textRedaction.js';
@@ -250,8 +250,8 @@ describe('names that are words of any sentence', () => {
         for (const last of lasts) {
           if (found(`With ${first} ${last}`) !== 1) lost.push(`${first} ${last}`);
           if (bothAreWords(fold(first), fold(last))) continue;
-          // A verb of any sentence takes its capitals, as it did.
-          if (/^(?:will|may|mark|grant|bill|rob|sue|drew|chase|hope)$/i.test(first)) continue;
+          // A verb before a word that may follow it takes its capitals.
+          if (maySayTheVerb(fold(first), fold(last))) continue;
           const lower = `${first} ${last}`.toLowerCase();
           if (found(`with ${lower}`) !== 1) lost.push(lower);
         }
@@ -272,6 +272,103 @@ describe('names that are words of any sentence', () => {
   ])('finds %s %s typed in haste', (first, last) => {
     expect(bothAreWords(first.toLowerCase(), last.toLowerCase())).toBe(false);
     expect(run([[first, last]])(`call ${first} ${last}`.toLowerCase())).toBe('call Alex Ashbury');
+  });
+});
+
+describe('a first name that is a verb as well', () => {
+  const CONTACT = '003000000000001AAA';
+  /** A text about someone else, and one about the person: long and short alike. */
+  const read = (first: string, last: string, text: string, about = false): string => {
+    const names = new RunNames();
+    names.addPerson({ id: CONTACT, first, last }, written);
+    const around = names.around(about ? { WhoId: CONTACT } : {});
+    const long = redactText(text, { names: around, digest });
+    expect(redactShortText(text, { names: around, digest })).toBe(long);
+    return long;
+  };
+
+  it.each([
+    ['Will', 'Müller', 'Vu avec Will Müller au comptoir, puis avec will müller au téléphone.'],
+    [
+      'Hope',
+      'Young-Durand',
+      'Vu avec Hope Young-Durand au comptoir, puis avec hope young-durand au téléphone.',
+    ],
+    [
+      'Hope',
+      'de la Tour',
+      'Vu avec Hope de la Tour au comptoir, puis avec hope de la tour au téléphone.',
+    ],
+  ])('is found before a last name that no verb is said with: %s %s', (first, last, text) => {
+    const expected = 'Vu avec Alex Ashbury au comptoir, puis avec Alex Ashbury au téléphone.';
+    expect(read(first, last, text)).toBe(expected);
+    expect(read(first, last, text, true)).toBe(expected);
+  });
+
+  it.each([
+    ['Mark', 'van Dyke', 'MARK VAN DYKE; Mark van Dyke; mark van dyke; Mark Van Dyke'],
+    ['Grant', 'de Vries', 'Grant de Vries; grant De Vries; GRANT DE VRIES; Grant de vries'],
+    ['Sue', 'von der Heide', 'Sue von der Heide; sue von der heide; Sue Von der Heide'],
+    ['Will', 'dos Santos', 'Will dos Santos; will dos santos; WILL DOS SANTOS'],
+    ['Drew', 'El Amrani', 'Drew el Amrani; drew el amrani; Drew El Amrani'],
+    ['Bill', 'Lefèvre', 'Bill Lefevre; bill lefevre; bill Lefèvre; Bill lefèvre'],
+  ])('asks no capital of a particle, an accent nor a last name: %s %s', (first, last, text) => {
+    const each = text.split('; ').map(() => 'Alex Ashbury');
+    expect(read(first, last, text)).toBe(each.join('; '));
+  });
+
+  it.each([
+    ['Will', 'Müller', 'müller will; müller, will', 'Ashbury Alex; Ashbury, Alex'],
+    ['Hope', 'de la Tour', 'de la Tour Hope; de la tour, hope', 'Ashbury Alex; Ashbury, Alex'],
+  ])('is found last name first, whatever the case: %s %s', (first, last, text, expected) => {
+    expect(read(first, last, text)).toBe(expected);
+  });
+
+  it.each([
+    ['Will', 'Price', 'We will price it next week. Will price the renewal at 10% below list.'],
+    ['Will', 'Power', 'she will power on the server'],
+    ['Will', 'Cook', 'The team will cook on Friday.'],
+    ['Will', 'Do', 'Will do, thanks'],
+    ['Will', 'Müller', 'Mrs Müller will call back tomorrow, Müller, will you confirm?'],
+    ['Will', 'Smith', 'smith will send the contract; Smith will undertake the work'],
+    ['Drew', 'Miller', 'Miller drew up the plan'],
+    ['May', 'Brown', 'May brown spots appear on the leather?'],
+    ['Mark', 'Stone', 'please mark stone samples as sent'],
+    ['Mark', 'Case', 'please mark Case 00012345 as closed'],
+    ['Grant', 'Page', 'Grant page access to the finance team'],
+    ['Bill', 'To', 'The address to bill to'],
+    ['Will', 'Morgen', 'Der Kunde will morgen anrufen'],
+  ])('leaves the verb of a sentence about someone else: %s %s', (first, last, text) => {
+    expect(read(first, last, text)).toBe(text);
+  });
+
+  it('is found before a word of a sentence beside what says someone', () => {
+    expect(read('Mark', 'Stone', 'puis avec mark stone, mark stone called')).toBe(
+      'puis avec Alex Ashbury, Alex Ashbury called',
+    );
+    expect(read('Rose', 'Petite', 'rappeler rose petite demain')).toBe(
+      'rappeler Alex Ashbury demain',
+    );
+    expect(read('Will', 'Price', 'vu avec will price, puis will Price')).toBe(
+      'vu avec Alex Ashbury, puis Alex Ashbury',
+    );
+    expect(read('Will', 'Close', 'The call will close at five')).toBe('The call will close at five');
+  });
+
+  it.each([
+    ['Will', 'Power', 'will power au téléphone'],
+    ['Mark', 'Stone', 'mark stone au téléphone'],
+    ['Rose', 'Petite', 'rose petite au téléphone'],
+    ['Luz', 'Roja', 'Luz roja au téléphone'],
+    ['Rose', 'Waters', 'Rose waters au téléphone'],
+  ])('is their name in a text about them, two words as it is: %s %s', (first, last, text) => {
+    expect(read(first, last, text, true)).toBe('Alex Ashbury au téléphone');
+    expect(read(first, last, text)).toBe(text);
+  });
+
+  it('leaves the verb its subject says, in a text about them too', () => {
+    const text = 'she will power on the server, who may';
+    expect(read('Will', 'Power', text, true)).toBe(text);
   });
 });
 

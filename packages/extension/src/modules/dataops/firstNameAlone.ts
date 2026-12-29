@@ -37,8 +37,10 @@ import {
   bothAreWords,
   isAPlaceToo,
   isAThingAsWell,
+  isAVerbToo,
   isAWordAlone,
   isAWordInLowerCase,
+  isBeforeAVerb,
   isKnownByBoth,
   saysTheThing,
 } from './commonWordNames.js';
@@ -113,6 +115,13 @@ const SOMEONE_AFTER = new RegExp(
   'iu',
 );
 
+/** Of these, what is said of a thing as often: "please mark price approved". */
+const SAID_OF_A_THING = /^\s+(?:approved|confirmed|signed)(?![\p{L}\p{M}])/iu;
+
+/** What no verb of English follows: "avec mark stone", "with mark stone" name him. */
+const NO_VERB_AFTER = words('avec chez con com mit bei von para pour', '\\s+$');
+const NO_VERB_AFTER_WITH = words('with', '\\s+$');
+
 /** The word right before a name and the one right after it, an apostrophe or spaces between. */
 const WORD_BEFORE = /(\p{L}[\p{L}\p{M}]*)(?:\s+|\s*['\u2019]\s?)$/u;
 const WORD_AFTER = /^\s+(\p{L}[\p{L}\p{M}]*)/u;
@@ -165,8 +174,30 @@ function namesThemInLowerCase(
   return isSomeone(before, after);
 }
 
-/** First names that are a verb before another one, and what says so beside it: "she will call", "it may be late". */
-const BEFORE_A_VERB = /^(?:will|may|can)$/;
+/**
+ * Whether what stands beside a first and a last name that are words of a
+ * sentence, in lower case, says someone all the same: "rappeler rose petite",
+ * "avec mark stone", "luz roja llamó". The "call" of "the call will close" is
+ * no one's.
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param first - The first name, one word without its case nor its accents.
+ */
+export function isSomeoneBeside(text: string, start: number, end: number, first: string): boolean {
+  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
+  const after = text.slice(end, end + BESIDE_REACH);
+  if (SOMEONE_AFTER.test(after) && !SAID_OF_A_THING.test(after)) return true;
+  if (isAVerbToo(first) && NO_VERB_AFTER.test(before)) return true;
+  if (isBeforeAVerb(first)) return false;
+  if (isAVerbToo(first) && NO_VERB_AFTER_WITH.test(before)) return true;
+  return CALLED_BEFORE.test(before) && !/,\s+$/.test(before);
+}
+
+/** Whether a subject stands before a word, whose verb it is then: "she will", "who may". */
+export function hasItsSubject(text: string, start: number): boolean {
+  return SUBJECT_BEFORE.test(text.slice(Math.max(0, start - BESIDE_REACH), start));
+}
+
 /** "Hi there will here" greets someone. */
 const SUBJECT_BEFORE =
   /(?<![\p{L}\p{M}])(?:i|we|he|she|they|(?<!(?:hi|hello|hey)\s+)there|who|which)\s+$/iu;
@@ -236,7 +267,7 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
     if (A_TITLE.test(first) && SOMEONE_AFTER.test(after)) return true;
   }
   if (isSomeone(before, after)) return false;
-  if (BEFORE_A_VERB.test(first)) return SUBJECT_BEFORE.test(before) || VERB_AFTER.test(after);
+  if (isBeforeAVerb(first)) return SUBJECT_BEFORE.test(before) || VERB_AFTER.test(after);
   if (THING_AFTER.get(first)?.test(after)) return true;
   if (A_STONE.test(`${previous} ${first}`)) return true;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');

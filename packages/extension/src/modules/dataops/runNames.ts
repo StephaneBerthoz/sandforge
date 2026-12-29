@@ -9,7 +9,9 @@
  *
  * - A person is found by a first and a last name together, in either order,
  *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
- *   accents, a middle name of the record or an initial between them. Each part
+ *   accents, a middle name of the record or an initial between them. Two words
+ *   a sentence may say, "mark stone", are looked for with their capitals, but
+ *   in a text about that person ({@link WordsOfText.reads}). Each part
  *   becomes what the run writes for it, what stands between them kept. A text
  *   that is their name and nothing else is theirs whatever stands between the
  *   two, "marie_dupont" or "DUPONT / Marie", and whatever words they are,
@@ -40,9 +42,17 @@
  * ({@link RunNames.past}), and never written, said nor logged.
  */
 
-import { bothAreWords, isAVerbToo, isFirstNameToo, joinsAList } from './commonWordNames.js';
+import {
+  bothAreWords,
+  isAVerbToo,
+  isAWordOfASentence,
+  isBeforeAVerb,
+  isFirstNameToo,
+  joinsAList,
+  maySayTheVerb,
+} from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
-import { namesThemAlone } from './firstNameAlone.js';
+import { hasItsSubject, isSomeoneBeside, namesThemAlone } from './firstNameAlone.js';
 import { isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
@@ -199,6 +209,9 @@ interface Match {
   /** Of a first name alone, its words, folded. */
   alone?: string;
 }
+
+/** What the words of a match are: someone's name, words of the sentence, or one of the two. */
+type Reading = 'name' | 'doubt' | 'words';
 
 /** What the records of an object are read for, by the fields that hold it. */
 interface ReadOfAnObject {
@@ -698,6 +711,9 @@ export class RunNames {
     if (before === 'hyphen') return undefined;
     if (before === 'apostrophe' && !ELIDED.test(read.words[at - 1])) return undefined;
     let best: Match | undefined;
+    // Whoever wrote in is looked for apart in the texts about their message.
+    const isAbout = ({ id }: Kept): boolean =>
+      looked !== this.everywhere || (id !== '' && about.has(idKey(id)));
     const take = (end: number, replacement: () => string): void => {
       if (read.joinAfter(end - 1) === 'hyphen') return;
       if (best === undefined || end > best.end) best = { end, replacement: replacement() };
@@ -720,7 +736,7 @@ export class RunNames {
         if (between?.length === 1 && !read.isInitial(from)) continue;
         eachLast(looked, read, last, (name, end) => {
           const kept = person(looked, `${first}|${name}`, about, between);
-          if (!kept || !read.isNamed(at, length, at, end)) return;
+          if (!kept || read.reads(at, length, at, end, isAbout(kept)) !== 'name') return;
           take(end, () => composed(kept.first, read.between(last - 1), kept.last, kept));
         });
       }
@@ -733,7 +749,7 @@ export class RunNames {
         if ((firstBits & (1 << (length - 1))) === 0) continue;
         const first = read.name(from, length);
         const kept = first === undefined ? undefined : person(looked, `${first}|${last}`, about);
-        if (!kept || !read.isNamed(from, length, at, from + length)) continue;
+        if (!kept || read.reads(from, length, at, from + length, isAbout(kept)) !== 'name') continue;
         let end = from + length;
         if (join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end)) continue;
         // Their middle name after it goes with it: "DUPONT Marie Anne".
@@ -894,32 +910,59 @@ class WordsOfText {
     return this.isCapital(at) || this.plain.charAt(this.ends[at]) === '.';
   }
 
+  /** Whether a word starts a sentence, or a line. */
+  private startsASentence(at: number): boolean {
+    return at === 0 || /[.!?:;\r\n\u2022-]\s*$/.test(this.plain.slice(0, this.starts[at]));
+  }
+
   /**
-   * Whether the words of a match name someone: a first name that is a verb as
-   * well, or two names that are words of any sentence, with a capital to each
-   * word; one that is an initial, as one; and a last name that is one, unless
-   * it reads as the verb.
+   * What the words of a match say: someone's name; words of the sentence; or
+   * either, which nothing beside them tells ("doubt").
+   *
+   * They are a name but for a first and a last name that a sentence may say as
+   * words, "will price", "luz roja", which want a capital to each or a word
+   * beside them that says someone. A first name that is a verb is one before
+   * any other last name: "will müller", "hope de la tour". After it, "Müller
+   * will call" has its capital and its verb. In a text about the person
+   * themselves they are their name, however they are written.
    *
    * @param first - Where the first name starts, and of how many words it is.
    * @param from - Where the match starts, and the word past its end.
+   * @param its - Whether the text's record is about the person.
    */
-  isNamed(first: number, length: number, from: number, end: number): boolean {
-    const last = first + length;
-    if (
-      last === end - 1 &&
-      ALSO_A_VERB_AFTER.has(this.words[last]) &&
-      this.isCapital(first) &&
-      !this.isCapital(last)
-    ) {
-      return false;
+  reads(first: number, length: number, from: number, end: number, its: boolean): Reading {
+    const { words, plain, starts, ends } = this;
+    const name = words[first];
+    const last = first === from ? first + length : from;
+    if (length === 1 && /^[a-z]$/.test(name)) {
+      return this.isInitial(first) || (its && !/[aeiouy]/.test(name)) ? 'name' : 'words';
     }
-    if (length > 1) return true;
-    if (/^[a-z]$/.test(this.words[first])) return this.isInitial(first);
-    // Two words any sentence says, "luz roja", are a name with a capital to each.
-    const other = first === from ? end - 1 : from;
-    const words = end - from === 2 && bothAreWords(this.words[first], this.words[other]);
-    if (!words && !isAVerbToo(this.words[first])) return true;
-    for (let at = from; at < end; at++) if (!this.isCapital(at)) return false;
-    return true;
+    const [capital, lastCapital] = [this.isCapital(first), this.isCapital(last)];
+    const two = end - from === 2;
+    const verb = two && isAVerbToo(name);
+    const saysTheVerb = first === from && verb && maySayTheVerb(name, words[last]);
+    // "She will price it": nothing in doubt, whoever the text is about.
+    if (saysTheVerb && !lastCapital && isBeforeAVerb(name) && hasItsSubject(plain, starts[first])) {
+      return 'words';
+    }
+    if (its) return 'name';
+    if (capital && lastCapital) return 'name';
+    const verbAfter = first === from && last === end - 1 && ALSO_A_VERB_AFTER.has(words[last]);
+    if (verbAfter && capital) return 'doubt';
+    if (!two) return 'name';
+    const beside = (): Reading =>
+      isSomeoneBeside(plain, starts[from], ends[end - 1], name) ? 'name' : 'doubt';
+    if (bothAreWords(name, words[last])) return beside();
+    if (!verb) return 'name';
+    if (first === from) {
+      // "May brown spots appear?", "Will price the renewal".
+      const opens = capital && this.startsASentence(first) && isAWordOfASentence(words[last]);
+      if (!opens && !saysTheVerb) return 'name';
+      return lastCapital && isBeforeAVerb(name) ? 'name' : beside();
+    }
+    if (capital) return isAWordOfASentence(words[last]) ? beside() : 'name';
+    // "Müller will call", "müller, will you call": the verb goes on after it.
+    if (this.joinAfter(end - 1) === 'space' && maySayTheVerb(name, words[end])) return 'words';
+    return lastCapital || isAWordOfASentence(words[last]) ? beside() : 'name';
   }
 }

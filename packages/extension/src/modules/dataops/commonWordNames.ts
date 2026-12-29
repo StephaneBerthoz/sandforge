@@ -5,8 +5,10 @@
  *
  * A name made of two words a sentence may put side by side is looked for with
  * a capital to each of them: a text says those words in lower case, and the
- * first of a sentence takes its capital from its place. Any other name — "rose
- * dupont", "pierre blanc" — is found whatever its case, as it was.
+ * first of a sentence takes its capital from its place. Without them it is a
+ * name in a text about that person, or beside a word that says someone. Any
+ * other name — "rose dupont", "pierre blanc", "will müller" — is found
+ * whatever its case.
  *
  * What stays read as a name: the two words with their capitals, "12 Hope
  * Street", "Mark Down Q3". A real name left in a copy costs more than a
@@ -116,11 +118,73 @@ const PAIRS: readonly Pairs[] = [
 
 /**
  * First names that are a verb of any sentence as well: "we will price it"
- * names no Will Price. Looked for with their capitals alone.
+ * names no Will Price. Before a last name a sentence may say after the verb
+ * ({@link maySayTheVerb}), looked for with their capitals; before any other,
+ * "will müller", "hope de la tour", whatever the case.
  */
 const ALSO_A_VERB: ReadonlySet<string> = setOf(
   'will may can mark grant bill rob sue drew chase hope',
 );
+
+/** Of these, those that stand before another verb: "we will price it", "may I call". */
+const BEFORE_A_VERB: ReadonlySet<string> = setOf('will may can');
+
+/**
+ * What a sentence says after these: a verb, or what stands before one or in
+ * its place; after the "will" of German, which wants something, a word of
+ * German. A name that is no such word, "Brown" or "Stone", is a person's.
+ */
+const AFTER_WILL: ReadonlySet<string> = setOf(`
+  act add agree aid aim answer apply arrange arrive ask attend back bake bank be bear beat become
+  begin bid bill bless block bloom boil bolt bond book borrow bow box brace break bridge bring brush
+  build burn buy call camp cancel care carry carve cash cast catch cause chance change charge chase
+  check choose claim clean clear climb close coach collect come complete confirm consider contact
+  continue convert cook cool cope copy cost count cover craft create cross crush cry cure cut dance
+  dare dash date deal decide delay deliver depend dig discuss do draft draw dream dress drift drink
+  drive drop dry earn ease eat edit email end enter escalate evolve expire explain extend face fail
+  fall farm feed feel field file fill find finish fire fish fit fix flag fly focus fold follow force
+  forge forward free freeze fry fund gain get give glow go grant grow guard guess guide handle hang
+  happen have head heal hear heat help hide hire hit hold hope host hunt hurry improve include
+  increase inform install introduce investigate invite invoice issue join judge jump keep know land
+  last launch lay lead learn leave lend let lift light like link list listen live load lock look lose
+  love mail make manage march mark match mean meet mend merge mind miss move name need note notify
+  offer open order organize pack page paint park part pass pay phone pick pitch place plan plant play
+  please pledge post pour power pray prepare present press price print process produce provide pull
+  purchase push put quote raise rate reach read receive recommend reduce refer reject remain remind
+  remove renew rent repair replace reply report request require resolve respond rest return review
+  ride ring rise rock roll rule run rush save say schedule seal search see seek sell send serve set
+  settle shape share shed shift shine ship shop show shut sign sing sit skip sleep slide smile solve
+  sort sound spare speak speed spell spend spring stand start state stay steer step stick stop store
+  strike study submit suit supply support swear swim swing switch take talk teach tell tend test
+  thank think throw toss touch track trade train transfer travel treat trust try turn update upgrade
+  use visit vote wade wait wake walk want warn wash waste watch wave wear weigh win wire wish work
+  worry write yield
+  a all also always an any as at both by either even ever first for from he her his i if in it its
+  just likely more my never no not now of on once only or our out probably she so soon still than that
+  the their then there these they this those to too us we well with you your
+  auch bald bekommen bestellen es haben heute ihn jetzt kaufen mehr morgen nicht noch nur sein sie
+  sofort sprechen wissen zahlen`);
+
+/**
+ * What a sentence says after "mark", "grant", "bill" and the like: the thing,
+ * or a small word. A colour or any other name, "Mark Brown", is a person's.
+ */
+const AFTER_A_VERB_OF_A_THING: ReadonlySet<string> = setOf(`
+  will may can a against all an and any as at both by down each every for from her him his in it its me most my no
+  not of off on or our out so some that the their them there these this those time to up us we when
+  with you your
+  access account accounts bank banks bond bonds boot boots box boxes bridge bush card cards case cases
+  cash change church contact contacts corner cost costs court credit customer customers day days
+  deal deals expense expenses fee fees field fields file files flower flowers garden gardens ground
+  grounds hall hand hands home homes house houses item items job jobs judge key keys lake land lane
+  lead leads lease leave light lights line lines list lists loan loans mail marks mill mills money
+  office order orders page pages paper papers park parks part parts pass payment payments permission
+  place places plan plans point points port post posts pound pounds power powers price prices project
+  projects rain read rent request requests right rights river road room rooms sale sales school seal
+  service services shop shops space spot spots spring stage star stars station step steps stock stocks
+  stone stones store stores street streets summer task tasks test tests text title town trade trades
+  train trust unit view wall walls water waters way ways well wells winter word words work works yard
+  year years`);
 
 /** First names that are a word a business text writes with a capital as often: a month, a title, a tool. */
 const WITH_A_CAPITAL: ReadonlySet<string> = setOf(`
@@ -219,6 +283,32 @@ export function bothAreWords(first: string, last: string): boolean {
 /** Whether a first name, one word without its case nor its accents, is a verb of any sentence as well. */
 export function isAVerbToo(first: string): boolean {
   return ALSO_A_VERB.has(first);
+}
+
+/** Whether a first name, so written, is a verb that stands before another one, "will". */
+export function isBeforeAVerb(first: string): boolean {
+  return BEFORE_A_VERB.has(first);
+}
+
+/**
+ * Whether a first name that is a verb reads as the verb before a word of a
+ * sentence, "will price", "mark down", and not before "müller" nor "de".
+ *
+ * @param first - The first name, one word without its case nor its accents.
+ * @param after - The word after it, so written.
+ */
+export function maySayTheVerb(first: string, after: string): boolean {
+  if (!ALSO_A_VERB.has(first)) return false;
+  return (BEFORE_A_VERB.has(first) ? AFTER_WILL : AFTER_A_VERB_OF_A_THING).has(after);
+}
+
+/** Whether a last name, so written, is a word a sentence may say after its first one: "May brown spots appear?". */
+export function isAWordOfASentence(last: string): boolean {
+  return (
+    AFTER_WILL.has(last) ||
+    AFTER_A_VERB_OF_A_THING.has(last) ||
+    PAIRS.some((pairs) => pairs.last.has(last))
+  );
 }
 
 /**

@@ -5,6 +5,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { RunNames } from './runNames.js';
+import { redactShortText } from './shortTextRedaction.js';
 import { redactText } from './textRedaction.js';
 
 const digest = (): string => 'b'.repeat(64);
@@ -14,6 +15,48 @@ const LASTS = ['Martin', 'Dupont', 'Paris', 'de La Tour', "O'Brien", 'Lefèvre',
 
 /** What stands around the names: words, signs and breaks no name is made of. */
 const FILLER = ['called', 'the', '3', '-', 'account,', '(', ')', '\n\n', 'l’avis', 'of', '&amp;'];
+
+/** First names that are words of a sentence in English, French, German, Spanish and Portuguese. */
+const WORDS_TOO = (
+  'Will May Mark Grant Bill Rob Sue Drew Chase Hope Rose Grace Summer Frank Dean Art Max ' +
+  'Pierre Marine Victoire France Claire Aimé Désiré Prudence Juste Ange Fleur ' +
+  'Ernst Rein Wolf Kai Heide Falk Christian Luz Paz Sol Mercedes Dolores Pilar Consuelo Justo ' +
+  'Clara Vitória Graça Linda Glória Branca Céu Esperança'
+).split(' ');
+
+/** Last names no sentence says after one of them: simple, compound, accented, with their particles. */
+const FAMILY = [
+  ...['Müller', 'Lefèvre', 'Nowak', 'Dupont', 'Young-Durand', 'Saint-Exupéry', "O'Brien"],
+  ...['de la Tour', 'van Dyke', 'de Vries', 'von der Heide', 'dos Santos', 'El Amrani'],
+  ...['García Márquez', 'da Conceição', 'bin Rashid', 'du Pré', 'Le Goff', 'den Hartog'],
+];
+
+/** How a text typed by anyone writes them. */
+const HANDS: ReadonlyArray<(person: Person) => string> = [
+  ({ first, last }) => `${first} ${last}`,
+  ({ first, last }) => `${first} ${last}`.toLowerCase(),
+  ({ first, last }) => `${first} ${last}`.toUpperCase(),
+  ({ first, last }) => `${first} ${last.toLowerCase()}`,
+  ({ first, last }) => `${first.toLowerCase()} ${last}`,
+  ({ first, last }) => `${last} ${first}`,
+  ({ first, last }) => `${last} ${first}`.toLowerCase(),
+  ({ first, last }) => `${last} ${first}`.toUpperCase(),
+  ({ first, last }) => `${last}, ${first}`,
+  ({ first, last }) => `${last}, ${first}`.toLowerCase(),
+  ({ first, last }) => `${first} ${last}`.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''),
+];
+
+/** What a text says around someone, in the same languages. */
+const AROUND_THEM: ReadonlyArray<readonly [string, string]> = [
+  ['', ''],
+  ['Vu avec ', ' au comptoir.'],
+  ['puis avec ', ' au téléphone'],
+  ['Meeting with ', ' tomorrow'],
+  ['The order of ', ', by phone'],
+  ['Rückruf von ', ' am Montag'],
+  ['Reunión con ', ' el lunes'],
+  ['Reunião com ', ' na segunda'],
+];
 
 interface Person {
   first: string;
@@ -76,6 +119,26 @@ describe('RunNames, property-based', () => {
         },
       ),
       { numRuns: 300 },
+    );
+  });
+
+  it('finds a first name that is a word as well before any last name, in every hand, whoever the text is about', async () => {
+    await fc.assert(
+      fc.property(
+        fc.record<Person>({ first: fc.constantFrom(...WORDS_TOO), last: fc.constantFrom(...FAMILY) }),
+        fc.constantFrom(...HANDS),
+        fc.constantFrom(...AROUND_THEM),
+        fc.boolean(),
+        (person, hand, [before, after], about) => {
+          const names = namesOf([person]).around(about ? { WhoId: '003000000000000' } : {});
+          const text = `${before}${hand(person)}${after}`;
+          for (const redacted of [redactText, redactShortText]) {
+            const written = redacted(text, { names, digest });
+            expect(written.replace(/N0 M0|M0,? N0/, '*'), text).toBe(`${before}*${after}`);
+          }
+        },
+      ),
+      { numRuns: 2_000 },
     );
   });
 
