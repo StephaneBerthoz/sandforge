@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
-import { FORGE_SENT_TWICE_MESSAGE, forgeRunKey, type ForgeRunAsked } from './forgeRunKey.js';
+import { forgeRunKey, type ForgeRunAsked } from './forgeRunKey.js';
+import { FORGE_SENT_TWICE_MESSAGE } from './sentTwice.js';
 
 const node = (objectApiName: string, more: Partial<ForgeGraphNode> = {}): ForgeGraphNode =>
   ({

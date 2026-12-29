@@ -65,6 +65,7 @@ import {
   guardBlockedError,
   guardRefusalCode,
 } from './HandlerTypes.js';
+import { SENT_TWICE_MESSAGE, SentTwiceError } from './sentTwice.js';
 import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
@@ -2693,15 +2694,10 @@ export class SyncOpsHandler implements DomainHandler {
       // Check for duplicate operation
       if (this.dmlTracker.isDuplicate(operationId)) {
         this.deps.log(`[WARN] Duplicate sync operation detected: ${operationId}`);
-        sendHandlerError(
-          this.deps,
-          'sync:execute',
-          'sync:error',
-          msg,
-          new Error(`Duplicate operation: ${operationId}`),
-        );
-        sendOperationFailed(this.deps, operationId, `Duplicate operation: ${operationId}`, false, {
+        sendHandlerError(this.deps, 'sync:execute', 'sync:error', msg, new SentTwiceError());
+        sendOperationFailed(this.deps, operationId, SENT_TWICE_MESSAGE, false, {
           context: failure,
+          authored: true,
         });
         return;
       }

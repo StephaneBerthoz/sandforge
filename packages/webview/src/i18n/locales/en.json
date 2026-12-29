@@ -53,6 +53,7 @@
     "refusal": {
       "guardBlocked": "Production Guard refused this operation, and nothing was changed in the org. Its reason: {{reason}}",
       "guardDeclined": "Cancelled at Production Guard's confirmation: nothing was changed in the org.",
+      "sentTwice": "The same request was sent twice, and the second was refused so that nothing is done twice: it wrote nothing. Monitor's Live Operations shows where the first one is; once it has ended, you can run it again.",
       "templateNotFound": "The masking template was not found: it may have been deleted. Pick another template.",
       "maskingFieldsUnseen": "This template masks {{fields}}, which the org does not show the user SandForge connects as: the org has no such field, or field-level security hides it. A run masks every field its template names, or nothing: give that user read and edit access to the field, or take the field out of the template.",
       "maskingObjectNotCovered": "No field of {{objects}} can be masked.",

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ForgeHandler } from './ForgeHandler.js';
-import { FORGE_SENT_TWICE_MESSAGE } from './forgeRunKey.js';
+import { FORGE_SENT_TWICE_MESSAGE } from './sentTwice.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type {
   BaseMessage,

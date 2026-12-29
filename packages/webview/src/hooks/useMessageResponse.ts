@@ -235,6 +235,8 @@ function guardRefusal(
     return i18n.t('common.refusal.guardBlocked', { reason });
   }
   if (code === 'GUARD_DECLINED') return i18n.t('common.refusal.guardDeclined');
+  // A Sync, a backup or a restore whose request came a second time.
+  if (code === 'SENT_TWICE') return i18n.t('common.refusal.sentTwice');
   // An export its disk refused, by why it did: the disk's words are English.
   if (code === 'SAVE_REFUSED') {
     const { why, path } = payload;

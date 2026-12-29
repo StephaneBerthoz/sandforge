@@ -53,6 +53,7 @@
     "refusal": {
       "guardBlocked": "Production Guard a refusé cette opération, et rien n'a été modifié dans l'org. Sa raison : {{reason}}",
       "guardDeclined": "Annulé à la confirmation de Production Guard : rien n'a été modifié dans l'org.",
+      "sentTwice": "La même demande a été envoyée deux fois, et la seconde a été refusée pour que rien ne soit fait deux fois : elle n'a rien écrit. Les Opérations en cours du Moniteur montrent où en est la première ; une fois qu'elle est terminée, vous pouvez la relancer.",
       "templateNotFound": "Le modèle de masquage est introuvable : il a peut-être été supprimé. Choisissez un autre modèle.",
       "maskingFieldsUnseen": "Ce modèle masque {{fields}}, que l'org ne montre pas à l'utilisateur sous lequel SandForge se connecte : l'org n'a pas ce champ, ou la sécurité au niveau du champ le cache. Une exécution masque tous les champs que nomme son modèle, ou rien : donnez à cet utilisateur l'accès en lecture et en modification au champ, ou retirez le champ du modèle.",
       "maskingObjectNotCovered": "Aucun champ de {{objects}} ne peut être masqué.",

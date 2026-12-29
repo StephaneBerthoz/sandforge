@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
+import { SENT_TWICE, SENT_TWICE_MESSAGE } from './sentTwice.js';
 import { withTheWayOut } from './stoppedRunEnd.js';
 import { ExecutionHandler } from './ExecutionHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -356,6 +357,30 @@ describe('SyncOpsHandler', () => {
       const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
       return postToWebview.mock.calls.map((c) => c[0]);
     }
+
+    it('says a run sent twice in a sentence, under its code, and with no internal id', async () => {
+      mockGetConn.mockRejectedValue(new Error('connection failed'));
+      const msg = inboundRequest({
+        id: 'run-1',
+        type: 'sync:execute',
+        timestamp: Date.now(),
+        payload: { config: validSyncConfig() },
+      });
+      await handler.handle(msg);
+      vi.mocked(deps.broker.postToWebview).mockClear();
+
+      await handler.handle(msg);
+
+      const said = postedMessages();
+      expect(said.find(({ type }) => type === 'sync:error')?.payload).toEqual({
+        message: SENT_TWICE_MESSAGE,
+        code: SENT_TWICE,
+        retryable: false,
+      });
+      expect(said.find(({ type }) => type === 'operation:failed')?.payload.error).toBe(
+        SENT_TWICE_MESSAGE,
+      );
+    });
 
     it('emits sync:error with the real message exactly once when executeSync fails', async () => {
       mockGetConn.mockRejectedValue(new Error('connection failed'));

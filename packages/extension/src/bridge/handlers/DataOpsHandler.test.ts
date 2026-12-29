@@ -15,6 +15,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
 import { auditedRunsOf, otherRunsInSweep } from './removalSweep.js';
+import { SENT_TWICE, SENT_TWICE_MESSAGE } from './sentTwice.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import {
@@ -235,6 +236,38 @@ describe('DataOpsHandler', () => {
         c[0].includes('[WARN]'),
       );
       expect(warnCalls).toHaveLength(0);
+
+      vi.restoreAllMocks();
+    });
+
+    it('says a backup sent twice in a sentence, under its code, and with no internal id', async () => {
+      const { getJsforceConnection } = await import('../../core/connection/ConnectionHelper.js');
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Id' }] }),
+        query: vi.fn().mockResolvedValue({ records: [] }),
+      } as never);
+      const msg = inboundRequest({
+        id: 'msg-1',
+        type: 'backup:execute',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-123', objects: ['Account'] },
+      });
+      await handler.handle(msg);
+      vi.mocked(deps.broker.postToWebview).mockClear();
+
+      await handler.handle(msg);
+
+      const said = vi.mocked(deps.broker.postToWebview).mock.calls.map(([message]) => message);
+      expect(said).toEqual([
+        expect.objectContaining({
+          type: 'dataops:error',
+          payload: { message: SENT_TWICE_MESSAGE, code: SENT_TWICE, retryable: false },
+        }),
+        expect.objectContaining({
+          type: 'operation:failed',
+          payload: { operationId: 'msg-1', error: SENT_TWICE_MESSAGE, retryable: false },
+        }),
+      ]);
 
       vi.restoreAllMocks();
     });

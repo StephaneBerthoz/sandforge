@@ -53,6 +53,7 @@
     "refusal": {
       "guardBlocked": "Production Guard rechazó esta operación y no se cambió nada en la org. Su motivo: {{reason}}",
       "guardDeclined": "Cancelado en la confirmación de Production Guard: no se cambió nada en la org.",
+      "sentTwice": "La misma solicitud se envió dos veces, y la segunda se rechazó para que nada se haga dos veces: no escribió nada. Las Operaciones en vivo del Monitor muestran en qué punto está la primera; cuando haya terminado, puede volver a ejecutarla.",
       "templateNotFound": "No se encontró la plantilla de enmascaramiento: puede que se haya eliminado. Elija otra plantilla.",
       "maskingFieldsUnseen": "Esta plantilla enmascara {{fields}}, que la org no muestra al usuario con el que se conecta SandForge: la org no tiene ese campo, o la seguridad a nivel de campo lo oculta. Una ejecución enmascara todos los campos que nombra su plantilla, o nada: dé a ese usuario acceso de lectura y edición al campo, o quite el campo de la plantilla.",
       "maskingObjectNotCovered": "No se puede enmascarar ningún campo de {{objects}}.",

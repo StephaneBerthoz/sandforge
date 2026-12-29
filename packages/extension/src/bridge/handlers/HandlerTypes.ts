@@ -41,6 +41,7 @@ import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOp
 import type { SandboxRefreshDetector } from '../../modules/monitor/SandboxRefreshDetector.js';
 import type { RecoveryProgressSource } from '../../modules/recovery/recoveryProgress.js';
 import type { Services } from '../../services.js';
+import { SentTwiceError } from './sentTwice.js';
 
 /** What a restore asks before writing into an org that is not the one its backup was taken from. */
 export interface ReplacedOrgRestoreQuestion {
@@ -684,7 +685,8 @@ export function sendHandlerError(
   const orphan = UNCORRELATED in origin;
   // A file the disk did not take: the page says why, and what to do about it.
   const { why, path } = err instanceof SaveRefusedError ? err.refused : {};
-  const given = why !== undefined ? 'SAVE_REFUSED' : (options.code ?? 'UNKNOWN');
+  const own = err instanceof SentTwiceError ? err.code : 'UNKNOWN';
+  const given = why !== undefined ? 'SAVE_REFUSED' : (options.code ?? own);
   const code = CATCH_ALL_CODE.test(given) ? (connection?.code ?? given) : given;
   if (!orphan) {
     noteHintShownInPanel(deps.broker, message, code);
@@ -891,8 +893,8 @@ const SANDFORGE_AUTHORED_FAILURES: readonly RegExp[] = [
   /^Operation blocked by Production Guard: /,
   // A write refused because its Production Guard was never injected.
   /^Production Guard is not initialized\b/,
-  // The duplicate-operation and per-org lock guards.
-  /^Duplicate operation: /,
+  // The guards of a request sent twice and of an org's lock.
+  /^The same request was sent twice, /,
   /^A backup or rollback operation is already running for org /,
   // CrudFlsGuard refusals, said under its code, and as a sync rethrows one.
   /^Object describe not available for '/,

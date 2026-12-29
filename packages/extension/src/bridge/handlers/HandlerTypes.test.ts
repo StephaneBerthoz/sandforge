@@ -16,6 +16,7 @@ import {
   type SyntheticRequestKind,
   type UncorrelatedReason,
 } from './HandlerTypes.js';
+import { SENT_TWICE_MESSAGE } from './sentTwice.js';
 import type * as vscode from 'vscode';
 import type { BaseMessage } from '@sandforge/shared';
 import { ErrorResolver, type AIProvider } from '../../modules/ai/ErrorResolver.js';
@@ -823,7 +824,7 @@ describe('sendOperationFailed — fix suggestion', () => {
       noCredentials,
       'Invalid username format: "not a username"',
       'Operation cancelled by user (confirmation declined).',
-      'Duplicate operation: req-9',
+      SENT_TWICE_MESSAGE,
       'A backup or rollback operation is already running for org 00D000000000001AAA. Please wait for it to complete.',
       noDescribe.reason,
       noUpsert.reason,

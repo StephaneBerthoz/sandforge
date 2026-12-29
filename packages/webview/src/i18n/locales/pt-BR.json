@@ -53,6 +53,7 @@
     "refusal": {
       "guardBlocked": "O Production Guard recusou esta operação, e nada foi alterado na org. O motivo: {{reason}}",
       "guardDeclined": "Cancelado na confirmação do Production Guard: nada foi alterado na org.",
+      "sentTwice": "A mesma solicitação foi enviada duas vezes, e a segunda foi recusada para que nada seja feito duas vezes: ela não gravou nada. As Operações ao vivo do Monitor mostram em que ponto está a primeira; quando ela terminar, você pode executá-la de novo.",
       "templateNotFound": "O modelo de mascaramento não foi encontrado: talvez tenha sido excluído. Escolha outro modelo.",
       "maskingFieldsUnseen": "Este modelo mascara {{fields}}, que a org não mostra ao usuário com que o SandForge se conecta: a org não tem esse campo, ou a segurança no nível do campo o oculta. Uma execução mascara todos os campos que seu modelo nomeia, ou nada: dê a esse usuário acesso de leitura e edição ao campo, ou retire o campo do modelo.",
       "maskingObjectNotCovered": "Nenhum campo de {{objects}} pode ser mascarado.",

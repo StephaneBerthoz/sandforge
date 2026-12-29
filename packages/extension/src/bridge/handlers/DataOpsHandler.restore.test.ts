@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { SENT_TWICE, SENT_TWICE_MESSAGE } from './sentTwice.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
@@ -442,6 +443,21 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(answer?.message).not.toContain('6789');
       // The page reads the notifications alone.
       expect(last('notification')?.message).toContain('not read back');
+    });
+
+    it('says a restore sent twice in a sentence, under its code, and with no internal id', async () => {
+      const row = await putBackMasked();
+      row.LastName = 'Typed since';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(row.LastName).toBe('Typed since');
+      expect(last('dataops:error')).toEqual({
+        message: SENT_TWICE_MESSAGE,
+        code: SENT_TWICE,
+        retryable: false,
+      });
+      expect(last('operation:failed')).toMatchObject({ error: SENT_TWICE_MESSAGE });
     });
 
     it('hides no field the automation did set again', async () => {

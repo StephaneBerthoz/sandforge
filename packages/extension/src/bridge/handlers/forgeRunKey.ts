@@ -14,11 +14,6 @@ import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
 
 import { forgeRunFingerprint } from '../../modules/forge/runFingerprint.js';
 
-/** What a run is refused with when it was sent twice. It wrote nothing. */
-export const FORGE_SENT_TWICE_MESSAGE =
-  'The same run was sent again while it was still under way, or within a minute of writing its ' +
-  'records. It was refused so that they are not written twice: this one wrote nothing.';
-
 /** What a run was asked with, beside its graph. */
 export interface ForgeRunAsked {
   config: ForgeConfig;

@@ -509,8 +509,10 @@ describe('useMessageResponse', () => {
       ['AUTOPILOT_RUNNING', 'common.refusal.autopilotRunning'],
       // A seed the user declined at the question its unread storage asks.
       ['SEED_WRITE_DECLINED', 'common.refusal.seedWriteDeclined'],
+      // A Sync, a backup or a restore whose message came a second time.
+      ['SENT_TWICE', 'common.refusal.sentTwice'],
     ])(
-      'says an Autopilot run its write gate, or a run still writing, stopped (%s) in the interface language',
+      'says a run its write gate, a run still writing or its first sending stopped (%s) in the interface language',
       (code, key) => {
         const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
 

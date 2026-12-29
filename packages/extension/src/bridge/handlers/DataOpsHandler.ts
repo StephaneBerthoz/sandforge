@@ -409,6 +409,7 @@ import {
   type PipelineMaskingPreview,
   type PipelineMaskingRequest,
 } from './anonymizePipeline.js';
+import { SENT_TWICE_MESSAGE, SentTwiceError } from './sentTwice.js';
 import {
   BackupSetStore,
   backupSetSummaryOf,
@@ -2614,7 +2615,7 @@ export class DataOpsHandler implements DomainHandler {
       if (!slice && this.dmlTracker.isDuplicate(operationId)) {
         this.deps.log(`[WARN] Duplicate backup operation detected: ${operationId}`);
         return {
-          error: new Error(`Duplicate operation: ${operationId}`),
+          error: new SentTwiceError(),
           retryable: false,
           context: failure,
         };
@@ -3942,15 +3943,12 @@ export class DataOpsHandler implements DomainHandler {
           'dataops:rollback',
           'dataops:error',
           msg,
-          new Error(`Duplicate operation: ${rollbackOpId}`),
+          new SentTwiceError(),
         );
-        sendOperationFailed(
-          this.deps,
-          rollbackOpId,
-          `Duplicate operation: ${rollbackOpId}`,
-          false,
-          { context: failure, authored: true },
-        );
+        sendOperationFailed(this.deps, rollbackOpId, SENT_TWICE_MESSAGE, false, {
+          context: failure,
+          authored: true,
+        });
         return;
       }
       this.dmlTracker.register(rollbackOpId, 'rollback', 'upsert', 0);
