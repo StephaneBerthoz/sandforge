@@ -325,7 +325,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     // call's records is recorded nowhere.
     expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: CALL });
     expect(stderr).toMatch(
-      / {2}the load stopped during a call of 3 Contact row\(s\), whose records no file names; a removal of it ran on \S+, and what it took of them is not recorded: --sweep-list shows /,
+      / {2}the load stopped during a call of 3 Contact row\(s\), whose records no file names; a removal of it ran on \S+, and what it deleted of them is not recorded: --sweep-list shows /,
     );
     expect(stderr).not.toContain('and stay');
   });
@@ -340,7 +340,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       // then the sas was said unread.
       expect(await remove('--yes')).toBe(0);
 
-      expect(stdout).toContain('No load into TGT is recorded in this sas: nothing to remove.');
+      expect(stdout).toContain('No load into TGT is recorded in this sas: nothing to delete.');
       expect(stdout).not.toContain('could not be read');
     });
 
@@ -386,7 +386,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
     expect(await remove('--preview', '--json')).toBe(0);
 
-    expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to remove.');
+    expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to delete.');
     expect(stderr).toContain(
       `  a load stopped during a call of 3 Contact row(s), sent at ${CALL_AT}, ` +
         'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
@@ -557,7 +557,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       );
 
       expect(await remove('--preview', '--json')).toBe(0);
-      expect(stderr).not.toContain('what it took of them is not recorded');
+      expect(stderr).not.toContain('what it deleted of them is not recorded');
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
       await expect(openCalls()).resolves.toEqual([]);
     });
@@ -714,8 +714,8 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
       const wayOut =
         "a window the org's clock could not be read for, or kept once the load's records went, " +
-        "stops a minute past the load's last record, and the call went later: take the load " +
-        `back whole — ${removal} --yes, with --include-changed if it keeps records changed ` +
+        "stops a minute past the load's last record, and the call went later: delete all the " +
+        `load created — ${removal} --yes, with --include-changed if it keeps records changed ` +
         `since —, then ${removal} --accept-unread-call Contact@${CALL_AT} settles it at your ` +
         'word, deleting nothing';
 

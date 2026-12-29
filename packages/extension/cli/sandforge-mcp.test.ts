@@ -1425,10 +1425,10 @@ describe("sandforge-mcp: a script's answer", () => {
     });
 
     expect(textOf(seeded)).toContain(
-      'run_remove with module "seed" and run "/j/seed-runs/r1.ndjson" takes this run back.',
+      'run_remove with module "seed" and run "/j/seed-runs/r1.ndjson" deletes what this run created.',
     );
     expect(textOf(cloned)).toContain(
-      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" takes this run back.',
+      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" deletes what this run created.',
     );
     expect(textOf(dry)).not.toContain('run_remove');
     await c.close();
@@ -1472,13 +1472,13 @@ describe("sandforge-mcp: a script's answer", () => {
       );
     }
     expect(textOf(seeded)).toContain(
-      'run_remove with module "seed" and run "/j/seed-runs/r1.ndjson" takes this run back.',
+      'run_remove with module "seed" and run "/j/seed-runs/r1.ndjson" deletes what this run created.',
     );
     expect(textOf(cloned)).toContain(
-      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" takes this run back.',
+      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" deletes what this run created.',
     );
     expect(textOf(applied)).toContain(
-      'env_destroy with file "sandforge.yaml" and org "SB" takes this environment back.',
+      'env_destroy with file "sandforge.yaml" and org "SB" deletes this environment from the org.',
     );
     await c.close();
   });
@@ -1508,7 +1508,7 @@ describe("sandforge-mcp: a script's answer", () => {
       'It stopped part way, between two calls to the org: what it wrote is kept, and said above.',
     );
     expect(textOf(cloned)).toContain(
-      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" takes this run back.',
+      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" deletes what this run created.',
     );
     await c.close();
   });
@@ -1551,7 +1551,7 @@ describe("sandforge-mcp: a script's answer", () => {
     const { run } = scripts(() => ({
       code: 3,
       stdout: '{}',
-      stderr: 'delete them by hand, then remove the run again; --preview says what of it…\n',
+      stderr: 'delete them by hand, then run the removal again; --preview says what of it…\n',
     }));
     const c = client(run);
     await c.initialized();
@@ -1745,10 +1745,9 @@ describe("sandforge-mcp: a script's answer", () => {
   it('hands store to the removal of a Sync run as its --store, names it where the line asks for it, and refuses it for any other module', async () => {
     // run_remove relayed "Give --store with the next removal" and took no store.
     const unsaid =
-      'The run was of the saved configuration cfg-1, and its store was not given: its next ' +
-      'delta run is not told what this removal took, and a later run may point a lookup at a ' +
-      'record it deleted. Give --store with the next removal, or run the configuration full ' +
-      'next time.\n';
+      'The run was of the saved configuration cfg-1, and its store was not given: its next delta ' +
+      'run is not told what this removal deleted, and a later run may point a lookup at a record ' +
+      'it deleted. Give --store with the next removal, or run the configuration full next time.\n';
     const { ran, run } = scripts(() => ({ stdout: '{}', stderr: unsaid }));
     const c = client(run);
     await c.initialized();
@@ -1790,7 +1789,7 @@ describe("sandforge-mcp: a script's answer", () => {
     const fires =
       'refused (AUTOMATION_NOT_ACCEPTED): SB runs automation on the records this removal ' +
       'deletes: Account: Apex trigger AccountCleanup (before delete). Nothing was deleted. Add ' +
-      '--accept-automation to remove all the same, or turn that automation off in SB first.\n';
+      '--accept-automation to delete all the same, or turn that automation off in SB first.\n';
     const { run } = scripts(() => ({ code: 1, stderr: fires }));
     const c = client(run);
     await c.initialized();
@@ -2316,7 +2315,7 @@ describe('sandforge-mcp: the environment tools', () => {
     expect(textOf(refused)).not.toContain('env_destroy');
     expect(applied.isError).toBe(false);
     expect(textOf(applied)).toContain(
-      'env_destroy with file "sandforge.yaml" and org "SB" takes this environment back.',
+      'env_destroy with file "sandforge.yaml" and org "SB" deletes this environment from the org.',
     );
     expect(left.isError).toBe(false);
     expect(textOf(left)).toContain(
@@ -4065,7 +4064,7 @@ describe('sandforge-mcp: the records a query chooses (clone_records)', () => {
     expect(textOf(refused)).toContain("--max-roots, named above, is this tool's limit");
     expect(refused.structuredContent.refused).toMatchObject({ code: 'READ_BOUND_EXCEEDED' });
     expect(textOf(wrote)).toContain(
-      'run_remove with module "forge" and run "/j/forge-runs/fr-1.ndjson" takes this run back.',
+      'run_remove with module "forge" and run "/j/forge-runs/fr-1.ndjson" deletes what this run created.',
     );
     expect(textOf(dry)).not.toContain('run_remove with');
     await d.close();
@@ -5328,8 +5327,8 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
       "--sweep-untied, named above, is this tool's sweepUntied: true.",
     );
     expect(textOf(result)).toContain(
-      "--sweep-list, named above, is this tool's sweepList: true: it lists what the sweep " +
-        'would take, and deletes nothing.',
+      "--sweep-list, named above, is this tool's sweepList: true: it lists what the sweep would " +
+        'delete, and deletes nothing.',
     );
     await c.close();
   });

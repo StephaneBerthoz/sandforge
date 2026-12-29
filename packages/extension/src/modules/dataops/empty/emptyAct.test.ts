@@ -1467,7 +1467,7 @@ describe('the guards before the first delete', () => {
     const refusal = page.previewed
       ? page.refusals.find((r) => r.code === 'PEOPLE_ACTIVE')
       : undefined;
-    expect(refusal?.message).toContain('tick the box that lets their work go');
+    expect(refusal?.message).toContain('tick the box that lets their work be lost');
     expect(refusal?.message).not.toContain('Ada Example');
   });
 

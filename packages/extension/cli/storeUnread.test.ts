@@ -68,7 +68,7 @@ describe('a store file that does not read', () => {
     expect(thrown.message).toBe(
       `The list of the snapshots of this machine, ${path}, could not be read (it is not whole ` +
         'JSON). Put back a copy of it, or move it aside to start a new one: SandForge then no ' +
-        'longer lists, restores or removes the snapshots of the old one, whose records stay in ' +
+        'longer lists, restores or deletes the snapshots of the old one, whose records stay in ' +
         `${join(dir, 'backups')}; a masking stopped part-way cannot be resumed, and a template ` +
         'saved there is no longer known.',
     );

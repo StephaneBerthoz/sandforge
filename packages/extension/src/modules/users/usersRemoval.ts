@@ -223,13 +223,13 @@ async function readRemoval(
     return refuse(
       'USERS_RUN_NOT_FOUND',
       `run ${run}: this machine keeps no run of that number for this org, whose Organization Id ` +
-        `is ${connected.organizationId}: a sandbox refreshed since answers another, and its runs ` +
-        'went with the copy they set up',
+        `is ${connected.organizationId}: a sandbox refreshed since answers another, and what its runs ` +
+        'set up was deleted by the refresh',
     );
   }
   // What it gives after it is read here would stay in the org, of a run said taken back.
   if (kept.atWork) {
-    return refuse(USERS_RUN_AT_WORK, `run ${run} is still writing: remove it once it has ended`);
+    return refuse(USERS_RUN_AT_WORK, `run ${run} is still writing: undo it once it has ended`);
   }
   const replacing = (await store.list(connected.organizationId)).find(
     (each) => each.replaces === run,
@@ -237,7 +237,7 @@ async function readRemoval(
   if (replacing) {
     return refuse(
       'USERS_RUN_REPLACED',
-      `run ${run} was replaced by run ${replacing.run}, which holds what it set up: remove run ` +
+      `run ${run} was replaced by run ${replacing.run}, which holds what it set up: undo run ` +
         `${replacing.run}`,
     );
   }

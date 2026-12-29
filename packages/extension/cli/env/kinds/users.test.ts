@@ -293,7 +293,7 @@ describe('the lines of a users resource', () => {
     writeFileSync(kept, JSON.stringify(applied()));
     expect(usersRunOfSummaryFile(kept)).toBe(3);
     expect(() => usersRunOfSummaryFile(join(folder, 'none.json'))).toThrow(
-      /none\.json cannot be read \(.*\): the run of sandforge users it names cannot be taken back from it\./,
+      /none\.json cannot be read \(.*\): the run of sandforge users it names cannot be undone from it\./,
     );
   });
 });

@@ -235,7 +235,7 @@ describe('undoPredatesRefusal', () => {
       'DataOps masked Asset.SerialNumber in DEV-ED on 2026-11-20 11:00 UTC, after this rewind: ' +
         'its undo would bring back values from before the masking. DataOps masked ' +
         'Task.Description in DEV-ED on 2026-11-20 13:00 UTC, after this rewind: its undo may ' +
-        'bring back values from before the masking, on records outside the checkpoint that went ' +
+        'bring back values from before the masking, on records outside the checkpoint deleted ' +
         'with those the rewind deleted. Undo refused; accept it in the Undo box of the ' +
         'Checkpoint panel, or give --accept-unmask to sandforge checkpoint undo, to undo the ' +
         'rewind all the same. Nothing done.',

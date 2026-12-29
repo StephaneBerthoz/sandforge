@@ -1430,12 +1430,12 @@ describe('a clone of the whole org killed once its Bulk API job of cases was clo
         '1 insert or upsert call(s) were under way when the run stopped, their answer never ' +
           'kept: their rows were looked for in TGT, as a removal looks for them first',
         '  written by a Bulk API job and matched to no row, which a removal keeps as written by ' +
-          'the run and removes with its records, counted here: 2520 Case',
+          'the run and deletes with its records, counted here: 2520 Case',
       ]),
     );
     expect(inFlightLines(outcome, 'TGT', 'removal')).toContain(
-      '  written by a Bulk API job and matched to no row, kept as written by the run and ' +
-        'removed with its records: 2520 Case',
+      '  written by a Bulk API job and matched to no row, kept as written by the run and deleted ' +
+        'with its records: 2520 Case',
     );
   });
 

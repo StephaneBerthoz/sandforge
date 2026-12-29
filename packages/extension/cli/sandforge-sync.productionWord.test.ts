@@ -184,7 +184,7 @@ describe('--accept-unread-call in a production org', () => {
     expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'userUnknown' });
     expect(stderr).toContain(
       `--accept-unread-call ${word} of the removal of the run's file settles it at your word, ` +
-        'deleting nothing: the org takes no delete, and nothing of the run is taken back there',
+        'deleting nothing: the org takes no delete, and nothing of the run is undone there',
     );
     expect(stderr).not.toContain('takes back the rest of the run');
 
@@ -422,7 +422,7 @@ describe('--accept-unread-call in a production org', () => {
     expect(stderr).toContain(
       `--accept-unread-call ${word} of the removal of the run's file settles it at your word, ` +
         `once Bulk API job ${JOB} is settled, deleting nothing: the org takes no delete, and ` +
-        'nothing of the run is taken back there',
+        'nothing of the run is undone there',
     );
     expect(stderr).not.toContain('takes back the rest of the run');
     expect(
@@ -493,7 +493,7 @@ describe('--accept-unread-call in a production org', () => {
 
     expect(JSON.parse(stdout).jobsSettled).toMatchObject([{ job: JOB, by: 'accepted' }]);
     expect(stderr).toContain(
-      '1 record(s) the run created are in its file: no command removes them from PROD, they are ' +
+      '1 record(s) the run created are in its file: no command deletes them from PROD, they are ' +
         'yours to delete by hand where they are still there',
     );
     expect(org.deletes).toEqual([]);

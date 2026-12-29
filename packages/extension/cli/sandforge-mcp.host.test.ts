@@ -773,7 +773,7 @@ describe('sandforge-mcp: the environment tools on the memory org', () => {
       },
     });
     expect(textOf(applied)).toContain(
-      `env_destroy with file "${h.file}" and org "DEV-ED" takes this environment back.`,
+      `env_destroy with file "${h.file}" and org "DEV-ED" deletes this environment from the org.`,
     );
     expect(h.world.records('Account').map((row) => row['Name'])).toEqual([
       'SFENV account',

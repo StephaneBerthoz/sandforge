@@ -1377,13 +1377,13 @@ describe('what the plan and the destroy say', () => {
       'masking is one-way: each run first takes a snapshot of the values it writes over, kept on this machine in /j/dataops/customers, and destroy never puts them back: it deletes the snapshots. Putting them back is your own act, before a destroy: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org pool-1 --restore <the snapshot its run names> --store /j/dataops/customers',
     ]);
     expect(maskDeleteWhy('destroy', 'customers', kept, { alias: 'pool-1', store: '/s' })).toBe(
-      'taken back by destroy, which never unmasks: its records stay masked, and its store, /s, is deleted from this machine with its snapshots, the only copy of the values they held. To put back those they held before any masking, before this destroy, as your own act: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org pool-1 --restore s1-snapshot --store /s',
+      'deleted by destroy, which never unmasks: its records stay masked, and its store, /s, is deleted from this machine with its snapshots, the only copy of the values they held. To put back those they held before any masking, before this destroy, as your own act: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org pool-1 --restore s1-snapshot --store /s',
     );
   });
 
   it('says what a replace keeps: the values before any masking, in the first run’s snapshot alone', () => {
     expect(maskReplaceWords(kept)).toBe(
-      "it masks again what its condition selects, the records it masked before a second time, and takes nothing back first: the values they held before any masking stay only in snapshot s1-snapshot, run 1's, which destroy deletes",
+      "it masks again what its condition selects, the records it masked before a second time, and gives nothing back first: the values they held before any masking stay only in snapshot s1-snapshot, run 1's, which destroy deletes",
     );
   });
 
@@ -1405,7 +1405,7 @@ describe('what the plan and the destroy say', () => {
         'it masks what its condition selects, which no run of it masked: run 1 was refused before its first write, and took no snapshot',
       );
       expect(maskDeleteWhy('destroy', 'customers', refused, { alias: 'pool-1', store: '/s' })).toBe(
-        'taken back by destroy: no run of it masked a record (run 1 was refused before its first write, and took no snapshot), and its store, /s, is deleted from this machine',
+        'deleted by destroy: no run of it masked a record (run 1 was refused before its first write, and took no snapshot), and its store, /s, is deleted from this machine',
       );
     });
 

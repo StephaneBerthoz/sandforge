@@ -281,7 +281,7 @@ describe('what the command takes back, and from where', () => {
       removalRefusal('TGT', { id: ORG_ID, sandbox: false, edition: 'Enterprise Edition' }),
     ).toBe(
       'TGT is a production org (its Organization record says IsSandbox false, edition ' +
-        'Enterprise Edition): sandforge sync removes records from sandboxes and Developer ' +
+        'Enterprise Edition): sandforge sync deletes records of sandboxes and Developer ' +
         'Edition orgs only. Nothing was deleted.',
     );
   });
@@ -581,15 +581,15 @@ describe('sandforge-sync --remove', () => {
     [
       'objects its user may not delete',
       'UNDELETABLE_NOT_LEFT',
-      'The user SandForge connects as may not delete the records of Account (2 records) in ' +
-        'TGT. Nothing was removed. Give that user Delete on those objects, or run again with ' +
-        '--leave-undeletable to remove the rest and leave them.',
+      'The user SandForge connects as may not delete the records of Account (2 records) in TGT. ' +
+        'Nothing was deleted. Give that user Delete on those objects, or run again with ' +
+        '--leave-undeletable to delete the rest and leave them.',
     ],
     [
       'another org than the one the run wrote to',
       'OTHER_ORG',
-      'TGT is not the org the run wrote to (00D000000000002AAA), and what it created is ' +
-        'removed from that org only. Nothing was deleted.',
+      'TGT is not the org the run wrote to (00D000000000002AAA), and what it created is deleted ' +
+        'from that org only. Nothing was deleted.',
     ],
   ])(
     'names the code of a removal refused for %s, on its line and with --json on stdout',
@@ -646,7 +646,7 @@ describe('sandforge-sync --remove', () => {
     expect(org.deletes).toEqual([]);
   });
 
-  describe('what the target runs as the removal takes the run back', () => {
+  describe('what the target runs as the removal deletes the records', () => {
     /** What the target reads as running: an Apex trigger before an account is deleted, and one after a contact is undeleted. */
     const firing = (): ForgeTargetAutomation => ({
       objectsRead: ['Account', 'Contact'],
@@ -680,13 +680,13 @@ describe('sandforge-sync --remove', () => {
         undeletes: true,
       });
       expect(stdout).toContain(
-        'removal automation: what TGT runs as the removal takes the run back\n' +
-          '  Account: before delete: Apex trigger AccountCleanup\n',
+        'removal automation: what TGT runs as the removal deletes the records\n  Account: before ' +
+          'delete: Apex trigger AccountCleanup\n',
       );
       expect(exit.stderr()).toContain(
         'TGT runs automation on the records this removal deletes: Account: Apex trigger ' +
           'AccountCleanup (before delete). Nothing was written or deleted. Add ' +
-          '--accept-automation to remove all the same, or turn that automation off in TGT first.',
+          '--accept-automation to delete all the same, or turn that automation off in TGT first.',
       );
       expect(org.deletes).toEqual([]);
       expect(existsSync(join(dir, 'run.removals.json'))).toBe(false);
@@ -1408,7 +1408,7 @@ describe('sandforge-sync --remove', () => {
 
       expect(stdout).not.toContain('The run created nothing');
       expect(stdout).toContain(
-        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        "The run's file names nothing it created: there is nothing of it to delete from the file.",
       );
       expect(stdout).toContain('the run stopped during a call of 3 Account row(s)');
       expect(makeConn).not.toHaveBeenCalled();
@@ -1510,10 +1510,10 @@ describe('sandforge-sync --remove', () => {
           3,
         );
         expect(exit.stderr()).toContain(
-          "stays named: nothing the run created is left in the org or its recycle bin to date the call's " +
-            `window, which cannot be checked: --accept-unread-call ${word()} of the removal of the ` +
-            "run's file settles it at your word, deleting nothing of the call, as that removal takes " +
-            'back the rest of the run',
+          'stays named: nothing the run created is left in the org or its recycle bin to date ' +
+            `the call's window, which cannot be checked: --accept-unread-call ${word()} of the ` +
+            "removal of the run's file settles it at your word, deleting nothing of the call, as " +
+            'that removal undoes the rest of the run',
         );
         expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'runGone' });
         expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
@@ -2239,7 +2239,7 @@ describe('sandforge-sync --remove', () => {
         expect(exit.stderr()).toContain(
           '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
             "record(s) the run's user created in its window are still in the org — 3 the call or " +
-            'a person made, which no sweep takes: to look at and delete by hand, created from ',
+            'a person made, which no sweep deletes: to look at and delete by hand, created from ',
         );
         // The run's own call sent three: none of them is said to be a person's work.
         expect(exit.stderr()).toContain(

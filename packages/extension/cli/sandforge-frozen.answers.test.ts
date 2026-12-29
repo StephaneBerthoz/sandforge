@@ -939,7 +939,7 @@ describe('sandforge-frozen remove, without --sweep, of a load whose flow made re
     expect(answer.posted.map((m) => m.type)).not.toContain('frozen:remove:sweep:response');
     const lines = said.join('');
     expect(lines).toContain(
-      "not swept: 6 record(s) the load's user created in its window stay, what the target's " +
+      "not deleted: 6 record(s) the load's user created in its window stay, what the target's " +
         'automation made for the load likely: Task: 6\n' +
         '  remove --sweep --sweep-untied takes the 6 tied to nothing of the load now\n' +
         "  remove --sweep-list names them first: a record made by hand as that user in the load's " +

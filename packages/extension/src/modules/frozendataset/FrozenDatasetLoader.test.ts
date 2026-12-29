@@ -2839,7 +2839,7 @@ describe('FrozenDatasetLoader — a catalog sold under selling models', () => {
           'Catalog looked up: standard price book linked; ProductSellingModel: 1 linked; ' +
             'ProductSellingModelOption: 1 linked',
         ],
-        ['reload', 'started', 'Purging what earlier loads created'],
+        ['reload', 'started', 'Deleting what earlier loads created'],
         ['reload', 'done', 'Reload pass done'],
       ]);
       expect(target.calls.filter((c) => c.op === 'delete').map((c) => c.payload)).toEqual([
@@ -3492,7 +3492,7 @@ describe('FrozenDatasetLoader — reload without refresh', () => {
       ['reload', 'done', 'Reference data: 0 reused'],
       ['placeholders', 'started', 'Checking required fields'],
       ['placeholders', 'done', 'Required fields checked'],
-      ['reload', 'started', 'Purging what earlier loads created'],
+      ['reload', 'started', 'Deleting what earlier loads created'],
       ['reload', 'done', 'Reload pass done'],
       ['placeholders', 'started', 'Creating placeholders'],
       ['placeholders', 'done', 'Placeholders: 1 created'],
@@ -4606,7 +4606,8 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect(error).toBeInstanceOf(FrozenLoadCancelledError);
       expect((error as Error).message).toBe(
         'The load was cancelled after it had created 1 record(s) (Account: 1). What it created ' +
-          'is kept in the mapping: a removal takes it back, and a reload purges it or finds it again.',
+          'is kept in the mapping: a removal deletes it, and a reload deletes it or finds it ' +
+          'again.',
       );
       expect(await removalPlan(deps.sasDir)).toEqual([
         { objectApiName: 'Account', ids: ['001000000000001'] },
@@ -4646,9 +4647,9 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect(error).toBeInstanceOf(FrozenLoadCancelledError);
       expect(calls.map((c) => `${c.op}:${c.objectApiName}`)).toEqual(['delete:Contact']);
       expect((error as Error).message).toBe(
-        'The load was cancelled after it had purged 1 record(s) that earlier loads created. ' +
-          'What the earlier loads created and it did not purge is still named in the mapping, ' +
-          'for a removal or the next reload.',
+        'The load was cancelled after it had purged 1 record(s) that earlier loads created. What ' +
+          'the earlier loads created and it did not delete is still named in the mapping, for a ' +
+          'removal or the next reload.',
       );
       expect(await removalPlan(sasDir)).toEqual([
         { objectApiName: 'Account', ids: ['001000000000091'] },
@@ -4934,7 +4935,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
 
     expect(error).toBeInstanceOf(FrozenLoadCancelledError);
     expect((error as Error).message).toBe(
-      'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+      'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
     );
     expect(calls).toEqual([]);
     expect(fs.readFileSync(store.filePath, 'utf8')).toBe(before);
@@ -6561,7 +6562,7 @@ describe('FrozenDatasetLoader — a load that fails part way', () => {
       expect(linesOfPhase(progress, 'reload')).toEqual([
         ['started', 'Reusing reference data'],
         ['done', 'Reference data: 0 reused'],
-        ['started', 'Purging what earlier loads created'],
+        ['started', 'Deleting what earlier loads created'],
         [
           'error',
           'Purge: 1 deleted, 0 deactivated, 0 failed, 1 not purged: the load failed — ' +
@@ -6620,7 +6621,7 @@ describe('FrozenDatasetLoader — a load that fails part way', () => {
         ['reload', 'done', 'Reference data: 0 reused'],
         ['placeholders', 'started', 'Checking required fields'],
         ['placeholders', 'done', 'Required fields checked'],
-        ['reload', 'started', 'Purging what earlier loads created'],
+        ['reload', 'started', 'Deleting what earlier loads created'],
         [
           'reload',
           'error',
@@ -7669,8 +7670,9 @@ describe("FrozenDatasetLoader — a reload's purge, once the rest has gone", () 
         recordId: ACCOUNT,
         errors: [
           'DELETE_FAILED: it has cases',
-          'Not checked: not read back once the purge was through, to tell whether a parent ' +
-            'deleted after it took it along — REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+          'Not checked: not read back once the purge was through, to tell whether deleting a ' +
+            'parent after it deleted it too — REQUEST_LIMIT_EXCEEDED: TotalRequests Limit ' +
+            'exceeded.',
         ],
       },
     ]);

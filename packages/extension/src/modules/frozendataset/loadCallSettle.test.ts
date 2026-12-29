@@ -149,7 +149,7 @@ describe('settleLoadCall', () => {
         '  the call of 5000 Contact row(s) the run stopped during stays named: 5000 row(s) may ' +
         'have gone as a Bulk API job, which the org runs on to its end whatever stopped the ' +
         'load, and which nothing names by its id: no sweep can tell what it wrote, nor that it ' +
-        'ended; once you have dealt with what it left, take the load back whole — remove ' +
+        'ended; once you have dealt with what it left, delete all the load created — remove ' +
         '--target TGT --yes, with --include-changed if a record changed since —, then remove ' +
         '--target TGT --accept-unread-call ' +
         `Contact@${CALL.at} settles it at your word, deleting nothing`,

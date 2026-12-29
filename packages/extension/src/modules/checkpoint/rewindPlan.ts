@@ -1140,7 +1140,7 @@ function limitedWords(reason: RewindPlanLeftReason, needs: string | undefined): 
       );
     case 'outsideNotAccepted':
       return (
-        `Kept: records of ${of} created since hang from it, which its deletion would take along, ` +
+        `Kept: records of ${of} created since hang from it, which its deletion would delete too, ` +
         `and deleting them was not accepted.${add}`
       );
     case 'contactKept':
@@ -1151,7 +1151,7 @@ function limitedWords(reason: RewindPlanLeftReason, needs: string | undefined): 
     default:
       return (
         `Kept: records of ${of} this rewind leaves as they are hang from it: its deletion would ` +
-        `take them along, or Salesforce refuses it while they are there.${add}`
+        `delete them too, or Salesforce refuses it while they are there.${add}`
       );
   }
 }

@@ -479,8 +479,8 @@ describe('the file a run of sandforge-sync keeps', () => {
       };
       await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account'));
       const created = join(runsDir(), runFiles()[0]);
-      expect(stdout).toContain(`(--remove ${typedWord(created)} takes back what the run creates)`);
-      expect(stdout).toContain(`--remove ${typedWord(created)} takes them back`);
+      expect(stdout).toContain(`(--remove ${typedWord(created)} undoes what the run writes)`);
+      expect(stdout).toContain(`--remove ${typedWord(created)} deletes them`);
 
       rmSync(runsDir(), { recursive: true, force: true });
       stderr = '';

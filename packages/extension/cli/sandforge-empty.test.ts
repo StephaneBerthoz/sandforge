@@ -481,7 +481,7 @@ describe('sandforge-empty: the dry run', () => {
     expect(answer.preview.passes.map((pass) => pass.objectApiName)).toContain('Account');
     expect(answer.preview.along.map((along) => along.objectApiName)).toContain('Contact');
     expect(answer.wouldBeRefusedCodes).toBeUndefined();
-    expect(stderr).toContain('Emptied, in the order the run takes them:');
+    expect(stderr).toContain('Emptied, in the order the run deletes them:');
     expect(stderr).toContain('Going along, deleted by the org with a record emptied:');
     // Its last lines, on stderr beside the JSON: what it would do, and the line that does it.
     expect(stderr.trimEnd().split('\n').slice(-4)).toEqual([
@@ -731,7 +731,7 @@ describe('sandforge-empty: a person account’s contacts', () => {
     });
 
     expect(lines).toContain(
-      '  Contact: 5 — person account contact(s): left, as each goes only with its account',
+      '  Contact: 5 — person account contact(s): left, as each is deleted only with its account',
     );
     expect(lines.join('\n')).not.toContain('they go with their account');
   });
@@ -806,7 +806,8 @@ describe('sandforge-empty: what a count leaves out, said', () => {
 
     expect(lines.map((line) => line.trim())).toContain(
       `who changed records in the last hour could not be read for: ${kept}; Case: ` +
-        'REQUEST_LIMIT_EXCEEDED — their work, if any, goes with the emptying and is not counted here',
+        'REQUEST_LIMIT_EXCEEDED — their work, if any, is lost with the emptying and is not ' +
+        'counted here',
     );
     const read = await linesOf(() => ({}));
     expect(read.join('\n')).not.toContain('could not be read for');

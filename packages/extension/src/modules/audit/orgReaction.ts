@@ -429,14 +429,14 @@ function objectsWords(count: number): string {
 
 /**
  * The objects no read by creator and date covers, said once: "ContentDocumentLink
- * not looked at: it keeps no creator or creation date, and its records go with
+ * not looked at: it keeps no creator or creation date, and its records follow
  * the records they belong to".
  */
 function undatedWords(names: readonly string[]): string {
   const one = names.length === 1;
   return (
     `${names.join(', ')} not looked at: ${one ? 'it keeps' : 'they keep'} no creator or ` +
-    `creation date, and ${one ? 'its' : 'their'} records go with the records they belong to`
+    `creation date, and ${one ? 'its' : 'their'} records follow the records they belong to`
   );
 }
 

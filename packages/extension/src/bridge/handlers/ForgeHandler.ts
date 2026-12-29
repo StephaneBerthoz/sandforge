@@ -694,14 +694,14 @@ function sayingWhatFailed(target: InFlightTarget, said: { err?: unknown }): InFl
  * every record of them.
  */
 const RECORDS_TAKEN_BACK_BY =
-  'A checkpoint taken before the run takes the org back (Checkpoints → Rewind…); without one, ' +
-  'DataOps → Emptying → Empty objects empties its objects, every record of them.';
+  'A checkpoint taken before the run rewinds the org (Checkpoints → Rewind…); without one, ' +
+  'DataOps → Emptying → Empty objects deletes every record of its objects.';
 
 /** Why a reader of a run's ids was refused: they were kept in its journal, which is gone. */
 const JOURNAL_GONE = 'JOURNAL_GONE';
 const JOURNAL_GONE_MESSAGE =
   "The ids of this run's records were kept in its journal, which is gone: they can no longer " +
-  `be removed, verified, retried against or exported from here. ${RECORDS_TAKEN_BACK_BY}`;
+  `be deleted, verified, retried against or exported from here. ${RECORDS_TAKEN_BACK_BY}`;
 
 /** Why a run named by the page was refused: its history no longer holds it. */
 const RUN_NOT_IN_HISTORY = 'RUN_NOT_IN_HISTORY';
@@ -741,7 +741,7 @@ const RESUME_UNAVAILABLE = 'RESUME_UNAVAILABLE';
  * then run it again, which without the removal writes those records twice.
  */
 const RERUN_INSTEAD =
-  'remove the records it created (Forge → History), then run the clone again. Nothing was ' +
+  'delete the records it created (Forge → History), then run the clone again. Nothing was ' +
   'read or written.';
 /** Why a resume was refused: the org the run wrote to is not the one it was. */
 const RESUME_TARGET_CHANGED = 'RESUME_TARGET_CHANGED';
@@ -1407,7 +1407,7 @@ function spanOf(run: Pick<ForgeRemovalPlan, 'writtenBetween' | 'timestamp' | 'du
 /** Why a sweep is refused for a run the history dropped. */
 const SWEEP_NEEDS_HISTORY =
   'The history no longer holds this run: what its id map holds cannot be told from what the ' +
-  'target’s automation created, and nothing is swept. Remove its records without the sweep.';
+  'target’s automation created, and the sweep deletes nothing. Delete its records without it.';
 
 /** Timeout for reading the target's gaps from its metadata, in milliseconds. */
 const GAPS_TIMEOUT_MS = 60_000;
@@ -5374,9 +5374,9 @@ export class ForgeHandler implements DomainHandler {
       // the others: said so, where the log said nothing was swept.
       logger.warn(
         err instanceof RootPlanSweepError
-          ? `Forge roots: the roots of past simulations were not all swept: ${err.removed} ` +
-              `removed, ${err.left.length} left (${extractErrorMessage(err)})`
-          : `Forge roots: the roots of past simulations were not swept (${extractErrorMessage(err)})`,
+          ? `Forge roots: the roots of past simulations were not all deleted: ${err.removed} ` +
+              `deleted, ${err.left.length} left (${extractErrorMessage(err)})`
+          : `Forge roots: the roots of past simulations were not deleted (${extractErrorMessage(err)})`,
       );
     });
   }
@@ -5391,7 +5391,7 @@ export class ForgeHandler implements DomainHandler {
         for (const name of err.removed) this.samplePlansSwept.add(name);
       }
       logger.warn(
-        `Forge sample: the plans of past simulations were not all swept (${extractErrorMessage(err)})`,
+        `Forge sample: the plans of past simulations were not all deleted (${extractErrorMessage(err)})`,
       );
     }
   }
@@ -6295,7 +6295,7 @@ export class ForgeHandler implements DomainHandler {
       }
       if (this.removing.has(forgeId)) {
         refuse(
-          'The records of this run are being removed already: its result shows under the run once it ends.',
+          'The records of this run are being deleted already: its result shows under the run once it ends.',
           REMOVAL_RUNNING,
         );
         return;
@@ -6310,7 +6310,7 @@ export class ForgeHandler implements DomainHandler {
     if (target && journalId && (!entry || entry.idRemapCreated)) {
       if (this.removing.has(forgeId)) {
         refuse(
-          'The records of this run are being removed already: its result shows under the run once it ends.',
+          'The records of this run are being deleted already: its result shows under the run once it ends.',
           REMOVAL_RUNNING,
         );
         return;
@@ -6356,7 +6356,7 @@ export class ForgeHandler implements DomainHandler {
       const runEnded = Date.parse(entry.timestamp);
       if (!entry.idRemapCreated || !entry.targetOrgId || Number.isNaN(runEnded)) {
         refuse(
-          'This run was recorded before Forge kept what a run created: its records cannot be removed ' +
+          'This run was recorded before Forge kept what a run created: its records cannot be deleted ' +
             `from the history. ${RECORDS_TAKEN_BACK_BY}`,
           'NOT_RECORDED',
         );
@@ -6451,21 +6451,21 @@ export class ForgeHandler implements DomainHandler {
       if (total === 0 && relations.length === 0 && !sweepAlone && !setsAgain) {
         if (run.undo) {
           refuse(
-            `The records this run created were already removed, on ${run.undo.removedAt}.` +
+            `The records this run created were already deleted, on ${run.undo.removedAt}.` +
               (setsKept
                 ? ' What that removal kept as changed since the run, the duplicate record sets ' +
-                  "the target's rules made of them, goes once the records changed since are included."
+                  "the target's rules made of them, is deleted once the records changed since are included."
                 : ''),
             'ALREADY_REMOVED',
           );
         } else {
-          refuse('This run created no record to remove.', 'NOTHING_TO_REMOVE');
+          refuse('This run created no record to delete.', 'NOTHING_TO_REMOVE');
         }
         return;
       }
       if (this.removing.has(forgeId)) {
         refuse(
-          'The records of this run are being removed already: its result shows under the run once it ends.',
+          'The records of this run are being deleted already: its result shows under the run once it ends.',
           REMOVAL_RUNNING,
         );
         return;
@@ -6749,9 +6749,9 @@ export class ForgeHandler implements DomainHandler {
       return {
         unread:
           `${org} could not be read for the insert calls this run had under way when it ` +
-          `stopped (${extractErrorMessage(err)}): removed without them, the records those ` +
-          `calls wrote would stay behind. Nothing was deleted. Reconnect ${org} on Organizations ` +
-          'if its session expired, then remove the run again.',
+          `stopped (${extractErrorMessage(err)}): deleted without them, the run's records ` +
+          `would leave behind those the calls wrote. Nothing was deleted. Reconnect ${org} on ` +
+          'Organizations if its session expired, then run the removal again.',
       };
     }
   }
@@ -7011,7 +7011,7 @@ export class ForgeHandler implements DomainHandler {
     const removed = removedInItsLine(entry, history);
     if (removed !== undefined) {
       return {
-        refused: `The records ${removed === entry ? 'this run created' : 'a part of this run created'} were removed on ${removed.undo?.removedAt}: there is nothing to resume against.`,
+        refused: `The records ${removed === entry ? 'this run created' : 'a part of this run created'} were deleted on ${removed.undo?.removedAt}: there is nothing to resume against.`,
         targetOrgId,
       };
     }
@@ -7506,7 +7506,7 @@ export class ForgeHandler implements DomainHandler {
     if (records.length === 0) {
       if (entry.undo) {
         refuse(
-          `The records this run created were removed, on ${entry.undo.removedAt}: there is nothing of it to verify.`,
+          `The records this run created were deleted, on ${entry.undo.removedAt}: there is nothing of it to verify.`,
           'ALREADY_REMOVED',
         );
       } else {
@@ -8197,7 +8197,7 @@ export class ForgeHandler implements DomainHandler {
       };
       if (asked.wholeOrgNotSwept) {
         logger.info(
-          'Forge removal: a clone of the whole org removed without its sweep; what the ' +
+          'Forge removal: a clone of the whole org deleted without its sweep; what the ' +
             'target’s automation created during the run stays',
         );
       }
@@ -8280,7 +8280,7 @@ export class ForgeHandler implements DomainHandler {
       // A sweep alone ends as the sweep did; a sweep stopped part way stops the operation.
       const failed =
         result.status === 'failure'
-          ? 'No record this run created could be removed.'
+          ? 'No record this run created could be deleted.'
           : !takesRecords && sweepResult && sweepResult.status !== 'success'
             ? (sweepResult.refusal ?? 'The sweep left records in the org.')
             : undefined;
@@ -8974,7 +8974,7 @@ export class ForgeHandler implements DomainHandler {
   private journalBusy(journalId: string, act: 'remove' | 'resume'): string | undefined {
     const then =
       act === 'remove'
-        ? 'Removing its records now would delete under it what it goes on writing; remove them once it has ended.'
+        ? 'A removal now would delete under it what it goes on writing; delete its records once it has ended.'
         : 'Taken up now, two runs would write the same journal; resume it once it has ended.';
     if (this.journalsRunning.has(journalId)) {
       return `A run of this window still writes this run's journal — a part that resumes it. ${then} Stop it on the Forge page, or let it end. Nothing was read or written.`;
@@ -9011,7 +9011,7 @@ export class ForgeHandler implements DomainHandler {
   private lockToRemove(
     journalId: string,
     targetOrgId: string | undefined,
-    why = 'Removing its records now would delete under it what it goes on writing; remove them once it has ended.',
+    why = 'A removal now would delete under it what it goes on writing; delete its records once it has ended.',
   ): { release(): void } | { busy: string } | undefined {
     const journal = this.runJournal;
     if (!journal) return undefined;
@@ -9072,7 +9072,7 @@ export class ForgeHandler implements DomainHandler {
     const targetOrgId = entry.targetOrgId;
     if (!entry.idRemapCreated || !targetOrgId) {
       refuse(
-        'This run was recorded before Forge kept what a run created: nothing of it can be swept. ' +
+        'This run was recorded before Forge kept what a run created: the sweep can delete nothing of it. ' +
           RECORDS_TAKEN_BACK_BY,
         'NOT_RECORDED',
       );

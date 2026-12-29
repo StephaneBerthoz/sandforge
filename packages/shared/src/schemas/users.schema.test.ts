@@ -396,7 +396,7 @@ describe('what an apply of sandforge users answers, and its removal', () => {
           kept: [
             {
               change: { what: 'group', name: 'QA_Team', type: 'Regular', to: 'removed' },
-              why: 'removed by someone since: nothing to take back',
+              why: 'removed by someone since: nothing to delete',
             },
           ],
         },

@@ -302,7 +302,7 @@ describe('the Seed step', () => {
   it('says what it created and where it is taken back from', async () => {
     const result = await executorWith(runners()).execute(step('seed', SEED), context());
     expect(result.status).toBe('completed');
-    expect(result.summary).toBe("Seeded 6 records into dev: take them back from Seed's History.");
+    expect(result.summary).toBe("Seeded 6 records into dev: delete them from Seed's History.");
     expect(result.output).toMatchObject({ runId: 'run-1', totalRecordsCreated: 6 });
   });
 
@@ -364,7 +364,7 @@ describe('the Seed step', () => {
     expect(result.error).toContain(
       `stopped before its end: ${why} It had created 3 records in dev`,
     );
-    expect(result.error).toContain("take them back from Seed's History");
+    expect(result.error).toContain("delete them from Seed's History");
     expect(result.output).toMatchObject({ runId: 'run-4', totalRecordsCreated: 3 });
     // Nothing to take back from a seed stopped before its first record.
     expect((await stoppedAfter(0, 'failure')).error).toContain(
@@ -1278,7 +1278,7 @@ describe('the Rewind step', () => {
     expect(result.summary).toBe(
       'Rewound dev to the checkpoint ck-20261030-020000-abcd: 2 deleted, 1 given their values ' +
         'back, 1 brought back from the recycle bin, with 12 API requests; Undo on the ' +
-        'Checkpoints page takes it back until 2026-11-14T02:01:00.000Z.',
+        'Checkpoints page reverses it until 2026-11-14T02:01:00.000Z.',
     );
     const request = vi.mocked(flows.rewind!).mock.calls[0][0];
     expect(request.grant.grantedAt).toBe('2026-10-29T09:00:00.000Z');
@@ -1551,7 +1551,7 @@ describe('the Rewind step', () => {
       context(),
     );
     expect(result.status).toBe('stopped');
-    expect(result.error).toContain('Undo on the Checkpoints page takes it back');
+    expect(result.error).toContain('Undo on the Checkpoints page reverses it');
   });
 
   it('lets a stop before it wrote end the step cancelled, never tried again', async () => {

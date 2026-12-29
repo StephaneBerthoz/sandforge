@@ -352,8 +352,8 @@ describe('planRunFiles — refusals before anything is written', () => {
     expect(files?.outcome.pastRunCap).toBe(1);
     expect(files?.notes).toEqual([
       `1 file(s) were not copied: this configuration keeps the record of ${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. ` +
-        'Removing an earlier run of it frees the entries of the files that run copied: ' +
-        'Remove what this run created on its History entry, or --remove on the command line.',
+        'Deleting what an earlier run of it created frees the entries of the files that run copied: ' +
+        'Delete what this run created on its History entry, or --remove on the command line.',
     ]);
   });
 

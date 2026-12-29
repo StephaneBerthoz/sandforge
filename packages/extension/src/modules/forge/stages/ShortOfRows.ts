@@ -108,7 +108,7 @@ export class ShortOfRows {
         `Given this status without ${count} of the ${child.object} records it has in the source, ` +
           'which did not go in: it is not whole. Settle why first. In VS Code, Retry failed then ' +
           `sets it back to a draft, writes ${count === 1 ? `the ${child.object}` : 'them'} and ` +
-          'gives it this status again. From the command line, take the run back with --remove, ' +
+          'gives it this status again. From the command line, delete what the run created with --remove, ' +
           'then run it again. By hand, set it back to a draft first where the target takes no ' +
           `${child.object} on one past Draft.`,
       ],

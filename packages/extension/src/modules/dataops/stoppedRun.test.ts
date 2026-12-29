@@ -13,7 +13,7 @@ describe('what a run given up says', () => {
     expect(givenUpMessage({ runId: 'run-1', at: '2026-12-01T10:00:00.000Z' }, SAID)).toBe(
       'Masking run run-1 on DEV, stopped at 2026-12-01T10:00:00.000Z, is given up: no resume ' +
         'carries it on. What it masked stays masked. The same command with --restore ' +
-        'run-1-snapshot puts its values back until the retention removes it. The records it ' +
+        'run-1-snapshot puts its values back until the retention deletes it. The records it ' +
         'left keep their values until a run masks them.',
     );
   });

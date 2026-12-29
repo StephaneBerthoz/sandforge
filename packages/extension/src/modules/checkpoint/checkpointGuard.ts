@@ -413,7 +413,7 @@ const PER_OBJECT_NEEDS: Readonly<Record<PerObjectAct, string>> = {
     'All on each object it puts back: it must see and put back what everyone changed there.',
   undo:
     'Undo needs a user with View All Data and Modify All Data, or with View All and Modify ' +
-    'All on each object it takes back: it must see and put back what everyone changed there.',
+    'All on each object it reverses: it must see and put back what everyone changed there.',
 };
 
 /**

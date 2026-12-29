@@ -227,7 +227,7 @@ describe('sandforge pipeline, a Sync step', () => {
 
       expect(run.code).toBe(0);
       const block = run.stderr.split('\n');
-      const from = block.indexOf('To take this run back, in this order:');
+      const from = block.indexOf('To undo this run, deleting what it created, in this order:');
       const [restoreLine = '', syncLine = ''] = block
         .slice(from + 1, from + 3)
         .map((line) => line.trim());

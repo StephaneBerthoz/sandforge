@@ -112,7 +112,7 @@ export async function runToRetry(
     return {
       refused:
         `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
-        `were removed on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
+        `were deleted on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
     };
   }
   const roots = entry.roots ? await rootsOfTheRunRetried(entry, sources.journal) : undefined;

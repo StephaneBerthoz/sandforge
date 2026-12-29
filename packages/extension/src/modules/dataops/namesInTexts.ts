@@ -177,7 +177,7 @@ function textsLeftLines(report: Pick<Report, 'unread' | 'textsLeft'>, dryRun: bo
       ? next
       : [
           `  to have them written, give the user ${access}, then run it again; an insert does not ` +
-            'write a record a second time: remove the records this run created first',
+            'write a record a second time: delete the records this run created first',
         ]),
   ];
 }

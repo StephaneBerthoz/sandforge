@@ -455,7 +455,7 @@ describe('parseArgs', () => {
       'list      name the checkpoints kept',
       'preview   say what a rewind would delete',
       'rewind    return the org to a checkpoint: bring back from the recycle bin the records deleted',
-      "undo      take back the org's last rewind: bring back what it deleted, give back what it wrote",
+      "undo      reverse the org's last rewind: bring back what it deleted, give back what it wrote",
       'delete    delete a checkpoint from this machine',
       '--checkpoint <id|name|latest>  which one (default: latest, for undo the one the last rewind went',
       '--dry-run                      the preview, then stop',
@@ -1727,7 +1727,7 @@ describe('previewLines', () => {
 
     expect(lines[1]).toBe('  1 to delete · 2 to give back · 2 to bring back');
     expect(lines).toContain(
-      '  brought back for a moment: Account 2 — records the checkpoint does not hold that took records of it along when deleted since: Salesforce gives those back with them only, so they come back, then go back to the recycle bin with what came back with them; what the org runs on them runs twice',
+      '  brought back for a moment: Account 2 — records the checkpoint does not hold whose delete since deleted records of it too: Salesforce gives those back with them only, so they come back, then go back to the recycle bin with what came back with them; what the org runs on them runs twice',
     );
     const json = previewJson('DEV-SB', { checkpointId: 'ck-1', ...checkpoint }, answer);
     expect(json).toMatchObject({ toDelete: 1, toGiveBack: 2, toBringBack: 2, carriers: 2 });
@@ -1751,9 +1751,9 @@ describe('previewLines', () => {
       ]),
       estimate,
     });
-    expect(lines.filter((line) => line.startsWith("  can't be taken back:"))).toEqual([
-      "  can't be taken back: Contact 3 — deleted with their parent, a record of an object the checkpoint does not hold: they come back with that parent only, which a checkpoint that holds its object brings back",
-      "  can't be taken back: Note__c 1 — deleted with a parent created since that Salesforce does not undelete on its own: they come back with that parent only",
+    expect(lines.filter((line) => line.startsWith("  can't be undone:"))).toEqual([
+      "  can't be undone: Contact 3 — deleted with their parent, a record of an object the checkpoint does not hold: they come back with that parent only, which a checkpoint that holds its object brings back",
+      "  can't be undone: Note__c 1 — deleted with a parent created since that Salesforce does not undelete on its own: they come back with that parent only",
     ]);
   });
 
@@ -1882,8 +1882,8 @@ describe('rewindStepsOf and acceptanceRefusal', () => {
         'and deletes them only with --accept-unseen',
     );
     expect(lines).toContain(
-      "  can't be taken back: Contact 2 — deleted since by another user: only View All Data " +
-        'and Modify All Data restore those; they stay in the recycle bin, never made again',
+      "  can't be undone: Contact 2 — deleted since by another user: only View All Data and " +
+        'Modify All Data restore those; they stay in the recycle bin, never made again',
     );
   });
 
@@ -2120,9 +2120,9 @@ describe('rewindStepsOf and acceptanceRefusal', () => {
     ).toBe(
       "Rewind DEV-SB to 'Before UAT': it deletes the 0 record(s) created since 2026-10-20 14:05 " +
         'UTC, gives 1 record(s) their values from then back, and brings back 1 record(s) from ' +
-        'the recycle bin, with 1 record(s) brought back for a moment that had taken records of ' +
-        'the checkpoint along, then deleted again — whoever made these changes. What it changes is ' +
-        'kept, so it can be undone. Type DEV-SB to rewind it:',
+        'the recycle bin, with 1 record(s) brought back for a moment, whose delete had deleted ' +
+        'records of the checkpoint along, then deleted again — whoever made these changes. What ' +
+        'it changes is kept, so it can be undone. Type DEV-SB to rewind it:',
     );
   });
 
@@ -2359,7 +2359,7 @@ describe('rewindLines, undoLines and resultJson', () => {
       }),
     );
     expect(lines).toContain(
-      '  left: 1 DuplicateRecordSet its preview named among what goes along — INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights on object id',
+      '  left: 1 DuplicateRecordSet its preview named among what is deleted along — INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights on object id',
     );
     expect(
       rewindLines(
@@ -2397,7 +2397,7 @@ describe('rewindLines, undoLines and resultJson', () => {
     const lines = rewindLines('DEV-SB', checkpoint, result);
 
     expect(lines.slice(-2)).toEqual([
-      "  removed the journal of rewind rw-20261021-100000-aaaa of 'Baseline': undo reaches the last rewind of the org alone",
+      "  deleted the journal of rewind rw-20261021-100000-aaaa of 'Baseline': undo reaches the last rewind of the org alone",
       '  sent 40 API requests to the org; 14,860 left today',
     ]);
     expect(
@@ -2469,7 +2469,7 @@ describe('rewindLines, undoLines and resultJson', () => {
         '  Case 12 [500000000000001AAA, 500000000000002AAA (+10)] — refused: Locked',
         "  Contact 1 [003000000000001AAA] — refused: Contact.Email: the checkpoint's value is no longer taken (NO) — left as it is; rewind --ignore-field <Object.Field> stops comparing such a field",
         "  Account 1 — deleted since and no longer in the recycle bin, and not made again (a file, whose body the checkpoint does not hold, or a record deleted while it was taken): they can't come back",
-        '  Account 1 — changed since the preview: rewind again to take them',
+        '  Account 1 — changed since the preview: rewind again to include them',
         '  could not be read again: Task — its read ended early (never taken for unchanged)',
       ]),
     );
@@ -2692,7 +2692,7 @@ describe('rewindLines, undoLines and resultJson', () => {
         bringBackAlong: 5,
       }),
     ).toContain(
-      'it brings back 1 record(s) the rewind deleted, with the 5 that went with them, gives 0',
+      'it brings back 1 record(s) the rewind deleted, with the 5 deleted with them, gives 0',
     );
     expect(undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', counts)).toContain(
       'it brings back 1 record(s) the rewind deleted, gives 0',
@@ -2788,7 +2788,7 @@ describe('rewindLines, undoLines and resultJson', () => {
       }),
     );
     expect(lines).toContain(
-      '  deleted again 3 record(s) the rewind made again, with what went with them',
+      '  deleted again 3 record(s) the rewind made again, with what was deleted with them',
     );
     expect(lines.filter((line) => line.startsWith('  sent back to the recycle bin'))).toEqual([]);
     // Beside a record it brought back: each said in its own words.
@@ -2803,7 +2803,7 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(both).toEqual(
       expect.arrayContaining([
         '  sent back to the recycle bin 2 record(s) the rewind brought back',
-        '  deleted again 1 record(s) the rewind made again, with what went with them',
+        '  deleted again 1 record(s) the rewind made again, with what was deleted with them',
       ]),
     );
   });
@@ -2961,7 +2961,7 @@ describe('rewindLines, undoLines and resultJson', () => {
       '  deleted 1 record(s) added since the checkpoint — created, or brought back from the recycle bin they were in when it was taken — (in the recycle bin for up to 15 days)',
       '  gave 1 record(s) back their checkpoint values',
       '  brought back 1 record(s) deleted since the checkpoint, with their original Ids',
-      '  of them, brought back for a moment and deleted again: Account 1 — records the checkpoint does not hold that had taken records of it along, back in the recycle bin with what came back with them',
+      '  of them, brought back for a moment and deleted again: Account 1 — records the checkpoint does not hold whose delete had deleted records of it too, back in the recycle bin with what came back with them',
       '  sent 40 API requests to the org; 14,860 left today',
     ]);
     expect(resultJson('rewind', 'DEV-SB', checkpoint, result).carriers).toEqual([
@@ -2975,7 +2975,7 @@ describe('rewindLines, undoLines and resultJson', () => {
       resultOf({ ...carried, status: 'cancelled', deleted: [] }),
     );
     expect(stopped).toContain(
-      '  of them, brought back for a moment: Account 1 — records the checkpoint does not hold that had taken records of it along; stopped before it was through, those it had not deleted again yet are still in the org: rewind again deletes them, with what came back with them',
+      '  of them, brought back for a moment: Account 1 — records the checkpoint does not hold whose delete had deleted records of it too; stopped before it was through, those it had not deleted again yet are still in the org: rewind again deletes them, with what came back with them',
     );
     expect(
       rewindLines('DEV-SB', checkpoint, resultOf({ ...carried, status: 'failure' })).join('\n'),
@@ -3097,7 +3097,7 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(lines).toEqual(
       expect.arrayContaining([
         '  sent back to the recycle bin 4 record(s) the rewind brought back, with what came back with them',
-        '  deleted again 1 record(s) the rewind made again, with what went with them',
+        '  deleted again 1 record(s) the rewind made again, with what was deleted with them',
       ]),
     );
   });
@@ -3248,7 +3248,7 @@ describe('files', () => {
     const lines = previewLines('DEV-SB', checkpoint, { diff: withFiles(), estimate });
     expect(lines).toEqual(
       expect.arrayContaining([
-        "  can't be taken back: ContentDocument 1 — files given a new version since: Salesforce deletes no version and won’t make an older one the latest again, so they keep their new content; the content each had is still in its version history, and their titles are given back",
+        "  can't be undone: ContentDocument 1 — files given a new version since: Salesforce deletes no version and won’t make an older one the latest again, so they keep their new content; the content each had is still in its version history, and their titles are given back",
         '  links to remove: 1 added since between a file and a record that both stay — the file stays, no longer attached to that record',
         '  links to put back: 2 removed since between a file and a record that both stay, each under a new Id: Salesforce keeps no removed link in the recycle bin',
         "  links to give their sharing back: 1 — who sees the file from the record, and with what access; a link to an account keeps its access, which Salesforce doesn't let change",
@@ -3342,7 +3342,7 @@ describe('files', () => {
 
     expect(lines[2]).toBe(
       '  3 kept of what it would delete: records made since outside the checkpoint hang from ' +
-        'them, or from what they hold, which their deletion would take along — with ' +
+        'them, or from what they hold, which deleting them would delete too — with ' +
         '--accept-outside, 2,021 to delete, those records with them',
     );
     expect(lines).toContain(
@@ -3618,7 +3618,7 @@ describe('files', () => {
     } as unknown as OrgCheckpoint;
     expect(takeLines(kept, '/store/ck')).toEqual(
       expect.arrayContaining([
-        '  files: 7 attached to its records by 14 link(s): a rewind takes back what is attached to them since',
+        '  files: 7 attached to its records by 14 link(s): a rewind undoes what is attached to them since',
         '  the links of Case were read by lists of record Ids: DEV-SB refused one query, or answered too late',
       ]),
     );
@@ -3945,7 +3945,7 @@ describe('selectionLines and keptLines', () => {
     expect(lines).toContain(
       '  also deleted on their own, outside the objects named: Opportunity 1 — made since under ' +
         'the records it deletes, they point at a record it deletes after them, and Salesforce ' +
-        "keeps them in the recycle bin for good once it goes: Undo couldn't bring them back",
+        "keeps them in the recycle bin for good once it is deleted: Undo couldn't bring them back",
     );
     expect(lines.find((line) => line.startsWith('  also deleted with them'))).toContain(
       'Opportunity 2',

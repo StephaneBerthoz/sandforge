@@ -9,7 +9,7 @@
 
 import { wording, wordsIn, type SyncNoteWords, type Wording } from './wordings.js';
 
-const RECORDS_AND_FILES = 'Removing {{count}} record(s) and file(s) a Sync run created';
+const RECORDS_AND_FILES = '[Deleting|Removing] {{count}} record(s) and file(s) a Sync run created';
 
 const OPERATIONS: readonly Wording[] = [
   // What a run is.

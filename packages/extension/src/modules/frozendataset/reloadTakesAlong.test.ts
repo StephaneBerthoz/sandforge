@@ -165,9 +165,9 @@ describe('ReloadTakesAlongError', () => {
         'then write against records no longer there. It finds 2 record(s) whose lookup names a ' +
         'record its purge deletes — Project__c (2, Account__c to Account): the target empties ' +
         'such a lookup, or refuses the delete, and the reload does not find that record again, ' +
-        'so they would stand without it. Nothing was written. Give the records they hang from ' +
-        'or name identity keys too, so that the reload finds them again, or take the load back ' +
-        'first with a removal, then load the dataset again.',
+        'so they would stand without it. Nothing was written. Give the records they hang from or ' +
+        'name identity keys too, so that the reload finds them again, or delete first, with a ' +
+        'removal, what the load created, then load the dataset again.',
     );
   });
 
@@ -187,8 +187,8 @@ describe('ReloadTakesAlongError', () => {
         'deactivates — Case (2, ContactId to Contact): the reload does not find that record ' +
         'again and writes another in its place, so they would stay on the deactivated one. ' +
         'Nothing was written. Give the records they name identity keys too, so that the reload ' +
-        'finds them again, or take the load back first with a removal, then load the dataset ' +
-        'again.',
+        'finds them again, or delete first, with a removal, what the load created, then load the ' +
+        'dataset again.',
     );
   });
 

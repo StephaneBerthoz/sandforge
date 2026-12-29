@@ -247,7 +247,7 @@ describe('sandforge-seed --remove: the command line and the summary', () => {
     ).toEqual({
       refusal:
         'is the summary of a run refused before its first write (SEED_STORAGE_EXCEEDED), which ' +
-        'wrote nothing to the target: there is nothing of it to remove.',
+        'wrote nothing to the target: there is nothing of it to delete.',
     });
     const truncated = summary();
     (
@@ -719,15 +719,15 @@ describe('sandforge-seed --remove', () => {
     [
       'objects its user may not delete',
       'UNDELETABLE_NOT_LEFT',
-      'The user SandForge connects as may not delete the records of Account (2 records) in ' +
-        'TGT. Nothing was removed. Give that user Delete on those objects, or run again with ' +
-        '--leave-undeletable to remove the rest and leave them.',
+      'The user SandForge connects as may not delete the records of Account (2 records) in TGT. ' +
+        'Nothing was deleted. Give that user Delete on those objects, or run again with ' +
+        '--leave-undeletable to delete the rest and leave them.',
     ],
     [
       'another org than the one the run wrote to',
       'OTHER_ORG',
-      'TGT is not the org the run wrote to (00D000000000002AAA), and what it created is ' +
-        'removed from that org only. Nothing was deleted.',
+      'TGT is not the org the run wrote to (00D000000000002AAA), and what it created is deleted ' +
+        'from that org only. Nothing was deleted.',
     ],
   ])(
     'names the code of a removal refused for %s, on its line and with --json on stdout',
@@ -1374,7 +1374,7 @@ describe('sandforge-seed --remove', () => {
   it('exits 3 when the sweep it lists would be refused, as that sweep does, where it ended 0 as an empty list', async () => {
     const refusal =
       'The target did not date this run’s writes: the window its automation wrote in cannot be ' +
-      'told, and nothing is swept.';
+      'told, and the sweep deletes nothing.';
     vi.mocked(listSweep).mockResolvedValue({
       looked: [],
       found: [],
@@ -1493,7 +1493,7 @@ describe('sandforge-seed --remove', () => {
 
       expect(exit.stderr()).not.toContain('The run created nothing');
       expect(exit.stderr()).toContain(
-        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        "The run's file names nothing it created: there is nothing of it to delete from the file.",
       );
       expect(exit.stderr()).toContain(
         '  the run stopped during a call of 3 Account row(s): those TGT took are not in its file',
@@ -1675,8 +1675,8 @@ describe('sandforge-seed --remove', () => {
       expect(exit.stderr()).toContain(
         "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
           'user created in its window are still in the org — 1 tied to nothing, which ' +
-          '--sweep-untied takes unless hand work is seen; 2 the call or a person made, which no ' +
-          `sweep takes: to look at and delete by hand, created from ${covering.window?.from} to ${callEnds()}; ` +
+          '--sweep-untied deletes unless hand work is seen; 2 the call or a person made, which no ' +
+          `sweep deletes: to look at and delete by hand, created from ${covering.window?.from} to ${callEnds()}; ` +
           '--sweep-list lists them',
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
@@ -1705,7 +1705,7 @@ describe('sandforge-seed --remove', () => {
       expect(exit.stderr()).toContain(
         '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
           "run's user created in its window are still in the org — 150 the call or a person made, " +
-          `which no sweep takes: to look at and delete by hand, created from ${covering.window?.from} to ` +
+          `which no sweep deletes: to look at and delete by hand, created from ${covering.window?.from} to ` +
           `${callEnds()}; --sweep-list lists them`,
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Account', rows: 150, at });
@@ -2195,14 +2195,14 @@ describe('sandforge-seed --remove', () => {
 
         expect(removal).not.toContain('The run created nothing');
         expect(removal).toContain(
-          "The run's file names nothing it created: there is nothing of it to remove from the file.",
+          "The run's file names nothing it created: there is nothing of it to delete from the file.",
         );
         expect(removal).toContain(accepted);
         expect(removal).toContain('what it may have written is in TGT, in no file');
         const notes = (JSON.parse(stdout) as { notes: string[] }).notes;
         expect(notes.join('\n')).not.toContain('The run created nothing');
         expect(notes).toContain(
-          "The run's file names nothing it created: there is nothing of it to remove from the file.",
+          "The run's file names nothing it created: there is nothing of it to delete from the file.",
         );
         expect(notes.join('\n')).toContain(accepted.trim());
       });
@@ -2353,8 +2353,8 @@ describe('sandforge-seed --remove', () => {
     );
 
     expect(exit.stderr()).toContain(
-      `refused (RUN_WRITING): The run is still writing, in process ${process.ppid}: remove it ` +
-        'once it has ended. Nothing was deleted.',
+      `refused (RUN_WRITING): The run is still writing, in process ${process.ppid}: run the ` +
+        'removal once it has ended. Nothing was deleted.',
     );
     expect(JSON.parse(stdout)).toMatchObject({
       tool: 'sandforge-seed',
@@ -2452,14 +2452,14 @@ describe('sandforge-seed --remove', () => {
 
       expect(automationRead).toHaveBeenLastCalledWith('TGT', ['Contact', 'Account']);
       expect(stdout).toContain(
-        'removal automation: what TGT runs as the removal takes the run back\n' +
-          '  Account: before delete: Apex trigger AccountCleanup\n' +
-          '  Contact: after delete: Apex trigger ContactNotify\n',
+        'removal automation: what TGT runs as the removal deletes the records\n  Account: before ' +
+          'delete: Apex trigger AccountCleanup\n  Contact: after delete: Apex trigger ' +
+          'ContactNotify\n',
       );
       expect(exit.stderr()).toContain(
         'TGT runs automation on the records this removal deletes: Account: Apex trigger ' +
           'AccountCleanup (before delete); Contact: Apex trigger ContactNotify (after delete). ' +
-          'Nothing was written or deleted. Add --accept-automation to remove all the same, or ' +
+          'Nothing was written or deleted. Add --accept-automation to delete all the same, or ' +
           'turn that automation off in TGT first.',
       );
       expect(org.deletes).toEqual([]);

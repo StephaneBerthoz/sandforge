@@ -611,7 +611,7 @@ describe('frozen:remove', () => {
       >('frozen:verify:error');
       expect(refusals.map((e) => e.payload.code)).toEqual(['LOAD_REMOVED']);
       expect(refusals[0].payload.message).toBe(
-        `The removal of ${first?.finishedAt} took part of the records the last load created and left 2 in the org: a verification would read the ones it took as missing. Remove what is left, or reload the dataset, which purges or finds it again; then verify.`,
+        `The removal of ${first?.finishedAt} deleted part of the records the last load created and left 2 in the org: a verification would read the ones it deleted as missing. Delete what is left, or reload the dataset, which deletes or finds it again; then verify.`,
       );
       expect(refusals[0].payload.left).toBe(2);
     });
@@ -1231,7 +1231,7 @@ describe('frozen:remove', () => {
       await remove({ targetOrgId: 'org-other' });
 
       expect(errors().map((e) => [e.payload.code, e.payload.message])).toEqual([
-        ['NO_LOAD', 'No load into this org was recorded in this sas: there is nothing to remove.'],
+        ['NO_LOAD', 'No load into this org was recorded in this sas: there is nothing to delete.'],
       ]);
       expect(mockGetConn).not.toHaveBeenCalled();
       expect(trail()).toEqual([]);
@@ -1570,7 +1570,7 @@ describe('frozen:remove', () => {
       expect(errors().map((e) => [e.payload.code, e.payload.message])).toEqual([
         [
           'NOTHING_TO_REMOVE',
-          'This load created no record a removal takes. Kept in the org, the platform does not delete them: BusinessHours (1).',
+          'This load created nothing a removal deletes. Kept in the org, the platform does not delete them: BusinessHours (1).',
         ],
       ]);
       expect(mockGetConn).not.toHaveBeenCalled();

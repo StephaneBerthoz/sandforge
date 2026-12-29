@@ -805,9 +805,9 @@ describe('a users resource', () => {
       'testers',
     ]);
     expect(destroyed.result.plan.actions[1]?.why).toBe(
-      'taken back: the assignments and memberships the environment created deleted by id, each ' +
-        'user put back as it was before; an address asked back stays, and no user is deleted, ' +
-        'after every other resource',
+      'undone: the assignments and memberships the environment created deleted by id, each user ' +
+        'put back as it was before; an address asked back stays, and no user is deleted, after ' +
+        'every other resource',
     );
     // Each removal's preview, then the seed's removal, then the users': taken back last.
     expect(calls.filter((call) => call.endsWith(' remove') || call.includes('--remove'))).toEqual([
@@ -1619,9 +1619,10 @@ describe('a sandbox listed by its My Domain', () => {
       'TGT: listed by its My Domain; its Organization Id changed since the last apply',
     );
     expect(ran.said).toContain(
-      `state: none for this Organization Id; TGT was refreshed since the last apply, which this ` +
-        `machine kept under ${planned.state.refreshed?.organizationId ?? ''} (serial 1, 2026-11-18): the refresh took what it held, ` +
-        `and this apply starts anew. That state is set aside, kept: ${setAside}\n`,
+      'state: none for this Organization Id; TGT was refreshed since the last apply, which this ' +
+        `machine kept under ${planned.state.refreshed?.organizationId ?? ''} (serial 1, ` +
+        '2026-11-18): the refresh deleted what it held, and this apply starts anew. That state ' +
+        `is set aside, kept: ${setAside}\n`,
     );
 
     const applied = await apply();

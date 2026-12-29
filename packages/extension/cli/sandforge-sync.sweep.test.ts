@@ -287,7 +287,7 @@ describe('sandforge-sync --remove with a sweep', () => {
   /** Why a sweep of a run whose window cannot be told is refused, in the sweep's words. */
   const WINDOW_UNTOLD =
     'The target did not date this run’s writes: the window its automation wrote in cannot be ' +
-    'told, and nothing is swept.';
+    'told, and the sweep deletes nothing.';
 
   it('exits 3 when the sweep it lists would be refused, as that sweep does, where it ended 0 as an empty list', async () => {
     vi.mocked(listSweep).mockResolvedValue({

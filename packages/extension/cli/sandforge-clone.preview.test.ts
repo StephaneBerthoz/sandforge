@@ -383,8 +383,8 @@ describe('sandforge-clone --remove --preview', () => {
 
     const answer = JSON.parse(stdout) as { preview: CloneRemovalPreview; notes: string[] };
     expect(answer.notes).toContain(
-      "nothing left of the run's own records to remove: the duplicate record sets the target's " +
-        'rules made of them are read again, and taken changed since the run',
+      "nothing left of the run's own records to delete: the duplicate record sets the target's " +
+        'rules made of them are read again, and deleted though changed since the run',
     );
     expect(answer.preview.objects).toEqual([
       expect.objectContaining({ objectApiName: 'DuplicateRecordSet', planned: 1, toDelete: 1 }),
@@ -508,7 +508,7 @@ describe('sandforge-clone --remove --preview', () => {
 
     const answer = JSON.parse(stdout) as { preview: CloneRemovalPreview; notes: string[] };
     expect(answer.preview).toEqual({ planned: 0, objects: [], userNames: {} });
-    expect(answer.notes).toContain('The run created no record: there is nothing of it to remove.');
+    expect(answer.notes).toContain('The run created no record: there is nothing of it to delete.');
     expect(loadOrg).not.toHaveBeenCalled();
   });
 

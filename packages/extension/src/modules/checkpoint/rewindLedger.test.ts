@@ -401,7 +401,7 @@ describe('the lines of a rewind and of an undo', () => {
     });
 
     expect(rewound).toMatch(/^The rewind could not be kept in the org’s rewind ledger \(/);
-    expect(rewound).toContain('histories will not mark the runs it took back');
+    expect(rewound).toContain('histories will not mark the runs it undid');
     expect(undone).toMatch(/^The undo could not be kept in the org’s rewind ledger \(/);
   });
 

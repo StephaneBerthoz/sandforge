@@ -426,7 +426,7 @@ describe('forge:verify:request', () => {
     data.set('forge:history', [pastRun({ idRemapCreated: undefined })]);
     await handler.handle(request({ forgeId: 'forge-run' }));
     expect(refusedWith('NOT_RECORDED')).toContain(
-      'its records cannot be verified. A checkpoint taken before the run takes the org back',
+      'its records cannot be verified. A checkpoint taken before the run rewinds the org back',
     );
   });
 

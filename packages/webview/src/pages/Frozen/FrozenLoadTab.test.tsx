@@ -1527,9 +1527,9 @@ describe('FrozenLoadTab', () => {
     const REFUSAL =
       'A removal of the loads this reload replaces would leave 1 of their records in the org — ' +
       'Account (1: 1 changed since the load): loaded again, the dataset would stand beside ' +
-      'them, and the reload would delete what was changed since. Nothing was written. Take the ' +
-      'load back first with a removal — records changed since go too when it is told to ' +
-      'include them — then load the dataset again.';
+      'them, and the reload would delete what was changed since. Nothing was written. Delete ' +
+      'the records of the load first — those changed since are deleted too when the removal ' +
+      'is told to include them — then load the dataset again.';
 
     /** The extension's answer to the request `requestType` sent under `id`, on its error channel. */
     function refuse(requestType: string, id: string, code = 'REPLACE_LEAVES_RECORDS'): void {
@@ -1872,7 +1872,7 @@ describe('FrozenLoadTab', () => {
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByTestId('danger-title').textContent).toBe(
-        'Load the dataset again into DEV-SANDBOX',
+        'Load the same data again into DEV-SANDBOX',
       );
       expect(dialog.textContent).toContain(
         'This reload deletes from DEV-SANDBOX 5 records that earlier loads of this dataset created and this one does not find again, then loads the dataset.',

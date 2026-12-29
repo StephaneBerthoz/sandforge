@@ -14,12 +14,15 @@ describe('syncOperationWords', () => {
       key: `${LIVE}.simulation`,
       params: { count: 3 },
     });
-    expect(
-      syncOperationWords(
-        'Removing 12 record(s) and file(s) a Sync run created, and giving 4 record(s) it wrote ' +
-          'over or deleted their values back',
-      ),
-    ).toEqual({ key: `${LIVE}.removalBack`, params: { count: 12, back: '4' } });
+    // The audit trail keeps the word a removal opened by before it said it deletes.
+    for (const opens of ['Deleting', 'Removing']) {
+      expect(
+        syncOperationWords(
+          `${opens} 12 record(s) and file(s) a Sync run created, and giving 4 record(s) it wrote ` +
+            'over or deleted their values back',
+        ),
+      ).toEqual({ key: `${LIVE}.removalBack`, params: { count: 12, back: '4' } });
+    }
   });
 
   it('tells a job by what it does, streamed or not, and by its object', () => {

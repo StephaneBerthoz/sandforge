@@ -2273,7 +2273,7 @@ async function discard(
     await rm(folder.dir, { recursive: true, force: true });
   } catch (err: unknown) {
     deps.handler.log(
-      `[WARN] checkpoint ${folder.checkpointId}: what its take wrote was not removed: ${extractErrorMessage(err)}`,
+      `[WARN] checkpoint ${folder.checkpointId}: what its take wrote was not deleted: ${extractErrorMessage(err)}`,
     );
   }
 }

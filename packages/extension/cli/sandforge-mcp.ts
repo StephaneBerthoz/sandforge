@@ -314,7 +314,7 @@ export type CommandRunner = RunnerOf<Script>;
  * How the server runs a tool's script: in a process of its own, told that
  * its lines are relayed by this server, whose reader cannot give the options
  * a script's own advice names — `run_remove` runs no sweep. Relayed as they
- * were, "--sweep takes them first" named a flag of no tool. Exported so it
+ * were, "--sweep deletes them first" named a flag of no tool. Exported so it
  * can be tested.
  */
 export function toolRunner(options: Omit<SpawnOptions, 'relayedBy'> = {}): CommandRunner {
@@ -3396,7 +3396,7 @@ export const TOOLS: readonly ServedTool[] = [
       'runs sends, or would not say whether it does, without acceptNoUndo when Undo could not ' +
       'bring back records it deletes, without acceptRecreate when records no longer in the ' +
       'recycle bin would be made again with new Ids, without acceptUnseen when, for a user ' +
-      'without View All Data and Modify All Data, what it deletes takes along records the user ' +
+      'without View All Data and Modify All Data, its deletes reach records the user ' +
       'is not proven to see, without acceptErased when DataOps erased a person since the ' +
       'checkpoint, without acceptStaging when org is a sandbox marked Staging. Fields DataOps ' +
       'masked since are left masked unless acceptUnmask. ' +
@@ -3486,7 +3486,7 @@ export const TOOLS: readonly ServedTool[] = [
     name: 'checkpoint_undo',
     title: 'Undo a rewind',
     description:
-      "Take back org's last rewind to a checkpoint: bring back what it deleted, give back what " +
+      "Reverse org's last rewind to a checkpoint: bring back what it deleted, give back what " +
       'it wrote over, send back to the recycle bin what it brought back; what anyone changed ' +
       'since the rewind, or someone else while it was still writing, stays, and is said, but for a ' +
       'change made in the second before an update. Needs confirm, the alias of org. ' +

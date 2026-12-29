@@ -2795,7 +2795,7 @@ export class SeedOpsHandler implements DomainHandler {
       const keptFailed = (err: unknown): void =>
         this.deps.log(
           `[WARN] seed:execute ${operationId}: what the run created could not all be kept, ` +
-            `so removing it may leave some of it in the org: ${extractErrorMessage(err)}`,
+            `so deleting it may leave some of it in the org: ${extractErrorMessage(err)}`,
         );
 
       // Lazy-import seed dependencies

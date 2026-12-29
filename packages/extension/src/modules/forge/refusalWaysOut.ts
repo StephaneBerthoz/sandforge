@@ -84,7 +84,7 @@ const RULE_OFF = "turn the target's duplicate rule off while the run writes";
 
 /** What clones again a record whose copy an earlier clone, which drew it another name, left in the target. */
 const CLONED_BEFORE =
-  'If that record is the copy an earlier clone made of it, remove that clone first, or match the ' +
+  'If that record is the copy an earlier clone made of it, delete what that clone created first, or match the ' +
   'records by an External ID (--upsert).';
 
 /**

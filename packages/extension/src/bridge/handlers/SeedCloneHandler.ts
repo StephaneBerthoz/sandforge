@@ -574,7 +574,7 @@ export class SeedCloneHandler implements DomainHandler {
     } catch (err: unknown) {
       this.deps.log(
         `[WARN] seed:clone:execute ${operationId}: what the clone created could not all be kept, ` +
-          `so removing it may leave some of it in the org: ${extractErrorMessage(err)}`,
+          `so deleting it may leave some of it in the org: ${extractErrorMessage(err)}`,
       );
       return false;
     } finally {

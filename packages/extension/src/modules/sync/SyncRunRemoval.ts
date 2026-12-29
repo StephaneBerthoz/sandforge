@@ -688,7 +688,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     } catch (err: unknown) {
       notes.push(
         `What this removal did could not be kept (${err instanceof Error ? err.message : String(err)}): ` +
-          'the next removal of the run may set out to take records already gone.',
+          'the next removal of the run may set out to delete records already deleted.',
       );
     }
   }
@@ -782,7 +782,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       };
     } catch (err: unknown) {
       notes.push(
-        `The configuration could not be told what this removal took ` +
+        `The configuration could not be told what this removal deleted ` +
           `(${err instanceof Error ? err.message : String(err)}): run it full next time.`,
       );
     }
@@ -801,7 +801,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       );
     } catch (err: unknown) {
       notes.push(
-        `Which records of the target this removal took could not be forgotten ` +
+        `Which records of the target this removal deleted could not be forgotten ` +
           `(${err instanceof Error ? err.message : String(err)}): a later run of the ` +
           'configuration may point a lookup at one of them.',
       );

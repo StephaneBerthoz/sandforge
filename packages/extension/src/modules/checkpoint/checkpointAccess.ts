@@ -261,7 +261,7 @@ export function coverageOf(
     if (parents.length === 0) {
       return {
         reason: 'parentNotSeen',
-        detail: 'it hangs from no record whose delete takes it along',
+        detail: 'it hangs from no record whose deletion deletes it too',
       };
     }
     const inside = new Set([...visiting, key]);

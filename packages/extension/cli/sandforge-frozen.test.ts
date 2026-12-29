@@ -71,12 +71,14 @@ describe('parseArgs', () => {
     }
     const help = out.replace(/\s+/g, ' ');
     expect(help).toContain(
-      'Refused as well when one of them was recorded before loads kept what they created, ' +
-        'which no removal takes: refresh the sandbox, or find what your user created that day ' +
-        'with pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts, its dry run first, then ' +
+      'Refused as well when one of them was recorded before loads kept what they created, which ' +
+        'no removal deletes: refresh the sandbox, or find what your user created that day with ' +
+        'pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts, its dry run first, then ' +
         'delete it.',
     );
-    expect(help).not.toMatch(/recorded before loads kept what they created: take the load back/);
+    expect(help).not.toMatch(
+      /recorded before loads kept what they created: delete what the load created/,
+    );
   });
 
   it('reads a step, its configuration and the org it works on', () => {
@@ -186,7 +188,7 @@ describe('parseArgs', () => {
     ).toMatchObject({
       code: 2,
       message: expect.stringContaining(
-        'a reload lists what its sweep would take with --dry-run --sweep',
+        'a reload lists what its sweep would delete with --dry-run --sweep',
       ),
     });
   });
@@ -588,7 +590,7 @@ describe('removalPlanLines, once a removal left records in the org', () => {
 
   it('says none is left once the removal took them all', () => {
     expect(removalPlanLines({ ...left, created: [] }, 'TGT')[0]).toBe(
-      'the last load wrote to TGT at 2026-09-29T15:49:35.673Z; its records were removed on 2026-09-29T15:51:27.295Z, and none is left to remove',
+      'the last load wrote to TGT at 2026-09-29T15:49:35.673Z; its records were deleted on 2026-09-29T15:51:27.295Z, and none is left to delete',
     );
   });
 
@@ -617,7 +619,7 @@ describe('removalPlanLines, once a removal left records in the org', () => {
         'TGT',
       ),
     ).toEqual([
-      'the last load wrote to TGT at 2026-09-29T15:49:35.673Z; it created no record a removal takes',
+      'the last load wrote to TGT at 2026-09-29T15:49:35.673Z; it created nothing a removal deletes',
       '4 record(s) it linked to or reused stay',
       'kept: the platform does not delete them — BusinessHours (1)',
     ]);
@@ -986,7 +988,7 @@ describe('messageLines', () => {
       payload: {
         code: 'LOAD_CANCELLED',
         message:
-          'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+          'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
         written: 0,
         mutedAutomation: {
           state: 'muted',
@@ -1008,7 +1010,7 @@ describe('messageLines', () => {
 
   it('ends a load stopped before it wrote on a line that says its sas is as it was', () => {
     expect(frozenInterruptedLine('load', false)).toBe(
-      'interrupted: the load stopped before it created or purged a record: the sas is as it ' +
+      'interrupted: the load stopped before it created or deleted a record: the sas is as it ' +
         'was, and `remove` has nothing of this load to take back',
     );
     expect(frozenInterruptedLine('load')).toContain('`remove` takes it back');
@@ -1570,9 +1572,9 @@ describe('messageLines', () => {
       '  Order: 1 refused of 1',
       '      DELETE_FAILED: activated order',
       'not checked, deleted with their parent: ActionableListMember',
-      '1 record(s) of the load kept for records that stay (Case): --include-changed takes them, ' +
-        'with what was added or changed under them since the load; one that a record older than ' +
-        'the load hangs from stays',
+      '1 record(s) of the load kept for records that stay (Case): --include-changed deletes ' +
+        'them, with what was added or changed under them since the load; one that a record older ' +
+        'than the load hangs from stays',
     ]);
   });
 
@@ -1606,9 +1608,9 @@ describe('messageLines', () => {
 
     expect(messageLines(removal(false))).toEqual([
       ...counts,
-      '2 record(s) of the load kept for records that stay (Task): --include-changed takes them, ' +
-        'with what was added or changed under them since the load; one that a record older than ' +
-        'the load hangs from stays',
+      '2 record(s) of the load kept for records that stay (Task): --include-changed deletes ' +
+        'them, with what was added or changed under them since the load; one that a record older ' +
+        'than the load hangs from stays',
     ]);
     expect(messageLines(removal(false), {}, { ...DATASET_WORDS, run: 'replay' }).at(-1)).toMatch(
       /^2 record\(s\) of the replay kept .* since the replay; one that a record older than the replay /,
@@ -1730,7 +1732,7 @@ describe('messageLines', () => {
       'it found 1 record(s) and would delete 1 of them, children first; per object, all it found:',
     );
     expect(lines).toContain(
-      'of what it would delete, made late, which --sweep-late takes: DuplicateRecordItem: 1',
+      'of what it would delete, made late, which --sweep-late deletes: DuplicateRecordItem: 1',
     );
     expect(lines.join('\n')).not.toContain('delete too');
   });
@@ -1767,7 +1769,7 @@ describe('messageLines', () => {
       'it found 30 record(s) and would delete 30 of them, children first; per object, all it found:',
     );
     expect(lines).toContain(
-      'of what it would delete, tied to nothing of the run, which --sweep-untied takes: Task: 30',
+      'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: Task: 30',
     );
     expect(lines.join('\n')).not.toContain('(--sweep-untied takes them)');
   });
@@ -1924,7 +1926,7 @@ describe('messageLines', () => {
     );
 
     expect(lines).toContain(
-      'of what it would delete, tied to nothing of the run, which --sweep-untied takes: Task: 30',
+      'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: Task: 30',
     );
     expect(lines.at(-1)).toBe(
       "a record made by hand as the run's user anywhere in the run's window with " +
@@ -1939,7 +1941,7 @@ describe('messageLines', () => {
       type: 'frozen:load:error',
       payload: {
         message:
-          'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+          'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
         code: 'LOAD_CANCELLED',
         sweeps: [
           {
@@ -1966,7 +1968,7 @@ describe('messageLines', () => {
     });
 
     expect(lines[0]).toBe(
-      '! frozen:load:error: The load was cancelled before it created or purged a record: the mapping is left as it was. [LOAD_CANCELLED]',
+      '! frozen:load:error: The load was cancelled before it created or deleted a record: the mapping is left as it was. [LOAD_CANCELLED]',
     );
     expect(lines.slice(1, 3)).toEqual([
       'before the load ended, its sweep had already done this:',
@@ -1983,8 +1985,8 @@ describe('messageLines', () => {
       payload: {
         message:
           'The load was cancelled after it had created 5 record(s) (Account: 1, Contact: 4). ' +
-          'What it created is kept in the mapping: a removal takes it back, and a reload purges ' +
-          'it or finds it again.',
+          'What it created is kept in the mapping: a removal deletes it, and a reload deletes it ' +
+          'or finds it again.',
         code: 'LOAD_CANCELLED',
         written: 5,
         sentAgainForALock: [

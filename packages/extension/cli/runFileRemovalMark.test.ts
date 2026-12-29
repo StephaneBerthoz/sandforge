@@ -194,7 +194,7 @@ describe('runFileRemovalMark', () => {
     expect(said).toEqual([
       `What this removal did could not be kept beside the run's file, ${file} (EACCES: ` +
         "permission denied): sandforge audit --left lists the run's records as left, and a " +
-        '--remove of the file sets out to take them again.',
+        '--remove of the file sets out to delete them again.',
     ]);
   });
 });

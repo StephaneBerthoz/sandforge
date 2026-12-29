@@ -241,14 +241,14 @@ export function refusalOfDryRun(raw: unknown, tool: string): RunRefusal | undefi
 }
 
 /**
- * Why a refused run's summary has nothing to remove or verify, said after the
+ * Why a refused run's summary has nothing to delete or verify, said after the
  * file's name: read as a summary printed before it said which records the
  * run created, it sent the user to a cleanup that takes every record they
  * created that day.
  */
 export function refusedSummaryWords(
   { code }: RunRefusal,
-  nothingTo: 'remove' | 'verify' = 'remove',
+  nothingTo: 'delete' | 'verify' = 'delete',
 ): string {
   return (
     `is the summary of a run refused before its first write (${code}), which wrote nothing to ` +

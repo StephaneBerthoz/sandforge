@@ -922,7 +922,7 @@ export function parseArgs(argv: string[]): CliArgs {
   const datasetDir = get('--dataset');
   const goneFirst = get('--gone-first');
   if (args.includes('--gone-first') && goneFirst === undefined) {
-    process.stderr.write('--gone-first takes the file of the ids taken back first.\n');
+    process.stderr.write('--gone-first takes the file of the ids deleted first.\n');
     process.exit(2);
   }
   if (args.includes('--write-encrypted') && step !== 'load') {
@@ -1370,7 +1370,7 @@ export function removalPlanLines(
   if (records.removed && total === 0) {
     takes = `its records were deleted on ${records.removed.removedAt}, and none is left to delete`;
   } else if (total === 0 && (records.keptByThePlatform?.length ?? 0) > 0) {
-    takes = 'it created no record a removal deletes';
+    takes = 'it created nothing a removal deletes';
   } else if (records.removed) {
     takes = `the removal of ${records.removed.removedAt} left ${total} of the records it created, and a removal deletes those, children first:`;
   }
@@ -1822,7 +1822,7 @@ export function notSweptLines(
     ...(over.length > 0 ? [`no sweep deletes those of ${over.join(', ')}, past its bound`] : []),
   ];
   return [
-    `not swept: ${all}${atLeast} record(s) the ${words.run}'s user created in its window stay, ` +
+    `not deleted: ${all}${atLeast} record(s) the ${words.run}'s user created in its window stay, ` +
       `what the target's automation made for the ${words.run} likely: ` +
       listing.found.map((object) => `${object.objectApiName}: ${object.count}`).join(', '),
     ...ways.map((way) => `  ${way}`),

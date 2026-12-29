@@ -1063,7 +1063,7 @@ const WHOLE_READ_WORDS: Readonly<Record<Exclude<SyncFullReadReason, 'first_run'>
   anonymization_changed:
     'the last run did not anonymize as this one does, or under another SANDFORGE_FROZEN_SALT',
   scope_changed: 'its filter, fields, mapping, key or files changed since the last run',
-  removed: 'a removal took back copies the last runs wrote',
+  removed: 'a removal deleted copies the last runs wrote',
   related_only: 'only the records related to those of the other objects are read, all each run',
   reset: 'a full run was asked',
   unreadable: 'the watermark this store kept could not be read',
@@ -1371,7 +1371,7 @@ function seedHandler(runners: PipelineStepRunners): StepHandler {
     const created = counted(result.totalRecordsCreated, 'record');
     // What a seed wrote stays in the org until someone takes it back, a seed
     // stopped part way included: the step says from where.
-    const takeBack = "take them back from Seed's History";
+    const takeBack = "delete them from Seed's History";
     // Nobody asked for this stop: the step failed, as a Sync step whose run's
     // file stopped it.
     if (result.stoppedByFile !== undefined) {
@@ -2065,8 +2065,8 @@ function writtenOverWords(writtenOver: RewindResult['writtenOver']): string {
 /** Until when Undo, on the Checkpoints page, takes a rewind back, as a clause. */
 function undoWords(result: RewindResult): string {
   return result.undo
-    ? `Undo on the Checkpoints page takes it back until ${result.undo.until}`
-    : 'it wrote nothing Undo would take back';
+    ? `Undo on the Checkpoints page reverses it until ${result.undo.until}`
+    : 'it wrote nothing Undo would reverse';
 }
 
 function rewindHandler(runners: PipelineStepRunners): StepHandler {

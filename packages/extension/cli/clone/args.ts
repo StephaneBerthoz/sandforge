@@ -544,14 +544,13 @@ Clone the whole org, in place of --record:
                          the run is refused (CONFIRMATION_UNAVAILABLE). It keeps
                          its journal, which --resume takes it up from and
                          --remove reads to delete its records, and exits 3 when
-                         the
-                         target refused part of it. --max-total holds it as any
-                         run: give it what the dry run counted. --exclude-object
-                         leaves an object out, --filter narrows one; --files,
-                         off unless given, copies the org's files. Not with
-                         --record, --object, --where, --template, --custom-depth,
-                         --max-nodes, --max, --expand-orphans, --rehearse or
-                         --upsert.
+                         the target refused part of it. --max-total holds it as
+                         any run: give it what the dry run counted.
+                         --exclude-object leaves an object out, --filter
+                         narrows one; --files, off unless given, copies the
+                         org's files. Not with --record, --object, --where,
+                         --template, --custom-depth, --max-nodes, --max,
+                         --expand-orphans, --rehearse or --upsert.
   --yes                  with --depth all, write without the question
 
 Copy a sample of the whole org that fits the target, with --depth all:
@@ -818,8 +817,7 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          created by then ("interrupted": true), as --json then
                          prints it: --remove reads either to delete its
                          records. A file already there is not overwritten. Not
-                         with
-                         --list-objects or --rehearse.
+                         with --list-objects or --rehearse.
   --resume <journal|id>  take up where it stopped a run that did not end — a
                          Ctrl-C, a failure, a process killed — from its journal:
                          its file, or its run id in the journal directory, or

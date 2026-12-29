@@ -2344,7 +2344,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         // Said by the next removal no more, and still noted after it.
         said = [];
         expect(await run(REMOVE())).toBeUndefined();
-        expect(said).toContain('nothing left of the run to remove');
+        expect(said).toContain('nothing left of the run to delete');
       });
 
       it('is settled by the removal that takes the rest, which says it apart', async () => {

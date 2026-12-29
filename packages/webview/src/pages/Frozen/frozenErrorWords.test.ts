@@ -429,7 +429,7 @@ describe('frozenErrorWords', () => {
             code: 'LOAD_CANCELLED',
             written: 0,
             message:
-              'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+              'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
           },
           t,
           aliasOf,

@@ -274,7 +274,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
                 message:
                   'The load was cancelled after it had created 204 record(s) (Account: 3, ' +
                   'Opportunity: 1, Contact: 200). What it created is kept in the mapping: a ' +
-                  'removal takes it back, and a reload purges it or finds it again.',
+                  'removal deletes it, and a reload deletes it or finds it again.',
                 code: 'LOAD_CANCELLED',
                 written: 204,
               },
@@ -303,7 +303,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
               correlationId: load?.id,
               payload: {
                 message:
-                  'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+                  'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
                 code: 'LOAD_CANCELLED',
                 sweeps: [
                   {
@@ -356,8 +356,8 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
               payload: {
                 message:
                   'The load was cancelled after it had created 4 record(s) (Contact: 4). What it ' +
-                  'created is kept in the mapping: a removal takes it back, and a reload purges ' +
-                  'it or finds it again.',
+                  'created is kept in the mapping: a removal deletes it, and a reload deletes it ' +
+                  'or finds it again.',
                 code: 'LOAD_CANCELLED',
                 written: 4,
                 sentAgainForALock: [
@@ -505,7 +505,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
               correlationId: load?.id,
               payload: {
                 message:
-                  'The load was cancelled before it created or purged a record: the mapping is left as it was.',
+                  'The load was cancelled before it created or deleted a record: the mapping is left as it was.',
                 code: 'LOAD_CANCELLED',
                 written: 0,
                 mutedAutomation: {

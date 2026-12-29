@@ -201,7 +201,7 @@ function stepLine(step: RecoveryStep, index: number, status: RecoveryStatus): st
   if (step.id === 'users' && status.lastUsersRun !== undefined) {
     parts.push(
       `last run ${status.lastUsersRun.run}, ${status.lastUsersRun.status}` +
-        (status.lastUsersRun.takenBack === true ? ', taken back by its removal' : ''),
+        (status.lastUsersRun.takenBack === true ? ', undone by its removal' : ''),
     );
   }
   if (step.id === 'replay' && status.checkpointBefore !== undefined) {
@@ -287,11 +287,11 @@ function startingPointLine(status: RecoveryStatus): string {
     return words !== undefined && at > takenAt && at <= finishedAt ? [words] : [];
   });
   if (since.length === 0) {
-    return `- A checkpoint of the sandbox taken ${secondOf(start.at)}: what the testers start from, and what a rewind takes it back to.`;
+    return `- A checkpoint of the sandbox taken ${secondOf(start.at)}: what the testers start from, and what a rewind puts it back to.`;
   }
   return (
     `- A checkpoint of the sandbox taken ${secondOf(start.at)}, before ${since.join(' and ')}: ` +
-    'a rewind to it takes that back. Take another before the testers start.'
+    'a rewind to it undoes that. Take another before the testers start.'
   );
 }
 

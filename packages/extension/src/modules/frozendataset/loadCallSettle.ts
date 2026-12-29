@@ -227,8 +227,8 @@ export function jobWords(
   return (
     `${call.rows} row(s) may have gone as a Bulk API job, which the org runs on to its end ` +
     'whatever stopped the load, and which nothing names by its id: no sweep can tell what it ' +
-    'wrote, nor that it ended; once you have dealt with what it left, take the load back ' +
-    `whole — ${removal} --yes, with --include-changed if a record changed since —, then ` +
+    'wrote, nor that it ended; once you have dealt with what it left, delete all the load ' +
+    `created — ${removal} --yes, with --include-changed if a record changed since —, then ` +
     `${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} ` +
     'settles it at your word, deleting nothing'
   );
@@ -247,7 +247,7 @@ export function jobReadBackWords(
   return (
     `Bulk API job ${call.job} of ${call.rows} ${call.objectApiName} row(s) runs on to its end in ` +
     `the org whatever became of the load: ${removal} reads it back by its id, and what it ` +
-    'created goes with the load'
+    'created is deleted with the load'
   );
 }
 

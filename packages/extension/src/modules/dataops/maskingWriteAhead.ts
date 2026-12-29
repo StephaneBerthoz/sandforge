@@ -669,7 +669,7 @@ export class MaskingJournals {
       } catch (err: unknown) {
         const why = err instanceof Error ? err.message : String(err);
         throw new Error(
-          `Nothing was given up: the journal of the run, ${file}, could not be removed (${why}). ` +
+          `Nothing was given up: the journal of the run, ${file}, could not be deleted (${why}). ` +
             'Close what holds it, or give yourself the right to write in its folder, and give ' +
             'the run up again.',
           { cause: err },
@@ -994,7 +994,7 @@ export class MaskingJournals {
         this.deps.log(
           `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, is of ` +
             `${whose}: it is not taken for where the org stands, and is ` +
-            `${existsSync(file) ? 'left as it is' : 'removed'}.`,
+            `${existsSync(file) ? 'left as it is' : 'deleted'}.`,
         );
         return { state: 'none' };
       }

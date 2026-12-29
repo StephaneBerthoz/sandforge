@@ -230,7 +230,7 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
     // Nothing more to give back.
     stdout = '';
     await main(argv('--remove', runId, '--target', 'TGT', '--json'));
-    expect(stderr).toContain('what the run created was removed already');
+    expect(stderr).toContain('what the run created was deleted already');
   });
 
   it('says before it deletes anything that the values of a backup the retention took are no longer kept', async () => {

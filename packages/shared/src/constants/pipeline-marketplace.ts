@@ -318,7 +318,7 @@ export const BUILTIN_PIPELINE_TEMPLATES: readonly PipelineTemplate[] = [
         name: 'Show Notification',
         type: 'notification',
         config: {
-          message: 'The protected write finished: Rewind… on the Checkpoints page takes it back.',
+          message: 'The protected write finished: Rewind… on the Checkpoints page undoes it.',
         },
         description: 'Show a VS Code notification when the write is done',
       },

@@ -144,7 +144,7 @@ export function afterTheRelationsReason(accounts: ReadonlySet<string>): string {
     'its contact goes in before its account, which this run gives it only once every object ' +
     'is written, after the relations, and the target refuses the relation of a contact ' +
     `without an account (${PRIVATE_CONTACT_REFUSAL}). A clone from records gives each contact ` +
-    'its account before its relations: remove what this run wrote, if it ran, then clone from ' +
+    'its account before its relations: delete what this run wrote, if it ran, then clone from ' +
     'their records the accounts of the relations and of their contacts, ' +
     `${FORGE_ROOTS_MAX.toLocaleString('en-US')} at most a run: ${named(accounts)}.`
   );

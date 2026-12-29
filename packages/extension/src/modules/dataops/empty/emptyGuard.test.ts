@@ -378,7 +378,7 @@ describe('peopleActiveRefusal', () => {
 
   it("names the page's box where the page asked, and says nothing was deleted", () => {
     const refusal = peopleActiveRefusal('dev', ACTIVE, { voice: 'page' });
-    expect(refusal?.message).toContain('or tick the box that lets their work go');
+    expect(refusal?.message).toContain('or tick the box that lets their work be lost');
     expect(refusal?.message).not.toContain('--accept-people-active');
     expect(refusal?.message).toMatch(/Nothing was deleted\.$/);
   });

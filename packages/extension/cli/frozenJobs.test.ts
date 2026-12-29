@@ -92,7 +92,7 @@ describe('loadJobLines', () => {
       { ...WORDS, beside: true },
     );
     expect(named).toMatch(
-      /: a removal of that load takes them back, and this load writes beside them$/,
+      /: a removal of that load deletes them, and this load writes beside them$/,
     );
     expect(planned).toMatch(/ before it writes, and writes beside them$/);
     expect(nothing).toMatch(/with 0 record\(s\) created$/);

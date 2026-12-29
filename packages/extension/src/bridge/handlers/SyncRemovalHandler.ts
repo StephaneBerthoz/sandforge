@@ -165,7 +165,7 @@ const JOB_READ_TIMEOUT_MS = 60_000;
 
 /** Why a run another window writes cannot be removed, until it ends. */
 const RUNNING_ELSEWHERE =
-  'The run is still writing in another window: remove it once it has ended there.';
+  'The run is still writing in another window: undo what it wrote once it has ended there.';
 
 /**
  * The removal of what a Sync run created, and what the page reads before it
@@ -613,14 +613,17 @@ export class SyncRemovalHandler implements DomainHandler {
     request: Parameters<ProductionGuard['check']>[0] = this.guardRequestOf(run, plan, back),
   ): SyncRunRemovalInfo['refusal'] {
     if (this.isRunning(run.runId)) {
-      return { code: 'RUNNING', message: 'The run is still writing: remove it once it has ended.' };
+      return {
+        code: 'RUNNING',
+        message: 'The run is still writing: undo what it wrote once it has ended.',
+      };
     }
     if (this.elsewhere(run)) return { code: 'RUNNING', message: RUNNING_ELSEWHERE };
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
       return {
         code: 'ORG_GONE',
         message:
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to undo the run.',
       };
     }
     const guard = this.deps.infraServices?.productionGuard;
@@ -970,7 +973,7 @@ export class SyncRemovalHandler implements DomainHandler {
       }
       if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
         refuse(
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to undo the run.',
           'ORG_GONE',
         );
         return;
@@ -1080,12 +1083,12 @@ export class SyncRemovalHandler implements DomainHandler {
     try {
       const run = await this.runOf(parsed.runId);
       if (!run) {
-        refuse('Nothing this run created is kept: there is nothing to remove.', 'NOT_KEPT');
+        refuse('Nothing this run created is kept: there is nothing to delete.', 'NOT_KEPT');
         return;
       }
       if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
         refuse(
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to undo the run.',
           'ORG_GONE',
         );
         return;
@@ -1269,7 +1272,11 @@ export class SyncRemovalHandler implements DomainHandler {
       return;
     }
     if (this.isRunning(run.runId)) {
-      this.refuse(msg, 'The run is still writing: remove it once it has ended.', 'RUNNING');
+      this.refuse(
+        msg,
+        'The run is still writing: undo what it wrote once it has ended.',
+        'RUNNING',
+      );
       return;
     }
     if (this.elsewhere(run)) {
@@ -1300,13 +1307,13 @@ export class SyncRemovalHandler implements DomainHandler {
       // Said removed and no more, the call it stopped during read as taken too.
       const callStays =
         (callUnderWay
-          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
-            'ticked, which settles the call once it finds nothing of it left.'
+          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: run the removal again with ` +
+            'the sweep ticked, which settles the call once it finds nothing of it left.'
           : '') + jobsNotReadWords(jobs, states);
       if (removedAt !== undefined) {
         this.refuse(
           msg,
-          `What this run created was removed already, on ${removedAt}.${callStays}`,
+          `What this run created was deleted already, on ${removedAt}.${callStays}`,
           'ALREADY_REMOVED',
         );
       } else {
@@ -1315,7 +1322,7 @@ export class SyncRemovalHandler implements DomainHandler {
         const accepted = callsAcceptedSaid(run);
         this.refuse(
           msg,
-          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
+          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to delete." : 'This run created nothing to delete.'}${accepted}${callStays}`,
           'NOTHING_TO_REMOVE',
         );
       }
@@ -1324,13 +1331,13 @@ export class SyncRemovalHandler implements DomainHandler {
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
       this.refuse(
         msg,
-        'The org the run wrote to is no longer connected: connect it again to remove the run.',
+        'The org the run wrote to is no longer connected: connect it again to undo the run.',
         'ORG_GONE',
       );
       return;
     }
     if (this.removing.has(run.runId)) {
-      this.refuse(msg, 'What this run created is being removed already.', 'DUPLICATE');
+      this.refuse(msg, 'What this run created is being deleted already.', 'DUPLICATE');
       return;
     }
     // Claimed before Production Guard is consulted: its confirmation waits on
@@ -1691,8 +1698,8 @@ export class SyncRemovalHandler implements DomainHandler {
       } else {
         sendOperationCompleted(this.deps, operationId, { status: result.status });
         if (result.status === 'failure') {
-          runError = new Error('Nothing this run created could be removed.');
-          this.liveTracker?.fail(operationId, 'Nothing this run created could be removed.');
+          runError = new Error('Nothing this run created could be deleted.');
+          this.liveTracker?.fail(operationId, 'Nothing this run created could be deleted.');
         } else if (result.status === 'partial') {
           this.liveTracker?.partial(operationId);
         } else {
@@ -1719,7 +1726,9 @@ export class SyncRemovalHandler implements DomainHandler {
       settle(runError);
       // Said of a removal stopped part way too: what it gave back is in clear.
       for (const said of maskingsSaid(maskings, 'page', false)) {
-        sendNotification(this.deps, 'warning', 'Remove run', said, { autoDismissMs: null });
+        sendNotification(this.deps, 'warning', 'Deletion of a run’s records', said, {
+          autoDismissMs: null,
+        });
       }
     }
   }

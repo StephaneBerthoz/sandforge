@@ -225,7 +225,7 @@ describe('settling a job at the person’s word', () => {
     expect(jobs).toEqual([running]);
     expect(said).toEqual([
       `  Bulk API job ${JOB} (Task): the org answered for it (running): it is read, and ` +
-        '--accept-unread-job takes nothing of it',
+        '--accept-unread-job settles nothing of it',
     ]);
   });
 

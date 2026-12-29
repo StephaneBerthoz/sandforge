@@ -233,12 +233,12 @@ describe('a removal of a run that still writes its journal', () => {
     held.splice(0).forEach((lock) => lock.release());
 
     expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
-    expect(printed.join('\n')).toContain('there is nothing of it to remove');
+    expect(printed.join('\n')).toContain('there is nothing of it to delete');
 
     printed = [];
     writtenBy(journal, A_RUN_BEFORE_THE_BOOT);
     expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
-    expect(printed.join('\n')).toContain('there is nothing of it to remove');
+    expect(printed.join('\n')).toContain('there is nothing of it to delete');
     expect(stderr.join('')).not.toContain('RUN_WRITING');
   });
 });
@@ -356,7 +356,7 @@ describe('a removal, which holds the lock of the run’s journal while it delete
     const said = stderr.join('');
     expect(said).toContain('refused (RUN_WRITING)');
     expect(said).toContain(`a removal of the run ${JOURNAL_ID} deletes what it wrote`);
-    expect(said).toContain('let it end on the Forge page that removes it');
+    expect(said).toContain('let it end on the Forge page that deletes its records');
     expect(loadOrg).not.toHaveBeenCalled();
   });
 });

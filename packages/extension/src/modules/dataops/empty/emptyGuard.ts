@@ -432,14 +432,14 @@ export function peopleActiveRefusal(
   const unnamed = covered.size > 0 ? ' the simulation did not name' : '';
   const lift =
     options.voice === 'page'
-      ? 'or tick the box that lets their work go, to empty all the same'
+      ? 'or tick the box that lets their work be lost, to empty all the same'
       : 'or add --accept-people-active to empty all the same';
   return {
     code: 'PEOPLE_ACTIVE',
     message:
       `${people}${unnamed} other than the user SandForge deletes as changed records of these ` +
       `objects in ${orgName} in the last hour${last !== undefined ? `, the last at ${last}` : ''}: ` +
-      `emptying them would take their work. Empty once they have stopped, ${lift}. ` +
+      `their work would be lost with the emptying. Empty once they have stopped, ${lift}. ` +
       NOTHING_DELETED,
   };
 }

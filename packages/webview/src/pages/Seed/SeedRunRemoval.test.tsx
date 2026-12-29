@@ -436,12 +436,12 @@ describe('SeedRunRemoval', () => {
     confirmRemoval();
 
     answer('seed:remove', 'seed:remove:error', {
-      message: 'What this run created is being removed already.',
+      message: 'What this run created is being deleted already.',
       code: 'DUPLICATE',
       retryable: false,
     });
 
-    expect(screen.getByTestId('seed-removal-error').textContent).toContain('removed already');
+    expect(screen.getByTestId('seed-removal-error').textContent).toContain('deleted already');
   });
 
   it('lists what a sweep would take once asked, and sends the removal with it', () => {

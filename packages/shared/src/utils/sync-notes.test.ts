@@ -30,6 +30,27 @@ describe('syncNoteWords', () => {
     }
   });
 
+  it('knows the file notes of a simulation kept before they said what a removal deletes', () => {
+    const gone = (how: string): string =>
+      `2 file(s) an earlier run copied are no longer in the target, deleted there or ${how} a ` +
+      'sandbox refresh: they count as not copied yet.';
+    const mapFull = (frees: string, button: string): string =>
+      '4 file(s) were not copied: this configuration keeps the record of 100 copied files at ' +
+      `most, which it holds already. ${frees} frees the entries of the files that run copied: ` +
+      `${button} what this run created on its History entry, or --remove on the command line.`;
+    for (const said of [gone('gone with'), gone('by')]) {
+      expect(syncNoteWords(said), said).toEqual([
+        { key: `${NOTES}.filesGone`, params: { count: 2 } },
+      ]);
+    }
+    for (const said of [
+      mapFull('Removing an earlier run of it', 'Remove'),
+      mapFull('Deleting what an earlier run of it created', 'Delete'),
+    ]) {
+      expect(syncNoteWords(said)?.[0]?.key, said).toBe(`${NOTES}.filesMapFull`);
+    }
+  });
+
   it('tells a note of several sentences sentence by sentence', () => {
     expect(
       syncNoteWords(

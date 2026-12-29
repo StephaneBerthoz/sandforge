@@ -336,7 +336,7 @@ describe('sandforge-mcp: runs_left, each run with the call that takes it back', 
     ]);
     expect(result.isError).toBe(false);
     expect(textOf(result)).toContain(
-      'exit 1: something is left in DEV: each run below, with what takes it back',
+      'exit 1: something is left in DEV: each run below, with what deletes or gives back what it left',
     );
     expect(textOf(result)).toContain('Left: 3 run(s), 4 record(s).');
     expect(result.structuredContent.answer).toMatchObject({

@@ -230,10 +230,10 @@ export function peopleAtWork(): DataOpsEmptyPreviewResponse['payload'] {
       {
         code: 'PEOPLE_ACTIVE',
         message:
-          '2 people other than the user SandForge deletes as changed records of these objects ' +
-          'in DevSandbox in the last hour, the last at 2026-11-12T13:55:00.000+0000: emptying ' +
-          'them would take their work. Empty once they have stopped, or tick the box that lets ' +
-          'their work go, to empty all the same. Nothing was deleted.',
+          '2 people other than the user SandForge deletes as changed records of these objects in ' +
+          'DevSandbox in the last hour, the last at 2026-11-12T13:55:00.000+0000: emptying them ' +
+          'would take their work. Empty once they have stopped, or tick the box that lets their ' +
+          'work be lost, to empty all the same. Nothing was deleted.',
       },
     ],
   });
@@ -322,10 +322,10 @@ export function orgPreview(
       {
         code: 'NO_UNDO',
         message:
-          '40 record(s) would stay gone after Undo (PricebookEntry before Product2): some go ' +
-          'before a record they name, as Salesforce requires, and once both have gone, Undo ' +
-          'cannot bring them back. Accept it to empty all the same, or leave those objects out. ' +
-          'Nothing was deleted.',
+          '40 record(s) would stay deleted after Undo (PricebookEntry before Product2): some are ' +
+          'deleted before a record they name, as Salesforce requires, and once both are deleted, ' +
+          'Undo cannot bring them back. Accept it to empty all the same, or leave those objects ' +
+          'out. Nothing was deleted.',
       },
     ],
     ...overrides,

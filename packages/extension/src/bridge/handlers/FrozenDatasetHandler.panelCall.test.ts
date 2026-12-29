@@ -440,7 +440,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       expect(refusal()).toMatchObject({ code: 'LOAD_JOB_ENDED' });
       expect(refusal()?.message).toContain(
         `Bulk API job ${JOB} ended in the org: the 3 Contact record(s) it created are now named ` +
-          `with the load of ${CALL_AT}, and nothing was removed`,
+          `with the load of ${CALL_AT}, and nothing was deleted`,
       );
       expect(org.deletes).toEqual([]);
       await expect(openCalls()).resolves.toEqual([]);
@@ -491,7 +491,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     });
   });
 
-  it('ends partial a removal that took every record of the load and leaves its call open, in its answer and in the audit trail', async () => {
+  it('ends partial a removal that deleted every record of the load and leaves its call open, in its answer and in the audit trail', async () => {
     // It said success, as no removal of a Seed or a Sync run does, and the
     // next load of the sas was refused for the call.
     await remove();

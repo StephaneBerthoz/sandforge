@@ -262,6 +262,7 @@ describe('refusedSummaryWords', () => {
       'is the summary of a run refused before its first write (EMAILS_NOT_ACCEPTED), which wrote ' +
         'nothing to the target: there is nothing of it to verify.',
     );
+    expect(refusedSummaryWords(EMAILS)).toContain('there is nothing of it to delete.');
   });
 });
 

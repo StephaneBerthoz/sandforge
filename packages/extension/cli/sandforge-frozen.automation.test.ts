@@ -889,7 +889,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
       // Nothing fires as the account and the case go: the purge goes by;
       // the asset the sweep would take fires its flow, unaccepted.
       expect(stderr).toContain(
-        'reload automation: what TGT runs as the reload purges what earlier loads created',
+        'reload automation: what TGT runs as the reload deletes what earlier loads created',
       );
       expect(stderr).toContain('Asset: before delete: flow "Asset guard"');
       expect(answered().refused).toMatchObject({
@@ -944,7 +944,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
       // The sweep's own question, once it read what it takes, in the sweep's
       // words: never under the purge's.
       expect(stderr).not.toContain(
-        'reload automation: what TGT runs as the reload purges what earlier loads created\n  Asset',
+        'reload automation: what TGT runs as the reload deletes what earlier loads created\n  Asset',
       );
       expect(stderr.split("as the reload's sweep deletes").length - 1).toBe(2);
     });
@@ -1574,7 +1574,7 @@ describe('the words of what a removal runs into', () => {
     );
 
     expect(fires.lines[0]).toBe(
-      'reload automation: what TGT runs as the reload purges what earlier loads created',
+      'reload automation: what TGT runs as the reload deletes what earlier loads created',
     );
     expect(fires.refusal).toBe(
       `TGT runs automation on the records this reload's purge deletes: Asset: flow "Asset guard" (before delete). ` +
@@ -1612,7 +1612,7 @@ describe('the words of what a removal runs into', () => {
     );
 
     expect(fires.lines).toEqual([
-      'replay automation: what TGT runs as the replay purges what earlier replays created',
+      'replay automation: what TGT runs as the replay deletes what earlier replays created',
       '  Asset: before delete: flow "Asset guard"',
       "replay automation: what TGT runs as the replay's sweep deletes what the target's automation made for the replays it replaces",
       '  nothing fires on Case, the object it deletes records of',
@@ -1627,8 +1627,8 @@ describe('the words of what a removal runs into', () => {
     expect(unread.lines).toEqual(['replay automation: what TGT runs could not be read: timed out']);
     expect(unread.refusal).toBe(
       "What TGT runs as this replay's purge writes could not be read (timed out), so what fires " +
-        'as the records go is not known. Nothing was written or deleted. Add --accept-automation ' +
-        'to replay again all the same, or turn that automation off in TGT first.',
+        'as it deletes is not known. Nothing was written or deleted. Add --accept-automation to ' +
+        'replay again all the same, or turn that automation off in TGT first.',
     );
     expect(sweepAlone.lines).toEqual([
       "replay automation: what TGT runs as the replay's sweep deletes what the target's automation made for the replays it replaces",
@@ -1661,7 +1661,7 @@ describe('the words of what a removal runs into', () => {
     );
 
     expect(both.lines).toEqual([
-      'reload automation: what TGT runs as the reload purges what earlier loads created',
+      'reload automation: what TGT runs as the reload deletes what earlier loads created',
       '  Case: after delete: flow "Case audit"',
       "reload automation: what TGT runs as the reload's sweep deletes what the target's automation made for the loads it replaces",
       '  Asset: before delete: flow "Asset guard"',
@@ -1695,7 +1695,7 @@ describe('the words of what a removal runs into', () => {
     );
 
     expect(quiet.lines).toEqual([
-      'reload automation: what TGT runs as the reload purges what earlier loads created',
+      'reload automation: what TGT runs as the reload deletes what earlier loads created',
       '  nothing fires on Contact, the object it deletes records of',
       "reload automation: what TGT runs as the reload's sweep deletes what the target's automation made for the loads it replaces",
       '  nothing fires on Task, the object it deletes records of',

@@ -167,12 +167,12 @@ describe('SeedRunVerify', () => {
     render(<SeedRunVerify runId="run-1" />);
     fireEvent.click(screen.getByTestId('seed-verify-run'));
     answer('seed:verify', 'seed:verify:error', {
-      message: 'A removal took every record this run created: there is nothing of it to verify.',
+      message: 'A removal deleted every record this run created: there is nothing of it to verify.',
       code: 'NOTHING_TO_VERIFY',
       retryable: false,
     });
     expect(screen.getByTestId('seed-verify-error').textContent).toContain(
-      'A removal took every record this run created',
+      'A removal deleted every record this run created',
     );
   });
 });

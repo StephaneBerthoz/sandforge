@@ -601,10 +601,10 @@ describe('a rewind of the environment', () => {
         refusal: {
           code: 'PEOPLE_ACTIVE',
           message:
-            "1 person other than the user the rewind writes as changed records of the checkpoint's " +
-            'objects in pool-1 in the hour before the rewind read it: it would take their work ' +
-            'back. Rewind refused; rewind once they are done, or without --refuse-when-active. ' +
-            'Nothing was written.',
+            '1 person other than the user the rewind writes as changed records of the ' +
+            "checkpoint's objects in pool-1 in the hour before the rewind read it: it would undo " +
+            'their work. Rewind refused; rewind once they are done, or without ' +
+            '--refuse-when-active. Nothing was written.',
         },
       }),
     });
@@ -644,10 +644,10 @@ describe('a rewind of the environment', () => {
       expect(relay).toBeDefined();
       expect(
         relay?.(
-          '1 person other than the user the rewind writes as changed records of the ' +
-            "checkpoint's objects in pool-1 in the hour before the rewind read it: it would " +
-            'take their work back. Rewind refused; rewind once they are done, or without ' +
-            '--refuse-when-active. No record was written.',
+          "1 person other than the user the rewind writes as changed records of the checkpoint's " +
+            'objects in pool-1 in the hour before the rewind read it: it would undo their work. ' +
+            'Rewind refused; rewind once they are done, or without --refuse-when-active. No ' +
+            'record was written.',
         ),
       ).toBeUndefined();
       expect(
@@ -677,8 +677,8 @@ describe('a rewind of the environment', () => {
       envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }, at).message,
     ).toBe(
       'The rewind of pool-1 would rewind 9 records (5 to delete, 4 to give back, 0 to bring ' +
-        'back), past checkpoint.reset.maxRecords, 4. reset refused; read what it takes back, ' +
-        'said above, then raise checkpoint.reset.maxRecords in the file. No record was written.',
+        'back), past checkpoint.reset.maxRecords, 4. reset refused; read what it undoes, said ' +
+        'above, then raise checkpoint.reset.maxRecords in the file. No record was written.',
     );
     // Any other refusal as it came.
     const other = { code: 'EMAILS_DELIVERED', message: 'pool-1 delivers every email.' };
@@ -755,9 +755,9 @@ describe('a rewind of the environment', () => {
         ...FOUND,
         wouldBeRefused: [
           'refused (PEOPLE_ACTIVE): 2 people other than the user the rewind writes as changed ' +
-            "records of the checkpoint's objects in pool-1 in the hour before the rewind read it: " +
-            'it would take their work back. Rewind refused; rewind once they are done, or ' +
-            'without --refuse-when-active. Nothing was written.',
+            "records of the checkpoint's objects in pool-1 in the hour before the rewind read " +
+            'it: it would undo their work. Rewind refused; rewind once they are done, or without ' +
+            '--refuse-when-active. Nothing was written.',
           'refused (AUTOMATION): pool-1: what runs could not all be read.',
         ],
         wouldBeRefusedCodes: ['PEOPLE_ACTIVE', 'AUTOMATION'],

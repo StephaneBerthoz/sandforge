@@ -590,7 +590,7 @@ describe('runs_left: the call that takes each run back', () => {
       run: '/j/forge-runs/c.ndjson',
       confirm: 'DEV',
     });
-    expect(lines.join('\n')).toContain('includeChanged: true takes them too');
+    expect(lines.join('\n')).toContain('includeChanged: true includes them');
   });
 
   it('offers a Sync run its preview first, then its removal, as a Seed run', () => {
@@ -769,7 +769,7 @@ describe('runs_left: the call that takes each run back', () => {
 
     expect(takeBack).toEqual({ runId: REPLAY.runId, module: 'checkpoint', line });
     expect(lines.join('\n')).toContain(
-      `No tool of this server takes it back: in a terminal, ${line}`,
+      `No tool of this server deletes or gives back what it left: in a terminal, ${line}`,
     );
   });
 
@@ -793,7 +793,7 @@ describe('runs_left: the call that takes each run back', () => {
       panel: 'seed',
     });
     expect(taken({ state: 'running', takeBack: { none: 'running' } }).lines.join('\n')).toContain(
-      'running now: never taken back while it runs',
+      'running now: nothing of it is deleted while it runs',
     );
     expect(taken({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } }).takeBack).toEqual(
       { runId: 'seed-1', module: 'seed', none: 'beforeRefresh' },
@@ -840,7 +840,7 @@ describe('runs_left: the answer', () => {
 
     expect(settled.isError).toBe(false);
     expect(settled.said[1]).toBe(
-      'exit 1: something is left in DEV: each run below, with what takes it back',
+      'exit 1: something is left in DEV: each run below, with what deletes or gives back what it left',
     );
     expect(settled.added.join('\n')).toContain('Left: 1 run(s), 2 record(s).');
     expect(settled.structured.takeBack).toEqual([

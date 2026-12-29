@@ -144,7 +144,7 @@ describe('personContactsOfTheClone', () => {
     expect(why).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
     expect(why).not.toContain('Add Account to the clone');
     expect(why).toContain('Under Account, these results say why the account was not written');
-    expect(why).toContain('Remove what this run created');
+    expect(why).toContain('Delete what this run created');
   });
 
   it('tells an account the target refused from one the filter on Account left out', async () => {

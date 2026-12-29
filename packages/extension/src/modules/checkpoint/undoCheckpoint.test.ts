@@ -953,9 +953,9 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
 
     if (outcome.undone) throw new Error('undone');
     expect(outcome.refusal.message).toContain(
-      `DataOps masked ${TASK} in DEV-ED on 2026-10-22 14:09 UTC, after this rewind: its undo ` +
-        'may bring back values from before the masking, on records outside the checkpoint that ' +
-        'went with those the rewind deleted. Undo refused;',
+      `DataOps masked ${TASK} in DEV-ED on 2026-10-22 14:09 UTC, after this rewind: its undo may ` +
+        'bring back values from before the masking, on records outside the checkpoint deleted ' +
+        'with those the rewind deleted. Undo refused;',
     );
     resultOf(await undone(r, { request: { acceptUnmask: true } }));
   });

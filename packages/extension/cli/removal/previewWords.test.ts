@@ -78,9 +78,9 @@ describe('what a preview says of each object, whatever wrote the records', () =>
       ),
     ).toEqual([
       '  Account: 3 to delete, 2 kept for records that stay (Task, Case) of 5',
-      '2 record(s) of the run would be kept for records that stay (Task, Case): --include-changed ' +
-        'takes them, with what was added or changed under them since the run; one that a record ' +
-        'older than the run hangs from stays',
+      '2 record(s) of the run would be kept for records that stay (Task, Case): ' +
+        '--include-changed deletes them, with what was added or changed under them since the ' +
+        'run; one that a record older than the run hangs from stays',
     ]);
   });
 

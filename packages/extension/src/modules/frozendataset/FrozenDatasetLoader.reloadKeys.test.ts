@@ -267,11 +267,11 @@ describe('a Frozen reload that finds a record again but not what its lookup name
 
     expect(outcome).toBeInstanceOf(ReloadTakesAlongError);
     expect((outcome as Error).message).toBe(
-      'This reload finds in the target 2 record(s) whose lookup names a record its purge ' +
-        'deletes — Project__c (2, Account__c to Account): the target empties such a lookup, or ' +
-        'refuses the delete, and the reload does not find that record again, so they would ' +
-        'stand without it. Nothing was written. Give the records they name identity keys too, ' +
-        'so that the reload finds them again, or take the load back first with a removal, then ' +
+      'This reload finds in the target 2 record(s) whose lookup names a record its purge deletes ' +
+        '— Project__c (2, Account__c to Account): the target empties such a lookup, or refuses ' +
+        'the delete, and the reload does not find that record again, so they would stand without ' +
+        'it. Nothing was written. Give the records they name identity keys too, so that the ' +
+        'reload finds them again, or delete first, with a removal, what the load created, then ' +
         'load the dataset again.',
     );
     expect(org.writes()).toBe(before);

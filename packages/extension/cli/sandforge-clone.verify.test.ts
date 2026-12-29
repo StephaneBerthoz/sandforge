@@ -600,7 +600,7 @@ describe('sandforge-clone --verify', () => {
       expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
       expect(verifierCalls).toEqual([]);
       expect(printed).toContain(
-        'An earlier --remove of the run took every record it created: there is nothing of it to verify.',
+        'An earlier --remove of the run deleted every record it created: there is nothing of it to verify.',
       );
     });
 

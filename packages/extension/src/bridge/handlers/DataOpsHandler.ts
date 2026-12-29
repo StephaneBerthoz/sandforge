@@ -1859,13 +1859,13 @@ export class DataOpsHandler implements DomainHandler {
       const removed = await this.unlisted.sweep(store, ORPHAN_BACKUP_AGE_MS, now);
       if (removed.length > 0) {
         this.deps.log(
-          `[INFO] Removed ${removed.length} backup file(s) whose backup never saved its metadata: ` +
+          `[INFO] Deleted ${removed.length} backup file(s) whose backup never saved its metadata: ` +
             removed.join(', '),
         );
       }
     } catch (err: unknown) {
       this.deps.log(
-        `[WARN] the files of backups that never saved their metadata were not removed: ` +
+        `[WARN] the files of backups that never saved their metadata were not deleted: ` +
           extractErrorMessage(err),
       );
     }
@@ -2861,7 +2861,7 @@ export class DataOpsHandler implements DomainHandler {
       if (kept === undefined) {
         await writer.discard().catch((discardErr: unknown) => {
           this.deps.log(
-            `[WARN] backup ${operationId}: what it wrote before it stopped was not removed: ` +
+            `[WARN] backup ${operationId}: what it wrote before it stopped was not deleted: ` +
               extractErrorMessage(discardErr),
           );
         });
@@ -3325,7 +3325,7 @@ export class DataOpsHandler implements DomainHandler {
     const days = backupMaxAgeDays(this.deps.services);
     if (days <= 0) return;
     const takenBefore = now - days * DAY_MS;
-    const removed = this.backupRecords?.readOnly ? 'A run would remove' : 'Removed';
+    const removed = this.backupRecords?.readOnly ? 'A run would delete' : 'Deleted';
     try {
       const since = this.retentionSince(now);
       for (const key of this.backupMetaKeys()) {
@@ -3343,7 +3343,7 @@ export class DataOpsHandler implements DomainHandler {
         const ofRun =
           meta?.origin === 'sync'
             ? ` — the values the Sync run ${meta.runId ?? '(unknown)'} wrote over, which ` +
-              'removing that run no longer puts back'
+              'the removal of that run no longer puts back'
             : '';
         this.deps.log(
           `[INFO] ${removed} backup ${key}: taken more than ${days} day(s) ago${ofRun}`,
@@ -3372,7 +3372,7 @@ export class DataOpsHandler implements DomainHandler {
       }
     } catch (err: unknown) {
       this.deps.log(
-        `[WARN] the backups past their age were not removed: ${extractErrorMessage(err)}`,
+        `[WARN] the backups past their age were not deleted: ${extractErrorMessage(err)}`,
       );
     }
   }
@@ -3397,7 +3397,7 @@ export class DataOpsHandler implements DomainHandler {
     }
     await this.runKeys?.delete(set.setId).catch((err: unknown) => {
       this.deps.log(
-        `[WARN] the key of set ${set.setId} was not removed: ${extractErrorMessage(err)}`,
+        `[WARN] the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
       );
     });
   }
@@ -5695,7 +5695,7 @@ export class DataOpsHandler implements DomainHandler {
     new MaskingCheckpointStore(this.deps.configStore).clear(payload.orgId, payload.templateId);
     await this.runKeys?.delete(set.setId).catch((err: unknown) => {
       this.deps.log(
-        `[WARN] dataops: the key of set ${set.setId} was not removed: ${extractErrorMessage(err)}`,
+        `[WARN] dataops: the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
       );
     });
     const reached = slicesReachedWords(setReached(set));
@@ -5711,7 +5711,7 @@ export class DataOpsHandler implements DomainHandler {
       message:
         `Set ${set.setId} given up: nothing more is masked. It had ${reached}. What it masked ` +
         `stays masked, each slice with its snapshot; ${ways.restore(set.setId)} until the retention ` +
-        'removes them. The records no slice reached keep their values.',
+        'deletes them. The records no slice reached keep their values.',
       errors: [],
       abandoned: true,
       slices: sliceSetResultOf(set, { requestsSpent: 0 }),
@@ -7857,7 +7857,7 @@ export class DataOpsHandler implements DomainHandler {
           await this.runKeys?.delete(setId).catch((err: unknown) => {
             this.deps.log(
               `[WARN] dataops:anonymize ${operationId}: the key of set ${setId} was not ` +
-                `removed: ${extractErrorMessage(err)}`,
+                `deleted: ${extractErrorMessage(err)}`,
             );
           });
         }

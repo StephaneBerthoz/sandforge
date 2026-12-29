@@ -454,9 +454,9 @@ describe('sandforge-sync --config-file', () => {
     engine.run = async (_deps, config) => ({ ...answered(config), objectResults: [copied] });
     const again = ['--config-file', file, '--store', store, '--source', 'SRC', '--target', 'TGT'];
     const left =
-      '      2 already copied by an earlier run of this configuration, left as they are\n' +
-      '      not anonymized by this run: if that earlier run did not anonymize, they keep the ' +
-      "source's personal data; take that run back and run this again, or mask them in the " +
+      '      2 already copied by an earlier run of this configuration, left as they are\n      ' +
+      "not anonymized by this run: if that earlier run did not anonymize, they keep the source's " +
+      'personal data; delete what that run created and run this again, or mask them in the ' +
       'target with Data operations\n';
 
     await main(argv(...again));

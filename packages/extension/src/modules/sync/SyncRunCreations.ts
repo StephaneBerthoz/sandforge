@@ -2184,7 +2184,7 @@ export function fileStoppedResult(
 /** What a run says when its file did not take all it wrote, and why. */
 export function createdUnkeptWords(why: string): string {
   return (
-    `What this run created could not all be kept (${why}): removing the run may ` +
+    `What this run created could not all be kept (${why}): deleting it may ` +
     'leave some of it in the target.'
   );
 }

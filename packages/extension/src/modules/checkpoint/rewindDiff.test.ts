@@ -1879,7 +1879,7 @@ describe('rewindDiff: what it says beside the classes', () => {
     expect(diff.unread).toEqual([
       {
         objectApiName: 'Account',
-        reason: expect.stringMatching(/Opportunity records its deletion would take along/),
+        reason: expect.stringMatching(/Opportunity records its deletion would delete too/),
       },
     ]);
     expect(await classesOf(taken.folder, 'Account')).toEqual({});

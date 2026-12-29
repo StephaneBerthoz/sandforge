@@ -1321,7 +1321,7 @@ function pairedOrDamaged(line: Line): void {
   if (line.kind === 'goingAlong' && line.parents.length !== line.ids.length) {
     throw new CheckpointStoreError(
       'damaged',
-      'The rewind’s journal names records that went with a parent without it.',
+      'The rewind’s journal names records deleted with a parent without it.',
     );
   }
   if (line.kind === 'beforeParent' && line.parents.length !== line.ids.length) {

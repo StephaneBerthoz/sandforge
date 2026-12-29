@@ -463,9 +463,10 @@ function removalPreview(): Json {
     AUTOMATION_NOT_ACCEPTED:
       'What SB runs as the records go deletes or creates other records: accept it (--accept-automation) or mute it.',
     UNDELETABLE_NOT_LEFT:
-      `The user SandForge connects as may not delete the records of ` +
+      'The user SandForge connects as may not delete the records of ' +
       `${objects.map((name) => `${name} (40 records)`).join(', ')} in SB: a removal stops before ` +
-      'its first delete, unless given --leave-undeletable, which removes the rest and leaves those.',
+      'its first delete, unless given --leave-undeletable, which deletes the rest and leaves ' +
+      'those.',
   };
   const codes = Object.keys(refused);
   return {

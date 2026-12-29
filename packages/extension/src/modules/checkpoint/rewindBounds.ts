@@ -726,7 +726,7 @@ export async function boundsRefusals(check: BoundsCheck): Promise<CheckpointRefu
         message:
           `${people} other than the user the rewind writes as changed records of the ` +
           `checkpoint's objects in ${orgName} in the hour before the rewind read it: it would ` +
-          `take their work back. Rewind refused; ${words.lift.refuseWhenActive}. ` +
+          `undo their work. Rewind refused; ${words.lift.refuseWhenActive}. ` +
           NOTHING_WRITTEN,
       });
     }
@@ -761,7 +761,7 @@ export function undeletableUnattendedRefusal(
       'untouched. Give the user Delete on those objects, or rewind from the Checkpoints page, ' +
       'which asks. ' +
       (wrote
-        ? "What the rewind's first pass wrote stays: its result says what, and Undo takes it back."
+        ? "What the rewind's first pass wrote stays: its result says what, and Undo reverses it."
         : NOTHING_WRITTEN),
   };
 }

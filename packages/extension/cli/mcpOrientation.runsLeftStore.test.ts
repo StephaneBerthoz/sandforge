@@ -106,7 +106,9 @@ describe('runs_left, a Sync run of a saved configuration', () => {
         'preview: true says what its removal would give back, bring back and delete, writing ' +
         'nothing; the same call with confirm "TGT" in place of preview takes it back',
     );
-    expect(settled.added.join('\n')).not.toContain('No tool of this server takes it back');
+    expect(settled.added.join('\n')).not.toContain(
+      'No tool of this server deletes or gives back what it left',
+    );
   });
 
   it('says to give the store of a run whose file names no folder, and gives none it does not know', async () => {

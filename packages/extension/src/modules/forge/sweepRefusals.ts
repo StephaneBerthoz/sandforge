@@ -66,24 +66,24 @@ function wordsOf(reason: SweepRefusalReason): string {
     case 'undatedRun':
       return (
         'The target did not date this run’s writes: the window its automation wrote in cannot be ' +
-        'told, and nothing is swept.'
+        'told, and the sweep deletes nothing.'
       );
     case 'userUntold':
       return (
         'The run created nothing, and none of the records it wrote over still says, in its ' +
-        'window, who last modified it: the user it wrote as cannot be told, and nothing is swept.'
+        'window, who last modified it: the user it wrote as cannot be told, and the sweep deletes nothing.'
       );
     case 'severalUsers':
       return (
         `The run's records were created by ${reason.users} different users: whose records ` +
-        'came with the run cannot be told, and nothing is swept.'
+        'came with the run cannot be told, and the sweep deletes nothing.'
       );
     case 'userUnread':
-      return `The user the run wrote as could not be read (${reason.said}): nothing is swept.`;
+      return `The user the run wrote as could not be read (${reason.said}): the sweep deletes nothing.`;
     case 'userGone':
       return (
         'The user the run wrote as could not be read: none of its records is left in the org or ' +
-        `its recycle bin to tell it${reason.said ? ` (${reason.said})` : ''}. Nothing is swept.`
+        `its recycle bin to tell it${reason.said ? ` (${reason.said})` : ''}. The sweep deletes nothing.`
       );
     case 'guardBlocked':
       return `Operation blocked by Production Guard: ${reason.said}`;

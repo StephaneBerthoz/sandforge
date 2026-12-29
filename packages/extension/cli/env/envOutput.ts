@@ -55,8 +55,7 @@ export const OUTPUT_DESTROYED_WHY = "deleted by a destroy: none of the org's rec
 
 /** What a mask resource a destroy took back says. */
 export const OUTPUT_MASK_DESTROYED_WHY =
-  'destroyed: its store is deleted and its records stay masked, a masking ' +
-  'creates no record';
+  'destroyed: its store is deleted and its records stay masked, a masking ' + 'creates no record';
 
 /** What a mask resource says, applied or not. */
 export const OUTPUT_MASK_WHY =

@@ -9482,7 +9482,7 @@ for (const theme of SCANNED_THEMES) {
         plan: FROZEN_RELOAD_PLAN,
       });
       const dialog = page.getByRole('dialog', {
-        name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+        name: `Load the same data again into ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(dialog.getByTestId('frozen-removal-automation-loading')).toBeVisible();
@@ -15597,7 +15597,7 @@ for (const theme of STATE_THEMES) {
         plan: FROZEN_RELOAD_PLAN,
       });
       const confirm = page.getByRole('dialog', {
-        name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+        name: `Load the same data again into ${QA_SANDBOX.alias}`,
       });
       await confirm.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(confirm).toContainText(`This reload deletes from ${QA_SANDBOX.alias}`);
@@ -15676,9 +15676,9 @@ for (const theme of STATE_THEMES) {
       }
       await answerAll(page, 'frozen:load', 'frozen:load:error', {
         message:
-          'The load was cancelled after it had created 204 record(s) (Account: 3, ' +
-          'Opportunity: 1, Contact: 200). What it created is kept in the mapping: a removal ' +
-          'takes it back, and a reload purges it or finds it again.',
+          'The load was cancelled after it had created 204 record(s) (Account: 3, Opportunity: ' +
+          '1, Contact: 200). What it created is kept in the mapping: a removal deletes it, and a ' +
+          'reload deletes it or finds it again.',
         code: 'LOAD_CANCELLED',
         retryable: false,
         // What the sweep asked with the reload took before the cancel, said beside it.

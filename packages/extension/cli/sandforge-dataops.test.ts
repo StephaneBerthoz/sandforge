@@ -1018,7 +1018,7 @@ describe('sandforge-dataops', () => {
         const template = ['--template', 'tpl-gdpr-standard'];
         // A dry run says it, and leaves it: the next command still finds it to remove.
         await run(...line, ...template, '--dry-run');
-        expect(stderr).toContain(`a run would first remove snapshot ${snapshotId}, taken `);
+        expect(stderr).toContain(`a run would first delete snapshot ${snapshotId}, taken `);
         stderr = '';
         await run(...line, ...template, '--yes');
         expect(stderr).toContain(`removed snapshot ${snapshotId}, taken `);

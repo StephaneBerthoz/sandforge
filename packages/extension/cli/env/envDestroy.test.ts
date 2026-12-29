@@ -566,9 +566,8 @@ describe('destroy', () => {
     expect(world.calls.length).toBe(from);
     expect(said).toContain(
       'this machine keeps no state of case-flow on TGT, nor any run of it: nothing applied from ' +
-        'here is left to take back. Records an apply from another machine or a CI job left are ' +
-        'not known here: restore its journal directory (SANDFORGE_JOURNAL_DIR), then destroy ' +
-        'again',
+        'here is left to delete. Records an apply from another machine or a CI job left are not ' +
+        'known here: restore its journal directory (SANDFORGE_JOURNAL_DIR), then destroy again',
     );
   });
 
@@ -610,21 +609,21 @@ describe('destroy', () => {
   });
 });
 
-describe('what a destroy that took everything back says it took', () => {
+describe('what a destroy that deleted everything says it deleted', () => {
   const ends = ': the state keeps it as destroyed, and the next apply creates it again';
 
-  it('says every record taken back where a resource wrote some, and the users and the masking beside them', () => {
+  it('says every record deleted where a resource wrote some, and the users and the masking beside them', () => {
     expect([
       takenBackLine('case-flow', 'TGT', ['seed', 'forge']),
       takenBackLine('uat-masked', 'uat', ['mask']),
       takenBackLine('uat', 'uat', ['users', 'seed']),
       takenBackLine('uat', 'uat', ['users', 'replay', 'mask']),
     ]).toEqual([
-      `every record of case-flow is taken back from TGT${ends}`,
-      `every record of uat-masked is taken back from uat, and what it masked left masked${ends}`,
-      'every record of uat is taken back from uat, each user put back as it was but for an ' +
+      `every record of case-flow is deleted from TGT${ends}`,
+      `every record of uat-masked is deleted from uat, and what it masked left masked${ends}`,
+      'every record of uat is deleted from uat, each user put back as it was but for an ' +
         `address asked back${ends}`,
-      'every record of uat is taken back from uat, each user put back as it was but for an ' +
+      'every record of uat is deleted from uat, each user put back as it was but for an ' +
         `address asked back, and what it masked left masked${ends}`,
     ]);
   });
@@ -639,8 +638,8 @@ describe('what a destroy that took everything back says it took', () => {
       takenBackLine('uat-testers', 'uat', ['users']),
       takenBackLine('uat-testers', 'uat', ['users', 'mask']),
     ]).toEqual([
-      `uat-testers is taken back from uat, ${users}${again}`,
-      `uat-testers is taken back from uat, ${users}, and what it masked left masked${again}`,
+      `uat-testers is destroyed on uat, ${users}${again}`,
+      `uat-testers is destroyed on uat, ${users}, and what it masked left masked${again}`,
     ]);
   });
 });

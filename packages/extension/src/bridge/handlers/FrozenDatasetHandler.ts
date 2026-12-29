@@ -655,7 +655,7 @@ function loadStorageRefusal(input: {
   const takenOff = storageCountedWords(counted, input.target);
   const freed =
     storage.freedMB !== undefined
-      ? `, and the reload's purge frees about ${megabytesWords(storage.freedMB)} MB first`
+      ? `, and what the reload deletes first frees about ${megabytesWords(storage.freedMB)} MB`
       : '';
   // As a clone's and a seed's refusal say it: the part their records do not take themselves.
   const automation =
@@ -1264,21 +1264,21 @@ function removalRefusalOf(
 ): { message: string; code: string } | undefined {
   if (!load) {
     return {
-      message: 'No load into this org was recorded in this sas: there is nothing to remove.',
+      message: 'No load into this org was recorded in this sas: there is nothing to delete.',
       code: 'NO_LOAD',
     };
   }
   if (load.orgId !== request.targetOrgId || load.endedAt !== request.loadedAt) {
     return {
       message:
-        'Another load was recorded since this one was shown, and nothing was removed: check what a removal takes now, then confirm it again.',
+        'Another load was recorded since this one was shown, and nothing was deleted: check what a removal deletes now, then confirm it again.',
       code: 'LOAD_CHANGED',
     };
   }
   if (!load.created) {
     return {
       message:
-        'This load was recorded before loads kept what they created: its records cannot be told from the ones it linked, and cannot be removed from here, nor replaced by a reload, which would delete what someone changed since. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself.',
+        'This load was recorded before loads kept what they created: its records cannot be told from the ones it linked, and cannot be deleted from here, nor replaced by a reload, which would delete what someone changed since. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself.',
       code: 'NOT_RECORDED',
     };
   }
@@ -1288,13 +1288,13 @@ function removalRefusalOf(
   const kept = keptByThePlatformNote(loadRecordsKept(load));
   if (load.removal) {
     return {
-      message: `The records this load created were already removed, on ${load.removal.removedAt}.${kept}`,
+      message: `The records this load created were already deleted, on ${load.removal.removedAt}.${kept}`,
       code: 'ALREADY_REMOVED',
     };
   }
   return kept
-    ? { message: `This load created no record a removal takes.${kept}`, code: 'NOTHING_TO_REMOVE' }
-    : { message: 'This load created no record to remove.', code: 'NOTHING_TO_REMOVE' };
+    ? { message: `This load created nothing a removal deletes.${kept}`, code: 'NOTHING_TO_REMOVE' }
+    : { message: 'This load created no record to delete.', code: 'NOTHING_TO_REMOVE' };
 }
 
 /**
@@ -5788,7 +5788,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           'frozen:verify:error',
           msg,
           new Error(
-            'The target org was refreshed after the last load: the records that load wrote are gone. Load the dataset again, then verify.',
+            'The target org was refreshed after the last load: the refresh deleted the records that load wrote. Load the dataset again, then verify.',
           ),
           { code: 'TARGET_REFRESHED' },
         );
@@ -5809,8 +5809,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           msg,
           new Error(
             left > 0
-              ? `The removal of ${removed.removedAt} took part of the records the last load created and left ${left} in the org: a verification would read the ones it took as missing. Remove what is left, or reload the dataset, which purges or finds it again; then verify.`
-              : `The records the last load created were removed on ${removed.removedAt}. Load the dataset again, then verify.`,
+              ? `The removal of ${removed.removedAt} deleted part of the records the last load created and left ${left} in the org: a verification would read the ones it deleted as missing. Delete what is left, or reload the dataset, which deletes or finds it again; then verify.`
+              : `The records the last load created were deleted on ${removed.removedAt}. Load the dataset again, then verify.`,
           ),
           { code: 'LOAD_REMOVED', extraPayload: { left } },
         );
@@ -5846,7 +5846,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           'frozen:verify:error',
           msg,
           new Error(
-            'The last load stopped part way — it was cancelled, or failed once it had written — and wrote no counting contract: the one in the sas counts an earlier load, and would judge this one by it. Reload the dataset, which purges or finds again what the stopped load wrote, or remove that load before loading the dataset again; then verify. Loaded again without a reload, the dataset would go in beside what the stopped load wrote.',
+            'The last load stopped part way — it was cancelled, or failed once it had written — and wrote no counting contract: the one in the sas counts an earlier load, and would judge this one by it. Reload the dataset, which deletes or finds again what the stopped load wrote, or delete what that load created before loading the dataset again; then verify. Loaded again without a reload, the dataset would go in beside what the stopped load wrote.',
           ),
           { code: 'LOAD_STOPPED' },
         );
@@ -6038,7 +6038,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     const plan = loadRecordsLeft(load);
     const claim = store.filePath;
     if (this.removing.has(claim)) {
-      refuse('The records of this load are being removed already.', 'DUPLICATE');
+      refuse('The records of this load are being deleted already.', 'DUPLICATE');
       return;
     }
     // Claimed before Production Guard is consulted: its confirmation waits on
@@ -6229,7 +6229,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         refusals.push({
           code: 'TARGET_REFRESHED',
           message:
-            'The target org was refreshed after the load: the records it created went with the refresh, and a removal removes nothing.',
+            'The target org was refreshed after the load: the refresh deleted the records it created, and a removal deletes nothing.',
         });
         preview = { ...this.unreadPreviewOf(load, parsed.includeChanged === true), planned };
       } else {
@@ -6444,7 +6444,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       if (loads.length === 0 || (await store.isStale())) return undefined;
       if (loads.some((load) => !load.created)) {
         refusal =
-          'A load recorded before loads kept what they created is in this sas: which of its records it created cannot be told, and a reload leaves in place those it may have linked, so it would not replace that load whole, and no removal takes it. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself, then load without reloading. Nothing was written.';
+          'A load recorded before loads kept what they created is in this sas: which of its records it created cannot be told, and a reload leaves in place those it may have linked, so it would not replace that load whole, and no removal deletes it. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself, then load without reloading. Nothing was written.';
       } else {
         const conn = await getJsforceConnection(
           request.targetOrgId,
@@ -6501,8 +6501,8 @@ export class FrozenDatasetHandler implements DomainHandler {
             `the org — ${left.map((o) => `${o.objectApiName} (${o.left}: ${o.why.join(', ')})`).join('; ')}: ` +
             'loaded again, the dataset would stand beside them, and the reload would delete what ' +
             'was changed since, and what stays under them along with them. Nothing was written. ' +
-            'Take the load back first with a removal — records changed since, and what was ' +
-            'added under them since, go too when it is told to include them — then load the ' +
+            'Delete the records of the load first — those changed since, and what was added under ' +
+            'them since, are deleted too when the removal is told to include them — then load the ' +
             `dataset again.${deactivateWhatHoldsThem(previews, declared, stillActive)}`;
         }
       }
@@ -6689,7 +6689,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         code: 'TARGET_REFRESHED',
       });
       refuse(
-        'The target org was refreshed after the load: the records it created went with the refresh, and nothing is removed.',
+        'The target org was refreshed after the load: the refresh deleted the records it created, and nothing more is deleted.',
         'TARGET_REFRESHED',
       );
       return;
@@ -6723,8 +6723,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     const operationId = msg.id;
     const description =
       total > 0
-        ? `Removing ${total} record(s) a Frozen load created`
-        : "Sweeping what the target's automation made for a Frozen load";
+        ? `Deleting ${total} record(s) a Frozen load created`
+        : "Deleting what the target's automation made for a Frozen load";
     const abortController = new AbortController();
     let settle: (err?: unknown) => void = () => {};
     const tracked = new Promise<void>((resolve, reject) => {
@@ -7001,7 +7001,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       );
       const failed =
         result.status === 'failure'
-          ? 'No record this load created could be removed.'
+          ? 'No record this load created could be deleted.'
           : total === 0 && sweptLeft
             ? (sweptLeft.refusal ?? 'The sweep left records in the org.')
             : undefined;
@@ -7414,7 +7414,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       }
       if (load.orgId !== parsed.targetOrgId || load.endedAt !== parsed.loadedAt) {
         refuse(
-          'Another load was recorded since this one was shown: check what a removal takes now.',
+          'Another load was recorded since this one was shown: check what a removal deletes now.',
           'LOAD_CHANGED',
         );
         return;

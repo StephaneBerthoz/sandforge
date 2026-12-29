@@ -42,11 +42,13 @@ describe('sweepRefusalOf', () => {
       'created by 2 different users',
     );
     expect(sweepRefusalOf({ code: 'userUnread', said: 'QUERY_TIMEOUT' }).refusal).toBe(
-      'The user the run wrote as could not be read (QUERY_TIMEOUT): nothing is swept.',
+      'The user the run wrote as could not be read (QUERY_TIMEOUT): the sweep deletes nothing.',
     );
-    expect(sweepRefusalOf({ code: 'userGone' }).refusal).toMatch(/bin to tell it\. Nothing is/);
+    expect(sweepRefusalOf({ code: 'userGone' }).refusal).toMatch(
+      /bin to tell it\. The sweep deletes nothing\./,
+    );
     expect(sweepRefusalOf({ code: 'userGone', said: 'NO_ACCESS' }).refusal).toMatch(
-      /bin to tell it \(NO_ACCESS\)\. Nothing is/,
+      /bin to tell it \(NO_ACCESS\)\. The sweep deletes nothing\./,
     );
     expect(sweepRefusalOf({ code: 'guardBlocked', said: 'a production org' }).refusal).toBe(
       'Operation blocked by Production Guard: a production org',

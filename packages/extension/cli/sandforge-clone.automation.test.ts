@@ -3079,7 +3079,7 @@ describe('sandforge-clone target automation', () => {
       expect(parseRunSummary(stdout)).toEqual({
         refusal:
           'is the summary of a run refused before its first write (EMAILS_NOT_ACCEPTED), which ' +
-          'wrote nothing to the target: there is nothing of it to remove.',
+          'wrote nothing to the target: there is nothing of it to delete.',
       });
     });
 

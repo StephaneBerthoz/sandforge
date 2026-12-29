@@ -117,7 +117,9 @@ export function emptyVerdict(
     refusals,
     refusalsSaidAbove: true,
     ...(nothing
-      ? { nothingToDo: ['A real run would delete nothing: these objects hold no record to delete.'] }
+      ? {
+          nothingToDo: ['A real run would delete nothing: these objects hold no record to delete.'],
+        }
       : {}),
     realRun: { tool: 'empty', words: realRunWords(words, { add: ['--yes'] }) },
   };

@@ -111,7 +111,7 @@ export class SyncVerifyHandler implements DomainHandler {
     }
     if (syncRunWrites(run).length === 0) {
       refuse(
-        'A removal took every record this run created and gave back every one it wrote over: ' +
+        'A removal deleted every record this run created and gave back every one it wrote over: ' +
           'there is nothing of it to verify.',
         'NOTHING_TO_VERIFY',
       );

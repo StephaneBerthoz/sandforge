@@ -907,7 +907,7 @@ describe('a run whose ids are in its journal', () => {
     expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
       code: 'JOURNAL_GONE',
       message: expect.stringMatching(
-        /checkpoint taken before the run .*Checkpoints → Rewind….*DataOps → Emptying → Empty objects empties its objects, every record of them/,
+        /checkpoint taken before the run .*Checkpoints → Rewind….*DataOps → Emptying → Empty objects deletes every record of its objects/,
       ),
     });
     expect(answerTo('wv-verify', 'forge:verify:error')).toMatchObject({ code: 'JOURNAL_GONE' });
@@ -1762,7 +1762,7 @@ describe('a run whose ids are in its journal', () => {
       });
       // And the way past it: the session of the org is the common cause.
       expect(answerTo('wv-undo', 'forge:undo:error')?.message).toMatch(
-        /Reconnect .* on Organizations if its session expired, then remove the run again\./,
+        /Reconnect .* on Organizations if its session expired, then run the removal again\./,
       );
     });
 

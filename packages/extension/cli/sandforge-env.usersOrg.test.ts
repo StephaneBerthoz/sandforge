@@ -384,7 +384,7 @@ describe('a resource whose kind changes to users', () => {
     const [data] = planned.answer['actions'] as Array<{ action: string; why: string }>;
     expect(data?.action).toBe('replace');
     expect(data?.why).toContain(
-      'its kind changed from seed to users: its runs are taken back first, Account 2 in the org',
+      'its kind changed from seed to users: what its runs created is deleted first, Account 2 in the org',
     );
     expect({ code: applied.code, accounts: world.records('Account').length }).toEqual({
       code: 0,

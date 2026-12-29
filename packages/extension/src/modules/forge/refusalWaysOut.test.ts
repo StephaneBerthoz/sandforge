@@ -80,8 +80,8 @@ describe('waysToWriteApart', () => {
     const facts = { byRule: false, mayBeLeftOut: optional };
     expect(waysToWriteApart('Contact', ['Name'], { ...facts, nameReplaced: true })).toBe(
       'To have it written as a new record, give it another number in the source. If that record ' +
-        'is the copy an earlier clone made of it, remove that clone first, or match the records ' +
-        'by an External ID (--upsert).',
+        'is the copy an earlier clone made of it, delete what that clone created first, or match ' +
+        'the records by an External ID (--upsert).',
     );
     expect(waysToWriteApart('Contact', ['Name'], facts)).not.toContain('--upsert');
   });

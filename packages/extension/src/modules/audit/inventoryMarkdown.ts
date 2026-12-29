@@ -24,7 +24,7 @@ const STATE_WORDS: Readonly<Record<InventoryRow['state'], string>> = {
   ended: 'ended',
   unfinished: 'stopped as it wrote',
   running: 'running now',
-  beforeRefresh: 'before the refresh, gone with it',
+  beforeRefresh: 'before the refresh, which deleted it',
 };
 
 /** The page of the panel a row is taken back from. */
@@ -81,7 +81,7 @@ function objectsWords(objects: readonly InventoryObject[]): string {
 function takeBackWords(row: InventoryRow): string {
   const take = row.takeBack;
   if (take.none === 'running') return 'not while it runs';
-  if (take.none === 'beforeRefresh') return 'nothing to take back';
+  if (take.none === 'beforeRefresh') return 'nothing to delete';
   if (take.none === 'nextMute') return 'the next run that mutes this org';
   const ways = [
     ...(take.page ? [PAGE_WORDS[take.page]] : []),
@@ -167,7 +167,7 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
   if (inventory.rows.length > 0) {
     lines.push(
       '',
-      '| Module | Started from | Run | Began | Ended | State | Left | Taken back by |',
+      '| Module | Started from | Run | Began | Ended | State | Left | Deleted or given back by |',
       '|---|---|---|---|---|---|---|---|',
       ...inventory.rows.flatMap((row) => tableLines(row)),
     );

@@ -2714,7 +2714,7 @@ function samplePlanStopOf(refusal: SampleGatePlanRefusal, use: 'replay' | 'resum
       code: SAMPLE_PLAN_GONE,
       message:
         `The plan of the sample this run resumes ${state}: the records it was to write cannot ` +
-        'be taken up after where it stopped (--resume). Remove what it wrote (--remove), or ' +
+        'be taken up after where it stopped (--resume). Delete what it wrote (--remove), or ' +
         'run the clone again without --resume to draw a new sample. Nothing was written.',
       sample: { plan: refusal },
     };
@@ -4784,7 +4784,7 @@ export function removalAutomationRefusal(
     ),
   );
   parts.push(
-    `Nothing was deleted. Add --accept-automation to remove all the same, or turn that ` +
+    `Nothing was deleted. Add --accept-automation to delete all the same, or turn that ` +
       `automation off in ${target} first.`,
   );
   return parts.join(' ');
@@ -4815,7 +4815,7 @@ export function removalAutomationLines(
   objects: readonly string[],
   drafted: readonly string[],
 ): string[] {
-  const lines = [`removal automation: what ${target} runs as the removal takes the records back`];
+  const lines = [`removal automation: what ${target} runs as the removal deletes the records`];
   for (const entry of firedOnRemovalOf(automation, drafted)) {
     lines.push(
       entry.write === 'delete'
@@ -4885,14 +4885,14 @@ export function removalStepsAutomationLines(
 
 /** The first line of what fires as each {@link RemovalStepsSubject} writes. */
 const REMOVAL_STEPS_HEADINGS: Readonly<Record<RemovalStepsSubject, (target: string) => string>> = {
-  removal: (target) => `removal automation: what ${target} runs as the removal takes the run back`,
+  removal: (target) => `removal automation: what ${target} runs as the removal deletes the records`,
   reload: (target) =>
-    `reload automation: what ${target} runs as the reload purges what earlier loads created`,
+    `reload automation: what ${target} runs as the reload deletes what earlier loads created`,
   reloadSweep: (target) =>
     `reload automation: what ${target} runs as the reload's sweep deletes what the target's ` +
     'automation made for the loads it replaces',
   replayAgain: (target) =>
-    `replay automation: what ${target} runs as the replay purges what earlier replays created`,
+    `replay automation: what ${target} runs as the replay deletes what earlier replays created`,
   replayAgainSweep: (target) =>
     `replay automation: what ${target} runs as the replay's sweep deletes what the target's ` +
     'automation made for the replays it replaces',
@@ -5028,7 +5028,7 @@ const REMOVAL_STEPS_SUBJECT_WORDS: Readonly<
     the: 'the removal',
     who: 'the removal',
     run: 'removal',
-    verb: 'remove',
+    verb: 'delete',
   },
   reload: {
     this: "this reload's purge",

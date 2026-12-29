@@ -319,13 +319,13 @@ export function panelWayOut(
   // that did not end, or that History lists by no entry, among the runs that
   // never ended.
   const where = ended?.inHistory === true ? '' : 'under "Runs the history does not list", ';
-  const removal = `remove it from History on the Sync page, ${where}with "Sweep first" ticked`;
+  const removal = `in History on the Sync page, ${where}delete what it created with "Sweep first" ticked`;
   const settles = "is settled once that sweep finds nothing of it left in the call's window";
   // Nothing the run created left in the org to date that window, no sweep
   // can: the card names the command that settles it at your word.
   const gone =
     "; when nothing the run created is left in the org to date it, the run's card names the " +
-    "command that settles the call at your word: the run's removal, which takes back the " +
+    "command that settles the call at your word: the run's removal, which undoes the " +
     'rest of the run';
   if (whys.has('broken')) {
     const which = whys.has('call')

@@ -482,7 +482,7 @@ describe('sandforge-dataops in slices', () => {
       expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
     });
 
-    it('leaves the store as it is in a dry run, whatever its age, and says what a run would first remove, which the run then does', async () => {
+    it('leaves the store as it is in a dry run, whatever its age, and says what a run would first delete, which the run then does', async () => {
       const org = new SlicedOrg(contactsOf(250));
       expect(await run(org, ...line('--slices', '--max-requests', '10', '--yes'))).toBe(3);
       const setId = sets()[0]!.setId;
@@ -509,13 +509,13 @@ describe('sandforge-dataops in slices', () => {
       utimesSync(lost, (Date.now() - 40 * DAY) / 1000, (Date.now() - 40 * DAY) / 1000);
       const before = filesUnder(store);
       const would =
-        /a run would first remove snapshot (\S+), taken \S+: past the retention of 30 day\(s\) \(--max-age-days, 0 keeps them all\); a dry run removes nothing/;
+        /a run would first delete snapshot (\S+), taken \S+: past the retention of 30 day\(s\) \(--max-age-days, 0 keeps them all\); a dry run deletes nothing/;
 
       // Of the resume, which would find its set gone; and of a new run, which it would not stop.
       expect(await run(org, ...line('--slices', '--resume', '--dry-run'))).toBe(1);
       expect(would.exec(stderr)?.[1]).toBe(setId);
       expect(stderr).toContain('There is nothing to resume');
-      expect(stdout + stderr).not.toMatch(/\bRemoved\b|\bremoved snapshot/);
+      expect(stdout + stderr).not.toMatch(/\bDeleted\b|\bdeleted snapshot/);
       expect(filesUnder(store)).toEqual(before);
       expect(await run(org, ...line('--slices', '--dry-run'))).toBeUndefined();
       expect(would.exec(stderr)?.[1]).toBe(setId);

@@ -104,7 +104,7 @@ describe('RewindBeforeRun', () => {
       'Removing this run deletes what it created and gives back what it wrote over, and nothing else. Rewinding to before this run returns Account and Contact of DEV-SB to how they were at',
     );
     expect(screen.getByTestId('back-beside')).toHaveTextContent(
-      "what anyone, and the target's automation, did there since goes too.",
+      "what anyone, and the target's automation, did there since is undone too.",
     );
   });
 

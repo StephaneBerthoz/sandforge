@@ -831,7 +831,7 @@ describe('clone_org', () => {
     );
     expect(textOf(result)).toContain('It created 3 records of the 420 its plan counted.');
     expect(textOf(result)).toContain(
-      `This run: run_remove with module "forge", org "TGT" and run "${journal}" takes it back`,
+      `This run: run_remove with module "forge", org "TGT" and run "${journal}" deletes what it wrote`,
     );
     expect(await openClonePlan(journalDir, id, clock)).toMatchObject({ state: 'written', journal });
     await c.close();

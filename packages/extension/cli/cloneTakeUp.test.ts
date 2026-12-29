@@ -180,7 +180,7 @@ describe('a clone its journal stopped', () => {
     it('has the summary that names them take it back, or up', () => {
       for (const said of lines({ unkept, summary: 'clone.json', json: true })) {
         expect(said).toContain('does not name 2 Account it created; the summary does.');
-        expect(said).toContain('--remove clone.json --target TGT takes all of it back');
+        expect(said).toContain('--remove clone.json --target TGT deletes all of it');
       }
       expect(lines({ unkept, summary: 'clone.json' })[0]).toContain(
         ', or the same line with --resume clone.json, and another --summary file, writes what is ' +
@@ -188,7 +188,7 @@ describe('a clone its journal stopped', () => {
       );
       for (const said of lines({ unkept, json: true })) {
         expect(said).toContain('then save the summary above to a file, and ');
-        expect(said).toContain('--remove <file> --target TGT takes all of it back');
+        expect(said).toContain('--remove <file> --target TGT deletes all of it');
       }
       expect(lines({ unkept, json: true })[0]).toContain(
         ', or the same line with --resume <file> writes what is left, and nothing twice.',
@@ -201,8 +201,8 @@ describe('a clone its journal stopped', () => {
           'does not name 2 Account it created: 001T00000000000001, 001T00000000000003.',
         );
         expect(said).toContain(
-          `--remove ${typedWord(journal)} --target TGT takes back what the journal names, and ` +
-            'what it finds of those by the values they were sent with',
+          `--remove ${typedWord(journal)} --target TGT deletes what the journal names, and what ` +
+            'it finds of those by the values they were sent with',
         );
       }
       // Promised with its condition: nothing it is given names them.

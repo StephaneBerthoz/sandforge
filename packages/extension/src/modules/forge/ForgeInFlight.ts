@@ -1739,9 +1739,9 @@ export function inFlightLines(
   /** What becomes of the records found, as each says it. */
   const kept = {
     resume: 'kept as written by the run and not written again',
-    removal: 'kept as written by the run and removed with its records',
+    removal: 'kept as written by the run and deleted with its records',
     preview:
-      'which a removal keeps as written by the run and removes with its records, counted here',
+      'which a removal keeps as written by the run and deletes with its records, counted here',
   }[before];
   const lines = [
     ...(heard.length > 0
@@ -1765,7 +1765,7 @@ export function inFlightLines(
     lines.push(
       before === 'resume'
         ? `  not in ${org}, written by the resume: ${each(reconciled.notFound)}`
-        : `  not in ${org}, nothing of them to remove: ${each(reconciled.notFound)}`,
+        : `  not in ${org}, nothing of them to delete: ${each(reconciled.notFound)}`,
     );
   }
   if ((reconciled.keptOutOfJobs ?? []).length > 0) {
@@ -1856,7 +1856,7 @@ function underwayWords(job: InFlightJobUnderway, before: 'resume' | 'removal'): 
     `${head}: the org writes it to its end whatever became of the run; ` +
     (before === 'resume'
       ? 'a resume once it has ended reads what it wrote'
-      : 'a removal once it has ended takes what it wrote')
+      : 'a removal once it has ended deletes what it wrote')
   );
 }
 

@@ -721,7 +721,7 @@ describe('sandforge checkpoint replay --dry-run', () => {
       error?: unknown;
     };
     expect(answer.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
-    expect(answer.refused?.message).toContain('Take the replay back first (--remove;');
+    expect(answer.refused?.message).toContain('Delete the records of the replay first (--remove;');
     expect(answer.refusals).toEqual([answer.refused?.message]);
     expect(answer.refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
     expect(answer).not.toHaveProperty('error');
@@ -822,7 +822,7 @@ describe('sandforge checkpoint replay --dry-run', () => {
 });
 
 describe('sandforge checkpoint replay', () => {
-  it('replays after its dry run, held to the count it gave, and says how to take it back: exit 0', async () => {
+  it('replays after its dry run, held to the count it gave, and says how to delete what it created: exit 0', async () => {
     const world = await made();
     const handled = vi.spyOn(FrozenDatasetHandler.prototype, 'handle');
 
@@ -849,8 +849,8 @@ describe('sandforge checkpoint replay', () => {
       stdout.indexOf('replay: completed'),
     );
     expect(stdout).toContain(
-      'To take it back: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +
-        `--checkpoint ${world.checkpoint.checkpointId} --target DEV2 --remove`,
+      'To delete what it created: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts ' +
+        `replay --checkpoint ${world.checkpoint.checkpointId} --target DEV2 --remove`,
     );
   });
 
@@ -1218,7 +1218,7 @@ describe('sandforge checkpoint replay', () => {
 
     // The verification after the removal names the replay's way, not a load's.
     expect(said).toContain(
-      'refused (LOAD_REMOVED): The records the last replay created were removed on ',
+      'refused (LOAD_REMOVED): The records the last replay created were deleted on ',
     );
     expect(said).toContain('Replay the checkpoint again, then verify.');
     expect(said).not.toMatch(/dataset/i);
@@ -2003,31 +2003,31 @@ describe('replayWords', () => {
     expect(
       said(
         'TARGET_REFRESHED',
-        'The target org was refreshed after the last load: the records that load wrote are ' +
-          'gone. Load the dataset again, then verify.',
+        'The target org was refreshed after the last load: the refresh deleted the records that ' +
+          'load wrote. Load the dataset again, then verify.',
       ),
     ).toBe(
-      'DEV2 was refreshed after the last replay: the records it created went with the ' +
-        'refresh. Replay the checkpoint again, then verify.',
+      'DEV2 was refreshed after the last replay: the refresh deleted the records it created. ' +
+        'Replay the checkpoint again, then verify.',
     );
     expect(
       said(
         'LOAD_REMOVED',
-        'The removal of 2026-11-14T10:00:00.000Z took part of the records the last load ' +
-          'created and left 2 in the org: a verification would read the ones it took as ' +
-          'missing. Remove what is left, or reload the dataset, which purges or finds it ' +
-          'again; then verify.',
+        'The removal of 2026-11-14T10:00:00.000Z deleted part of the records the last load ' +
+          'created and left 2 in the org: a verification would read the ones it deleted as ' +
+          'missing. Delete what is left, or reload the dataset, which deletes or finds it again; ' +
+          'then verify.',
         { left: 2 },
       ),
     ).toBe(
-      'The removal of 2026-11-14T10:00:00.000Z took part of the records the last replay ' +
-        'created and left 2 in DEV2: a verification would read the ones it took as missing. ' +
-        'Remove what is left (--remove), or replay again (--again), which purges or finds it ' +
+      'The removal of 2026-11-14T10:00:00.000Z deleted part of the records the last replay ' +
+        'created and left 2 in DEV2: a verification would read the ones it deleted as missing. ' +
+        'Delete what is left (--remove), or replay again (--again), which deletes or finds it ' +
         'again; then verify.',
     );
     expect(said('LOAD_STOPPED', 'The last load stopped part way … Reload the dataset')).toContain(
-      'Replay it again (--again), which purges or finds again what the stopped replay wrote, ' +
-        'or take it back (--remove); then verify.',
+      'Replay it again (--again), which deletes or finds again what the stopped replay wrote, or ' +
+        'delete it (--remove); then verify.',
     );
     expect(
       said(
@@ -2035,15 +2035,15 @@ describe('replayWords', () => {
         'A removal of the loads this reload replaces would leave 3 of their records in the ' +
           'org — Contact (3: changed since): loaded again, the dataset would stand beside ' +
           'them, and the reload would delete what was changed since, and what stays under ' +
-          'them along with them. Nothing was written. Take the load back first with a ' +
-          'removal — records changed since, and what was added under them since, go too ' +
-          'when it is told to include them — then load the dataset again.',
+          'them along with them. Nothing was written. Delete the records of the load ' +
+          'first — those changed since, and what was added under them since, are deleted too ' +
+          'when the removal is told to include them — then load the dataset again.',
       ),
     ).toBe(
-      'Taking back what the replays before created in DEV2 would leave 3 of their records ' +
-        "there — Contact (3: changed since): replayed again, the checkpoint's records would " +
-        'stand beside them. Nothing was written. Take the replay back first (--remove; ' +
-        '--include-changed takes too what was changed since, and what was added under it ' +
+      'Deleting what the replays before created in DEV2 would leave 3 of their records there — ' +
+        "Contact (3: changed since): replayed again, the checkpoint's records would stand beside " +
+        'them. Nothing was written. Delete the records of the replay first (--remove; ' +
+        '--include-changed deletes too what was changed since, and what was added under it ' +
         'since), then replay it again.',
     );
     // An environment's line takes none of the replay's flags.
@@ -2055,8 +2055,8 @@ describe('replayWords', () => {
           'org — Contact (3: changed since): loaded again, the dataset would stand beside them.',
       ),
     ).toContain(
-      `Take the environment back first (${commandOf('env')} destroy --include-changed takes ` +
-        'too what was changed since, and what was added under it since), then apply.',
+      `Delete what the environment created first (${commandOf('env')} destroy --include-changed ` +
+        'deletes too what was changed since, and what was added under it since), then apply.',
     );
     vi.unstubAllEnvs();
     expect(

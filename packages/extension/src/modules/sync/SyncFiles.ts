@@ -666,7 +666,7 @@ export const FILE_NOTES = {
     `${files} file(s) larger than ${maxFileSizeMB} MB were not copied.`,
   gone: (files: number): string =>
     `${files} file(s) an earlier run copied are no longer in the target, deleted there ` +
-    'or gone with a sandbox refresh: they count as not copied yet.',
+    'or by a sandbox refresh: they count as not copied yet.',
   unhung: (files: number): string =>
     `${files} of them hang on records this run does not read: a run that reads ` +
     'their object whole copies them again (Run full next time, on the Saved tab).',
@@ -681,8 +681,8 @@ export const FILE_NOTES = {
   // (`SyncConfigStore.forgetFiles`), which the next run may copy again.
   mapFull: (files: number): string =>
     `${files} file(s) were not copied: this configuration keeps the record of ` +
-    `${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. Removing an ` +
-    'earlier run of it frees the entries of the files that run copied: Remove what this ' +
+    `${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. Deleting what an ` +
+    'earlier run of it created frees the entries of the files that run copied: Delete what this ' +
     'run created on its History entry, or --remove on the command line.',
   unplanned: (records: number): string =>
     `${records} record(s) written were not in the source when the files were looked up: ` +

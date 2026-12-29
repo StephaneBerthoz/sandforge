@@ -149,8 +149,8 @@ export async function replacedRunOf(
         code: USERS_RUN_NOT_FOUND,
         message:
           `Run ${run} is not kept on this machine for this org, whose Organization Id is ` +
-          `${organizationId}: a sandbox refreshed since answers another, and its runs went with ` +
-          'the copy they set up. Simulate without it to set the users up anew.',
+          `${organizationId}: a sandbox refreshed since answers another, and what its runs set up was ` +
+          'deleted by the refresh. Simulate without it to set the users up anew.',
       },
     };
   }

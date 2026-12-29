@@ -1158,7 +1158,7 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
         refused: 0,
       });
       expect(await refused('run-resumed', at('10:08:00'))).toEqual([
-        `The records this run created were already removed, on ${at('10:05:00')}.`,
+        `The records this run created were already deleted, on ${at('10:05:00')}.`,
       ]);
     });
 

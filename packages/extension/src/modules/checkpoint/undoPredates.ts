@@ -298,7 +298,7 @@ export function undoPredatesRefusal(
             `DataOps masked ${fields.join(', ')} in ${orgName} on ${minuteOf(at)}, after this ` +
             `rewind: its undo ${may ? 'may' : 'would'} bring back values from before the masking` +
             (may
-              ? ', on records outside the checkpoint that went with those the rewind deleted. '
+              ? ', on records outside the checkpoint deleted with those the rewind deleted. '
               : '. '),
         )
         .join('') +

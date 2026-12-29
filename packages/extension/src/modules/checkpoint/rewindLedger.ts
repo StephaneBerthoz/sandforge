@@ -303,7 +303,7 @@ export async function noteRewindEnded(ended: RewindEnded): Promise<string | unde
   } catch (err: unknown) {
     return (
       `The rewind could not be kept in the org’s rewind ledger (${extractErrorMessage(err)}): ` +
-      'the Seed, Sync and Forge histories will not mark the runs it took back.'
+      'the Seed, Sync and Forge histories will not mark the runs it undid.'
     );
   }
 }
@@ -339,7 +339,7 @@ export async function noteRewindUndone(undone: RewindUndone): Promise<string | u
   } catch (err: unknown) {
     return (
       `The undo could not be kept in the org’s rewind ledger (${extractErrorMessage(err)}): ` +
-      'the Seed, Sync and Forge histories may still mark the runs its rewind took back as rewound.'
+      'the Seed, Sync and Forge histories may still mark the runs its rewind undid as rewound.'
     );
   }
 }

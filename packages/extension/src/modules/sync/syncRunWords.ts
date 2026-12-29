@@ -19,7 +19,7 @@ export const syncSimulationWords = (objects: number, askedBy?: 'Pipeline'): stri
 
 /** The removal of what a run created, and the values it gives back. */
 export const syncRemovalWords = (created: number, givenBack: number): string =>
-  `Removing ${created} record(s) and file(s) a Sync run created` +
+  `Deleting ${created} record(s) and file(s) a Sync run created` +
   (givenBack > 0
     ? `, and giving ${givenBack} record(s) it wrote over or deleted their values back`
     : '');

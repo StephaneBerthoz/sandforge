@@ -108,8 +108,8 @@ describe('earlierRunsOpen', () => {
     );
     // It created nothing: no entry of History offers its removal, the runs that never ended do.
     expect(refusal).toContain(
-      'remove it from History on the Sync page, under "Runs the history does not list", with "Sweep ' +
-        'first" ticked: a call that broke once it was out is settled',
+      'in History on the Sync page, under "Runs the history does not list", delete what it ' +
+        'created with "Sweep first" ticked: a call that broke once it was out is settled',
     );
     const created = earlierRunsOpen(
       input({
@@ -117,7 +117,7 @@ describe('earlierRunsOpen', () => {
       }),
     );
     expect(earlierRunOpenRefusal(created, panelWayOut)).toContain(
-      'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke',
+      'in History on the Sync page, delete what it created with "Sweep first" ticked: a call that broke',
     );
     expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe('earlierRunsOpen', () => {
 
     expect(open[0]?.ended).toEqual({ inHistory: true });
     expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
-      'remove it from History on the Sync page, with "Sweep first" ticked',
+      'in History on the Sync page, delete what it created with "Sweep first" ticked',
     );
   });
 
@@ -372,8 +372,8 @@ describe('earlierRunOpenRefusal', () => {
 describe('panelWayOut', () => {
   it('sends a run left part way to its removal on the Sync page, its sweep settling a call, and prints no command', () => {
     expect(panelWayOut('/runs/r.ndjson', new Set(['unpaired']))).toBe(
-      'remove it from History on the Sync page, under "Runs the history does not list", with ' +
-        '"Sweep first" ticked',
+      'in History on the Sync page, under "Runs the history does not list", delete what it ' +
+        'created with "Sweep first" ticked',
     );
     const call = panelWayOut('/my runs/r.ndjson', new Set(['call']));
     expect(call).toContain("settled once that sweep finds nothing of it left in the call's window");
@@ -385,12 +385,12 @@ describe('panelWayOut', () => {
     // Worded by the reasons alone, a run that never ended and held a broken
     // call was sent to an entry of History it has none of.
     expect(panelWayOut('/runs/r.ndjson', new Set(['call', 'broken']))).toBe(
-      'remove it from History on the Sync page, under "Runs the history does not list", with "Sweep ' +
-        'first" ticked: a call it stopped during, or that broke once it was out, is settled once ' +
-        "that sweep finds nothing of it left in the call's window, or its list does, deleting " +
-        "nothing; when nothing the run created is left in the org to date it, the run's card " +
-        "names the command that settles the call at your word: the run's removal, which takes " +
-        'back the rest of the run',
+      'in History on the Sync page, under "Runs the history does not list", delete what it ' +
+        'created with "Sweep first" ticked: a call it stopped during, or that broke once it was ' +
+        "out, is settled once that sweep finds nothing of it left in the call's window, or its " +
+        'list does, deleting nothing; when nothing the run created is left in the org to date ' +
+        "it, the run's card names the command that settles the call at your word: the run's " +
+        'removal, which undoes the rest of the run',
     );
     expect(panelWayOut('/runs/r.ndjson', new Set(['broken']))).toContain(
       'under "Runs the history does not list"',

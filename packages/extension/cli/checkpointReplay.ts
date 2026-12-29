@@ -956,7 +956,7 @@ export function replayWords(
       }
       break;
     case 'LOAD_REMOVED': {
-      const part = /removal of (\S+) took part/.exec(message);
+      const part = /removal of (\S+) deleted part/.exec(message);
       if (part) {
         return (
           `The removal of ${part[1]} deleted part of the records the last replay created and ` +
@@ -965,7 +965,7 @@ export function replayWords(
           '(--again), which deletes or finds it again; then verify.'
         );
       }
-      const all = /removed on (\S+?)\.(?:\s|$)/.exec(message);
+      const all = /deleted on (\S+?)\.(?:\s|$)/.exec(message);
       return (
         `The records the last replay created were deleted${all ? ` on ${all[1]}` : ''}. Replay ` +
         'the checkpoint again, then verify.'

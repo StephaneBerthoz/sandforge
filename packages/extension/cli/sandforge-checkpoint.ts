@@ -232,7 +232,7 @@ Commands:
   take      read the org's records and keep them as a checkpoint on this machine
   list      name the checkpoints kept, newest first, with what a rewind and an undo can still reach
   preview   say what a rewind would delete, give back and bring back, who last changed it, and what
-            it and an undo cannot undo; writes nothing
+            it and an undo cannot give back; writes nothing
   rewind    return the org to a checkpoint: bring back from the recycle bin the records deleted
             since, give the records changed since their values back, delete the records created
             since, and put the files attached to its records back as they were — whoever made the
@@ -483,8 +483,7 @@ replay:
   --sweep-late                   with --sweep: delete too what it lists as made late, refused
                                  when a run whose records nothing names (Autopilot, Frozen, a
                                  restore, a rewind, another replay, any run of the extension)
-                                 wrote by then; with --sweep-list, say what it would
-                                 delete
+                                 wrote by then; with --sweep-list, say what it would delete
   --sweep-untied                 with --sweep: delete too what it lists as tied to nothing of
                                  the replay, refused when another run of this machine wrote to
                                  the other org meanwhile; with --sweep-list, say what it would
@@ -539,9 +538,9 @@ with why: a checkpoint taken before SandForge 1.81 keeps no record types, users 
 and its records get the other org's. Its created and modified dates and users are the replay's.
 A replay runs its dry run first, asks, then creates no more than that dry run counted. What it
 wrote is kept on this machine apart from the checkpoint (replays/ beside checkpoints/, or .replays
-in the folder --store names), and --remove deletes what it created once the checkpoint is deleted. A
-checkpoint of a Partial Copy, a Full or a Staging sandbox replays masked only, but into that
-sandbox refreshed; delete names the replays a checkpoint leaves in place.
+in the folder --store names), and --remove deletes what it created even once the checkpoint is
+deleted. A checkpoint of a Partial Copy, a Full or a Staging sandbox replays masked only, but into
+that sandbox refreshed; delete names the replays a checkpoint leaves in place.
 rewind shows its preview and asks you to type the org's alias exactly as --org gives it before it
 writes, then rewinds from that preview as it read the org: a record someone changes after it read
 is left as they made it, and said. Just before its first write it asks the org what changed
@@ -555,7 +554,7 @@ take, a rewind or an undo of the org under way on this machine, in the editor or
 line, refuses a rewind and an undo; other runs writing to the org are not seen here, and what one
 of them changes after the preview read the org is left and said the same way.
 Ctrl-C stops a take between two reads, and nothing of it is kept; a second Ctrl-C ends it at once,
-and leaves a checkpoint listed as never taken, which delete deletes. Ctrl-C stops a rewind or an
+and leaves a checkpoint listed as never taken, until it is deleted. Ctrl-C stops a rewind or an
 undo before its next call to the org, and leaves its journal: rewind again takes up from what still
 differs, and undo still returns the org to how it was before the rewind. What the stopped rewind was
 accepted, of the records and the automation it was asked about, is not asked again: it needs none of
@@ -780,10 +779,9 @@ say it withholds without --accept-emails (refusal code EMAILS_DELIVERED), deleti
 bring back without --accept-no-undo, records to make again with new Ids without --accept-recreate,
 deletions that would also delete records the user is not proven to see without --accept-unseen,
 with --yes a rewind or an undo that deletes in a sandbox marked Staging without --accept-staging,
-more than
---max-total records, more records to rewind than --max-records, people working in the org in the
-hour before with --refuse-when-active, more API requests or emails than the org
-has left today, files to bring back taking more file storage than it has left, a checkpoint of
+more than --max-total records, more records to rewind than --max-records, people working in the org
+in the hour before with --refuse-when-active, more API requests or emails than the org has left
+today, files to bring back taking more file storage than it has left, a checkpoint of
 the org before a refresh or of an expired scratch org, a SandForge run writing to it; an import
 of another org's file, with the wrong key, of a file changed since its export), or nothing
 done; 2 a bad command line, a --checkpoint name several checkpoints

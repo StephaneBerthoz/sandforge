@@ -578,7 +578,7 @@ describe('sandforge-seed --remove --preview', () => {
     });
   });
 
-  it('lists with --sweep what the sweep would take, and reads what fires on its objects with the run’s', async () => {
+  it('lists with --sweep what the sweep would delete, and reads what fires on its objects with the run’s', async () => {
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
     wouldSweep([fakeId('00T', 1), fakeId('00T', 2)]);
     // A trigger on the tasks the sweep deletes, read only when asked for them.
@@ -888,7 +888,7 @@ describe('sandforge-seed --remove --preview', () => {
 
       expect(stdout).not.toContain('The run created nothing');
       expect(stdout).toContain(
-        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        "The run's file names nothing it created: there is nothing of it to delete from the file.",
       );
       expect(stdout).toContain('the run stopped during a call of 3 Account row(s)');
       expect(makeConn).not.toHaveBeenCalled();
@@ -910,7 +910,7 @@ describe('sandforge-seed --remove --preview', () => {
       const answer = JSON.parse(stdout) as { notes: string[] };
       expect(answer.notes.join('\n')).not.toContain('The run created nothing');
       expect(answer.notes).toContain(
-        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        "The run's file names nothing it created: there is nothing of it to delete from the file.",
       );
       expect(answer.notes[0]).toContain(
         "the run's file names 1 Bulk API job(s) no line of it answers: a removal reads back",

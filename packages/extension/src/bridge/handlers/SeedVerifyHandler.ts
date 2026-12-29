@@ -72,7 +72,7 @@ export class SeedVerifyHandler implements DomainHandler {
     }
     if (!seedRunLeft(run)) {
       refuse(
-        'A removal took every record this run created: there is nothing of it to verify.',
+        'A removal deleted every record this run created: there is nothing of it to verify.',
         'NOTHING_TO_VERIFY',
       );
       return;

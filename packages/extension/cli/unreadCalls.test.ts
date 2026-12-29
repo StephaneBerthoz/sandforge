@@ -183,8 +183,9 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
     expect(stderr + stdout).toContain('UNREAD_CALL_READABLE');
     expect(stderr + stdout).toContain(
       "Should --sweep-list be refused, two users having created the run's records, the run's " +
-        'removal without --accept-unread-call takes them back, and once neither the org nor its ' +
-        'recycle bin holds any of them, --accept-unread-call settles the call. Nothing was deleted.',
+        'removal without --accept-unread-call deletes them, and once neither the org nor its ' +
+        'recycle bin holds any of them, --accept-unread-call settles the call. Nothing was ' +
+        'deleted.',
     );
     expect(org.deletes).toEqual([]);
     expect(await refused()).toContain('that broke once it was out');

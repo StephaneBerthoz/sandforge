@@ -1678,7 +1678,7 @@ describe('removeRunRecords', () => {
         alreadyGone: 0,
         reasons: [
           'Not checked: 1 refused record(s) could not be read back once the rest had gone, to ' +
-            'tell whether a parent deleted after them took them along — INVALID_FIELD: No such ' +
+            'tell whether deleting a parent after them deleted them too — INVALID_FIELD: No such ' +
             'column on entity',
           'Refused at first, sent again once the rest had gone: 1 refused again.',
           'DELETE_FAILED: A flow refused it.',

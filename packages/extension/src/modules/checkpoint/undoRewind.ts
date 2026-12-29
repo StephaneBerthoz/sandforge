@@ -665,7 +665,7 @@ async function relationsGoneOf(
     );
   } catch (err: unknown) {
     notes.push(
-      `Whether the ${ACCOUNT_CONTACT_RELATION} records that went with what the undo brought back ` +
+      `Whether the ${ACCOUNT_CONTACT_RELATION} records deleted with what the undo brought back ` +
         `came back with it could not be read (${extractErrorMessage(err)}).`,
     );
     return undefined;
@@ -1465,7 +1465,7 @@ async function undoFrom(
   } catch (err: unknown) {
     notes.push(
       `What this undo did could not be kept in the rewind’s journal (${extractErrorMessage(err)}): ` +
-        'an undo after it may set out to take back what it took back already.',
+        'an undo after it may set out to reverse what it reversed already.',
     );
   }
   const takenBackWhole =

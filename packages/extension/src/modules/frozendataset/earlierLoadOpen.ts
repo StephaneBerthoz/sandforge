@@ -135,11 +135,11 @@ export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) => {
     ...maybeJobs.map(({ call }) => jobWords(call, '`sandforge frozen remove …`')),
     ...dated.map(
       ({ call }) =>
-        'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
+        'list what that load left with `sandforge frozen remove … --sweep-list`, then delete it ' +
         'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
         "call's window, which reaches a minute past the call while the load's records date " +
         "it; a window the org's clock could not be read for stops a minute past the load's " +
-        'last record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
+        'last record: delete all the load created (`remove`, with `--include-changed` if it keeps ' +
         'records changed since), then `sandforge frozen remove … ' +
         `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
     ),

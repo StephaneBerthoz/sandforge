@@ -107,7 +107,7 @@ describe("what an emptying's dry run ends on", () => {
     expect(said(emptyVerdict(words, 'DEV', { total: none, deleteMode: 'recycle' }, []))).toEqual([
       'Dry run: nothing was written to DEV.',
       'Would delete no record.',
-      'A real run would delete nothing: these objects hold no record it takes.',
+      'A real run would delete nothing: these objects hold no record to delete.',
     ]);
   });
 });

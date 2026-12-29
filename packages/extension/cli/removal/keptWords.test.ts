@@ -56,12 +56,12 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
         { keptDependents: 3, heldByAutomation: 1, heldBy: ['FeedItem', 'Case'] },
       ]),
     ).toEqual([
-      '4 record(s) of the run kept for records that stay (FeedItem, Case): --include-changed takes ' +
-        'them, with what was added or changed under them since the run; one that a record older ' +
-        'than the run hangs from stays',
+      '4 record(s) of the run kept for records that stay (FeedItem, Case): --include-changed ' +
+        'deletes them, with what was added or changed under them since the run; one that a ' +
+        'record older than the run hangs from stays',
     ]);
     expect(heldLines([{ keptDependents: 1 }], { of: 'load', kept: 'would be kept' })[0]).toMatch(
-      /^1 record\(s\) of the load would be kept for records that stay: --include-changed takes /,
+      /^1 record\(s\) of the load would be kept for records that stay: --include-changed deletes /,
     );
   });
 
@@ -69,10 +69,10 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
     expect(redatedLines({})).toEqual([]);
     expect(redatedLines({ keptRedated: 1 }, 'load')).toEqual([
       expect.stringMatching(
-        /^ {6}the org dated it anew as the user the load wrote as, .* cannot be told, and --include-changed takes it$/,
+        /^ {6}the org dated it anew as the user the load wrote as, .* cannot be told, and --include-changed deletes it$/,
       ),
     ]);
-    expect(redatedLines({ keptRedated: 3 })[0]).toMatch(/dated 3 of them anew .* takes them$/);
+    expect(redatedLines({ keptRedated: 3 })[0]).toMatch(/dated 3 of them anew .* deletes them$/);
   });
 
   it('says what goes, or went, from under the records it keeps', () => {
@@ -130,7 +130,9 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
       'records changed since the run, or by someone else while it was still writing, stay, as do ' +
         'those records added since depend on (--include-changed takes them)',
     );
-    expect(rule[1]).toContain("is read as the target's automation, and goes (--preview counts it");
+    expect(rule[1]).toContain(
+      "is read as the target's automation, and is deleted (--preview counts it",
+    );
     expect(rule[2]).toContain('what the run wrote under a record that stays goes all the same');
   });
 
@@ -143,21 +145,21 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
     expect(rule).toContain('(a preview counts it)');
   });
 
-  it('says of a sync that a record goes, or gets its values back', () => {
+  it('says of a sync that a record is deleted, or gets its values back', () => {
     const rule = changedRuleLines(false, { givesBack: true });
 
     expect(rule).toHaveLength(3);
     expect(rule[0]).toMatch(
-      /\(--include-changed takes them, or gives them back their values from before the run\)$/,
+      /\(--include-changed deletes them, or gives them back their values from before the run\)$/,
     );
-    expect(rule[1]).toContain('and goes, or gets its values back (--preview counts it');
+    expect(rule[1]).toContain('and is deleted, or gets its values back (--preview counts it');
     expect(changedRuleLines(true, { givesBack: true })).toEqual([
-      'records changed since the run go too, and what was added to them since; those the run ' +
-        'wrote over get their values from before it back',
+      'records changed since the run are deleted too, and what was added to them since; those ' +
+        'the run wrote over get their values from before it back',
     ]);
   });
 
-  it('says, where asked, that a change of the user the run wrote as goes with the rest', () => {
+  it('says, where asked, that a change of the user the run wrote as is deleted with the rest', () => {
     const told = (options: Parameters<typeof changedRuleLines>[1]) =>
       changedRuleLines(false, { ...options, sameUser: true }).filter((line) =>
         line.startsWith('a record changed by hand'),
@@ -166,9 +168,9 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
       'a record changed by hand as the run was writing, signed in as the user it writes as, ' +
       'cannot be told from what the run wrote: it ';
 
-    expect(told({})).toEqual([`${change}goes with the rest`]);
+    expect(told({})).toEqual([`${change}is deleted with the rest`]);
     expect(told({ givesBack: true })).toEqual([
-      `${change}goes, or gets its values back, with the rest`,
+      `${change}is deleted, or gets its values back, with the rest`,
     ]);
     expect(told({ givesBack: true, deletes: false })).toEqual([
       `${change}gets its values back with the rest`,
@@ -183,7 +185,7 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
     expect(rule).toEqual([
       'records changed since the run, or by someone else while it was still writing, stay as ' +
         'they are (--include-changed gives them back their values from before the run)',
-      expect.stringContaining('and goes, or gets its values back (--preview counts it'),
+      expect.stringContaining('and is deleted, or gets its values back (--preview counts it'),
     ]);
     expect(changedRuleLines(true, { givesBack: true, deletes: false })).toEqual([
       'records changed since the run get their values from before it back too',
@@ -192,7 +194,7 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
 
   it('says only that they go too once they are included', () => {
     expect(changedRuleLines(true)).toEqual([
-      'records changed since the run go too, and what was added to them since',
+      'records changed since the run are deleted too, and what was added to them since',
     ]);
     expect(changedRuleLines(true, { of: 'replay' })).toEqual([
       'records changed since the replay go too, and what was added to them since',

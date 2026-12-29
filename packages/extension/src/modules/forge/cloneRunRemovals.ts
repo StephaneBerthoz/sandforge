@@ -262,7 +262,7 @@ export function leavesAsBefore(
 
 /** What a removal with `--include-changed` does, as its plan says it and the line that takes a run back. */
 export const INCLUDE_CHANGED_WORDS =
-  'records changed since the run go too, and what was added to them since';
+  'records changed since the run are deleted too, and what was added to them since';
 
 /**
  * What a removal keeps of how it ended (`RunRemovals.lastRemoval`): its

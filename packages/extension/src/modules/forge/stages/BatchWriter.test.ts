@@ -113,9 +113,9 @@ function noWait() {
 
 /** What a sample says of a call whose answer never came back, after the error. */
 const MAY_HAVE_BEEN_WRITTEN =
-  'The call was sent and its answer never came back: the target may hold any of these ' +
-  'records, and which of them is unknown. Counted as failed and never sent again, they are ' +
-  'not among the records the run created, which removing its records takes back.';
+  'The call was sent and its answer never came back: the target may hold any of these records, ' +
+  'and which of them is unknown. Counted as failed and never sent again, they are not among the ' +
+  'records the run created, which its removal deletes.';
 
 describe('BatchWriter', () => {
   it('splits records into REST batches of 200 and checkpoints between batches', async () => {

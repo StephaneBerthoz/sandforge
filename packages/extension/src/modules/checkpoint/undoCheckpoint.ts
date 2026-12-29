@@ -280,7 +280,7 @@ function perObjectRefusal(
   return {
     code: 'PERMISSIONS',
     message:
-      `Undo takes back what the rewind did to objects ${username} no longer holds whole ` +
+      `Undo reverses what the rewind did to objects ${username} no longer holds whole ` +
       `(${notHeld.join('; ')}), and is not begun to be left part way. Undo it once the user has ` +
       'View All and Modify All on them again, or as a user with View All Data and Modify All ' +
       `Data. ${NOTHING_WRITTEN}`,
@@ -780,7 +780,7 @@ export async function undoCheckpoint(
       if (leftToUndo(outcome)) {
         notes.push(
           'The org refused part of this undo, which stays offered: undo again once what refused ' +
-            'it is lifted, and it takes back what is left.',
+            'it is lifted, and it reverses what is left.',
         );
       } else {
         try {
@@ -812,7 +812,7 @@ export async function undoCheckpoint(
         await markUndoEnded(folder, rewindId, { now: now() });
       } catch (err: unknown) {
         notes.push(
-          'That the undo took back all the rewind did could not be kept on this machine ' +
+          'That the undo reversed all the rewind did could not be kept on this machine ' +
             `(${extractErrorMessage(err)}): a later rewind may name fields as masked by DataOps ` +
             'that hold their values from before again.',
         );

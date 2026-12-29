@@ -66,7 +66,7 @@ describe('namesInTextsLines', () => {
       /^ {2}3 text\(s\) not written, .*\[REDACTED\] where the target requires it$/,
     );
     expect(next).toContain('give the user read access to these objects');
-    expect(next).toContain('remove the records this run created first');
+    expect(next).toContain('delete the records this run created first');
 
     const simulated = namesInTextsLines(report, true);
     expect(simulated).toHaveLength(4);

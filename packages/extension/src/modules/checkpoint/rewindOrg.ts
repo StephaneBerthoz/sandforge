@@ -552,7 +552,7 @@ const KEPT_WORDS: Readonly<Partial<Record<RewindPlanLeftReason, string>>> = {
     'Kept: records outside the checkpoint created since hang from it, and their deletion was ' +
     'not accepted.',
   holdsLeft:
-    'Kept: a record the rewind left hangs from it: its deletion would take that record along, or ' +
+    'Kept: a record the rewind left hangs from it: its deletion would delete that record too, or ' +
     'Salesforce refuses it while that record is there.',
   noUndoNotAccepted:
     "Kept: Undo couldn't bring it back once deleted on its own, and that was not accepted.",
@@ -577,7 +577,7 @@ const KEPT_WORDS: Readonly<Partial<Record<RewindPlanLeftReason, string>>> = {
 function keptForWords(holders: readonly string[]): string {
   return (
     `Kept: records it does not delete hang from it (${holders.join(', ')}), and its deletion ` +
-    'would take them along.'
+    'would delete them too.'
   );
 }
 
@@ -2707,7 +2707,7 @@ class Rewind {
       } catch (err: unknown) {
         this.notes.push(
           `The journals of the earlier rewinds of ${this.request.orgName} could not be deleted ` +
-            `(${extractErrorMessage(err)}): they stay until their checkpoint goes.`,
+            `(${extractErrorMessage(err)}): they stay until their checkpoint is deleted.`,
         );
       }
     }
@@ -2730,8 +2730,8 @@ class Rewind {
       if (alive.length > 0) {
         this.notes.push(
           `Stopped with ${alive.map(({ objectApiName, count }) => `${count} ${objectApiName}`).join(', ')} ` +
-            'record(s) brought back for a moment still in the org: they had taken records of the ' +
-            'checkpoint along. Rewind again to delete them, with what came back with them.',
+            'record(s) brought back for a moment still in the org: deleting them had deleted ' +
+            'records of the checkpoint. Rewind again to delete them, with what came back with them.',
         );
       }
     }
@@ -2801,7 +2801,7 @@ class Rewind {
         this.notes.push(
           `The journal of this rewind, which wrote nothing, could not be deleted ` +
             `(${extractErrorMessage(err)}): it stays until a later rewind that writes ends, ` +
-            'or its checkpoint goes.',
+            'or its checkpoint is deleted.',
         );
       }
     }

@@ -171,8 +171,8 @@ describe('how far a clone of a tool goes', () => {
     });
     // Part of it written: runs_left finds the run, whose journal no one was shown.
     expect(planBelowTheServer(plan, true)?.message).toContain(
-      'What its run wrote stays as it is: runs_left with org "TGT" gives the call that takes it ' +
-        'back, then clone_org_plan again with the same parameters plans in the mode everything.',
+      'What its run wrote stays as it is: runs_left with org "TGT" gives the call that deletes ' +
+        'it, then clone_org_plan again with the same parameters plans in the mode everything.',
     );
   });
 

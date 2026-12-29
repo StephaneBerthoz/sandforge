@@ -201,7 +201,7 @@ describe('the removal of a run that wrote on after it created its last record', 
     ]);
   });
 
-  it('says in --help that a change by hand of the user it wrote as goes with the rest', () => {
+  it('says in --help that a change by hand of the user it wrote as is deleted with the rest', () => {
     const out: string[] = [];
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       out.push(String(chunk));
@@ -216,8 +216,8 @@ describe('the removal of a run that wrote on after it created its last record', 
 
     expect(out.join('').replace(/\s+/g, ' ')).toContain(
       'A record changed by hand as the run was writing, signed in as the user it writes as, ' +
-        'cannot be told from what the run wrote: it goes, or gets its values back, with the ' +
-        'rest, and nothing counts it.',
+        'cannot be told from what the run wrote: it is deleted, or gets its values back, with ' +
+        'the rest, and nothing counts it.',
     );
   });
 });

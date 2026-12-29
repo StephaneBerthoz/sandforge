@@ -1556,17 +1556,17 @@ describe('the mode everything of an environment', () => {
     expect((await run(['destroy', '--org', 'TGT', '--yes'])).code).toBe(0);
     expect((await plan()).plan.actions[0]).toMatchObject({
       action: 'create',
-      why: expect.stringContaining(`taken back by an earlier destroy: applied again; ${DOWN}`),
+      why: expect.stringContaining(`deleted by an earlier destroy: applied again; ${DOWN}`),
     });
 
     // Applied so, taken back, and asked again: the other way.
     expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
     expect((await run(['destroy', '--org', 'TGT', '--yes'])).code).toBe(0);
     const { plan: asBefore } = await plan();
-    expect(asBefore.actions[0]?.why).toBe('taken back by an earlier destroy: applied again');
+    expect(asBefore.actions[0]?.why).toBe('deleted by an earlier destroy: applied again');
     vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
     expect((await plan()).plan.actions[0]?.why).toBe(
-      `taken back by an earlier destroy: applied again; ${UP}`,
+      `deleted by an earlier destroy: applied again; ${UP}`,
     );
   });
 

@@ -804,7 +804,9 @@ function replayRemovalOf(
   context: EnvRemovalContext & EnvSweepAsk,
 ): Parameters<typeof replayRemoveLine>[0] {
   if (context.checkpointStore === undefined) {
-    throw new Error('a replay whose records are to be deleted is given no store of checkpoints: plan again.');
+    throw new Error(
+      'a replay whose records are to be deleted is given no store of checkpoints: plan again.',
+    );
   }
   return {
     replayed: replayOfSummaryFile(context.subject),

@@ -1782,7 +1782,7 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
       }
 
       expect(stderr.join('')).toContain(
-        `The plans of samples drawn a day ago or more could not all be removed from ${samples} (`,
+        `The plans of samples drawn a day ago or more could not all be deleted from ${samples} (`,
       );
       expect(existsSync(join(samples, 'past'))).toBe(true);
     },

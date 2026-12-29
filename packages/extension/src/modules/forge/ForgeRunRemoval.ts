@@ -1392,13 +1392,13 @@ function notVisibleNoteOf(count: number, binError: string | undefined): string {
     return (
       `Not visible: ${count} record(s) not found in the org, as the user the removal runs as ` +
       "sees them — out of that user's sight, in the recycle bin, or deleted for good — are not " +
-      `counted as removed (the recycle bin could not be read: ${binError})`
+      `counted as deleted (the recycle bin could not be read: ${binError})`
     );
   }
   return (
     `Not visible: ${count} record(s) found neither in the org nor in its ` +
     "recycle bin, as the user the removal runs as sees them — out of that user's sight, " +
-    'or deleted for good — are not counted as removed.'
+    'or deleted for good — are not counted as deleted.'
   );
 }
 
@@ -3127,7 +3127,7 @@ async function articlesReadOf(
 export function whoChangedUnread(reason: string): string {
   return (
     'Who last modified them could not be read, and one someone changed while the run was still ' +
-    `writing goes with the others: ${reason}`
+    `writing is deleted with the others: ${reason}`
   );
 }
 
@@ -3470,7 +3470,7 @@ async function settleTakenAlong(
   if (unchecked.length > 0) {
     removal.note(
       `Not checked: ${unchecked.length} refused record(s) could not be read back once the ` +
-        `rest had gone, to tell whether a parent deleted after them took them along` +
+        `rest had gone, to tell whether deleting a parent after them deleted them too` +
         (failure ? ` — ${failure}` : '.'),
     );
   }

@@ -358,7 +358,7 @@ describe('sandforge-clone --rehearse', () => {
     // Its sentence on stderr, as it was.
     expect(stderr).toContain(
       'A rehearsal call was not rolled back: the 2 record(s) it created stay in the target ' +
-        '(001000000000001AAA, 003000000000002AAA). The rehearsal stopped there; remove them from ' +
+        '(001000000000001AAA, 003000000000002AAA). The rehearsal stopped there; delete them from ' +
         'the target.',
     );
     // What stdout answers as the process exits: the rehearsal's own document,

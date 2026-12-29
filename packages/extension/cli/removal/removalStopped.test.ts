@@ -118,7 +118,7 @@ describe('the last line of a removal a stop cut', () => {
   it('says so when its deletes were through and what comes with them was not', () => {
     expect(
       removalStoppedLine('seed', { status: 'cancelled', objects: [object('Account', 0)] }, WORDS),
-    ).toContain('through, its deletes done and what goes with them not; the same line');
+    ).toContain('through, its deletes done and what follows them not; the same line');
   });
 
   it('names no line of the script to whoever reads it through another command', () => {

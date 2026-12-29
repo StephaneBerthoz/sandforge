@@ -202,7 +202,7 @@ describe('the lock a Forge run holds on its journal', () => {
       `stop it on the Forge page that runs it, or let it end${deleteIt}`,
     );
     expect(forgeRunStopWords({ ...holder, ranFrom: 'editor', removes: true })).toBe(
-      `let it end on the Forge page that removes it${deleteIt}`,
+      `let it end on the Forge page that deletes its records${deleteIt}`,
     );
     expect(`${forgeRunStopWords(holder)}, then remove it.`).toMatch(
       /, or let it end \(or, if .*\.lock\), then remove it\.$/,
@@ -235,7 +235,7 @@ describe('the lock a Forge run holds on its journal', () => {
     );
     expect(forgeRunStopWords(resume.busy)).toMatch(/Ctrl-C in the terminal it runs in/);
     expect(forgeRunStopWords({ ...resume.busy, ranFrom: 'editor' })).toMatch(
-      /^let it end on the Forge page that removes it \(or, if /,
+      /^let it end on the Forge page that deletes its records \(or, if /,
     );
 
     removal.lock.release();

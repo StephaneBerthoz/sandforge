@@ -320,8 +320,8 @@ describe('a checkpoint deleted', () => {
     const left = await replays.replaysOf(SOURCE, CHECKPOINT_ID);
     expect(replaysInPlace(left).map((entry) => entry.target.name)).toEqual(['UAT']);
     expect(replaysInPlaceWords(left)).toBe(
-      'A replay of it is still in place: 2 records in UAT. Deleting the checkpoint leaves ' +
-        'them there, and each replay is still removed without it.',
+      'A replay of it is still in place: 2 records in UAT. Deleting the checkpoint leaves them ' +
+        'there, and the records of each replay can still be deleted without it.',
     );
     expect(replaysInPlaceWords([])).toBeUndefined();
     // The replay's folder is no part of the checkpoint store's.

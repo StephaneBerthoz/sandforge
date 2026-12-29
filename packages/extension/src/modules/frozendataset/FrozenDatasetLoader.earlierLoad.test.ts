@@ -392,7 +392,7 @@ describe('FrozenDatasetLoader — a load whose only call got no answer', () => {
     expect(stopped.written.mayHaveBeenWritten).toEqual([{ objectApiName: 'Account', rows: 1 }]);
     expect(stopped.message).toBe(
       'The load was cancelled: a call of 1 Account row(s) had no answer, and the target may hold ' +
-        'them. No other record was created or purged, and the mapping is left as it was. The ' +
+        'them. No other record was created or deleted, and the mapping is left as it was. The ' +
         'next load is refused until that call is settled, and says how.',
     );
     expect(namesOf(table, 'Account')).toEqual(['Anon Account']);

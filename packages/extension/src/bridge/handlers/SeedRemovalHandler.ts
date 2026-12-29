@@ -140,11 +140,11 @@ const SWEEP_LIST_TIMEOUT_MS = 120_000;
 const JOB_READ_TIMEOUT_MS = 60_000;
 
 /** Why a run still writing cannot be removed, until it ends. */
-const SEED_STILL_WRITING = 'The seed is still writing: remove it once it has ended.';
+const SEED_STILL_WRITING = 'The seed is still writing: delete what it created once it has ended.';
 
 /** Why a run another window writes cannot be removed, until it ends. */
 const SEED_WRITING_ELSEWHERE =
-  'The seed is still writing in another window: remove it once it has ended there.';
+  'The seed is still writing in another window: delete what it created once it has ended there.';
 
 /**
  * The removal of what a Seed run created, from the run's results or the list
@@ -436,7 +436,7 @@ export class SeedRemovalHandler implements DomainHandler {
       return {
         code: 'ORG_GONE',
         message:
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to delete its records.',
       };
     }
     const guard = this.deps.infraServices?.productionGuard;
@@ -537,11 +537,11 @@ export class SeedRemovalHandler implements DomainHandler {
   private notKeptWords(dropped: SeedRunDropped | undefined): string {
     const otherWays =
       'rewind the org to a checkpoint taken before it, or empty its objects (DataOps, Cleanup, ' +
-      'Empty objects), which deletes all their records.';
+      'Empty objects), which deletes every record of them.';
     if (!dropped) {
       return (
         'Nothing this run created is kept: it created nothing, or was dropped to make room ' +
-        `for newer seeds. To take its records back, ${otherWays}`
+        `for newer seeds. To delete its records, ${otherWays}`
       );
     }
     return `${droppedRunWords(dropped, this.cleanupLineOf(dropped))} Or ${otherWays}`;
@@ -798,7 +798,7 @@ export class SeedRemovalHandler implements DomainHandler {
       }
       if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
         refuse(
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to delete its records.',
           'ORG_GONE',
         );
         return;
@@ -960,12 +960,12 @@ export class SeedRemovalHandler implements DomainHandler {
     try {
       const run = await this.runOf(parsed.runId);
       if (!run) {
-        refuse('Nothing this run created is kept: there is nothing to remove.', 'NOT_KEPT');
+        refuse('Nothing this run created is kept: there is nothing to delete.', 'NOT_KEPT');
         return;
       }
       if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
         refuse(
-          'The org the run wrote to is no longer connected: connect it again to remove the run.',
+          'The org the run wrote to is no longer connected: connect it again to delete its records.',
           'ORG_GONE',
         );
         return;
@@ -1150,13 +1150,13 @@ export class SeedRemovalHandler implements DomainHandler {
       // Said removed and no more, the call it stopped during read as taken too.
       const callStays =
         (callUnderWay
-          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
-            'ticked, which settles the call once it finds nothing of it left.'
+          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: run the removal again with ` +
+            'the sweep ticked, which settles the call once it finds nothing of it left.'
           : '') + jobsNotReadWords(jobs, states);
       if (run.removal?.undo) {
         this.refuse(
           msg,
-          `What this run created was removed already, on ${run.removal.undo.removedAt}.${callStays}`,
+          `What this run created was deleted already, on ${run.removal.undo.removedAt}.${callStays}`,
           'ALREADY_REMOVED',
         );
       } else {
@@ -1165,7 +1165,7 @@ export class SeedRemovalHandler implements DomainHandler {
         const accepted = callsAcceptedSaid(run);
         this.refuse(
           msg,
-          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
+          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to delete." : 'This run created nothing to delete.'}${accepted}${callStays}`,
           'NOTHING_TO_REMOVE',
         );
       }
@@ -1174,13 +1174,13 @@ export class SeedRemovalHandler implements DomainHandler {
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
       this.refuse(
         msg,
-        'The org the run wrote to is no longer connected: connect it again to remove the run.',
+        'The org the run wrote to is no longer connected: connect it again to delete its records.',
         'ORG_GONE',
       );
       return;
     }
     if (this.removing.has(run.runId)) {
-      this.refuse(msg, 'What this run created is being removed already.', 'DUPLICATE');
+      this.refuse(msg, 'What this run created is being deleted already.', 'DUPLICATE');
       return;
     }
     // Claimed before Production Guard is consulted: its confirmation waits on
@@ -1283,7 +1283,7 @@ export class SeedRemovalHandler implements DomainHandler {
     }
 
     const operationId = msg.id;
-    const description = `Removing ${total} record(s) a Seed run created`;
+    const description = `Deleting ${total} record(s) a Seed run created`;
     const abortController = new AbortController();
     let settle: (err?: unknown) => void = () => {};
     const tracked = new Promise<void>((resolve, reject) => {
@@ -1498,8 +1498,8 @@ export class SeedRemovalHandler implements DomainHandler {
       } else {
         sendOperationCompleted(this.deps, operationId, { status: result.status });
         if (result.status === 'failure') {
-          runError = new Error('Nothing this run created could be removed.');
-          this.liveTracker?.fail(operationId, 'Nothing this run created could be removed.');
+          runError = new Error('Nothing this run created could be deleted.');
+          this.liveTracker?.fail(operationId, 'Nothing this run created could be deleted.');
         } else if (result.status === 'partial') {
           this.liveTracker?.partial(operationId);
         } else {

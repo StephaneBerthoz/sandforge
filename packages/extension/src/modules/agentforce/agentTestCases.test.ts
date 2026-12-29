@@ -151,7 +151,7 @@ describe('agentTestCases', () => {
     expect(result.spec.name).toBe('Retail orders (SandForge)');
     expect(result.spec.description).toBe(
       'SandForge scenario retail-orders, seed 1, written by the seed run seed-run-1. Its cases are ' +
-        'about the records that run wrote: once it is removed, they are about none.',
+        'about the records that run wrote: once those are deleted, they are about none.',
     );
     const long = { ...compiled, template: { ...compiled.template, name: 'x'.repeat(80) } };
     expect(written(agentTestCases(input({ compiled: long }))).spec.name).toHaveLength(80);

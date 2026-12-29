@@ -113,7 +113,7 @@ describe('sandforge-frozen remove, with nothing to take', () => {
 
     await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
 
-    expect(printed.join('')).toContain('nothing to remove: This load created no record to remove.');
+    expect(printed.join('')).toContain('nothing to remove: This load created no record to delete.');
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -121,7 +121,7 @@ describe('sandforge-frozen remove, with nothing to take', () => {
     await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
 
     expect(printed.join('')).toContain(
-      'No load into TGT is recorded in this sas: nothing to remove.',
+      'No load into TGT is recorded in this sas: nothing to delete.',
     );
     expect(process.exitCode).toBeUndefined();
   });
@@ -137,7 +137,7 @@ describe('sandforge-frozen remove, with nothing to take', () => {
 
     expect(JSON.parse(printed.join(''))).toMatchObject({ tool: 'sandforge-frozen', ended: true });
     // What it says on the way goes to stderr, where it was dropped.
-    expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to remove.');
+    expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to delete.');
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -198,8 +198,8 @@ describe('sandforge-frozen remove --sweep-list of a load the target no longer da
     });
   }
   const REFUSED =
-    'sweep refused: The target did not date this run’s writes: the window its automation ' +
-    'wrote in cannot be told, and nothing is swept.';
+    'sweep refused: The target did not date this run’s writes: the window its automation wrote ' +
+    'in cannot be told, and the sweep deletes nothing.';
 
   it('exits 3, as the refused sweep does, where it ended 0 as an empty list', async () => {
     await undatedLoad();
@@ -429,13 +429,13 @@ describe('what a removal without --sweep says it left of what the automation mad
         },
       }),
     ).toEqual([
-      "not swept: 305 or more record(s) the load's user created in its window stay, what the " +
+      "not deleted: 305 or more record(s) the load's user created in its window stay, what the " +
         "target's automation made for the load likely: Task: 5, Event: 300",
       '  remove --sweep takes the 3 tied to the load',
       '  remove --sweep --sweep-late takes the 1 made late',
       '  the 1 tied to nothing of the load now stay: --sweep-untied is refused (another run of ' +
         'this machine wrote to the target in its window)',
-      '  no sweep takes those of Event, past its bound',
+      '  no sweep deletes those of Event, past its bound',
       "  remove --sweep-list names them first: a record made by hand as that user in the load's " +
         "window reads as the automation's, so check the names before a sweep",
     ]);
@@ -480,7 +480,7 @@ describe('what a removal without --sweep says it left of what the automation mad
         replay,
       ),
     ).toEqual([
-      "not swept: 3 record(s) the replay's user created in its window stay, what the target's " +
+      "not deleted: 3 record(s) the replay's user created in its window stay, what the target's " +
         'automation made for the replay likely: Task: 3',
       '  --remove --sweep takes the 2 tied to the replay',
       '  --remove --sweep --sweep-late takes the 1 made late',

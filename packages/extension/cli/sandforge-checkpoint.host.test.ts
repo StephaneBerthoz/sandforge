@@ -2024,9 +2024,9 @@ describe('sandforge-checkpoint rewind', () => {
         code: 'PEOPLE_ACTIVE',
         message:
           "1 person other than the user the rewind writes as changed records of the checkpoint's " +
-          'objects in DEV-SB in the hour before the rewind read it: it would take their work ' +
-          'back. Rewind refused; rewind once they are done, or without --refuse-when-active. No ' +
-          'record was written.',
+          'objects in DEV-SB in the hour before the rewind read it: it would undo their work. ' +
+          'Rewind refused; rewind once they are done, or without --refuse-when-active. No record ' +
+          'was written.',
       },
     });
     expect(stateOf(h.org)).toEqual(before);
@@ -2129,7 +2129,7 @@ describe('sandforge-checkpoint rewind', () => {
       ]);
       expect(kept.stderr).toContain('  0 to delete · 0 to give back · 0 to bring back');
       expect(kept.stderr).toContain(
-        '  kept: 1 Account record(s) — records outside the checkpoint made since hang from them, which their deletion would take along: kept, unless --accept-outside',
+        '  kept: 1 Account record(s) — records outside the checkpoint made since hang from them, which deleting them would delete too: kept, unless --accept-outside',
       );
       expect(kept.stderr).not.toContain('nothing to rewind');
       expect(kept.stderr).not.toContain('a rewind now would be refused');
@@ -2573,7 +2573,7 @@ describe('sandforge-checkpoint rewind', () => {
     expect(answer.residual).toEqual([
       expect.objectContaining({ object: 'Account', reason: 'changedSincePreview', count: 2 }),
     ]);
-    expect(stderr).toMatch(/Account 2 — changed since the preview: rewind again to take them/);
+    expect(stderr).toMatch(/Account 2 — changed since the preview: rewind again to include them/);
     const names = new Map(h.org.all('Account').map((row) => [row.Id, row.Name]));
     expect(names.get(id('001', 1))).toBe('Worked on meanwhile');
     expect(names.get(id('001', 77))).toBe('Made meanwhile');
@@ -2964,7 +2964,7 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
     expect(undo.code, undo.stderr).toBe(0);
     expect(h.org.all('AccountContactRelation').map((row) => row.Id)).toHaveLength(2);
     expect(undo.stderr).toContain(
-      'it brings back 2 record(s) the rewind deleted, with the 2 that went with them',
+      'it brings back 2 record(s) the rewind deleted, with the 2 deleted with them',
     );
     expect(undo.stderr).toContain(
       'brought back 4 record(s) the rewind deleted, 2 of them with the record they hang from',
@@ -3088,8 +3088,8 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
     }
     clock = T0 + 120_000;
     const kept =
-      '  2 kept of what it would delete: records made since outside the objects named hang ' +
-      'from them, or from what they hold, which their deletion would take along — with ' +
+      '  2 kept of what it would delete: records made since outside the objects named hang from ' +
+      'them, or from what they hold, which deleting them would delete too — with ' +
       '--accept-outside, 4 to delete, those records with them';
 
     for (const command of [
@@ -3178,7 +3178,7 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
 
     expect(done.code, done.stderr + done.stdout).toBe(0);
     expect(done.stdout + done.stderr).toContain(
-      '  went with them, outside the checkpoint: Contact 1',
+      '  deleted with them, outside the checkpoint: Contact 1',
     );
   });
 });
@@ -3516,7 +3516,7 @@ describe('sandforge-checkpoint undo', () => {
       broughtBack: { done: 0 },
     });
     expect(JSON.parse(second.stdout)).not.toHaveProperty('removedJournals');
-    expect(second.stderr).not.toContain('removed the journal of rewind');
+    expect(second.stderr).not.toContain('deleted the journal of rewind');
     expect(journalsOf(h, checkpoint)).toEqual([rewindId]);
     clock += 60_000;
 

@@ -330,8 +330,8 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     const [refusal] = posted('seed:remove:error');
     expect(refusal).toMatchObject({ code: 'ALREADY_REMOVED' });
     expect(refusal?.message).toContain(
-      'The call of 1 Contact row(s) the run stopped during stays named: remove it again with ' +
-        'the sweep ticked',
+      'The call of 1 Contact row(s) the run stopped during stays named: run the removal again ' +
+        'with the sweep ticked',
     );
 
     await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
@@ -446,7 +446,7 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       inFlightCall: { objectApiName: 'Account', rows: 2, settled: false },
     });
     expect(removed()?.inFlightCall?.said).toContain(
-      '2 the call or a person made, which no sweep takes: to look at and delete by hand',
+      '2 the call or a person made, which no sweep deletes: to look at and delete by hand',
     );
     // What the page words in its language: the line above is the log's.
     expect(removed()?.inFlightCall?.why).toMatchObject({

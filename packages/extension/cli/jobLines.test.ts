@@ -37,7 +37,7 @@ describe('jobLines', () => {
     const ended = { state: 'ended' as const, created: ['00T000000000001AAA'] };
     expect(jobLines([job(ended, true), job(ended, false)], 'TGT')).toEqual([
       `  Bulk API job ${JOB} (Task): the run's file holds no answer of it; it ended in TGT, and ` +
-        'the 1 record(s) it created are removed with the rest',
+        'the 1 record(s) it created are deleted with the rest',
       `  Bulk API job ${JOB} (Task): it ended in TGT with 1 record(s) created, but the run's ` +
         'file could not take them: they stay, and the next --remove of the run reads it again',
     ]);
@@ -47,7 +47,7 @@ describe('jobLines', () => {
     const ended = { state: 'ended' as const, created: ['00T000000000001AAA'] };
     expect(jobLines([job(ended, true)], 'PROD', { noDelete: true })).toEqual([
       `  Bulk API job ${JOB} (Task): the run's file holds no answer of it; it ended in PROD, and ` +
-        'the 1 record(s) it created stay, now in that file: no command removes them there',
+        'the 1 record(s) it created stay, now in that file: no command deletes them there',
     ]);
   });
 

@@ -471,7 +471,7 @@ describe('sandforge sync --remove, of records it wrote over that someone changed
       'stay as they are (--include-changed gives them back their values from before the run)',
     );
     expect(said).toContain(
-      "is read as the target's automation, and goes, or gets its values back (--preview counts it",
+      "is read as the target's automation, and is deleted, or gets its values back (--preview counts it",
     );
     expect(said).not.toContain('under a record that stays');
     // As the page's confirmation says it.

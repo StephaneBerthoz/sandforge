@@ -462,7 +462,7 @@ function nothingHeldOf(
       code: 'NOTHING_HELD',
       message:
         'The run names no object it writes: a checkpoint before it would hold nothing a rewind ' +
-        `could take back. ${done}`,
+        `could undo. ${done}`,
     };
   }
   const why = scope.written
@@ -472,7 +472,7 @@ function nothingHeldOf(
     code: 'NOTHING_HELD',
     message:
       'The checkpoint before the run would hold none of the objects the run writes, so a ' +
-      `rewind to it could take nothing of the run back. ${why} ${done}`,
+      `rewind to it could undo nothing of the run. ${why} ${done}`,
   };
 }
 

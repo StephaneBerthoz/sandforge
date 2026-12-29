@@ -325,7 +325,7 @@ describe('sandforge-clone --summary', () => {
       expect(readFileSync(path, 'utf8')).toBe('{}');
     });
 
-    it('refuses no file, and a run that creates nothing to take back', () => {
+    it('refuses no file, and a run that creates nothing to delete', () => {
       expect(() => parseArgs(argv('--summary'))).toThrow(ExitCalled);
       expect(stderr).toContain('--summary wants a value. Nothing was run.');
 
@@ -994,7 +994,7 @@ describe('sandforge-clone --summary', () => {
         expect(await run(argv('--resume', journal))).toBe(1);
 
         expect(stderr).toContain(
-          `Remove what is left of the run with --remove ${typedWord(journal)}, then clone again ` +
+          `Delete what is left of the run with --remove ${typedWord(journal)}, then clone again ` +
             'without --resume, which writes them all.',
         );
       });
@@ -1581,7 +1581,7 @@ describe('sandforge-clone --summary', () => {
         expect(said).toContain(
           '2522 of them went in a Bulk API job that wrote records the journal cannot tell apart, ' +
             'several rows under one fingerprint: none of those records is linked to a row, and ' +
-            'each is kept as written by the run, for --remove to take back.',
+            'each is kept as written by the run, for --remove to delete.',
         );
         expect(said).toContain(
           '1 of them went in calls whose records TGT holds and the resume cannot tell from them, ' +

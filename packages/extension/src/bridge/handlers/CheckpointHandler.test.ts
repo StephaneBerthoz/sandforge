@@ -2887,8 +2887,8 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       { checkpointId, name: 'Before UAT', rewindId: first.rewindId },
     ]);
     expect(h.logs).toContainEqual(
-      `[INFO] Removed the journal of rewind ${first.rewindId} of checkpoint 'Before UAT': ` +
-        'Undo reaches the last rewind of the org alone',
+      `[INFO] Deleted the journal of rewind ${first.rewindId} of checkpoint 'Before UAT': Undo ` +
+        'reaches the last rewind of the org alone',
     );
   });
 
@@ -5301,10 +5301,9 @@ describe('CheckpointHandler — a checkpoint before a run', () => {
       code: 'NOTHING_HELD',
       message:
         'The checkpoint before the run would hold none of the objects the run writes, so a ' +
-        `rewind to it could take nothing of the run back. Case: ${noCase.replace(
-          ' A rewind leaves its records as they are.',
-          '',
-        )} No record was read.`,
+        'rewind to it could undo nothing of the run. Case: ' +
+        `${noCase.replace(' A rewind leaves its records as they are.', '')} ` +
+        'No record was read.',
     });
     expect(writesOf(h.org)).toMatchObject({ updates: 0, deletes: 0 });
     expect(h.org.creates).toEqual([]);

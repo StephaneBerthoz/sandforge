@@ -146,14 +146,14 @@ const ACCOUNT_NOT_COPIED =
 const ACCOUNT_REFUSED =
   'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone read and could ' +
   'not write. Salesforce creates it with its account and takes no copy of it alone. Under ' +
-  'Account, these results say why the account was not written. Correct that, click Remove what ' +
+  'Account, these results say why the account was not written. Correct that, click Delete what ' +
   'this run created, then run the clone again.';
 
 /** Why it is not sent when the filter of the clone on Account left its account out. */
 const ACCOUNT_FILTERED_OUT =
   'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account the filter on Account left ' +
   'out of this clone. Salesforce creates it with its account and takes no copy of it alone. ' +
-  'Click Remove what this run created, change the filter on Account to keep that account, or ' +
+  'Click Delete what this run created, change the filter on Account to keep that account, or ' +
   'the one on Contact to leave this contact out, then preview and run the clone again.';
 
 /** Why it is not sent when the clone copies Account and the accounts could not be read. */
@@ -161,11 +161,11 @@ const ACCOUNT_NOT_WRITTEN_BY_THE_CLONE =
   'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone did not ' +
   'write. Salesforce creates it with its account and takes no copy of it alone. Under Account, ' +
   'these results say why the account was not written; if they do not name it, the filter on ' +
-  'Account left it out. Correct that, click Remove what this run created, then run the clone again.';
+  'Account left it out. Correct that, click Delete what this run created, then run the clone again.';
 
 /** Why no contact of a person account is sent when the target could not be asked. */
 const contactNotLookedUp = (why: string): string =>
   'PERSON_CONTACT_NOT_LOOKED_UP: this is the contact of a person account, which Salesforce ' +
   `creates with its account, and the one in the target could not be looked up (${why}). Sent, it ` +
-  'would stand beside it as a second contact. Click Remove what this run created, then run the ' +
+  'would stand beside it as a second contact. Click Delete what this run created, then run the ' +
   'clone again.';

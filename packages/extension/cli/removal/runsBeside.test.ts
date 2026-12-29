@@ -269,7 +269,7 @@ describe('notToldApartLines', () => {
   const args = { target: 'TGT', includeChanged: false };
   const argv = ['--remove', 'my run.json', '--target', 'TGT'];
 
-  it('says what could not be noted, what cannot be told apart, and the line that takes it', () => {
+  it('says what could not be noted, what cannot be told apart, and the line that deletes it', () => {
     const [back, kept, ...more] = notToldApartLines(
       { beside: { why: 'gone' } },
       result,
@@ -298,7 +298,7 @@ describe('notToldApartLines', () => {
 
     expect(during(5, 2)).toEqual([
       expect.stringMatching(
-        /the 3 record\(s\) kept as changed since the run.*takes them, and with them the 2 someone else changed while it was still writing: /,
+        /the 3 record\(s\) kept as changed since the run.*deletes them, and with them the 2 someone else changed while it was still writing: /,
       ),
     ]);
     expect(during(2, 2)).toEqual([]);

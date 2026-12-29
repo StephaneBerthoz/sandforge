@@ -1180,7 +1180,8 @@ describe('DataOpsHandler backup record storage', () => {
       ).not.toHaveProperty('syncRunId');
       expect(vi.mocked(harness.deps.log).mock.calls.map(([line]) => line)).toContain(
         '[INFO] Removed backup backup:sync-before-run-7: taken more than 30 day(s) ago — the ' +
-          'values the Sync run run-7 wrote over, which removing that run no longer puts back',
+          'values the Sync run run-7 wrote over, which the removal of that run no longer puts ' +
+          'back',
       );
     });
 

@@ -476,8 +476,8 @@ describe('a removal', () => {
         code: 'USERS_RUN_NOT_FOUND',
         message:
           'run 7: this machine keeps no run of that number for this org, whose Organization Id ' +
-          `is ${ACME.organizationId}: a sandbox refreshed since answers another, and its runs ` +
-          'went with the copy they set up',
+          `is ${ACME.organizationId}: a sandbox refreshed since answers another, and what its ` +
+          'runs set up was deleted by the refresh',
       },
     ]);
     expect(org.writes).toEqual([]);
@@ -502,7 +502,7 @@ describe('a removal', () => {
     expect(answer.refusals).toEqual([
       {
         code: 'USERS_RUN_AT_WORK',
-        message: `run ${run} is still writing: remove it once it has ended`,
+        message: `run ${run} is still writing: undo it once it has ended`,
       },
     ]);
     expect(org.writes).toEqual([]);
@@ -593,7 +593,7 @@ describe('a removal', () => {
     expect(answer.refusals).toEqual([
       {
         code: 'USERS_RUN_REPLACED',
-        message: 'run 1 was replaced by run 2, which holds what it set up: remove run 2',
+        message: 'run 1 was replaced by run 2, which holds what it set up: undo run 2',
       },
     ]);
     expect(org.writes).toEqual([]);

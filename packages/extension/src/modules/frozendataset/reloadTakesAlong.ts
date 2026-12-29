@@ -76,7 +76,7 @@ export class ReloadTakesAlongError extends Error {
     ].join(' or ');
     super(
       `${said.join(' ')} Nothing was written. Give the records they ${named} identity keys too, ` +
-        'so that the reload finds them again, or take the load back first with a removal, then ' +
+        'so that the reload finds them again, or delete first, with a removal, what the load created, then ' +
         'load the dataset again.',
     );
     this.name = 'ReloadTakesAlongError';

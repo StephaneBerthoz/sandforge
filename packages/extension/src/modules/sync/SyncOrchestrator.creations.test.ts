@@ -309,8 +309,8 @@ describe('SyncOrchestrator — what a run creates, kept for its removal', () => 
       r.errors.filter((e) => e.startsWith('What this run created could not all be kept')),
     );
     expect(said).toEqual([
-      'What this run created could not all be kept (ENOSPC: no space left on device): removing ' +
-        'the run may leave some of it in the target.',
+      'What this run created could not all be kept (ENOSPC: no space left on device): deleting ' +
+        'it may leave some of it in the target.',
     ]);
     // Its removal misses what the file does not name: it ended on success.
     expect(result.status).toBe('partial');

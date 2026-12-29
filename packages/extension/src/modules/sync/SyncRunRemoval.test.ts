@@ -260,8 +260,8 @@ describe('removeSyncRun', () => {
 
     expect(result.status).toBe('success');
     expect(notes).toEqual([
-      'What this removal did could not be kept (EACCES: permission denied): the next removal ' +
-        'of the run may set out to take records already gone.',
+      'What this removal did could not be kept (EACCES: permission denied): the next removal of ' +
+        'the run may set out to delete records already deleted.',
     ]);
   });
 });

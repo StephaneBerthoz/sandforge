@@ -276,7 +276,7 @@ describe('coverageOf: by what it hangs from', () => {
     expect(wanted).toEqual(['Campaign', 'Lead']);
   });
 
-  it('holds nothing through a record that hangs from no record whose delete takes it along', () => {
+  it('holds nothing through a record that hangs from no record whose deletion deletes it too', () => {
     const lone: CheckpointDescribe = {
       name: 'Survey__c',
       fields: [...STAMPS, lookup('OwnerId', 'Group', 'User')],
@@ -284,7 +284,7 @@ describe('coverageOf: by what it hangs from', () => {
     };
     expect(coverOf('Survey__c', { grants: new Map(), describes: [lone] })).toEqual({
       reason: 'parentNotSeen',
-      detail: 'it hangs from no record whose delete takes it along',
+      detail: 'it hangs from no record whose deletion deletes it too',
     });
   });
 

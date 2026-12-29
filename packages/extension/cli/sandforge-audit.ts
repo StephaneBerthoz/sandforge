@@ -185,10 +185,10 @@ cleanup of its day. It is this machine's word: the runs of the VS Code panel,
 of another machine, of a CI job or a teammate are not here, and a record
 deleted by hand since, or a clone whose records were deleted from its summary
 before 1.89.0 or once its journal was gone from this machine, still reads as
-left. Only
---recount reads records, at most --max-requests requests, the newest runs
-first; what it does not reach is said not recounted. Without --release-mute it
-writes nothing to the org, and nothing on this machine but --out.
+left. Only --recount reads records, at most --max-requests requests, the newest
+runs first; what it does not reach is said not recounted. Without
+--release-mute it writes nothing to the org, and nothing on this machine but
+--out.
 
 --release-mute takes back what the mutes of this machine's runs that ended
 left assigned: a lease past its end, whose process is gone, or that never

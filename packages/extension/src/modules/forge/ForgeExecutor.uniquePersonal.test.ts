@@ -691,7 +691,9 @@ describe('a second clone that anonymizes a contact whose number is one kept for 
       expect(said).toContain("this run replaces this one's name");
       expect(said).not.toContain('anonymizes or cuts');
       expect(said).toContain('give it another number in the source, or leave Phone out of');
-      expect(said).toContain('remove that clone first, or match the records by an External ID');
+      expect(said).toContain(
+        'delete what that clone created first, or match the records by an External ID',
+      );
     }
     expect(dry.summary.gaps).toContainEqual(
       expect.objectContaining({

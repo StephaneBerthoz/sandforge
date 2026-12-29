@@ -2260,7 +2260,7 @@ async function outsideOf(
           return;
         }
         throw new Error(
-          `The ${outcome.objectApiName} records its deletion would take along could not be read: ` +
+          `The ${outcome.objectApiName} records its deletion would delete too could not be read: ` +
             outcome.reason,
         );
       });

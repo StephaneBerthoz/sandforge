@@ -71,7 +71,7 @@ export function leftByRemovalOf(
                 `${held} kept as what hangs from them could not be read`) +
             (!swept && byAutomation > 0
               ? `, ${byAutomation} of them for what the target's automation likely made for ` +
-                'the load, which a sweep takes first'
+                'the load, which a sweep deletes first'
               : '')
           : '',
         undeletable > 0 ? `${undeletable} the user may not delete` : '',

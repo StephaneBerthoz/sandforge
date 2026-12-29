@@ -165,7 +165,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
       expect(() => parseArgs(line('--depth', 'all', '--upsert'))).toThrow(ExitCalled);
 
       expect(stderr).toContain('--resume <journal> takes up a run that stopped');
-      expect(stderr).toContain('--remove <summary> takes back a run that ended');
+      expect(stderr).toContain('--remove <summary> deletes the records of a run that ended');
       expect(stderr).toContain(
         'pnpm exec tsx packages/extension/cli/sandforge-empty.ts --target <alias> --objects ' +
           '<A,B> --dry-run says what emptying',
@@ -674,10 +674,11 @@ describe('sandforge-clone, its refusals and what they name', () => {
             journalGoneWords('TGT', ['Account', 'Contact']),
         });
         expect(journalGoneWords('TGT', ['Account', 'Contact'])).toBe(
-          'Its records can no longer be removed or verified from here. A checkpoint taken ' +
-            'before the run takes TGT back: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts ' +
-            'list --org TGT names them, pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts ' +
-            'rewind --org TGT --checkpoint <id> rewinds to one. Without one, pnpm exec tsx ' +
+          'Its records can no longer be deleted or verified from here. A checkpoint taken before ' +
+            'the run rewinds TGT back: pnpm exec tsx ' +
+            'packages/extension/cli/sandforge-checkpoint.ts list --org TGT names them, pnpm exec ' +
+            'tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ' +
+            '<id> rewinds to one. Without one, pnpm exec tsx ' +
             'packages/extension/cli/sandforge-empty.ts --target TGT --objects Account,Contact ' +
             '--dry-run says what emptying its objects would delete: every record of them, not ' +
             "only the run's.",
@@ -739,7 +740,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
     it('names --sweep-user when the summary keeps no user and none was given', () => {
       const refusal =
         'The user the run wrote as could not be read: none of its records is left in the org ' +
-        'or its recycle bin to tell it. Nothing is swept.';
+        'or its recycle bin to tell it. The sweep deletes nothing.';
       expect(sweepUserHint(refusal, { kept: false, given: false, target: 'TGT' })).toBe(
         '  --sweep-user <id> names the user the run wrote as, which its summary does not keep: ' +
           '"sf org display user --target-org TGT" gives the id of the user sf signs in as, the ' +

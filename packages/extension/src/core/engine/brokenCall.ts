@@ -12,7 +12,7 @@
 export const MAY_HAVE_BEEN_WRITTEN =
   'The call was sent and its answer never came back: the org may hold this record, and whether ' +
   'it does is unknown. Counted as failed and never sent again, it is not among the records the ' +
-  "run names as created, which its removal takes back; a sweep of the run's window shows what " +
+  "run names as created, which its removal deletes; a sweep of the run's window shows what " +
   'its user created.';
 
 /** The words of a record of such a call: what the call threw, then {@link MAY_HAVE_BEEN_WRITTEN}. */

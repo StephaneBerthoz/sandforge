@@ -642,7 +642,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
       if (tally.notInBin > ids.length) {
         notes.push(
           `${tally.objectApiName}: past ${NOT_IN_BIN_READ_AGAIN.toLocaleString('en-US')} records ` +
-            'answered not in the recycle bin, whether a parent brought back later took them back ' +
+            'answered not in the recycle bin, whether a parent brought back later returned them ' +
             'was not read: they are counted as not back.',
         );
       }

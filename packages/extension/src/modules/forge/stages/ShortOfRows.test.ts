@@ -32,11 +32,12 @@ describe('ShortOfRows', () => {
           {
             recordSummary: 'Order order-1-in-target Status=Activated',
             messages: [
-              'Given this status without 1 of the OrderItem records it has in the source, which did ' +
-                'not go in: it is not whole. Settle why first. In VS Code, Retry failed then sets it ' +
-                'back to a draft, writes the OrderItem and gives it this status again. From the command ' +
-                'line, take the run back with --remove, then run it again. By hand, set it back to a ' +
-                'draft first where the target takes no OrderItem on one past Draft.',
+              'Given this status without 1 of the OrderItem records it has in the source, which ' +
+                'did not go in: it is not whole. Settle why first. In VS Code, Retry failed then ' +
+                'sets it back to a draft, writes the OrderItem and gives it this status again. ' +
+                'From the command line, delete what the run created with --remove, then run it ' +
+                'again. By hand, set it back to a draft first where the target takes no ' +
+                'OrderItem on one past Draft.',
             ],
           },
         ],

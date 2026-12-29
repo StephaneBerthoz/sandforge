@@ -549,9 +549,10 @@ describe('no state of the environment on this machine', () => {
 
     expect(guarded).toEqual({
       warning:
-        `none for this Organization Id; TGT was refreshed since the last apply, which this ` +
-        `machine kept under ${OTHER} (serial 9, 2026-11-14): the refresh took what it held, and ` +
-        `this apply starts anew. That state is set aside, kept: /home/dev/.sandforge/env/${OTHER}/case-flow`,
+        'none for this Organization Id; TGT was refreshed since the last apply, which this ' +
+        `machine kept under ${OTHER} (serial 9, 2026-11-14): the refresh deleted what it held, ` +
+        'and this apply starts anew. That state is set aside, kept: ' +
+        `/home/dev/.sandforge/env/${OTHER}/case-flow`,
       refreshed: {
         organizationId: OTHER,
         serial: 9,

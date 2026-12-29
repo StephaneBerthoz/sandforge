@@ -298,7 +298,7 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
 
       expect(removed.result?.status).toBe('success');
       expect(makeConn).not.toHaveBeenCalled();
-      expect(stderr).toContain('The run created no record: there is nothing of it to remove.');
+      expect(stderr).toContain('The run created no record: there is nothing of it to delete.');
     });
   });
 

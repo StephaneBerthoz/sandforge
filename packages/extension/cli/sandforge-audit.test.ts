@@ -474,7 +474,7 @@ describe('--left', () => {
       `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview', '--include-changed'] })}`,
     );
     expect(out).toContain(
-      '--include-changed: records changed since the run go too, and what was added to them since',
+      '--include-changed: records changed since the run are deleted too, and what was added to them since',
     );
   });
 
@@ -523,7 +523,7 @@ describe('--left', () => {
     await main(argv('--org', 'TGT', '--left'), deps());
     if ('lock' in held) held.lock.release();
 
-    expect(out).toContain('running now: never taken back while it runs');
+    expect(out).toContain('running now: nothing of it is deleted while it runs');
     expect(out).not.toContain('take back:');
     // What it leaves is not known yet: never nothing, never exit 0.
     expect(out).not.toContain('Nothing left in TGT, as this machine keeps it.');
@@ -1337,7 +1337,7 @@ describe('--left: a run stopped during a call', () => {
     expect(out).toContain(
       'stopped during a call of 20 Task row(s), 2026-12-01 10:02: what the org took of it is in ' +
         "no file; --sweep-list of its removal shows what the run's user created then, and " +
-        '--sweep takes what it ties to the run',
+        '--sweep deletes what it ties to the run',
     );
     expect(out).toContain(
       `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] })}`,
@@ -1384,11 +1384,11 @@ describe('--left: a run stopped during a call', () => {
     });
 
     expect(out).toContain(
-      `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02, not read back: what it wrote ` +
-        'is in no file; its removal reads it back by its id first, and takes what it created; ' +
-        `one the org can no longer be asked about is settled by --accept-unread-job ${job} of ` +
-        'the removal alone, once you are sure nothing of it is left: its --sweep-list looks at ' +
-        "Task in the run's window, from its first write to a minute after its last, and sees no " +
+      `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02, not read back: what it wrote is ` +
+        'in no file; its removal reads it back by its id first, and deletes what it created; one ' +
+        `the org can no longer be asked about is settled by --accept-unread-job ${job} of the ` +
+        'removal alone, once you are sure nothing of it is left: its --sweep-list looks at Task ' +
+        "in the run's window, from its first write to a minute after its last, and sees no " +
         'record the job dated later, nor one created since a removal began',
     );
     expect(out).toContain('Left: 1 run(s), 0 record(s), 1 job(s) not read back.');

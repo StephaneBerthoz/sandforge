@@ -90,7 +90,7 @@ describe('--left: a Frozen load stopped during a call', () => {
     expect(out).toContain(
       'stopped during a call of 150 Contact row(s), 2026-12-01 10:02: what the org took of it is ' +
         "in no file; --sweep-list of its removal shows what the run's user created then, and " +
-        '--sweep takes what it ties to the run',
+        '--sweep deletes what it ties to the run',
     );
   });
 
@@ -169,9 +169,10 @@ describe('--left: a Frozen load stopped during a call', () => {
 
     expect(out).toContain(
       'Bulk API job 750000000000001AAA of 900 Contact row(s), 2026-12-01 10:02, not read back: ' +
-        'what it wrote is in no file; its removal reads it back by its id first, and takes what ' +
-        'it created; one the org can no longer be asked about is settled by --accept-unread-job ' +
-        '750000000000001AAA of the removal, once you are sure nothing of it is left\n',
+        'what it wrote is in no file; its removal reads it back by its id first, and deletes ' +
+        'what it created; one the org can no longer be asked about is settled by ' +
+        '--accept-unread-job 750000000000001AAA of the removal, once you are sure nothing of it ' +
+        'is left\n',
     );
     expect(out).not.toContain('stopped during a call');
   });

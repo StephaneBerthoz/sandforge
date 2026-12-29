@@ -203,9 +203,9 @@ describe('the kinds of resource', () => {
       acceptAutomation: false,
     };
     expect(() => removeLineOf('mask', { ...removal, sweep: false })).toThrow(
-      'sandforge dataops takes no run back: a masking is never undone',
+      'sandforge dataops undoes no run: a masking is never undone',
     );
-    expect(() => previewLineOf('mask', removal)).toThrow('takes no run back');
+    expect(() => previewLineOf('mask', removal)).toThrow('undoes no run');
     const runs: Array<{ n: number; takenBack?: true }> = [{ n: 1 }, { n: 2 }];
     expect(previewedRunsOf('mask', runs)).toEqual([]);
     expect(replacesInOneRun('mask')).toBe(true);
@@ -865,7 +865,9 @@ describe('a replay resource', () => {
     expect(previewLineOf('replay', removal).args).toEqual([...base, '--preview', '--json']);
     expect(() =>
       removeLineOf('replay', { ...removal, checkpointStore: undefined, sweep: false }),
-    ).toThrow('a replay is given no store of checkpoints to take it back from: plan again.');
+    ).toThrow(
+      'a replay whose records are to be deleted is given no store of checkpoints: plan again.',
+    );
     const runs: Array<{ n: number; takenBack?: true }> = [
       { n: 1 },
       { n: 2 },

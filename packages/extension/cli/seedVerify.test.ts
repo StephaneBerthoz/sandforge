@@ -346,7 +346,7 @@ describe('sandforge-seed --verify', () => {
 
     expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
     expect(stdout.join('')).toContain(
-      'took every record it created: there is nothing of it to verify',
+      'deleted every record it created: there is nothing of it to verify',
     );
     expect(loadOrg).not.toHaveBeenCalled();
   });

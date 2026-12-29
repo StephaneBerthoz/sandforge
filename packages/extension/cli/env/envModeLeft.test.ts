@@ -253,8 +253,8 @@ describe('what those runs left', () => {
       why:
         'applied, but 2 record(s) of its earlier runs stay in uat with the personal data they ' +
         'were written with (Account 2): changed since, or holding what someone added. No apply ' +
-        'deletes them, and each ends in exit 3 while they are there. To take them back, with ' +
-        `the rest of the environment and what people changed or added under it since: ${DESTROY}; ` +
+        'deletes them, and each ends in exit 3 while they are there. To delete them, with the ' +
+        `rest of the environment and what people changed or added under it since: ${DESTROY}; ` +
         'then apply',
     });
   });
@@ -278,9 +278,9 @@ describe('what those runs left', () => {
       { n: 1, preview: preview({ toDelete: 1 }) },
     ]).actions;
     expect(action?.why).toBe(
-      'applied, but 1 record(s) of its earlier runs stay in uat with the personal data they ' +
-        'were written with (Account 1), which nothing holds there any more: --replace data ' +
-        'takes them back and runs it again. An apply without it leaves them, and ends in exit 3',
+      'applied, but 1 record(s) of its earlier runs stay in uat with the personal data they were ' +
+        'written with (Account 1), which nothing holds there any more: --replace data deletes ' +
+        'them and runs it again. An apply without it leaves them, and ends in exit 3',
     );
   });
 

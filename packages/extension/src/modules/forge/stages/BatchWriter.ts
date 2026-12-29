@@ -1084,7 +1084,7 @@ function nRecords(count: number): string {
 const MAY_HAVE_BEEN_WRITTEN =
   'The call was sent and its answer never came back: the target may hold any of these ' +
   'records, and which of them is unknown. Counted as failed and never sent again, they are ' +
-  'not among the records the run created, which removing its records takes back.';
+  'not among the records the run created, which its removal deletes.';
 
 /**
  * What the sample of the rows a Bulk API job may have written without saying
@@ -1092,8 +1092,8 @@ const MAY_HAVE_BEEN_WRITTEN =
  */
 const MAY_HAVE_BEEN_WRITTEN_BY_A_JOB =
   'Counted as failed and never sent again, they are not among the records the run created; ' +
-  "the records the job wrote that no row was matched to are, and removing the run's records " +
-  'takes them back.';
+  "the records the job wrote that no row was matched to are, and the run's removal " +
+  'deletes them.';
 
 /** The code a duplicate rule refuses a row with: a job carries no header that waives the rule. */
 const DUPLICATE_RULE_REFUSAL = 'DUPLICATES_DETECTED';

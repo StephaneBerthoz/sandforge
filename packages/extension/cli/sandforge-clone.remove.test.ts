@@ -459,8 +459,8 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', path, '--target', 'TGT'])).toBe(2);
 
       expect(stderr.join('')).toContain(
-        `--remove ${path} is the summary of a dry run, which wrote nothing to the target: ` +
-          'there is nothing of it to remove.',
+        `--remove ${path} is the summary of a dry run, which wrote nothing to the target: there ` +
+          'is nothing of it to delete.',
       );
       expect(loadOrg).not.toHaveBeenCalled();
     });
@@ -484,7 +484,7 @@ describe('sandforge-clone --remove', () => {
       expect(stderr.join('')).toBe(
         `--remove ${path} is the summary of a run refused before its first write ` +
           '(EMAILS_NOT_ACCEPTED), which wrote nothing to the target: there is nothing of it to ' +
-          'remove.\n',
+          'delete.\n',
       );
       expect(loadOrg).not.toHaveBeenCalled();
     });
@@ -601,7 +601,7 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', path, '--target', 'OTHER'])).toBe(2);
 
       expect(stderr.join('')).toContain(
-        'The run wrote to TGT, and its records are removed from that org only: give --target TGT.',
+        'The run wrote to TGT, and its records are deleted from that org only: give --target TGT.',
       );
       expect(loadOrg).not.toHaveBeenCalled();
     });
@@ -623,7 +623,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(stderr.join('')).toContain(
         `refused (OTHER_ORG): TGT is not the org the run wrote to (${TARGET_ORG}), and its ` +
-          'records are removed from that org only. Nothing was deleted.',
+          'records are deleted from that org only. Nothing was deleted.',
       );
       expect(JSON.parse(stdout.join(''))).toMatchObject({
         tool: 'sandforge-clone',
@@ -640,9 +640,9 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', file(runSummary()), '--target', 'TGT'])).toBe(1);
 
       expect(stderr.join('')).toContain(
-        'TGT is a production org (its Organization record says IsSandbox false, and no ' +
-          'edition): sandforge clone removes records from sandboxes and Developer Edition orgs ' +
-          'only. Nothing was deleted.',
+        'TGT is a production org (its Organization record says IsSandbox false, and no edition): ' +
+          'sandforge clone deletes records from sandboxes and Developer Edition orgs only. ' +
+          'Nothing was deleted.',
       );
       expect(removalOrg).not.toHaveBeenCalled();
       expect(removeRunRecords).not.toHaveBeenCalled();
@@ -661,8 +661,8 @@ describe('sandforge-clone --remove', () => {
         'objects its user may not delete',
         'UNDELETABLE_NOT_LEFT',
         'The user SandForge connects as may not delete the records of Account (1 records) in ' +
-          'TGT. Nothing was removed. Give that user Delete on those objects, or run again with ' +
-          '--leave-undeletable to remove the rest and leave them.',
+          'TGT. Nothing was deleted. Give that user Delete on those objects, or run again with ' +
+          '--leave-undeletable to delete the rest and leave them.',
       ],
     ])(
       'names the code of one refused for %s, on its line, with --json on stdout, and in the audit trail',
@@ -852,10 +852,10 @@ describe('sandforge-clone --remove', () => {
             'as do those records added since depend on ' +
             '(--include-changed takes them)',
           'what a user changed who changed nearly all the run wrote, or nearly all of one object ' +
-            "as the run wrote it, is read as the target's automation, and goes (--preview counts " +
-            'it and names that user)',
-          'what the run wrote under a record that stays goes all the same, but for the lines of ' +
-            'an order or a contract that is activated (--preview counts it)',
+            "as the run wrote it, is read as the target's automation, and is deleted (--preview " +
+            'counts it and names that user)',
+          'what the run wrote under a record that stays is deleted all the same, but for the ' +
+            'lines of an order or a contract that is activated (--preview counts it)',
         ]),
       );
     });
@@ -959,7 +959,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(removalOptions().includeChanged).toBe(true);
       expect(printed).toContain(
-        'records changed since the run go too, and what was added to them since',
+        'records changed since the run are deleted too, and what was added to them since',
       );
     });
 
@@ -1044,7 +1044,7 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
 
       expect(printed).toContain(
-        '  found in TGT, kept as written by the run and removed with its records: 1 Contact',
+        '  found in TGT, kept as written by the run and deleted with its records: 1 Contact',
       );
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([
         { objectApiName: 'Contact', ids: [TGT('003', 1)] },
@@ -1116,7 +1116,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(job.getAllResults).toHaveBeenCalledTimes(1);
       expect(printed).toContain(
-        '  found in TGT, kept as written by the run and removed with its records: 2 Case',
+        '  found in TGT, kept as written by the run and deleted with its records: 2 Case',
       );
       expect(printed.join('\n')).not.toContain('the journal names none of the');
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([
@@ -1541,7 +1541,7 @@ describe('sandforge-clone --remove', () => {
             'kept: their rows were looked for in TGT, as a removal looks for them first',
         );
         expect(notes).toContain(
-          '  found in TGT, which a removal keeps as written by the run and removes with its ' +
+          '  found in TGT, which a removal keeps as written by the run and deletes with its ' +
             'records, counted here: 1 Contact',
         );
         expect(vi.mocked(removeRunRecords).mock.calls[0]?.[1]).toEqual([
@@ -1557,7 +1557,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(await run(['--remove', path, '--target', 'TGT'])).toBeUndefined();
 
-      expect(printed).toContain('The run created no record: there is nothing of it to remove.');
+      expect(printed).toContain('The run created no record: there is nothing of it to delete.');
       expect(loadOrg).not.toHaveBeenCalled();
       expect(removeRunRecords).not.toHaveBeenCalled();
     });
@@ -1621,7 +1621,7 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', summaryPath, '--target', 'TGT'])).toBe(1);
 
       expect(printed).toContain(
-        'removal automation: what TGT runs as the removal takes the records back',
+        'removal automation: what TGT runs as the removal deletes the records',
       );
       expect(printed).toContain('  Account: before delete: Apex trigger AccountCleanup');
       expect(printed).toContain('  Contact: before delete: flow "Contact gone"');
@@ -2276,7 +2276,7 @@ describe('sandforge-clone --remove', () => {
 
       const [, second] = vi.mocked(removeRunRecords).mock.calls.map(([, plan]) => plan);
       expect(second).toEqual([{ objectApiName: 'Account', ids: [TGT('001', 1)] }]);
-      expect(printed).toContain('2 record(s) removed by an earlier --remove of this summary');
+      expect(printed).toContain('2 record(s) deleted by an earlier --remove of this summary');
       expect(printed).toContain('  Account: 1 deleted of 1');
       expect(printed.join('\n')).not.toContain('not visible');
       expect(removalsOf(path)).toMatchObject({ removalLeft: [] });
@@ -2298,8 +2298,8 @@ describe('sandforge-clone --remove', () => {
 
       expect(await run(['--remove', path, '--target', 'TGT', '--json'])).toBeUndefined();
 
-      expect(stderr).toContain('3 record(s) removed by an earlier --remove of this summary');
-      expect(stderr).toContain('nothing left of the run to remove');
+      expect(stderr).toContain('3 record(s) deleted by an earlier --remove of this summary');
+      expect(stderr).toContain('nothing left of the run to delete');
       expect(JSON.parse(stdout.join(''))).toMatchObject({
         result: { status: 'success', planned: 0, objects: [], removedEarlier: 3 },
       });
@@ -2336,8 +2336,8 @@ describe('sandforge-clone --remove', () => {
       ).toBeUndefined();
 
       expect(stderr).toContain(
-        "nothing left of the run's own records to remove: the duplicate record sets the " +
-          "target's rules made of them are read again, and taken changed since the run",
+        "nothing left of the run's own records to delete: the duplicate record sets the target's " +
+          'rules made of them are read again, and deleted though changed since the run',
       );
       const [, handed, options] = vi.mocked(removeRunRecords).mock.calls[0] ?? [];
       expect(handed).toEqual([]);
@@ -2451,7 +2451,7 @@ describe('sandforge-clone --remove', () => {
       expect(stderr.join('')).toContain(
         `What this removal left on the run's records could not be kept in ${removalsPath(path)} ` +
           '(EACCES: permission denied): a later --remove of this summary may keep a record this ' +
-          'removal wrote to as changed since the run, which --include-changed then takes.',
+          'removal wrote to as changed since the run, which --include-changed then deletes.',
       );
       expect(existsSync(removalsPath(path))).toBe(false);
       expect(printed).toContain('removal: SUCCESS');
@@ -2621,7 +2621,7 @@ describe('sandforge-clone --remove', () => {
           removalSpans: [FIRST_SPAN],
         });
         expect(printed).toContain(
-          "2 record(s) removed by an earlier --remove of the run's journal",
+          "2 record(s) deleted by an earlier --remove of the run's journal",
         );
         expect(printed.join('\n')).toContain(
           `what the removals of the run's journal left on its records, read from ` +
@@ -2677,9 +2677,9 @@ describe('sandforge-clone --remove', () => {
         expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
 
         expect(stderr.join('')).toContain(
-          `What this removal took could not be kept beside the run's journal, in ` +
-            `${removalsPath(journal)} (EACCES: permission denied): sandforge audit --left ` +
-            "and a --remove of the journal read the run's records as still there.",
+          "What this removal deleted could not be kept beside the run's journal, in " +
+            `${removalsPath(journal)} (EACCES: permission denied): sandforge audit --left and a ` +
+            "--remove of the journal read the run's records as still there.",
         );
         expect(existsSync(removalsPath(journal))).toBe(false);
         expect(existsSync(removalsPath(summary))).toBe(true);
@@ -2843,7 +2843,7 @@ describe('sandforge-clone --remove', () => {
         'it found 4 record(s) and would delete 4 of them, children first; per object, all it found:',
       );
       expect(printed).toContain(
-        'of what it would delete, tied to nothing of the run, which --sweep-untied takes: Event: 2',
+        'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: Event: 2',
       );
       expect(printed).not.toContain('(--sweep-untied takes them)');
     });
@@ -3504,7 +3504,7 @@ describe('sandforge-clone --remove', () => {
 
         const said = printed.find((line) => line.startsWith('1 record(s) of the run kept'));
         expect(said).toContain(
-          'a sweep cannot take them, as it cannot tell the window the run wrote in now',
+          'a sweep cannot delete them, as it cannot tell the window the run wrote in now',
         );
         expect(said).not.toContain('--sweep');
       });
@@ -3569,7 +3569,7 @@ describe('sandforge-clone --remove', () => {
             return outcome;
           });
           expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
-          expect(heldLine()).toContain('a sweep cannot take them');
+          expect(heldLine()).toContain('a sweep cannot delete them');
           expect(heldLine()).not.toContain('--sweep');
         } finally {
           query.mockImplementation(base!);

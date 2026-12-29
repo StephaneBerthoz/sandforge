@@ -168,7 +168,7 @@ export function forgeRunWritingWords(holder: ForgeRunLockHolder): string {
 export function forgeRunStopWords(holder: ForgeRunLockHolder): string {
   const stop =
     holder.removes && holder.ranFrom === 'editor'
-      ? 'let it end on the Forge page that removes it'
+      ? 'let it end on the Forge page that deletes its records'
       : holder.ranFrom === 'commandLine'
         ? 'stop it with Ctrl-C in the terminal it runs in, or let it end'
         : 'stop it on the Forge page that runs it, or let it end';

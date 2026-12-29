@@ -42,18 +42,18 @@ export function articleObjectOf(versionObject: string): string {
 /** Why an article is kept for a version the run did not write, as its object's result says it. */
 export const OTHER_VERSIONS_KEPT =
   'Kept: its article holds a version the run did not write — a draft begun on it, or a version ' +
-  'published since — which deleting the article would take with it. A removal that takes what ' +
-  'changed since the run takes it too.';
+  'published since — which deleting the article would delete with it. A removal that deletes ' +
+  'what changed since the run deletes it too.';
 
 /** Why a cleanup leaves article versions, whose deletes the org would refuse one by one. */
 export const ARTICLES_NOT_CLEANED =
   'Salesforce deletes an article version only with its article, which a cleanup does not. ' +
-  'Remove the run that wrote it (--remove), or delete the article in Knowledge.';
+  'Delete what the run that wrote it created (--remove), or delete the article in Knowledge.';
 
 /** What a removal is told of a version no longer in the org: gone with its article. */
 const VERSION_GONE = {
   statusCode: 'ENTITY_IS_DELETED',
-  message: 'The version is no longer in the org: it went with its article.',
+  message: 'The version is no longer in the org: it was deleted with its article.',
 };
 
 /** The filter that reads archived versions, which no other read shows: see {@link versionsOf}. */

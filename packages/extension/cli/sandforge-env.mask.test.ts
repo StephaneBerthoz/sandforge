@@ -1076,7 +1076,7 @@ describe('a mask resource', () => {
 
     expect(planned.actions[0]).toMatchObject({ action: 'replace', objects: [{ wouldCreate: 2 }] });
     expect(planned.actions[0]?.why).toMatch(
-      /^replaced: what it writes changed in the file since it was applied; it masks again what its condition selects, the records it masked before a second time, and takes nothing back first: the values they held before any masking stay only in snapshot \S+-snapshot, run 1's, which destroy deletes$/,
+      /^replaced: what it writes changed in the file since it was applied; it masks again what its condition selects, the records it masked before a second time, and gives nothing back first: the values they held before any masking stay only in snapshot \S+-snapshot, run 1's, which destroy deletes$/,
     );
   });
 
@@ -1258,8 +1258,8 @@ describe('a mask resource', () => {
     // back first" of a seed whose runs are taken back first.
     expect(planned.actions[0]).toMatchObject({ action: 'replace', kind: 'mask' });
     expect(planned.actions[0]?.why).toBe(
-      'replaced: what it writes changed in the file since it was applied; its kind changed ' +
-        'from seed to mask: its runs are taken back first, Account 2 in the org',
+      'replaced: what it writes changed in the file since it was applied; its kind changed from ' +
+        'seed to mask: what its runs created is deleted first, Account 2 in the org',
     );
   });
 

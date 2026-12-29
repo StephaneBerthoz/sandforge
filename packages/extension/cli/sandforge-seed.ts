@@ -816,17 +816,17 @@ than 10,000 records in a sandbox marked Staging without --accept-staging
 removal, what the target runs as it deletes, without --accept-automation, or a
 target marked Staging, without --accept-staging —, or the run produced only failures, or it stopped on an error (its file keeps
 what it created); 2 a bad command line, a template file that does not hold, a
-run id a run keeps already, or a summary or a file --remove or
---verify cannot read a run from; 3 the removal left records
-of the run in the org, or keeps of it a REST call no sweep settled or a Bulk
-API job not read back (inFlightCall, jobsUnanswered), or its sweep was refused
-or did not delete all it was asked to (a --sweep-untied refused included), or
-the run was partial and --fail-on-partial was given, or --verify found the run
-partial; 4 --verify found no two readings that agreed; 130 a Ctrl-C
-stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP:
-its file keeps what it created. A stop that comes once its last record is in
-cuts nothing: it says so, and ends with the code of its work. A removal one
-stops exits 3, and says last what is left and the line that deletes it.
+run id a run keeps already, or a summary or a file --remove or --verify cannot
+read a run from; 3 the removal left records of the run in the org, or keeps of
+it a REST call no sweep settled or a Bulk API job not read back (inFlightCall,
+jobsUnanswered), or its sweep was refused or did not delete all it was asked to
+(a --sweep-untied refused included), or the run was partial and
+--fail-on-partial was given, or --verify found the run partial; 4 --verify
+found no two readings that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM
+(a CI job cancelled or timed out), 129 a SIGHUP: its file keeps what it
+created. A stop that comes once its last record is in cuts nothing: it says so,
+and ends with the code of its work. A removal one stops exits 3, and says last
+what is left and the line that deletes it.
 `;
 
 /** Everything the command line settled. */

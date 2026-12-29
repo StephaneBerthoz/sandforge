@@ -29,8 +29,8 @@ describe('undeletableAnswer', () => {
         code: 'UNDELETABLE_NOT_LEFT',
         message:
           'The user SandForge connects as may not delete the records of Account (12 records) in ' +
-          'DEV. Nothing was removed. Give that user Delete on those objects, or run again with ' +
-          '--leave-undeletable to remove the rest and leave them.',
+          'DEV. Nothing was deleted. Give that user Delete on those objects, or run again with ' +
+          '--leave-undeletable to delete the rest and leave them.',
       },
     ]);
   });
@@ -49,7 +49,7 @@ describe('undeletableAnswer', () => {
     ).toBe(true);
     expect(lines).toEqual([
       'The user SandForge connects as may not delete the records of Account (12 records) in DEV.',
-      'Those stay, with the records they hang from; the rest is removed (--leave-undeletable).',
+      'Those stay, with the records they hang from; the rest is deleted (--leave-undeletable).',
     ]);
     expect(refusals).toEqual([]);
   });
@@ -59,13 +59,13 @@ describe('undeletableAnswer', () => {
     // flag the destroy refused, exit 2.
     vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env');
     expect(undeletableRefusal(objects, 'DEV').message).toContain(
-      "or run this script's own removal with --leave-undeletable to remove the rest and leave " +
+      "or run this script's own removal with --leave-undeletable to delete the rest and leave " +
         'them.',
     );
     // The MCP server's run_remove takes it: leaveUndeletable.
     vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge mcp');
     expect(undeletableRefusal(objects, 'DEV').message).toContain(
-      'or run again with --leave-undeletable to remove the rest and leave them.',
+      'or run again with --leave-undeletable to delete the rest and leave them.',
     );
   });
 

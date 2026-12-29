@@ -18,7 +18,7 @@ function notAnonymized(alreadyCopied: number, anonymizes: boolean): string | und
   const one = alreadyCopied === 1;
   return (
     'not anonymized by this run: if that earlier run did not anonymize, ' +
-    `${one ? 'it keeps' : 'they keep'} the source's personal data; take that run back and run ` +
+    `${one ? 'it keeps' : 'they keep'} the source's personal data; delete what that run created and run ` +
     `this again, or mask ${one ? 'it' : 'them'} in the target with Data operations`
   );
 }

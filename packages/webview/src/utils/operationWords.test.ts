@@ -27,7 +27,7 @@ describe('operationText', () => {
 
   it('says a run and its step in the language of the panel, the counts and the object kept', async () => {
     const removal =
-      'Removing 1 record(s) and file(s) a Sync run created, and giving 3 record(s) it wrote over ' +
+      'Deleting 1 record(s) and file(s) a Sync run created, and giving 3 record(s) it wrote over ' +
       'or deleted their values back';
     await i18n.changeLanguage('fr');
     expect(operationText(i18n.t, removal)).toBe(

@@ -879,7 +879,7 @@ describe('sandforge-sync --checkpoint-first', () => {
     expect(readRunSummary(out.join(''))).toEqual({
       refusal:
         'is the summary of a run refused before its first write (CHECKPOINT_REFUSED), which ' +
-        'wrote nothing to the target: there is nothing of it to remove.',
+        'wrote nothing to the target: there is nothing of it to delete.',
     });
   });
 

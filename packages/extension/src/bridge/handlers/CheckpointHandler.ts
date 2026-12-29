@@ -1135,25 +1135,25 @@ export class CheckpointHandler implements DomainHandler {
       const swept = await store.sweep();
       for (const gone of swept.checkpoints) {
         this.deps.log(
-          `[INFO] Removed checkpoint '${gone.name}' of ${gone.alias ?? gone.organizationId}, taken ` +
+          `[INFO] Deleted checkpoint '${gone.name}' of ${gone.alias ?? gone.organizationId}, taken ` +
             `${gone.takenAt}: kept until ${gone.expiresAt}` +
             (gone.undoUntil !== undefined
-              ? `; the undo of its last rewind, open until ${gone.undoUntil}, went with it`
+              ? `; the undo of its last rewind, open until ${gone.undoUntil}, was deleted with it`
               : ''),
         );
       }
       for (const gone of swept.journals) {
         this.deps.log(
-          `[INFO] Removed the journal of rewind ${gone.rewindId} of checkpoint '${gone.name}': ` +
+          `[INFO] Deleted the journal of rewind ${gone.rewindId} of checkpoint '${gone.name}': ` +
             `it could be undone until ${gone.undoUntil}`,
         );
       }
       for (const org of swept.skipped) {
-        this.deps.log(`[INFO] Checkpoints of ${org} not swept: a take, a rewind or an undo runs`);
+        this.deps.log(`[INFO] Checkpoints of ${org} not deleted: a take, a rewind or an undo runs`);
       }
       if (swept.checkpoints.length > 0) this.checkpointsChanged();
     } catch (err: unknown) {
-      this.deps.log(`[WARN] Expired checkpoints were not removed: ${extractErrorMessage(err)}`);
+      this.deps.log(`[WARN] Expired checkpoints were not deleted: ${extractErrorMessage(err)}`);
     }
   }
 
@@ -3705,7 +3705,7 @@ export class CheckpointHandler implements DomainHandler {
       // Named as the sweep names the journals it deletes.
       for (const gone of result.removedJournals ?? []) {
         this.deps.log(
-          `[INFO] Removed the journal of rewind ${gone.rewindId} of checkpoint '${gone.name}': ` +
+          `[INFO] Deleted the journal of rewind ${gone.rewindId} of checkpoint '${gone.name}': ` +
             'Undo reaches the last rewind of the org alone',
         );
       }

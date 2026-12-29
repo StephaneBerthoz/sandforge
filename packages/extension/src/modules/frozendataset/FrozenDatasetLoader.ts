@@ -640,7 +640,7 @@ function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): str
             ')',
         ]
       : []),
-    ...(purged > 0 ? [`purged ${purged} record(s) that earlier loads created`] : []),
+    ...(purged > 0 ? [`deleted ${purged} record(s) that earlier loads created`] : []),
   ].join(' and ');
   let named: string;
   if (notKept !== undefined) {
@@ -651,8 +651,8 @@ function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): str
   } else {
     named =
       created > 0
-        ? 'What it created is kept in the mapping: a removal takes it back, and a reload purges it or finds it again.'
-        : 'What the earlier loads created and it did not purge is still named in the mapping, for a removal or the next reload.';
+        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.'
+        : 'What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.';
   }
   return left === ''
     ? `before it had written the whole dataset. ${named}`
@@ -2567,7 +2567,7 @@ export class FrozenDatasetLoader {
           phase: 'reload',
           status: 'started',
           progress: 23,
-          message: 'Purging what earlier loads created',
+          message: 'Deleting what earlier loads created',
         });
         const plan = await this.planPurge(orgId, previousLoads, mapping);
         // What it finds hanging from what it purges would go with it: refused
@@ -4649,7 +4649,7 @@ export class FrozenDatasetLoader {
         inSight.has(recordKey(id)),
       );
       const notChecked = failure
-        ? `Not checked: not read back once the purge was through, to tell whether a parent deleted after it took it along — ${failure}`
+        ? `Not checked: not read back once the purge was through, to tell whether deleting a parent after it deleted it too — ${failure}`
         : `Not checked: the purge could not read it before its delete, nor after — gone, or out of the session's sight`;
       const uncheckedKeys = new Set(unchecked.map(recordKey));
       for (const entry of purge.failures) {

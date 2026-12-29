@@ -274,7 +274,7 @@ describe('loadCallLines', () => {
 
     expect(lines).toEqual([
       '  the load stopped during a call of 150 Contact row(s), whose records no file names; a ' +
-        'removal of it ran on 2026-10-02T08:00:00.000Z, and what it took of them is not ' +
+        'removal of it ran on 2026-10-02T08:00:00.000Z, and what it deleted of them is not ' +
         "recorded: --sweep-list shows what is left of what the load's user created in its window",
     ]);
     expect(lines.join('\n')).not.toContain('and stay');

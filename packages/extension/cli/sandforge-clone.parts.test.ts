@@ -548,9 +548,9 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
       heldByOtherParts: [{ part: 1, objects: ['OpportunityLineItem', 'Quote'] }],
     });
     expect(stderr).toContain(
-      'of what this removal kept for records that stay, what the run\'s part 1 (its summary\'s "part") ' +
-        "holds — its OpportunityLineItem, Quote records — goes with --remove of that part's summary, " +
-        "once that part's own records are gone, without --include-changed",
+      "of what this removal kept for records that stay, what the run's part 1 (its summary's " +
+        '"part") holds — its OpportunityLineItem, Quote records — is deleted by --remove of that ' +
+        "part's summary, once that part's own records are gone, without --include-changed",
     );
     const resumed = await remove(s2, at('10:08:00'));
     expect(resumed.result.status).toBe('success');
@@ -784,8 +784,8 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(cutLines).toContain(
       '1 record(s) of the run kept for records created under them as its user after the last ' +
         "write of the run's part that wrote them, within a minute of them, by the target's " +
-        "automation or by hand (OpportunityContactRole): --sweep takes them with the run's " +
-        'records they hang from: the removal deletes those, and the org takes them along ' +
+        "automation or by hand (OpportunityContactRole): --sweep deletes them with the run's " +
+        'records they hang from: the removal deletes those, and the org deletes them along ' +
         "(--sweep-list shows them); a record made by hand as the run's user under the run's " +
         "records within a minute of them reads as the automation's, and one changed by hand " +
         "before the run's last write as unchanged: check the names before a --sweep",
@@ -796,19 +796,19 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     // the run … --sweep takes them first".
     expect(resumedLines).toContain(
       '2 record(s) of the run\'s part 0 (its summary\'s "part") kept for records created under ' +
-        "them as its user after that part's last write, within a minute of them, by the " +
-        "target's automation or by hand (OpportunityContactRole): a sweep of this summary looks " +
-        "in its own part's window alone, and leaves them; --remove of part 0's summary with " +
-        "--sweep takes them with the run's records they hang from: the removal deletes those, " +
-        "and the org takes them along (--remove of part 0's summary with --sweep-list shows " +
-        "them; a record made by hand as the run's user under the run's records within a minute " +
-        "of them reads as the automation's, and one changed by hand before the run's last " +
-        'write as unchanged: check the names before it), or delete them by hand, then remove the run ' +
+        "them as its user after that part's last write, within a minute of them, by the target's " +
+        'automation or by hand (OpportunityContactRole): a sweep of this summary looks in its ' +
+        "own part's window alone, and leaves them; --remove of part 0's summary with --sweep " +
+        "deletes them with the run's records they hang from: the removal deletes those, and the " +
+        "org deletes them along (--remove of part 0's summary with --sweep-list shows them; a " +
+        "record made by hand as the run's user under the run's records within a minute of them " +
+        "reads as the automation's, and one changed by hand before the run's last write as " +
+        'unchanged: check the names before it), or delete them by hand, then run the removal ' +
         'again; --preview says what of it their delete leaves changed since, which ' +
         '--include-changed takes',
     );
     expect(resumedLines.join('\n')).not.toContain('during the run');
-    expect(resumedLines.join('\n')).not.toMatch(/: --sweep takes them/);
+    expect(resumedLines.join('\n')).not.toMatch(/: --sweep deletes them/);
     expect(resumedLines.join('\n')).not.toContain('takes them first');
   });
 
@@ -848,8 +848,8 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(cutLines).toContain(
       '1 record(s) of the run kept for records created under them as its user after the last ' +
         "write of the run's part that wrote them, within a minute of them, by the target's " +
-        "automation or by hand (OpportunityContactRole): --sweep takes them with the run's " +
-        'records they hang from: the removal deletes those, and the org takes them along ' +
+        "automation or by hand (OpportunityContactRole): --sweep deletes them with the run's " +
+        'records they hang from: the removal deletes those, and the org deletes them along ' +
         "(--sweep-list shows them); a record made by hand as the run's user under the run's " +
         "records within a minute of them reads as the automation's, and one changed by hand " +
         "before the run's last write as unchanged: check the names before a --sweep",
@@ -880,7 +880,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
   /** What the cut part's sweep says of the resume's records, which it leaves. */
   const LEAVES_THE_RESUME =
     'a sweep of this summary leaves the 2 record(s) of the run\'s part 1 (its summary\'s "part"), ' +
-    "the run's own, never the target's automation's: --remove of that part's summary takes them";
+    "the run's own, never the target's automation's: --remove of that part's summary deletes them";
 
   it('the cut part’s --sweep-list, the resume having written under its opportunity within the minute: lists none of the resume’s records, and says the resume’s removal takes them', async () => {
     // The gate's resume wrote 51 s after the cut part's last write; here 48.
@@ -922,7 +922,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(stderr).toContain(
       "a sweep of this summary leaves the 1 record(s) of the run's part 1 (its summary's " +
         "\"part\"), the run's own, never the target's automation's: an earlier --remove of that " +
-        'part left them, which the removal of this summary takes up once its own records are gone',
+        'part left them, which the removal of this summary deletes once its own records are gone',
     );
   });
 
@@ -960,7 +960,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
   /** What the cut part's sweep says of the resume's records, the platform's copy of its line among them. */
   const LEAVES_THE_RESUME_AND_COPY =
     'a sweep of this summary leaves the 3 record(s) of the run\'s part 1 (its summary\'s "part"), ' +
-    "the run's own, never the target's automation's: --remove of that part's summary takes them";
+    "the run's own, never the target's automation's: --remove of that part's summary deletes them";
 
   it('the cut part’s --sweep-list, the resume within the minute: leaves the quote line the platform copied under the resume’s quote, though it points at the cut part’s product, and counts it the resume’s', async () => {
     // The gate's resume wrote 45 s after the cut part's product; here 48.
@@ -1195,8 +1195,8 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
 
   /** The words the gate's target had a sweep refused with, its records that dated the run gone. */
   const SWEEP_REFUSED =
-    'sweep refused: The target did not date this run’s writes: the window its automation ' +
-    'wrote in cannot be told, and nothing is swept.';
+    'sweep refused: The target did not date this run’s writes: the window its automation wrote ' +
+    'in cannot be told, and the sweep deletes nothing.';
 
   it('a --sweep-list a sweep would be refused for exits 3, as the refused sweep does, not 0 as an empty list', async () => {
     theRun();

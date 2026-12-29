@@ -261,7 +261,7 @@ describe('sandforge-clone, a run whose journal the disk refuses', () => {
       'What it wrote is in TGT. The journal does not name 3 Contact it created; the summary does. ' +
         'Free some space on that disk',
     );
-    expect(ran.stderr).toContain('--remove <file> --target TGT takes all of it back');
+    expect(ran.stderr).toContain('--remove <file> --target TGT deletes all of it');
     expect(ran.stderr).toContain('--resume <file> writes what is left, and nothing twice.');
   });
 

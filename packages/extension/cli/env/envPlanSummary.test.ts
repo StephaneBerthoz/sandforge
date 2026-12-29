@@ -124,7 +124,7 @@ describe('the summary of an env plan, in Markdown', () => {
       );
     expect(text('drifted')).toContain(
       'Records of cases stay in the org with the personal data a lower mode wrote (Account 2): ' +
-        "the job's log says what takes them back.",
+        "the job's log says what deletes them.",
     );
     expect(text('replace')).toContain('Records of cases would stay in the org with');
     expect(planSummaryMarkdown(plan())).not.toContain('personal data');

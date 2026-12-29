@@ -1953,7 +1953,7 @@ describe('FrozenDatasetHandler', () => {
           code: 'LOAD_CANCELLED',
           message:
             'The load was cancelled after it had created 2 record(s) (Account: 2). What it ' +
-            'created is kept in the mapping: a removal takes it back, and a reload purges it or ' +
+            'created is kept in the mapping: a removal deletes it, and a reload deletes it or ' +
             'finds it again.',
           written: 2,
         });
@@ -2581,7 +2581,7 @@ describe('FrozenDatasetHandler', () => {
             code: 'LOAD_CANCELLED',
             written: 0,
             message:
-              'The load was cancelled before it created or purged a record: the mapping is left ' +
+              'The load was cancelled before it created or deleted a record: the mapping is left ' +
               'as it was.',
           });
           expect(tracker.get(msg.id)?.status).toBe('cancelled');
@@ -3053,11 +3053,11 @@ describe('FrozenDatasetHandler', () => {
         // load wrote.
         expect(String(errors[0].payload.message)).toBe(
           'The last load stopped part way — it was cancelled, or failed once it had written — ' +
-            'and wrote no counting contract: the one in the sas counts an earlier load, and would ' +
-            'judge this one by it. Reload the dataset, which purges or finds again what the ' +
-            'stopped load wrote, or remove that load before loading the dataset again; then ' +
-            'verify. Loaded again without a reload, the dataset would go in beside what the ' +
-            'stopped load wrote.',
+            'and wrote no counting contract: the one in the sas counts an earlier load, and ' +
+            'would judge this one by it. Reload the dataset, which deletes or finds again what ' +
+            'the stopped load wrote, or delete what that load created before loading the dataset ' +
+            'again; then verify. Loaded again without a reload, the dataset would go in beside ' +
+            'what the stopped load wrote.',
         );
         expect(posted(deps, 'frozen:verify:result')).toEqual([]);
         // No verdict written anywhere.

@@ -599,11 +599,11 @@ describe('the undo of a rewind object by object', () => {
       refusal: {
         code: 'PERMISSIONS',
         message:
-          'Undo takes back what the rewind did to objects tester@example.com no longer holds ' +
-          'whole (Account: tester@example.com no longer has View All and Modify All on ' +
-          'Account), and is not begun to be left part way. Undo it once the user has View All ' +
-          'and Modify All on them again, or as a user with View All Data and Modify All Data. ' +
-          'No record was written.',
+          'Undo reverses what the rewind did to objects tester@example.com no longer holds whole ' +
+          '(Account: tester@example.com no longer has View All and Modify All on Account), and ' +
+          'is not begun to be left part way. Undo it once the user has View All and Modify All ' +
+          'on them again, or as a user with View All Data and Modify All Data. No record was ' +
+          'written.',
       },
     });
     expect(stateOf(t.org)).toEqual(before);

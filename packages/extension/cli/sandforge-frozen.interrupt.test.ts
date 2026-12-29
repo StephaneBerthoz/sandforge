@@ -247,7 +247,7 @@ describe('sandforge-frozen remove stopped while it reads, before its question', 
         '(Ctrl-C again ends it at once)\n',
     );
     expect(said).toContain(
-      'interrupted: the removal stopped before it deleted anything, and `remove` again takes ' +
+      'interrupted: the removal stopped before it deleted anything, and `remove` again deletes ' +
         'the records of the load\n',
     );
     expect(said).not.toContain('says what it wrote');
@@ -257,8 +257,8 @@ describe('sandforge-frozen remove stopped while it reads, before its question', 
 
   it('keeps for a removal stopped once it deletes the line that says what it deleted is recorded', () => {
     expect(frozenInterruptedLine('remove', true)).toBe(
-      'interrupted: the removal stopped before it was through; what it deleted is recorded, ' +
-        'and `remove` again takes what it left',
+      'interrupted: the removal stopped before it was through; what it deleted is recorded, and ' +
+        '`remove` again deletes what it left',
     );
   });
 });

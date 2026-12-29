@@ -67,7 +67,7 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
     });
 
     expect(settled.settled).toBe(false);
-    expect(settled.line).toContain('2 tied to the run, which --sweep takes');
+    expect(settled.line).toContain('2 tied to the run, which --sweep deletes');
     expect(store.settleInFlight).not.toHaveBeenCalled();
   });
 

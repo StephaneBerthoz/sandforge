@@ -559,7 +559,8 @@ const LIKELY_WORDS: Readonly<Record<DataOpsEmptyLikelyRefusalCode, string>> = {
     'activated order(s) left as they are: what blocks keeps too many records to tell those ' +
     'under them apart, so none is set back to Draft, and what each hangs from is refused',
   standardPriceBook: 'the standard price book: kept, never deleted',
-  directContactRelation: 'direct relation(s) of a contact to its account: they are deleted with the contact',
+  directContactRelation:
+    'direct relation(s) of a contact to its account: they are deleted with the contact',
   relatedToOtherAccounts:
     'relation(s) of contacts to other accounts: deleted first, as Salesforce refuses an account ' +
     'while one of its contacts is related to another',

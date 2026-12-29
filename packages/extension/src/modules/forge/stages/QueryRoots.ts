@@ -471,7 +471,7 @@ export function rootsPlanGoneStop(objectApiName: string): ForgeGateStop {
     code: 'ROOTS_PLAN_GONE',
     message:
       'The run this one resumes cloned the records a query chose, and its journal does not name ' +
-      'them: reading the query again could choose others. Remove what it wrote, then run the ' +
+      'them: reading the query again could choose others. Delete what it wrote, then run the ' +
       `clone again. ${NOTHING_WRITTEN}`,
     ...(rootsOf(objectApiName).roots ? { roots: { objectApiName, plan: 'gone' as const } } : {}),
   };

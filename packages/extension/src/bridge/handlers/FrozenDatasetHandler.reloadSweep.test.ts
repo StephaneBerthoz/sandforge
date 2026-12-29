@@ -353,7 +353,7 @@ describe('a reload asked to sweep what the automation made for the loads it repl
     });
   });
 
-  it('ends partial, never a success, when Production Guard refused the sweep, and takes nothing of it', async () => {
+  it('ends partial, never a success, when Production Guard refused the sweep, and settles nothing of it', async () => {
     const guard = new ProductionGuard();
     const check = guard.check.bind(guard);
     vi.spyOn(guard, 'check').mockImplementation((request) =>

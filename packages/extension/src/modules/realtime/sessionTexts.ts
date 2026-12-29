@@ -53,7 +53,7 @@ export const SESSION_TEXTS = {
   heldDroppedOne:
     '1 change held for a decision was not applied: the session that held it has stopped.',
   notAllKept:
-    'What the session wrote could not all be kept ({reason}): removing it may leave some of it in ' +
+    'What the session wrote could not all be kept ({reason}): deleting it may leave some of it in ' +
     'the target.',
 
   // What became of a decision on a held change.

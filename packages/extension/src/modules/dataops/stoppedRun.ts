@@ -51,7 +51,7 @@ export function givenUpMessage(
   const snapshotId = `${runId}-snapshot`;
   const back =
     runId !== undefined && said.isKept(snapshotId)
-      ? ` ${asASentence(said.restore(snapshotId))} until the retention removes it.`
+      ? ` ${asASentence(said.restore(snapshotId))} until the retention deletes it.`
       : '';
   return (
     `${run} given up: no resume carries it on. What it masked stays masked.${back} The records ` +

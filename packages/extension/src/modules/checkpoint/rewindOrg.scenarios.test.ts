@@ -475,8 +475,8 @@ const CASE_COMPARED = [...COMPARED, 'Subject'];
 
 /** What a rewind says of a record it kept for the records hanging from it that it does not delete. */
 const KEPT_FOR = (holders: string): string =>
-  `Kept: records it does not delete hang from it (${holders}), and its deletion would take ` +
-  'them along.';
+  `Kept: records it does not delete hang from it (${holders}), and its deletion would delete ` +
+  'them too.';
 
 describe('the deletion boundary (B1)', () => {
   it('keeps, and names, a parent created since that a checkpoint child was moved under when the child’s give-back is refused, never deleting the child, and sends back to the bin what was brought back since', async () => {

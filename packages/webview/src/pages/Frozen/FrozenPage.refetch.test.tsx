@@ -205,8 +205,8 @@ describe('FrozenPage — the status it reads again', () => {
 
     answer(removal, 'frozen:remove:error', {
       message:
-        'Another load was recorded since this one was shown, and nothing was removed: check ' +
-        'what a removal takes now, then confirm it again.',
+        'Another load was recorded since this one was shown, and nothing was deleted: check what ' +
+        'a removal takes now, then confirm it again.',
       code: 'LOAD_CHANGED',
       retryable: false,
     });

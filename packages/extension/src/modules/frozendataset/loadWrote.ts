@@ -57,12 +57,12 @@ export function mayHaveBeenWrittenPart(journal: Pick<LoadJournal, 'unanswered'> 
  */
 export function cancelledBeforeItNamed(calls: readonly FrozenCallUnanswered[] = []): string {
   if (calls.length === 0) {
-    return ' before it created or purged a record: the mapping is left as it was.';
+    return ' before it created or deleted a record: the mapping is left as it was.';
   }
   const rows = calls.map((call) => `${call.rows} ${call.objectApiName} row(s)`).join(', ');
   return (
     `: ${calls.length === 1 ? 'a call' : `${calls.length} calls`} of ${rows} had no answer, and ` +
-    'the target may hold them. No other record was created or purged, and the mapping is left as ' +
+    'the target may hold them. No other record was created or deleted, and the mapping is left as ' +
     `it was. The next load is refused until ${calls.length === 1 ? 'that call is' : 'those calls are'} ` +
     'settled, and says how.'
   );

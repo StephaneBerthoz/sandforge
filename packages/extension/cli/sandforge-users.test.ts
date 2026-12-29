@@ -1374,7 +1374,7 @@ describe('a removal', () => {
     // With no --yes, no question either: it would be answered for nothing.
     for (const flags of [[], ['--preview'], ['--yes']]) {
       expect(await run('remove', '--org', 'uat', '--run', '1', ...flags, '--json')).toBe(1);
-      refusedWith('run 1 is still writing: remove it once it has ended');
+      refusedWith('run 1 is still writing: undo it once it has ended');
     }
     const replace = ['--org', 'uat', '--config', config, '--replaces', '1', '--json'];
     expect(await run('plan', ...replace)).toBe(1);
@@ -1531,7 +1531,7 @@ describe('a removal', () => {
         'Standard User: its profile was changed since the run, to Standard User: ' +
         '--include-changed puts Standard Platform User back\n',
     );
-    expect(stdout).toContain('Run 1 of the users of uat can be taken back. Nothing was written.');
+    expect(stdout).toContain('Run 1 of the users of uat can be undone. Nothing was written.');
 
     expect(await run(...line, '--preview', '--accept-automation', '--json')).toBe(0);
     const json = answer();
@@ -1590,7 +1590,7 @@ describe('a removal', () => {
       ],
       preview: true,
     });
-    expect(stderr).toContain('Run 1 of the users of uat can be taken back. Nothing was written.');
+    expect(stderr).toContain('Run 1 of the users of uat can be undone. Nothing was written.');
     orgRuns.objects = [
       {
         objectApiName: 'User',

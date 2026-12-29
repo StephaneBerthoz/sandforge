@@ -47,17 +47,17 @@ describe('what a Frozen load wrote, or may have', () => {
 
   it('says of a cancelled load that it wrote nothing only when each call was answered', () => {
     expect(cancelledBeforeItNamed()).toBe(
-      ' before it created or purged a record: the mapping is left as it was.',
+      ' before it created or deleted a record: the mapping is left as it was.',
     );
     expect(cancelledBeforeItNamed([ACCOUNTS])).toBe(
       ': a call of 2 Account row(s) had no answer, and the target may hold them. No other record ' +
-        'was created or purged, and the mapping is left as it was. The next load is refused until ' +
-        'that call is settled, and says how.',
+        'was created or deleted, and the mapping is left as it was. The next load is refused ' +
+        'until that call is settled, and says how.',
     );
     expect(cancelledBeforeItNamed([ACCOUNTS, { objectApiName: 'Contact', rows: 1 }])).toBe(
       ': 2 calls of 2 Account row(s), 1 Contact row(s) had no answer, and the target may hold ' +
-        'them. No other record was created or purged, and the mapping is left as it was. The next ' +
-        'load is refused until those calls are settled, and says how.',
+        'them. No other record was created or deleted, and the mapping is left as it was. The ' +
+        'next load is refused until those calls are settled, and says how.',
     );
   });
 });

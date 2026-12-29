@@ -414,7 +414,7 @@ export async function deletePass(
     if (unchecked.length > 0) {
       ledger.note(
         `Not checked: ${unchecked.length} refused record(s) could not be read back once the ` +
-          `rest had gone, to tell whether a parent deleted after them took them along` +
+          `rest had gone, to tell whether deleting a parent after them deleted them too` +
           (failure ? ` — ${failure}` : '.'),
       );
     }

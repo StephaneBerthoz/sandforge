@@ -682,9 +682,9 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       .filter((message) => message.type === 'sync:remove:error');
     expect(refusal?.payload).toMatchObject({ code: 'NOTHING_TO_REMOVE' });
     expect(refusal?.payload.message).toBe(
-      "This run's file names nothing it created to remove. A call of Contact, sent " +
-        '2026-09-20 10:02 UTC, was settled as you accepted on 2026-09-20 11:30 UTC: what it ' +
-        'may have written is in the org, in no file.',
+      "This run's file names nothing it created to delete. A call of Contact, sent 2026-09-20 " +
+        '10:02 UTC, was settled as you accepted on 2026-09-20 11:30 UTC: what it may have ' +
+        'written is in the org, in no file.',
     );
   });
 
@@ -915,7 +915,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     const said = removed()?.inFlightCall?.said ?? '';
     expect(said).toContain(
       "2 tied to nothing, which the removal's sweep with its box for what is tied to nothing " +
-        "ticked takes unless hand work is seen; the sweep's list in the removal's confirmation " +
+        "ticked deletes unless hand work is seen; the sweep's list in the removal's confirmation " +
         'lists them',
     );
     expect(said).not.toMatch(/--sweep/);

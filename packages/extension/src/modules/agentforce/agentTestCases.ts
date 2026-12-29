@@ -314,6 +314,6 @@ function specDescription(packId: string, seed: number, runId: string | undefined
   const run = runId !== undefined ? `, written by the seed run ${runId}` : '';
   return (
     `SandForge scenario ${packId}, seed ${seed}${run}. Its cases are about the records that run ` +
-    'wrote: once it is removed, they are about none.'
+    'wrote: once those are deleted, they are about none.'
   );
 }

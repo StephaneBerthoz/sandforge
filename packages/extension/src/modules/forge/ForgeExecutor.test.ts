@@ -2557,8 +2557,8 @@ describe('ForgeExecutor', () => {
                 'ECONNRESET',
                 'The call was sent and its answer never came back: the target may hold any of ' +
                   'these records, and which of them is unknown. Counted as failed and never sent ' +
-                  'again, they are not among the records the run created, which removing its ' +
-                  'records takes back.',
+                  'again, they are not among the records the run created, which its removal ' +
+                  'deletes.',
               ],
             },
           ],

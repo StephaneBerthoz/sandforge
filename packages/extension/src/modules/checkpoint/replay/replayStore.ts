@@ -409,7 +409,7 @@ export function replaysInPlaceWords(entries: readonly ReplayEntry[]): string | u
   return (
     `${inPlace.length === 1 ? 'A replay' : `${inPlace.length} replays`} of it ` +
     `${inPlace.length === 1 ? 'is' : 'are'} still in place: ${each}. Deleting the checkpoint ` +
-    'leaves them there, and each replay is still removed without it.'
+    'leaves them there, and the records of each replay can still be deleted without it.'
   );
 }
 

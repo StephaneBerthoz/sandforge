@@ -100,7 +100,7 @@ export class ChangedBefore {
     return [...this.failed].map(
       ([objectApiName, reason]) =>
         `What changed in ${objectApiName} just before the rewind wrote could not be read ` +
-        `(${reason}): what differs in it is left as it is, and named. Rewind again to take it.`,
+        `(${reason}): what differs in it is left as it is, and named. Rewind again to undo it.`,
     );
   }
 

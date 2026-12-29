@@ -2867,8 +2867,8 @@
     "filesPastRun_other": "{{count}} files past the {{size}} MB a run copies, not copied: the next run copies them.",
     "attachmentsLeft_one": "{{count}} legacy attachment the source changed since it was copied, left as copied: replacing one deletes its earlier copy, and this run may not delete in the target.",
     "attachmentsLeft_other": "{{count}} legacy attachments the source changed since they were copied, left as copied: replacing one deletes its earlier copy, and this run may not delete in the target.",
-    "filesMapFull_one": "{{count}} file not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Removing an earlier run of it frees the entries of the files that run copied: Delete what this run created on its History entry, or --remove on the command line.",
-    "filesMapFull_other": "{{count}} files not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Removing an earlier run of it frees the entries of the files that run copied: Delete what this run created on its History entry, or --remove on the command line.",
+    "filesMapFull_one": "{{count}} file not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Deleting what an earlier run of it created frees the entries of the files that run copied: Delete what this run created on its History entry, or --remove on the command line.",
+    "filesMapFull_other": "{{count}} files not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Deleting what an earlier run of it created frees the entries of the files that run copied: Delete what this run created on its History entry, or --remove on the command line.",
     "andThen": "{{first}}; {{rest}}",
     "mayNotComeBack_one": "Up to {{count}} record of {{object}} would be deleted before a record it hangs from or names, which the run would delete too: Salesforce does not restore it from the recycle bin, so the removal of the run could not bring it back. Export it first to keep it.",
     "mayNotComeBack_other": "Up to {{count}} records of {{object}} would be deleted before a record they hang from or name, which the run would delete too: Salesforce restores none of those from the recycle bin, so the removal of the run could not bring them back. Export them first to keep them.",
@@ -5198,7 +5198,7 @@
       "step3": "Click Draft rules from the org, approve the fields to keep, then click Run extraction.",
       "step4": "On the Load tab, pick the Target org (sandbox) to fill, then click Run load.",
       "step5": "Read the Post-load verification that follows the load; Verify runs it again.",
-      "tip": "Simulate writes nothing, no load goes into production, and a load cut short can have the next refused: settle it in Delete the last load's records."
+      "tip": "Simulate writes nothing, no load goes into production, and a load cut short can block the next: settle it in Delete the last load's records."
     },
     "compare": {
       "step1": "Pick the Source Org and a different Target Org; Org overview then reads both, with no comparison.",
@@ -8024,7 +8024,7 @@
       "sourceNote": "(source of this dataset)",
       "targetIsSource": "{{org}} is the org this dataset was extracted from: pick another sandbox.",
       "reloadConfirm": {
-        "title": "Load the dataset again into {{org}}",
+        "title": "Load the same data again into {{org}}",
         "description_one": "This reload deletes from {{org}} {{count}} record that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "description_other": "This reload deletes from {{org}} {{count}} records that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "deactivate_one": "It deactivates {{count}} more, of an object the platform does not delete.",

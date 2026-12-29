@@ -38,7 +38,7 @@ describe('cliEarlierRuns', () => {
     const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord('MY ORG')}`;
 
     expect(cliEarlierRuns(runs, undefined, 'MY ORG').wayOut(file, new Set(['call']))).toBe(
-      `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+      `list what it left with ${removal} --sweep-list, then delete or give it back with ${removal} --sweep`,
     );
     expect(cliEarlierRuns(runs, undefined, 'MY ORG').wayOut(file, new Set(['job']))).toContain(
       `${removal} --sweep-list`,
@@ -52,7 +52,7 @@ describe('cliEarlierRuns', () => {
     expect(
       cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['broken']), { inHistory: true }),
     ).toBe(
-      `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+      `list what it left with ${removal} --sweep-list, then delete or give it back with ${removal} --sweep`,
     );
   });
 
@@ -70,8 +70,8 @@ describe('cliEarlierRuns', () => {
     ).toContain(
       `; when nothing the run created is left in the org to date a call's window, ${removal} ` +
         `--accept-unread-call Contact@${at} settles it at your word, deleting nothing of the ` +
-        'call, as that removal takes back the rest of the run: what it wrote over given back, ' +
-        'what it deleted brought back',
+        'call, as that removal undoes the rest of the run: what it wrote over given back, what ' +
+        'it deleted brought back',
     );
   });
 
@@ -79,7 +79,7 @@ describe('cliEarlierRuns', () => {
     const file = runs.pathOf('sandforge-sync-1');
 
     expect(cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['unpaired']))).toBe(
-      `take it back with ${commandOf('sync')} --remove ${typedWord(file)} --target TGT`,
+      `delete or give back what it wrote with ${commandOf('sync')} --remove ${typedWord(file)} --target TGT`,
     );
   });
 });

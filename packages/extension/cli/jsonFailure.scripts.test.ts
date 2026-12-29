@@ -753,7 +753,7 @@ describe.skipIf(process.platform === 'win32')(
         expect(created, ran.stderr).toEqual(['Account']);
         expect(ran.code, ran.stderr).toBe(1);
         expect(ran.stderr).toMatch(
-          /the run stopped on an error; what it created is kept in \S+, and --remove \S+ takes it back/,
+          /the run stopped on an error; what it created is kept in \S+, and --remove \S+ deletes it/,
         );
         expect(ran.stderr).not.toContain('refused (');
         const { refused } = JSON.parse(ran.stdout) as {

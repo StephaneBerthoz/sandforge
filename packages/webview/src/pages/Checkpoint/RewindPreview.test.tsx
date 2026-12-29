@@ -327,7 +327,7 @@ describe('RewindPreview', () => {
       'Contact: 2 records come back with their parent record.',
       'Contact: 4 field values to restore.',
       'Contact: 1 record created since and deleted with a parent the rewind brings back comes back with it, then is deleted.',
-      'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
+      'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint under it: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
     ]);
   });
 

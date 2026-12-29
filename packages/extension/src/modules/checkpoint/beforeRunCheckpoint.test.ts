@@ -609,8 +609,8 @@ describe('beforeRunEstimateOf', () => {
       code: 'NOTHING_HELD',
       message:
         'The checkpoint before the run would hold none of the objects the run writes, so a ' +
-        'rewind to it could take nothing of the run back. Contact: The org has no object of ' +
-        'this name. Account: Left out as asked. No record was read.',
+        'rewind to it could undo nothing of the run. Contact: The org has no object of this ' +
+        'name. Account: Left out as asked. No record was read.',
     });
     // One object the run writes held, and the take's own refusal stands.
     expect(

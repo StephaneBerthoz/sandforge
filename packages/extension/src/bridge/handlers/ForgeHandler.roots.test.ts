@@ -556,7 +556,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
         const roots = said.filter((line) => line.startsWith('Forge roots:'));
         expect(roots).toEqual([
           expect.stringMatching(
-            /^Forge roots: the roots of past simulations were not all swept: 1 removed, 1 left \(loop\.json: .*ELOOP/,
+            /^Forge roots: the roots of past simulations were not all deleted: 1 deleted, 1 left \(loop\.json: .*ELOOP/,
           ),
         ]);
       },
@@ -828,9 +828,9 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(refusal['code']).toBe('RUN_WRITING');
       expect(String(refusal['message'])).toBe(
         'The run forge-run-kept still writes this journal: started from the command line to TGT ' +
-          'at 2026-11-14T14:02:00.000Z (process 4242 on elsewhere). Removing its records now ' +
-          'would delete under it what it goes on writing; remove them once it has ended. Stop it ' +
-          'with Ctrl-C in the terminal it runs in, or let it end. Nothing was read or written.',
+          'at 2026-11-14T14:02:00.000Z (process 4242 on elsewhere). A removal now would delete ' +
+          'under it what it goes on writing; delete its records once it has ended. Stop it with ' +
+          'Ctrl-C in the terminal it runs in, or let it end. Nothing was read or written.',
       );
       expect(holder.mock.calls[0]?.[0]).toContain('forge-run-kept');
     });

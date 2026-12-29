@@ -728,25 +728,23 @@ ${CHANGED_RULE_HELP}
                          tasks, events, feed, email messages, notes, case
                          comments, and the objects the target's flows create.
                          What a record of the run points at by a lookup the
-                         org refuses the delete for is deleted once that
-                         record is. The window runs from a second
-                         before the run's first write — its first call, an
-                         update before anything was created included, which
-                         the summary dates by this machine's clock, read on
-                         the org's — to a minute after its last write: the
-                         last record it created, read back from the org, or
-                         a later call, an update included, as the summary
-                         dates it. Listed and kept: what is tied to the run
-                         but came later, up to 15 minutes, or as the org's
-                         Automated Process user; and what the run's user
-                         created in the window tied to nothing of the run.
-                         What anyone changed more than 2 s after the run's
-                         last write, and after its own creation, stays — the
-                         run's user and its automation too — unless
-                         --include-changed, and the sweep then ends partial,
-                         exit 3; a change made before the run's last write
-                         reads as unchanged
-                                                           (default: off)
+                         org refuses the delete for is deleted once that record
+                         is. The window runs from a second before the run's
+                         first write — its first call, an update before
+                         anything was created included, which the summary dates
+                         by this machine's clock, read on the org's — to a
+                         minute after its last write: the last record it
+                         created, read back from the org, or a later call, an
+                         update included, as the summary dates it. Listed and
+                         kept: what is tied to the run but came later, up to 15
+                         minutes, or as the org's Automated Process user; and
+                         what the run's user created in the window tied to
+                         nothing of the run. What anyone changed more than 2 s
+                         after the run's last write, and after its own
+                         creation, stays — the run's user and its automation
+                         too — unless --include-changed, and the sweep then
+                         ends partial, exit 3; a change made before the run's
+                         last write reads as unchanged     (default: off)
   --sweep-late           with --sweep, delete too what it lists as made late;
                          with --sweep-list, say what it would delete; refused
                          when a run whose records nothing names (Autopilot,
@@ -3854,7 +3852,8 @@ export function readRunSummary(text: string): { summary: RunSummary } | { refusa
   }
   if (parsed.data.dryRun === true) {
     return {
-      refusal: 'is the summary of a dry run, which wrote nothing: there is nothing to delete or give back.',
+      refusal:
+        'is the summary of a dry run, which wrote nothing: there is nothing to delete or give back.',
     };
   }
   if (!parsed.data.created) {
@@ -3916,7 +3915,7 @@ export function removalRefusal(
     : 'IsSandbox false, and no edition';
   return (
     `${alias} is a production org (its Organization record says ${said}): ${tool} ` +
-    'removes records from sandboxes and Developer Edition orgs only. Nothing was deleted.'
+    'deletes records of sandboxes and Developer Edition orgs only. Nothing was deleted.'
   );
 }
 

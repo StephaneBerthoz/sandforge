@@ -360,7 +360,7 @@ describe('a seed run without the environment’s lines', () => {
       [
         ...LOGGED,
         'executing… (REAL)',
-        `run file: ${RUN_FILE} (--remove ${runWord()} takes back what the run creates)`,
+        `run file: ${RUN_FILE} (--remove ${runWord()} deletes what the run creates)`,
         '  Asset: 3 written, 0 refused',
         '',
         NOT_OBSERVED,
@@ -410,7 +410,7 @@ describe('a seed run without the environment’s lines', () => {
       [
         ...LOGGED,
         'executing… (REAL)',
-        `run file: ${RUN_FILE} (--remove ${runWord()} takes back what the run creates)`,
+        `run file: ${RUN_FILE} (--remove ${runWord()} deletes what the run creates)`,
         '  Asset: 3 written, 0 refused',
         '',
         'status:  success',
@@ -442,7 +442,7 @@ describe('a seed run without the environment’s lines', () => {
         'sandforge-seed-00000000-0000-4000-8000-000000000000.ndjson',
       );
       expect(stdout.join('')).toContain(
-        `(--remove ${typedWord(file)} takes back what the run creates)`,
+        `(--remove ${typedWord(file)} deletes what the run creates)`,
       );
       expect(stdout.join('')).toContain(`--remove ${typedWord(file)} takes them back`);
       expect(seedInterruptedLine(file)).toContain(`--remove ${typedWord(file)} takes it back`);

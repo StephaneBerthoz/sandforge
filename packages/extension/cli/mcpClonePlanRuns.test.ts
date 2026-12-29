@@ -40,11 +40,11 @@ describe('a run of a plan its script refused', () => {
     expect(words).toEqual([
       'The run was not taken up (STORAGE_EXCEEDED), and this call wrote nothing. The part of ' +
         `plan "${receipt.id}" written before is still in TGT: its journal is ${JOURNAL}.`,
-      `run_remove with module "forge", org "TGT" and run "${JOURNAL}" takes that part back: ` +
+      `run_remove with module "forge", org "TGT" and run "${JOURNAL}" takes that part wrote: ` +
         'preview: true first says what it would delete. Then clone_org_plan again with the same ' +
         'parameters says what a clone would write now; show the person its question, then ' +
-        'clone_org with its plan. Written with that part still there, the new plan would put ' +
-        'its records in TGT twice.',
+        'clone_org with its plan. Written with that part still there, the new plan would put its ' +
+        'records in TGT twice.',
       `Or, once TGT has the room named above, ${RESUME} takes the run up, writing nothing twice.`,
     ]);
   });
@@ -72,7 +72,7 @@ describe('a run of a plan its script refused', () => {
       refusedRunWords(receipt, JOURNAL, { code: 'RESUME_UNCERTAIN', retryAt: at }).words[0],
     ).toContain(`${RESUME} again from ${at}`);
     expect(refusedRunWords(receipt, JOURNAL, { code: 'RESUME_UNCERTAIN' }).words[0]).toContain(
-      `run "${JOURNAL}" takes it back`,
+      `run "${JOURNAL}" deletes what it wrote`,
     );
   });
 

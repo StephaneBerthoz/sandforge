@@ -85,8 +85,8 @@ describe('what a plan that would change nothing ends on', () => {
       personalDataLeft: [{ object: 'Account', records: 2 }],
     };
     const stays =
-      'Records of customers stay with the personal data a lower mode wrote, and an apply ends ' +
-      'in exit 3 while they are there: its line above names what takes them back.';
+      'Records of customers stay with the personal data a lower mode wrote, and an apply ends in ' +
+      'exit 3 while they are there: its line above names what deletes them.';
     expect(endOf(plan({ actions: [left] })).at(-1)).toBe(stays);
     expect(endOf(plan({ actions: [left, action('accounts', 'drifted')] })).at(-1)).toBe(
       `To apply it again: env apply with --replace accounts or --replace-drifted. ${stays}`,
@@ -171,14 +171,14 @@ describe('what a plan that would change nothing ends on', () => {
     expect(endOf(plan({ drift: differs }))).toEqual([
       'An apply would change nothing, but uat no longer holds the environment as applied: ' +
         'the whole org differs from the checkpoint after the last apply.',
-      'To take the whole org back to that checkpoint: env reset.',
+      'To rewind the whole org to that checkpoint: env reset.',
     ]);
     expect(endOf(plan({ actions: [action('accounts', 'drifted')], drift: differs }))).toEqual([
       'An apply would change nothing, but uat no longer holds the environment as applied: ' +
         '1 resource drifted (accounts), which an apply leaves as it is, and the whole org ' +
         'differs from the checkpoint after the last apply.',
-      'To apply it again: env apply with --replace accounts or --replace-drifted. ' +
-        'To take the whole org back to that checkpoint: env reset.',
+      'To apply it again: env apply with --replace accounts or --replace-drifted. To rewind the ' +
+        'whole org to that checkpoint: env reset.',
     ]);
   });
 

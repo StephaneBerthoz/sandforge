@@ -244,7 +244,7 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
-      "The ids of this run's records were kept in its journal, which is gone: they can no longer be removed, verified, retried against or exported from here.",
+      "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or exported from here.",
     code: 'JOURNAL_GONE',
     hint: 'journalGone',
     severity: 'warning',
@@ -579,7 +579,7 @@ describe('translateError in Forge', () => {
   it('says what to do about a run recorded before runs kept what they created, as of a run whose journal is gone', () => {
     expect(
       forge(
-        'This run was recorded before Forge kept what a run created: its records cannot be removed from the history.',
+        'This run was recorded before Forge kept what a run created: its records cannot be deleted from the history.',
         'NOT_RECORDED',
       ),
     ).toEqual({

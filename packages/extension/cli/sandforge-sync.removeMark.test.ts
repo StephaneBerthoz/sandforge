@@ -320,7 +320,7 @@ describe('sandforge-sync --remove, a job the org can no longer be asked about', 
     const saidBefore = stderr.length;
     await main(argv('--remove', file, '--target', 'TGT', '--json'));
     expect(stderr.slice(saidBefore)).toContain(
-      "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      "The run's file names nothing it created: there is nothing of it to delete from the file.",
     );
     expect(stderr.slice(saidBefore)).toContain(`  Bulk API job ${JOB} (Contact), sent `);
     expect(stderr.slice(saidBefore)).not.toContain('The run created nothing');

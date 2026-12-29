@@ -1910,16 +1910,16 @@ describe('what fires as a removal takes the run back', () => {
   it('names what fires on delete, with when, and on update of what it sets back to Draft', () => {
     expect(removalAutomationRefusal(automation, 'TGT', { drafted: ['Order'] })).toBe(
       'TGT runs automation on the records this removal deletes: Order: Apex trigger OrderTrigger ' +
-        '(before delete); Account: Apex trigger AccountCleanup (before and after delete). TGT runs ' +
-        'automation as this removal sets activated records back to Draft, the only way the ' +
+        '(before delete); Account: Apex trigger AccountCleanup (before and after delete). TGT ' +
+        'runs automation as this removal sets activated records back to Draft, the only way the ' +
         'platform deletes them: Order: flow "Order sync". Nothing was deleted. Add ' +
-        '--accept-automation to remove all the same, or turn that automation off in TGT first.',
+        '--accept-automation to delete all the same, or turn that automation off in TGT first.',
     );
   });
 
   it('says, before a removal deletes, per object what fires and when, and that nothing does when nothing does', () => {
     expect(removalAutomationLines(automation, 'TGT', ['Order', 'Account'], ['Order'])).toEqual([
-      'removal automation: what TGT runs as the removal takes the records back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  Order: set back to Draft before its delete: flow "Order sync"',
       '  Order: before delete: Apex trigger OrderTrigger',
       '  Account: before and after delete: Apex trigger AccountCleanup',
@@ -1934,7 +1934,7 @@ describe('what fires as a removal takes the run back', () => {
         ['Order'],
       ),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the records back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Order and Lead, the objects it deletes records of, nor on ' +
         'DuplicateRecordSet, which it reads for sets of those records to delete; nor on Order, ' +
         'set back to Draft before its delete',
@@ -1947,7 +1947,7 @@ describe('what fires as a removal takes the run back', () => {
         [],
       ),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the records back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  the Apex triggers could not be read: NO_ACCESS',
     ]);
   });
@@ -1971,7 +1971,7 @@ describe('what fires as a removal takes the run back', () => {
       },
     };
     expect(removalAutomationLines(publishing, 'TGT', ['Lead'], [])).toEqual([
-      'removal automation: what TGT runs as the removal takes the records back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Lead, the object it deletes records of, but their change events start ' +
         'what is named below',
       '  change data capture: TGT publishes a change event as a record of Lead is created, ' +
@@ -2058,14 +2058,14 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
     // A Sync run's removal brought records back and gave values back, and
     // the command line said nothing of what those writes fire.
     expect(removalStepsAutomationLines(automation, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  Contact: brought back from the recycle bin: Apex trigger ContactBack',
       '  Account: given back its values from before the run: flow "Account touch"',
       '  Order: set back to Draft before its delete: flow "Order sync"',
       '  Account: before and after delete: Apex trigger AccountCleanup',
     ]);
     expect(removalStepsAutomationLines({ ...automation, objects: [] }, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
         'brought back from the recycle bin; nor on Account, given back its values from before ' +
         'the run; nor on Order, set back to Draft before its delete',
@@ -2077,7 +2077,7 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         steps,
       ),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  the Apex triggers could not be read: NO_ACCESS',
     ]);
   });
@@ -2099,7 +2099,7 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
       },
     };
     expect(removalStepsAutomationLines(publishing, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
         'brought back from the recycle bin; nor on Account, given back its values from before ' +
         'the run; nor on Order, set back to Draft before its delete, but their change events ' +
@@ -2126,13 +2126,13 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         delete: ['Task', 'DuplicateRecordSet'],
       }),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Task, the object it deletes records of, nor on DuplicateRecordSet, ' +
         'which it reads for sets of those records to delete',
     ]);
     expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: ['Task'] })).toEqual(
       [
-        'removal automation: what TGT runs as the removal takes the run back',
+        'removal automation: what TGT runs as the removal deletes the records',
         '  nothing fires on Task, the object it deletes records of',
       ],
     );
@@ -2142,19 +2142,19 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         delete: ['Contact', 'Account', 'DuplicateRecordSet', 'Case'],
       }),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires on Contact, Account and Case, the objects it deletes records of, nor on ' +
         'DuplicateRecordSet, which it reads for sets of those records to delete',
     ]);
     // A Sync run that only wrote over records: no delete, its one step named.
     expect(removalStepsAutomationLines(quiet, 'TGT', { giveBack: ['Account', 'Account'] })).toEqual(
       [
-        'removal automation: what TGT runs as the removal takes the run back',
+        'removal automation: what TGT runs as the removal deletes the records',
         '  nothing fires on Account, given back its values from before the run',
       ],
     );
     expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: [] })).toEqual([
-      'removal automation: what TGT runs as the removal takes the run back',
+      'removal automation: what TGT runs as the removal deletes the records',
       '  nothing fires: it writes no record',
     ]);
   });
@@ -2167,7 +2167,7 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         'touch". TGT runs automation as this removal sets activated records back to Draft, the ' +
         'only way the platform deletes them: Order: flow "Order sync". TGT runs automation on ' +
         'the records this removal deletes: Account: Apex trigger AccountCleanup (before and ' +
-        'after delete). Nothing was written or deleted. Add --accept-automation to remove all ' +
+        'after delete). Nothing was written or deleted. Add --accept-automation to delete all ' +
         'the same, or turn that automation off in TGT first.',
     );
   });

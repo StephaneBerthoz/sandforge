@@ -539,9 +539,9 @@ describe('BatchWriter — a phone number kept for fiction the source held alread
       expect(said).toContain(fictionalNumberNote(['Phone'], 'replaced'));
       expect(said).toContain(
         'To have it written as a new record, give it another number in the source, or leave ' +
-          "Phone out of Contact's fields (--exclude Contact.Phone). If that record is the copy an " +
-          'earlier clone made of it, remove that clone first, or match the records by an External ' +
-          'ID (--upsert).',
+          "Phone out of Contact's fields (--exclude Contact.Phone). If that record is the copy " +
+          'an earlier clone made of it, delete what that clone created first, or match the ' +
+          'records by an External ID (--upsert).',
       );
       expect(said).not.toContain('anonymizes or cuts');
     });

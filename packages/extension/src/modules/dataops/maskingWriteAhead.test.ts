@@ -1108,7 +1108,7 @@ describe('what a resume reads before it carries a run on', () => {
     shutJournal('place');
 
     expect(() => journalsOf().giveUp('org-1', 'tpl-1')).toThrow(
-      `Nothing was given up: the journal of the run, ${journalFile()}, could not be removed (`,
+      `Nothing was given up: the journal of the run, ${journalFile()}, could not be deleted (`,
     );
     expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toMatchObject({ runId: 'run-1' });
 

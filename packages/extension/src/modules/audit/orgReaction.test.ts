@@ -311,7 +311,7 @@ describe('observeOrgReaction', () => {
 
     expect(lines.filter((line) => line.includes('ContentDocumentLink'))).toEqual([
       '  ContentDocumentLink not looked at: it keeps no creator or creation date, and its ' +
-        'records go with the records they belong to',
+        'records follow the records they belong to',
     ]);
     expect(lines).toContain('  could not look at 1 object(s): Asset');
   });

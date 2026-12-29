@@ -118,8 +118,8 @@ describe('the handoff note of Back into service', () => {
     // It named that checkpoint "what the testers start from".
     const before = noteOf({ replayedAt: '2026-11-18T13:00:00.000Z' });
     expect(before).toContain(
-      '- A checkpoint of the sandbox taken 2026-11-18T12:00:00Z, before the replay: a rewind to it ' +
-        'takes that back. Take another before the testers start.',
+      '- A checkpoint of the sandbox taken 2026-11-18T12:00:00Z, before the replay: a rewind to ' +
+        'it undoes that. Take another before the testers start.',
     );
     expect(before).not.toContain('what the testers start from');
     expect(noteOf({ replayedAt: '2026-11-18T11:00:00.000Z' })).toContain(
@@ -137,7 +137,7 @@ describe('the handoff note of Back into service', () => {
       at: '2026-11-18T16:00:00.000Z',
     });
     // It said "to do, last run 2, success." of a run its removal had undone.
-    expect(note).toContain('2. Users: to do, last run 2, success, taken back by its removal.');
+    expect(note).toContain('2. Users: to do, last run 2, success, undone by its removal.');
     expect(note).not.toContain('last run 2, success.');
   });
 

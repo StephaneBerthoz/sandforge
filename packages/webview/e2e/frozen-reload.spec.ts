@@ -219,7 +219,7 @@ test.describe('the Frozen page’s Reload, planned', () => {
     });
 
     const dialog = page.getByRole('dialog', {
-      name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+      name: `Load the same data again into ${QA_SANDBOX.alias}`,
     });
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
     await expect(dialog).toContainText(

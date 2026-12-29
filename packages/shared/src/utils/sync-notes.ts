@@ -694,8 +694,8 @@ const SENTENCES: readonly Wording[] = [
   wording('syncNotes.filesTooLarge', '{{count}} file(s) larger than {{size}} MB were not copied.'),
   wording(
     'syncNotes.filesGone',
-    '{{count}} file(s) an earlier run copied are no longer in the target, deleted there or gone ' +
-      'with a sandbox refresh: they count as not copied yet.',
+    '{{count}} file(s) an earlier run copied are no longer in the target, deleted there or ' +
+      '[by|gone with] a sandbox refresh: they count as not copied yet.',
   ),
   wording(
     'syncNotes.filesUnhung',
@@ -715,9 +715,10 @@ const SENTENCES: readonly Wording[] = [
   wording(
     'syncNotes.filesMapFull',
     '{{count}} file(s) were not copied: this configuration keeps the record of {{max}} copied ' +
-      'files at most, which it holds already. Removing an earlier run of it frees the entries of ' +
-      'the files that run copied: Remove what this run created on its History entry, or --remove ' +
-      'on the command line.',
+      'files at most, which it holds already. [Deleting what an earlier run of it created|' +
+      'Removing an earlier run of it] frees the entries of the files that run copied: ' +
+      '[Delete|Remove] what this run created on its History entry, or --remove on the command ' +
+      'line.',
   ),
   wording(
     'syncNotes.mayNotComeBack',

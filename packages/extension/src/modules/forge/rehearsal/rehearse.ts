@@ -265,7 +265,7 @@ export class RehearsalNotRolledBackError extends Error {
   ) {
     super(
       `A rehearsal call was not rolled back: the ${ids.length} record(s) it created stay in the ` +
-        `target (${ids.join(', ')}). The rehearsal stopped there; remove them from the target.`,
+        `target (${ids.join(', ')}). The rehearsal stopped there; delete them from the target.`,
     );
     this.name = 'RehearsalNotRolledBackError';
   }

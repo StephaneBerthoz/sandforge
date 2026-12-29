@@ -1123,7 +1123,7 @@ export function maskingToVerifyOf(
       message:
         `No backup or set of slices "${backupId}" of this org is kept on this machine: ` +
         (runOfSnapshot(backupId) !== undefined ? 'the run may have kept no value, ' : '') +
-        'the retention may have removed it, or it was taken from another org.',
+        'the retention may have deleted it, or it was taken from another org.',
     },
   };
   const raw = stores.meta(backupId);

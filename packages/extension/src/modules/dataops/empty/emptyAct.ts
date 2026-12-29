@@ -491,11 +491,11 @@ function noUndoRefusal(preview: EmptyPreview): DataOpsEmptyRefusal | undefined {
   return {
     code: 'NO_UNDO',
     message:
-      `${records} record(s) would stay gone after Undo ` +
+      `${records} record(s) would stay deleted after Undo ` +
       `(${named.slice(0, 5).join(', ')}${named.length > 5 ? ', …' : ''})` +
       (before
-        ? ': some go before a record they name, as Salesforce requires, and once both have ' +
-          'gone, Undo cannot bring them back'
+        ? ': some are deleted before a record they name, as Salesforce requires, and once both ' +
+          'are deleted, Undo cannot bring them back'
         : '') +
       `. Accept it to empty all the same, or leave those objects${related ? ', and Account,' : ''} out. ` +
       NOTHING_DELETED,
@@ -560,12 +560,12 @@ export function changedSince(confirmed: EmptyPreview, fresh: EmptyPreview): stri
     const then = before ? known(before.records) : 0;
     if (now === undefined) {
       if (then !== undefined)
-        changes.push(`what goes along of ${object.objectApiName} could not be counted again`);
+        changes.push(`what is deleted along of ${object.objectApiName} could not be counted again`);
       continue;
     }
     if (then !== undefined && now > then) {
       changes.push(
-        `${now.toLocaleString('en-US')} ${object.objectApiName} record(s) now go along, where the ` +
+        `${now.toLocaleString('en-US')} ${object.objectApiName} record(s) are now deleted along, where the ` +
           `simulation counted ${then.toLocaleString('en-US')}`,
       );
     }
@@ -1404,8 +1404,8 @@ export async function undoEmptyAct(
   if (journal.head.deleteMode === 'hard') {
     return unavailable(
       'UNDO_UNAVAILABLE',
-      `${ask.runId} deleted for good: Salesforce brings back nothing a hard delete took, what went ` +
-        'along included.',
+      `${ask.runId} deleted for good: Salesforce brings back nothing a hard delete deleted, along ` +
+        'with other records or not.',
     );
   }
   if (state.undone) return unavailable('UNDO_UNAVAILABLE', `${ask.runId} was undone already.`);

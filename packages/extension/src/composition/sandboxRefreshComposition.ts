@@ -37,7 +37,7 @@ export function sandboxRefreshNotice(
           refresh.reportedBy === undefined ? '' : aliasOf(refresh.reportedBy),
         )
       : vscode.l10n.t(
-          'SandForge: sandbox {0} was refreshed and is now a new org — what was written to it before the refresh is gone. SandForge dropped what it had cached about it.',
+          'SandForge: sandbox {0} was refreshed and is now a new org — the refresh deleted what was written to it before. SandForge dropped what it had cached about it.',
           aliasOf(refresh.orgId),
         );
   if (checkpointsKept <= 0) return notice;

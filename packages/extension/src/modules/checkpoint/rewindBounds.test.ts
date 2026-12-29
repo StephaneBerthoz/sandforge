@@ -162,7 +162,7 @@ describe('boundsRefusal — people at work in the org', () => {
       code: 'PEOPLE_ACTIVE',
       message:
         "1 person other than the user the rewind writes as changed records of the checkpoint's " +
-        'objects in DEV-SB in the hour before the rewind read it: it would take their work back. ' +
+        'objects in DEV-SB in the hour before the rewind read it: it would undo their work. ' +
         'Rewind refused; run it once they are done, or turn off refuseWhenActive in the step and ' +
         'confirm it again. No record was written.',
     });
@@ -559,7 +559,7 @@ describe('the refusals of a rewind nobody can be asked about', () => {
         'Checkpoints page, which asks. No record was written.',
     });
     expect(undeletableUnattendedRefusal('DEV-SB', objects, true).message).toMatch(
-      /What the rewind's first pass wrote stays: its result says what, and Undo takes it back\.$/,
+      /What the rewind's first pass wrote stays: its result says what, and Undo reverses it\.$/,
     );
   });
 

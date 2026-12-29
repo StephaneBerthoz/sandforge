@@ -302,7 +302,7 @@ describe('sandforge pipeline run, the take-back of a Seed then an Anonymize of w
     expect(run.code).toBe(0);
     expect(world.env.records('Account').map((row) => row['Name'])).not.toContain('PIPE account');
     const block = run.stderr.split('\n');
-    const from = block.indexOf('To take this run back, in this order:');
+    const from = block.indexOf('To undo this run, deleting what it created, in this order:');
     const [restoreLine, seedLine] = block.slice(from + 1, from + 3).map((line) => line.trim());
     expect(restoreLine).toMatch(/sandforge-dataops\.ts anonymize --org UAT --restore \S+$/);
     expect(seedLine).toMatch(/sandforge-seed\.ts --remove \S+ --target UAT --include-changed$/);
@@ -382,7 +382,7 @@ describe('sandforge pipeline run, stopped while a Seed step writes', () => {
       expect.objectContaining({
         name: 'Fill',
         status: 'completed',
-        summary: "Seeded 2 records into UAT: take them back from Seed's History.",
+        summary: "Seeded 2 records into UAT: delete them from Seed's History.",
         takeBack: expect.stringMatching(/sandforge-seed\.ts --remove \S+ --target UAT$/),
       }),
     ]);

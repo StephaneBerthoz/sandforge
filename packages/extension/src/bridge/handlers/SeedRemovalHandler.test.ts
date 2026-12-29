@@ -766,9 +766,9 @@ describe('SeedRemovalHandler', () => {
 
       expect(errors()[0]?.payload.code).toBe('NOTHING_TO_REMOVE');
       expect(errors()[0]?.payload.message).toBe(
-        "This run's file names nothing it created to remove. A call of Contact, sent " +
-          `${minuteOf(sent)}, was settled as you accepted on 2026-11-20 09:30 UTC: what it ` +
-          'may have written is in the org, in no file.',
+        "This run's file names nothing it created to delete. A call of Contact, sent " +
+          `${minuteOf(sent)}, was settled as you accepted on 2026-11-20 09:30 UTC: what it may ` +
+          'have written is in the org, in no file.',
       );
       expect(org.deletes).toEqual([]);
     });
@@ -782,7 +782,7 @@ describe('SeedRemovalHandler', () => {
       // It said nothing was kept, and nothing of how to take the records back.
       expect(String(errors()[0].payload.message)).toContain(
         'To take its records back, rewind the org to a checkpoint taken before it, or empty its ' +
-          'objects (DataOps, Cleanup, Empty objects), which deletes all their records.',
+          'objects (DataOps, Cleanup, Empty objects), which deletes every record of them.',
       );
       expect(org.deletes).toEqual([]);
     });
@@ -805,9 +805,9 @@ describe('SeedRemovalHandler', () => {
           `(Contact, Account). npx sandforge cleanup --target TARGET --since ${day} --objects ` +
           'Contact,Account --max 2 --dry-run lists, deleting nothing, every record you created ' +
           'there since the day the run started, its records among them; the same line without ' +
-          '--dry-run deletes what it counted. Or rewind the org to a checkpoint taken before ' +
-          'it, or empty its objects (DataOps, Cleanup, Empty objects), which deletes all their ' +
-          'records.',
+          '--dry-run deletes what it counted. Or rewind the org to a checkpoint taken before it, ' +
+          'or empty its objects (DataOps, Cleanup, Empty objects), which deletes every record of ' +
+          'them.',
       );
       expect(org.deletes).toEqual([]);
     });

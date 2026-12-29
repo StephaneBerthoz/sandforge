@@ -754,7 +754,7 @@ async function sweptObjectOf(
     return {
       reason:
         'It keeps no creator or creation date to tell what the run’s user created in the ' +
-        'window: its records go with the records they belong to.',
+        'window: its records are deleted with the records they belong to.',
       code: 'undated',
       undated: true,
     };
@@ -2360,7 +2360,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
               objectApiName: found.objectApiName,
               reason:
                 `More than ${SWEEP_OBJECT_BOUND} records created by the run's user in the window: ` +
-                'none is swept, as that many are more than the run’s side effects come to.',
+                'the sweep deletes none, as that many are more than the run’s side effects come to.',
               code: 'overBound',
               bound: SWEEP_OBJECT_BOUND,
             })),

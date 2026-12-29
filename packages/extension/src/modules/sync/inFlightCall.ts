@@ -109,7 +109,7 @@ export type CallUnchecked = 'runGone' | 'userUnknown';
  * the rest of the run.
  */
 export const ACCEPT_UNREAD_CALL_DOES =
-  'deleting nothing of the call, as that removal takes back the rest of the run';
+  'deleting nothing of the call, as that removal undoes the rest of the run';
 
 /**
  * {@link ACCEPT_UNREAD_CALL_DOES}, of a Sync run, which writes over records
@@ -126,8 +126,7 @@ function acceptedAlone(jobs: SyncRunKept['jobs']): string {
   const open = (jobs ?? []).map((job) => job.job ?? job.objectApiName);
   const once = open.length > 0 ? `once Bulk API job ${open.join(', ')} is settled, ` : '';
   return (
-    `${once}deleting nothing: the org takes no delete, and nothing of the run is taken back ` +
-    'there'
+    `${once}deleting nothing: the org takes no delete, and nothing of the run is undone ` + 'there'
   );
 }
 
@@ -292,10 +291,10 @@ export function nothingToRemoveLines(
 ): string[] {
   const head =
     removedAt !== undefined
-      ? `what the run created was removed already, on ${removedAt}`
+      ? `what the run created was deleted already, on ${removedAt}`
       : call || jobs > 0 || accepted.length > 0
-        ? "The run's file names nothing it created: there is nothing of it to remove from the file."
-        : 'The run created nothing: there is nothing of it to remove.';
+        ? "The run's file names nothing it created: there is nothing of it to delete from the file."
+        : 'The run created nothing: there is nothing of it to delete.';
   return [
     head,
     ...(call ? [inFlightCallLine(call, target, listingWords)] : []),
@@ -678,14 +677,18 @@ function callLeftWords(
   const total = left.tied + left.late + left.untied + left.handWork + left.kept;
   if (total === 0) return undefined;
   const parts = [
-    left.tied > 0 ? `${left.tied} tied to the run, which ${sweepOptionWords('--sweep')} takes` : '',
-    left.late > 0 ? `${left.late} made late, which ${sweepOptionWords('--sweep-late')} takes` : '',
+    left.tied > 0
+      ? `${left.tied} tied to the run, which ${sweepOptionWords('--sweep')} deletes`
+      : '',
+    left.late > 0
+      ? `${left.late} made late, which ${sweepOptionWords('--sweep-late')} deletes`
+      : '',
     left.untied > 0
-      ? `${left.untied} tied to nothing, which ${sweepOptionWords('--sweep-untied')} takes ` +
+      ? `${left.untied} tied to nothing, which ${sweepOptionWords('--sweep-untied')} deletes ` +
         'unless hand work is seen'
       : '',
     left.handWork > 0
-      ? `${left.handWork} the call or a person made, which no sweep takes: to look at and delete by hand` +
+      ? `${left.handWork} the call or a person made, which no sweep deletes: to look at and delete by hand` +
         `, created from ${window.from} to ${window.to}` +
         (left.handWork > call.rows ? `, at most ${call.rows} of them the call's` : '')
       : '',
@@ -851,7 +854,7 @@ export async function settleCoveredCall(input: {
       why: { code: 'overBound', count: pastBound.count },
       words:
         `${pastBound.count} ${object} record(s) or more the run's user created in its window, past ` +
-        'what a sweep takes of one object: none of them is swept, and what is left there is to ' +
+        'what a sweep deletes of one object: it deletes none of them, and what is left there is to ' +
         'check and delete by hand',
     });
   }

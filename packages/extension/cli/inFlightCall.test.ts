@@ -80,17 +80,17 @@ describe('the REST call a run stopped during', () => {
 
   it('never says the run created nothing when it stopped during a call', () => {
     expect(nothingToRemoveLines(undefined, undefined, 'TGT', LISTING)).toEqual([
-      'The run created nothing: there is nothing of it to remove.',
+      'The run created nothing: there is nothing of it to delete.',
     ]);
     expect(nothingToRemoveLines('2026-10-14T09:00:00.000Z', undefined, 'TGT', LISTING)).toEqual([
-      'what the run created was removed already, on 2026-10-14T09:00:00.000Z',
+      'what the run created was deleted already, on 2026-10-14T09:00:00.000Z',
     ]);
     expect(nothingToRemoveLines(undefined, CALL, 'TGT', LISTING)).toEqual([
-      "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      "The run's file names nothing it created: there is nothing of it to delete from the file.",
       inFlightCallLine(CALL, 'TGT', LISTING),
     ]);
     expect(nothingToRemoveLines('2026-10-14T09:00:00.000Z', CALL, 'TGT', LISTING)).toEqual([
-      'what the run created was removed already, on 2026-10-14T09:00:00.000Z',
+      'what the run created was deleted already, on 2026-10-14T09:00:00.000Z',
       inFlightCallLine(CALL, 'TGT', LISTING),
     ]);
   });
@@ -572,9 +572,9 @@ describe('settling the call once a sweep looked through its window', () => {
       line:
         '  the call of 3 Contact row(s) the run stopped during stays named: 154 Contact ' +
         "record(s) the run's user created in its window are still in the org — 2 tied to the " +
-        'run, which --sweep takes; 1 made late, which --sweep-late takes; 1 tied to nothing, ' +
-        'which --sweep-untied takes unless hand work is seen; 150 the call or a person made, ' +
-        `which no sweep takes: to look at and delete by hand, created from ` +
+        'run, which --sweep deletes; 1 made late, which --sweep-late deletes; 1 tied to nothing, ' +
+        'which --sweep-untied deletes unless hand work is seen; 150 the call or a person made, ' +
+        `which no sweep deletes: to look at and delete by hand, created from ` +
         `${covering.window?.from} to ${CALL_ENDS}, at most 3 of them the call's; ` +
         '--sweep-list lists them',
       why: {
@@ -617,7 +617,7 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(settled.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
         "the run's user created in its window are still in the org — 1 made late, which " +
-        '--sweep-late takes; 2 the call or a person made, which no sweep takes: to look at and ' +
+        '--sweep-late deletes; 2 the call or a person made, which no sweep deletes: to look at and ' +
         `delete by hand, created from ${covering.window?.from} to ${CALL_ENDS}; 2 the ` +
         'sweep kept or the org refused; --sweep-list lists them',
     );
@@ -651,8 +651,9 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(store.settleInFlight).not.toHaveBeenCalled();
     expect(pastBound.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 10000 Contact ' +
-        "record(s) or more the run's user created in its window, past what a sweep takes of " +
-        'one object: none of them is swept, and what is left there is to check and delete by hand',
+        "record(s) or more the run's user created in its window, past what a sweep deletes of " +
+        'one object: it deletes none of them, and what is left there is to check and delete by ' +
+        'hand',
     );
     expect(pastBound.why).toEqual({ code: 'overBound', count: 10_000 });
     expect(unread.why).toEqual({ code: 'unread' });

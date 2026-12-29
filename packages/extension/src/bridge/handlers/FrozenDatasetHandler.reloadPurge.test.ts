@@ -315,7 +315,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       );
       expect(refusal?.message).toContain('Nothing was written.');
       expect(refusal?.message).toContain(
-        'records changed since, and what was added under them since, go too when it is told to include them',
+        'those changed since, and what was added under them since, are deleted too when the removal is told to include them',
       );
       // Nothing here is deactivated: no other way out is offered.
       expect(refusal?.message).not.toContain('deactivate');
@@ -789,7 +789,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
           'Account (1: 1 kept for records that stay under them (Contact, CampaignMember))',
       );
       expect(refusal?.message).toContain(
-        'records changed since, and what was added under them since, go too when it is told to include them',
+        'those changed since, and what was added under them since, are deleted too when the removal is told to include them',
       );
     });
 
@@ -866,7 +866,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       const [refusal] = errors();
       expect(refusal?.code).toBe('REPLACE_LEAVES_RECORDS');
       expect(refusal?.message).toContain(
-        "Account (1: 1 kept for records that stay under them (Contact), 1 of them for what the target's automation likely made for the load, which a sweep takes first)",
+        "Account (1: 1 kept for records that stay under them (Contact), 1 of them for what the target's automation likely made for the load, which a sweep deletes first)",
       );
       expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
     });
