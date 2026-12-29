@@ -8024,7 +8024,7 @@
       "sourceNote": "(source of this dataset)",
       "targetIsSource": "{{org}} is the org this dataset was extracted from: pick another sandbox.",
       "reloadConfirm": {
-        "title": "Delete and load this dataset again into {{org}}",
+        "title": "Delete and load the same data again into {{org}}",
         "description_one": "This reload deletes from {{org}} {{count}} record that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "description_other": "This reload deletes from {{org}} {{count}} records that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "deactivate_one": "It deactivates {{count}} more, of an object the platform does not delete.",

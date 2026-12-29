@@ -9482,7 +9482,7 @@ for (const theme of SCANNED_THEMES) {
         plan: FROZEN_RELOAD_PLAN,
       });
       const dialog = page.getByRole('dialog', {
-        name: `Delete and load this dataset again into ${QA_SANDBOX.alias}`,
+        name: `Delete and load the same data again into ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(dialog.getByTestId('frozen-removal-automation-loading')).toBeVisible();
@@ -15597,7 +15597,7 @@ for (const theme of STATE_THEMES) {
         plan: FROZEN_RELOAD_PLAN,
       });
       const confirm = page.getByRole('dialog', {
-        name: `Delete and load this dataset again into ${QA_SANDBOX.alias}`,
+        name: `Delete and load the same data again into ${QA_SANDBOX.alias}`,
       });
       await confirm.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(confirm).toContainText(`This reload deletes from ${QA_SANDBOX.alias}`);
