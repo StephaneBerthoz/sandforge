@@ -6205,7 +6205,7 @@
       "verifying": "Verifying: the target is read again until two readings agree…",
       "verdictVerified": "Verified: every record read back is there, and every lookup checked points where the run set it.",
       "verdictVerifiedExplained": "Verified: every record read back is there, and every lookup checked points where the run set it, is left empty as the run said, or is where the target put it: left empty by its lookup filter, or set by its automation during the run.",
-      "verdictPartial": "Partial: as listed below, a record is not there, a lookup does not hold, or a part could not be checked.",
+      "verdictPartial": "Partial, for what is listed below: a record not there, a lookup that does not hold, a part that could not be checked, or more records created by the run's user during the run than the run wrote.",
       "verdictUnstable": "Unstable: no two readings agreed, something is still writing to these records. Verify again once it is done.",
       "readings_one": "{{formatted}} reading, {{date}}",
       "readings_other": "{{formatted}} readings, {{date}}",

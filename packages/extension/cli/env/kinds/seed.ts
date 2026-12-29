@@ -57,7 +57,7 @@ import {
 } from '../../../src/modules/seed/templateContactPoints.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { recordTypesByEntry } from '../../seedRecordTypeArgs.js';
-import { verificationShortOf } from './forge.js';
+import { verificationBesidesOf, verificationShortOf } from './forge.js';
 import {
   codesSaidIn,
   countSchema,
@@ -939,27 +939,22 @@ export function readSeedVerify(stdout: string): SeedVerifyAnswer {
 /**
  * What a verification found a seed run's records short of, in words; nothing
  * when it holds them: the records and their lookups as a forge run's are
- * said (`verificationShortOf`), then the contact points someone can be
- * reached at where the run drew values that reach nobody, the lookups not
- * checked, more records than the run wrote in its window, and the articles
- * short of what the run said. Counts and names: no value.
+ * said (`verificationShortOf`, then `verificationBesidesOf`: the lookups not
+ * checked, and more records than the run wrote in its window), the contact
+ * points someone can be reached at where the run drew values that reach
+ * nobody, and the articles short of what the run said. Counts and names: no
+ * value.
  */
 export function seedVerificationShortOf(answer: SeedVerifyAnswer): string | undefined {
   const { result } = answer;
   const records = verificationShortOf(answer);
   if (result.verdict === 'unstable') return records;
+  const besides = verificationBesidesOf(answer);
   const points = result.contactPoints;
   const knowledge = result.knowledge;
   const parts = [
     ...(records !== undefined ? [records] : []),
-    ...result.objects.flatMap((object) => [
-      ...(object.error === undefined && object.linksUnchecked !== undefined
-        ? [`${object.objectApiName} lookups not checked (${object.linksUnchecked})`]
-        : []),
-      ...((object.moreInTheWindow ?? 0) > 0
-        ? [`${object.objectApiName} ${object.moreInTheWindow} more record(s) than the run wrote`]
-        : []),
-    ]),
+    ...(besides !== undefined ? [besides] : []),
     ...(points.kept !== true && points.reachable > 0
       ? [
           `${points.reachable} contact point(s) someone can be reached at (` +

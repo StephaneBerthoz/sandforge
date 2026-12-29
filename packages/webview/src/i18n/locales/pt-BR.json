@@ -6205,7 +6205,7 @@
       "verifying": "Verificando: o destino é lido de novo até que duas leituras coincidam…",
       "verdictVerified": "Verificado: cada registro relido está lá, e cada campo de pesquisa conferido aponta para onde a execução o definiu.",
       "verdictVerifiedExplained": "Verificado: cada registro relido está lá, e cada campo de pesquisa conferido aponta para onde a execução o definiu, está vazio como a execução disse, ou aponta para onde o destino o colocou: deixado vazio pelo filtro de pesquisa dele, ou definido pela automação dele durante a execução.",
-      "verdictPartial": "Parcial: como listado abaixo, falta um registro, um campo de pesquisa não se mantém ou uma parte não pôde ser conferida.",
+      "verdictPartial": "Parcial, pelo que está listado abaixo: falta um registro, um campo de pesquisa não se mantém, uma parte não pôde ser conferida ou o usuário da execução criou durante ela mais registros do que a execução gravou.",
       "verdictUnstable": "Instável: nenhuma leitura coincidiu com a seguinte, algo ainda está escrevendo nesses registros. Verifique de novo quando terminar.",
       "readings_one": "{{formatted}} leitura, {{date}}",
       "readings_other": "{{formatted}} leituras, {{date}}",

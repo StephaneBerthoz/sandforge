@@ -6205,7 +6205,7 @@
       "verifying": "Prüfung: Das Ziel wird erneut gelesen, bis zwei Lesungen übereinstimmen…",
       "verdictVerified": "Geprüft: Jeder zurückgelesene Datensatz ist da, und jedes geprüfte Lookup-Feld zeigt dorthin, wohin der Durchlauf es gesetzt hat.",
       "verdictVerifiedExplained": "Geprüft: Jeder zurückgelesene Datensatz ist da, und jedes geprüfte Lookup-Feld zeigt dorthin, wohin der Durchlauf es gesetzt hat, ist leer, wie der Durchlauf gemeldet hat, oder zeigt dorthin, wohin das Ziel es gesetzt hat: von seinem Lookup-Filter leer gelassen oder während des Durchlaufs von seiner Automatisierung gesetzt.",
-      "verdictPartial": "Teilweise: Wie unten aufgeführt, fehlt ein Datensatz, ein Lookup-Feld hält nicht, oder ein Teil konnte nicht geprüft werden.",
+      "verdictPartial": "Teilweise, wie unten aufgeführt: Ein Datensatz fehlt, ein Lookup-Feld hält nicht, ein Teil konnte nicht geprüft werden, oder der Benutzer des Durchlaufs hat währenddessen mehr Datensätze angelegt, als der Durchlauf schrieb.",
       "verdictUnstable": "Instabil: Keine zwei Lesungen stimmten überein, noch schreibt etwas in diese Datensätze. Prüfen Sie erneut, sobald es fertig ist.",
       "readings_one": "{{formatted}} Lesung, {{date}}",
       "readings_other": "{{formatted}} Lesungen, {{date}}",

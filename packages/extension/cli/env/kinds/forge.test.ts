@@ -40,6 +40,7 @@ import {
 import { EnvWorld } from '../../testing/envWorld.js';
 import { anonymizationWords } from '../../anonymizationWords.js';
 import { EVERYTHING_KEY } from '../envEverything.js';
+import { PARTIAL_REASONS } from '../../../src/modules/forge/partialReasons.js';
 import { rootsSha256 } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { StepAnswerError } from './common.js';
 import {
@@ -68,6 +69,7 @@ import {
   realDataNotes,
   realDataRefusal,
   tablesQueryOf,
+  verificationBesidesOf,
   verificationShortOf,
   type ForgeDryRunAnswer,
   type ForgeVerifyAnswer,
@@ -1027,6 +1029,72 @@ describe('what a forge dry run counted, as the plan reads it', () => {
     expect(verificationShortOf(verify({ verdict: 'unstable', attempts: 3 }))).toBe(
       "no two of 3 readings agreed: something still writes to the run's records; verify again once it is done",
     );
+  });
+});
+
+describe('what an apply says of a verification that ended partial', () => {
+  const WHOLE = {
+    objectApiName: 'Contact',
+    expected: 2,
+    present: 2,
+    deleted: 0,
+    notVisible: 0,
+    changed: 0,
+    changedRecords: [],
+    deletedIds: [],
+    notVisibleIds: [],
+    linksChecked: 1,
+    linksBroken: 0,
+    brokenLinks: [],
+  };
+  /** The answer of `clone --verify --json` for one object, read as the apply reads it. */
+  const read = (found: object, run: object = {}): ForgeVerifyAnswer =>
+    readForgeVerify(
+      JSON.stringify({
+        tool: 'sandforge-clone',
+        version: 1,
+        action: 'verify',
+        result: { verdict: 'partial', attempts: 2, objects: [{ ...WHOLE, ...found }], ...run },
+      }),
+    );
+  /** What leaves the resource partial, then what is said of it, applied. */
+  const said = (answer: ForgeVerifyAnswer) => [
+    verificationShortOf(answer),
+    verificationBesidesOf(answer),
+  ];
+
+  /** An object of each reason a verification has to end partial, and what the apply says of it. */
+  const CASES: ReadonlyArray<[found: object, short: string | undefined, besides?: string]> = [
+    [{ present: 1, deleted: 1 }, 'Contact 1 of 2 not there'],
+    [{ linksBroken: 1 }, 'Contact 1 lookup(s) that do not hold'],
+    [{ error: 'INVALID_TYPE' }, 'Contact not read (INVALID_TYPE)'],
+    [{ linksUnchecked: 'no source' }, undefined, 'Contact lookups not checked (no source)'],
+    [
+      { moreInTheWindow: 2 },
+      undefined,
+      "Contact 2 more record(s) created during the run by the run's user than the run wrote",
+    ],
+  ];
+
+  it.each(CASES)('says it, none dropped without a word: %o', (found, short, besides) => {
+    expect(said(read(found))).toEqual([short, besides]);
+  });
+
+  it('has a word for every reason there is', () => {
+    const held = CASES.flatMap(([found]) =>
+      PARTIAL_REASONS.filter((reason) => reason.holds({ ...WHOLE, ...found })),
+    );
+    expect(new Set(held)).toEqual(new Set(PARTIAL_REASONS));
+  });
+
+  it('says why no lookup of the run was checked, and nothing of a run whose readings never agreed', () => {
+    expect(said(read({}, { linksUnchecked: 'the source is gone' }))).toEqual([
+      undefined,
+      'lookups not checked (the source is gone)',
+    ]);
+    expect(
+      verificationBesidesOf(read({ moreInTheWindow: 2 }, { verdict: 'unstable' })),
+    ).toBeUndefined();
   });
 });
 

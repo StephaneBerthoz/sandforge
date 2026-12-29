@@ -160,7 +160,7 @@ describe('ForgeResultsVerify', () => {
     answer('forge:verify:request', 'forge:verify:response', { verification: PARTIAL });
 
     expect(screen.getByTestId('forge-verification-verdict').textContent).toBe(
-      'Partial: as listed below, a record is not there, a lookup does not hold, or a part could not be checked.',
+      "Partial, for what is listed below: a record not there, a lookup that does not hold, a part that could not be checked, or more records created by the run's user during the run than the run wrote.",
     );
     expect(screen.getByTestId('forge-results-verify-run').textContent).toBe('Verify again');
     expect(screen.queryByTestId('forge-results-verifying')).toBeNull();

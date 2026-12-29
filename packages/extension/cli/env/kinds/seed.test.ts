@@ -43,6 +43,7 @@ import {
   readSeedPreview,
   readSeedRemoval,
   readSeedRun,
+  readSeedVerify,
   seedApplyLine,
   seedDryRunCount,
   seedDryRunLine,
@@ -50,6 +51,7 @@ import {
   seedRemoveLine,
   seedRunCount,
   seedRunOfResource,
+  seedVerificationShortOf,
   seedWritten,
   type SeedRunAnswer,
 } from './seed.js';
@@ -634,5 +636,41 @@ describe('what a seed’s run wrote, as the apply reads it', () => {
       ],
       created: 0,
     });
+  });
+});
+
+describe('what a verification found a seed run short of', () => {
+  it('says each thing once: what its records lack, then lookups not checked and records others made', () => {
+    const object = {
+      expected: 2,
+      present: 2,
+      deleted: 0,
+      notVisible: 0,
+      changed: 0,
+      linksChecked: 0,
+      linksBroken: 0,
+    };
+    const answer = readSeedVerify(
+      JSON.stringify({
+        tool: 'sandforge-seed',
+        version: 1,
+        action: 'verify',
+        result: {
+          verdict: 'partial',
+          recordsVerdict: 'partial',
+          attempts: 2,
+          objects: [
+            { ...object, objectApiName: 'Account', linksUnchecked: 'no answer' },
+            { ...object, objectApiName: 'Contact', present: 1, deleted: 1, moreInTheWindow: 3 },
+          ],
+          contactPoints: { reachable: 0, fields: [] },
+        },
+      }),
+    );
+
+    expect(seedVerificationShortOf(answer)).toBe(
+      'Contact 1 of 2 not there; Account lookups not checked (no answer); Contact 3 more ' +
+        "record(s) created during the run by the run's user than the run wrote",
+    );
   });
 });

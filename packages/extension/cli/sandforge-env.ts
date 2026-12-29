@@ -456,10 +456,13 @@ A forge resource clones from the org its source names: a role of the file's orgs
 given there, in a { env: NAME } variable or with --alias. A record named by a query is the one
 row its source answers, read at each plan. Each forge run is held to the count its dry run gave
 the plan: a source that grew since is refused, not written. Once it ended, the clone verifies
-what it created: records not there, or lookups that do not hold, leave it partial. A source that
-is a production org is refused unless the resource anonymizes what it clones (anonymize) or the
-file accepts real data (accept: { realData: true }); emails and phone numbers are neutralized
-either way, unless keepContactPoints.
+what it created. An object not read, a record not there or a lookup that does not hold leaves it
+partial: the next apply deletes it and clones it again. The rest is said and leaves it applied:
+a part that could not be checked, such as its lookups, or more records created by the run's user
+during the run than the run wrote, as a flow of the org to fill makes them. A source that is a
+production org is refused unless the resource anonymizes what it clones (anonymize) or the file
+accepts real data (accept: { realData: true }); emails and phone numbers are neutralized either
+way, unless keepContactPoints.
 
 anonymize: { everything: true } at the top of the file has every forge and replay resource go in
 the mode everything, which replaces most account names, addresses and texts too, never all. A

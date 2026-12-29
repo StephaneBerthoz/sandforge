@@ -1170,6 +1170,8 @@ export const forgeVerifyAnswerSchema = z.object({
         linksChecked: countSchema,
         linksBroken: countSchema,
         error: z.string().optional(),
+        linksUnchecked: z.string().optional(),
+        moreInTheWindow: countSchema.optional(),
       }),
     ),
     linksUnchecked: z.string().optional(),
@@ -1395,6 +1397,36 @@ export function verificationShortOf(answer: Pick<ForgeVerifyAnswer, 'result'>): 
         : []),
     ];
   });
+  return parts.length > 0 ? parts.join('; ') : undefined;
+}
+
+/**
+ * What else left a verification partial, in words: lookups it could not
+ * check, and more records created during the run by the user it wrote as than
+ * it wrote. Neither says a record of the run is gone or wrong; nothing for a
+ * run whose readings never agreed, which `verificationShortOf` says.
+ */
+export function verificationBesidesOf(
+  answer: Pick<ForgeVerifyAnswer, 'result'>,
+): string | undefined {
+  const { result } = answer;
+  if (result.verdict === 'unstable') return undefined;
+  const parts = [
+    ...result.objects.flatMap((object) => [
+      ...(object.error === undefined && object.linksUnchecked !== undefined
+        ? [`${object.objectApiName} lookups not checked (${object.linksUnchecked})`]
+        : []),
+      ...((object.moreInTheWindow ?? 0) > 0
+        ? [
+            `${object.objectApiName} ${object.moreInTheWindow} more record(s) created during ` +
+              "the run by the run's user than the run wrote",
+          ]
+        : []),
+    ]),
+    ...(result.linksUnchecked !== undefined
+      ? [`lookups not checked (${result.linksUnchecked})`]
+      : []),
+  ];
   return parts.length > 0 ? parts.join('; ') : undefined;
 }
 

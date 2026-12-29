@@ -6205,7 +6205,7 @@
       "verifying": "Vérification : la cible est relue jusqu'à ce que deux lectures concordent…",
       "verdictVerified": "Vérifié : chaque enregistrement relu est là, et chaque champ de référence vérifié pointe là où l'exécution l'a fixé.",
       "verdictVerifiedExplained": "Vérifié : chaque enregistrement relu est là, et chaque champ de référence vérifié pointe là où l'exécution l'a fixé, est laissé vide comme l'exécution l'a dit, ou pointe là où la cible l'a mis : laissé vide par son filtre de recherche, ou fixé par son automatisation pendant l'exécution.",
-      "verdictPartial": "Partiel : comme indiqué ci-dessous, un enregistrement manque, un champ de référence ne tient pas, ou une partie n'a pas pu être vérifiée.",
+      "verdictPartial": "Partiel, pour ce qui est indiqué ci-dessous : un enregistrement manque, un champ de référence ne tient pas, une partie n'a pas pu être vérifiée, ou l'utilisateur de l'exécution a créé pendant celle-ci plus d'enregistrements qu'elle n'en a écrit.",
       "verdictUnstable": "Instable : aucune lecture n'a concordé avec la suivante, quelque chose écrit encore dans ces enregistrements. Vérifiez à nouveau une fois que c'est terminé.",
       "readings_one": "{{formatted}} lecture, {{date}}",
       "readings_other": "{{formatted}} lectures, {{date}}",

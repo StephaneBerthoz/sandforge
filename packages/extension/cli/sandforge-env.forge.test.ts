@@ -623,6 +623,38 @@ describe('plan and apply a forge resource', () => {
     expect((await stateOf())?.resources['cloned']?.status).toBe('partial');
   });
 
+  it('says what else its verification found, records others made or lookups not checked, and leaves the run applied: the next apply keeps it', async () => {
+    // A flow of the org that adds a record to each the clone writes adds it at
+    // every apply: held partial, the clone would be deleted and made again each time.
+    const besides: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (!args.includes('--verify')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        result: { verdict: string; objects: Array<Record<string, unknown>> };
+      };
+      answer.result.verdict = 'partial';
+      for (const object of answer.result.objects) {
+        if (object['objectApiName'] === 'Contact') object['moreInTheWindow'] = 2;
+        else object['linksUnchecked'] = 'the source did not answer';
+      }
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--json', '--accept-no-state'], {
+      runner: besides,
+    });
+
+    expect(applied.code, applied.said).toBe(0);
+    const step = envRunResultSchema.parse(applied.answer).steps.at(-1);
+    expect(step?.status).toBe('applied');
+    expect(step?.reason).toBe(
+      'applied, and its verification found Contact 2 more record(s) created during the run by ' +
+        "the run's user than the run wrote; Account lookups not checked (the source did not answer)",
+    );
+    expect(applied.said).toContain(`cloned: ${step?.reason}`);
+    expect((await plan()).plan.actions.map((action) => action.action)).toEqual(['keep']);
+  });
+
   it('stops the apply on a verification whose readings never agreed, exit 4', async () => {
     const unstable: CommandRunner = async (script, args, signal) => {
       const ran = await world.runner(script, args, signal);

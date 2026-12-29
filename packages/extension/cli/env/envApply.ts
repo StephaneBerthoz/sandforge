@@ -166,6 +166,7 @@ import {
   forgeVerifyLine,
   readForgeRun,
   readForgeVerify,
+  verificationBesidesOf,
   verificationShortOf,
 } from './kinds/forge.js';
 import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
@@ -1002,30 +1003,41 @@ function runEnd(
   return { status: 'failed', counts: FAILED_EXIT, stops: true };
 }
 
-/** What a verification of a forge run found: what the target holds short of what it created. */
-type Verified = { short?: string; unstable: boolean } | { unread: string };
+/**
+ * What a verification of a run found: what the target holds short of what it
+ * created, and besides, what says nothing against those records.
+ */
+type Verified = { short?: string; besides?: string; unstable: boolean } | { unread: string };
 
 /**
  * A run's end, once its verification is read: an applied run whose records
  * are not all there, or whose lookups do not hold, is partial; one whose
  * readings never agreed is partial too and stops the apply, as the
  * verification exits 4. A verification that did not answer leaves the run as
- * its script said it ended, and says so.
+ * its script said it ended, and says so. So does one that found nothing but
+ * lookups it could not check, or records others made meanwhile: a partial
+ * resource is deleted and made again at the next apply, where the same flow
+ * would make the same records, each time.
  */
 function verifiedEnd(
   ended: ReturnType<typeof runEnd>,
   verified: Verified | undefined,
 ): ReturnType<typeof runEnd> {
   if (verified === undefined) return ended;
+  if ('unread' in verified) {
+    return ended.status === 'applied'
+      ? { ...ended, short: `not verified: ${verified.unread}` }
+      : ended;
+  }
+  const found = [verified.short, verified.besides].filter((part) => part !== undefined).join('; ');
   // A frozen load its own verification ended partial, exit 3, says what that
   // verification found, as an applied run does.
-  if (ended.status === 'partial' && ended.short === undefined && 'short' in verified) {
-    return verified.short === undefined || verified.unstable
+  if (ended.status === 'partial' && ended.short === undefined) {
+    return found === '' || verified.unstable
       ? ended
-      : { ...ended, short: `its verification found ${verified.short}` };
+      : { ...ended, short: `its verification found ${found}` };
   }
   if (ended.status !== 'applied') return ended;
-  if ('unread' in verified) return { ...ended, short: `not verified: ${verified.unread}` };
   if (verified.unstable) {
     return {
       status: 'partial',
@@ -1034,12 +1046,16 @@ function verifiedEnd(
       short: `its verification is unstable: ${verified.short ?? ''}`,
     };
   }
-  if (verified.short === undefined) return ended;
+  if (verified.short === undefined) {
+    return found === ''
+      ? ended
+      : { ...ended, short: `applied, and its verification found ${found}` };
+  }
   return {
     status: 'partial',
     counts: PARTIAL_EXIT,
     stops: false,
-    short: `its verification found ${verified.short}`,
+    short: `its verification found ${found}`,
   };
 }
 
@@ -1263,9 +1279,11 @@ async function runResourceStep(
         : answerOf(readForgeVerify, checked.stdout, deps.say);
     if (verification !== undefined) {
       const short = verificationShortOf(verification);
+      const besides = verificationBesidesOf(verification);
       verified = {
         unstable: verification.result.verdict === 'unstable',
         ...(short !== undefined ? { short } : {}),
+        ...(besides !== undefined ? { besides } : {}),
       };
     } else if (checked.code !== DONE_EXIT) {
       verified = { unread: `its verification ended ${checked.code} without an answer` };
