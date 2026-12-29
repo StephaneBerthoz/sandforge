@@ -5061,7 +5061,7 @@
       "step3": "Klicken Sie auf Regeln aus der Org entwerfen, prüfen Sie die vorgeschlagenen Regeln und genehmigen Sie die zu behaltenden Felder, dann klicken Sie auf Extraktion starten.",
       "step4": "Wählen Sie auf dem Tab Laden die zu befüllende Ziel-Org (Sandbox) und klicken Sie auf Ladevorgang starten.",
       "step5": "Lesen Sie die Prüfung nach dem Laden, die auf den Ladevorgang folgt; Prüfen führt sie noch einmal aus.",
-      "tip": "Simulieren schreibt nichts, ein Ladevorgang geht nie in eine Produktions-Org, und Die von diesem Ladevorgang erstellten Datensätze entfernen löscht sie."
+      "tip": "Simulieren schreibt nichts, kein Ladevorgang geht in eine Produktions-Org, und nach einem abgebrochenen Ladevorgang kann der nächste abgelehnt werden: Klären Sie das unter Letzten Ladevorgang entfernen."
     },
     "compare": {
       "step1": "Wählen Sie eine Quell-Org und eine andere Ziel-Org; die Org-Übersicht liest dann beide, ohne Vergleich.",

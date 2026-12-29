@@ -5061,7 +5061,7 @@
       "step3": "Click Draft rules from the org, approve the fields to keep, then click Run extraction.",
       "step4": "On the Load tab, pick the Target org (sandbox) to fill, then click Run load.",
       "step5": "Read the Post-load verification that follows the load; Verify runs it again.",
-      "tip": "Simulate writes nothing, a load never goes into a production org, and Remove the records this load created deletes them."
+      "tip": "Simulate writes nothing, no load goes into production, and a load cut short can have the next refused: settle it in Remove the last load."
     },
     "compare": {
       "step1": "Pick the Source Org and a different Target Org; Org overview then reads both, with no comparison.",

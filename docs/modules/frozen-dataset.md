@@ -12,7 +12,7 @@ Extract a business dataset from a UAT sandbox **once**, pseudonymize it determin
 4. On the Load tab, pick the Target org (sandbox) to fill, then click Run load.
 5. Read the Post-load verification that follows the load; Verify runs it again.
 
-**Tip:** Simulate writes nothing, a load never goes into a production org, and Remove the records this load created deletes them.
+**Tip:** Simulate writes nothing, no load goes into production, and a load cut short can have the next refused: settle it in Remove the last load.
 
 <!-- how-to:end -->
 

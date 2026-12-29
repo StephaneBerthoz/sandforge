@@ -5061,7 +5061,7 @@
       "step3": "Haga clic en Redactar reglas desde la org, revise las reglas propuestas y apruebe los campos que conservar, y luego en Ejecutar extracción.",
       "step4": "En la pestaña Cargar, elija la Org de destino (sandbox) que va a llenar y haga clic en Ejecutar carga.",
       "step5": "Lea la Verificación posterior a la carga, que se ejecuta después de la carga; Verificar la repite.",
-      "tip": "Simular no escribe nada, una carga nunca va a una org de producción y Eliminar los registros que creó esta carga los borra."
+      "tip": "Simular no escribe nada, ninguna carga va a una org de producción y una carga interrumpida puede hacer que se rechace la siguiente: resuélvalo en Retirar la última carga."
     },
     "compare": {
       "step1": "Elija la Org origen y una Org destino distinta; Resumen de las orgs lee entonces ambas, sin comparación.",

@@ -101,4 +101,15 @@ describe('MODULE_HOW_TO', () => {
     expect(hasHowTo('settings')).toBe(false);
     expect(hasHowTo('toString')).toBe(false);
   });
+
+  /* A load that stopped during a call has the next one refused until its call is
+     settled, which the reader otherwise learns from the refusal alone. */
+  it.each(Object.entries(CATALOGUES))(
+    'says in %s where a Frozen load cut short is settled, by the label of its card',
+    (_, catalogue) => {
+      const tip = at(catalogue, 'howTo.frozen.tip') as string;
+      expect(tip).toContain(at(catalogue, 'frozen.removal.title') as string);
+      expect(tip).toContain(at(catalogue, 'frozen.load.preview') as string);
+    },
+  );
 });

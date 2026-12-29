@@ -5061,7 +5061,7 @@
       "step3": "Cliquez sur Rédiger les règles depuis l'org, relisez les règles proposées et approuvez les champs à garder, puis cliquez sur Lancer l'extraction.",
       "step4": "Dans l'onglet Charger, choisissez l'Org cible (sandbox) à remplir, puis cliquez sur Lancer le chargement.",
       "step5": "Lisez la Vérification post-chargement qui suit le chargement ; Vérifier la relance.",
-      "tip": "Simuler n'écrit rien, un chargement ne va jamais dans une org de production, et Supprimer les enregistrements créés par ce chargement les efface."
+      "tip": "Simuler n'écrit rien, aucun chargement ne va dans une org de production, et un chargement interrompu peut faire refuser le suivant : réglez-le dans Retirer le dernier chargement."
     },
     "compare": {
       "step1": "Choisissez l'Org Source et une Org Cible différente ; l'Aperçu des orgs lit alors les deux, sans comparaison.",
