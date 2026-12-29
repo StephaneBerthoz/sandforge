@@ -15,6 +15,7 @@
         "cli/sandforge-*.ts",
         "cli/sfPlugin.ts",
         "cli/sfHelpHook.ts",
+        "cli/sfDoctorHook.ts",
         "cli/testing/*.ts"
       ],
       "project": ["src/**/*.ts", "cli/**/*.ts"]

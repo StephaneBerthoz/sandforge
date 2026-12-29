@@ -343,6 +343,35 @@ test("no command under sf takes sf's default org, and the plugin runs in sf's pr
   assert.match(pages.adr(), /`init` hook/);
 });
 
+test("sf doctor runs SandForge's checks by a hook of its own, whose answer names no org", () => {
+  const event = `sf-doctor-${NAME}`;
+  assert.match(String(PUBLISHED.oclif.hooks?.[event]), /sfDoctorHook/, `no hook on ${event}`);
+  const hook = code(pluginSource('sfDoctorHook.ts'));
+  assert.match(hook, /\[bin, 'doctor', '--json'\]/, 'the hook hands sf another answer');
+  assert.doesNotMatch(hook, /target-org|sfDefaultOrg|@oclif\/|process\.exit/, 'sfDoctorHook.ts');
+  // How each status is said in sf, as the FAQ gives it.
+  const statuses = /SF_STATUS = \{ ok: '(\w+)', warn: '(\w+)', fix: '(\w+)' \}/.exec(hook);
+  assert.ok(statuses, 'positive control: the hook names the statuses of sf');
+  const faq = section(
+    read('docs', 'faq.md'),
+    '### The command line says sf is missing, prints nothing, or does not know my org',
+  );
+  assert.ok(
+    faq.includes(
+      `\`ok\` as \`${statuses[1]}\`, \`warn\` as \`${statuses[2]}\` and \`fix\` as \`${statuses[3]}\``,
+    ),
+    'the FAQ says the statuses otherwise',
+  );
+  assert.match(faq, /`sf doctor --plugin sandforge` runs them alone/);
+  assert.match(pages.adr(), /`sf-doctor-<plugin>`/);
+  // What sf writes is made to be sent to others: both pages say it names no org.
+  assert.match(faq, /`diagnosis\.json` sf writes, so no alias is in it/);
+  assert.match(
+    pages.security().replace(/\s+/g, ' '),
+    /`diagnosis\.json`.*the answer names no alias, username, URL or Organization Id/,
+  );
+});
+
 test('the page says on which sf, Node and system the plugin is started before a release, and that a run against an org is proven on fewer', () => {
   // The legs of the publishing workflow, each of which installs and starts it.
   const legs = [

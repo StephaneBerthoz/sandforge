@@ -51,6 +51,14 @@ Three things stood in the way, each measured against sf 2.154.4
   `npx sandforge clone --help`. It costs a small module loaded by every sf
   command, within the noise of sf's start (medians of 0.71 s with it and
   0.77 s without, over ten alternating runs).
+- **The checks of `sf doctor`, from a hook of their own.** From 1.96.0. sf
+  fires `sf-doctor-<plugin>` for each plugin whose manifest names that event,
+  with an object that takes tests, suggestions and data. The plugin's hook
+  runs `bin/sandforge.mjs doctor --json` as a child, and hands sf each line
+  of the answer and the answer whole. A child, because sf doctor has to go on
+  whatever SandForge does: a Node too old, a fault, an exit code of 1 for a
+  line to mend. `--json`, because sf's diagnosis is made to be sent to others,
+  and that answer names no org. No sf command but `sf doctor` loads it.
 - **Never sf's default org.** No command reads sf's default org, and none
   will for a write: a write needs the org named by its alias, under sf as
   under npx. From 1.87.0, `-o` or `--target-org` typed under sf is read as

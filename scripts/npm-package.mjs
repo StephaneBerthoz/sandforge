@@ -282,7 +282,7 @@ export function manifest(version, tools = toolNames()) {
       commands: `./${SF_COMMANDS}`,
       topicSeparator: ' ',
       topics: { sandforge: { description: SF_TOPIC } },
-      hooks: { init: `./${SF_HELP_HOOK}` },
+      hooks: { init: `./${SF_HELP_HOOK}`, [SF_DOCTOR_EVENT]: `./${SF_DOCTOR_HOOK}` },
     },
   };
 }
@@ -300,6 +300,10 @@ export const SF_MANIFEST = 'oclif.manifest.json';
 
 /** The `init` hook that answers `sf sandforge … --help` with the script's own help. */
 export const SF_HELP_HOOK = 'lib/sfHelpHook.mjs';
+
+/** The hook that runs SandForge's checks in `sf doctor`, and the event sf fires it on: one per plugin, by its name. */
+export const SF_DOCTOR_HOOK = 'lib/sfDoctorHook.mjs';
+export const SF_DOCTOR_EVENT = 'sf-doctor-sandforge';
 
 /** What sf says of the topic and of the root command `sf sandforge`. */
 export const SF_TOPIC =
@@ -757,10 +761,11 @@ export async function build(out = DEFAULT_OUT) {
     entryPoints: [
       join(CLI, 'sandforge.ts'),
       ...tools.map((tool) => join(CLI, `sandforge-${tool}.ts`)),
-      // The sf plugin: what its commands run, and its help hook, which every
-      // sf command of whoever installed it loads, alone.
+      // The sf plugin: what its commands run, its help hook, which every sf
+      // command of whoever installed it loads, alone, and the hook of `sf doctor`.
       join(CLI, 'sfPlugin.ts'),
       join(CLI, 'sfHelpHook.ts'),
+      join(CLI, 'sfDoctorHook.ts'),
     ],
     outdir: lib,
     entryNames: '[name]',
@@ -1452,6 +1457,25 @@ process.stdout.write(${JSON.stringify(HOOK_LEFT)});
 `;
 
 /**
+ * What sf does with the hook of `sf doctor`: listen on the bus of its core,
+ * hand the hook its doctor, and write down what both were told.
+ */
+const DOCTOR_HOOK_DRIVER = `import { pathToFileURL } from 'node:url';
+const { default: hook } = await import(pathToFileURL(process.argv[2]).href);
+const told = { diagnosticResults: [], suggestions: [], pluginSpecificData: {} };
+globalThis.salesforceCoreLifecycle = {
+  emit: async (event, data) => void told.diagnosticResults.push({ event, ...data }),
+};
+const doctor = {
+  addDiagnosticStatus: () => { throw new Error('recorded past the bus'); },
+  addSuggestion: (text) => told.suggestions.push(text),
+  addPluginData: (name, data) => (told.pluginSpecificData[name] ??= []).push(data),
+};
+await hook.call({}, { doctor });
+process.stdout.write(JSON.stringify(told));
+`;
+
+/**
  * The checks a built package passes before it is published, each one a
  * function that throws what it found. `node scripts/npm-package.mjs check`
  * runs them on a package already built; `scripts/npm-package.test.mjs` on one
@@ -1479,7 +1503,7 @@ export const CHECKS = [
         if (!existsSync(join(out, file)))
           throw new Error(`the command ${file} is not in the package`);
       }
-      // The sf plugin: its commands, its manifest and its help hook, named
+      // The sf plugin: its commands, its manifest and its two hooks, named
       // where the package has them, and still no dependency above.
       assertEqual(
         published.oclif,
@@ -1487,7 +1511,10 @@ export const CHECKS = [
           commands: './lib/sf',
           topicSeparator: ' ',
           topics: { sandforge: { description: SF_TOPIC } },
-          hooks: { init: './lib/sfHelpHook.mjs' },
+          hooks: {
+            init: './lib/sfHelpHook.mjs',
+            'sf-doctor-sandforge': './lib/sfDoctorHook.mjs',
+          },
         },
         'package.json does not make the package the sf plugin it is',
       );
@@ -1501,7 +1528,7 @@ export const CHECKS = [
     run: ({ out }) => {
       const files = packedFiles(out);
       const allowed =
-        /^(package\.json|README\.md|AGENTS\.md|LICENSE|THIRD-PARTY-NOTICES\.md|oclif\.manifest\.json|bin\/sandforge(-[a-z]+)?\.mjs|lib\/(sandforge(-[a-z]+)?|chunk-[A-Z0-9]+|sfPlugin|sfHelpHook)\.mjs|lib\/catalogue\.en\.json)$/;
+        /^(package\.json|README\.md|AGENTS\.md|LICENSE|THIRD-PARTY-NOTICES\.md|oclif\.manifest\.json|bin\/sandforge(-[a-z]+)?\.mjs|lib\/(sandforge(-[a-z]+)?|chunk-[A-Z0-9]+|sfPlugin|sfHelpHook|sfDoctorHook)\.mjs|lib\/catalogue\.en\.json)$/;
       // oclif makes a command of every script under lib/sf: those of the
       // plugin, and nothing else.
       const commands = sfCommandFiles(toolNames()).map(
@@ -1521,6 +1548,7 @@ export const CHECKS = [
         'lib/sandforge.mjs',
         'lib/sfPlugin.mjs',
         'lib/sfHelpHook.mjs',
+        'lib/sfDoctorHook.mjs',
         ...commands,
         ...toolNames().flatMap((tool) => [
           `bin/sandforge-${tool}.mjs`,
@@ -1784,6 +1812,72 @@ export const CHECKS = [
           if (left.code !== 0 || left.stdout !== HOOK_LEFT) {
             throw new Error(`the hook took ${id} ${argv.join(' ')}: ${left.stdout}${left.stderr}`);
           }
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    name: 'the hook of sf doctor tells sf what sandforge doctor --json says, line for line, and why when it says nothing',
+    run: ({ out, node }) => {
+      const home = scratchFolder();
+      try {
+        const sealed = sealedEnv(home);
+        const env = { ...sealed, PATH: `${doctorSf(home)}${delimiter}${sealed.PATH}` };
+        const hooked = (execArgv = []) =>
+          runModule(
+            node,
+            home,
+            'doctor-hook.mjs',
+            DOCTOR_HOOK_DRIVER,
+            { ...env, ...(execArgv.length > 0 ? { NODE_OPTIONS: execArgv.join(' ') } : {}) },
+            [],
+            [join(out, SF_DOCTOR_HOOK)],
+          );
+        const own = runBin(out, ['sandforge', 'doctor', '--json'], { node, env, cwd: home });
+        const answer = JSON.parse(own.stdout);
+        const said = hooked();
+        if (said.code !== 0 || said.stderr !== '') {
+          throw new Error(`the hook of sf doctor ended on ${said.code}: ${said.stderr}`);
+        }
+        const told = JSON.parse(said.stdout);
+        // How long sf took to start is the one thing two runs do not say alike.
+        const timed = (text) => text.replace(/answered in [\d.]+ s/, 'answered in N s');
+        const status = { ok: 'pass', warn: 'warn', fix: 'fail' };
+        assertEqual(
+          told.diagnosticResults.map((line) => ({ ...line, testName: timed(line.testName) })),
+          answer.checks.map((line) => ({
+            event: 'Doctor:diagnostic',
+            testName: timed(`[sandforge] ${line.said}`),
+            status: status[line.status],
+          })),
+          'the tests the hook tells sf of are not the lines of sandforge doctor',
+        );
+        const kept = told.pluginSpecificData.sandforge?.[0];
+        if (kept?.sandforge !== answer.sandforge || kept?.ready !== answer.ready) {
+          throw new Error(`sf keeps something else than the answer: ${JSON.stringify(kept)}`);
+        }
+        if (/CHECK-DE|check@example\.invalid/.test(said.stdout)) {
+          throw new Error(`the diagnosis of sf names an org: ${said.stdout}`);
+        }
+        // A Node older than the package's: refused by bin/, said, and sf doctor goes on.
+        const older = join(home, 'older-node.mjs');
+        writeFileSync(
+          older,
+          "Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '20.18.3' } });\n",
+        );
+        const refused = hooked(['--import', pathToFileURL(older).href]);
+        const [only, ...more] = JSON.parse(refused.stdout || '{}').diagnosticResults ?? [];
+        if (
+          refused.code !== 0 ||
+          more.length > 0 ||
+          only?.status !== 'unknown' ||
+          !only.testName.endsWith('sandforge needs Node.js 20.19 or later, and this is 20.18.3.')
+        ) {
+          throw new Error(
+            `under Node 20.18.3 the hook of sf doctor said ${refused.stdout}${refused.stderr}`,
+          );
         }
       } finally {
         rmSync(home, { recursive: true, force: true });
@@ -2767,6 +2861,36 @@ export const SF_CHECKS = [
       if (answered.code !== 0 || menus?.status !== 0 || entries.length === 0) {
         throw new Error(
           `sf sandforge:${HARDIS_COMMAND} --json ended on ${answered.code}: ${answered.stdout}${answered.stderr}`,
+        );
+      }
+    },
+  },
+  {
+    // On its own: `sf doctor` alone fires the same event, after calls of its
+    // own to Salesforce and to npm, and this check needs no network.
+    name: "sf doctor --plugin sandforge runs SandForge's checks and keeps their answer in its diagnosis",
+    run: ({ out, world }) => {
+      const version = readJson(join(out, 'package.json')).version;
+      const line = ['doctor', '--plugin', 'sandforge', '--output-dir', world.home, '--json'];
+      const asked = world.sf(line);
+      let diagnosis;
+      try {
+        diagnosis = JSON.parse(asked.stdout).result;
+      } catch {
+        diagnosis = undefined;
+      }
+      const told = (diagnosis?.diagnosticResults ?? []).filter((test) =>
+        test.testName.startsWith('[sandforge] '),
+      );
+      const [kept] = diagnosis?.pluginSpecificData?.sandforge ?? [];
+      if (
+        asked.code !== 0 ||
+        kept?.sandforge !== version ||
+        told.length !== kept.checks.length ||
+        told[0].testName !== `[sandforge] SandForge ${version}.`
+      ) {
+        throw new Error(
+          `sf ${line.join(' ')} ended on ${asked.code}: ${asked.stderr}${asked.stdout.slice(0, 2000)}`,
         );
       }
     },

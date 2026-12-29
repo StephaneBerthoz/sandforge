@@ -43,7 +43,8 @@ You can expect:
 - Privilege escalation in pipeline steps (approval gate, conditional router)
 - AI prompt injection via record-derived content
 - Webview ↔ extension bridge: message spoofing, schema bypass
-- The sf plugin of the `sandforge` npm package, its `init` hook included
+- The sf plugin of the `sandforge` npm package, its `init` and `sf doctor`
+  hooks included
 
 ## Out of scope
 
@@ -83,6 +84,11 @@ prints that command's own help, by running the package's
 `bin/sandforge.mjs` with the same words, and ends sf on its exit code; for
 any other command it does nothing. The commands themselves run in sf's
 process, with the guards they have under `npx sandforge`.
+
+`sf doctor` loads a second hook, which runs `bin/sandforge.mjs doctor --json`
+and hands its answer to sf. sf writes it in `diagnosis.json`, and
+`sf doctor --create-issue` puts its lines in the public issue it prepares:
+the answer names no alias, username, URL or Organization Id.
 
 ## Webview hardening
 

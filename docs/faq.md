@@ -299,6 +299,8 @@ Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, t
 
 On a terminal it lists the aliases of your orgs, and an alias can name a client: hide them before you paste the output. `npx sandforge doctor --json` holds no alias, username, URL or Organization Id: a bug report asks for it.
 
+With SandForge installed as an sf plugin, from 1.96.0 `sf doctor` runs the same checks beside its own, and `sf doctor --plugin sandforge` runs them alone. Each line of the report is one of sf's tests, `ok` as `pass`, `warn` as `warn` and `fix` as `fail`, what mends it is among the suggestions, and the whole `--json` answer is in the `diagnosis.json` sf writes, so no alias is in it. SandForge never makes `sf doctor` fail: when its checks give no answer, one line says so, `unknown`, and why.
+
 ### SandForge says the proxy refused the call
 
 A company proxy answered in the place of Salesforce, and the org never received the call. The message starts with `PROXY_REFUSED` and names the setting the proxy is read from, `HTTPS_PROXY` or the `http.proxy` setting of VS Code, the HTTP code it answered and the host. It never shows the user or the password of the proxy's address.
