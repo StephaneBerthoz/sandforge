@@ -2025,6 +2025,37 @@ export interface ForgeSweepUnread {
 }
 
 /**
+ * Which of the product's own reasons refuses a sweep, or what it lists and
+ * keeps, with what that reason names, for a page to word it in its language.
+ * The English of each is `sweepRefusalWords`, which the command line prints.
+ */
+export type ForgeSweepRefusalReason =
+  /** The target did not date the run's writes. */
+  | { code: 'undatedRun' }
+  /** The run created nothing, and nothing it wrote over tells its user. */
+  | { code: 'userUntold' }
+  /** The run's records name that many creators. */
+  | { code: 'severalUsers'; users: number }
+  /** The read that tells the run's user failed: `said` is what the org answered. */
+  | { code: 'userUnread'; said: string }
+  /** None of the run's records is left to tell its user, or the org answered `said`. */
+  | { code: 'userGone'; said?: string }
+  /** The run's ids were in a journal that is gone. */
+  | { code: 'idsGone' }
+  /** Production Guard refused the deletes, and why. */
+  | { code: 'guardBlocked'; said: string }
+  /** A person declined them at Production Guard's confirmation. */
+  | { code: 'declined' }
+  /** Records tied to nothing of the run, on objects people make by hand. */
+  | { code: 'handWork'; objects: ForgeRemovalLeftCount[] }
+  /** That many other runs of this machine wrote in the window. */
+  | { code: 'otherRuns'; runs: number }
+  /** Said after either of those two: the runs of another machine are not seen. */
+  | { code: 'otherMachines' }
+  /** What came late may be of a run whose records nothing names. */
+  | { code: 'lateOfAnotherRun' };
+
+/**
  * What a sweep could not tell of the target's automation: the objects it may
  * have created that the sweep does not look at.
  */
@@ -2053,6 +2084,8 @@ export interface ForgeSweepListing {
    * and what is tied goes.
    */
   refusal?: string;
+  /** The reasons `refusal` gives, in its order, for a page to word them. */
+  refusalReasons?: ForgeSweepRefusalReason[];
   /** The span looked in; absent when the run's writes were not dated. */
   window?: ForgeSweepWindow;
   /** The objects looked at, by API name. */
@@ -2081,7 +2114,12 @@ export interface ForgeSweepListing {
    * (`sweepUntied`), and why that ask would be refused, when it would.
    * Absent from a sweep refused before it read them.
    */
-  untied?: { objects: ForgeRemovalLeftCount[]; refusal?: string };
+  untied?: {
+    objects: ForgeRemovalLeftCount[];
+    refusal?: string;
+    /** The reasons `refusal` gives, in its order, for a page to word them. */
+    refusalReasons?: ForgeSweepRefusalReason[];
+  };
   /**
    * Per object, the records found tied to the run but created late (class
    * `late`): listed and kept unless the removal asks for them (`sweepLate`).
@@ -2095,6 +2133,8 @@ export interface ForgeSweepListing {
    * by then, and what came late may be its. Absent when nothing came late.
    */
   lateRefusal?: string;
+  /** The reasons `lateRefusal` gives, for a page to word them. */
+  lateRefusalReasons?: ForgeSweepRefusalReason[];
   /**
    * Of a run cut and taken up, per other part, what the run's user created in
    * the window that points at one of that part's records, per object: that
@@ -2202,6 +2242,8 @@ export interface ForgeSweepLeftClass {
    * (`ForgeSweepListing.untied.refusal`, `ForgeSweepListing.lateRefusal`).
    */
   refusal?: string;
+  /** The reasons `refusal` gives, in its order, for a page to word them. */
+  refusalReasons?: ForgeSweepRefusalReason[];
 }
 
 /** What a sweep did to one object's records. */
@@ -2258,8 +2300,10 @@ export interface ForgeSweepObjectResult {
 export interface ForgeSweepResult {
   /** How it ended; `refused` when it would not run, and deleted nothing. */
   status: ForgeUndoStatus | 'refused';
-  /** Why it would not run, when it would not. */
+  /** Why it would not run, when it would not; or what it failed on. */
   refusal?: string;
+  /** The reasons `refusal` gives, for a page to word them. Absent where it is what the org answered. */
+  refusalReasons?: ForgeSweepRefusalReason[];
   window?: ForgeSweepWindow;
   /** Per object, children before their parents. */
   objects: ForgeSweepObjectResult[];

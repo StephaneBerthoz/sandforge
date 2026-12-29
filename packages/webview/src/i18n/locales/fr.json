@@ -8092,6 +8092,22 @@
         "tieUnread": "impossible de lire ce que son champ {{field}} désigne parmi les enregistrements trouvés ({{said}}) : ce que lui seul relie est laissé comme sans lien.",
         "overBound": "plus de {{bound}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre : aucun n'est balayé, car c'est plus que ce que l'exécution entraîne d'ordinaire."
       },
+      "refusalReason": {
+        "undatedRun": "la cible n'a pas daté les écritures de cette exécution : la fenêtre où son automatisation a écrit est inconnue, et rien n'est balayé.",
+        "userUntold": "l'exécution n'a rien créé, et aucun des enregistrements qu'elle a écrasés ne dit encore qui l'a modifié en dernier dans sa fenêtre : l'utilisateur sous lequel elle a écrit est inconnu, et rien n'est balayé.",
+        "severalUsers": "les enregistrements de l'exécution ont été créés par {{formatted}} utilisateurs différents : impossible de dire lesquels sont venus avec elle, et rien n'est balayé.",
+        "userUnread": "impossible de lire l'utilisateur sous lequel l'exécution a écrit ({{said}}) : rien n'est balayé.",
+        "userGone": "impossible de savoir sous quel utilisateur l'exécution a écrit : aucun de ses enregistrements ne reste dans l'org ni dans sa corbeille pour le dire. Rien n'est balayé.",
+        "userGoneSaid": "impossible de savoir sous quel utilisateur l'exécution a écrit : aucun de ses enregistrements ne reste dans l'org ni dans sa corbeille pour le dire ({{said}}). Rien n'est balayé.",
+        "idsGone": "Les Ids des enregistrements de cette exécution étaient gardés dans son journal, qui n'existe plus : ils ne peuvent plus être supprimés, vérifiés, repris ni enregistrés d'ici. Un point de contrôle pris avant l'exécution ramène l'org à avant elle : Points de contrôle → Revenir à ce point…. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
+        "guardBlocked": "Production Guard l'a refusé : {{said}}",
+        "declined": "il a été annulé à la confirmation de Production Guard.",
+        "handWork": "l'utilisateur de l'exécution a créé dans la fenêtre des enregistrements sans lien avec l'exécution, sur des objets que l'on remplit à la main ({{objects}}) : travail à la main, sans doute. Ils sont laissés, comme tout ce qui est sans lien : rien ne distingue ce qui a été fait à la main de ce que l'automatisation a créé.",
+        "otherRuns_one": "une autre exécution de cette machine a écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être de l'autre, et est laissé.",
+        "otherRuns_other": "{{formatted}} autres exécutions de cette machine ont écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être d'elles, et est laissé.",
+        "otherMachines": "les exécutions d'une autre machine ou d'une CI dans la même fenêtre ne sont pas vues.",
+        "lateOfAnotherRun": "une exécution de cette machine dont rien ici ne nomme les enregistrements (un chargement de jeu de données figé, le rejeu d'un point de contrôle, une copie Autopilot, une restauration, un retour arrière ou toute exécution d'un terminal) a écrit dans la cible pendant la fenêtre de celle-ci ou dans le quart d'heure suivant : ce qui est arrivé tard vient peut-être d'elle, et est laissé. Supprimez-y à la main ce que l'automatisation de la cible a créé."
+      },
       "flowsNotRead_one": "{{formatted}} Flow des objets de l'exécution n'a pas été lu : ce qu'il crée n'est pas examiné.",
       "flowsNotRead_other": "{{formatted}} Flows des objets de l'exécution n'ont pas été lus : ce qu'ils créent n'est pas examiné.",
       "triggers_one": "{{formatted}} déclencheur Apex sur les objets de l'exécution : aucune métadonnée ne dit ce qu'il crée.",

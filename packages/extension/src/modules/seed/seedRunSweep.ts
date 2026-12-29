@@ -66,6 +66,7 @@ import {
   type SweepInput,
   type SweepTies,
 } from '../forge/ForgeRunSweep.js';
+import type { SweepRefusalReason } from '../forge/sweepRefusals.js';
 
 /** What a run created, per object, as it kept it. */
 type Created = ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
@@ -192,7 +193,7 @@ async function creatorOf(
   org: Pick<RemovalOrg, 'queryDeleted'>,
   found: ReadonlyMap<string, readonly string[]>,
   signal?: AbortSignal,
-): Promise<{ user: string } | { refusal: string } | undefined> {
+): Promise<{ user: string } | { refusal: SweepRefusalReason } | undefined> {
   const creators = new Set<string>();
   let objectsRead = 0;
   for (const [objectApiName, ids] of found) {
@@ -214,22 +215,13 @@ async function creatorOf(
       return { refusal: userUnreadRefusal(err) };
     }
   }
-  if (creators.size > 1) {
-    return {
-      refusal:
-        `The run's records were created by ${creators.size} different users: whose records ` +
-        'came with the run cannot be told, and nothing is swept.',
-    };
-  }
+  if (creators.size > 1) return { refusal: { code: 'severalUsers', users: creators.size } };
   return creators.size === 1 ? { user: [...creators][0] } : undefined;
 }
 
 /** Why the sweep is refused when a read of who the run wrote as failed: as it failed. */
-function userUnreadRefusal(err: unknown): string {
-  return (
-    `The user the run wrote as could not be read (${err instanceof Error ? err.message : String(err)}): ` +
-    'nothing is swept.'
-  );
+function userUnreadRefusal(err: unknown): SweepRefusalReason {
+  return { code: 'userUnread', said: err instanceof Error ? err.message : String(err) };
 }
 
 /** What a removal did of the duplicate record sets its deletes left empty. */

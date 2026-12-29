@@ -110,6 +110,7 @@ import {
   type FoundChange,
 } from './changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead } from './duplicateRecordSets.js';
+import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
   MADE_WITHIN_MS,
@@ -435,7 +436,7 @@ export interface SweepInput {
    * failed or found two users (`seedSweepInput`): the sweep's refusal says it
    * rather than its own, which said none of the run's records was left.
    */
-  userRefusal?: string;
+  userRefusal?: SweepRefusalReason;
   /**
    * Whether `seedSweepInput`'s read of the run's records went to its end:
    * what it did not find tells that nothing of the run is left only then.
@@ -600,9 +601,7 @@ const DIRECT_FLAG = 'IsDirect';
  * records it wrote over tells the user it wrote as: what a removal of its
  * call reads to name the word that settles it instead (`settleCoveredCall`).
  */
-export const USER_UNTOLD_REFUSAL =
-  'The run created nothing, and none of the records it wrote over still says, in its window, ' +
-  'who last modified it: the user it wrote as cannot be told, and nothing is swept.';
+export const USER_UNTOLD_REFUSAL = sweepRefusalOf({ code: 'userUntold' }).refusal;
 
 /**
  * The user the run wrote as, by the creator of its records, read from the
@@ -615,8 +614,8 @@ async function runUserOf(
   created: SweepInput['created'],
   stopped: () => boolean,
   told?: string,
-  untold?: string,
-): Promise<{ user: string } | { refusal: string }> {
+  untold?: SweepRefusalReason,
+): Promise<{ user: string } | { refusal: SweepRefusalReason }> {
   /** The id of each creator, by its key. */
   const creators = new Map<string, string>();
   let objectsRead = 0;
@@ -649,18 +648,8 @@ async function runUserOf(
   if (creators.size === 0 && told !== undefined) return { user: told };
   // Nor told: why the read that would have told it could not, as it is.
   if (creators.size === 0 && untold !== undefined) return { refusal: untold };
-  if (creators.size > 1) {
-    return {
-      refusal:
-        `The run's records were created by ${creators.size} different users: whose records ` +
-        'came with the run cannot be told, and nothing is swept.',
-    };
-  }
-  return {
-    refusal:
-      'The user the run wrote as could not be read: none of its records is left in the org or ' +
-      `its recycle bin to tell it${failure ? ` (${failure})` : ''}. Nothing is swept.`,
-  };
+  if (creators.size > 1) return { refusal: { code: 'severalUsers', users: creators.size } };
+  return { refusal: { code: 'userGone', ...(failure ? { said: failure } : {}) } };
 }
 
 /** One object of the org's list, with what it says of its records where it says it. */
@@ -843,9 +832,7 @@ async function findSweep(
   const findings: SweepFindings = { listing, rows: new Map(), stopped: false };
   const window = windowOf(input.writtenBetween);
   if (!window) {
-    listing.refusal =
-      'The target did not date this run’s writes: the window its automation wrote in cannot be ' +
-      'told, and nothing is swept.';
+    Object.assign(listing, sweepRefusalOf({ code: 'undatedRun' }));
     return findings;
   }
   findings.window = window;
@@ -868,19 +855,14 @@ async function findSweep(
       ? await runUserOf(org, input.created, stopped, toldUser, input.userRefusal)
       : toldUser !== undefined
         ? { user: toldUser }
-        : { refusal: input.userRefusal ?? USER_UNTOLD_REFUSAL };
+        : { refusal: input.userRefusal ?? { code: 'userUntold' as const } };
   if ('refusal' in told) {
-    listing.refusal = told.refusal;
+    Object.assign(listing, sweepRefusalOf(told.refusal));
     findings.stopped = stopped();
     return findings;
   }
   findings.user = told.user;
   return findTied(org, input, input.ties, told.user, findings, window, removalSpans);
-}
-
-/** Records per object, as a sentence names them. */
-function handWorkWords(counts: readonly ForgeRemovalLeftCount[]): string {
-  return counts.map((count) => `${count.objectApiName}: ${count.count}`).join(', ');
 }
 
 // ─── What ties a record to the run ───────────────────────────────────────────
@@ -1365,44 +1347,25 @@ function classify(
     findings.rows.set(objectApiName, kept);
   }
 
-  const refusals: string[] = [];
-  if (listing.handWork.length > 0) {
-    refusals.push(
-      `The run's user created records in the run's window tied to nothing of the run, on objects ` +
-        `people make by hand (${handWorkWords(listing.handWork)}): hand work, likely, in the same ` +
-        'span. They are left, and so is everything tied to nothing: what was made by hand could ' +
-        'not be told from what the automation made.',
-    );
-  }
+  const refusals: SweepRefusalReason[] = [];
+  if (listing.handWork.length > 0) refusals.push({ code: 'handWork', objects: listing.handWork });
   const others = (ties.otherRuns ?? []).filter(
     (run) => run.outsideWindow !== true && (run.ids.length > 0 || run.idsUntold === true),
   ).length;
-  if (others > 0) {
-    refusals.push(
-      `${others === 1 ? 'Another run' : `${others} other runs`} of this machine wrote to the ` +
-        'target in this run’s window: what is tied to nothing of this run may be theirs, and is ' +
-        'left.',
-    );
-  }
-  if (refusals.length > 0) {
-    refusals.push('The runs of another machine, or of a CI, in the same window are not seen.');
-  }
+  if (others > 0) refusals.push({ code: 'otherRuns', runs: others });
+  if (refusals.length > 0) refusals.push({ code: 'otherMachines' });
   listing.untied = {
     objects: untied,
-    ...(refusals.length > 0 ? { refusal: refusals.join(' ') } : {}),
+    ...(refusals.length > 0 ? sweepRefusalOf(...refusals) : {}),
   };
   listing.late = late;
   if (
     late.length > 0 &&
     (ties.otherRuns ?? []).some((run) => run.idsUntold === true && run.createsNone !== true)
   ) {
-    listing.lateRefusal =
-      'A run of this machine whose records nothing here names (a Frozen load, a replay of a ' +
-      'checkpoint, an Autopilot copy, a restore or a rewind; for a removal from a terminal, any ' +
-      'run of the extension; for one from the extension, any run of a terminal) wrote to the ' +
-      'target in this run’s window or in the quarter of an hour after it: what came late may be ' +
-      'its, and is left. ' +
-      'Delete by hand what the target’s automation made of it.';
+    const { refusal, refusalReasons } = sweepRefusalOf({ code: 'lateOfAnotherRun' });
+    listing.lateRefusal = refusal;
+    listing.lateRefusalReasons = refusalReasons;
   }
 }
 
@@ -1914,9 +1877,10 @@ export interface SweepOptions {
   /**
    * Asked once the records are found, before the first delete, with what was
    * found: why the sweep stops there, when it does — Production Guard's
-   * refusal, a person declining. Nothing is asked when nothing is to be taken.
+   * refusal, a person declining, by its code or in words. Nothing is asked
+   * when nothing is to be taken.
    */
-  approve?: (listing: ForgeSweepListing) => Promise<string | undefined>;
+  approve?: (listing: ForgeSweepListing) => Promise<SweepRefusalReason | string | undefined>;
 }
 
 /**
@@ -1931,22 +1895,24 @@ function sweepLeftOf(
 ): ForgeSweepLeftClass[] {
   const left: ForgeSweepLeftClass[] = [];
   const late = listing.late ?? [];
-  const { lateRefusal } = listing;
+  const { lateRefusal, lateRefusalReasons } = listing;
   if (late.length > 0 && (options.sweepLate !== true || lateRefusal !== undefined)) {
     left.push({
       class: 'late',
       objects: late,
       option: '--sweep-late',
       ...(lateRefusal !== undefined ? { refusal: lateRefusal } : {}),
+      ...(lateRefusalReasons ? { refusalReasons: lateRefusalReasons } : {}),
     });
   }
-  const { objects: untied = [], refusal } = listing.untied ?? {};
+  const { objects: untied = [], refusal, refusalReasons } = listing.untied ?? {};
   if (untied.length > 0 && (options.sweepUntied !== true || refusal !== undefined)) {
     left.push({
       class: 'untied',
       objects: untied,
       option: '--sweep-untied',
       ...(refusal !== undefined ? { refusal } : {}),
+      ...(refusalReasons ? { refusalReasons } : {}),
     });
   }
   return left;
@@ -2094,12 +2060,12 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
   const gone = new Set<string>();
   const sweeps: ObjectSweep[] = [];
   let state: 'new' | 'asked' | 'cancelled' | 'refused' | 'first' | 'done' = 'new';
-  let refusal: string | undefined;
+  let refused: Partial<SweepRefusal> = {};
   /** `ask`'s one call, however often it is asked, and what it found and takes. */
   let asking: Promise<void> | undefined;
   let found: SweepFindings | undefined;
   let taking = new Map<string, SweepRow[]>();
-  let base: Omit<ForgeSweepResult, 'status' | 'objects' | 'refusal'> = {
+  let base: Omit<ForgeSweepResult, 'status' | 'objects' | keyof SweepRefusal> = {
     unread: [],
     handWork: [],
   };
@@ -2344,7 +2310,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
       }
       if (listing.refusal !== undefined) {
         state = 'refused';
-        refusal = listing.refusal;
+        const { refusal, refusalReasons } = listing;
+        refused = { refusal, ...(refusalReasons ? { refusalReasons } : {}) };
         return;
       }
       const untiedTaken = options.sweepUntied === true && listing.untied?.refusal === undefined;
@@ -2370,7 +2337,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
         const answer = await options.approve(listing);
         if (answer !== undefined) {
           state = 'refused';
-          refusal = answer;
+          refused = typeof answer === 'string' ? { refusal: answer } : sweepRefusalOf(answer);
           return;
         }
       }
@@ -2536,7 +2503,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
 
     result() {
       if (state === 'refused') {
-        return { status: 'refused', refusal: refusal ?? '', objects: [], ...base };
+        return { status: 'refused', refusal: '', ...refused, objects: [], ...base };
       }
       if (state === 'new' || state === 'asked') {
         return { status: 'cancelled', objects: [], ...base };

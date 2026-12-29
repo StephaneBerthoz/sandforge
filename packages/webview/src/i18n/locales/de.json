@@ -8092,6 +8092,22 @@
         "tieUnread": "Worauf sein Feld {{field}} unter den gefundenen Datensätzen verweist, konnte nicht gelesen werden ({{said}}): Was nur dieses Feld verbindet, bleibt als unverbunden stehen.",
         "overBound": "Mehr als {{bound}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat: Keiner wird aufgeräumt, denn so viele übersteigen die Nebenwirkungen eines Durchlaufs."
       },
+      "refusalReason": {
+        "undatedRun": "Das Ziel hat die Schreibvorgänge dieses Durchlaufs nicht datiert: Das Zeitfenster, in dem seine Automatisierung geschrieben hat, ist unbekannt, und nichts wird aufgeräumt.",
+        "userUntold": "Der Durchlauf hat nichts erstellt, und keiner der Datensätze, die er überschrieben hat, sagt noch, wer ihn in seinem Zeitfenster zuletzt geändert hat: Der Benutzer, als der er geschrieben hat, ist unbekannt, und nichts wird aufgeräumt.",
+        "severalUsers": "Die Datensätze des Durchlaufs wurden von {{formatted}} verschiedenen Benutzern erstellt: Welche mit dem Durchlauf kamen, lässt sich nicht sagen, und nichts wird aufgeräumt.",
+        "userUnread": "Der Benutzer, als der der Durchlauf geschrieben hat, konnte nicht gelesen werden ({{said}}): Nichts wird aufgeräumt.",
+        "userGone": "Der Benutzer, als der der Durchlauf geschrieben hat, ist unbekannt: Keiner seiner Datensätze ist noch in der Org oder in ihrem Papierkorb, um es zu sagen. Nichts wird aufgeräumt.",
+        "userGoneSaid": "Der Benutzer, als der der Durchlauf geschrieben hat, ist unbekannt: Keiner seiner Datensätze ist noch in der Org oder in ihrem Papierkorb, um es zu sagen ({{said}}). Nichts wird aufgeräumt.",
+        "idsGone": "Die Ids der Datensätze dieses Durchlaufs lagen in seinem Journal, das nicht mehr existiert: Sie lassen sich hier nicht mehr entfernen, prüfen, erneut versuchen oder speichern. Ein vor dem Durchlauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück: Prüfpunkte → Zurücksetzen…. Ohne einen leert DataOps → Leeren → Objekte leeren die Objekte, die er geschrieben hat — jeden ihrer Datensätze, nicht nur die dieses Durchlaufs.",
+        "guardBlocked": "Production Guard hat es abgelehnt: {{said}}",
+        "declined": "Es wurde bei der Bestätigung von Production Guard abgebrochen.",
+        "handWork": "Der Benutzer des Durchlaufs hat im Zeitfenster Datensätze ohne Verbindung zum Durchlauf erstellt, in Objekten, die man von Hand füllt ({{objects}}): wohl Handarbeit. Sie bleiben, wie alles ohne Verbindung zum Durchlauf: Handarbeit lässt sich nicht von dem unterscheiden, was die Automatisierung erstellt hat.",
+        "otherRuns_one": "Ein anderer Durchlauf dieses Rechners hat im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von jenem stammen und bleibt.",
+        "otherRuns_other": "{{formatted}} andere Durchläufe dieses Rechners haben im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von ihnen stammen und bleibt.",
+        "otherMachines": "Durchläufe eines anderen Rechners oder einer CI im selben Zeitfenster sind nicht zu sehen.",
+        "lateOfAnotherRun": "Ein Durchlauf dieses Rechners, dessen Datensätze hier nichts nennt (das Laden eines eingefrorenen Datasets, die Wiedergabe eines Prüfpunkts, eine Autopilot-Kopie, eine Wiederherstellung, ein Zurücksetzen oder jeder Durchlauf aus einem Terminal), hat im Zeitfenster dieses Durchlaufs oder in der Viertelstunde danach in das Ziel geschrieben: Was spät kam, kann von ihm stammen und bleibt. Löschen Sie davon von Hand, was die Automatisierung des Ziels erstellt hat."
+      },
       "flowsNotRead_one": "{{formatted}} Flow auf den Objekten des Durchlaufs wurde nicht gelesen: Was er erstellt, wird nicht angesehen.",
       "flowsNotRead_other": "{{formatted}} Flows auf den Objekten des Durchlaufs wurden nicht gelesen: Was sie erstellen, wird nicht angesehen.",
       "triggers_one": "{{formatted}} Apex-Trigger auf den Objekten des Durchlaufs: Keine Metadaten sagen, was er erstellt.",

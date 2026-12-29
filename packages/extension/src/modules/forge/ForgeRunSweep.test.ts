@@ -1558,6 +1558,7 @@ describe('listSweep', () => {
     const org = orgAfterRun();
     const listing = await listSweep(org, input({ writtenBetween: undefined }));
     expect(listing.refusal).toMatch(/did not date this run’s writes/);
+    expect(listing.refusalReasons).toEqual([{ code: 'undatedRun' }]);
     expect(org.queries).toEqual([]);
   });
 
@@ -1599,6 +1600,7 @@ describe('listSweep', () => {
     const listing = await listSweep(org, input({ created: [] }));
 
     expect(listing.refusal).toMatch(/^The run created nothing, and none of the records it wrote/);
+    expect(listing.refusalReasons).toEqual([{ code: 'userUntold' }]);
     expect(listing.found).toEqual([]);
   });
 
@@ -1618,6 +1620,7 @@ describe('listSweep', () => {
     org.rows.set('Contact', [rec(id('003', 1), 'Cloned contact', COLLEAGUE, DURING)]);
     const listing = await listSweep(org, input());
     expect(listing.refusal).toMatch(/created by 2 different users/);
+    expect(listing.refusalReasons).toEqual([{ code: 'severalUsers', users: 2 }]);
   });
 
   it('counts an object past the bound as over it, and stops reading it there', async () => {
@@ -1683,6 +1686,7 @@ describe('sweepRunRecords', () => {
 
     expect(result.status).toBe('refused');
     expect(result.refusal).toMatch(/did not date this run’s writes/);
+    expect(result.refusalReasons).toEqual([{ code: 'undatedRun' }]);
     expect(org.deletes).toEqual([]);
   });
 
@@ -2486,6 +2490,10 @@ describe('what a sweep lists', () => {
     expect(listing.untied).toEqual({
       objects: [{ objectApiName: 'Task', count: 2 }],
       refusal: expect.stringMatching(/Opportunity: 1\): hand work, likely/),
+      refusalReasons: [
+        { code: 'handWork', objects: [{ objectApiName: 'Opportunity', count: 1 }] },
+        { code: 'otherMachines' },
+      ],
     });
     expect(listing.untied?.refusal).toMatch(/runs of another machine, or of a CI/);
     expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
@@ -2631,6 +2639,10 @@ describe('what a sweep takes', () => {
     const others = { otherRuns: [{ ids: [id('00T', 8)] }] };
     const listing = await listSweep(org, tiedInput(others));
     expect(listing.untied?.refusal).toMatch(/^Another run of this machine wrote to the target/);
+    expect(listing.untied?.refusalReasons).toEqual([
+      { code: 'otherRuns', runs: 1 },
+      { code: 'otherMachines' },
+    ]);
     expect(listing.untied?.objects).toEqual([{ objectApiName: 'Task', count: 2 }]);
     await sweepRunRecords(org, tiedInput(others), { ...NO_SPANS, sweepUntied: true });
     expect(deletedIds(org)).not.toContain(loose);
@@ -3296,6 +3308,7 @@ describe('what a sweep takes', () => {
 
     const listing = await listSweep(org, tiedInput(unnamed));
     expect(listing.lateRefusal).toMatch(/^A run of this machine whose records nothing here names/);
+    expect(listing.lateRefusalReasons).toEqual([{ code: 'lateOfAnotherRun' }]);
     // Read in the panel and in a terminal alike: each is told which runs of
     // the other side refuse it. "And the reverse" told neither.
     expect(listing.lateRefusal).toContain(
@@ -3314,6 +3327,7 @@ describe('what a sweep takes', () => {
       objects: [{ objectApiName: 'Task', count: 2 }],
       option: '--sweep-late',
       refusal: listing.lateRefusal,
+      refusalReasons: [{ code: 'lateOfAnotherRun' }],
     });
     // Unasked, what is kept is no shortfall of the sweep.
     const unasked = await sweepRunRecords(tiedOrg(), tiedInput(unnamed), NO_SPANS);

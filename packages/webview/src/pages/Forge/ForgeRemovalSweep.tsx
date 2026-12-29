@@ -9,6 +9,7 @@ import type {
   ForgeSweepListing,
   ForgeSweepMark,
   ForgeSweepObjectResult,
+  ForgeSweepRefusalReason,
   ForgeSweepResult,
   ForgeSweepUnread,
   ForgeSweepUnreadCode,
@@ -373,13 +374,72 @@ function unreadReason(t: TFunction, unread: ForgeSweepUnread): string {
   });
 }
 
+/** The words of each reason a sweep, or what it keeps, is refused for. */
+const REFUSAL_REASONS: Record<ForgeSweepRefusalReason['code'], string> = {
+  undatedRun: 'runRemoval.sweep.refusalReason.undatedRun',
+  userUntold: 'runRemoval.sweep.refusalReason.userUntold',
+  severalUsers: 'runRemoval.sweep.refusalReason.severalUsers',
+  userUnread: 'runRemoval.sweep.refusalReason.userUnread',
+  userGone: 'runRemoval.sweep.refusalReason.userGone',
+  idsGone: 'runRemoval.sweep.refusalReason.idsGone',
+  guardBlocked: 'runRemoval.sweep.refusalReason.guardBlocked',
+  declined: 'runRemoval.sweep.refusalReason.declined',
+  handWork: 'runRemoval.sweep.refusalReason.handWork',
+  otherRuns: 'runRemoval.sweep.refusalReason.otherRuns',
+  otherMachines: 'runRemoval.sweep.refusalReason.otherMachines',
+  lateOfAnotherRun: 'runRemoval.sweep.refusalReason.lateOfAnotherRun',
+};
+
+/** One reason of a refusal, in the page's language. */
+function refusalReason(t: TFunction, reason: ForgeSweepRefusalReason): string {
+  const key = REFUSAL_REASONS[reason.code];
+  switch (reason.code) {
+    case 'severalUsers':
+      return t(key, { formatted: formatNumber(reason.users) });
+    case 'otherRuns':
+      return counted(t, key, reason.runs);
+    case 'handWork':
+      return t(key, { objects: perObject(reason.objects) });
+    case 'userGone':
+      return reason.said === undefined
+        ? t(key)
+        : t('runRemoval.sweep.refusalReason.userGoneSaid', { said: reason.said });
+    case 'userUnread':
+    case 'guardBlocked':
+      return t(key, { said: reason.said });
+    default:
+      return t(key);
+  }
+}
+
+/**
+ * Why a sweep, or what it keeps, is refused, in the page's language: the
+ * product's own reasons carry a code, each a sentence, the first of which
+ * goes on from the words before it. A refusal with none — what the org
+ * answered, or one kept before the codes were — is shown as it came.
+ */
+function refusalWords(
+  t: TFunction,
+  refusal: string,
+  reasons: readonly ForgeSweepRefusalReason[] | undefined,
+): string {
+  if (!reasons || reasons.length === 0) return refusal;
+  return reasons
+    .map((reason) => refusalReason(t, reason))
+    .map((words, i) => (i === 0 ? words : words.charAt(0).toLocaleUpperCase() + words.slice(1)))
+    .join(' ');
+}
+
 /**
  * What a sweep could not look at, what of the target's automation it could
  * not read, and the hand work that refuses it: said under its listing and
  * under its result alike.
  */
 const SweepNotes: React.FC<{
-  notes: Pick<ForgeSweepListing, 'unread' | 'automationGaps' | 'handWork' | 'refusal'>;
+  notes: Pick<
+    ForgeSweepListing,
+    'unread' | 'automationGaps' | 'handWork' | 'refusal' | 'refusalReasons'
+  >;
 }> = ({ notes }) => {
   const { t } = useTranslation();
   const gaps = notes.automationGaps;
@@ -425,7 +485,9 @@ const SweepNotes: React.FC<{
       ))}
       {notes.refusal !== undefined && (
         <p data-testid="forge-sweep-refusal" className="text-status-warning wrap-break-word">
-          {t('runRemoval.sweep.refused', { reason: notes.refusal })}
+          {t('runRemoval.sweep.refused', {
+            reason: refusalWords(t, notes.refusal, notes.refusalReasons),
+          })}
         </p>
       )}
     </>
@@ -441,8 +503,8 @@ interface SweepKeptTicksProps {
 
 /**
  * The ticks that take what a sweep lists and keeps: what came late, and what
- * is tied to nothing of the run. Either is refused, in the extension's words:
- * the first when a run of this machine whose records nothing names wrote by
+ * is tied to nothing of the run. Either is refused, and its reason said: the
+ * first when a run of this machine whose records nothing names wrote by
  * then, the second when hand work or another run of this machine is seen. Its
  * box stays on the page, unticked, so that what is kept keeps saying why.
  */
@@ -454,7 +516,7 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
   const untied = listing.untied?.objects ?? [];
   const refusal = listing.untied?.refusal;
   const refused = refusal !== undefined;
-  const { lateRefusal } = listing;
+  const { lateRefusal, lateRefusalReasons } = listing;
   const lateRefused = lateRefusal !== undefined;
   const { sweepLate, sweepUntied } = ticks;
   return (
@@ -485,7 +547,9 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
           data-testid="forge-sweep-late-refused"
           className="ml-5 text-status-warning wrap-break-word"
         >
-          {t('runRemoval.sweep.untiedRefused', { reason: lateRefusal })}
+          {t('runRemoval.sweep.untiedRefused', {
+            reason: refusalWords(t, lateRefusal, lateRefusalReasons),
+          })}
         </p>
       )}
       {untied.length > 0 && (
@@ -516,7 +580,9 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
           data-testid="forge-sweep-untied-refused"
           className="ml-5 text-status-warning wrap-break-word"
         >
-          {t('runRemoval.sweep.untiedRefused', { reason: refusal })}
+          {t('runRemoval.sweep.untiedRefused', {
+            reason: refusalWords(t, refusal, listing.untied?.refusalReasons),
+          })}
         </p>
       )}
     </>
@@ -866,7 +932,7 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
           </li>
         ))}
       </ul>
-      {left.map(({ class: kept, objects, refusal }) => (
+      {left.map(({ class: kept, objects, refusal, refusalReasons }) => (
         <div
           key={kept}
           data-testid={`forge-sweep-left-${kept}`}
@@ -875,7 +941,9 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
           <p>{counted(t, LEFT_KEYS[kept], totalOf(objects), { objects: perObject(objects) })}</p>
           <p>
             {refusal !== undefined
-              ? t('runRemoval.sweep.untiedRefused', { reason: refusal })
+              ? t('runRemoval.sweep.untiedRefused', {
+                  reason: refusalWords(t, refusal, refusalReasons),
+                })
               : t('runRemoval.sweep.leftTick')}
           </p>
         </div>

@@ -8092,6 +8092,22 @@
         "tieUnread": "no se pudo leer a qué apunta su campo {{field}} entre los registros encontrados ({{said}}): lo que solo él vincula se deja como sin vínculo.",
         "overBound": "más de {{bound}} registros creados por el usuario de la ejecución en la ventana: ninguno se barre, porque son más de los que una ejecución provoca."
       },
+      "refusalReason": {
+        "undatedRun": "el destino no fechó las escrituras de esta ejecución: no se sabe en qué ventana escribió su automatización, y no se barre nada.",
+        "userUntold": "la ejecución no creó nada, y ninguno de los registros que sobrescribió dice ya quién lo modificó por última vez en su ventana: no se sabe con qué usuario escribió, y no se barre nada.",
+        "severalUsers": "los registros de la ejecución los crearon {{formatted}} usuarios distintos: no se puede saber cuáles llegaron con ella, y no se barre nada.",
+        "userUnread": "no se pudo leer con qué usuario escribió la ejecución ({{said}}): no se barre nada.",
+        "userGone": "no se sabe con qué usuario escribió la ejecución: ninguno de sus registros queda en la org ni en su papelera para decirlo. No se barre nada.",
+        "userGoneSaid": "no se sabe con qué usuario escribió la ejecución: ninguno de sus registros queda en la org ni en su papelera para decirlo ({{said}}). No se barre nada.",
+        "idsGone": "Los Ids de los registros de esta ejecución se guardaban en su diario, que ya no existe: ya no se pueden eliminar, verificar, reintentar ni guardar desde aquí. Un punto de control tomado antes de la ejecución devuelve la org a antes de ella: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos que escribió — todos sus registros, no solo los de esta ejecución.",
+        "guardBlocked": "Production Guard lo rechazó: {{said}}",
+        "declined": "se canceló en la confirmación de Production Guard.",
+        "handWork": "el usuario de la ejecución creó en la ventana registros sin vínculo con la ejecución, en objetos que se rellenan a mano ({{objects}}): probablemente trabajo manual. Se dejan, como todo lo que no tiene vínculo: nada distingue lo hecho a mano de lo que creó la automatización.",
+        "otherRuns_one": "otra ejecución de esta máquina escribió en el destino en la ventana de esta: lo que no tiene vínculo con esta ejecución puede ser de la otra, y se deja.",
+        "otherRuns_other": "{{formatted}} ejecuciones más de esta máquina escribieron en el destino en la ventana de esta: lo que no tiene vínculo con esta ejecución puede ser de ellas, y se deja.",
+        "otherMachines": "las ejecuciones de otra máquina o de una CI en la misma ventana no se ven.",
+        "lateOfAnotherRun": "una ejecución de esta máquina cuyos registros nada nombra aquí (una carga de dataset congelado, la reproducción de un punto de control, una copia de Autopilot, una restauración, un retroceso o cualquier ejecución de una terminal) escribió en el destino en la ventana de esta o en el cuarto de hora siguiente: lo que llegó tarde puede ser suyo, y se deja. De ello, elimine a mano lo que creó la automatización del destino."
+      },
       "flowsNotRead_one": "{{formatted}} Flow de los objetos de la ejecución no se leyó: lo que crea no se examina.",
       "flowsNotRead_other": "{{formatted}} Flows de los objetos de la ejecución no se leyeron: lo que crean no se examina.",
       "triggers_one": "{{formatted}} desencadenador Apex en los objetos de la ejecución: ningún metadato dice lo que crea.",

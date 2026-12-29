@@ -8092,6 +8092,22 @@
         "tieUnread": "não foi possível ler para o que o campo {{field}} aponta entre os registros encontrados ({{said}}): o que só ele vincula fica como sem vínculo.",
         "overBound": "mais de {{bound}} registros criados pelo usuário da execução na janela: nenhum é varrido, porque são mais do que uma execução provoca."
       },
+      "refusalReason": {
+        "undatedRun": "o destino não datou as gravações desta execução: não se sabe em que janela a automação dele gravou, e nada é varrido.",
+        "userUntold": "a execução não criou nada, e nenhum dos registros que ela sobrescreveu ainda diz quem o modificou por último na janela dela: não se sabe com qual usuário ela gravou, e nada é varrido.",
+        "severalUsers": "os registros da execução foram criados por {{formatted}} usuários diferentes: não há como saber quais vieram com ela, e nada é varrido.",
+        "userUnread": "não foi possível ler com qual usuário a execução gravou ({{said}}): nada é varrido.",
+        "userGone": "não se sabe com qual usuário a execução gravou: nenhum dos registros dela resta na org nem na lixeira para dizer. Nada é varrido.",
+        "userGoneSaid": "não se sabe com qual usuário a execução gravou: nenhum dos registros dela resta na org nem na lixeira para dizer ({{said}}). Nada é varrido.",
+        "idsGone": "Os Ids dos registros desta execução ficavam no seu diário, que não existe mais: eles não podem mais ser removidos, verificados, tentados de novo nem salvos daqui. Um ponto de verificação criado antes da execução leva a org de volta a antes dela: Pontos de verificação → Retroceder…. Sem um, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos que ela gravou — todos os registros deles, não só os desta execução.",
+        "guardBlocked": "o Production Guard a recusou: {{said}}",
+        "declined": "ela foi cancelada na confirmação do Production Guard.",
+        "handWork": "o usuário da execução criou na janela registros sem vínculo com a execução, em objetos que se preenchem à mão ({{objects}}): provavelmente trabalho manual. Eles são deixados, como tudo o que não tem vínculo: nada distingue o que foi feito à mão do que a automação criou.",
+        "otherRuns_one": "outra execução desta máquina gravou no destino na janela desta: o que não tem vínculo com esta execução pode ser da outra, e é deixado.",
+        "otherRuns_other": "{{formatted}} outras execuções desta máquina gravaram no destino na janela desta: o que não tem vínculo com esta execução pode ser delas, e é deixado.",
+        "otherMachines": "as execuções de outra máquina ou de uma CI na mesma janela não são vistas.",
+        "lateOfAnotherRun": "uma execução desta máquina cujos registros nada aqui nomeia (uma carga de dataset congelado, a reprodução de um ponto de verificação, uma cópia do Autopilot, uma restauração, um retrocesso ou qualquer execução de um terminal) gravou no destino na janela desta ou nos quinze minutos seguintes: o que chegou tarde pode ser dela, e é deixado. Disso, exclua à mão o que a automação do destino criou."
+      },
       "flowsNotRead_one": "{{formatted}} Flow dos objetos da execução não foi lido: o que ele cria não é examinado.",
       "flowsNotRead_other": "{{formatted}} Flows dos objetos da execução não foram lidos: o que eles criam não é examinado.",
       "triggers_one": "{{formatted}} gatilho Apex nos objetos da execução: nenhum metadado diz o que ele cria.",

@@ -8092,6 +8092,22 @@
         "tieUnread": "What its {{field}} points at among the records found could not be read ({{said}}): what only it ties is left as tied to nothing.",
         "overBound": "More than {{bound}} records created by the run's user in the window: none is swept, as that many are more than the run's side effects come to."
       },
+      "refusalReason": {
+        "undatedRun": "The target did not date this run's writes: the window its automation wrote in cannot be told, and nothing is swept.",
+        "userUntold": "The run created nothing, and none of the records it wrote over still says, in its window, who last modified it: the user it wrote as cannot be told, and nothing is swept.",
+        "severalUsers": "The run's records were created by {{formatted}} different users: whose records came with the run cannot be told, and nothing is swept.",
+        "userUnread": "The user the run wrote as could not be read ({{said}}): nothing is swept.",
+        "userGone": "The user the run wrote as could not be read: none of its records is left in the org or its recycle bin to tell it. Nothing is swept.",
+        "userGoneSaid": "The user the run wrote as could not be read: none of its records is left in the org or its recycle bin to tell it ({{said}}). Nothing is swept.",
+        "idsGone": "The ids of this run's records were kept in its journal, which is gone: they can no longer be removed, verified, retried against or saved from here. A checkpoint taken before the run takes the org back to before it: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+        "guardBlocked": "Production Guard refused it: {{said}}",
+        "declined": "It was cancelled at Production Guard's confirmation.",
+        "handWork": "The run's user created records in the window tied to nothing of the run, on objects people make by hand ({{objects}}): hand work, likely. They are left, and so is everything tied to nothing: what was made by hand could not be told from what the automation made.",
+        "otherRuns_one": "Another run of this machine wrote to the target in this run's window: what is tied to nothing of this run may be its, and is left.",
+        "otherRuns_other": "{{formatted}} other runs of this machine wrote to the target in this run's window: what is tied to nothing of this run may be theirs, and is left.",
+        "otherMachines": "The runs of another machine, or of a CI, in the same window are not seen.",
+        "lateOfAnotherRun": "A run of this machine whose records nothing here names (a Frozen load, a replay of a checkpoint, an Autopilot copy, a restore, a rewind, or any run of a terminal) wrote to the target in this run's window or in the quarter of an hour after it: what came late may be its, and is left. Among it, delete by hand what the target's automation made."
+      },
       "flowsNotRead_one": "{{formatted}} Flow on the run's objects was not read: what it creates is not looked at.",
       "flowsNotRead_other": "{{formatted}} Flows on the run's objects were not read: what they create is not looked at.",
       "triggers_one": "{{formatted}} Apex trigger on the run's objects: no metadata says what it creates.",

@@ -1,6 +1,12 @@
+import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, screen, act, within, fireEvent } from '@testing-library/react';
-import type { BaseMessage, ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
+import type {
+  BaseMessage,
+  ForgeSweepListing,
+  ForgeSweepRefusalReason,
+  ForgeSweepResult,
+} from '@sandforge/shared';
 import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
 import en from '../../i18n/locales/en.json';
@@ -464,6 +470,120 @@ describe('ForgeSweepListingView', () => {
     } finally {
       await act(() => i18n.changeLanguage('en'));
     }
+  });
+
+  describe('refused, on a page in French', () => {
+    const english = 'said in English';
+
+    /** The text of `testId` once `view` is rendered in French, its spaces plain. */
+    const inFrench = async (view: ReactElement, testId: string): Promise<string> => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        const { unmount } = render(view);
+        const said = screen.getByTestId(testId).textContent?.replace(/\s/g, ' ') ?? '';
+        unmount();
+        return said;
+      } finally {
+        await act(() => i18n.changeLanguage('en'));
+      }
+    };
+
+    it.each<[ForgeSweepRefusalReason, string]>([
+      [{ code: 'undatedRun' }, "la cible n'a pas daté les écritures de cette exécution"],
+      [{ code: 'userUntold' }, "l'exécution n'a rien créé"],
+      [{ code: 'severalUsers', users: 2 }, 'ont été créés par 2 utilisateurs différents'],
+      [{ code: 'userUnread', said: 'QUERY_TIMEOUT' }, "l'exécution a écrit (QUERY_TIMEOUT)"],
+      [{ code: 'userGone' }, 'ni dans sa corbeille pour le dire. Rien'],
+      [{ code: 'userGone', said: 'NO_ACCESS' }, 'ni dans sa corbeille pour le dire (NO_ACCESS)'],
+      [{ code: 'idsGone' }, 'étaient gardés dans son journal'],
+      [{ code: 'guardBlocked', said: 'une production' }, "l'a refusé : une production"],
+      [{ code: 'declined' }, 'il a été annulé à la confirmation de Production Guard'],
+    ])('says why the whole sweep is: %o', async (reason, words) => {
+      const refused = { refusal: english, refusalReasons: [reason] };
+
+      const listed = await inFrench(
+        <ForgeSweepListingView listing={{ ...LISTING, found: [], ...refused }} />,
+        'forge-sweep-refusal',
+      );
+      const ended = await inFrench(
+        <ForgeRunSweepResult
+          result={{ status: 'refused', objects: [], unread: [], handWork: [], ...refused }}
+          org="DEV-SANDBOX"
+        />,
+        'forge-sweep-refusal',
+      );
+
+      expect(listed).toMatch(/^Le balayage est refusé et ne supprime rien : \S/);
+      expect(listed).toContain(words);
+      expect(ended).toBe(listed);
+    });
+
+    it('says why what is tied to nothing is, each reason a sentence', async () => {
+      const refused = {
+        refusal: english,
+        refusalReasons: [
+          { code: 'handWork', objects: [{ objectApiName: 'Asset', count: 2 }] },
+          { code: 'otherRuns', runs: 1 },
+          { code: 'otherMachines' },
+        ] satisfies ForgeSweepRefusalReason[],
+      };
+
+      const ticked = await inFrench(
+        <ForgeSweepListingView
+          listing={{ ...TOLD, untied: { ...TOLD.untied!, ...refused } }}
+          ticks={{}}
+          onTicksChange={vi.fn()}
+        />,
+        'forge-sweep-untied-refused',
+      );
+      const left = await inFrench(
+        <ForgeRunSweepResult
+          result={{
+            status: 'partial',
+            objects: [],
+            unread: [],
+            handWork: [],
+            left: [
+              {
+                class: 'untied',
+                objects: [{ objectApiName: 'Task', count: 1 }],
+                option: '--sweep-untied',
+                ...refused,
+              },
+            ],
+          }}
+          org="DEV-SANDBOX"
+        />,
+        'forge-sweep-left-untied',
+      );
+
+      expect(ticked).toMatch(/^Ce choix est refusé : l'utilisateur de l'exécution a créé/);
+      expect(ticked).toContain("sur des objets que l'on remplit à la main (Asset (2))");
+      expect(ticked).toContain('. Une autre exécution de cette machine a écrit dans la cible');
+      expect(ticked).toMatch(/\. Les exécutions d'une autre machine .* ne sont pas vues\.$/);
+      expect(left).toContain(ticked);
+    });
+
+    it('says why what came late is', async () => {
+      const said = await inFrench(
+        <ForgeSweepListingView
+          listing={{
+            ...TOLD,
+            lateRefusal: english,
+            lateRefusalReasons: [{ code: 'lateOfAnotherRun' }],
+          }}
+          ticks={{}}
+          onTicksChange={vi.fn()}
+        />,
+        'forge-sweep-late-refused',
+      );
+
+      expect(said).toMatch(
+        /^Ce choix est refusé : une exécution de cette machine dont rien ici ne nomme/,
+      );
+      expect(said).not.toContain(english);
+    });
   });
 
   it('says an object over the bound is not swept', () => {

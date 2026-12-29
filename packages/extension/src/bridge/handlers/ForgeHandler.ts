@@ -8729,7 +8729,7 @@ export class ForgeHandler implements DomainHandler {
     return removalSweepOf({
       input: async () => {
         const input = await this.sweepInputOf(entry, conn, context.signal);
-        return 'gone' in input ? { refused: input.gone } : input;
+        return 'gone' in input ? { refused: input.gone, reason: { code: 'idsGone' } } : input;
       },
       org: sweepOrgOf(conn, 'forge:undo sweep', context.signal),
       options: {

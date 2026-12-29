@@ -20,6 +20,7 @@ import type {
   AuditLogEntry,
   ForgeLastModified,
   ForgeSweepListing,
+  ForgeSweepRefusalReason,
   ForgeSweepResult,
   ForgeWrittenBetween,
   GuardDecision,
@@ -166,8 +167,11 @@ export interface RemovalSweep {
 
 /** How a removal's sweep is made, beside what it is told of the run. */
 export interface RemovalSweepRequest {
-  /** What the sweep is told of the run, read as the removal begins, or why it could not be. */
-  input: () => Promise<SweepInput | { refused: string }>;
+  /**
+   * What the sweep is told of the run, read as the removal begins, or why it
+   * could not be: in English, and by its code where the page words it.
+   */
+  input: () => Promise<SweepInput | { refused: string; reason?: ForgeSweepRefusalReason }>;
   /** The org it reads and deletes in: see {@link sweepOrgOf}. */
   org: SweepOrg;
   /** What the removal asked of it: what changed, what came late, what is tied to nothing. */
@@ -215,7 +219,13 @@ export async function removalSweepOf(request: RemovalSweepRequest): Promise<Remo
   try {
     const input = await request.input();
     if ('refused' in input) {
-      stopped = { ...SWEEP_NOT_RUN, status: 'refused', refusal: input.refused };
+      const { refused: refusal, reason } = input;
+      stopped = {
+        ...SWEEP_NOT_RUN,
+        status: 'refused',
+        refusal,
+        ...(reason ? { refusalReasons: [reason] } : {}),
+      };
     } else {
       parts = sweepParts(request.org, input, {
         ...request.options,
@@ -227,11 +237,9 @@ export async function removalSweepOf(request: RemovalSweepRequest): Promise<Remo
           });
           guardDecision = decision;
           if (decision === 'refused') {
-            return `Operation blocked by Production Guard: ${check.blockedReason ?? check.impactSummary}`;
+            return { code: 'guardBlocked', said: check.blockedReason ?? check.impactSummary };
           }
-          if (decision === 'declined')
-            return 'Operation cancelled by user (confirmation declined).';
-          return undefined;
+          return decision === 'declined' ? { code: 'declined' } : undefined;
         },
       });
     }

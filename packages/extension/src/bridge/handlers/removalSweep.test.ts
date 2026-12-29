@@ -236,7 +236,9 @@ describe('removalSweepOf', () => {
 
   it('deletes nothing, and says why, for a run whose input was refused', async () => {
     const org = orgAfterRun();
-    const request = requestOf(org, { input: async () => ({ refused: 'The journal is gone.' }) });
+    const request = requestOf(org, {
+      input: async () => ({ refused: 'The journal is gone.', reason: { code: 'idsGone' } }),
+    });
     const sweep = await removalSweepOf(request);
 
     expect(await sweep.first()).toBe(false);
@@ -245,6 +247,7 @@ describe('removalSweepOf', () => {
     expect(await sweep.settle()).toMatchObject({
       status: 'refused',
       refusal: 'The journal is gone.',
+      refusalReasons: [{ code: 'idsGone' }],
     });
     expect(org.deletes).toEqual([]);
     expect(request.kept).toEqual([]);
@@ -309,6 +312,7 @@ describe('removalSweepOf', () => {
     expect(result).toMatchObject({
       status: 'refused',
       refusal: 'Operation blocked by Production Guard: a production org',
+      refusalReasons: [{ code: 'guardBlocked', said: 'a production org' }],
     });
     expect(org.deletes).toEqual([]);
     expect(request.recorded[0][1]).toBe('refused');
