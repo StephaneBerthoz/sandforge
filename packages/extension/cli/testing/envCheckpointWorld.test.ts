@@ -117,6 +117,51 @@ describe('the checkpoint script on the world’s org', () => {
     ).toEqual(['Contoso', 'Northwind']);
   });
 
+  it('finds by itself the command that runs it: a rewind hands it what it found, and goes on with the alias it answers', async () => {
+    const { world, runner, checkpoint } = worldOf();
+    const taken = await checkpoint('take', '--name', 'baseline', '--keep-days', '0');
+    const id = (taken.answer?.['checkpoint'] as { checkpointId: string }).checkpointId;
+    vi.setSystemTime(T0 + 60_000);
+    world.org.edit('Account', '001000000000001AAA', { Name: 'Renamed' }, COLLEAGUE);
+    const nameNow = () =>
+      world.records('Account').find((row) => row['Id'] === '001000000000001AAA')?.['Name'];
+    const found: unknown[] = [];
+    const rewind = (answer: string) =>
+      runner(
+        'sandforge-checkpoint',
+        ['rewind', '--checkpoint', id, '--org', 'DEV', '--store', store, '--json'],
+        new AbortController().signal,
+        {
+          ask: async (given) => {
+            found.push(given);
+            return answer;
+          },
+        },
+      );
+    const { send } = process;
+
+    const declined = await rewind('');
+
+    expect(declined.code, declined.stderr).not.toBe(0);
+    expect(nameNow()).toBe('Renamed');
+    const answered = await rewind('DEV');
+
+    expect(answered.code, answered.stderr).toBe(0);
+    expect(nameNow()).toBe('Northwind');
+    expect(found).toEqual([
+      expect.objectContaining({ toGiveBack: 1, differs: true }),
+      expect.objectContaining({ toGiveBack: 1, differs: true }),
+    ]);
+    // Asked nothing where no command answers: on no terminal, it is refused.
+    world.org.edit('Account', '001000000000001AAA', { Name: 'Renamed again' }, COLLEAGUE);
+    const alone = await checkpoint('rewind', '--checkpoint', id);
+    expect(alone.code).not.toBe(0);
+    expect(alone.stderr).toContain('no terminal to answer: give --yes');
+    expect(found).toHaveLength(2);
+    expect(nameNow()).toBe('Renamed again');
+    expect(process.send).toBe(send);
+  });
+
   it('answers as the user the test gives: without Modify All Data, a take is refused by the guard', async () => {
     const { checkpoint } = worldOf({ modifyAllData: false });
 

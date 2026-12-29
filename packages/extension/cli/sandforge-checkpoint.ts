@@ -4066,8 +4066,6 @@ export interface CheckpointCliDeps {
   createHost?: (options: PanelHostOptions) => PanelHost;
   /** Where the orgs' locks are; `~/.sandforge/locks` unless a test names another. */
   locksDir?: string;
-  /** Asks the command that runs this one: the caller's channel, when it opened one. */
-  askCaller?: AskCaller;
 }
 
 /** A refusal, said on the log and, with --json, as the answer on stdout. */
@@ -4381,7 +4379,7 @@ export async function main(
           say,
           answerJson,
           maskingsTold: () => maskingsSaid(maskings, undefined, true),
-          askCaller: deps.askCaller ?? callerAsked(),
+          askCaller: callerAsked(),
         };
         // What it writes over is kept beside the checkpoint, to undo it.
         sayCommittedWithHome(args.storeRoot);

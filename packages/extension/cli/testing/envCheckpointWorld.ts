@@ -19,8 +19,11 @@
  * `../src/core/connection/ConnectionHelper.js` (`getJsforceConnection`).
  */
 
+import { EventEmitter } from 'node:events';
+import type { ChildProcess } from 'node:child_process';
 import { vi } from 'vitest';
 import type { Connection } from 'jsforce';
+import { answerChild, ASKS_CALLER_VARIABLE, type AskCaller } from '../askedByCaller.js';
 import { createPanelHost, orgFromIdentity } from '../panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring } from '../panelHost.js';
 import { main as checkpointMain } from '../sandforge-checkpoint.js';
@@ -101,6 +104,76 @@ export interface EnvCheckpointWorldOptions {
   automation?: boolean;
   /** The users of the org by Id, with their names: who a preview says last changed what. */
   users?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Run a script's `main` in this process as the command that started it with a
+ * channel runs it (`spawnRunner`): the script finds the variable set and a
+ * `process.send`, and hears its answers as messages of the process. Only the
+ * pipe is stood in for: what is said through it, and who answers, is
+ * `askedByCaller.ts`'s own on both sides. Nothing of the channel is there
+ * when the command answers nothing.
+ */
+export async function withCallersChannel<T>(
+  ask: AskCaller | undefined,
+  main: () => Promise<T>,
+): Promise<T> {
+  if (ask === undefined) return main();
+  /** What the script hears of its caller, kept off the test runner's own channel. */
+  const toScript = new EventEmitter();
+  const child = Object.assign(new EventEmitter(), {
+    send: (message: unknown, sent?: (error: Error | null) => void): boolean => {
+      toScript.emit('message', message);
+      sent?.(null);
+      return true;
+    },
+  });
+  answerChild(child as unknown as Pick<ChildProcess, 'on' | 'send'>, ask);
+  const { on, once, off, send } = process;
+  const own = { on, once, off };
+  const heardThere =
+    (method: 'on' | 'once' | 'off') =>
+    (event: string, listener: (...given: unknown[]) => void): NodeJS.Process => {
+      if (event === 'message' || event === 'disconnect') toScript[method](event, listener);
+      else (own[method] as (...given: unknown[]) => unknown).call(process, event, listener);
+      return process;
+    };
+  const standIns = {
+    on: heardThere('on'),
+    once: heardThere('once'),
+    off: heardThere('off'),
+    send: (message: unknown, ...given: unknown[]): boolean => {
+      // The test runner speaks to its own parent meanwhile: its words are its.
+      if (!String((message as { kind?: unknown } | null)?.kind).startsWith('sandforge:')) {
+        return (send as ((...said: unknown[]) => boolean) | undefined)?.(message, ...given) ?? true;
+      }
+      child.emit('message', message);
+      const sent = given.at(-1);
+      if (typeof sent === 'function') sent(null);
+      return true;
+    },
+  };
+  const before = Object.keys(standIns).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(process, name)] as const,
+  );
+  // Let go of by the script once answered, the test runner's own channel,
+  // when it runs its tests in a process it talks to, would be.
+  const { channel } = process;
+  if (channel) Object.assign(channel, { ref: () => undefined, unref: () => undefined });
+  const asked = process.env[ASKS_CALLER_VARIABLE];
+  Object.assign(process, standIns);
+  process.env[ASKS_CALLER_VARIABLE] = 'ipc';
+  try {
+    return await main();
+  } finally {
+    for (const [name, was] of before) {
+      if (was) Object.defineProperty(process, name, was);
+      else Reflect.deleteProperty(process, name);
+    }
+    if (channel) for (const name of ['ref', 'unref']) Reflect.deleteProperty(channel, name);
+    if (asked === undefined) delete process.env[ASKS_CALLER_VARIABLE];
+    else process.env[ASKS_CALLER_VARIABLE] = asked;
+  }
 }
 
 /** A page of a query, every record in it. */
@@ -268,12 +341,15 @@ export function runnerWithCheckpoints(
     ticking = args[0] === 'rewind' || args[0] === 'undo';
     try {
       const ask = runOptions?.ask;
+      // The script is told of no one: it finds its caller by itself, as in a
+      // process of its own.
       const run = await runInProcess((aside) =>
-        checkpointMain(['node', 'sandforge-checkpoint.ts', ...args], {
-          createHost,
-          locksDir: options.locksDir,
-          ...(ask !== undefined ? { askCaller: (found) => aside(() => ask(found)) } : {}),
-        }),
+        withCallersChannel(ask && ((found) => aside(() => ask(found))), () =>
+          checkpointMain(['node', 'sandforge-checkpoint.ts', ...args], {
+            createHost,
+            locksDir: options.locksDir,
+          }),
+        ),
       );
       world.calls.push({ script, args: [...args], code: run.code });
       options.tick?.();
