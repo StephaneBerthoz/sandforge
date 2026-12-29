@@ -89,6 +89,29 @@ describe('soqlLiteral and keyBatches', () => {
     const short = Array.from({ length: 450 }, (_, i) => i);
     expect(keyBatches(short).map((b) => b.length)).toEqual([200, 200, 50]);
   });
+
+  // An address carries an accented letter as six characters, a Japanese one
+  // as nine: two hundred such names, short as they are written, were one read
+  // of an address longer than an org answers.
+  it('keeps a lookup of accents and signs to what an address carries, each of them encoded', () => {
+    for (const [name, letters] of [
+      ['Hôtel réservé à l’été', 21],
+      ['株式会社東京北区赤羽支店', 12],
+    ] as const) {
+      expect(name).toHaveLength(letters);
+      const keys = Array.from({ length: 450 }, (_, i) => `${name} ${i}`);
+      const batches = keyBatches(keys);
+
+      expect(batches.flat()).toEqual(keys);
+      for (const batch of batches) {
+        expect(encodeURIComponent(batch.map(soqlLiteral).join(', ')).length).toBeLessThanOrEqual(
+          12_000,
+        );
+      }
+      // No shorter than it has to be.
+      expect(batches.length).toBeLessThanOrEqual(8);
+    }
+  });
 });
 
 describe('targetLookup', () => {

@@ -39,6 +39,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
+import { uriLength } from '../../core/common/wideRead.js';
 import { queryAllPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
@@ -142,32 +143,45 @@ export function keysCarried(
   return [...keys];
 }
 
-/** Most keys in one lookup query, and most characters of their literals. */
+/**
+ * Most keys in one lookup query, and most characters of their literals, as
+ * written and as an address carries them: what is left of
+ * `MAX_STATEMENT_URI_CHARS` is the statement's around them.
+ */
 const KEYS_PER_LOOKUP = 200;
 const LOOKUP_CHARACTERS = 4_000;
+const LOOKUP_URI_CHARACTERS = 12_000;
 
 /**
  * `keys` in groups small enough for one `IN (…)` each. A query travels in the
  * address of a GET, which the platform stops reading somewhere past sixteen
  * thousand characters, so a group is bounded by its length as well as by its
- * count: two hundred record ids come to some four thousand.
+ * count: two hundred record ids come to some four thousand. An accent takes
+ * six characters there, and a Japanese letter nine: two hundred short names
+ * came to twenty-four thousand, within the bound as they are written.
  */
 export function keyBatches<T extends string | number | boolean>(keys: readonly T[]): T[][] {
   const batches: T[][] = [];
   let batch: T[] = [];
   let length = 0;
+  let encoded = 0;
   for (const key of keys) {
-    const size = soqlLiteral(key).length + 2;
+    const literal = `${soqlLiteral(key)}, `;
+    const inAddress = uriLength(literal);
     if (
       batch.length > 0 &&
-      (batch.length >= KEYS_PER_LOOKUP || length + size > LOOKUP_CHARACTERS)
+      (batch.length >= KEYS_PER_LOOKUP ||
+        length + literal.length > LOOKUP_CHARACTERS ||
+        encoded + inAddress > LOOKUP_URI_CHARACTERS)
     ) {
       batches.push(batch);
       batch = [];
       length = 0;
+      encoded = 0;
     }
     batch.push(key);
-    length += size;
+    length += literal.length;
+    encoded += inAddress;
   }
   if (batch.length > 0) batches.push(batch);
   return batches;
