@@ -219,4 +219,23 @@ describe('load --reload over a contact made by hand under an account of the load
     expect(accounts()).not.toContain(account);
     expect(held()).toBeUndefined();
   });
+
+  it('counts the contact of a person account it keeps as no one’s, active as it is, and goes on over it', async () => {
+    await frozen(0, 'load');
+    const [account] = accounts();
+    world.org.edit('Account', String(account), { IsPersonAccount: true });
+    const id = world.makeContact({
+      LastName: 'Of the account',
+      AccountId: String(account),
+      IsActive__c: true,
+    });
+    world.org.edit('Contact', id, { IsPersonAccount: true });
+
+    const reloaded = await frozen(600, 'load', '--reload');
+
+    expect(reloaded.code, reloaded.said).toBe(0);
+    expect(reloaded.report?.purge.keptUnderDeactivated).toEqual({ Account: 2 });
+    expect(reloaded.report?.purge.othersUnderKept).toBeUndefined();
+    expect(accounts()).toContain(account);
+  });
 });

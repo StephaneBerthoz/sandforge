@@ -284,6 +284,14 @@ const ACTIVE_FIELD: WorldField = {
   defaultedOnCreate: true,
 };
 
+/** What says of an account, and of the contact made with it, that they are a person's. */
+const PERSON_FIELD: WorldField = {
+  name: 'IsPersonAccount',
+  type: 'boolean',
+  createable: false,
+  nillable: false,
+};
+
 const RELATION_FIELDS: readonly WorldField[] = [
   { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
   ...['Account', 'Contact'].map((object) => ({
@@ -378,7 +386,7 @@ export interface EnvWorldOptions {
    * Set for an org with Contacts to Multiple Accounts: it writes a direct
    * relation to its account with each contact, one made by hand too
    * ({@link EnvWorld.makeContact}). Its contacts have a checkbox, ticked
-   * unless told, that says they are active.
+   * unless told, that says they are active. It has person accounts too.
    */
   relatesContacts?: true;
   /** A Seed template the org takes whole: its objects described, and the standard price book held. */
@@ -440,7 +448,11 @@ export class EnvWorld {
       ...OBJECTS,
       ...(options.opensFollowUps ? { [FOLLOW_UP]: FOLLOW_UP_FIELDS } : {}),
       ...(options.relatesContacts
-        ? { Contact: [...(OBJECTS['Contact'] ?? []), ACTIVE_FIELD], [RELATION]: RELATION_FIELDS }
+        ? {
+            Account: [...(OBJECTS['Account'] ?? []), PERSON_FIELD],
+            Contact: [...(OBJECTS['Contact'] ?? []), ACTIVE_FIELD, PERSON_FIELD],
+            [RELATION]: RELATION_FIELDS,
+          }
         : {}),
       ...(options.template !== undefined ? objectsOf(options.template) : {}),
     };
