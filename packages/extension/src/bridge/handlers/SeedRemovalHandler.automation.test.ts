@@ -198,7 +198,7 @@ describe('what the target runs as the removal of a Seed run takes it back, read 
     const SET = id('0GK', 1);
     vi.mocked(getJsforceConnection).mockResolvedValue({
       query: async (soql: string) =>
-        soql.startsWith('SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId')
+        soql.startsWith('SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId')
           ? { totalSize: 1, done: true, records: [{ DuplicateRecordSetId: SET }] }
           : { totalSize: 0, done: true, records: [] },
     } as never);

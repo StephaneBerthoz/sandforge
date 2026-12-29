@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 
 import { cpuTimer } from '../../test/cpuTime.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval';
 import type { SyncRunKept } from '../sync/SyncRunCreations';
 import { orgClock, sweepInputOfRun } from '../sync/inFlightCall';
@@ -50,7 +51,7 @@ describe('duplicateSetsOfRemoval', () => {
     const sets = await duplicateSetsOfRemoval(org, [{ objectApiName: 'Contact', ids: [CONTACT] }]);
 
     expect(asked).toEqual([
-      `SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${CONTACT}')`,
+      `SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${CONTACT}')`,
     ]);
     expect(await sets.take()).toEqual({});
     expect(asked).toHaveLength(1);
@@ -67,6 +68,36 @@ describe('duplicateSetsOfRemoval', () => {
 
     expect(destroy).toHaveBeenCalledWith('DuplicateRecordSet', [SET]);
     expect(object).toMatchObject({ planned: 1, deleted: 1, refused: 0 });
+  });
+
+  it('leaves a set that still names a record past the first page of the items it is read by', async () => {
+    // Read by their first page alone, the set whose items came after it was
+    // taken for empty and deleted, the records it reported alike with it.
+    const OTHER = fakeId('0GK', 2);
+    const items = [
+      ...Array.from({ length: 2_000 }, (_, n) => ({
+        Id: fakeId('0GL', n + 1),
+        DuplicateRecordSetId: SET,
+        RecordId: fakeId('003', 10 + n),
+      })),
+      { Id: fakeId('0GL', 9_000), DuplicateRecordSetId: OTHER, RecordId: fakeId('003', 9_000) },
+    ];
+    const { org, destroy } = orgHolding(() => []);
+    org.query = async (soql) => {
+      const told = soql.includes('WHERE RecordId')
+        ? [SET, OTHER].map((set, n) => ({ Id: fakeId('0GL', n), DuplicateRecordSetId: set }))
+        : selectFrom(items, parseSoql(soql));
+      return { totalSize: told.length, records: told.slice(0, 2_000) };
+    };
+
+    const sets = await duplicateSetsOfRemoval(org, [{ objectApiName: 'Contact', ids: [CONTACT] }]);
+
+    expect(await sets.emptiedBy(() => 'goes')).toEqual({ empty: 2, may: 0 });
+    expect(
+      await sets.emptiedBy((record) => (record === fakeId('003', 9_000) ? 'stays' : 'goes')),
+    ).toEqual({ empty: 1, may: 0 });
+    expect(await sets.take()).toEqual({});
+    expect(destroy).not.toHaveBeenCalled();
   });
 
   it('leaves to the removal the sets it read and took itself, by either length of their ids, asking nothing of them', async () => {

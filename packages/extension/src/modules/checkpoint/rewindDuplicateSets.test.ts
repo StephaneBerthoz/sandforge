@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RewindDiffObject } from '@sandforge/shared';
 
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { runRecordsOf } from '../forge/ForgeRunRemoval.js';
 import { classFileOf } from './rewindDiff.js';
 import {
   confirmedDuplicateSets,
   DUPLICATE_SET_OBJECT,
+  itemsNotBack,
   nameDuplicateSets,
   rewindDuplicateSets,
   setsLeftOf,
@@ -183,6 +185,33 @@ describe('setsLeftOf', () => {
       { id: set(1), items: 2 },
       { id: set(2), items: 0 },
     ]);
+  });
+});
+
+describe('sets whose items fill more than a page', () => {
+  const items = Array.from({ length: 2_300 }, (_, n) => ({
+    Id: item(n + 1),
+    DuplicateRecordSetId: set(n < 2_100 ? 1 : 2),
+    IsDeleted: true,
+  }));
+  const page = async (soql: string) => {
+    const rows = soql.includes(`FROM ${ITEM} `) ? items : [{ Id: set(1) }, { Id: set(2) }];
+    const told = selectFrom<Record<string, unknown>>(rows, parseSoql(soql));
+    return { totalSize: told.length, records: told.slice(0, 2_000) };
+  };
+
+  it('counts every item a set left still holds', async () => {
+    expect(await setsLeftOf({ query: page }, [set(1), set(2)])).toEqual([
+      { id: set(1), items: 2_100 },
+      { id: set(2), items: 200 },
+    ]);
+  });
+
+  it('finds every item the recycle bin kept of the sets an undo brought back', async () => {
+    const left = await itemsNotBack({ queryDeleted: page }, [set(1), set(2)]);
+
+    expect(left.sets).toBe(2);
+    expect(new Set(left.items).size).toBe(2_300);
   });
 });
 

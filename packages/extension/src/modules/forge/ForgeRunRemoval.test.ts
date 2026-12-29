@@ -2758,6 +2758,49 @@ describe('removeRunRecords', () => {
     expect(org.deletes.flatMap((d) => d.ids)).toEqual([standardTerm]);
   });
 
+  it('keeps a standard price for a custom price past what one read of its product’s prices takes', async () => {
+    const org = new FakeOrg();
+    const product = id('01t', 1);
+    const [custom, standard] = [id('01u', 9_000), id('01u', 9_001)];
+    const others = Array.from({ length: 2_000 }, (_, n) => id('01u', n + 1));
+    org.fields.set('PricebookEntry', ['Id', 'Product2Id']);
+    const price = (recordId: string, more: Record<string, unknown> = {}) =>
+      runRow(recordId, { Product2Id: product, IsStandardPrice: false, ...more });
+    org.add(
+      'PricebookEntry',
+      ...others.map((recordId) => price(recordId)),
+      // Changed since the run: kept.
+      price(custom, { LastModifiedDate: AFTER_RUN }),
+      price(standard, { IsStandardPrice: true }),
+    );
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      const [, after] = /AND Id > '(\w+)'/.exec(soql) ?? [];
+      const { records } = await query(
+        soql.replace(/( AND Id > '\w+')? ORDER BY Id/, '').replace(/ LIMIT \d+$/, ''),
+      );
+      const rows = (records as Array<{ Id: string }>).filter(({ Id }) => !after || Id > after);
+      return soql.includes('LIMIT')
+        ? { totalSize: Math.min(rows.length, 2_000), records: rows.slice(0, 2_000) }
+        : { totalSize: rows.length, records: rows };
+    };
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'PricebookEntry', ids: [...others, custom, standard] }],
+      options(),
+    );
+
+    expect(outcome.objects[0]).toMatchObject({
+      deleted: 2_000,
+      keptChanged: 1,
+      keptDependents: 1,
+      refused: 0,
+      heldBy: ['PricebookEntry'],
+    });
+    expect(org.has('PricebookEntry', standard)).toBe(true);
+  });
+
   describe('a record the org restamps as the removal deletes, and the removal leaves', () => {
     const ACCOUNT = id('001', 1);
     const BOOK = id('01s', 1);

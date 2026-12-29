@@ -1812,6 +1812,29 @@ describe('sweepRunRecords', () => {
     expect(result.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0 });
   });
 
+  it('ties a record to one of the run’s past the first page of those that point at it', async () => {
+    // 2,000 contacts someone else had linked to the case come first; read by
+    // them alone, the case the target made for the run's contact was left as
+    // tied to nothing.
+    const org = orgAfterRun();
+    const made = id('500', 9);
+    org.add('Case', rec(made, 'Made for the contact', RUN_USER, DURING));
+    const [contact] = org.rows.get('Contact') ?? [];
+    contact.Source_Case__c = made;
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (!soql.includes('Source_Case__c IN')) return query(soql);
+      const { records } = await query(soql.replace(/ ORDER BY .*$/, ''));
+      return soql.includes('ORDER BY')
+        ? { totalSize: records.length, records }
+        : { totalSize: 2_000 + records.length, records: [] };
+    };
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(result.objects).toMatchObject([{ objectApiName: 'Case', deleted: 1 }]);
+  });
+
   it('deletes children before their parents', async () => {
     const org = orgAfterRun();
     // A contact the target's automation created under the run's case, and a

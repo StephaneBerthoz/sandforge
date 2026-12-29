@@ -31,6 +31,7 @@
 import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { BulkDeleteAnswer, RemovalOrg } from '../forge/ForgeRunRemoval.js';
 
@@ -198,10 +199,12 @@ async function versionsOf(
   const articles = [...new Set(articleOf.values())];
   for (const status of [...BY_STATUS, ARCHIVED]) {
     for (const list of idLists(articles)) {
-      const answer = await org.query(
+      // All of them: one left unread goes with its article, unsaid.
+      const found = await everyRowOf(
+        (soql) => org.query(soql),
         `SELECT Id, KnowledgeArticleId FROM ${object} WHERE KnowledgeArticleId IN (${list})${status}`,
       );
-      keep(answer.records);
+      keep(found);
     }
   }
   return { articleOf, versions };

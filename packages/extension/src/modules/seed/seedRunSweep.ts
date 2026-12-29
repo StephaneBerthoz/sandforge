@@ -49,6 +49,7 @@ import type {
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   deleteBatch,
@@ -305,11 +306,11 @@ export async function duplicateSetsOfRemoval(
   try {
     for (const { ids } of created) {
       for (const list of idLists(ids)) {
-        const { records } = await org.query(
-          `SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN (${list})`,
+        const items = await everyRowOf(
+          (soql) => org.query(soql),
+          `SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN (${list})`,
         );
-        for (const row of records) {
-          const set = (row as { DuplicateRecordSetId?: unknown }).DuplicateRecordSetId;
+        for (const { DuplicateRecordSetId: set } of items) {
           if (typeof set === 'string') sets.add(set);
         }
       }
@@ -331,14 +332,12 @@ export async function duplicateSetsOfRemoval(
       const items = new Map<string, RecordGoes[]>();
       try {
         for (const list of idLists(left)) {
-          const { records } = await org.query(
-            'SELECT DuplicateRecordSetId, RecordId FROM DuplicateRecordItem ' +
+          const rows = await everyRowOf(
+            (soql) => org.query(soql),
+            'SELECT Id, DuplicateRecordSetId, RecordId FROM DuplicateRecordItem ' +
               `WHERE DuplicateRecordSetId IN (${list})`,
           );
-          for (const row of records as Array<{
-            DuplicateRecordSetId?: unknown;
-            RecordId?: unknown;
-          }>) {
+          for (const row of rows) {
             const set = String(row.DuplicateRecordSetId);
             const of = items.get(set) ?? [];
             of.push(typeof row.RecordId === 'string' ? goes(row.RecordId) : 'stays');
@@ -365,12 +364,11 @@ export async function duplicateSetsOfRemoval(
       const held = new Set<string>();
       try {
         for (const list of idLists(left)) {
-          const { records } = await org.query(
-            `SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE DuplicateRecordSetId IN (${list})`,
+          const items = await everyRowOf(
+            (soql) => org.query(soql),
+            `SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE DuplicateRecordSetId IN (${list})`,
           );
-          for (const row of records) {
-            held.add(String((row as { DuplicateRecordSetId?: unknown }).DuplicateRecordSetId));
-          }
+          for (const item of items) held.add(String(item.DuplicateRecordSetId));
         }
       } catch (err: unknown) {
         return unread(err);

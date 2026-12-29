@@ -295,7 +295,7 @@ describe('what the target runs as the removal of a Sync run takes it back', () =
     vi.mocked(getJsforceConnection).mockResolvedValueOnce({
       query: async (soql: string) => {
         asked.push(soql);
-        return soql.startsWith('SELECT DuplicateRecordSetId FROM DuplicateRecordItem')
+        return soql.startsWith('SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem')
           ? { totalSize: 1, done: true, records: [{ DuplicateRecordSetId: SET }] }
           : { totalSize: 0, done: true, records: [] };
       },
@@ -316,8 +316,8 @@ describe('what the target runs as the removal of a Sync run takes it back', () =
 
     expect(errors()).toEqual([]);
     expect(asked).toEqual([
-      `SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${id('001', 1)}')`,
-      `SELECT DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${id('801', 1)}')`,
+      `SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${id('001', 1)}')`,
+      `SELECT Id, DuplicateRecordSetId FROM DuplicateRecordItem WHERE RecordId IN ('${id('801', 1)}')`,
     ]);
     const steps = answer()!.steps;
     expect(steps.delete).toEqual(['Order', 'Account', 'DuplicateRecordSet']);

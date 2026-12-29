@@ -26,6 +26,12 @@ import type { TargetWriteFields } from './targetWriteFields.js';
 /** Parents asked about in one statement. */
 const PARENTS_PER_STATEMENT = 200;
 
+/** One statement to ask: the parents it names, and the id its rows come after, by id, when it is not their first. */
+interface AskedOf {
+  parents: readonly string[];
+  after?: string;
+}
+
 /** The part of an id both of its forms share. */
 const idKey = (id: string): string => id.slice(0, 15);
 
@@ -358,16 +364,21 @@ export async function stillHanging(input: HangingInput): Promise<StillHanging> {
     for (const field of told.lookups) {
       const lookup = assertSoqlIdentifier(field);
       const columns = [...new Set(['Id', lookup, ...(of?.keyField ? [of.keyField] : []), ...own])];
-      const asked = Array.from({ length: Math.ceil(ids.length / PARENTS_PER_STATEMENT) }, (_, at) =>
-        ids.slice(at * PARENTS_PER_STATEMENT, (at + 1) * PARENTS_PER_STATEMENT),
+      const asked = Array.from(
+        { length: Math.ceil(ids.length / PARENTS_PER_STATEMENT) },
+        (_, at): AskedOf => ({
+          parents: ids.slice(at * PARENTS_PER_STATEMENT, (at + 1) * PARENTS_PER_STATEMENT),
+        }),
       );
-      for (let parents = asked.shift(); parents; parents = asked.shift()) {
+      for (let next = asked.shift(); next; next = asked.shift()) {
+        const { parents, after } = next;
         if (signal?.aborted) return { holds: () => true };
         let rows: readonly unknown[];
         try {
           rows = await (query as NonNullable<HangingInput['query']>)(
             `SELECT ${columns.map((c) => assertSoqlIdentifier(c)).join(', ')} ` +
-              `FROM ${assertSoqlIdentifier(name)} WHERE ${lookup} IN (${idLists(parents, parents.length)[0]})`,
+              `FROM ${assertSoqlIdentifier(name)} WHERE ${lookup} IN (${idLists(parents, parents.length)[0]})` +
+              (after === undefined ? '' : `${after && ` AND Id > '${after}'`} ORDER BY Id`),
           );
         } catch (err: unknown) {
           cause = extractErrorMessage(err);
@@ -375,9 +386,10 @@ export async function stillHanging(input: HangingInput): Promise<StillHanging> {
           continue;
         }
         // At the most a read returns, those of some parents may be past it.
-        if (rows.length >= FORGE_QUERY_MAX_RECORDS && parents.length > 1) {
+        const filled = rows.length >= FORGE_QUERY_MAX_RECORDS;
+        if (filled && parents.length > 1) {
           const half = Math.ceil(parents.length / 2);
-          asked.unshift(parents.slice(0, half), parents.slice(half));
+          asked.unshift({ parents: parents.slice(0, half) }, { parents: parents.slice(half) });
           continue;
         }
         for (const row of rows as ReadonlyArray<Record<string, unknown>>) {
@@ -393,6 +405,12 @@ export async function stillHanging(input: HangingInput): Promise<StillHanging> {
           if (!isKept && of && goesBefore(of, row, id, lookup)) continue;
           held.add(idKey(parent));
           found[isKept ? 'kept' : 'left'].add(id);
+        }
+        // One of them alone: what a read left out may hold it, where nothing
+        // read so far does. Read again by id, from the first.
+        if (filled && !held.has(idKey(parents[0]))) {
+          const last = after === undefined ? '' : (rows.at(-1) as Record<string, unknown>)['Id'];
+          if (typeof last === 'string') asked.unshift({ parents, after: last });
         }
       }
     }

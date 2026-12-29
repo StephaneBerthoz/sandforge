@@ -91,6 +91,7 @@ import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { CompositeReader } from '../checkpoint/compositeQueries.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
 import { archivedAsked } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -1217,14 +1218,13 @@ async function pointersOf(
         const lookup = assertSoqlIdentifier(field.name);
         for (const list of idLists(ids)) {
           if (stopped()) return undefined;
-          let rows: unknown[];
+          let rows: Array<Record<string, unknown>>;
           try {
-            rows = (
-              await org.query(
-                `SELECT Id, ${lookup} FROM ${assertSoqlIdentifier(anchorObject)} ` +
-                  `WHERE ${lookup} IN (${list})`,
-              )
-            ).records;
+            rows = await everyRowOf(
+              (soql) => org.query(soql),
+              `SELECT Id, ${lookup} FROM ${assertSoqlIdentifier(anchorObject)} ` +
+                `WHERE ${lookup} IN (${list})`,
+            );
           } catch (err: unknown) {
             const refused = extractErrorMessage(err);
             listing.unread.push({
@@ -1239,7 +1239,7 @@ async function pointersOf(
             continue;
           }
           for (const row of rows) {
-            const { Id: from, [field.name]: value } = (row ?? {}) as Record<string, unknown>;
+            const { Id: from, [field.name]: value } = row;
             if (typeof from !== 'string' || typeof value !== 'string') continue;
             if (!anchors.has(recordKey(from))) continue;
             pointers.push({ from: recordKey(from), to: recordKey(value), restricted });

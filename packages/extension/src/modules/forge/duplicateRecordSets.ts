@@ -37,6 +37,7 @@
  * the contact and the removal the account: neither read it as its own.
  */
 
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { PlatformCopy } from './quoteSyncCopies.js';
 import { MADE_WITHIN_MS, TIE_LEAD_MS } from './sweepTies.js';
@@ -46,8 +47,8 @@ export const DUPLICATE_SET_OBJECT = 'DuplicateRecordSet';
 const DUPLICATE_ITEM_OBJECT = 'DuplicateRecordItem';
 
 /**
- * Rows one read takes. A read that fills it may hold more than it read, and
- * no set is told from it.
+ * Rows one read takes. One that fills it is read on to its end: told from a
+ * part of its items, a set that names others would read as the run's alone.
  */
 const READ_LIMIT = 2_000;
 
@@ -111,7 +112,7 @@ export interface DuplicateSetRead {
 
 /**
  * The sets the target's duplicate rules made for the run's records: see the
- * module's comment. A read that fails, or fills its limit, tells none.
+ * module's comment. A read that fails tells none.
  */
 export async function duplicateSetsOf(
   org: { query(soql: string): Promise<{ records: unknown[] }> },
@@ -141,14 +142,11 @@ export async function duplicateSetsRead(
   }
   let sets: Array<Record<string, unknown>>;
   try {
-    const answer = await org.query(
+    sets = await everyRowOf(
+      (soql) => org.query(soql),
       `SELECT Id, CreatedDate, LastModifiedDate, LastModifiedById FROM ${DUPLICATE_SET_OBJECT} ` +
         `WHERE CreatedDate >= ${soqlDate(madeFrom)} ` +
         `AND CreatedDate <= ${soqlDate(run.end + MADE_WITHIN_MS)} LIMIT ${READ_LIMIT}`,
-    );
-    if (answer.records.length >= READ_LIMIT) return [];
-    sets = answer.records.filter(
-      (row): row is Record<string, unknown> => typeof row === 'object' && row !== null,
     );
   } catch {
     // An org without duplicate management, or a user who may not read them.
@@ -167,13 +165,12 @@ export async function duplicateSetsRead(
   const itemsMade = new Map<string, number>();
   try {
     for (const list of idLists(ids)) {
-      const answer = await org.query(
+      const items = await everyRowOf(
+        (soql) => org.query(soql),
         `SELECT Id, RecordId, DuplicateRecordSetId, CreatedDate FROM ${DUPLICATE_ITEM_OBJECT} ` +
           `WHERE DuplicateRecordSetId IN (${list}) LIMIT ${READ_LIMIT}`,
       );
-      if (answer.records.length >= READ_LIMIT) return [];
-      for (const record of answer.records) {
-        const row = (record ?? {}) as Record<string, unknown>;
+      for (const row of items) {
         const set = row.DuplicateRecordSetId;
         const named = row.RecordId;
         if (typeof set !== 'string') continue;

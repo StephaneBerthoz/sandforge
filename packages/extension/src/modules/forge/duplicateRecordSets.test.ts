@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { duplicateSetsOf } from './duplicateRecordSets.js';
 
 /** A fake record id: the object's prefix, then a counter. */
@@ -224,10 +225,39 @@ describe('duplicateSetsOf', () => {
     ]);
   });
 
-  it('tells none when the org will not read its sets, or a read fills its limit', async () => {
+  it('tells none when the org will not read its sets', async () => {
     expect(await duplicateSetsOf(orgOf([set(1)], [], /DuplicateRecordSet/), run)).toEqual([]);
-    const many = Array.from({ length: 2_000 }, (_, n) => set(n + 1));
-    expect(await duplicateSetsOf(orgOf(many, []), run)).toEqual([]);
+  });
+
+  describe('past what one read takes', () => {
+    /** An org that answers a page of the rows it holds, as the org does. */
+    const pagedOrg = (
+      sets: Array<Record<string, unknown>>,
+      items: Array<Record<string, unknown>>,
+    ) => ({
+      query: async (soql: string) => {
+        const rows = soql.includes('FROM DuplicateRecordSet ') ? sets : items;
+        const records = selectFrom(rows, parseSoql(soql)).slice(0, 2_000);
+        return { totalSize: records.length, records };
+      },
+    });
+    const made = (n: number) => set(n, { CreatedDate: DURING });
+
+    it('takes every set of a run that made 2,500, where none was told', async () => {
+      const sets = Array.from({ length: 2_500 }, (_, n) => made(n + 1));
+      const items = sets.map((_, n) => item(n + 1, n + 1, id('003', 1)));
+
+      expect(await duplicateSetsOf(pagedOrg(sets, items), run)).toHaveLength(2_500);
+    });
+
+    it('leaves a set whose 2,001st and 2,002nd items name records that are not the run’s', async () => {
+      const items = Array.from({ length: 2_002 }, (_, n) =>
+        item(n + 1, 1, n < 2_000 ? id('003', 1 + (n % 2)) : id('003', 900 + n)),
+      );
+      const org = pagedOrg([made(1), made(2)], [...items, item(9_000, 2, id('00Q', 1))]);
+
+      expect((await duplicateSetsOf(org, run)).map((s) => s.id)).toEqual([id('0GK', 2)]);
+    });
   });
 
   it('reads nothing for a run whose span or user is not told', async () => {

@@ -3,10 +3,12 @@ import { removeRunRecords, type RemovalOrg } from '../forge/ForgeRunRemoval';
 import { previewSyncRun, removeSyncRun } from '../sync/SyncRunRemoval';
 import type { SyncRunKept, SyncRunRemovalState } from '../sync/SyncRunCreations';
 import { ARTICLE, ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryKnowledgeOrg';
+import { parseSoql, selectFrom } from '../../test/memorySoql';
 import {
   OTHER_VERSIONS_KEPT,
   articleObjectOf,
   articleStatusFilters,
+  versionsKeptOf,
   withArticleRemoval,
 } from './articleRemoval';
 
@@ -84,6 +86,33 @@ function stateStore() {
     ),
   };
 }
+
+describe('versionsKeptOf', () => {
+  it('keeps an article for a version past the first page of those it is read by', async () => {
+    // 2,000 versions of the run's fill the page the org answers with; the one
+    // someone published since comes after them.
+    const id = (prefix: string, n: number) => `${prefix}${String(n).padStart(12, '0')}AAA`;
+    const rows = Array.from({ length: 2_001 }, (_, n) => ({
+      Id: id('ka0', n + 1),
+      KnowledgeArticleId: id('kA0', n < 2_000 ? 1 : 2),
+      PublishStatus: 'Online',
+      IsLatestVersion: true,
+    }));
+    const mine = { ...rows[0], Id: id('ka0', 5_000), KnowledgeArticleId: id('kA0', 2) };
+    const held = [...rows, mine];
+    const org = {
+      query: async (soql: string) => {
+        const told = selectFrom(held, parseSoql(soql));
+        return { totalSize: told.length, records: told.slice(0, 2_000) };
+      },
+    } as unknown as RemovalOrg;
+    const ofTheRun = [...rows.slice(0, 2_000).map((row) => row.Id), mine.Id];
+
+    const kept = await versionsKeptOf(org, ARTICLE_VERSION, ofTheRun, { includeChanged: false });
+
+    expect([...kept]).toEqual([mine.Id.slice(0, 15)]);
+  });
+});
 
 describe('the removal of a run that wrote Knowledge articles', () => {
   it('deletes each online article by its article, every version with it, without asking about records it says cannot be deleted', async () => {

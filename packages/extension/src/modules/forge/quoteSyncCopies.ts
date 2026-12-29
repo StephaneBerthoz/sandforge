@@ -43,6 +43,7 @@
  */
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists, type OrgSession } from '../dataops/RecordRemoval.js';
 import { LAST_CHANGE_COLUMNS, lastChangeOf, type LastChange } from './changedWhileWriting.js';
 
@@ -255,9 +256,9 @@ export function quoteSyncCopyObjectsOf(
 }
 
 /**
- * The rows of `object` whose `field` names one of `ids`, a list at a time.
- * A read that fills its limit throws: what it left unread could hold a copy
- * as well as a colleague's line.
+ * The rows of `object` whose `field` names one of `ids`, a list at a time,
+ * all of them: what a read left unread could hold a copy as well as a
+ * colleague's line.
  */
 async function rowsNaming(
   org: Pick<OrgSession, 'query'>,
@@ -269,18 +270,12 @@ async function rowsNaming(
   const select = columns.map(assertSoqlIdentifier).join(', ');
   const rows: Array<Record<string, unknown>> = [];
   for (const list of idLists(ids)) {
-    const answer = await org.query(
+    const found = await everyRowOf(
+      (soql) => org.query(soql),
       `SELECT ${select} FROM ${assertSoqlIdentifier(object)} ` +
         `WHERE ${assertSoqlIdentifier(field)} IN (${list}) LIMIT ${LINES_READ_LIMIT}`,
     );
-    if (answer.records.length >= LINES_READ_LIMIT) {
-      throw new Error(`More ${object} records than one read takes.`);
-    }
-    for (const record of answer.records) {
-      if (typeof record === 'object' && record !== null) {
-        rows.push(record as Record<string, unknown>);
-      }
-    }
+    for (const row of found) rows.push(row);
   }
   return rows;
 }
@@ -294,8 +289,8 @@ async function rowsNaming(
  * Nothing is read for a run that created no quote, no opportunity — of
  * this part or another —, or neither quote lines nor line items: no copy of
  * it can be told. A read the
- * org refuses, or one that fills its limit, tells none: the lines stay, and
- * hold the quote as any record that stays.
+ * org refuses tells none: the lines stay, and hold the quote as any record
+ * that stays.
  *
  * @param quotes - The ids of the run's quotes.
  * @param objects - The objects the run created records of.

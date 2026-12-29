@@ -242,7 +242,7 @@ describe('quoteSyncCopiesAmong', () => {
   });
 });
 
-/** An org answering `SELECT … FROM object WHERE field IN (…) LIMIT n` from rows in memory. */
+/** An org answering `SELECT … FROM object WHERE field IN (…) LIMIT n` from rows in memory, a page by id too. */
 class LinesOrg {
   readonly queries: string[] = [];
   readonly rows = new Map<string, Array<Record<string, unknown>>>();
@@ -257,12 +257,16 @@ class LinesOrg {
   async query(soql: string): Promise<{ totalSize: number; records: unknown[] }> {
     this.queries.push(soql);
     if (this.failing?.test(soql)) throw new Error('INVALID_FIELD: No such column');
-    const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\) LIMIT (\d+)$/.exec(soql);
+    const match =
+      /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \(([^)]*)\)(?: AND Id > '(\w+)')?( ORDER BY Id)? LIMIT (\d+)$/.exec(
+        soql,
+      );
     if (!match) throw new Error(`unexpected query: ${soql}`);
-    const [, columns, object, field, list, limit] = match;
+    const [, columns, object, field, list, after = '', byId, limit] = match;
     const wanted = new Set(list.split(', ').map((quoted) => quoted.slice(1, -1)));
     const records = (this.rows.get(object) ?? [])
-      .filter((row) => wanted.has(String(row[field])))
+      .filter((row) => wanted.has(String(row[field])) && String(row.Id) > after)
+      .sort((a, b) => (byId ? (String(a.Id) < String(b.Id) ? -1 : 1) : 0))
       .slice(0, Number(limit))
       .map((row) => Object.fromEntries(columns.split(', ').map((c) => [c, row[c]])));
     return { totalSize: records.length, records };
@@ -361,7 +365,7 @@ describe('quoteSyncCopiesOf', () => {
     expect(await quoteSyncCopiesOf(org, runOf(), [QUOTE], RUN_OBJECTS)).toEqual([]);
   });
 
-  it('tells none from a read that fills its limit, which may hold more than it read', async () => {
+  it('tells the copies among more lines than one read takes, and none of a colleague’s', async () => {
     const read = reading();
     const many = Array.from({ length: 2_000 }, (_, n) => ({
       Id: id('0QL', 100 + n),
@@ -370,9 +374,11 @@ describe('quoteSyncCopiesOf', () => {
       CreatedById: COLLEAGUE,
       CreatedDate: AFTER_RUN,
     }));
-    const org = new LinesOrg({ ...read, quoteLines: [...read.quoteLines, ...many] });
+    const org = new LinesOrg({ ...read, quoteLines: [...many, ...read.quoteLines] });
 
-    expect(await quoteSyncCopiesOf(org, runOf(), [QUOTE], RUN_OBJECTS)).toEqual([]);
+    const copies = await quoteSyncCopiesOf(org, runOf(), [QUOTE], RUN_OBJECTS);
+
+    expect(copies.flatMap((object) => object.copies.map((copy) => copy.id))).toEqual(COPIES);
   });
 });
 

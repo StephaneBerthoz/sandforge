@@ -69,6 +69,7 @@ import {
   relationsToOthers,
   type HoldingRelation,
 } from '../../core/removal/contactRelations.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
@@ -6267,8 +6268,8 @@ class DependentsCheck {
   }
 
   /**
-   * Every price, in any book, of the products `rows` name, with `fields`. A
-   * read that fills its limit throws: what it left unread could hold anything.
+   * Every price, in any book, of the products `rows` name, with `fields`: what
+   * a read left unread could hold anything.
    */
   private async pricesOfProducts(
     rows: ReadonlyArray<Record<string, unknown>>,
@@ -6284,18 +6285,12 @@ class DependentsCheck {
     const columns = [...new Set(['Id', ...fields])].map(assertSoqlIdentifier).join(', ');
     const prices: Array<Record<string, unknown>> = [];
     for (const list of idLists(products, PRODUCTS_PER_PRICE_READ)) {
-      const answer = await this.org.query(
+      const found = await everyRowOf(
+        (soql) => this.org.query(soql),
         `SELECT ${columns} FROM ${PRICEBOOK_ENTRY_OBJECT} ` +
           `WHERE ${PRICEBOOK_ENTRY_PRODUCT_FIELD} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
       );
-      if (answer.records.length >= DEPENDENTS_READ_LIMIT) {
-        throw new Error('More prices than one read takes.');
-      }
-      for (const record of answer.records) {
-        if (typeof record === 'object' && record !== null) {
-          prices.push(record as Record<string, unknown>);
-        }
-      }
+      for (const price of found) prices.push(price);
     }
     return prices;
   }

@@ -41,6 +41,7 @@ import {
   duplicateSetsRead,
   type DuplicateSetRead,
 } from '../forge/duplicateRecordSets.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists, isRecordId } from '../dataops/RecordRemoval.js';
 import type { RunRecords } from '../forge/ForgeRunRemoval.js';
 import { CHECKPOINT_FILE_MODE, makePrivateDir } from './OrgCheckpointStore.js';
@@ -77,8 +78,7 @@ export interface SetsOrg {
 
 /**
  * The sets of the records `deleting` holds, as the module's comment tells
- * them, read now: none when the org would not say, or when a read filled its
- * limit.
+ * them, read now: none when the org would not say.
  *
  * @param span - The checkpoint's end (T1), and the read the rewind acts on (Tr).
  */
@@ -220,10 +220,11 @@ export async function setsLeftOf(
     }
   }
   for (const list of idLists([...left.values()].map((set) => set.id))) {
-    const { records } = await org.query(
-      `SELECT DuplicateRecordSetId FROM ${ITEM_OBJECT} WHERE DuplicateRecordSetId IN (${list})`,
+    const items = await everyRowOf(
+      (soql) => org.query(soql),
+      `SELECT Id, DuplicateRecordSetId FROM ${ITEM_OBJECT} WHERE DuplicateRecordSetId IN (${list})`,
     );
-    for (const row of records as Array<{ DuplicateRecordSetId?: unknown }>) {
+    for (const row of items) {
       const set =
         typeof row.DuplicateRecordSetId === 'string'
           ? left.get(keyOf(row.DuplicateRecordSetId))
@@ -246,11 +247,12 @@ export async function itemsNotBack(
   const sets = new Set<string>();
   const items: string[] = [];
   for (const list of idLists([...ids])) {
-    const { records } = await org.queryDeleted(
+    const inBin = await everyRowOf(
+      (soql) => org.queryDeleted(soql),
       `SELECT Id, DuplicateRecordSetId FROM ${ITEM_OBJECT} ` +
         `WHERE DuplicateRecordSetId IN (${list}) AND IsDeleted = true`,
     );
-    for (const row of records as Array<{ Id?: unknown; DuplicateRecordSetId?: unknown }>) {
+    for (const row of inBin) {
       if (typeof row.Id !== 'string') continue;
       items.push(row.Id);
       if (typeof row.DuplicateRecordSetId === 'string') sets.add(keyOf(row.DuplicateRecordSetId));

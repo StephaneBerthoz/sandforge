@@ -226,6 +226,39 @@ describe('stillHanging', () => {
     expect([A, B].map((await answer).holds)).toEqual([true, true]);
   });
 
+  it('reads on by id for one record alone under which more hang than a read returns', async () => {
+    // All of the first 50,000 go with the record; the one past them stays.
+    const rows = Array.from({ length: FORGE_QUERY_MAX_RECORDS + 1 }, (_, n) => ({
+      Id: fakeId('003', n + 1),
+      AccountId: A,
+    }));
+    const statements: string[] = [];
+    const along = new Set(rows.slice(0, -1).map(({ Id }) => Id.slice(0, 15)));
+    const { answer } = asked(
+      {},
+      {
+        ids: [A],
+        objects: [object('Contact')],
+        along: new Map([['Contact', along]]),
+        query: async (soql) => {
+          statements.push(soql);
+          const after = /Id > '(\w+)'/.exec(soql)?.[1] ?? '';
+          return rows.filter(({ Id }) => Id > after).slice(0, FORGE_QUERY_MAX_RECORDS);
+        },
+      },
+    );
+
+    const under = await answer;
+
+    expect(under.holds(A)).toBe(true);
+    expect(under.said).toContain('1 record(s) of Contact');
+    expect(statements.map((soql) => soql.replace(/^.*\) ?/, ''))).toEqual([
+      '',
+      'ORDER BY Id',
+      `AND Id > '${rows[FORGE_QUERY_MAX_RECORDS - 1].Id}' ORDER BY Id`,
+    ]);
+  });
+
   it('asks about 200 records a statement, and keeps those of a statement refused', async () => {
     const ids = Array.from({ length: 401 }, (_, at) => fakeId('001', at + 1));
     let statements = 0;

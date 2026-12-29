@@ -43,7 +43,7 @@ const ROWS_PER_READ = 2_000;
 
 /** Every row of `select … where`, one read after the other by id; undefined once stopped. */
 export async function everyRow(
-  org: Pick<DeletionOrg, 'query'>,
+  org: { query(soql: string): Promise<{ records: unknown[]; totalSize?: number }> },
   select: string,
   where: string,
   stopped: () => boolean,
