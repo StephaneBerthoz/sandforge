@@ -421,6 +421,53 @@ describe('what the end of a run says of the others', () => {
   });
 });
 
+describe('the rows of an object a masking that waits holds to', () => {
+  const people = [RULES[0]];
+  /** Keep one asked for nothing but its template, over Contact and the person accounts. */
+  const ofPeople = (rules = people): void =>
+    checkpoints.save({
+      id: 'run-1',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: maskingFingerprint(rules, ['Contact', 'Account']),
+      asked: askedOfMasking({}, ['Contact', 'Account']),
+      savedAt: '2026-12-01T10:00:00.000Z',
+      snapshot: false,
+      objects: ['Contact', 'Account'].map((objectApiName) => ({
+        objectApiName,
+        done: false,
+        refused: [],
+      })),
+    });
+  const rowsOf = (object: string): { where?: string } | undefined =>
+    waiting.rowsOf(waiting.keptOn('org-1')[0], object);
+
+  it('are those of its filter, or the person accounts of Account planned for them', () => {
+    stopped('run-1', 10, { where: FILTER });
+    expect(rowsOf('Contact')).toEqual({ where: FILTER });
+    config.clearAll();
+    templates[0] = { ...templates[0], rules: people };
+    ofPeople();
+    expect(rowsOf('Contact')).toEqual({});
+    expect(rowsOf('Account')).toEqual({ where: 'IsPersonAccount = true' });
+  });
+
+  it('are those its set of slices was cut from', () => {
+    setOpen('set-1');
+    expect(rowsOf('contact')).toEqual({ where: FILTER });
+  });
+
+  it('are not known of Account once its rules changed or went, nor of one whose filter nothing says', () => {
+    ofPeople();
+    expect(rowsOf('Account')).toBeUndefined();
+    expect(rowsOf('Contact')).toEqual({});
+    templates = [];
+    expect(rowsOf('Account')).toBeUndefined();
+    stopped('run-2', 11, { where: FILTER, object: 'Account' });
+    expect(rowsOf('Account')).toEqual({ where: FILTER });
+  });
+});
+
 describe('several, in words', () => {
   it('names three and counts the rest', () => {
     for (const [n, where] of ['a', 'b', 'c', 'd'].entries()) {
@@ -460,13 +507,11 @@ describe('the records a masking left, counted in the org', () => {
 
   it('are those past where it stopped, those refused and those of its last call', async () => {
     const countPast = vi.fn(async () => 7);
-    expect(await countedLeft(place as MaskingCheckpoint, FILTER, countPast)).toBe(10);
-    expect(countPast).toHaveBeenCalledExactlyOnceWith('Lead', idOf(5), FILTER);
+    expect(await countedLeft(place as MaskingCheckpoint, countPast)).toBe(10);
+    expect(countPast).toHaveBeenCalledExactlyOnceWith('Lead', idOf(5));
   });
 
   it('are not known when the org will not count them', async () => {
-    expect(await countedLeft(place as MaskingCheckpoint, undefined, async () => null)).toBe(
-      undefined,
-    );
+    expect(await countedLeft(place as MaskingCheckpoint, async () => null)).toBe(undefined);
   });
 });

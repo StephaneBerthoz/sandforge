@@ -18,7 +18,7 @@ import {
 const DATAOPS_WAITING_TYPES = new Set(['dataops:maskings-waiting']);
 
 /** What the handler reads of the maskings that wait. */
-export type WaitingRead = Pick<MaskingsWaiting, 'keptOn' | 'said'>;
+export type WaitingRead = Pick<MaskingsWaiting, 'keptOn' | 'said' | 'rowsOf'>;
 
 /**
  * The maskings that stopped before their end, for the pages that list them:
@@ -73,8 +73,9 @@ export class DataOpsWaitingHandler implements DomainHandler {
   }
 
   /**
-   * Count in the org what those kept without their count left. One whose
-   * filter nothing says is not counted: the number would be another one's.
+   * Count in the org what those kept without their count left, of the rows
+   * each holds to. One of which nothing says those rows is not counted: the
+   * number would be another one's.
    * An org that does not answer leaves them uncounted, and still listed.
    */
   private async counted<T extends MaskingWaiting>(
@@ -84,24 +85,28 @@ export class DataOpsWaitingHandler implements DomainHandler {
   ): Promise<T[]> {
     let conn: Promise<Connection> | undefined;
     const countPast = async (
+      one: KeptMasking,
       name: string,
       afterId: string | undefined,
-      where: string | undefined,
     ): Promise<number | null> => {
+      const rows = this.waiting.rowsOf(one, name);
+      if (!rows) return null;
       conn ??= getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       const { totalSize } = await throughArchive(await conn, name).query(
-        `SELECT COUNT() FROM ${sanitizeSoqlObjectName(name)}${rowsOfTheRun(maskedRowsOf(name, where), afterId)}`,
+        `SELECT COUNT() FROM ${sanitizeSoqlObjectName(name)}${rowsOfTheRun(maskedRowsOf(name, rows.where), afterId)}`,
       );
       return typeof totalSize === 'number' ? totalSize : null;
     };
     const counted: T[] = [];
     for (const [i, one] of said.entries()) {
-      const checkpoint = kept[i]?.checkpoint;
-      if (one.left !== undefined || one.goesOn || one.filterUnknown || !checkpoint) {
+      const masking = kept[i];
+      if (one.left !== undefined || one.goesOn || !masking?.checkpoint) {
         counted.push(one);
         continue;
       }
-      const left = await countedLeft(checkpoint, one.where, countPast).catch((err: unknown) => {
+      const left = await countedLeft(masking.checkpoint, (name, afterId) =>
+        countPast(masking, name, afterId),
+      ).catch((err: unknown) => {
         this.deps.log(
           `[WARN] dataops: what a masking left was not counted: ${extractErrorMessage(err)}`,
         );

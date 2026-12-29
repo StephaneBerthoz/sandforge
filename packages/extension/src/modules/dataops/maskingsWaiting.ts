@@ -26,6 +26,7 @@ import {
   type MaskingCheckpointStore,
 } from './MaskingCheckpointStore.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
+import { filterOf, sameObject, whereOfObject } from './maskedRows.js';
 import { maskingLineOf } from './maskingLine.js';
 import type {
   MaskingJournals,
@@ -167,25 +168,20 @@ function leftOf({ checkpoint, set }: KeptMasking): number | undefined {
 /**
  * How many records a masking left, counted in the org: those past where it
  * stopped, those the org refused, and those of the call it stopped during.
- * Undefined when the org would not count them, or nothing says the filter.
+ * Undefined when the org would not count them, or nothing says which they are.
  *
- * @param countPast - The records of an object past a row, under a filter; null
- *   when the org will not count them.
+ * @param countPast - The records of an object the masking holds to, past a
+ *   row; null when the org will not count them, or nothing says which they are.
  */
 export async function countedLeft(
   checkpoint: MaskingCheckpoint,
-  where: string | undefined,
-  countPast: (
-    objectApiName: string,
-    afterId: string | undefined,
-    where: string | undefined,
-  ) => Promise<number | null>,
+  countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>,
 ): Promise<number | undefined> {
   let left = 0;
   for (const o of checkpoint.objects) {
     left += o.refused.length + (o.unconfirmed?.length ?? 0);
     if (o.done) continue;
-    const past = await countPast(o.objectApiName, o.afterId, where);
+    const past = await countPast(o.objectApiName, o.afterId);
     if (past === null) return undefined;
     left += past;
   }
@@ -302,25 +298,56 @@ export class MaskingsWaiting {
     one: KeptMasking,
     template: ListedAnonymizationTemplate | undefined,
   ): Pick<MaskingWaiting, 'resume' | 'notResumed'> {
-    const { checkpoint, asked, set } = one;
     if (one.goesOn !== undefined) return {};
-    if (!checkpoint) return { notResumed: 'noPlace' };
+    if (!one.checkpoint) return { notResumed: 'noPlace' };
     if (!template) return { notResumed: 'templateGone' };
-    const automatic = isAutomaticTemplate(template);
-    const rules = automatic ? (rulesKeptWith(checkpoint) ?? []) : template.rules;
-    const ask = asked ?? askedWithoutFilter(one.objects, rules);
-    const matches =
-      maskingFingerprint(rules, one.objects, ask.where, set?.size) === checkpoint.fingerprint;
-    if (matches) {
+    const given = this.givenTo(one, template);
+    if (given) {
+      const { objects, where } = given.asked;
       return {
         resume: {
-          ...(ask.objects ? { objects: [...ask.objects] } : {}),
-          ...(ask.where !== undefined ? { where: ask.where } : {}),
+          ...(objects ? { objects: [...objects] } : {}),
+          ...(where !== undefined ? { where } : {}),
         },
       };
     }
     // With a filter that nothing says, whether the rules changed is not known either.
-    return one.line === undefined && !set ? {} : { notResumed: 'rulesChanged' };
+    return one.line === undefined && !one.set ? {} : { notResumed: 'rulesChanged' };
+  }
+
+  /**
+   * What one was asked for and the rules it masks by, where the rules its
+   * template has now are those it was given; undefined where they are not, or
+   * where nothing says which they were.
+   */
+  private givenTo(
+    { checkpoint, asked, set, objects }: KeptMasking,
+    template: ListedAnonymizationTemplate | undefined,
+  ): { asked: MaskingScope; rules: readonly AnonymizationTemplateRule[] } | undefined {
+    if (!checkpoint || !template) return undefined;
+    const automatic = isAutomaticTemplate(template);
+    const rules = automatic ? (rulesKeptWith(checkpoint) ?? []) : template.rules;
+    const ask = asked ?? askedWithoutFilter(objects, rules);
+    return maskingFingerprint(rules, objects, ask.where, set?.size) === checkpoint.fingerprint
+      ? { asked: ask, rules }
+      : undefined;
+  }
+
+  /**
+   * The rows of one of its objects a masking holds to, as its run does: those
+   * of its filter, or the person accounts alone, of Account planned for them.
+   * Undefined where nothing kept of it says them.
+   */
+  rowsOf(one: KeptMasking, objectName: string): { where?: string } | undefined {
+    const held = (where: string | undefined) => (where !== undefined ? { where } : {});
+    const inSet = one.set?.objects.find((o) => sameObject(o.objectApiName, objectName));
+    if (inSet) return held(inSet.where);
+    const given = this.givenTo(one, this.deps.templateOf(one.templateId));
+    if (given) return held(whereOfObject(given.asked, given, objectName));
+    // Its rules changed since, or gone, whether they named Account is not known.
+    const { asked } = one;
+    if (!asked || (!asked.objects && sameObject(objectName, ACCOUNT))) return undefined;
+    return held(filterOf(asked));
   }
 
   /**

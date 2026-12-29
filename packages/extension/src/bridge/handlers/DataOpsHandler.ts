@@ -211,6 +211,13 @@ import {
   rulesOfRow,
   type MaskableField,
 } from '../../modules/dataops/personAccountMasking.js';
+import {
+  filterOf,
+  personRowsOnly,
+  rulesOfObject,
+  sameObject,
+  whereOfObject,
+} from '../../modules/dataops/maskedRows.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
@@ -760,48 +767,6 @@ function plannedAnonymizeObjects(
   return objects;
 }
 
-/** Whether two API names name one object: Salesforce reads them whatever their case. */
-function sameObject(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
-}
-
-/** The filter that holds the rows of Account to its person accounts. */
-const PERSON_ROWS = `${PERSON_ACCOUNT_FLAG} = true`;
-
-/**
- * Whether a run masks an object's person accounts and nothing else: Account,
- * planned for them alone — the request names no object and the template no
- * rule of its own on Account, but derives rules for its person accounts. Its
- * business accounts hold none of what those rules mask, and are neither
- * counted, read, nor kept in the snapshot.
- */
-function personRowsOnly(
-  payload: { objects?: string[] },
-  template: ListedAnonymizationTemplate,
-  objectName: string,
-): boolean {
-  return (
-    payload.objects === undefined &&
-    objectName.toLowerCase() === ACCOUNT.toLowerCase() &&
-    rulesOfObject(template, ACCOUNT).length === 0 &&
-    personAccountRules(template.rules).length > 0
-  );
-}
-
-/**
- * The rows of one object a masking run holds to: the request's filter, which
- * goes with one object alone; the person accounts, for Account planned for
- * them (`personRowsOnly`); every row otherwise.
- */
-function whereOfObject(
-  payload: { objects?: string[]; where?: string },
-  template: ListedAnonymizationTemplate,
-  objectName: string,
-): string | undefined {
-  if (personRowsOnly(payload, template, objectName)) return PERSON_ROWS;
-  return filterOf(payload);
-}
-
 /**
  * Whether an org has person accounts: its Account has `IsPersonAccount`. A
  * describe the org refuses is taken for none, as before this was asked, and
@@ -819,20 +784,6 @@ async function orgHasPersonAccounts(
     );
     return false;
   }
-}
-
-/**
- * The rules of a template a masking run applies to one object: those naming
- * it, whatever the case they name it in, and a wildcard.
- */
-function rulesOfObject(
-  template: ListedAnonymizationTemplate,
-  objectName: string,
-): AnonymizationTemplateRule[] {
-  const prefix = `${objectName.toLowerCase()}.`;
-  return template.rules.filter(
-    (r) => r.fieldPattern.toLowerCase().startsWith(prefix) || (r.fieldPattern as string) === '*',
-  );
 }
 
 /**
@@ -1154,12 +1105,6 @@ function previewValue(value: unknown): AnonymizePreviewValue {
     return value;
   }
   return JSON.stringify(value);
-}
-
-/** A run's filter as it was given, or undefined for none: a blank one filters nothing. */
-function filterOf(payload: { where?: string }): string | undefined {
-  const where = payload.where?.trim();
-  return where ? where : undefined;
 }
 
 /**

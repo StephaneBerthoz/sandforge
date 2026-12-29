@@ -1,8 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BaseMessage, DataOpsMaskingsWaitingResponse } from '@sandforge/shared';
+import type {
+  AnonymizationTemplateRule,
+  BaseMessage,
+  DataOpsMaskingsWaitingResponse,
+} from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
-import type { KeptMasking } from '../../modules/dataops/maskingsWaiting.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import {
+  MaskingCheckpointStore,
+  maskingFingerprint,
+} from '../../modules/dataops/MaskingCheckpointStore.js';
+import { askedOfMasking } from '../../modules/dataops/maskingLine.js';
+import { MaskingsWaiting, type KeptMasking } from '../../modules/dataops/maskingsWaiting.js';
+import { MaskingJournals } from '../../modules/dataops/maskingWriteAhead.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { DataOpsWaitingHandler } from './DataOpsWaitingHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -13,6 +26,11 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnecti
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}`;
 
 const FILTER = "LastName = 'A' OR LastName = 'B'";
+
+/** Rules that name Contact alone, as a template written for people does. */
+const PERSON_RULES: AnonymizationTemplateRule[] = [
+  { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+];
 
 /** One that stopped over contacts, a record refused, the rest past where it stopped. */
 function stopped(id: string, more: Partial<KeptMasking> & { left?: number } = {}): KeptMasking {
@@ -42,6 +60,7 @@ const post = vi.fn();
 const query = vi.fn();
 let kept: Record<string, KeptMasking[]>;
 let handler: DataOpsWaitingHandler;
+let deps: HandlerDeps;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,7 +68,7 @@ beforeEach(() => {
   vi.mocked(getJsforceConnection).mockResolvedValue({ query } as never);
   kept = {};
   let id = 0;
-  const deps = {
+  deps = {
     log: vi.fn(),
     broker: { postToWebview: post },
     orgManager: { getAllOrgs: () => [{ id: 'org-1' }, { id: 'org-2' }] },
@@ -67,8 +86,54 @@ beforeEach(() => {
       ...(goesOn !== undefined ? { goesOn: true as const } : {}),
       ...(line === 'unknown' ? { filterUnknown: true as const } : {}),
     }),
+    rowsOf: ({ asked, line }) =>
+      line === 'unknown' ? undefined : asked?.where !== undefined ? { where: asked.where } : {},
   });
 });
+
+/**
+ * Read them from a store that keeps one of Contact and of Account planned for
+ * its person accounts: its template has no rule on Account, and was asked for
+ * as it is.
+ */
+function keepsPersonAccounts(rulesNow = PERSON_RULES): void {
+  const config = new ConfigStore(new InMemoryConfigStoreBackend());
+  config.initialize();
+  const checkpoints = new MaskingCheckpointStore(config);
+  const objects = ['Contact', 'Account'];
+  checkpoints.save({
+    id: 'run-1',
+    orgId: 'org-1',
+    templateId: 'tpl-1',
+    fingerprint: maskingFingerprint(PERSON_RULES, objects),
+    asked: askedOfMasking({}, objects),
+    savedAt: '2026-12-01T10:00:00.000Z',
+    snapshot: false,
+    objects: [
+      { objectApiName: 'Contact', done: true, refused: [] },
+      { objectApiName: 'Account', done: false, afterId: '001000000000009', refused: [] },
+    ],
+  });
+  handler = new DataOpsWaitingHandler(
+    deps,
+    new MaskingsWaiting({
+      checkpoints: () => checkpoints,
+      journals: new MaskingJournals({
+        backups: () => undefined,
+        checkpoints: () => checkpoints,
+        log: () => undefined,
+      }),
+      sets: () => new BackupSetStore(config),
+      templateOf: (id) => ({
+        id,
+        name: 'CCPA',
+        description: '',
+        complianceFramework: 'CCPA',
+        rules: rulesNow,
+      }),
+    }),
+  );
+}
 
 /** A request of a page. */
 const request = (type: string, payload: Record<string, unknown>): InboundRequest =>
@@ -129,6 +194,22 @@ describe('the maskings that wait, as the pages ask for them', () => {
     expect(query.mock.calls).toEqual([
       [`SELECT COUNT() FROM Contact WHERE (${FILTER}) AND Id > '${idOf(9)}'`],
     ]);
+  });
+
+  it('counts the person accounts alone of a masking that planned Account for them', async () => {
+    keepsPersonAccounts();
+    expect(await ask({ orgId: 'org-1', count: true })).toMatchObject([{ id: 'run-1', left: 4 }]);
+    expect(query.mock.calls).toEqual([
+      ["SELECT COUNT() FROM Account WHERE (IsPersonAccount = true) AND Id > '001000000000009'"],
+    ]);
+  });
+
+  it('leaves it uncounted once the rules changed, which no longer say of which accounts it was', async () => {
+    keepsPersonAccounts([{ ...PERSON_RULES[0], ruleType: 'hash' }]);
+    const [one] = await ask({ orgId: 'org-1', count: true });
+    expect(one).toMatchObject({ id: 'run-1', notResumed: 'rulesChanged' });
+    expect(one).not.toHaveProperty('left');
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('counts neither one that goes on, nor one whose filter nothing says', async () => {
