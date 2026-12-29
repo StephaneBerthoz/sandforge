@@ -8288,6 +8288,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
         note:
           '1 email relation tied to nobody: the target does not hold the contact, lead or user ' +
           "named, and the platform writes it, from the email's addresses",
+        untied: 'target',
       });
       const contract = readCountingContract(new SasPathGuard(repoRoot), report.contractPath);
       expect(contract.objects['EmailMessageRelation']).toMatchObject({ fromFiles: 3, excluded: 3 });
@@ -8304,6 +8305,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
           '1 email relation tied to nobody: the dataset does not carry its type, and the platform ' +
           "writes it, from the email's addresses — extract the dataset again, with rules that keep " +
           'EmailMessageRelation.RelationType',
+        untied: 'type',
       });
       expect(report.status).toBe('completed');
     });

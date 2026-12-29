@@ -34,6 +34,7 @@ export type NodeOutcome = Partial<
     | 'lookupsFilled'
     | 'lookupRefusals'
     | 'leftToThePlatform'
+    | 'emailRelationsUntied'
     | 'currenciesReplaced'
     | 'pricesSettled'
     | 'cutSinceFit'
@@ -472,6 +473,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.lookupRefusals !== undefined) carried.lookupRefusals = outcome.lookupRefusals;
       if (outcome.leftToThePlatform !== undefined) {
         carried.leftToThePlatform = outcome.leftToThePlatform;
+      }
+      if (outcome.emailRelationsUntied !== undefined) {
+        carried.emailRelationsUntied = outcome.emailRelationsUntied;
       }
       if (outcome.currenciesReplaced !== undefined) {
         carried.currenciesReplaced = outcome.currenciesReplaced;

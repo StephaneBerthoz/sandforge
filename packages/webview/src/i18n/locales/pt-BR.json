@@ -8953,6 +8953,11 @@
     }
   },
   "runResults": {
+    "emailRelationsUntied": {
+      "target": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no destino: {{count}}",
+      "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",
+      "type": "Deles, relações de e-mail sem vínculo com ninguém, porque o dataset não traz o tipo delas: {{count}}. Extraia-o novamente com regras que mantenham EmailMessageRelation.RelationType."
+    },
     "currencies": {
       "title": "Gravadas em outra moeda",
       "hint": "A org de destino não tem essas moedas ativas, ou uma decisão as associou a outra: as linhas entraram em outra moeda, e seus valores foram convertidos para ela.",

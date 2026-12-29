@@ -8953,6 +8953,11 @@
     }
   },
   "runResults": {
+    "emailRelationsUntied": {
+      "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Ziel ist: {{count}}",
+      "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",
+      "type": "Davon E-Mail-Beziehungen ohne Zuordnung, weil das Dataset ihren Typ nicht enthält: {{count}}. Extrahieren Sie es erneut mit Regeln, die EmailMessageRelation.RelationType behalten."
+    },
     "currencies": {
       "title": "In einer anderen Währung geschrieben",
       "hint": "Die Ziel-Org hat diese Währungen nicht aktiv, oder eine Entscheidung hat sie einer anderen zugeordnet: Die Zeilen wurden in einer anderen Währung geschrieben und ihre Beträge in diese umgerechnet.",

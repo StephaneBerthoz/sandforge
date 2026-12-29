@@ -141,6 +141,7 @@ export function leftToThePlatformCoverage(
     objectApiName,
     count,
     note: leftToThePlatformNote(count, why),
+    ...(why.untied ? { untied: why.untied } : {}),
   }));
 }
 

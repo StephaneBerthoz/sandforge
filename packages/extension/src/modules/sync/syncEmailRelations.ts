@@ -138,8 +138,8 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
       }
       for (const at of places) {
         if (ADDRESS in sent[at] || !(ADDRESS in records[at])) continue;
-        const { [ADDRESS]: _notHeld, ...others } = records[at];
-        records[at] = others;
+        records[at] = { ...records[at] };
+        delete records[at][ADDRESS];
       }
       if (linked.size > 0) said = { linked: linked.size };
     } catch (err: unknown) {

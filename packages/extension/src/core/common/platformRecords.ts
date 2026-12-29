@@ -18,7 +18,12 @@ import {
   isSettableField,
   leftOutForAccountKind,
 } from '@sandforge/shared';
-import type { AccountKind, ForgeGraph, ForgeGraphEdge } from '@sandforge/shared';
+import type {
+  AccountKind,
+  EmailRelationMissing,
+  ForgeGraph,
+  ForgeGraphEdge,
+} from '@sandforge/shared';
 
 // The fields each kind of account takes are the shared package's, where the
 // Seed wizard reads them too: the step that sets an account's rules lists
@@ -226,17 +231,12 @@ export interface LeftToThePlatform {
    * from. None for a row the platform writes itself.
    */
   readonly through?: string;
-  /** Set when the row names a record and goes without it, by what is missing: {@link Untied}. */
-  readonly untied?: Untied;
+  /**
+   * What is missing to tie the relation of an email to the contact, the lead
+   * or the user it names: the platform writes it, tied to nobody.
+   */
+  readonly untied?: EmailRelationMissing;
 }
-
-/**
- * Why a relation of an email that names a contact, a lead or a user is left
- * to the platform, which writes it tied to nobody: the target does not hold
- * whom it names, a frozen dataset does not, or a frozen dataset does not carry
- * which address of the email it is of.
- */
-export type Untied = 'target' | 'dataset' | 'type';
 
 /** How many rows of one object a copy left to the platform, for one reason. */
 export interface RowsLeftOut {

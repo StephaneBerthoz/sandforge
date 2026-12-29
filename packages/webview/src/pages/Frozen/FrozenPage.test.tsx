@@ -1071,6 +1071,7 @@ describe('FrozenPage', () => {
         leftToThePlatform: [
           { objectApiName: 'FeedItem', count: 2, note: '2 tracked changes left out' },
           { objectApiName: 'FeedComment', count: 1, note: '1 left out' },
+          { objectApiName: 'EmailMessageRelation', count: 3, note: 'no type', untied: 'type' },
         ],
         mappingPath: '/tmp/sas/referenceid-mapping.json',
         contractPath: '/tmp/sas/counting-contract.json',
@@ -1081,6 +1082,9 @@ describe('FrozenPage', () => {
     const leftOut = screen.getByTestId('frozen-report-left-to-the-platform');
     expect(leftOut.textContent).toContain('the platform writes these records');
     expect(leftOut.textContent).toContain('FeedItem (2), FeedComment (1)');
+    const untied = screen.getByTestId('frozen-report-email-relations-untied');
+    expect(untied.textContent).toContain('the dataset not carrying their type: 3');
+    expect(untied.textContent).toContain('EmailMessageRelation.RelationType');
   });
 
   it('names each object the load did not send, and why', async () => {

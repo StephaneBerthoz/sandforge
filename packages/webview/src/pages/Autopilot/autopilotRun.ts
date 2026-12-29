@@ -154,6 +154,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     lookupsFilled: msg.payload.lookupsFilled,
     lookupRefusals: msg.payload.lookupRefusals,
     leftToThePlatform: msg.payload.leftToThePlatform,
+    emailRelationsUntied: msg.payload.emailRelationsUntied,
     currenciesReplaced: msg.payload.currenciesReplaced,
     pricesSettled: msg.payload.pricesSettled,
     cutSinceFit: msg.payload.cutSinceFit,

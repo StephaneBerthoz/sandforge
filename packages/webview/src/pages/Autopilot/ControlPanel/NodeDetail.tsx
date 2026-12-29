@@ -10,6 +10,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
 import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
+import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
 
@@ -168,6 +169,10 @@ export const NodeDetail: React.FC = () => {
           <span className="font-medium text-text-primary">
             {(selectedNode.leftToThePlatform ?? 0).toLocaleString(uiLocale())}
           </span>
+          <EmailRelationsUntied
+            count={selectedNode.emailRelationsUntied}
+            testId="node-email-relations-untied"
+          />
         </div>
       )}
 

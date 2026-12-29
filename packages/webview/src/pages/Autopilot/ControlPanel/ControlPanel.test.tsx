@@ -852,13 +852,18 @@ describe('ControlPanel node detail — what the node came to', () => {
   it('shows the records left out because the platform writes them, or what they depend on, itself', () => {
     // A tracked change is never sent — the platform refuses one from a copy —
     // and neither written nor refused, it would count nowhere else.
-    mockStoreState.selectedNode = () => settledOrder({ leftToThePlatform: 3 });
+    mockStoreState.selectedNode = () =>
+      settledOrder({ leftToThePlatform: 3, emailRelationsUntied: 2 });
     render(<ControlPanel />);
     fireEvent.click(screen.getByTestId('control-tab-node'));
 
     const leftOut = screen.getByTestId('node-left-to-the-platform');
     expect(leftOut.textContent).toContain('the platform writes them');
     expect(leftOut.textContent).toContain('3');
+    // Of them, those that named somebody the target does not hold.
+    expect(screen.getByTestId('node-email-relations-untied').textContent).toContain(
+      'tied to nobody, their contact, lead or user not being in the target: 2',
+    );
   });
 
   it('says the records written in another currency, and what became of their amounts', () => {

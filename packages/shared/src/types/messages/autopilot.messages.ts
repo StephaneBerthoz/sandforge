@@ -245,6 +245,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     lookupRefusals?: AutopilotRefusal[];
     /** Records read and never sent: the platform writes them, or what they hang from, itself. */
     leftToThePlatform?: number;
+    /** Of those, the relations of emails whose contact, lead or user the target does not hold. */
+    emailRelationsUntied?: number;
     /** Records a stopped run never sent, or those of an object skipped. */
     notSent?: number;
     /** Records written in another currency than they were read in, and their amounts. */

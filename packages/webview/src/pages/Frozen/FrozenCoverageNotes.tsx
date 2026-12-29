@@ -7,6 +7,7 @@ import type {
   FrozenLeftToThePlatform,
   FrozenRootsNotRead,
 } from '@sandforge/shared';
+import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
 
 /** Props for {@link FrozenCoverageNotes}. */
 export interface FrozenCoverageNotesProps {
@@ -125,6 +126,18 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
             objects: leftToThePlatform.map((l) => `${l.objectApiName} (${l.count})`).join(', '),
           })}
         </li>
+      )}
+      {leftToThePlatform.map(({ untied, count }) =>
+        untied ? (
+          <li key={untied} className="text-[11px] text-text-secondary">
+            <EmailRelationsUntied
+              count={count}
+              missing={untied}
+              testId={`${testId}-email-relations-untied`}
+              className=""
+            />
+          </li>
+        ) : null,
       )}
       {exclusionCosts.length > 0 && (
         <li className="text-[11px] text-status-warning">

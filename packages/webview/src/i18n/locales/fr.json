@@ -8953,6 +8953,11 @@
     }
   },
   "runResults": {
+    "emailRelationsUntied": {
+      "target": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans la cible : {{count}}",
+      "dataset": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans le jeu de données : {{count}}",
+      "type": "Parmi eux, relations d'e-mail rattachées à personne, le jeu de données ne portant pas leur type : {{count}}. Extrayez-le de nouveau avec des règles qui conservent EmailMessageRelation.RelationType."
+    },
     "currencies": {
       "title": "Écrites dans une autre devise",
       "hint": "L'org cible n'a pas ces devises actives, ou une décision les a remplacées par une autre : les lignes sont entrées dans une autre devise, et leurs montants y ont été convertis.",

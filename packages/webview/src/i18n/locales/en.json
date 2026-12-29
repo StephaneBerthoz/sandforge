@@ -8953,6 +8953,11 @@
     }
   },
   "runResults": {
+    "emailRelationsUntied": {
+      "target": "Of them, email relations tied to nobody, their contact, lead or user not being in the target: {{count}}",
+      "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
+      "type": "Of them, email relations tied to nobody, the dataset not carrying their type: {{count}}. Extract it again with rules that keep EmailMessageRelation.RelationType."
+    },
     "currencies": {
       "title": "Written in another currency",
       "hint": "The target org does not hold these currencies active, or a decision mapped them to another: the rows went in another currency, and their amounts were converted into it.",

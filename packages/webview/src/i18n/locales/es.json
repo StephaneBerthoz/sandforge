@@ -8953,6 +8953,11 @@
     }
   },
   "runResults": {
+    "emailRelationsUntied": {
+      "target": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el destino: {{count}}",
+      "dataset": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el dataset: {{count}}",
+      "type": "De ellos, relaciones de correo sin vincular a nadie, porque el dataset no incluye su tipo: {{count}}. Extráigalo de nuevo con reglas que conserven EmailMessageRelation.RelationType."
+    },
     "currencies": {
       "title": "Escritas en otra divisa",
       "hint": "La org de destino no tiene activas estas divisas, o una decisión las asignó a otra: las filas entraron en otra divisa y sus importes se convirtieron a ella.",

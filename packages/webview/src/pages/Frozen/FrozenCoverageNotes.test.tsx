@@ -120,6 +120,28 @@ describe('FrozenCoverageNotes', () => {
     expect(text).toContain('FeedItem (2), FeedComment (1)');
   });
 
+  it('says apart the relations of emails tied to nobody, and what they miss', () => {
+    // Counted with the platform's own alone, an email that shows on none of
+    // its contacts read as one nobody had tied.
+    render(
+      <FrozenCoverageNotes
+        leftToThePlatform={[
+          { objectApiName: 'EmailMessageRelation', count: 4, note: '4 left out' },
+          {
+            objectApiName: 'EmailMessageRelation',
+            count: 2,
+            note: '2 tied to nobody',
+            untied: 'dataset',
+          },
+        ]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage-email-relations-untied').textContent).toBe(
+      'Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: 2',
+    );
+  });
+
   it('names the records that need an object excludedObjects leaves out, and the object each needs', () => {
     render(
       <FrozenCoverageNotes

@@ -1938,8 +1938,10 @@ export class AutopilotHandler implements DomainHandler {
           const lookups = result.lookups?.[name];
           // Read and never sent: the platform writes them itself, or they
           // hang from one it does. Neither written nor failed, so said apart.
-          const leftToThePlatform = (outcome?.leftToThePlatform ?? []).reduce(
-            (sum, left) => sum + left.count,
+          const leftOut = outcome?.leftToThePlatform ?? [];
+          const leftToThePlatform = leftOut.reduce((sum, left) => sum + left.count, 0);
+          const emailRelationsUntied = leftOut.reduce(
+            (sum, left) => sum + (left.why.untied ? left.count : 0),
             0,
           );
           const settled = {
@@ -1950,6 +1952,7 @@ export class AutopilotHandler implements DomainHandler {
                   linkedCount: outcome.linked,
                   refusals: outcome.refusals,
                   ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
+                  ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
                   // Said in the node's detail, as Forge's results say them.
                   ...(outcome.currenciesReplaced
                     ? { currenciesReplaced: outcome.currenciesReplaced }

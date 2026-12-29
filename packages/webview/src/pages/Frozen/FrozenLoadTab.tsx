@@ -74,6 +74,7 @@ import {
   mutedAfterErrorOf,
 } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
@@ -2143,6 +2144,17 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       .join(', '),
                   })}
                 </p>
+              )}
+              {(loadReport.leftToThePlatform ?? []).map(({ untied, count }) =>
+                untied ? (
+                  <EmailRelationsUntied
+                    key={untied}
+                    count={count}
+                    missing={untied}
+                    testId="frozen-report-email-relations-untied"
+                    className="text-[11px] text-text-secondary"
+                  />
+                ) : null,
               )}
               {/* Never sent either: a dataset extracted before feed items kept their type. */}
               {(loadReport.untypedFeedItems?.length ?? 0) > 0 && (

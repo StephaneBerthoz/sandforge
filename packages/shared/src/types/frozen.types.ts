@@ -327,7 +327,20 @@ export interface FrozenLeftToThePlatform {
   count: number;
   /** Why, in words: `1 tracked change left out: the platform writes them itself`. */
   note: string;
+  /**
+   * What was missing to tie them, of relations of emails that name a contact,
+   * a lead or a user: the platform writes those tied to nobody. Absent for any
+   * other record.
+   */
+  untied?: EmailRelationMissing;
 }
+
+/**
+ * What is missing to tie the relation of an email to the contact, the lead or
+ * the user it names: the record in the target, the record in a frozen dataset,
+ * or, in a frozen dataset, which address of the email the relation is of.
+ */
+export type EmailRelationMissing = 'target' | 'dataset' | 'type';
 
 /**
  * The prices a load leaves out for the ones it keeps, in a target of one

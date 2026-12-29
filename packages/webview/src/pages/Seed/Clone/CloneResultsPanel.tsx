@@ -11,6 +11,7 @@ import { Pagination } from '../../../components/ui/Pagination';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
+import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedOutcomeSentence } from '../SeedOutcome';
@@ -172,6 +173,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             {t('seed.clone.results.leftToThePlatform')}: {objResult.leftToThePlatform}
           </span>
         )}
+        <EmailRelationsUntied
+          count={objResult.emailRelationsUntied}
+          testId="clone-object-email-relations-untied"
+        />
         {/* ID Mappings */}
         {paginatedMappings.length > 0 && (
           <>

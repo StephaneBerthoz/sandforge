@@ -452,6 +452,28 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says of an object the relations of emails it could not tie to anybody', () => {
+    const relations = {
+      ...mockSuccessResult.objectResults[0],
+      objectApiName: 'EmailMessageRelation',
+      leftToThePlatform: 5,
+      emailRelationsUntied: 2,
+    };
+    render(
+      <CloneResultsPanel
+        result={{ ...mockSuccessResult, totalLeftToThePlatform: 5, objectResults: [relations] }}
+        onDone={vi.fn()}
+      />,
+    );
+    if (screen.queryByTestId('clone-object-email-relations-untied') === null) {
+      fireEvent.click(screen.getByRole('button', { name: /EmailMessageRelation/ }));
+    }
+
+    expect(screen.getByTestId('clone-object-email-relations-untied').textContent).toBe(
+      'Of them, email relations tied to nobody, their contact, lead or user not being in the target: 2',
+    );
+  });
+
   it('shows no such count for a clone that left nothing to the platform', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 

@@ -1,3 +1,4 @@
+import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { describe, expect, it } from 'vitest';
 import {
   buildFrozenManifest,
@@ -125,6 +126,7 @@ describe('what a manifest says was left to the platform', () => {
       leftToThePlatformCoverage([
         { objectApiName: 'FeedItem', why: { rows: tracked }, count: 2 },
         { objectApiName: 'FeedComment', why: { rows: tracked, through: 'FeedItemId' }, count: 1 },
+        { objectApiName: 'EmailMessageRelation', why: emailRelationUntied('dataset'), count: 1 },
       ]),
     ).toEqual([
       {
@@ -136,6 +138,12 @@ describe('what a manifest says was left to the platform', () => {
         objectApiName: 'FeedComment',
         count: 1,
         note: '1 left out: FeedItemId names a tracked change, which the platform writes itself',
+      },
+      {
+        objectApiName: 'EmailMessageRelation',
+        count: 1,
+        note: expect.stringContaining('1 email relation tied to nobody: the dataset does not hold'),
+        untied: 'dataset',
       },
     ]);
   });

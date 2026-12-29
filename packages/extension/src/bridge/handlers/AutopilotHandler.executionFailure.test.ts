@@ -3,6 +3,7 @@ import { AutopilotHandler } from './AutopilotHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { BaseMessage } from '@sandforge/shared';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { EMAIL_RELATION_UNTIED } from '../../core/common/emailRelations.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -613,6 +614,7 @@ describe('AutopilotHandler — what each node came to', () => {
           leftToThePlatform: [
             { objectApiName: 'Account', why: { rows: tracked }, count: 3 },
             { objectApiName: 'Account', why: { rows: tracked, through: 'FeedItemId' }, count: 1 },
+            { objectApiName: 'Account', why: EMAIL_RELATION_UNTIED, count: 2 },
           ],
         },
       },
@@ -624,7 +626,8 @@ describe('AutopilotHandler — what each node came to', () => {
       status: 'completed',
       recordCount: 2,
       failureCount: 0,
-      leftToThePlatform: 4,
+      leftToThePlatform: 6,
+      emailRelationsUntied: 2,
     });
   });
 });

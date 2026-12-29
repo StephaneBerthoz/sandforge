@@ -10,7 +10,8 @@
  * that address to it rather than add a second.
  */
 
-import type { LeftToThePlatform, SoqlQuery, Untied } from './platformRecords.js';
+import type { EmailRelationMissing } from '@sandforge/shared';
+import type { LeftToThePlatform, SoqlQuery } from './platformRecords.js';
 import { sanitizeSoqlValue } from './soqlValidator.js';
 
 /** The object of an email's relations. */
@@ -36,7 +37,7 @@ const SALESFORCE_ID = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
  * user it names, for what is missing: it is left with those by address alone,
  * which the platform writes, and said apart, as the email shows on no record.
  */
-export const emailRelationUntied = (untied: Untied): LeftToThePlatform => ({
+export const emailRelationUntied = (untied: EmailRelationMissing): LeftToThePlatform => ({
   rows: { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
   untied,
 });
