@@ -402,6 +402,18 @@ test('RULE 3: nor does a sentence of the command line, of the MCP server or of t
   );
 });
 
+test('the page of Frozen Dataset names the button and the box of a reload as the panel shows them', () => {
+  const page = readFileSync(join(repoRoot, 'docs/modules/frozen-dataset.md'), 'utf8');
+  const button = panel.get('frozen.load.runReload');
+  const box = panel.get('frozen.load.reload');
+  assert.ok(page.includes(`the button reads **${button}**`), button);
+  assert.ok(page.includes(`**${button}** while **${box}** is`), `${button}, ${box}`);
+  const named = [...page.matchAll(/\*\*(\S[^*\n]{0,40})\*\*/g)]
+    .map(([, name]) => name)
+    .filter((name) => /^[A-Z]/.test(name) && /\breload\b/i.test(name));
+  assert.deepEqual([...new Set(named)].sort(), [button, box].sort());
+});
+
 test('a long text is read piece by piece, each for what it names itself', () => {
   const help = [
     'sandforge x — what it does',

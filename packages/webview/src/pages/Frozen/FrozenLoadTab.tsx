@@ -551,8 +551,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
    * A reload deletes from the target what earlier loads created and this one
    * does not find again. Ticked, the box said nothing of it, and Run load ran
    * it with no confirmation: only Preview stated the purge. Now the button
-   * says Reload, and a reload that would delete or deactivate anything asks
-   * first, with what the preview's plan counts. A pilot's reload purges
+   * says Delete and reload, and a reload that would delete or deactivate
+   * anything asks first, with what the preview's plan counts. A pilot's reload purges
    * nothing, and asks nothing.
    */
   const purges = reload && !pilot;
