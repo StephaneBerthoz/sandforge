@@ -942,6 +942,51 @@ describe('a run taken up where it stopped', () => {
       expect(kept?.stampedAtResume).toEqual([STAMPED]);
     });
 
+    it.each(['done', 'cancelled'] as const)(
+      'keeps it on the entry of a retry %s, whose journal goes with its end',
+      async (end) => {
+        const { stopped } = await cancelledRun();
+        const { handler, execute } = windowRunning(resumeWriting(end));
+
+        await send(handler, 'wv-retry', 'forge:execute', {
+          graph: GRAPH,
+          config: CONFIG,
+          retryOf: stopped.forgeId,
+        });
+
+        // The clone is told what the run it retries created, by object.
+        expect(execute.mock.calls[0]?.[2]).toMatchObject({
+          retried: { created: [{ objectApiName: 'Contact', ids: [NEW_CONTACT] }] },
+        });
+        const kept = (await history(handler)).find((entry) => entry.retryOf === stopped.forgeId);
+        expect(kept).not.toHaveProperty('resumed');
+        expect(kept?.wroteToEarlierParts).toEqual([NEW_CONTACT]);
+        expect(kept?.stampedAtResume).toEqual([STAMPED]);
+      },
+    );
+
+    it('names, in the journal of a retry a closed window stops, the run it retries', async () => {
+      const { stopped } = await cancelledRun();
+      const closed = windowRunning(async (_graph, _config, options) => {
+        const store = options?.stream?.store;
+        store?.beginPart(new Date());
+        store?.setMapping('created', ACCOUNT, NEW_ACCOUNT, 'Account');
+        store?.flush();
+        return new Promise<ForgeExecutionResult>(() => {});
+      });
+      void send(closed.handler, 'wv-retry', 'forge:execute', {
+        graph: GRAPH,
+        config: CONFIG,
+        retryOf: stopped.forgeId,
+      });
+      await vi.waitFor(() => expect(closed.execute).toHaveBeenCalled());
+
+      const { handler } = windowRunning(async () => DONE);
+      const kept = (await history(handler)).find((entry) => entry.interrupted);
+      expect(kept).toMatchObject({ retryOf: stopped.forgeId });
+      expect(kept).not.toHaveProperty('resumed');
+    });
+
     it('keeps nothing of a run that took up no other', async () => {
       const { handler } = windowRunning(async (_graph, _config, options) => {
         const store = options?.stream?.store;

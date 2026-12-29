@@ -73,6 +73,25 @@ describe('what the line of a run retried left in the target', () => {
     expect(whatTheLineLeft([second, first]).linkedOnly).toEqual(['b']);
   });
 
+  it('names, by object, the records the runs of the line created, and none they linked to', () => {
+    const [ONE, TWO, THREE] = [1, 2, 3].map((n) => `80100000000090${n}AAA`);
+    const first = run({
+      idRemapTable: { a: ONE, b: TWO },
+      idRemapExisting: ['b'],
+      idRemapCreated: [{ objectApiName: 'Order', sourceIds: ['a'] }],
+    });
+    const second = run({
+      idRemapTable: { a: ONE, b: TWO, c: THREE },
+      idRemapExisting: ['a', 'b'],
+      idRemapCreated: [{ objectApiName: 'Order', sourceIds: ['c'] }],
+    });
+
+    expect(whatTheLineLeft([second, first]).created).toEqual([
+      { objectApiName: 'Order', ids: [THREE] },
+      { objectApiName: 'Order', ids: [ONE] },
+    ]);
+  });
+
   it('leaves as it is a record no run known to it wrote', () => {
     const second = run({ idRemapTable: { a: 'A', c: 'C' }, idRemapExisting: ['a'] });
 

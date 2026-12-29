@@ -1070,6 +1070,12 @@ export interface RunLaterPart {
    * against this date.
    */
   lastSentAt?: Date;
+  /**
+   * Set on a retry, asked for once the part before it had ended, hours or
+   * days after: a record it linked to that was last modified between the two
+   * is one someone changed.
+   */
+  apart?: true;
   /** Records of earlier parts it wrote to, by id. */
   wrote?: readonly string[];
   /**
@@ -1088,6 +1094,9 @@ export interface RunLaterPart {
   stamped?: readonly ForgeStampedAtResume[];
 }
 
+/** When a later part of the run wrote, and whether it was asked for apart: see {@link RunLaterPart.apart}. */
+type LinkedSpan = { start: number; end: number; apart?: true };
+
 /**
  * The span of the latest of `parts` that linked to each record, by record
  * key, on the org's clock: a part whose end cannot be read on it names none.
@@ -1095,11 +1104,12 @@ export interface RunLaterPart {
 function linkedLaterOf(
   parts: readonly RunLaterPart[] | undefined,
   orgAheadMs: number,
-): Map<string, { start: number; end: number }> {
-  const spans = new Map<string, { start: number; end: number }>();
+): Map<string, LinkedSpan> {
+  const spans = new Map<string, LinkedSpan>();
   for (const part of parts ?? []) {
-    const span = runSpan(part.span, [], orgAheadMs);
-    if (!Number.isFinite(span.end)) continue;
+    const { start, end } = runSpan(part.span, [], orgAheadMs);
+    if (!Number.isFinite(end)) continue;
+    const span = { start, end, ...(part.apart ? { apart: part.apart } : {}) };
     for (const id of part.linked ?? []) {
       const key = recordKey(id);
       if (!(span.end <= (spans.get(key)?.end ?? Number.NEGATIVE_INFINITY))) spans.set(key, span);
@@ -1142,7 +1152,7 @@ interface PartSpan {
    * By key, the records a later part of the run linked to, with that part's
    * span: see {@link RunLaterPart.linked}.
    */
-  linkedLater?: ReadonlyMap<string, { start: number; end: number }>;
+  linkedLater?: ReadonlyMap<string, LinkedSpan>;
   /** When a call the part was killed during landed, after its end: see {@link RunRemovalOptions.foundSince}. */
   landed?: Landing;
 }
@@ -6131,7 +6141,8 @@ class DependentsCheck {
       !madeBySomeoneElse &&
       !theirs &&
       (created <= runEnd || created >= linked.start) &&
-      modified <= linked.end
+      modified <= linked.end &&
+      (linked.apart !== true || modified <= runEnd || modified >= linked.start)
     ) {
       return false;
     }

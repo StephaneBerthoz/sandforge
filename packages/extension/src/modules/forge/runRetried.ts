@@ -11,7 +11,11 @@
  * Kept apart from the executor, for the handler to read it from the history
  * without loading it.
  */
-import type { ForgeExecutionResult } from '@sandforge/shared';
+import {
+  forgeRunCreatedRecords,
+  type ForgeExecutionResult,
+  type ForgeRunObjectRecords,
+} from '@sandforge/shared';
 
 /** What is known of the run a retry retries: see `ExecuteOptions.retried`. */
 export interface RunRetried {
@@ -32,6 +36,12 @@ export interface RunRetried {
    * they are, and those found empty are said.
    */
   lineCut?: true;
+  /**
+   * The records the runs of the line created, by target id: the retry keeps
+   * how its writes date them (`resumeStamps`), for the removal of the run that
+   * wrote them to read as the run's doing. Absent when none is known.
+   */
+  created?: readonly ForgeRunObjectRecords[];
 }
 
 /** What is read of a run of the history. */
@@ -39,6 +49,8 @@ export type RunInItsLine = Pick<
   ForgeExecutionResult,
   | 'idRemapTable'
   | 'idRemapExisting'
+  | 'idRemapCreated'
+  | 'unattributed'
   | 'status'
   | 'cancelled'
   | 'interrupted'
@@ -126,11 +138,13 @@ export function whatTheLineLeft(line: ReadonlyArray<RunInItsLine | undefined>): 
     if (!takenUp && !filledInItsLookups(run)) lookupsFilledIn = false;
     takenUp = run.resumed === true;
   }
+  const created = line.flatMap((run) => (run ? forgeRunCreatedRecords(run) : []));
   const linkedOnly = Object.keys(line[0]?.idRemapTable ?? {}).filter((id) => !written.has(id));
   return {
     ...(linkedOnly.length > 0 ? { linkedOnly } : {}),
     lookupsFilledIn,
     ...(linkedOnly.length > 0 && line.includes(undefined) ? { lineCut: true as const } : {}),
+    ...(created.length > 0 ? { created } : {}),
   };
 }
 

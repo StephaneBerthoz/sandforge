@@ -240,6 +240,8 @@ const headSchema = z.object({
      * apart too: a head that names no such id is the run's all the same.
      */
     runUserId: z.unknown().optional(),
+    /** The run it retries, by its `forgeId`, when it retries one. Read apart too. */
+    retryOf: z.unknown().optional(),
   }),
 });
 
@@ -400,6 +402,8 @@ export interface ForgeRunJournalRead {
   partStartedAt: string;
   /** How the part before the last ended, when there is one. */
   endBefore?: { status: ForgeRunPartEnd; forgeId: string };
+  /** The run it retries, by its `forgeId`; absent from one that retries none, and from journals kept before. */
+  retryOf?: string;
   /** What the last part created, in the order a removal takes it, by target id. */
   created: ForgeRemovalPlan['objects'];
   /**
@@ -496,7 +500,9 @@ export class ForgeRunJournal {
 
   /**
    * Start the journal of a run about to write to `targetOrgId`, with what it
-   * was started with when it can be resumed.
+   * was started with when it can be resumed, and the run it retries: kept in
+   * the history from its journal alone, a retry a closed window stopped named
+   * none, and the removal of either read nothing of the other.
    */
   async begin(
     journalId: string,
@@ -504,6 +510,7 @@ export class ForgeRunJournal {
     startedAt: Date,
     resume?: ForgeRunResumeHead,
     runUserId?: string,
+    retryOf?: string,
   ): Promise<void> {
     await this.deps.mkdir(this.dir);
     const user = runUserOf(runUserId);
@@ -514,6 +521,7 @@ export class ForgeRunJournal {
         startedAt: startedAt.toISOString(),
         ...(resume ? { resume } : {}),
         ...(user ? { runUserId: user } : {}),
+        ...(retryOf !== undefined ? { retryOf } : {}),
       },
     };
     await this.deps.appendFile(this.filePath(journalId), `${JSON.stringify(head)}\n`);
@@ -1542,6 +1550,7 @@ export class ForgeRunJournal {
       partStartedAt: partStartedAt ?? head.startedAt,
       ...(lastEnd ? { lastEnd } : {}),
       ...(endBefore ? { endBefore } : {}),
+      ...(typeof head.retryOf === 'string' && head.retryOf ? { retryOf: head.retryOf } : {}),
       created: forgeRunCreatedRecords({
         idRemapTable,
         idRemapExisting: linked,

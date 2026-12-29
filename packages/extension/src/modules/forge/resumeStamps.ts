@@ -1,5 +1,5 @@
 /**
- * What a part that takes a clone up keeps, as it writes, of how the org dates
+ * What a part that takes a clone up, a resume or a retry of it, keeps, as it writes, of how the org dates
  * the records of the parts before it: read right before each write that goes
  * to them, or under them, and right after its answer. The org dates a record
  * anew when another is written under it, and its last date alone says nothing
@@ -16,6 +16,7 @@
  * and an object the writes of another leave as it is is read no more for it
  * ({@link LEFT_ALONE}). A run's gate counts them ({@link datesReadRequests}).
  */
+import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { bulkJobSeconds } from '../../core/engine/bulkJobCost.js';
@@ -81,6 +82,27 @@ export interface ResumedJournal {
    * said `first`, before what it is of goes, throws when it cannot be written.
    */
   keepStamps(line: string, first?: true): void;
+}
+
+/**
+ * `journal` as that of a part whose run follows others: `before`, the records
+ * the runs it retries created, are of earlier parts too. A retry writes in a
+ * journal of its own, which says nothing of them: an order whose refused item
+ * it wrote read as changed since the run, and neither part could be removed.
+ */
+function withRunsBefore(
+  journal: ResumedJournal,
+  before: readonly ForgeRunObjectRecords[],
+): ResumedJournal {
+  if (before.length === 0) return journal;
+  const objects = new Map(
+    before.flatMap(({ objectApiName, ids }) => ids.map((id) => [keyOf(id), objectApiName])),
+  );
+  return {
+    createdBefore: new Set([...journal.createdBefore, ...objects.values()]),
+    createdEarlier: (id) => journal.createdEarlier(id) ?? objects.get(keyOf(id)),
+    keepStamps: (line) => journal.keepStamps(line),
+  };
 }
 
 /** A field, as {@link ResumeStamps} reads its describe. */
@@ -178,15 +200,20 @@ export class ResumeStamps {
   /** @param gone - Whether the target takes nothing more: it is asked nothing then. */
   constructor(private readonly gone: () => boolean) {}
 
-  /** Begin a part, over the journal of the run it takes up, if any. */
+  /**
+   * Begin a part, over the journal of the run it takes up, if any, or its own
+   * when it retries one: `before`, the records the runs it retries created.
+   */
   async begin(
-    journal: ResumedJournal | undefined,
+    own: ResumedJournal | undefined,
     target: StampedTarget,
     orgId: string,
+    before: readonly ForgeRunObjectRecords[] = [],
   ): Promise<void> {
     this.part = undefined;
     this.writes = 0;
     this.leftAlone.clear();
+    const journal = own && withRunsBefore(own, before);
     if (!journal || journal.createdBefore.size === 0) return;
     const user = await target.runningUser?.(orgId).catch(() => undefined);
     if (user === undefined || !ID_RE.test(user)) return;

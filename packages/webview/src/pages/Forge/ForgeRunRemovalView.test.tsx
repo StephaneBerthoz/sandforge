@@ -680,7 +680,7 @@ describe('ForgeRunRemovalResult', () => {
     );
 
     expect(screen.getByTestId('forge-removal-held-by-other-parts').textContent).toBe(
-      'This run was stopped and taken up where it left off: records of OpportunityLineItem, Quote ' +
+      'This run went in two parts, the second taking up or retrying the first: records of OpportunityLineItem, Quote ' +
         'the other part wrote hold what was kept. Remove that part first, then this one again; ' +
         'there is no need to include what changed.',
     );
@@ -695,7 +695,7 @@ describe('ForgeRunRemovalResult', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-other-parts-left').textContent).toBe(
-      'This run was stopped and taken up where it left off: an earlier removal of the other part ' +
+      'This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part ' +
         'left 2 records in DEV-SANDBOX, which records of this one may have held. Remove that part ' +
         'again to take them.',
     );

@@ -106,10 +106,14 @@ const partBegun = (startedAt?: string): PartLines => ({
  * had under way, read back since (`jobEndedLine`) —, what it linked to, what
  * its second pass wrote to (`WroteToRead`), and how its writes found and left
  * the records of the parts before it (`StampsRead`). What the first part
- * linked to is not read: it takes up no other. A line that does not read is
- * passed over, as the journal's own reader passes it.
+ * linked to is not read, unless the journal is of a retry (`ofARetry`): it
+ * takes up no other. A line that does not read is passed over, as the
+ * journal's own reader passes it.
  */
-export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPartSaid[]> {
+export async function runPartsSaid(
+  lines: AsyncIterable<string>,
+  ofARetry = false,
+): Promise<RunPartSaid[]> {
   const parts: PartLines[] = [];
   const clock: ClockReading[] = [];
   const later = (part: PartLines, time: unknown): void => {
@@ -175,7 +179,7 @@ export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPar
       current.lastModified = lastModified;
       continue;
     }
-    const mapped = parts.length > 1 && /^\["[ceu]"/.test(line);
+    const mapped = (ofARetry || parts.length > 1) && /^\["[ceu]"/.test(line);
     if (!mapped && !/^\["x"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
     let value: unknown;
     try {

@@ -126,7 +126,11 @@ export function interruptedRunOf(
     ...writtenByThePlatformOf(read),
     journalId: read.journalId,
     journalPart: Math.max(0, read.parts - 1),
-    ...(read.endBefore ? { retryOf: read.endBefore.forgeId, resumed: true as const } : {}),
+    ...(read.endBefore
+      ? { retryOf: read.endBefore.forgeId, resumed: true as const }
+      : read.retryOf !== undefined
+        ? { retryOf: read.retryOf }
+        : {}),
     // What the journal names beside its records: the user the run wrote as,
     // and the checkpoint it took first, which its resume and its rewind go by.
     ...(read.runUserId ? { runUserId: read.runUserId } : {}),

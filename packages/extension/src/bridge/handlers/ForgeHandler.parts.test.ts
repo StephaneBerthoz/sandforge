@@ -738,6 +738,24 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     expect(left()).toMatchObject({ OpportunityContactRole: 1, Opportunity: 1 });
   });
 
+  it('keeps the contact role the run’s user changed by hand between a run and its retry, which linked to it, and what it hangs from', async () => {
+    theRun();
+    const [second, cut] = history();
+    store.set('forge:history', [{ ...second, resumed: undefined }, cut], 'forge');
+    const role = org.all('OpportunityContactRole')[0];
+    if (role) role.LastModifiedDate = at('10:01:00');
+
+    await remove('run-resumed', at('10:05:00'));
+    const first = await remove('run-cut', at('10:08:00'));
+
+    expect(kept(first?.objects)).toEqual([
+      ['Opportunity', 0, 1],
+      ['Contact', 0, 1],
+      ['Account', 0, 1],
+    ]);
+    expect(left()).toMatchObject({ OpportunityContactRole: 1, Opportunity: 1, Account: 1 });
+  });
+
   it('keeps the contact role a colleague changed after the resume, and what it hangs from', async () => {
     theRun();
     setClock(at('10:03:00'));
@@ -912,6 +930,39 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       expect(there()).toEqual([0, 0, 0]);
       expect(leftOfTheResume()).toEqual([]);
       expect(history()[0]?.undo).toMatchObject({ deleted: 2, kept: 0 });
+    });
+
+    /** The second part as a retry of the first, asked for once that one had ended, which kept how it found and left the record. */
+    function asRetry(from = at('10:00:03'), by = MEMORY_ORG_USER): void {
+      const [second, cut] = history();
+      const stampedAtResume = [{ id: PARENT.target, from, by, to: at('10:02:03') }];
+      const said = { resumed: undefined, wroteToEarlierParts: undefined, stampedAtResume };
+      store.set('forge:history', [{ ...second, ...said }, cut], 'forge');
+    }
+
+    it.each([
+      ['the run retried', ['run-cut']],
+      ['the retry', ['run-resumed', 'run-cut']],
+    ])('goes whole of a run a retry wrote under, %s removed first', async (_first, order) => {
+      asRetry();
+
+      let last: ForgeUndoResult | undefined;
+      for (const [n, forgeId] of order.entries())
+        last = await remove(forgeId, at(`10:0${5 + n}:00`));
+
+      expect(last?.status).toBe('success');
+      expect(there()).toEqual([0, 0, 0]);
+      expect(leftOfTheResume()).toEqual([]);
+    });
+
+    it('stays, whichever part goes first, when the retry found a colleague had changed it since the run', async () => {
+      asRetry(at('10:01:00'), COLLEAGUE);
+
+      await remove('run-resumed', at('10:05:00'));
+      const cut = await remove('run-cut', at('10:08:00'));
+
+      expect(kept(cut?.objects)).toContainEqual([locked.parent, 1, 0]);
+      expect(there()).toEqual([1, 1, 2]);
     });
 
     describe('the ids of the resume in its journal, which wrote a second account', () => {

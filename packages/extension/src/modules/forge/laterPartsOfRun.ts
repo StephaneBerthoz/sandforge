@@ -1,11 +1,13 @@
 /**
- * The parts that took a run up where it stopped, as the panel reads them for
- * the removal of a part before them (`RunRemovalOptions.laterParts`).
+ * The parts that took a run up where it stopped, and the retries of it, as
+ * the panel reads them for the removal of a part before them
+ * (`RunRemovalOptions.laterParts`).
  *
  * Removed part by part, the cut part's removal kept its opportunity as
  * changed since the run for the quote the resume had synced it to, and its
  * contact for the contact role the resume linked to, which it took for the
- * target's automation's.
+ * target's automation's. So did the run a retry was built on: its order,
+ * dated anew for the item the retry wrote under it, read as someone's change.
  */
 import type { ForgeExecutionResult, ForgeRemovalPlan } from '@sandforge/shared';
 
@@ -22,7 +24,7 @@ export interface RunsKnown {
   journal?: Pick<ForgeRunJournal, 'present' | 'pathOf' | 'linesAt'>;
 }
 
-/** The runs that took `forgeId` up where it stopped, and those that took them up in turn. */
+/** The runs that took `forgeId` up where it stopped or retried it, and those that did so of them in turn. */
 function tookUp(
   forgeId: string,
   { history, plans, targetOrgId }: RunsKnown,
@@ -42,10 +44,12 @@ function tookUp(
     }
     return false;
   };
-  return history.filter(
-    (entry) => entry.resumed && entry.targetOrgId === targetOrgId && leadsBack(entry.forgeId),
-  );
+  return history.filter((entry) => entry.targetOrgId === targetOrgId && leadsBack(entry.forgeId));
 }
+
+/** Whether a part went apart from the run it is built on, once that one had ended: a retry. */
+const apartOf = (entry: ForgeExecutionResult): Pick<RunLaterPart, 'apart'> =>
+  entry.resumed ? {} : { apart: true };
 
 /** A later part, as its history entry holds it; nothing of one that names nothing it wrote to. */
 function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
@@ -62,6 +66,7 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
     span: entry.writtenBetween
       ? spanDatedOf(entry.writtenBetween)
       : { runDurationMs: entry.duration, runRecordedAt: new Date(entry.timestamp) },
+    ...apartOf(entry),
     ...(wrote.length > 0 ? { wrote } : {}),
     ...(linked.length > 0 ? { linked } : {}),
     ...(found ? { found } : {}),
@@ -71,8 +76,8 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
 
 /**
  * Reads, for any run of `known`, the parts that took it up and what each
- * wrote beyond its own records: each history entry of a resume on the same
- * org whose `retryOf` leads back to it, through the plans kept of runs the
+ * wrote beyond its own records: each history entry of a resume, or of a retry,
+ * on the same org whose `retryOf` leads back to it, through the plans kept of runs the
  * history dropped too, with its span, the records of the parts before it it
  * wrote to (`wroteToEarlierParts`) and those it linked to.
  *
@@ -94,13 +99,13 @@ export function laterPartsReader(
 ): (forgeId: string) => Promise<RunLaterPart[]> {
   const { journal } = known;
   const read = new Map<string, Promise<RunPartSaid[]>>();
-  const partsIn = (journalId: string): Promise<RunPartSaid[]> => {
+  const partsIn = (journalId: string, ofARetry: boolean): Promise<RunPartSaid[]> => {
     const parts =
       read.get(journalId) ??
       (async () => {
         // Asked of a journal that is gone, the store would open an empty one.
         if (!journal || !(await journal.present([journalId])).has(journalId)) return [];
-        return await runPartsSaid(journal.linesAt(journal.pathOf(journalId)));
+        return await runPartsSaid(journal.linesAt(journal.pathOf(journalId)), ofARetry);
       })().catch((err: unknown) => {
         onUnread(err);
         return [];
@@ -110,12 +115,15 @@ export function laterPartsReader(
   };
   const partOf = async (entry: ForgeExecutionResult): Promise<RunLaterPart | undefined> => {
     if (entry.journalId && (entry.remapInJournal || !entry.writtenBetween)) {
-      const said = (await partsIn(entry.journalId)).find(({ part }) => part === entry.journalPart);
+      const parts = await partsIn(entry.journalId, entry.resumed !== true);
+      const said = parts.find(({ part }) => part === entry.journalPart);
       const inJournal = said && laterPartOf(said);
       if (inJournal) {
-        return entry.writtenBetween
-          ? { ...inJournal, span: spanDatedOf(entry.writtenBetween) }
-          : inJournal;
+        return {
+          ...inJournal,
+          ...apartOf(entry),
+          ...(entry.writtenBetween ? { span: spanDatedOf(entry.writtenBetween) } : {}),
+        };
       }
     }
     return heldByItsEntry(entry);

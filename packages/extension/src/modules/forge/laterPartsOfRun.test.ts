@@ -44,9 +44,9 @@ const LINES = [
 ].map((line) => JSON.stringify(line));
 
 /** The journals there are, and how often their lines were read. */
-function journals(present: readonly string[] = [JOURNAL]) {
+function journals(present: readonly string[] = [JOURNAL], lines: readonly string[] = LINES) {
   const linesAt = vi.fn(async function* (): AsyncGenerator<string> {
-    yield* LINES;
+    yield* lines;
   });
   const journal: RunsKnown['journal'] = {
     present: async (ids) => new Set(ids.filter((journalId) => present.includes(journalId))),
@@ -141,6 +141,34 @@ describe('laterPartsReader', () => {
     };
     expect(await laterPartsReader(known([inJournal()], shut), onUnread)(JOURNAL)).toEqual([]);
     expect(onUnread).toHaveBeenCalledExactlyOnceWith(unread);
+  });
+
+  it('reads a retry as a part that took the run up, by its entry, or by its journal past the bound of ids', async () => {
+    const stamped = [
+      { id: id('801', 901), from: at('10:00:03'), by: id('005', 1), to: at('10:02:02') },
+    ];
+    const retry = resumed({ forgeId: 'run-retry', resumed: undefined, stampedAtResume: stamped });
+
+    expect(await laterPartsReader(known([retry]), vi.fn())(JOURNAL)).toEqual([
+      expect.objectContaining({ linked: [id('00K', 901)], stamped, apart: true }),
+    ]);
+
+    // Its own journal, whose first part it is: what it linked to is read all the same.
+    const { journal } = journals(['run-retry'], [LINES[0], ...LINES.slice(3)]);
+    const kept = resumed({
+      forgeId: 'run-retry',
+      resumed: undefined,
+      remapInJournal: true,
+      journalId: 'run-retry',
+      journalPart: 0,
+    });
+    expect(await laterPartsReader(known([kept], journal), vi.fn())(JOURNAL)).toEqual([
+      expect.objectContaining({
+        linked: [id('00K', 901)],
+        wrote: [id('006', 901)],
+        apart: true,
+      }),
+    ]);
   });
 
   it('follows a resume of a resume, through the plan of a part the history dropped, and none of another org', async () => {

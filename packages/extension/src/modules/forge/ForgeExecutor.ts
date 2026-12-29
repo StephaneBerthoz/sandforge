@@ -5936,7 +5936,7 @@ export class ForgeExecutor {
     store?.beginPart(startedAt);
     store?.orgClock(targetClock(this.deps.orgTime, targetOrgId, () => this.target.gone));
     // From here on, each write says how it finds and leaves the earlier parts' records.
-    await this.stamps.begin(store, this.deps, targetOrgId);
+    await this.stamps.begin(store, this.deps, targetOrgId, options?.retried?.created);
     // Named in the journal before the first write, as a sample's plan is: a
     // part that takes the run up writes these roots, and reads no query again.
     if (roots && store && !roots.fromTheJournal) {

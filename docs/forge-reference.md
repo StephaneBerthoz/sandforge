@@ -536,8 +536,13 @@ then activated — the org deletes only with that order: it goes with it, counte
 apart (`tookOfOtherParts`), unless someone changed it since; that part then
 counts it among what was removed, and its removal plans it no more. The removal
 of a part whose records held what an earlier removal of another part left says
-how many records that one left, which its removal, asked again, takes. The
-clone command does the same with `--resume`. Its removal of the journal
+how many records that one left, which its removal, asked again, takes.
+**Retry failed** makes such a part too: what the retry wrote to the records of
+the run it retries, or under them — the lookup of a task filled in, the order
+whose refused line it wrote — is read as the run's doing, and either of the two
+can be removed first. A retry made by a version before 1.96.0 kept none of it:
+the records it dated anew stay as changed since, until you include what changed.
+The clone command does the same with `--resume`. Its removal of the journal
 (`--remove <file>.ndjson`) takes every part in one go: the records of any part
 that hang from another part's go before them, whichever part wrote them, an
 order either part activated is set back to Draft before any of its lines goes,

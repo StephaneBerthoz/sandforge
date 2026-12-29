@@ -59,6 +59,21 @@ describe('interruptedRunOf', () => {
     expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('unattributed');
   });
 
+  it('names the run it retried, which the removal of either reads the other by', () => {
+    const entry = interruptedRunOf({ ...journalRead(0), retryOf: 'forge-before' }, GRAPH);
+
+    expect(entry).toMatchObject({ retryOf: 'forge-before', interrupted: true });
+    expect(entry).not.toHaveProperty('resumed');
+    // A part that took the retry up goes back to it, not past it.
+    const end = { status: 'cancelled' as const, forgeId: 'forge-run' };
+    expect(
+      interruptedRunOf(
+        { ...journalRead(0), retryOf: 'forge-before', parts: 2, endBefore: end },
+        GRAPH,
+      ),
+    ).toMatchObject({ retryOf: 'forge-run', resumed: true });
+  });
+
   it('counts them, and leaves the ids to the journal, once they are more than the history keeps', () => {
     const entry = interruptedRunOf(journalRead(HISTORY_IDS_BOUND), GRAPH);
 

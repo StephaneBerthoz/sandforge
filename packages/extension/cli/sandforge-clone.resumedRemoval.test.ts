@@ -1034,6 +1034,21 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(after.exit).toBeUndefined();
     });
 
+    it('takes the resume back first, its items kept for the orders that lock them, then all of the run by the summary of the cut part', async () => {
+      await ordersRun([0, 1]);
+
+      keepSummary();
+      const resume = await remove('10:05:00');
+      expect(counts(resume.objects)).toEqual([['OrderItem', 4, 0, 0, 4, 'Order']]);
+      expect(resume.exit).toBe(3);
+
+      keepSummary([], part - 1);
+      const cut = await remove('10:06:00');
+      expect(cut.objects.flatMap((o) => (o.keptChanged > 0 ? [o.objectApiName] : []))).toEqual([]);
+      expect(cut.status).toBe('success');
+      expect(left()).toEqual({});
+    });
+
     it('keeps, by the summary of the cut part, the order whose items a colleague changed since', async () => {
       await ordersRun([0, 1]);
       edited('OrderItem', ITEMS[2], '10:04:00', { Description: 'Two of them' }, COLLEAGUE);

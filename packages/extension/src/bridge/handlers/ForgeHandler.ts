@@ -3728,6 +3728,7 @@ export class ForgeHandler implements DomainHandler {
                 ...(files ? { files } : {}),
               },
               runUserId,
+              retryOf,
             );
         store = await begun
           .then(() => journal.open(id))
@@ -4101,10 +4102,10 @@ export class ForgeHandler implements DomainHandler {
           ? await this.settleCheckpoint(checkpointTaken, resultWroteSome(counted))
           : lineCheckpoint;
       const checkpoint = checkpointInfo ? { checkpoint: checkpointInfo } : {};
-      // What a part taking the run up wrote to the parts before it, read from
-      // its journal before the journal goes with the run's end.
+      // What a part taking the run up, or retrying it, wrote to the parts
+      // before it, read from its journal before the journal goes with its end.
       const wroteEarlier =
-        resume && !dryRun && store && journalId
+        retryOf !== undefined && !dryRun && store && journalId
           ? await this.wroteToEarlierPartsOf(counted, journalId, store.partCount - 1)
           : {};
       // So are the dates of a part a closed window stopped, which its entry does not hold.
@@ -4311,7 +4312,7 @@ export class ForgeHandler implements DomainHandler {
               ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
               ...(runUserId ? { runUserId } : {}),
               ...(jobsPastMute.length > 0 ? { bulkJobsPastMute: jobsPastMute } : {}),
-              ...(resume && store && journalId
+              ...(retryOf !== undefined && store && journalId
                 ? await this.wroteToEarlierPartsOf(
                     {
                       idRemapTable: partial.remapTable,
@@ -4564,8 +4565,8 @@ export class ForgeHandler implements DomainHandler {
   }
 
   /**
-   * Of a part that took a run up where it stopped, the records of the parts
-   * before it that it wrote to (`ForgeExecutionResult.wroteToEarlierParts`),
+   * Of a part that took a run up where it stopped, or retried it, the records
+   * of the parts before it that it wrote to (`ForgeExecutionResult.wroteToEarlierParts`),
    * read from its journal before the journal goes: what the lines of its part
    * say it filled in and gave back, less what it created. A removal of those
    * parts reads them as the run's doing. So are those it wrote under, by how
@@ -4582,7 +4583,7 @@ export class ForgeHandler implements DomainHandler {
     part: number,
   ): Promise<Pick<ForgeExecutionResult, 'wroteToEarlierParts' | 'stampedAtResume'>> {
     const journal = this.runJournal;
-    if (!journal || run.remapInJournal || part < 1) return {};
+    if (!journal || run.remapInJournal || part < 0) return {};
     const own = new Set(
       forgeRunCreatedRecords(run).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
     );
