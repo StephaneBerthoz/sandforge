@@ -1899,7 +1899,7 @@ describe('SyncRunRemoval', () => {
 
       expect(sentAll('sync:remove:automation').pop()?.payload).toEqual({ runId: 'run-1' });
       expect(screen.getByTestId('sync-removal-automation-loading').textContent).toBe(
-        "Reading what DEV-SANDBOX runs as this run's records are deleted or given back…",
+        'Reading what DEV-SANDBOX runs as the removal deletes or gives back records…',
       );
       answer('sync:remove:automation', 'sync:remove:automation:response', {
         runId: 'run-1',
@@ -1909,7 +1909,7 @@ describe('SyncRunRemoval', () => {
 
       const section = screen.getByTestId('sync-removal-automation');
       expect(within(section).getByRole('heading').textContent).toBe(
-        "What DEV-SANDBOX runs as this run's records are deleted or given back",
+        'What DEV-SANDBOX runs as the removal deletes or gives back records',
       );
       expect(
         within(section)
@@ -2062,7 +2062,7 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-automation-none').textContent).toBe(
-        "Nothing DEV-SANDBOX automates runs as this run's records are deleted or given back.",
+        'Nothing DEV-SANDBOX automates runs as the removal deletes or gives back records.',
       );
     });
 
@@ -2078,7 +2078,7 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-automation-error').textContent).toBe(
-        "What DEV-SANDBOX runs as this run's records are deleted or given back could not be read: INVALID_SESSION_ID",
+        'What DEV-SANDBOX runs as the removal deletes or gives back records could not be read: INVALID_SESSION_ID',
       );
       const asked = sentAll('sync:remove:automation').length;
       fireEvent.click(screen.getByTestId('sync-removal-automation-read-again'));

@@ -214,7 +214,7 @@ describe('SeedRunRemoval', () => {
 
     const section = screen.getByTestId('seed-removal-automation');
     expect(within(section).getByRole('heading').textContent).toBe(
-      "What DEV-SANDBOX runs as this run's records are deleted or given back",
+      'What DEV-SANDBOX runs as the removal deletes or gives back records',
     );
     expect(
       within(section)

@@ -294,7 +294,7 @@ describe('ForgeRemovalAutomation', () => {
         'as the removal gives it back its values from before the run',
     );
     expect(section.textContent).toContain(
-      "As this run's records are deleted or given back, DEV-SANDBOX runs:",
+      'As the removal deletes or gives back records, DEV-SANDBOX runs:',
     );
     expect(section.textContent).not.toContain('RelationGone');
     // The box that mutes it is offered for that update.

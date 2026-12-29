@@ -9212,11 +9212,11 @@
       "drafted": "as the removal sets it back to Draft to delete it",
       "givenBack": "as the removal gives it back its values from before the run",
       "steps": {
-        "title": "What {{org}} runs as this run's records are deleted or given back",
-        "loading": "Reading what {{org}} runs as this run's records are deleted or given back…",
-        "intro": "As this run's records are deleted or given back, {{org}} runs:",
-        "none": "Nothing {{org}} automates runs as this run's records are deleted or given back.",
-        "error": "What {{org}} runs as this run's records are deleted or given back could not be read: {{reason}}"
+        "title": "What {{org}} runs as the removal deletes or gives back records",
+        "loading": "Reading what {{org}} runs as the removal deletes or gives back records…",
+        "intro": "As the removal deletes or gives back records, {{org}} runs:",
+        "none": "Nothing {{org}} automates runs as the removal deletes or gives back records.",
+        "error": "What {{org}} runs as the removal deletes or gives back records could not be read: {{reason}}"
       }
     }
   },
