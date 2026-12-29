@@ -9762,6 +9762,25 @@
       "heldByAutomationPartlyAfter_other": "{{formatted}} records of this replay were kept for records created under them as its user during the replay or, under {{after}} of them, after the replay's last write, within a minute of them, by the target's automation or by hand: {{objects}}.",
       "takeBackMade": "Delete what the target's automation made for this replay, then retry the removal",
       "takeBackMadeNote": "It deletes what is tied to this replay's records. What the automation changed on records that were there before stays: only a rewind to a checkpoint undoes that."
+    },
+    "refused": {
+      "runningElsewhere": "The run is still writing in another window: what it created can be removed once it has ended there.",
+      "removing": "What this run created is being removed already: a second removal would ask, and delete, twice. Its result shows under the run once it ends.",
+      "removed": "What this run created was removed already, on {{date}}.",
+      "setsKept": "That removal kept, as changed since the run, the duplicate record sets the rules of the org made of its records: they go once the records changed since the run are included.",
+      "nothing": "This run created nothing to remove.",
+      "nothingNamed": "This run's file names nothing it created to remove.",
+      "callAccepted": "A call of {{object}}, sent on {{at}}, was settled as you accepted on {{settledAt}}: what it may have written is in the org, in no file.",
+      "jobWriting_one": "Bulk API job {{job}}, of {{formatted}} {{object}} row, has not ended in {{org}}.",
+      "jobWriting_other": "Bulk API job {{job}}, of {{formatted}} {{object}} rows, has not ended in {{org}}.",
+      "jobOpen_one": "Bulk API job {{job}} is still open in {{org}}, with {{formatted}} {{object}} row it may write.",
+      "jobOpen_other": "Bulk API job {{job}} is still open in {{org}}, with {{formatted}} {{object}} rows it may write.",
+      "jobOpenFrom": "A removal made from {{from}} aborts it, or takes what it wrote if it has ended.",
+      "jobUnread_one": "Bulk API job {{job}}, of {{formatted}} {{object}} row, could not be read back: what it wrote stays in {{org}}, named in no file, until a removal reads it.",
+      "jobUnread_other": "Bulk API job {{job}}, of {{formatted}} {{object}} rows, could not be read back: what it wrote stays in {{org}}, named in no file, until a removal reads it.",
+      "notReady": "Nothing was removed: the part of SandForge that keeps what runs created, or Production Guard, without which nothing is deleted, was not ready in this window. Reload the window (Developer: Reload Window), then remove the run again.",
+      "orgSaid": "The org answered: {{reason}}.",
+      "journalUnwritten": "What the org holds of the calls the run had under way when it stopped could not be kept in its journal, {{path}} ({{reason}}). Nothing was deleted. Free some space on that disk, or let your user write in that folder, then remove the run again."
     }
   },
   "runReaction": {

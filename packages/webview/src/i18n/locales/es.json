@@ -9762,6 +9762,25 @@
       "heldByAutomationPartlyAfter_other": "{{formatted}} registros de esta reproducción se conservaron por registros creados bajo ellos como su usuario durante la reproducción o, bajo {{after}} de ellos, después de la última escritura de la reproducción, menos de un minuto después de ellos, por la automatización del destino o a mano: {{objects}}.",
       "takeBackMade": "Recuperar lo que la automatización del destino hizo para esta reproducción y eliminar de nuevo",
       "takeBackMadeNote": "Esto toma lo vinculado a los registros de esta reproducción. Lo que la automatización modificó en registros que ya estaban se queda: solo un retroceso a un punto de control lo recupera."
+    },
+    "refused": {
+      "runningElsewhere": "La ejecución todavía está escribiendo en otra ventana: lo que creó se podrá quitar cuando haya terminado allí.",
+      "removing": "Lo que creó esta ejecución ya se está quitando: un segundo retiro preguntaría, y eliminaría, dos veces. Su resultado aparece bajo la ejecución cuando termina.",
+      "removed": "Lo que creó esta ejecución ya se quitó, el {{date}}.",
+      "setsKept": "Ese retiro conservó, como modificados desde la ejecución, los conjuntos de registros duplicados que las reglas de la org formaron con sus registros: se van cuando se incluyen los registros modificados desde la ejecución.",
+      "nothing": "Esta ejecución no creó nada que quitar.",
+      "nothingNamed": "El archivo de esta ejecución no nombra nada que haya creado y que quitar.",
+      "callAccepted": "Una llamada de {{object}}, enviada el {{at}}, se cerró con su aceptación el {{settledAt}}: lo que pudo escribir está en la org, y en ningún archivo.",
+      "jobWriting_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no ha terminado en {{org}}.",
+      "jobWriting_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no ha terminado en {{org}}.",
+      "jobOpen_one": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} fila de {{object}} que puede escribir.",
+      "jobOpen_other": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} filas de {{object}} que puede escribir.",
+      "jobOpenFrom": "Una retirada hecha a partir del {{from}} lo cancela, o se lleva lo que escribió si ha terminado.",
+      "jobUnread_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una retirada lo relea.",
+      "jobUnread_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una retirada lo relea.",
+      "notReady": "No se quitó nada: la parte de SandForge que conserva lo que crearon las ejecuciones, o Production Guard, sin el cual no se elimina nada, no estaba lista en esta ventana. Recargue la ventana (Developer: Reload Window) y vuelva a quitar la ejecución.",
+      "orgSaid": "La org respondió: {{reason}}.",
+      "journalUnwritten": "Lo que la org contiene de las llamadas que la ejecución tenía en curso al detenerse no se pudo guardar en su diario, {{path}} ({{reason}}). No se eliminó nada. Libere espacio en ese disco, o permita que su usuario escriba en esa carpeta, y vuelva a quitar la ejecución."
     }
   },
   "runReaction": {

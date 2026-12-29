@@ -12,6 +12,7 @@ import type {
 } from './common.types.js';
 import type {
   ForgeContactPointsReport,
+  ForgeJobUnderway,
   ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepResult,
@@ -933,6 +934,46 @@ export interface RunRemovalCall {
    * at the person's word.
    */
   unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+}
+
+/** A Bulk API job of a run, as the refusal of its removal names it. */
+export type RunRemovalJob = Pick<ForgeJobUnderway, 'objectApiName' | 'rows' | 'openUntil'> & {
+  /** The job, by the id the org gave it; absent of one it gave none. */
+  jobId?: string;
+  /** `Open` for a job its run never closed, which a removal aborts once its hour is past. */
+  state?: string;
+};
+
+/**
+ * What a removal refused before it began names beside its code, for a page to
+ * say it in its language: what a Sync run, a seed or a clone created.
+ */
+export interface RunRemovalRefusalFacts {
+  /** When the removal that took it all was, with `ALREADY_REMOVED`. */
+  removedAt?: ISODateString;
+  /**
+   * The REST call the run stopped during, or that broke once it was out,
+   * still named: a removal with its sweep settles it.
+   */
+  call?: { objectApiName: string; rows: number; broke?: true };
+  /** The jobs of the run that have not ended in the org, with `JOB_UNDERWAY`. */
+  jobsRunning?: RunRemovalJob[];
+  /** The jobs of the run the org did not answer for: what they wrote is in no file. */
+  jobsUnread?: RunRemovalJob[];
+  /**
+   * The calls the person settled at a word, with `NOTHING_TO_REMOVE`: what
+   * they may have written is in the org and in no file.
+   */
+  accepted?: Array<{ objectApiName: string; at: ISODateString; settledAt: ISODateString }>;
+  /**
+   * Set, with `ALREADY_REMOVED`, when a clone's removal kept as changed since
+   * the run the duplicate record sets the target's rules made of its records.
+   */
+  setsKept?: true;
+  /** What the target or this machine's disk answered, as it said it. */
+  reason?: string;
+  /** The file of the run's journal that could not be written. */
+  path?: string;
 }
 
 /** What removing what a Sync run created did, object by object. */

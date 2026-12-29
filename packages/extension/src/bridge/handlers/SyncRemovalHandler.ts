@@ -2,6 +2,7 @@ import type {
   ForgeRemovalSteps,
   ForgeTargetAutomation,
   GuardDecision,
+  RunRemovalRefusalFacts,
   SyncRemovalResult,
   SyncRunRemovalInfo,
 } from '@sandforge/shared';
@@ -105,18 +106,13 @@ import { withRestoreAudit, type BackupReader } from '../../modules/sync/SyncRunR
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
 import {
   callAfterSweep,
-  callsAcceptedSaid,
   orgClock,
   restCallUnderWay,
   restCallsOpen,
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
-import {
-  jobsNotReadWords,
-  refusedWhileItsJobRuns,
-  statusLeavingRunOpen,
-} from '../../modules/sync/removalLeftOpen.js';
-import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
+import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import { brokeOf, callOfRemoval, uncheckedOf, nothingLeftRefusal } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -1271,10 +1267,16 @@ export class SyncRemovalHandler implements DomainHandler {
   }
 
   /** Answer a `sync:remove` that removes nothing, on its error channel. */
-  private refuse(msg: InboundRequest, message: string, code: string, retryable = false): void {
+  private refuse(
+    msg: InboundRequest,
+    message: string,
+    code: string,
+    { retryable, facts }: { retryable?: true; facts?: RunRemovalRefusalFacts } = {},
+  ): void {
     sendHandlerError(this.deps, 'sync:remove', 'sync:remove:error', msg, new Error(message), {
       code,
       ...(retryable ? { retryable } : {}),
+      ...(facts ? { extraPayload: { ...facts } } : {}),
     });
   }
 
@@ -1320,7 +1322,7 @@ export class SyncRemovalHandler implements DomainHandler {
         msg,
         'What Sync runs created is not kept in this window yet.',
         'NOT_INITIALIZED',
-        true,
+        { retryable: true },
       );
       return;
     }
@@ -1363,43 +1365,14 @@ export class SyncRemovalHandler implements DomainHandler {
     // keeps the next run of its configuration refused (`earlierRunOpen`), and
     // takes what the confirmation listed. Refused here, a run whose call that
     // very list had settled kept what the list showed.
-    const callUnderWay = restCallUnderWay(run);
     if (
       parsed.sweep !== true &&
       syncRemovalPlan(run, again).length === 0 &&
       syncRestorePlan(run).length === 0 &&
       syncUndeletePlan(run).length === 0
     ) {
-      const jobs = run.jobs ?? [];
-      const jobRuns = refusedWhileItsJobRuns(jobs, states);
-      if (jobRuns) {
-        this.refuse(msg, jobRuns.message, jobRuns.code);
-        return;
-      }
-      const removedAt =
-        run.removal?.undo?.removedAt ?? run.removal?.restoredAt ?? run.removal?.undeletedAt;
-      // Said removed and no more, the call it stopped during read as taken too.
-      const callStays =
-        (callUnderWay
-          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: run the removal again with ` +
-            'the sweep ticked, which settles the call once it finds nothing of it left.'
-          : '') + jobsNotReadWords(jobs, states);
-      if (removedAt !== undefined) {
-        this.refuse(
-          msg,
-          `What this run created was deleted already, on ${removedAt}.${callStays}`,
-          'ALREADY_REMOVED',
-        );
-      } else {
-        // A call settled at the person's word may have written: said, as the
-        // command line's removal says it (`nothingToRemoveLines`).
-        const accepted = callsAcceptedSaid(run);
-        this.refuse(
-          msg,
-          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to delete." : 'This run created nothing to delete.'}${accepted}${callStays}`,
-          'NOTHING_TO_REMOVE',
-        );
-      }
+      const { message, code, facts } = nothingLeftRefusal(run, states);
+      this.refuse(msg, message, code, { facts });
       return;
     }
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
@@ -1493,7 +1466,7 @@ export class SyncRemovalHandler implements DomainHandler {
           msg,
           'Operation cancelled by user (confirmation declined).',
           GUARD_REFUSAL.declined,
-          true,
+          { retryable: true },
         );
       }
       return;

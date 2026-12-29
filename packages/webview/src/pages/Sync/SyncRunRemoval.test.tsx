@@ -377,6 +377,65 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
   });
 
+  it.each([
+    ['ORG_GONE', 'The org the run wrote to is no longer connected.', {}, "n'est plus connectée"],
+    ['RUNNING', 'The run is still writing.', {}, "L'exécution écrit encore : ce qu"],
+    ['RUNNING', 'In another window.', { runningElsewhere: true }, 'dans une autre fenêtre'],
+    ['NO_GUARD', 'Production Guard is not initialized.', {}, 'ne tourne pas'],
+  ] as const)(
+    'says a run refused as %s in the page’s language, with no English of the log beside it',
+    async (code, message, beside, said) => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        render(<SyncRunRemoval runId="run-1" />);
+        answer('sync:removal:info', 'sync:removal:info:response', {
+          info: { ...KEPT, ...beside, refusal: { code, message } },
+        });
+        const refused = screen.getByTestId('sync-removal-refused').textContent ?? '';
+        expect(refused).toContain(said);
+        expect(refused).not.toContain(message);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    },
+  );
+
+  it('keeps the reason Production Guard gave under its refusal', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        refusal: { code: 'GUARD_BLOCKED', message: 'Frozen until the audit ends.' },
+      },
+    });
+    expect(screen.getByTestId('sync-removal-refused').textContent).toContain(
+      'Frozen until the audit ends.',
+    );
+  });
+
+  it('says a removal refused as done already in the page’s language, the call it left named with it', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+      confirmRemoval();
+      answer('sync:remove', 'sync:remove:error', {
+        message: 'What this run created was removed already, on 2026-10-14T09:00:00.000Z.',
+        code: 'ALREADY_REMOVED',
+        removedAt: '2026-10-14T09:00:00.000Z',
+        call: { objectApiName: 'Contact', rows: 20 },
+      });
+      const said = screen.getByTestId('sync-removal-error').textContent ?? '';
+      expect(said).toContain('Ce que cette exécution a créé a déjà été retiré, le 2026-10-14');
+      expect(said).toContain("L'appel de 20 lignes Contact pendant lequel");
+      expect(said).not.toContain('removed already');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('gives no command line for a run refused for another reason than the guard', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', {

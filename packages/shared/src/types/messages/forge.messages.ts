@@ -31,6 +31,7 @@ import type { RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type { MaskingVerification } from '../maskingVerification.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
+import type { RunRemovalRefusalFacts } from '../sync.types.js';
 import type { ForgeRunGateStop } from '../../utils/forge-run-gate.js';
 
 /** `forge:preview`. WebView -> Extension. Preview records for a single source record. */
@@ -797,11 +798,17 @@ export interface ForgeUndoResponse extends BaseMessage {
 
 /**
  * `forge:undo:error`. Extension -> WebView (emitted via sendHandlerError).
- * `writing` names the run at work, under `RUN_WRITING`.
+ * `writing` names the run at work, under `RUN_WRITING`; the facts say what
+ * another refusal names.
  */
 export interface ForgeUndoErrorMessage extends BaseMessage {
   type: 'forge:undo:error';
-  payload: { message: string; code: string; retryable: boolean; writing?: ForgeRunWriting };
+  payload: {
+    message: string;
+    code: string;
+    retryable: boolean;
+    writing?: ForgeRunWriting;
+  } & RunRemovalRefusalFacts;
 }
 
 /**

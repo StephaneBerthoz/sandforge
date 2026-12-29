@@ -1638,6 +1638,10 @@ describe('a run whose ids are in its journal', () => {
                 'run the removal again once it has ended, which deletes what it wrote\\. Nothing was deleted\\.$',
             ),
           ),
+          // For the page, which says it in its language.
+          jobsRunning: [
+            expect.objectContaining({ jobId: JOB, objectApiName: 'Contact', state: 'InProgress' }),
+          ],
         });
         // Unmarked, the run is still one to remove.
         expect(stored()[0]?.undo).toBeUndefined();
@@ -1757,6 +1761,7 @@ describe('a run whose ids are in its journal', () => {
       expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
         code: 'IN_FLIGHT_UNREAD',
         message: expect.stringContaining('Nothing was deleted'),
+        reason: expect.stringContaining('ECONNREFUSED'),
       });
       // And the way past it: the session of the org is the common cause.
       expect(answerTo('wv-undo', 'forge:undo:error')?.message).toMatch(

@@ -45,6 +45,7 @@ import {
 } from './ForgeRunRemovalView';
 import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
+import { removalErrorShown } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
@@ -464,8 +465,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
         )}
         {mine && removal.error && (
           <ErrorBanner
-            message={removal.error}
-            code={removal.errorCode}
+            {...removalErrorShown(t, { ...removal, error: removal.error }, { org: org ?? '' })}
             module="forge"
             data-testid="forge-history-remove-error"
           />

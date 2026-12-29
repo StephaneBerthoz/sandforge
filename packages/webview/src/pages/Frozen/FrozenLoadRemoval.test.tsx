@@ -992,6 +992,21 @@ describe('FrozenLoadRemoval', () => {
     }
   });
 
+  it('says a load being removed already as that, never as a run sent twice', () => {
+    render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
+    confirmRemoval();
+
+    answerRemoval('frozen:remove:error', {
+      message: 'The records of this load are being removed already.',
+      code: 'DUPLICATE',
+      retryable: false,
+    });
+
+    const said = screen.getByTestId('frozen-removal-error').textContent ?? '';
+    expect(said).toContain('is being removed already: a second removal would ask');
+    expect(said).not.toContain('within a minute of writing');
+  });
+
   it('keeps what the org answered, which is not the panel’s to say', () => {
     render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
     confirmRemoval();

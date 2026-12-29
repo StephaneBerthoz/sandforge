@@ -17,6 +17,7 @@ import {
 } from './ForgeRunRemovalView';
 import { ForgeOtherPartsOfRun } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
+import { removalErrorShown } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 
 /** What `forge:undo` answers. */
@@ -210,8 +211,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
       )}
       {removal.error && (
         <ErrorBanner
-          message={removal.error}
-          code={removal.errorCode}
+          {...removalErrorShown(t, { ...removal, error: removal.error }, { org: org ?? '' })}
           module="forge"
           data-testid="forge-results-remove-error"
         />

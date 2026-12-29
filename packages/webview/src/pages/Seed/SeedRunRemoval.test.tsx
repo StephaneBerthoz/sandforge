@@ -348,6 +348,21 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  it('says a seed another window writes in one sentence, without the English of the log', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: {
+        ...KEPT,
+        runningElsewhere: true,
+        refusal: { code: 'RUNNING', message: 'The seed is still writing in another window.' },
+      },
+    });
+
+    expect(screen.getByTestId('seed-removal-refused').textContent).toBe(
+      'The run is still writing in another window: what it created can be removed once it has ended there.',
+    );
+  });
+
   it('gives, where no delete goes, the command line that settles the call the seed stopped during', () => {
     // Refused and no more, the card left the call named with no way out.
     render(<SeedRunRemoval runId="op-1" />);

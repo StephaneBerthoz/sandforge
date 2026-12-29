@@ -2425,6 +2425,8 @@ describe('forge:undo', () => {
           payload: expect.objectContaining({
             code: 'ALREADY_REMOVED',
             message: expect.stringContaining('included'),
+            removedAt: expect.stringMatching(/^\d{4}-/),
+            setsKept: true,
           }),
         }),
       ]);

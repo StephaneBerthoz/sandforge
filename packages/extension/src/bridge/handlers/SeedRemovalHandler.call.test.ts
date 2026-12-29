@@ -328,7 +328,11 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     // Without the sweep: refused, and told what settles the call.
     await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
     const [refusal] = posted('seed:remove:error');
-    expect(refusal).toMatchObject({ code: 'ALREADY_REMOVED' });
+    expect(refusal).toMatchObject({
+      code: 'ALREADY_REMOVED',
+      removedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+      call: { objectApiName: 'Contact', rows: 1 },
+    });
     expect(refusal?.message).toContain(
       'The call of 1 Contact row(s) the run stopped during stays named: run the removal again ' +
         'with the sweep ticked',
@@ -607,6 +611,8 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       message:
         `Bulk API job ${JOB}, of 2100 Contact row(s), has not ended in the org: start the removal ` +
         'of the run again once it has, which deletes what it wrote. Nothing was deleted.',
+      // For the page, which says it in its language.
+      jobsRunning: [{ jobId: JOB, objectApiName: 'Contact', rows: 2100 }],
     };
     let ended = false;
     vi.mocked(getJsforceConnection).mockResolvedValue({

@@ -9762,6 +9762,25 @@
       "heldByAutomationPartlyAfter_other": "{{formatted}} Datensätze dieser Wiedergabe wurden wegen Datensätzen behalten, die unter ihnen als deren Benutzer während der Wiedergabe oder, unter {{after}} von ihnen, nach dem letzten Schreiben der Wiedergabe innerhalb einer Minute nach ihnen erstellt wurden, von der Automatisierung des Ziels oder von Hand: {{objects}}.",
       "takeBackMade": "Zurücknehmen, was die Automatisierung des Ziels für diese Wiedergabe erstellt hat, dann erneut entfernen",
       "takeBackMadeNote": "Das nimmt, was mit den Datensätzen dieser Wiedergabe verbunden ist. Was die Automatisierung an bereits vorhandenen Datensätzen geändert hat, bleibt: Nur das Zurücksetzen auf einen Prüfpunkt nimmt das zurück."
+    },
+    "refused": {
+      "runningElsewhere": "Der Lauf schreibt noch in einem anderen Fenster: Was er erstellt hat, kann entfernt werden, sobald er dort beendet ist.",
+      "removing": "Was dieser Lauf erstellt hat, wird bereits entfernt: Ein zweites Entfernen würde doppelt fragen und doppelt löschen. Sein Ergebnis erscheint unter dem Lauf, sobald es beendet ist.",
+      "removed": "Was dieser Lauf erstellt hat, wurde bereits entfernt, am {{date}}.",
+      "setsKept": "Dieses Entfernen hat die Duplikatsätze, die die Regeln der Org aus seinen Datensätzen gebildet haben, als seit dem Lauf geändert behalten: Sie gehen, sobald die seit dem Lauf geänderten Datensätze einbezogen sind.",
+      "nothing": "Dieser Lauf hat nichts erstellt, was zu entfernen wäre.",
+      "nothingNamed": "Die Datei dieses Laufs nennt nichts, was er erstellt hat und zu entfernen wäre.",
+      "callAccepted": "Ein Aufruf von {{object}}, am {{at}} gesendet, wurde am {{settledAt}} mit Ihrer Zustimmung erledigt: Was er möglicherweise geschrieben hat, ist in der Org und in keiner Datei.",
+      "jobWriting_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile ist in {{org}} noch nicht beendet.",
+      "jobWriting_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen ist in {{org}} noch nicht beendet.",
+      "jobOpen_one": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeile, die er schreiben kann.",
+      "jobOpen_other": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeilen, die er schreiben kann.",
+      "jobOpenFrom": "Ein Entfernen ab {{from}} bricht ihn ab oder nimmt mit, was er geschrieben hat, falls er beendet ist.",
+      "jobUnread_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
+      "jobUnread_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
+      "notReady": "Es wurde nichts entfernt: Der Teil von SandForge, der aufbewahrt, was Läufe erstellt haben, oder Production Guard, ohne den nichts gelöscht wird, war in diesem Fenster nicht bereit. Laden Sie das Fenster neu (Developer: Reload Window) und entfernen Sie den Lauf dann erneut.",
+      "orgSaid": "Die Org hat geantwortet: {{reason}}.",
+      "journalUnwritten": "Was die Org von den Aufrufen enthält, die der Lauf bei seinem Anhalten offen hatte, konnte nicht in seinem Journal {{path}} festgehalten werden ({{reason}}). Es wurde nichts gelöscht. Schaffen Sie Platz auf dieser Festplatte oder lassen Sie Ihren Benutzer in diesem Ordner schreiben, und entfernen Sie den Lauf dann erneut."
     }
   },
   "runReaction": {

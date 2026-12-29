@@ -514,6 +514,34 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.getByTestId('forge-results-remove')).toBeDefined();
   });
 
+  it('says a removal refused by what it names, in place of the English of the log and of a hint', () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    confirmRemoval();
+
+    answer('forge:undo', 'forge:undo:error', {
+      message: 'The run forge-run-1 still writes this journal: started from the command line.',
+      code: 'RUN_WRITING',
+      retryable: false,
+      writing: { by: 'thisWindow' },
+    });
+    expect(screen.getByTestId('forge-results-remove-error').textContent).toBe(
+      'A run of this window still writes, taking this one up where it stopped: try again once it has ended, or stop it on the Forge page.',
+    );
+
+    confirmRemoval();
+    answer('forge:undo', 'forge:undo:error', {
+      message: 'DEV could not be read for the insert calls this run had under way (ECONNREFUSED).',
+      code: 'IN_FLIGHT_UNREAD',
+      retryable: false,
+      reason: 'ECONNREFUSED',
+    });
+    const said = screen.getByTestId('forge-results-remove-error').textContent ?? '';
+    expect(said).toContain('The org answered: ECONNREFUSED.');
+    expect(said).not.toContain('DEV could not be read');
+    // Once, where the hint repeated it under the message.
+    expect(said.split('Nothing was deleted.')).toHaveLength(2);
+  });
+
   it('offers no removal when the org the run wrote to is no longer registered, and says so', () => {
     useOrgStore.setState({ orgs: [] });
     render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);

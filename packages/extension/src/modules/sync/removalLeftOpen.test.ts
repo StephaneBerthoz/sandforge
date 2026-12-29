@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  jobsNotReadWords,
+  jobsNotRead,
   refusedWhileItsJobRuns,
   removalLeavesRunOpen,
   statusLeavingRunOpen,
@@ -51,15 +51,22 @@ describe('a removal with nothing to take, a Bulk API job of the run unanswered',
       message:
         'Bulk API job 750000000000001AAA, of 2100 Contact row(s), has not ended in the org: ' +
         'start the removal of the load again once it has, which deletes what it wrote. Nothing was deleted.',
+      facts: {
+        jobsRunning: [{ jobId: '750000000000001AAA', objectApiName: 'Contact', rows: 2100 }],
+      },
     });
     expect(refusedWhileItsJobRuns([unread], states)).toBeUndefined();
   });
 
   it('says of a job the org did not answer for that what it wrote is in no file', () => {
-    expect(jobsNotReadWords([running, unread], states)).toBe(
-      ' Bulk API job 750000000000002AAA, of 12 Case row(s), could not be read back: what it ' +
+    expect(jobsNotRead([running, unread], states)).toEqual({
+      words:
+        ' Bulk API job 750000000000002AAA, of 12 Case row(s), could not be read back: what it ' +
         'wrote stays in the org, named in no file, until a removal reads it.',
-    );
-    expect(jobsNotReadWords([running], states)).toBe('');
+      facts: {
+        jobsUnread: [{ jobId: '750000000000002AAA', objectApiName: 'Case', rows: 12 }],
+      },
+    });
+    expect(jobsNotRead([running], states)).toEqual({ words: '', facts: {} });
   });
 });

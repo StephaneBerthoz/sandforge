@@ -13,7 +13,7 @@
  * still open.
  */
 
-import type { ForgeUndoStatus } from '@sandforge/shared';
+import type { ForgeUndoStatus, RunRemovalJob, RunRemovalRefusalFacts } from '@sandforge/shared';
 import { JOB_UNDERWAY } from '../forge/jobsUnderway.js';
 
 /** A call as the removal leaves it: `settled` once its sweep, or its listing, settled it. */
@@ -50,6 +50,13 @@ export interface JobLeftOpen {
   rows: number;
 }
 
+/** A job as the page is told it. */
+const toldOf = ({ job, objectApiName, rows }: JobLeftOpen): RunRemovalJob => ({
+  ...(job !== undefined ? { jobId: job } : {}),
+  objectApiName,
+  rows,
+});
+
 const jobWords = (job: JobLeftOpen): string =>
   `Bulk API job ${job.job ?? ''}, of ${job.rows} ${job.objectApiName} row(s),`;
 
@@ -67,7 +74,7 @@ export function refusedWhileItsJobRuns(
   jobs: readonly JobLeftOpen[],
   states: ReadonlyMap<string, string>,
   what = 'run',
-): { message: string; code: string } | undefined {
+): { message: string; code: typeof JOB_UNDERWAY; facts: RunRemovalRefusalFacts } | undefined {
   const running = jobs.filter((job) => states.get(job.job ?? '') === 'running');
   if (running.length === 0) return undefined;
   return {
@@ -80,23 +87,28 @@ export function refusedWhileItsJobRuns(
       'Nothing was deleted.',
     ].join(' '),
     code: JOB_UNDERWAY,
+    facts: { jobsRunning: running.map(toldOf) },
   };
 }
 
 /**
  * What the refusal of a removal with nothing to take adds of the jobs the
- * org did not answer for: what they wrote is in no file. Empty without one.
+ * org did not answer for: what they wrote is in no file. In words for the
+ * log, and by what they are for the page; both empty without one.
  */
-export function jobsNotReadWords(
+export function jobsNotRead(
   jobs: readonly JobLeftOpen[],
   states: ReadonlyMap<string, string>,
-): string {
-  return jobs
-    .filter((job) => states.get(job.job ?? '') !== 'running')
-    .map(
-      (job) =>
-        ` ${jobWords(job)} could not be read back: what it wrote stays in the org, named in no ` +
-        'file, until a removal reads it.',
-    )
-    .join('');
+): { words: string; facts: RunRemovalRefusalFacts } {
+  const unread = jobs.filter((job) => states.get(job.job ?? '') !== 'running');
+  return {
+    words: unread
+      .map(
+        (job) =>
+          ` ${jobWords(job)} could not be read back: what it wrote stays in the org, named in no ` +
+          'file, until a removal reads it.',
+      )
+      .join(''),
+    facts: unread.length > 0 ? { jobsUnread: unread.map(toldOf) } : {},
+  };
 }

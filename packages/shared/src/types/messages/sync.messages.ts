@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type {
+  RunRemovalRefusalFacts,
   SyncEarlierCopies,
   SyncExecutionResult,
   SyncHistoryEntry,
@@ -550,11 +551,11 @@ export interface SyncRemoveResponse extends BaseMessage {
  * `sync:remove:error`. Extension -> WebView. A removal refused before it
  * started (`NOT_KEPT`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`, `DUPLICATE`,
  * `RUNNING`, `ORG_GONE`, the guard's codes), one that failed, or a read of
- * what a run kept that failed.
+ * what a run kept that failed. The facts say what the refusal names.
  */
 export interface SyncRemoveErrorResponse extends BaseMessage {
   type: 'sync:remove:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean } & RunRemovalRefusalFacts;
 }
 
 /**

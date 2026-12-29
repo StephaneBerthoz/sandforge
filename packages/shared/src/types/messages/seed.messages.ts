@@ -18,6 +18,7 @@ import type {
   SeedFitApplied,
   SeedFitProposal,
 } from '../seed.types.js';
+import type { RunRemovalRefusalFacts } from '../sync.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type { OrgOwnObject } from '../own-objects.types.js';
 import type { CloneConfig, ClonePreviewResult, CloneExecutionResult } from '../clone.types.js';
@@ -382,11 +383,11 @@ export interface SeedRemoveResponse extends BaseMessage {
  * `seed:remove:error`. Extension -> WebView. A removal refused before it
  * started (`NOT_KEPT`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`, `DUPLICATE`,
  * `ORG_GONE`, the guard's codes), one that failed, or a read of what a run
- * kept that failed.
+ * kept that failed. The facts say what the refusal names.
  */
 export interface SeedRemoveErrorResponse extends BaseMessage {
   type: 'seed:remove:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean } & RunRemovalRefusalFacts;
 }
 
 /**

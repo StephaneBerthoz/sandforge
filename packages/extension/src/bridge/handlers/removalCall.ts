@@ -12,13 +12,17 @@ import type {
   ForgeSweepListing,
   ForgeSweepResult,
   RunRemovalCall,
+  RunRemovalRefusalFacts,
 } from '@sandforge/shared';
 import {
   callAfterSweep,
+  callsAcceptedSaid,
+  restCallUnderWay,
   type InFlightCall,
   type OptionWords,
   type OrgClock,
 } from '../../modules/sync/inFlightCall.js';
+import { jobsNotRead, refusedWhileItsJobRuns } from '../../modules/sync/removalLeftOpen.js';
 import type { SyncRunCreations, SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
 
 /**
@@ -39,6 +43,57 @@ export function callNamedWords(
   // longer began with the run: the run is named.
   const how = call.broke ? 'that broke once it was out' : 'the run stopped during';
   return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
+}
+
+/**
+ * Why a run whose file names nothing a removal takes is refused one: a Bulk
+ * API job of it still writes, what it created went already, or it created
+ * nothing — with the call it stopped during, that a sweep settles, the jobs
+ * the org did not answer for, and the calls settled at the person's word,
+ * which may have written. In English for the log, and by what it names for
+ * the page.
+ *
+ * @param states - What the org said of the Bulk API jobs of the run no line
+ *   of its file answers, by their id.
+ */
+export function nothingLeftRefusal(
+  run: SyncRunKept,
+  states: ReadonlyMap<string, string>,
+): { code: string; message: string; facts: RunRemovalRefusalFacts } {
+  const jobs = run.jobs ?? [];
+  const jobRuns = refusedWhileItsJobRuns(jobs, states);
+  if (jobRuns) return jobRuns;
+  const call = restCallUnderWay(run);
+  const unread = jobsNotRead(jobs, states);
+  // Said removed and no more, the call it stopped during read as taken too.
+  const stays =
+    (call
+      ? ` ${callNamedWords(call, 'The')} stays named: run the removal again with ` +
+        'the sweep ticked, which settles the call once it finds nothing of it left.'
+      : '') + unread.words;
+  const facts: RunRemovalRefusalFacts = {
+    ...(call
+      ? { call: { objectApiName: call.objectApiName, rows: call.rows, ...brokeOf(call) } }
+      : {}),
+    ...unread.facts,
+  };
+  const { undo, restoredAt, undeletedAt } = run.removal ?? {};
+  const removedAt = undo?.removedAt ?? restoredAt ?? undeletedAt;
+  if (removedAt !== undefined) {
+    return {
+      code: 'ALREADY_REMOVED',
+      message: `What this run created was deleted already, on ${removedAt}.${stays}`,
+      facts: { removedAt, ...facts },
+    };
+  }
+  // A call settled at the person's word may have written: said, as the
+  // command line's removal says it (`nothingToRemoveLines`).
+  const accepted = callsAcceptedSaid(run);
+  return {
+    code: 'NOTHING_TO_REMOVE',
+    message: `${accepted || jobs.length > 0 ? "This run's file names nothing it created to delete." : 'This run created nothing to delete.'}${accepted}${stays}`,
+    facts: { ...(run.callsAccepted?.length ? { accepted: run.callsAccepted } : {}), ...facts },
+  };
 }
 
 /**

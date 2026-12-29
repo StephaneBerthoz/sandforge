@@ -57,6 +57,7 @@ import {
   useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
+import { callNamedOf, removalErrorShown } from '../Forge/removalRefusalWords';
 import { sweepListErrorWords } from '../Forge/sweepListErrorWords';
 import {
   DELETE_WHEN_KEYS,
@@ -91,6 +92,13 @@ const REFUSAL_KEYS: Record<SyncRemovalRefusalCode, string> = {
   RUNNING: 'runRemoval.sync.refusedRunning',
 };
 
+/** The key of a refusal kept with a run: of a run still writing, in this window or another. */
+export function refusalKeyOf(code: SyncRemovalRefusalCode, elsewhere: boolean | undefined): string {
+  return code === 'RUNNING' && elsewhere
+    ? 'runRemoval.refused.runningElsewhere'
+    : REFUSAL_KEYS[code];
+}
+
 /** What `sync:remove` answers. */
 interface RemoveAnswer {
   result: SyncRemovalResult;
@@ -103,23 +111,6 @@ interface SweepAnswer {
   listing: ForgeSweepListing;
   /** The call the run names, as the list left it: settled once it found nothing of it. */
   call?: SweepListCallShown;
-}
-
-/**
- * A call as a line of the card names it: the one the run stopped during, or
- * one that broke once it was out, its answer never back. Said "the call the
- * run stopped during" of every call, the card read false of a run that had
- * ended, its call broken.
- */
-export function callNamedOf(
-  t: TFunction,
-  call: { objectApiName: string; rows: number; broke?: true },
-): string {
-  return t(call.broke ? 'runRemoval.sync.callBroke' : 'runRemoval.sync.callStopped', {
-    count: call.rows,
-    formatted: formatNumber(call.rows),
-    object: call.objectApiName,
-  });
 }
 
 /** The module whose run a card takes back: its testids, and the command line it names. */
@@ -922,9 +913,12 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     action = (
       <div className="flex flex-col gap-0.5" data-testid="sync-removal-refused">
         <p className="text-[11px] text-text-primary">
-          {t(REFUSAL_KEYS[kept.refusal.code], { org })}
+          {t(refusalKeyOf(kept.refusal.code, kept.runningElsewhere), { org })}
         </p>
-        <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        {/* The reason Production Guard gave: the other refusals are said whole. */}
+        {kept.refusal.code === 'GUARD_BLOCKED' && (
+          <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        )}
         {kept.refusal.code === 'GUARD_BLOCKED' && callProduction}
       </div>
     );
@@ -1130,8 +1124,15 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       )}
       {removal.error && (
         <ErrorBanner
-          message={removal.error}
-          code={removal.errorCode}
+          {...removalErrorShown(
+            t,
+            { ...removal, error: removal.error },
+            {
+              org,
+              callUnswept: SYNC_CALL_KEYS.unswept,
+              elsewhere: kept.runningElsewhere === true,
+            },
+          )}
           data-testid="sync-removal-error"
         />
       )}

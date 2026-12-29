@@ -6,6 +6,7 @@ import {
   brokeOf,
   callNamedWords,
   callOfRemoval,
+  nothingLeftRefusal,
   uncheckedOf,
 } from './removalCall.js';
 
@@ -105,5 +106,88 @@ describe('the call a page removal names', () => {
         log: vi.fn(),
       }),
     ).toBeUndefined();
+  });
+});
+
+describe('why a run nothing of which is left is refused a removal', () => {
+  const NOTHING = { ...RUN, inFlight: undefined } as SyncRunKept;
+  /** What the org said of the jobs of the run: none was asked about. */
+  const NONE: ReadonlyMap<string, string> = new Map();
+
+  it('says a run that created nothing, and names nothing beside it', () => {
+    expect(nothingLeftRefusal(NOTHING, NONE)).toEqual({
+      code: 'NOTHING_TO_REMOVE',
+      message: 'This run created nothing to delete.',
+      facts: {},
+    });
+  });
+
+  it('names the call it stopped during, which a sweep settles', () => {
+    const refused = nothingLeftRefusal(RUN, NONE);
+
+    expect(refused.code).toBe('NOTHING_TO_REMOVE');
+    expect(refused.message).toContain('stays named: run the removal again with the sweep ticked');
+    expect(refused.facts).toEqual({ call: { objectApiName: 'Contact', rows: 3 } });
+  });
+
+  it('dates what a removal took, or gave back when it took nothing', () => {
+    const at = '2026-09-21T08:00:00.000Z';
+    const removedBy = (removal: object): SyncRunKept =>
+      ({ ...NOTHING, removal }) as unknown as SyncRunKept;
+
+    expect(nothingLeftRefusal(removedBy({ undo: { removedAt: at } }), NONE)).toEqual({
+      code: 'ALREADY_REMOVED',
+      message: `What this run created was deleted already, on ${at}.`,
+      facts: { removedAt: at },
+    });
+    expect(nothingLeftRefusal(removedBy({ restoredAt: at }), NONE).facts).toEqual({
+      removedAt: at,
+    });
+  });
+
+  it('names the calls settled at the person’s word, whose records no file names', () => {
+    const accepted = [
+      { objectApiName: 'Contact', at: CALL.at, settledAt: '2026-09-20T11:30:00.000Z' },
+    ];
+    const refused = nothingLeftRefusal(
+      { ...NOTHING, callsAccepted: accepted } as SyncRunKept,
+      NONE,
+    );
+
+    expect(refused.message).toContain("This run's file names nothing it created to delete.");
+    expect(refused.facts).toEqual({ accepted });
+  });
+
+  it('waits for a Bulk API job of the run that has not ended, whatever else went', () => {
+    const job = { job: '750000000000001AAA', objectApiName: 'Contact', rows: 2100 };
+    const refused = nothingLeftRefusal(
+      {
+        ...NOTHING,
+        jobs: [{ ...job, at: CALL.at }],
+        removal: { undo: { removedAt: CALL.at } },
+      } as unknown as SyncRunKept,
+      new Map([[job.job, 'running']]),
+    );
+
+    expect(refused.code).toBe('JOB_UNDERWAY');
+    expect(refused.facts).toEqual({
+      jobsRunning: [{ jobId: job.job, objectApiName: 'Contact', rows: 2100 }],
+    });
+  });
+
+  it('names beside the rest a job the org did not answer for, and never says created nothing of it', () => {
+    const job = { job: '750000000000002AAA', objectApiName: 'Case', rows: 12 };
+    const refused = nothingLeftRefusal(
+      { ...RUN, jobs: [{ ...job, at: CALL.at }] } as unknown as SyncRunKept,
+      new Map([[job.job, 'unread']]),
+    );
+
+    expect(refused.message).toMatch(
+      /^This run's file names nothing it created to delete\. .*stays named.* could not be read back/,
+    );
+    expect(refused.facts).toEqual({
+      call: { objectApiName: 'Contact', rows: 3 },
+      jobsUnread: [{ jobId: job.job, objectApiName: 'Case', rows: 12 }],
+    });
   });
 });

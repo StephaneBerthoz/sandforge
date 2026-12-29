@@ -38,6 +38,7 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
   RunCheckpointTaken,
+  RunRemovalRefusalFacts,
   StillRunning,
 } from '@sandforge/shared';
 import {
@@ -724,6 +725,9 @@ const JOURNAL_GONE_MESSAGE =
 
 /** Why a run named by the page was refused: its history no longer holds it. */
 const RUN_NOT_IN_HISTORY = 'RUN_NOT_IN_HISTORY';
+
+/** What a removal refused names, for the page to say it in its language. */
+type ForgeUndoRefusalFacts = RunRemovalRefusalFacts & { writing?: ForgeRunWriting };
 
 /** The code of a verification of the values of a run that did not anonymize. */
 export const NOT_ANONYMIZED = 'NOT_ANONYMIZED';
@@ -6264,8 +6268,8 @@ export class ForgeHandler implements DomainHandler {
     // Asked with the sweep: what it lists as made late, or tied to nothing of the run, goes too.
     const sweepLate = sweep && parsed.sweepLate === true;
     const sweepUntied = sweep && parsed.sweepUntied === true;
-    const refuse = (message: string, code: string, writing?: ForgeRunWriting): void =>
-      this.refuseUndo(msg, message, code, writing);
+    const refuse = (message: string, code: string, facts?: ForgeUndoRefusalFacts): void =>
+      this.refuseUndo(msg, message, code, facts);
 
     let entry = this.loadHistory().find((e) => e.forgeId === forgeId);
     // A run the history no longer lists is taken back from the plan kept of
@@ -6288,7 +6292,7 @@ export class ForgeHandler implements DomainHandler {
     if (journalId) {
       const busy = this.journalBusy(journalId, 'remove');
       if (busy) {
-        refuse(busy.said, RUN_WRITING, busy.writing);
+        refuse(busy.said, RUN_WRITING, { writing: busy.writing });
         return;
       }
       if (this.removing.has(forgeId)) {
@@ -6300,7 +6304,7 @@ export class ForgeHandler implements DomainHandler {
       }
       const taken = this.lockToRemove(journalId, target);
       if (taken && 'busy' in taken) {
-        refuse(taken.busy.said, RUN_WRITING, taken.busy.writing);
+        refuse(taken.busy.said, RUN_WRITING, { writing: taken.busy.writing });
         return;
       }
       if (taken) held.lock = taken;
@@ -6323,7 +6327,7 @@ export class ForgeHandler implements DomainHandler {
           entry,
         });
         if ('unread' in looked) {
-          refuse(looked.unread, looked.code ?? 'IN_FLIGHT_UNREAD');
+          refuse(looked.unread, looked.code ?? 'IN_FLIGHT_UNREAD', looked.facts);
           return;
         }
         reconciled = looked.reconciled;
@@ -6334,7 +6338,7 @@ export class ForgeHandler implements DomainHandler {
         }
         const jobs = jobsStillWriting(reconciled);
         if (jobs.length > 0) {
-          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY);
+          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY, { jobsRunning: jobs });
           return;
         }
         const held = heldByItsCalls('removal', reconciled, target, this.deps.orgManager);
@@ -6457,6 +6461,7 @@ export class ForgeHandler implements DomainHandler {
                 : '') +
               others,
             'ALREADY_REMOVED',
+            { removedAt: run.undo.removedAt, ...(setsKept ? { setsKept: true } : {}) },
           );
         } else {
           refuse(`This run created no record to delete.${others}`, 'NOTHING_TO_REMOVE');
@@ -6702,7 +6707,7 @@ export class ForgeHandler implements DomainHandler {
     entry?: ForgeExecutionResult;
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
-    | { unread: string; code?: string }
+    | { unread: string; code?: string; facts?: RunRemovalRefusalFacts }
   > {
     const journal = this.runJournal;
     const { forgeId, journalId } = run;
@@ -6739,6 +6744,7 @@ export class ForgeHandler implements DomainHandler {
         const { reason, lift } = journalFailureWords(err);
         return {
           code: JOURNAL_UNAVAILABLE,
+          facts: { path: journal.pathOf(journalId), reason },
           unread:
             `The run's journal, ${journal.pathOf(journalId)}, could not take what ${org} holds ` +
             `of the calls the run had under way when it stopped (${reason}). Nothing was ` +
@@ -6747,6 +6753,7 @@ export class ForgeHandler implements DomainHandler {
       }
       if (run.retry) return { unread: targetUnreadForRetry(org, extractErrorMessage(err)) };
       return {
+        facts: { reason: extractErrorMessage(err) },
         unread:
           `${org} could not be read for the insert calls this run had under way when it ` +
           `stopped (${extractErrorMessage(err)}): deleted without them, the run's records ` +
@@ -7274,11 +7281,11 @@ export class ForgeHandler implements DomainHandler {
     msg: InboundRequest,
     message: string,
     code: string,
-    writing?: ForgeRunWriting,
+    facts?: ForgeUndoRefusalFacts,
   ): void {
     sendHandlerError(this.deps, 'forge:undo', 'forge:undo:error', msg, new Error(message), {
       code,
-      ...(writing ? { extraPayload: { writing } } : {}),
+      ...(facts ? { extraPayload: { ...facts } } : {}),
     });
   }
 

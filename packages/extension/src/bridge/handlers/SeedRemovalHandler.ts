@@ -2,6 +2,7 @@ import type {
   ForgeRemovalSteps,
   ForgeTargetAutomation,
   GuardDecision,
+  RunRemovalRefusalFacts,
   SeedRemovalResult,
   SeedRunDropped,
   SeedRunRemovalInfo,
@@ -71,20 +72,15 @@ import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
 import {
   callAfterSweep,
-  callsAcceptedSaid,
   callWrites,
   orgClock,
   restCallsOpen,
   restCallUnderWay,
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
-import {
-  jobsNotReadWords,
-  refusedWhileItsJobRuns,
-  statusLeavingRunOpen,
-} from '../../modules/sync/removalLeftOpen.js';
+import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
-import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
+import { brokeOf, callOfRemoval, nothingLeftRefusal, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
@@ -1076,10 +1072,16 @@ export class SeedRemovalHandler implements DomainHandler {
   }
 
   /** Answer a `seed:remove` that removes nothing, on its error channel. */
-  private refuse(msg: InboundRequest, message: string, code: string, retryable = false): void {
+  private refuse(
+    msg: InboundRequest,
+    message: string,
+    code: string,
+    { retryable, facts }: { retryable?: true; facts?: RunRemovalRefusalFacts } = {},
+  ): void {
     sendHandlerError(this.deps, 'seed:remove', 'seed:remove:error', msg, new Error(message), {
       code,
       ...(retryable ? { retryable } : {}),
+      ...(facts ? { extraPayload: { ...facts } } : {}),
     });
   }
 
@@ -1142,36 +1144,9 @@ export class SeedRemovalHandler implements DomainHandler {
     // takes what the confirmation listed. Refused here, a run whose records a
     // first removal took had no way out of its call, and one whose call that
     // very list had settled kept what the list showed.
-    const callUnderWay = restCallUnderWay(run);
     if (parsed.sweep !== true && syncRemovalPlan(run, again).length === 0) {
-      const jobs = run.jobs ?? [];
-      const jobRuns = refusedWhileItsJobRuns(jobs, states);
-      if (jobRuns) {
-        this.refuse(msg, jobRuns.message, jobRuns.code);
-        return;
-      }
-      // Said removed and no more, the call it stopped during read as taken too.
-      const callStays =
-        (callUnderWay
-          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: run the removal again with ` +
-            'the sweep ticked, which settles the call once it finds nothing of it left.'
-          : '') + jobsNotReadWords(jobs, states);
-      if (run.removal?.undo) {
-        this.refuse(
-          msg,
-          `What this run created was deleted already, on ${run.removal.undo.removedAt}.${callStays}`,
-          'ALREADY_REMOVED',
-        );
-      } else {
-        // A call settled at the person's word may have written: said, as the
-        // command line's removal says it (`nothingToRemoveLines`).
-        const accepted = callsAcceptedSaid(run);
-        this.refuse(
-          msg,
-          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to delete." : 'This run created nothing to delete.'}${accepted}${callStays}`,
-          'NOTHING_TO_REMOVE',
-        );
-      }
+      const { message, code, facts } = nothingLeftRefusal(run, states);
+      this.refuse(msg, message, code, { facts });
       return;
     }
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {
@@ -1261,7 +1236,7 @@ export class SeedRemovalHandler implements DomainHandler {
           msg,
           'Operation cancelled by user (confirmation declined).',
           GUARD_REFUSAL.declined,
-          true,
+          { retryable: true },
         );
       }
       return;

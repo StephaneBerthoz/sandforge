@@ -58,6 +58,7 @@ import {
   type RemovalAutomationShown,
   type RemovalAutomationWords,
 } from '../Forge/ForgeRemovalAutomation';
+import { removalRefusalWords } from '../Forge/removalRefusalWords';
 import { FrozenReloadRefused } from './FrozenReloadRefused';
 import { frozenErrorWords, type FrozenRun } from './frozenErrorWords';
 
@@ -1147,9 +1148,12 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
                       id,
                     ),
                   run,
-                ) ?? removal.error
+                ) ??
+                removalRefusalWords(t, removal, { org: org ?? '' }) ??
+                removal.error
               }
-              code={removal.errorCode}
+              // Said as a run sent twice, its hint told of records written twice.
+              code={removal.errorCode === 'DUPLICATE' ? undefined : removal.errorCode}
               data-testid="frozen-removal-error"
             />
           )}

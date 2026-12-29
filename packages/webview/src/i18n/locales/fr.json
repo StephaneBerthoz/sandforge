@@ -9762,6 +9762,25 @@
       "heldByAutomationPartlyAfter_other": "{{formatted}} enregistrements de ce rejeu ont été conservés pour des enregistrements créés sous eux au nom de son utilisateur pendant le rejeu ou, sous {{after}} d'entre eux, après la dernière écriture du rejeu, moins d'une minute après eux, par l'automatisation de la cible ou à la main : {{objects}}.",
       "takeBackMade": "Reprendre ce que l'automatisation de la cible a fait pour ce rejeu, puis retirer à nouveau",
       "takeBackMadeNote": "Cela prend ce qui est lié aux enregistrements de ce rejeu. Ce que l'automatisation a modifié sur des enregistrements déjà là reste : seul un retour arrière à un point de contrôle le reprend."
+    },
+    "refused": {
+      "runningElsewhere": "L'exécution écrit encore dans une autre fenêtre : ce qu'elle a créé pourra être retiré une fois qu'elle y sera terminée.",
+      "removing": "Ce que cette exécution a créé est déjà en cours de retrait : un second retrait demanderait, et supprimerait, deux fois. Son résultat s'affiche sous l'exécution une fois terminé.",
+      "removed": "Ce que cette exécution a créé a déjà été retiré, le {{date}}.",
+      "setsKept": "Ce retrait a gardé, comme modifiés depuis l'exécution, les ensembles d'enregistrements en doublon que les règles de l'org ont formés de ses enregistrements : ils partent une fois inclus les enregistrements modifiés depuis l'exécution.",
+      "nothing": "Cette exécution n'a rien créé à retirer.",
+      "nothingNamed": "Le fichier de cette exécution ne nomme rien qu'elle ait créé à retirer.",
+      "callAccepted": "Un appel de {{object}}, parti le {{at}}, a été tranché sur votre accord le {{settledAt}} : ce qu'il a pu écrire est dans l'org, et dans aucun fichier.",
+      "jobWriting_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'est pas terminé dans {{org}}.",
+      "jobWriting_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'est pas terminé dans {{org}}.",
+      "jobOpen_one": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} ligne {{object}} qu'il peut écrire.",
+      "jobOpen_other": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} lignes {{object}} qu'il peut écrire.",
+      "jobOpenFrom": "Un retrait fait à partir du {{from}} l'abandonne, ou prend ce qu'il a écrit s'il est terminé.",
+      "jobUnread_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, nommé dans aucun fichier, jusqu'à ce qu'un retrait le relise.",
+      "jobUnread_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, nommé dans aucun fichier, jusqu'à ce qu'un retrait le relise.",
+      "notReady": "Rien n'a été retiré : la partie de SandForge qui garde ce que les exécutions ont créé, ou Production Guard, sans lequel rien n'est supprimé, n'était pas prête dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis retirez de nouveau l'exécution.",
+      "orgSaid": "L'org a répondu : {{reason}}.",
+      "journalUnwritten": "Ce que l'org contient des appels que l'exécution avait en cours à son arrêt n'a pas pu être gardé dans son journal, {{path}} ({{reason}}). Rien n'a été supprimé. Libérez de la place sur ce disque, ou laissez votre utilisateur écrire dans ce dossier, puis retirez de nouveau l'exécution."
     }
   },
   "runReaction": {

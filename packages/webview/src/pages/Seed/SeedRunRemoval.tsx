@@ -12,7 +12,6 @@ import type {
   ForgeSweepListing,
   PayloadOf,
   RewoundMark,
-  SeedRemovalRefusalCode,
   SeedRemovalResult,
   SeedRunDropped,
   SeedRunRemovalInfo,
@@ -40,6 +39,7 @@ import {
   useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
+import { callNamedOf, removalErrorShown } from '../Forge/removalRefusalWords';
 import { sweepListErrorWords } from '../Forge/sweepListErrorWords';
 import {
   ProductionCall,
@@ -48,7 +48,7 @@ import {
   RunJobsLeft,
   RunRemovalAutomation,
   SweepListCall,
-  callNamedOf,
+  refusalKeyOf,
   type RemovalCallKeys,
   type RunRemovalAutomationAnswer,
 } from '../Sync/SyncRunRemoval';
@@ -65,17 +65,6 @@ const ERROR_CHANNEL = 'seed:remove:error';
 
 /** How long the read of what a sweep would take may take: the target's automation, then one read per object. */
 const SWEEP_READ_TIMEOUT_MS = 150_000;
-
-/**
- * What the card says of a removal that cannot run, by why: in the words a
- * Sync run's removal says it, since the reasons are the same.
- */
-const REFUSAL_KEYS: Record<SeedRemovalRefusalCode, string> = {
-  GUARD_BLOCKED: 'runRemoval.sync.refusedGuard',
-  NO_GUARD: 'runRemoval.sync.refusedNoGuard',
-  ORG_GONE: 'runRemoval.sync.refusedOrgGone',
-  RUNNING: 'runRemoval.sync.refusedRunning',
-};
 
 /** What the card says of a call the seed left open: no next run waits on it, as one of Sync's does. */
 const SEED_CALL_KEYS: RemovalCallKeys = {
@@ -366,9 +355,12 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     action = (
       <div className="flex flex-col gap-0.5" data-testid="seed-removal-refused">
         <p className="text-[11px] text-text-primary">
-          {t(REFUSAL_KEYS[kept.refusal.code], { org })}
+          {t(refusalKeyOf(kept.refusal.code, kept.runningElsewhere), { org })}
         </p>
-        <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        {/* The reason Production Guard gave: the other refusals are said whole. */}
+        {kept.refusal.code === 'GUARD_BLOCKED' && (
+          <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        )}
         {/* No sweep goes there: said refused and no more, the call had no way
             out of the card, and the seed read as open for good. */}
         {kept.refusal.code === 'GUARD_BLOCKED' &&
@@ -531,8 +523,16 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       )}
       {removal.error && (
         <ErrorBanner
-          message={removal.error}
-          code={removal.errorCode}
+          {...removalErrorShown(
+            t,
+            { ...removal, error: removal.error },
+            {
+              org,
+              notKept: 'seed.removal.notKept',
+              callUnswept: SEED_CALL_KEYS.unswept,
+              elsewhere: kept.runningElsewhere === true,
+            },
+          )}
           module="seed"
           data-testid="seed-removal-error"
         />

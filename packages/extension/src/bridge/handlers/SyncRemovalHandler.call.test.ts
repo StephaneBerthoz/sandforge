@@ -680,7 +680,10 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
       .filter((message) => message.type === 'sync:remove:error');
-    expect(refusal?.payload).toMatchObject({ code: 'NOTHING_TO_REMOVE' });
+    expect(refusal?.payload).toMatchObject({
+      code: 'NOTHING_TO_REMOVE',
+      accepted: [{ objectApiName: 'Contact', at: CALL_AT, settledAt: '2026-09-20T11:30:00.000Z' }],
+    });
     expect(refusal?.payload.message).toBe(
       "This run's file names nothing it created to delete. A call of Contact, sent 2026-09-20 " +
         '10:02 UTC, was settled as you accepted on 2026-09-20 11:30 UTC: what it may have ' +
@@ -726,6 +729,8 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       message:
         `Bulk API job ${JOB}, of 2100 Contact row(s), has not ended in the org: start the removal ` +
         'of the run again once it has, which deletes what it wrote. Nothing was deleted.',
+      // For the page, which says it in its language.
+      jobsRunning: [{ jobId: JOB, objectApiName: 'Contact', rows: 2100 }],
     };
     let ended = false;
     vi.mocked(getJsforceConnection).mockResolvedValue({
