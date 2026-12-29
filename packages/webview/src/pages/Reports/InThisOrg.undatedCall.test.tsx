@@ -150,7 +150,7 @@ describe('InThisOrg, a clone and a replay stopped during a call', () => {
     }
   });
 
-  it('lists the replays of a checkpoint, and says of a call alone the one file that names it', () => {
+  it('lists the replays of a checkpoint, and gives of a call alone the line that settles it, no file to delete', () => {
     const replay: InventoryRow = {
       kind: 'replay',
       module: 'checkpoint',
@@ -158,25 +158,33 @@ describe('InThisOrg, a clone and a replay stopped during a call', () => {
       state: 'unfinished',
       objects: [],
       inFlightCall: { ...call, journal: 'load-1796378400000.ndjson' },
+      settle: {
+        tool: 'checkpoint',
+        words: [
+          'replay',
+          '--checkpoint',
+          'ck-20261110-091400-a1b2',
+          '--target',
+          'TGT',
+          '--remove',
+          '--accept-unread-call',
+          'Contact@2026-12-04T10:01:00.000Z',
+        ],
+      },
       takeBack: {},
     };
-    show([replay, { ...replay, runId: 'ck-20261111-091400-a1b2', inFlightCall: call }]);
+    show([replay]);
 
     const section = screen.getByTestId('in-this-org-kind-replay');
     expect(within(section).getByText('Checkpoint replays')).toBeTruthy();
-    const [journal, mapping] = screen
-      .getAllByTestId('in-this-org-row-replay-in-flight')
-      .map((each) => each.textContent);
-    expect(journal).toContain(
-      'delete the file whose name ends in .load-1796378400000.ndjson in the folder ' +
-        'ck-20261110-091400-a1b2',
+    const said = inFlight('replay').textContent;
+    expect(said).toContain('in the ten minutes after, the longest a call runs');
+    expect(said).toContain(
+      'npx sandforge checkpoint replay --checkpoint ck-20261110-091400-a1b2 --target TGT ' +
+        '--remove --accept-unread-call Contact@2026-12-04T10:01:00.000Z',
     );
-    // Its replay taken back whole, the mapping of the org holds the call.
-    expect(mapping).toContain(
-      'delete referenceid-mapping.<Organization Id>.json, the one named after this org',
-    );
-    // A pattern took the files of the replays into the other orgs too.
-    for (const said of [journal, mapping]) expect(said).not.toContain('*');
+    // Deleted by hand, the file no longer refused the next replay, which wrote them again.
+    expect(said).not.toContain('load-1796378400000');
   });
 });
 

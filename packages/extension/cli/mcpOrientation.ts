@@ -788,6 +788,7 @@ const leftRowSchema = z
     leftUncounted: z.array(z.string()).optional(),
     configurationUntold: z.boolean().optional(),
     replayStore: z.string().optional(),
+    settle: z.object({ line: z.string() }).loose().optional(),
     runs: z.array(z.unknown()).optional(),
     takeBack: z
       .object({
@@ -934,11 +935,7 @@ export function rowTakeBack(
   // --sweep-list that shows nothing of it.
   const callWords =
     call !== undefined && isUndatedLoadCall(row)
-      ? `  It ${undatedLoadCallWords(
-          call,
-          row.endedAt !== undefined,
-          row.kind === 'replay' ? { checkpoint: row.runId, store: row.replayStore } : undefined,
-        )}.`
+      ? `  It ${undatedLoadCallWords(call, row.endedAt !== undefined, row.settle?.line)}.`
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`
         : call !== undefined

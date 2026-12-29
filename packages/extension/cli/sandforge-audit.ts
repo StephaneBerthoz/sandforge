@@ -530,7 +530,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}${undatedLoadCallWords(
         row.inFlightCall,
         row.endedAt !== undefined,
-        row.kind === 'replay' ? { checkpoint: row.runId, store: row.replayStore } : undefined,
+        row.settle && takeBackLine(row.settle),
       )}`,
     );
   } else if (row.inFlightCall && isCloneCall(row)) {
@@ -702,11 +702,12 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   return lines;
 }
 
-/** A row as `--json` prints it: its take-back as a line, never as words. */
+/** A row as `--json` prints it: its take-back, and what settles its call, as a line, never as words. */
 function jsonRow(row: InventoryRow): Record<string, unknown> {
-  const { takeBack, runs, ...rest } = row;
+  const { takeBack, runs, settle, ...rest } = row;
   return {
     ...rest,
+    ...(settle ? { settle: { line: takeBackLine(settle) } } : {}),
     ...(runs ? { runs: runs.map(jsonRow) } : {}),
     takeBack: takeBack.command
       ? { line: takeBackLine(takeBack.command) }

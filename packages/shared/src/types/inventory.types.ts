@@ -206,6 +206,12 @@ export interface InventoryRow {
    * which their removal names. Absent for those of this machine's own.
    */
   replayStore?: string;
+  /**
+   * Of the replays of a checkpoint that left a call no sweep can check, none
+   * of the records they named being left: the command that settles that call
+   * at the person's word, deleting nothing, once they looked for its records.
+   */
+  settle?: NonNullable<InventoryTakeBack['command']>;
   takeBack: InventoryTakeBack;
 }
 

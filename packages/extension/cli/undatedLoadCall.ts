@@ -9,11 +9,13 @@
  * nothing. Said in the words of a call a sweep settles, a line pointed at a
  * `--sweep-list` that shows nothing of it.
  *
- * The replay of a checkpoint is such a load, whose removal takes no such
- * word: its call is named until the file that names it is deleted -- its
- * journal, or the mapping that took it in once the replay was taken back.
+ * The replay of a checkpoint is such a load. Its line named the file that
+ * names its call, to delete once the person had looked: deleted while the org
+ * was still running the call, it took with it what refuses the next replay,
+ * which wrote the call's records a second time.
  */
 
+import { LONGEST_CALL_WORDS } from '../src/core/common/callStillRunning.js';
 import { ACCEPT_UNREAD_CALL, callWord } from '../src/modules/sync/inFlightCall.js';
 
 /**
@@ -37,7 +39,7 @@ export function isUndatedLoadCall(row: {
  * How long after it went a call may still write: looked for at once, its rows
  * are not there yet (`callStillRunning.ts`).
  */
-const FOR_TEN_MINUTES = ' and in the ten minutes after, the longest a call runs';
+const FOR_TEN_MINUTES = ` and in the ten minutes after, ${LONGEST_CALL_WORDS}`;
 
 /** A date to the minute, by this machine's clock, as the audit prints one. */
 function minute(at: string): string {
@@ -51,8 +53,7 @@ function minute(at: string): string {
  *
  * @param named - Whether the load named records before they were all taken
  *   back (a row with an end), or none (killed during its first call).
- * @param replay - Of a replay, the checkpoint it is of, whose folder keeps it,
- *   and the store of that checkpoint when `--store` named one.
+ * @param settle - Of a replay, the line of its removal that settles the call.
  */
 export function undatedLoadCallWords(
   call: {
@@ -60,34 +61,21 @@ export function undatedLoadCallWords(
     objectApiName: string;
     at: string;
     broke?: true | undefined;
-    journal?: string | undefined;
   },
   named: boolean,
-  replay?: { checkpoint: string; store?: string | undefined },
+  settle?: string,
 ): string {
   const rows = `${call.rows} ${call.objectApiName} row(s)`;
   const what = call.broke
     ? `sent a call of ${rows} that broke once it was out, ${minute(call.at)}`
     : `stopped during a call of ${rows}, ${minute(call.at)}`;
-  if (replay !== undefined) {
-    // One file, told by its own name: every replay of the checkpoint, into
-    // whatever org, keeps its files in that folder.
-    const file =
-      call.journal !== undefined
-        ? `the file whose name ends in .${call.journal}`
-        : "referenceid-mapping.<Organization Id>.json, the one named after this org's " +
-          'Organization Id,';
-    const kept =
-      replay.store !== undefined
-        ? `under .replays/ of the store ${replay.store}`
-        : "under replays/ of this machine's SandForge folder";
+  if (settle !== undefined) {
     return (
       `${what}, ` +
       'and no record it named is left in the org: what the org took of that call is named ' +
       `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
-      `from then${FOR_TEN_MINUTES}, and once that is done, delete ${file} in the folder ` +
-      `${replay.checkpoint}, ` +
-      `${kept}, for the call to be named no more`
+      `from then${FOR_TEN_MINUTES}, and once that is done, ${settle} settles it at your word, ` +
+      'deleting nothing'
     );
   }
   return (

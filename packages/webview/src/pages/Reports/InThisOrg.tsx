@@ -69,6 +69,11 @@ function minute(at: string | undefined): string {
   return at !== undefined ? localInstant(at) : '';
 }
 
+/** A command of the `sandforge` package, as a line to type. */
+function lineOf({ tool, words }: NonNullable<InventoryRow['settle']>): string {
+  return commandLineOf(['npx', 'sandforge', tool, ...words]);
+}
+
 /** One run, or one environment with its runs under it. */
 const RunRow: React.FC<{
   row: InventoryRow;
@@ -77,9 +82,7 @@ const RunRow: React.FC<{
 }> = ({ row, onOpen, under = false }) => {
   const { t } = useTranslation();
   const take = row.takeBack;
-  const line = take.command
-    ? commandLineOf(['npx', 'sandforge', take.command.tool, ...take.command.words])
-    : undefined;
+  const line = take.command ? lineOf(take.command) : undefined;
   /** Taken back with its environment, no line of its own: all but a Frozen load's call left alone. */
   const withEnv = under && line === undefined;
   const testId = `in-this-org-row-${row.kind}`;
@@ -168,17 +171,12 @@ const RunRow: React.FC<{
                   call or taken back whole since: nothing of it dates the
                   call's window, no sweep can check it, and the words of a
                   call a sweep settles were false of it. A replay is such a
-                  load, whose removal takes no word. A clone's removal looks
+                  load, whose own removal takes the word. A clone's removal looks
                   for the rows of its call in the org itself. */}
               {row.module === 'forge'
                 ? t('reports.inThisOrg.forgeCall')
-                : row.kind === 'replay' && row.objects.length === 0
-                  ? row.inFlightCall.journal !== undefined
-                    ? t('reports.inThisOrg.replayCallLine', {
-                        folder: row.runId,
-                        file: row.inFlightCall.journal,
-                      })
-                    : t('reports.inThisOrg.replayCallHeldLine', { folder: row.runId })
+                : row.settle
+                  ? t('reports.inThisOrg.replayCallLine', { line: lineOf(row.settle) })
                   : row.module === 'frozen' && row.objects.length === 0
                     ? t('reports.inThisOrg.undatedCallLine', {
                         call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,

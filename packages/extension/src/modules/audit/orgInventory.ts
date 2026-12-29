@@ -95,7 +95,7 @@ import {
   configurationsRead,
   type Configurations,
 } from '../sync/runConfigStore.js';
-import { restCallsOpen } from '../sync/inFlightCall.js';
+import { ACCEPT_UNREAD_CALL, callWord, restCallsOpen } from '../sync/inFlightCall.js';
 import {
   SYNC_RUNS_DIR,
   SyncRunCreations,
@@ -920,10 +920,8 @@ function loadCallsOnRow(
 
 /**
  * The call a load left without an answer, as its row says it, with the end of the
- * name of the journal that names it: the call of a replay is settled by
- * deleting that file alone. Said as a pattern, it took the journals of the
- * replays into the other orgs, kept in the same folder. The name's start is
- * left out, the target's Organization Id in it.
+ * name of the journal that names it. The name's start is left out, the
+ * target's Organization Id in it.
  */
 function loadCallOnRow({ call, journal }: StoppedCall): NonNullable<InventoryRow['inFlightCall']> {
   const at = journal?.lastIndexOf('.load-') ?? -1;
@@ -1157,6 +1155,15 @@ function replayRow(
     : loads.some((load) => load.state === 'unfinished')
       ? 'unfinished'
       : 'ended';
+  const removal = [
+    'replay',
+    '--checkpoint',
+    checkpointId,
+    '--target',
+    alias,
+    ...(store !== undefined ? ['--store', store] : []),
+    '--remove',
+  ];
   return {
     kind: 'replay',
     module: 'checkpoint',
@@ -1169,8 +1176,16 @@ function replayRow(
     ...(jobsUnanswered.length > 0 ? { jobsUnanswered } : {}),
     ...(store !== undefined ? { replayStore: store } : {}),
     // A replay of which nothing named is left has only its call to look for,
-    // by hand: its removal would say there is nothing to take back. A Bulk API
-    // job, that removal reads back.
+    // by hand, then to settle: its removal would say there is nothing to take
+    // back. A Bulk API job, that removal reads back.
+    ...(state !== 'beforeRefresh' && objects.length === 0 && inFlightCall
+      ? {
+          settle: {
+            tool: 'checkpoint' as const,
+            words: [...removal, ACCEPT_UNREAD_CALL, callWord(inFlightCall)],
+          },
+        }
+      : {}),
     takeBack:
       state === 'beforeRefresh'
         ? { none: 'beforeRefresh' }
@@ -1179,16 +1194,7 @@ function replayRow(
           : {
               command: {
                 tool: 'checkpoint',
-                words: [
-                  'replay',
-                  '--checkpoint',
-                  checkpointId,
-                  '--target',
-                  alias,
-                  ...(store !== undefined ? ['--store', store] : []),
-                  '--remove',
-                  '--preview',
-                ],
+                words: [...removal, '--preview'],
               },
             },
     ids,

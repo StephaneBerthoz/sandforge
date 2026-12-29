@@ -19,6 +19,7 @@ import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
 import { lockForgeRun } from '../forge/ForgeRunLock.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
+import { SasReferenceIdMappingStore } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { indexLoad, sasMarkOf } from '../frozendataset/otherSasLoads.js';
 import {
   leavesSome,
@@ -990,7 +991,7 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
     });
   });
 
-  it('lists a replay killed during its first call by that call, until the file that names it is deleted', async () => {
+  it('lists a replay killed during its first call by that call, with the line that settles it, until it is settled', async () => {
     const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
     rmSync(join(folder, `referenceid-mapping.${organizationKey(ORG)}.json`));
     const file = killedLoadJournal(folder, ORG, '2026-12-03T10:00:00.000Z', [
@@ -1011,11 +1012,32 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
         // The one file that names it: the replays into other orgs have theirs beside it.
         journal: `load-${Date.parse('2026-12-03T10:00:00.000Z')}.ndjson`,
       },
+      settle: {
+        tool: 'checkpoint',
+        words: [
+          'replay',
+          '--checkpoint',
+          CHECKPOINT,
+          '--target',
+          'TGT',
+          '--remove',
+          '--accept-unread-call',
+          'Contact@2026-12-03T10:01:00.000Z',
+        ],
+      },
       takeBack: {},
     });
     expect(file.endsWith(`.${rows[0]?.inFlightCall?.journal}`)).toBe(true);
     expect(rows[0]).not.toHaveProperty('endedAt');
-    rmSync(file);
+    // What that line does: the word written in the journal, the file kept.
+    await expect(
+      new SasReferenceIdMappingStore(folder, { orgId: ORG }).settleCall(
+        { objectApiName: 'Contact', at: '2026-12-03T10:01:00.000Z' },
+        undefined,
+        'accepted',
+        '2026-12-03T10:20:00.000Z',
+      ),
+    ).resolves.toBe(true);
     expect((await read()).rows).toEqual([]);
   });
 
@@ -1052,6 +1074,7 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kind: 'replay', objects: [], takeBack: {} });
+    expect(rows[0]?.settle?.words.at(-1)).toBe('Contact@2026-12-03T08:00:00.000Z');
     expect(rows[0]?.inFlightCall).toEqual(call);
   });
 

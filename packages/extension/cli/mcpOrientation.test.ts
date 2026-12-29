@@ -779,11 +779,15 @@ describe('runs_left: the call that takes each run back', () => {
       state: 'unfinished',
       objects: [],
       inFlightCall: { objectApiName: 'Contact', rows: 150, at: '2026-12-01T10:03:00.000Z' },
+      settle: { line: 'the replay’s removal --accept-unread-call Contact@x' },
       takeBack: {},
     });
 
     expect(takeBack).toEqual({ runId: REPLAY.runId, module: 'checkpoint' });
     expect(lines.join('\n')).toContain('look for it among the Contact records');
+    expect(lines.join('\n')).toContain(
+      'once that is done, the replay’s removal --accept-unread-call Contact@x settles it',
+    );
   });
 
   it('says a run of the panel, a run still running and one before the refresh, and offers no call', () => {

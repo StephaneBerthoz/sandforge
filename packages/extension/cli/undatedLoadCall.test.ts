@@ -45,38 +45,27 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
     expect(words).not.toContain('stopped during');
   });
 
-  it('says of a replay’s call where to look and the one file that names it, never a word its removal does not take', () => {
+  it('says of a replay’s call where to look and the line that settles it, never a file to delete', () => {
     expect(isUndatedLoadCall({ module: 'checkpoint', objects: [], inFlightCall: CALL })).toBe(true);
-    const replay = { checkpoint: 'ck-20261110-091400-a1b2' };
+    const settle =
+      'sandforge checkpoint replay --checkpoint ck-20261110-091400-a1b2 --target TGT --remove ' +
+      '--accept-unread-call Contact@2026-12-01T10:02:00.000Z';
 
-    const words = undatedLoadCallWords(
-      { ...CALL, journal: 'load-1796119200000.ndjson' },
-      false,
-      replay,
-    );
-    // Taken back whole since, its journal went: the mapping of the org holds the call.
-    const held = undatedLoadCallWords(CALL, true, replay);
-
-    expect(words).toContain('stopped during a call of 150 Contact row(s), 2026-12-01 10:02');
-    expect(words).toContain(
-      'delete the file whose name ends in .load-1796119200000.ndjson in the folder ' +
-        "ck-20261110-091400-a1b2, under replays/ of this machine's SandForge folder",
-    );
-    expect(held).toContain(
-      "delete referenceid-mapping.<Organization Id>.json, the one named after this org's " +
-        'Organization Id, in the folder ck-20261110-091400-a1b2,',
-    );
-    expect(
-      undatedLoadCallWords(CALL, true, { ...replay, store: '/home/someone/kept elsewhere' }),
-    ).toContain(
-      'in the folder ck-20261110-091400-a1b2, under .replays/ of the store ' +
-        '/home/someone/kept elsewhere, for the call to be named no more',
-    );
-    for (const said of [words, held]) {
-      // A pattern took the files of the replays into the other orgs too.
-      expect(said).not.toContain('*');
-      expect(said).not.toContain('--accept-unread-call');
-      expect(said).not.toContain('--sweep-list');
+    // Killed during its first call, or taken back whole since.
+    for (const words of [
+      undatedLoadCallWords(CALL, false, settle),
+      undatedLoadCallWords(CALL, true, settle),
+    ]) {
+      expect(words).toBe(
+        'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, and no record it named ' +
+          'is left in the org: what the org took of that call is named nowhere; look for it ' +
+          "among the Contact records the replay's user created from then and in the ten minutes " +
+          `after, the longest a call runs, and once that is done, ${settle} settles it at your ` +
+          'word, deleting nothing',
+      );
+      // Deleted by hand, the file no longer refused the next replay, which wrote them again.
+      expect(words).not.toContain('referenceid-mapping');
+      expect(words).not.toContain('--sweep-list');
     }
   });
 });
