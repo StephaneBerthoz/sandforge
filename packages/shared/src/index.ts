@@ -615,6 +615,13 @@ export {
 } from './utils/checkpoint-refusals.js';
 export { callsRunningKeys, RESTORE_HELD_KEYS, restoreHeldWords } from './utils/calls-running.js';
 export { rowNoteKeys, rowNoteWords, type RowNoteWords } from './utils/row-notes.js';
+export {
+  namedAndMore,
+  runNoteKeys,
+  runNoteWords,
+  runNoteWordings,
+  type RunNoteWords,
+} from './utils/run-notes.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';

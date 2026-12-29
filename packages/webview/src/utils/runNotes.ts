@@ -1,0 +1,65 @@
+import type { TFunction } from 'i18next';
+import {
+  namedAndMore,
+  rowNoteWords,
+  runNoteWords,
+  type SyncNoteValue,
+  type SyncNoteWords,
+} from '@sandforge/shared';
+
+/** What holds the names of fields or of records, five at most and a count of the others. */
+const NAMES: ReadonlySet<string> = new Set(['field', 'fields', 'names', 'parents']);
+
+/** What a sentence holds under a name: a list said item by item, ways out as so many choices. */
+function heldText(t: TFunction, name: string, value: SyncNoteValue): string | number {
+  if (typeof value === 'object') {
+    const joined = name === 'ways' ? 'runNotes.or' : 'runNotes.and';
+    return value
+      .map((item) => sentence(t, item))
+      .reduceRight((rest, first) => t(joined, { first, rest }));
+  }
+  // A reason may end on what the run says of it in its turn.
+  if (name === 'why') return runNoteText(t, String(value));
+  const cut = NAMES.has(name) ? namedAndMore(value) : undefined;
+  return cut === undefined ? value : t('runNotes.andMore', cut);
+}
+
+/** One sentence, the lists it holds said before it; an option it names read off the page. */
+function sentence(t: TFunction, { key, params }: SyncNoteWords): string {
+  const held = Object.entries(params).map(([name, value]): [string, string | number] => [
+    name,
+    heldText(t, name, value),
+  ]);
+  return t(key, {
+    keepOption: t('runResults.contactPoints.keep'),
+    neutralizeOption: t('runNotes.ways.neutralize'),
+    ...Object.fromEntries(held),
+  });
+}
+
+/**
+ * A line of a results page, in the interface language when the run wrote it
+ * or its end: why a refused row is linked to no record, what has it written,
+ * what a row was held back with, why an object of a seed was skipped. What
+ * the target said, before it or in it, stays as it came, as does a line no
+ * wording recognizes.
+ *
+ * @param t - The page's translator.
+ * @param text - The line as the run wrote it.
+ */
+export function runNoteText(t: TFunction, text: string): string {
+  const row = rowNoteWords(text);
+  if (row !== undefined) {
+    const note = [row, ...(row.then ?? [])]
+      .map(({ key, params: { why, ...held } }) =>
+        t(key, why === undefined ? held : { ...held, why: runNoteText(t, String(why)) }),
+      )
+      .join(' ');
+    return row.after ? `${runNoteText(t, row.after.text)}${row.after.joint}${note}` : note;
+  }
+  const said = runNoteWords(text);
+  if (said === undefined) return text;
+  const before = said.before.trimEnd();
+  const words = said.words.map((each) => sentence(t, each)).join(' ');
+  return `${before === '' ? '' : `${runNoteText(t, before)} `}${words}${said.after}`;
+}

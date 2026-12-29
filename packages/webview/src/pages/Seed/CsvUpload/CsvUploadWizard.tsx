@@ -17,6 +17,7 @@ import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { formatNumber } from '../../../utils/formatters';
 import { CSV_IMPORT_MAX_COLUMNS, orgDisplayName } from '@sandforge/shared';
+import { useRunNoteText } from '../../../utils/rowNote';
 import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvValidationPanel, EXPECTED_KEYS } from './CsvValidationPanel';
@@ -72,6 +73,7 @@ const STEP_INDEX: Record<CsvImportStep, number> = {
  */
 export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunningChange }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const orgs = useOrgStore((s) => s.orgs);
   const csv = useCsvImport(t);
 
@@ -108,7 +110,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
     .filter((why) => !stoppedFor.includes(why))
     .map((why) => {
       const kept = notSent.get(why);
-      if (!kept) return why;
+      if (!kept) return noteText(why);
       const { row, column, expected } = kept;
       return t('seed.csv.wizard.rowNotSent', { row, column, how: t(EXPECTED_KEYS[expected]) });
     });
@@ -510,7 +512,9 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                 {/* What stopped it, when nobody did, apart from what refused rows. */}
                 {stoppedFor.length > 0 && (
                   <ErrorBanner
-                    message={[t('seed.csv.wizard.stoppedWhy'), ...stoppedFor].join('\n')}
+                    message={[t('seed.csv.wizard.stoppedWhy'), ...stoppedFor.map(noteText)].join(
+                      '\n',
+                    )}
                     className="self-stretch max-w-md mx-auto w-full"
                     data-testid="csv-stopped-why"
                   />

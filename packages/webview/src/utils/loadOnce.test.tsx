@@ -1,7 +1,15 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { lazyOnce, loadedNow, loadOnce, loadsSettled, onLoadSettled } from './loadOnce';
+import {
+  lazyOnce,
+  loadedNow,
+  loadOnce,
+  loadsSettled,
+  onLoadSettled,
+  useLoaded,
+  type Thenable,
+} from './loadOnce';
 
 /** A part as its chunk answers it. */
 const PART = { default: () => <div data-testid="the-part" /> };
@@ -97,6 +105,39 @@ describe('onLoadSettled', () => {
     onLoadSettled(told, drawn);
 
     expect(told).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useLoaded', () => {
+  const Words: React.FC<{ load: () => Thenable<{ say: string }> }> = ({ load }) => (
+    <p data-testid="words">{useLoaded(load)?.say ?? 'as it came'}</p>
+  );
+  const said = (): string | null => screen.getByTestId('words').textContent;
+
+  it('draws without the module, then with it, and at once where it is in already', async () => {
+    const once = loadOnce(() => Promise.resolve({ say: 'in words' }));
+    const { unmount } = render(<Words load={once} />);
+    expect(said()).toBe('as it came');
+    expect(await screen.findByText('in words')).toBeDefined();
+    unmount();
+
+    render(<Words load={once} />);
+    expect(said()).toBe('in words');
+  });
+
+  it('keeps drawing without a module that could not be fetched, which the next part asks for again', async () => {
+    const load = vi
+      .fn<() => Promise<{ say: string }>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ say: 'in words' });
+    const once = loadOnce(load);
+    const { unmount } = render(<Words load={once} />);
+    await expect(once()).rejects.toThrow('Failed to fetch');
+    expect(said()).toBe('as it came');
+    unmount();
+
+    render(<Words load={once} />);
+    expect(await screen.findByText('in words')).toBeDefined();
   });
 });
 

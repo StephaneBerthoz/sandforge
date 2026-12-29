@@ -141,7 +141,7 @@ import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
-import { rowNoteText } from '../../utils/rowNote';
+import { rowNoteText, useRunNoteText } from '../../utils/rowNote';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -2393,6 +2393,7 @@ const PERHAPS_DRAFT_STYLE = { ...LEFT_DRAFT_STYLE, labelKey: 'forgeRun.stage.may
  */
 const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   /** The rows opened or closed by hand; any other is closed, but the first. */
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
 
@@ -2507,7 +2508,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
                           return (
                             <li key={mi} className="space-y-1">
                               <div className="text-status-error wrap-break-word font-mono">
-                                └ {rowNoteText(t, runFileStopWords(t, msg))}
+                                └ {noteText(runFileStopWords(t, msg))}
                               </div>
                               {translated && (
                                 <ErrorExplanation hint={translated} className="ml-4" />
@@ -2582,6 +2583,7 @@ function samplesWithHints(note: ForgeExecutionError): NoteSample[] {
  */
 const ForgeNotesPanel: React.FC<{ notes: readonly ForgeExecutionError[] }> = ({ notes }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   return (
     <m.section
       variants={slideUp}
@@ -2618,7 +2620,7 @@ const ForgeNotesPanel: React.FC<{ notes: readonly ForgeExecutionError[] }> = ({ 
                     <div key={mi} className="space-y-1">
                       <div className="font-mono text-text-primary wrap-break-word">
                         <span aria-hidden="true">└ </span>
-                        {text}
+                        {noteText(text)}
                       </div>
                       {hint && <ErrorExplanation hint={hint} className="ml-4" />}
                     </div>

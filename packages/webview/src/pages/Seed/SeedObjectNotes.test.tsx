@@ -4,6 +4,7 @@ import type { SeedLimitCost } from '@sandforge/shared';
 import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
 import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 
 const NOTE =
@@ -72,6 +73,44 @@ describe('SeedObjectNotes', () => {
 
     rerender(<SeedObjectNotes result={result} testId="notes-Contact" keepOffered />);
     expect(line()).toContain(en.runResults.contactPoints.keep);
+  });
+
+  it('says from their figures the addresses and numbers a rule refused in their first form, in the interface language', async () => {
+    const result = {
+      contactPointForms: [
+        { field: 'Email', kind: 'email' as const, otherForm: 20, withoutField: 0 },
+        { field: 'Phone', kind: 'phone' as const, otherForm: 1, withoutField: 2 },
+      ],
+    };
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(<SeedObjectNotes result={result} testId="notes-Contact" />);
+
+    expect(hasNotes(result)).toBe(true);
+    const said = screen.getByTestId('notes-Contact-refused-forms');
+    expect(said.textContent).toContain(fr.runResults.contactPoints.refusedForms);
+    expect([...said.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      'Email — 20 enregistrements sous une autre forme, 0 enregistrement sans le champ',
+      'Phone — 1 enregistrement sous une autre forme, 2 enregistrements sans le champ',
+    ]);
+  });
+
+  it('says a note of the run in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <SeedObjectNotes
+        result={{
+          notes: [
+            'Written with Region__c, which this org requires and the template names no rule for.',
+          ],
+        }}
+        testId="notes-Contact"
+      />,
+    );
+    expect((await screen.findByText(/^Écrit avec Region__c/)).textContent).not.toContain(
+      'requires',
+    );
   });
 
   it('says nothing of an object with no note', () => {

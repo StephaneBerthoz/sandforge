@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { SeedObjectResult } from '@sandforge/shared';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
 
 import { ScenarioKnowledgeResult } from './ScenarioKnowledgeResult';
 
@@ -100,6 +101,39 @@ describe('ScenarioKnowledgeResult — what a scenario did with its articles', ()
       'No article was published, and no closed case was linked to one.' +
         'The articles were neither published nor linked: socket hang up',
     );
+  });
+
+  it('says in the interface language why an article stayed a draft and a case was not linked', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <ScenarioKnowledgeResult
+          knowledge={{
+            publish: {
+              asked: 1,
+              done: 0,
+              notDone: [{ key: 'refund', reason: 'Left a draft: INSUFFICIENT_ACCESS: No right.' }],
+            },
+            links: {
+              asked: 1,
+              done: 0,
+              notDone: [
+                { key: 'closed-1', reason: 'Not linked: its article refund was not written.' },
+              ],
+            },
+          }}
+          articles={WRITTEN}
+        />,
+      );
+      await screen.findByText(/Laissé en brouillon/);
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'refund: Laissé en brouillon : INSUFFICIENT_ACCESS: No right.',
+        "closed-1: Pas lié : son article refund n'a pas été écrit.",
+      ]);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says nothing when no article was written, which their own card says, or when nothing was asked', () => {

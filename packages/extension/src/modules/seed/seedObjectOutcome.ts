@@ -110,7 +110,7 @@ export function seedObjectResultOf(
   outcome: SeedObjectOutcome,
   { platform, limit, drawsFigures, contactPointsWords }: SeedObjectAccount,
 ): SeedObjectResult {
-  const forms = drawnFormsNote(outcome.forms);
+  const forms = drawsFigures ? '' : drawnFormsNote(outcome.forms);
   const replaced = drawsFigures
     ? undefined
     : templateContactPointsNote([...outcome.replaced], contactPointsWords);

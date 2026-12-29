@@ -106,7 +106,7 @@ describe('NodeDetail', () => {
     );
   });
 
-  it('says how many records stayed without which lookup and why, and that they are written', () => {
+  it('says how many records stayed without which lookup and why, and that they are written', async () => {
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());
     store.selectNode('Opportunity');
@@ -130,7 +130,7 @@ describe('NodeDetail', () => {
     );
 
     expect(screen.getByTestId('node-lookups-filled').textContent).toContain('4');
-    const list = screen.getByTestId('node-lookup-refusals');
+    const list = await screen.findByTestId('node-lookup-refusals');
     expect(list.textContent).toContain(en.autopilot.control.lookupRefusals);
     const line = within(list).getByRole('listitem');
     expect(line.textContent).toContain('PARENT_REFUSED');
@@ -167,7 +167,7 @@ describe('NodeDetail', () => {
         }),
       );
 
-      expect(screen.getByTestId('node-refusals').textContent).toContain(
+      expect((await screen.findByTestId('node-refusals')).textContent).toContain(
         `${refusal} — ${fr.common.rowNote.stillLocked_other.replace('{{count}}', '3')}`,
       );
     } finally {
@@ -175,7 +175,7 @@ describe('NodeDetail', () => {
     }
   });
 
-  it('names under the records a validation rule refused the rule the plan listed, and what lifts it', () => {
+  it('names under the records a validation rule refused the rule the plan listed, and what lifts it', async () => {
     // Run for real, three accounts were refused by a rule no plan had named.
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());
@@ -206,7 +206,7 @@ describe('NodeDetail', () => {
       }),
     );
 
-    const line = within(screen.getByTestId('node-refusals')).getByRole('listitem');
+    const line = within(await screen.findByTestId('node-refusals')).getByRole('listitem');
     expect(within(line).getByTestId('node-refused-by-rule').textContent).toBe(
       'Refused by Stage_Locked, which the plan listed. Lifted for a user who holds ' +
         '$Permission.Opportunity_Bypass, which the user SandForge writes as does not.',

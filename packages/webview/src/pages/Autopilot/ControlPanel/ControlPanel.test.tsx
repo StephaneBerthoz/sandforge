@@ -954,7 +954,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     render(<ControlPanel />);
     await openSelectedObject();
 
-    const refusals = screen.getByTestId('node-refusals');
+    const refusals = await screen.findByTestId('node-refusals');
     expect(refusals.textContent).toContain('INVALID_CROSS_REFERENCE_KEY');
     expect(refusals.textContent).toContain('Pricebook2Id');
     expect(refusals.textContent).toContain('2 records');
@@ -966,7 +966,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     render(<ControlPanel />);
     await openSelectedObject();
 
-    const hint = within(screen.getByTestId('node-refusals')).getByTestId('error-hint');
+    const hint = within(await screen.findByTestId('node-refusals')).getByTestId('error-hint');
     expect(hint.textContent).toContain(en.errors.invalidCrossReferenceKey.explanation);
     expect(hint.textContent).toContain(en.errors.invalidCrossReferenceKey.action);
     expect(within(hint).getByRole('link').textContent).toBe(
@@ -980,7 +980,7 @@ describe('ControlPanel node detail — what the node came to', () => {
 
     expect(screen.getByTestId('node-linked').textContent).toContain('1');
     expect(screen.getByTestId('node-statuses').textContent).toContain('2');
-    const statusRefusals = screen.getByTestId('node-status-refusals');
+    const statusRefusals = await screen.findByTestId('node-status-refusals');
     expect(statusRefusals.textContent).toContain('FIELD_INTEGRITY_EXCEPTION');
     expect(statusRefusals.textContent).toContain('1 record');
   });
@@ -1115,7 +1115,7 @@ describe('ControlPanel node detail — what the node came to', () => {
       render(<ControlPanel />);
       await openSelectedObject();
 
-      const lines = within(screen.getByTestId('node-refusals')).getAllByRole('listitem');
+      const lines = within(await screen.findByTestId('node-refusals')).getAllByRole('listitem');
       expect(lines.map((line) => line.textContent)).toEqual([
         expect.stringContaining('Opportunity was skipped in this run'),
         expect.stringContaining("the run's write of Product2 failed"),
@@ -1139,7 +1139,9 @@ describe('ControlPanel node detail — what the node came to', () => {
         render(<ControlPanel />);
         await openSelectedObject();
 
-        const hints = within(screen.getByTestId('node-refusals')).getAllByTestId('error-hint');
+        const hints = within(await screen.findByTestId('node-refusals')).getAllByTestId(
+          'error-hint',
+        );
         expect(hints[0].textContent).toContain(fr.errors.parentNotWritten.skipped.explanation);
         expect(hints[1].textContent).toContain(fr.errors.parentNotWritten.failed.action);
       } finally {
@@ -1189,7 +1191,7 @@ describe('ControlPanel node detail — what the node came to', () => {
         render(<ControlPanel />);
         await openSelectedObject();
 
-        const lines = within(screen.getByTestId('node-refusals')).getAllByRole('listitem');
+        const lines = within(await screen.findByTestId('node-refusals')).getAllByRole('listitem');
         expect(lines.map((line) => line.textContent)).toEqual([
           expect.stringMatching(/2 records.*record type Hidden_Deal/),
           expect.stringMatching(/1 record.*record type Partner_Deal/),
@@ -1211,7 +1213,9 @@ describe('ControlPanel node detail — what the node came to', () => {
       render(<ControlPanel />);
       await openSelectedObject();
 
-      const [hint] = within(screen.getByTestId('node-refusals')).getAllByTestId('error-hint');
+      const [hint] = within(await screen.findByTestId('node-refusals')).getAllByTestId(
+        'error-hint',
+      );
       expect(hint.textContent).toContain(en.errors.recordTypeHeldBack.explanation);
       expect(en.errors.recordTypeHeldBack.explanation).toContain(
         'the records on it were held back',

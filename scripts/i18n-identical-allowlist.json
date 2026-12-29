@@ -51,6 +51,7 @@
     "orgAutomation.flow",
     "reports.context.decisionCount",
     "reports.detailLine",
+    "runNotes.and",
     "runReaction.jobErrors_one",
     "seed.automation.entry",
     "seed.csv.mapper.incompatible",

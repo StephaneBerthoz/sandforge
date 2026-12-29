@@ -37,13 +37,14 @@ export const wording = (keys: string | readonly string[], said: string): Wording
 export type WordingLists = Readonly<Record<string, readonly Wording[]>>;
 
 /** What separates two items of a list, and what separates two sentences. */
-const ITEMS = '(?:; | or )';
+const ITEMS = '(?:; |, or |, and | or |, )';
 const NEXT = ' ';
 
 /**
  * What may hold anything: an org's words, a record type's label, the name a
- * user gave. The other names are of objects and fields, and stop at what
- * separates two items.
+ * user gave, a filter, a text of a template, a reason said in its turn, a list
+ * of names and figures shown as it came. The other names are of objects and
+ * fields, and stop at what separates two items.
  */
 const FREE_TEXT: ReadonlySet<string> = new Set([
   'why',
@@ -52,6 +53,11 @@ const FREE_TEXT: ReadonlySet<string> = new Set([
   'label',
   'name',
   'pipeline',
+  'filter',
+  'text',
+  'cause',
+  'again',
+  'links',
 ]);
 /** What holds a number and nothing else, its thousands apart or not. */
 export const NUMBERS: ReadonlySet<string> = new Set([
@@ -73,8 +79,8 @@ export const NUMBERS: ReadonlySet<string> = new Set([
 export const countOf = (text: string): number => Number(text.replaceAll(',', ''));
 /** What holds the API name of one object, and no other word. */
 const API_NAME = 'apiName';
-/** What holds the API names of one or several objects, set apart by commas, and no other word. */
-const API_NAMES = 'apiNames';
+/** What holds the API names of objects, fields or rules, set apart by commas, and no other word. */
+const API_NAMES: ReadonlySet<string> = new Set(['apiNames', 'rules', 'formulas']);
 
 /**
  * What holds the name of one org or of one user. Neither runs past the end of
@@ -91,15 +97,35 @@ const JOB_ID = 'job';
 /** What holds a date and its hour, as a machine writes them. */
 const INSTANT = 'until';
 
+const AN_ID = '(?:[a-z0-9]{15}|[a-z0-9]{18})';
+
+/** What holds one thing of a shape of its own, and no other word, by its name. */
+const SHAPED: Readonly<Record<string, string>> = {
+  /** Flags of the command line, given in brackets, which hold none. */
+  flags: '[^()]+',
+  /** A name given in quotes, which holds none. */
+  quoted: '[^"]+',
+  /** A field with its object before it, as in `Contact.AccountId`. */
+  lookup: '\\w+\\.\\w+',
+  /** The id of one record, and of several, set apart by commas. */
+  recordId: AN_ID,
+  recordIds: `${AN_ID}(?:, ${AN_ID})*`,
+  /** A host by its full name, and a whole address, which holds no space. */
+  host: '[\\w-]+(?:\\.[\\w-]+)+(?::\\d+)?',
+  url: '[^\\s,]+',
+  /** The status of an HTTP answer, with its standard words. */
+  httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
+};
+
 /** What one name of a wording may hold, as a pattern. */
 function heldPattern(name: string, bracketed: boolean): string {
   if (bracketed) return '(?: \\(.+?\\))?';
   if (NUMBERS.has(name)) return '\\d+(?:,\\d{3})*';
   if (ONE_NAME.has(name)) return '(?:(?![.:;](?:\\s|$)).)+?';
   if (name === API_NAME || name === JOB_ID) return '\\w+';
-  if (name === API_NAMES) return '\\w+(?:, \\w+)*';
+  if (API_NAMES.has(name)) return '\\w+(?:, \\w+)*';
   if (name === INSTANT) return '\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z';
-  return FREE_TEXT.has(name) ? '.+?' : '[^;]+?';
+  return SHAPED[name] ?? (FREE_TEXT.has(name) ? '.+?' : '[^;]+?');
 }
 
 /** The words of a wording as a pattern, its groups named or not. */
@@ -129,6 +155,9 @@ function endsOpen({ said }: Wording): boolean {
   return name !== undefined && heldPattern(name, bracketed !== undefined).endsWith('?');
 }
 
+/** An item that is a name and nothing else. */
+const ANY_NAME = /^\{\{\w+\}\}$/;
+
 let onces = 0;
 /**
  * One item of a list, or several. Each is read as it first holds, never again
@@ -143,6 +172,9 @@ function listPattern(items: readonly Wording[], lists: WordingLists): string {
     const name = `_${++onces}`;
     return `(?=(?<${name}>${any}))\\k<${name}>`;
   };
+  // An item that may be any name is said once: repeated, a line with many
+  // commas could be cut in more ways than there is time to try.
+  if (items.some(({ said }) => ANY_NAME.test(said))) return item();
   return `${item()}(?:${ITEMS}${item()})*`;
 }
 

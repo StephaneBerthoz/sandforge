@@ -7,11 +7,13 @@ import {
   type RecordErrorGroup,
 } from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
-import { rowNoteText } from '../../utils/rowNote';
+import { rowNoteText, useRunNoteText } from '../../utils/rowNote';
 import { ErrorExplanation } from './ErrorExplanation';
 
 /** Groups shown open; the others are one click away. */
 const OPEN_GROUPS = 3;
+
+const asItCame = (text: string): string => text;
 
 /** Props for the RecordErrorGroups section. */
 export interface RecordErrorGroupsProps {
@@ -33,6 +35,11 @@ export interface RecordErrorGroupsProps {
   module?: ErrorHintModule;
   /** What every test id starts with: the results page the section is on. */
   testIdPrefix: string;
+  /**
+   * How the page says a line that is no row's: a Sync run's notes come with
+   * its refusals, in words of their own. As it came by default.
+   */
+  sayOther?: (text: string) => string;
 }
 
 /**
@@ -53,8 +60,14 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
   recordsListed = counted?.reduce((sum, group) => sum + group.count, 0) ?? errors.length,
   module,
   testIdPrefix,
+  sayOther = asItCame,
 }) => {
   const { t } = useTranslation();
+  const rowText = useRunNoteText();
+  const noteText = (text: string): string => {
+    const said = rowText(text);
+    return said === text ? sayOther(text) : said;
+  };
   const groups = useMemo(
     () =>
       (counted ?? groupRecordErrors(errors)).map((group) => ({
@@ -79,7 +92,7 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
           <summary className="cursor-pointer text-status-error">
             {t('common.recordErrors.group', {
               n: group.count,
-              reason: group.code ?? rowNoteText(t, runFileStopWords(t, group.example)),
+              reason: group.code ?? noteText(runFileStopWords(t, group.example)),
             })}
             {group.fields.length > 0 && (
               <span className="text-text-primary"> ({group.fields.join(', ')})</span>
@@ -87,9 +100,7 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
           </summary>
           <div className="ml-3 mt-0.5 flex flex-col gap-1 text-text-primary">
             {/* A text with no code is its own reason, already read above. */}
-            {group.code !== null && (
-              <p className="wrap-break-word">{rowNoteText(t, group.example)}</p>
-            )}
+            {group.code !== null && <p className="wrap-break-word">{noteText(group.example)}</p>}
             {group.hint && <ErrorExplanation hint={group.hint} />}
           </div>
         </details>

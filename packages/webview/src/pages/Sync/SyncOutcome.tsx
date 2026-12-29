@@ -9,7 +9,7 @@ import { formatNumber } from '../../utils/formatters';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { unansweredSentence } from '../../utils/unansweredRun';
 import { readCutOf } from './SyncReadCutLine';
-import { SyncNoteLines } from './syncNoteParts';
+import { SyncNoteLines, useSyncNoteText } from './syncNoteParts';
 
 /** The sum of one count over a run's objects. */
 function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
@@ -263,6 +263,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
+  const noteText = useSyncNoteText();
   const { synced, removed, deleted, failed } = countsOf(result);
   const cancelled = result.cancelled === true;
   const refused = result.objectResults.filter(
@@ -301,6 +302,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
                       }
                     : {})}
                   testIdPrefix={testId}
+                  sayOther={noteText}
                 />
               </div>
             ))}

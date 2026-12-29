@@ -1,0 +1,108 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { runNoteKeys } from '@sandforge/shared';
+import i18n from '../i18n';
+import de from '../i18n/locales/de.json';
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import ja from '../i18n/locales/ja.json';
+import ptBR from '../i18n/locales/pt-BR.json';
+import { runNoteText } from './runNotes';
+
+const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
+const REFUSAL = 'DUPLICATE_VALUE: duplicate value found on record 001000000000001AAA.';
+const NOT_LINKED =
+  'Not linked to the record the target names: Phone holds a phone number of the range kept for ' +
+  "fiction, which two people may share, and that record does not carry this one's name.";
+/** What no key says by itself: what joins the items of a list, and an option a sentence names. */
+const BESIDE = ['runNotes.and', 'runNotes.or', 'runNotes.andMore', 'runNotes.ways.neutralize'];
+
+/** The text one catalogue holds under a key, or its last plural form. */
+function textAt(catalogue: object, key: string): string | undefined {
+  const at = (path: string): unknown =>
+    path
+      .split('.')
+      .reduce<unknown>(
+        (held, name) => (held as Record<string, unknown> | undefined)?.[name],
+        catalogue,
+      );
+  const said = at(key) ?? at(`${key}_other`);
+  return typeof said === 'string' ? said : undefined;
+}
+
+describe('runNoteText', () => {
+  beforeAll(() => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says why a refused row is linked to none and what has it written, under what the target said', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        `${REFUSAL} ${NOT_LINKED} To have it written as a new record, give it another number in ` +
+          "the source, or leave Phone out of Contact's fields (--exclude Contact.Phone).",
+      ),
+    ).toBe(
+      `${REFUSAL} Pas lié à l'enregistrement que la cible nomme : Phone contient un numéro de ` +
+        'téléphone de la plage réservée à la fiction, que deux personnes peuvent partager, et ' +
+        "cet enregistrement ne porte pas le nom de celui-ci. Pour qu'il soit écrit comme un " +
+        'nouvel enregistrement, donnez-lui un autre numéro dans la source, ou laissez Phone hors ' +
+        'des champs de Contact (--exclude Contact.Phone).',
+    );
+  });
+
+  it('names the option of the page a sentence sends to, in the page’s language', async () => {
+    await i18n.changeLanguage('fr');
+    const said = runNoteText(
+      i18n.t,
+      'Not linked to the record the target names, which may be another one: the copy drew Phone ' +
+        'itself, a contact point that reaches no one. With the emails and phone numbers written ' +
+        'as read (tick Keep emails and phone numbers as they are), it is linked to the record ' +
+        'that holds its own value, or written when none does.',
+    );
+    expect(said).toContain(`cochez ${fr.runResults.contactPoints.keep}`);
+    expect(said).not.toContain('{{');
+  });
+
+  it('counts the fields past the five a sentence names', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        'Written with A__c, B__c and 3 more, which this org requires and the template names no ' +
+          'rule for.',
+      ),
+    ).toContain('A__c, B__c et 3 de plus');
+  });
+
+  it('says what the run says of a refusal a note of the row holds', async () => {
+    await i18n.changeLanguage('fr');
+    const said = runNoteText(
+      i18n.t,
+      `Sent again without Fax after the first refusal: ${REFUSAL} ${NOT_LINKED} [Phone]`,
+    );
+    expect(said).toContain(`Renvoyé sans Fax, après ce refus : ${REFUSAL} Pas lié à`);
+    expect(said).toMatch(/celui-ci\. \[Phone\]$/);
+  });
+
+  it('gives back any other line as it came', async () => {
+    await i18n.changeLanguage('fr');
+    expect(runNoteText(i18n.t, REFUSAL)).toBe(REFUSAL);
+  });
+
+  it.each(Object.entries(LOCALES))(
+    'holds every sentence in %s, with what each names',
+    (_, held) => {
+      const holes = (text = ''): string[] => [...new Set(text.match(/\{\{\w+\}\}/g) ?? [])].sort();
+      for (const key of [...runNoteKeys(), ...BESIDE]) {
+        expect(textAt(held, key), key).toBeTruthy();
+        expect(holes(textAt(held, key)), key).toEqual(holes(textAt(en, key)));
+      }
+    },
+  );
+});

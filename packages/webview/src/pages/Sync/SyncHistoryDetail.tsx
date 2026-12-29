@@ -16,6 +16,7 @@ import { syncRunWroteRecords } from './syncRunWrote';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
 import { SyncObjectNotes, syncNotesOf } from './SyncOutcome';
+import { useSyncNoteText } from './syncNoteParts';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
@@ -59,6 +60,7 @@ export interface SyncHistoryDetailProps {
  */
 export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound }) => {
   const { t } = useTranslation();
+  const noteText = useSyncNoteText();
   const { selectedEntry, clearSelection, rerun } = useSyncHistoryStore();
 
   if (!selectedEntry) return null;
@@ -308,6 +310,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                         }
                       : {})}
                     testIdPrefix="sync-history"
+                    sayOther={noteText}
                   />
                 </div>
               )}

@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import { Eye, Play, RotateCw, ShieldCheck, Square } from 'lucide-react';
 import type {
   BaseMessage,
@@ -92,7 +91,7 @@ import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { operationText } from '../../utils/operationWords';
 import { orgsToPick } from '../../utils/orgFormatters';
-import { rowNoteText } from '../../utils/rowNote';
+import { useRunNoteText } from '../../utils/rowNote';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 
@@ -306,13 +305,13 @@ function excludedReasonOf(
 /** The rows of a table of failure reasons, one per object, status code and message. */
 function reasonRows(
   reasons: readonly FrozenFailureReason[],
-  t: TFunction,
+  noteText: (text: string) => string,
 ): Array<Record<string, unknown>> {
   return reasons.map((reason) => ({
     key: `${reason.objectApiName}\u0000${reason.statusCode}\u0000${reason.message}`,
     object: reason.objectApiName,
     statusCode: reason.statusCode,
-    message: rowNoteText(t, reason.message),
+    message: noteText(reason.message),
     count: reason.count,
     // What the reason means and what to do, as the other modules say it: the
     // table showed the platform's code and the org's words alone.
@@ -344,6 +343,7 @@ function purgedRows(purge: FrozenLoadReportInfo['purge']): Array<Record<string, 
  */
 export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const orgs = useOrgStore((s) => s.orgs);
   const status = useFrozenStore((s) => s.status);
   const config = useFrozenStore((s) => s.config);
@@ -749,12 +749,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       key: `${o.objectApiName}:${s.referenceId}`,
       object: o.objectApiName,
       referenceId: s.referenceId,
-      errors: s.errors.map((error) => rowNoteText(t, error)).join('; '),
+      errors: s.errors.map((error) => noteText(error)).join('; '),
     })),
   );
 
   // Why the failed records failed: the count said how many, and nothing why.
-  const failureRows = reasonRows(failureReasons(loadReport?.perObject ?? []), t);
+  const failureRows = reasonRows(failureReasons(loadReport?.perObject ?? []), noteText);
 
   // The records the target refused on fields it named and took once written
   // again without them, with the value their picklist rule declares, or in
@@ -788,7 +788,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   // whose only errors were in its purge read "Completed with errors" over a
   // report that named none.
   const purgeRows = loadReport ? purgedRows(loadReport.purge) : [];
-  const purgeFailureRows = reasonRows(purgeFailureReasons(loadReport?.purge.failures ?? []), t);
+  const purgeFailureRows = reasonRows(
+    purgeFailureReasons(loadReport?.purge.failures ?? []),
+    noteText,
+  );
   const purgeAlreadyGone = Object.entries(loadReport?.purge.alreadyGone ?? {});
   const leftUnrecorded = Object.entries(loadReport?.purge.leftUnrecorded ?? {});
   // Never sent to be deleted, the platform deleting none of them: refused,

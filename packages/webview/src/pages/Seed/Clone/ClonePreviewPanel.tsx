@@ -15,6 +15,7 @@ import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { ClonePicklistValues } from './ClonePicklistValues';
 import { isCalendarObject, invitesNoUser } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
+import { useRunNoteText } from '../../../utils/rowNote';
 import { ArrowDown } from 'lucide-react';
 
 /** Large clone threshold for showing a performance warning. */
@@ -67,6 +68,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   showActions = true,
 }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const requiredWarningId = useId();
   const notCreateableId = useId();
 
@@ -362,7 +364,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
           <ul className="flex flex-col gap-0.5">
             {heldBack.map((object) => (
               <li key={object.objectApiName} className="text-(--sf-text-primary)">
-                {object.why.join(' ')}
+                {object.why.map(noteText).join(' ')}
                 {object.wholeObject &&
                   ` ${t('seed.clone.preview.heldBackWhole', { object: object.objectApiName })}`}
               </li>

@@ -1,22 +1,18 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AutopilotRefusal } from '@sandforge/shared';
-import { translateError } from '@sandforge/shared';
-import { ErrorExplanation } from '../../../components/ui/ErrorExplanation';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { uiLocale } from '../../../utils/formatters';
-import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { PicklistsPart } from './PicklistsPart';
 import { WithoutFieldsPart } from './WithoutFieldsPart';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
-import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
 import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
+import { NodeRefusalsPart } from './NodeRefusalsPart';
 
 /**
  * The objects of utils/calendarRows.ts, whose rows left out are said in words
@@ -24,74 +20,6 @@ import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
  * fetches before it paints.
  */
 const CALENDAR_OBJECTS: ReadonlySet<string> = new Set(['Event', 'Task']);
-
-/**
- * What a refusal means and what to do about it, from the error catalogue: the
- * list said the code and the org's words, with no next step, where Forge
- * explained the same code in six languages.
- */
-const RefusalHint: React.FC<{ refusal: AutopilotRefusal }> = ({ refusal }) => {
-  const hint = useMemo(
-    () => translateError(`${refusal.statusCode}: ${refusal.message}`),
-    [refusal.statusCode, refusal.message],
-  );
-  return hint ? <ErrorExplanation hint={hint} /> : null;
-};
-
-/**
- * Why the target refused records: one line per status code and fields, with
- * how many records and the message as the target wrote it. The code comes
- * first because it is what names the problem in every language; the message
- * is in the language of the org's running user. Records held back for a
- * record type the running user cannot use take a line per record type, each
- * under the same code and field: the message tells them apart.
- */
-const RefusalList: React.FC<{
-  title: string;
-  refusals: AutopilotRefusal[];
-  testId: string;
-  /** The object whose inserts were refused: under a validation rule's refusal, the rule Review listed. */
-  objectApiName?: string;
-}> = ({ title, refusals, testId, objectApiName }) => {
-  const { t } = useTranslation();
-  const validationRules = useAutopilotStore((s) => s.validationRules);
-  return (
-    <div className="flex flex-col gap-1" data-testid={testId}>
-      <h5 className="text-xs text-text-secondary">{title}</h5>
-      <ul className="flex flex-col gap-1.5">
-        {refusals.map((refusal) => (
-          <li
-            key={`${refusal.statusCode}|${refusal.fields.join(',')}|${refusal.message}`}
-            className="flex flex-col gap-0.5 text-xs"
-          >
-            <span className="flex flex-wrap items-baseline gap-x-1.5">
-              <code className="font-mono font-semibold text-text-primary">
-                {refusal.statusCode}
-              </code>
-              {refusal.fields.length > 0 && (
-                <span className="text-text-primary">{refusal.fields.join(', ')}</span>
-              )}
-              <span className="text-text-secondary">
-                {t('common.recordCount', { count: refusal.count })}
-              </span>
-            </span>
-            <span className="wrap-break-word text-text-secondary">
-              {rowNoteText(t, refusal.message)}
-            </span>
-            {objectApiName !== undefined && (
-              <RefusedByRule
-                rules={validationRules}
-                objectApiName={objectApiName}
-                refusal={refusal}
-              />
-            )}
-            <RefusalHint refusal={refusal} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};
 
 /** Shows details of the selected node in the dependency graph. */
 export const NodeDetail: React.FC = () => {
@@ -215,14 +143,12 @@ export const NodeDetail: React.FC = () => {
       {/* Written, short of an address the target org takes for none. */}
       <WithoutFieldsPart written={selectedNode.writtenWithoutFields} />
 
-      {selectedNode.refusals && selectedNode.refusals.length > 0 && (
-        <RefusalList
-          title={t('autopilot.control.refusals')}
-          refusals={selectedNode.refusals}
-          testId="node-refusals"
-          objectApiName={selectedNode.objectApiName}
-        />
-      )}
+      <NodeRefusalsPart
+        title={t('autopilot.control.refusals')}
+        refusals={selectedNode.refusals}
+        testId="node-refusals"
+        objectApiName={selectedNode.objectApiName}
+      />
 
       {selectedNode.statusesApplied !== undefined && (
         <div className="flex flex-col gap-0.5 text-xs" data-testid="node-statuses">
@@ -233,13 +159,11 @@ export const NodeDetail: React.FC = () => {
         </div>
       )}
 
-      {selectedNode.statusRefusals && selectedNode.statusRefusals.length > 0 && (
-        <RefusalList
-          title={t('autopilot.control.statusRefusals')}
-          refusals={selectedNode.statusRefusals}
-          testId="node-status-refusals"
-        />
-      )}
+      <NodeRefusalsPart
+        title={t('autopilot.control.statusRefusals')}
+        refusals={selectedNode.statusRefusals}
+        testId="node-status-refusals"
+      />
 
       {selectedNode.lookupsFilled !== undefined && (
         <div className="flex flex-col gap-0.5 text-xs" data-testid="node-lookups-filled">
@@ -251,13 +175,11 @@ export const NodeDetail: React.FC = () => {
       )}
 
       {/* Written and left without their link: counted written, and in no failure. */}
-      {selectedNode.lookupRefusals && selectedNode.lookupRefusals.length > 0 && (
-        <RefusalList
-          title={t('autopilot.control.lookupRefusals')}
-          refusals={selectedNode.lookupRefusals}
-          testId="node-lookup-refusals"
-        />
-      )}
+      <NodeRefusalsPart
+        title={t('autopilot.control.lookupRefusals')}
+        refusals={selectedNode.lookupRefusals}
+        testId="node-lookup-refusals"
+      />
 
       {/* The records written in another currency, said as Forge's results say them. */}
       {selectedNode.currenciesReplaced && selectedNode.currenciesReplaced.length > 0 && (

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedKnowledgeOutcome, SeedKnowledgeStep, SeedObjectResult } from '@sandforge/shared';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
+import { useRunNoteText } from '../../../utils/rowNote';
 
 /** Props of a scenario's Knowledge results. */
 export interface ScenarioKnowledgeResultProps {
@@ -12,18 +13,19 @@ export interface ScenarioKnowledgeResultProps {
 }
 
 /** One step of the results: how many of those asked were done, and each not, with why. */
-const StepLine: React.FC<{ label: string; step: SeedKnowledgeStep; testId: string }> = ({
-  label,
-  step,
-  testId,
-}) => (
+const StepLine: React.FC<{
+  label: string;
+  step: SeedKnowledgeStep;
+  testId: string;
+  noteText: (text: string) => string;
+}> = ({ label, step, testId, noteText }) => (
   <div data-testid={testId}>
     <p className={step.notDone.length > 0 ? 'text-status-warning' : undefined}>{label}</p>
     {step.notDone.length > 0 && (
       <ul className="list-disc pl-4 text-(--sf-text-secondary)">
         {step.notDone.map(({ key, reason }) => (
           <li key={key} className="break-words">
-            <code>{key}</code>: {reason}
+            <code>{key}</code>: {noteText(reason)}
           </li>
         ))}
       </ul>
@@ -46,6 +48,7 @@ export const ScenarioKnowledgeResult: React.FC<ScenarioKnowledgeResultProps> = (
   articles,
 }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   if (!knowledge) return null;
   if (knowledge.skipped !== undefined && (articles?.recordsCreated ?? 0) === 0) return null;
   const { publish, links, skipped } = knowledge;
@@ -57,7 +60,7 @@ export const ScenarioKnowledgeResult: React.FC<ScenarioKnowledgeResultProps> = (
           {skipped !== undefined && (
             <div data-testid="scenario-knowledge-skipped">
               <p className="text-status-warning">{t('seed.scenario.results.knowledge.skipped')}</p>
-              <p className="break-words text-(--sf-text-secondary)">{skipped}</p>
+              <p className="break-words text-(--sf-text-secondary)">{noteText(skipped)}</p>
             </div>
           )}
           {publish && (
@@ -68,6 +71,7 @@ export const ScenarioKnowledgeResult: React.FC<ScenarioKnowledgeResultProps> = (
               })}
               step={publish}
               testId="scenario-knowledge-published"
+              noteText={noteText}
             />
           )}
           {links && (
@@ -78,6 +82,7 @@ export const ScenarioKnowledgeResult: React.FC<ScenarioKnowledgeResultProps> = (
               })}
               step={links}
               testId="scenario-knowledge-linked"
+              noteText={noteText}
             />
           )}
           {publish && publish.notDone.length > 0 && (

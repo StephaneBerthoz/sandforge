@@ -246,6 +246,36 @@ describe('RecordErrorGroups', () => {
     }
   });
 
+  it('says in the interface language why a row is linked to no record, and what has it written', async () => {
+    const refusal = 'DUPLICATE_VALUE: duplicate value found on record 001000000000001AAA.';
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <RecordErrorGroups
+          testIdPrefix="clone-result"
+          objectApiName="Contact"
+          errors={[
+            `${refusal} Not linked to the record the target names: Phone holds a phone number of ` +
+              'the range kept for fiction, which two people may share, and that record does not ' +
+              "carry this one's name. To have it written as a new record, give it another number " +
+              'in the source.',
+          ]}
+          recordsFailed={1}
+        />,
+      );
+
+      const said = await screen.findByText(/Pas lié à l'enregistrement que la cible nomme/);
+      expect(said.textContent).toContain('donnez-lui un autre numéro dans la source');
+      expect(said.textContent).toContain('duplicate value found on record');
+      expect(screen.getByTestId('clone-result-errors-Contact').textContent).not.toContain(
+        'Not linked',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('draws nothing for an object nothing refused', () => {
     const { container } = render(
       <RecordErrorGroups

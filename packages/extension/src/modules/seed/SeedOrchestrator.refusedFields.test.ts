@@ -141,6 +141,20 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
     ).toBe(true);
   });
 
+  it('leaves the forms a rule refused to their figures, which who draws them says in its own language', async () => {
+    const target = phoneRuleTarget({ rule: /^\+.*\(.*\)/ });
+    const result = await new SeedOrchestrator({
+      ...seedDeps(target.insert),
+      drawsFigures: true,
+    }).execute(template([contacts(3)]), 'org');
+
+    const [contact] = result.objectResults;
+    expect(contact.contactPointForms).toEqual([
+      { field: 'Phone', kind: 'phone', otherForm: 3, withoutField: 0 },
+    ]);
+    expect(contact.notes).toBeUndefined();
+  });
+
   it('writes every contact with its phone in another layout of the same fictional number when the rule takes it', async () => {
     // Run into a client sandbox whose rule wants a +, a ( and a ), three
     // seeded contacts went in without their phone.

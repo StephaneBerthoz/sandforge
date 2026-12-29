@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
 
 /** What React.lazy reads of a loader's answer: a `then` it hands its two callbacks. */
 export interface Thenable<T> {
@@ -63,14 +63,44 @@ export function loadOnce<T>(load: () => Promise<T>): () => Thenable<T> {
  * is running.
  */
 export function loadedNow(load: () => Thenable<unknown>): boolean {
-  let loaded = false;
+  return moduleNow(load) !== undefined;
+}
+
+/** What a loader made by {@link loadOnce} answers at once: its module, or nothing yet. */
+function moduleNow<T>(load: () => Thenable<T>): T | undefined {
+  let module: T | undefined;
   load().then(
-    () => {
-      loaded = true;
+    (loaded) => {
+      module = loaded;
     },
     () => undefined,
   );
-  return loaded;
+  return module;
+}
+
+/**
+ * The module of a loader made by {@link loadOnce}, for a part that draws
+ * without it until it is in, then with it: a text in the words it has, then in
+ * those the module brings. Nothing until then, and when it could not be
+ * fetched, which the next part that asks for it tries again.
+ */
+export function useLoaded<T extends object>(load: () => Thenable<T>): T | undefined {
+  const [module, setModule] = useState(() => moduleNow(load));
+  const waiting = module === undefined;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let drawn = true;
+    load().then(
+      (loaded) => {
+        if (drawn) setModule(loaded);
+      },
+      () => undefined,
+    );
+    return () => {
+      drawn = false;
+    };
+  }, [load, waiting]);
+  return module;
 }
 
 /** How many loads have settled so far: what a wait reads as it is drawn, for {@link onLoadSettled}. */

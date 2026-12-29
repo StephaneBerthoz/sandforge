@@ -32,7 +32,7 @@ import { invitesNoUser, isCalendarObject } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
-import { rowNoteText } from '../../../utils/rowNote';
+import { rowNoteText, useRunNoteText } from '../../../utils/rowNote';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -92,6 +92,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 }) => {
   const { save } = useFileSave();
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
 
   /** Track current pagination page per object. */
   const [objectPages, setObjectPages] = useState<Record<string, number>>({});
@@ -400,7 +401,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             {secondPass.samples.map((sample, index) => (
               <li key={index}>
                 <span className="font-mono">{sample.record}</span>
-                {` — ${sample.messages.map((message) => rowNoteText(t, message)).join(' ')}`}
+                {` — ${sample.messages.map(noteText).join(' ')}`}
               </li>
             ))}
           </ul>

@@ -297,6 +297,39 @@ describe('SyncRunOutcome', () => {
     }
   });
 
+  it('says in the language of the panel the note of a run listed with what its object was refused', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <SyncRunOutcome
+          result={runOf([
+            {
+              ...ACCOUNT,
+              success: 99,
+              failed: 1,
+              errors: [
+                'DUPLICATE_VALUE: Email',
+                'The watermark could not be saved, so the next run reads from the previous one: ' +
+                  'ENOSPC: no space left on device, write',
+              ],
+            },
+          ])}
+          org="UAT"
+          testId="sync-result"
+        >
+          <p />
+        </SyncRunOutcome>,
+      );
+      await screen.findAllByText(/Le repère n'a pas pu être enregistré/);
+      const refusals = screen.getByTestId('sync-result-refusals').textContent;
+      expect(refusals).toContain('ENOSPC: no space left on device, write');
+      expect(refusals).not.toContain('could not be saved');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('never draws in the success colour a run whose status is a success and that left something out', () => {
     const { rerender } = render(
       <SyncRunOutcome result={runOf([ACCOUNT])} org="UAT" testId="sync-result">
