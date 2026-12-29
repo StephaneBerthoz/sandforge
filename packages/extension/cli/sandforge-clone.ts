@@ -2289,18 +2289,25 @@ export function rootsLines(
     (roots.withTheirAccount ?? 0) > 0
       ? `, ${roots.withTheirAccount} of them with their person account`
       : '';
+  const earlier = roots.writtenEarlier
+    ? `, ${roots.writtenEarlier} of them by an earlier part of the run`
+    : '';
   lines.push(
     `${at.dryRun ? 'roots that would be written' : 'roots written'}: ${roots.written} of ` +
-      `${roots.read}${withTheirAccount}${linked}`,
+      `${roots.read}${earlier}${withTheirAccount}${linked}`,
   );
-  if (roots.failed.length > 0) {
-    lines.push(`roots refused: ${roots.failed.length}`);
-    for (const { id, reason } of roots.failed.slice(0, ROOTS_NAMED)) {
-      lines.push(`  ${id}: ${reason}`);
-    }
-    if (roots.failed.length > ROOTS_NAMED) {
-      lines.push(`  and ${roots.failed.length - ROOTS_NAMED} more`);
-    }
+  const refused = roots.failed.filter((root) => !root.unanswered);
+  if (refused.length > 0) {
+    lines.push(`roots refused: ${refused.length}`);
+    for (const { id, reason } of refused.slice(0, ROOTS_NAMED)) lines.push(`  ${id}: ${reason}`);
+    if (refused.length > ROOTS_NAMED) lines.push(`  and ${refused.length - ROOTS_NAMED} more`);
+  }
+  const notReached = roots.failed.filter((root) => root.unanswered).map((root) => root.id);
+  if (notReached.length > 0) {
+    lines.push(
+      `roots not written, and not refused: ${notReached.length} (${someIds(notReached)}): the run ` +
+        'stopped, or set them aside, before',
+    );
   }
   return lines;
 }

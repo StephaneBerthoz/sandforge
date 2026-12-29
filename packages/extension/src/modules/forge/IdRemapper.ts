@@ -258,6 +258,23 @@ export class IdRemapper {
   }
 
   /**
+   * Whether `oldId` maps onto a record the run wrote, in this part or in an
+   * earlier one: created, or matched by its external id and written over.
+   */
+  wasWritten(oldId: string): boolean {
+    if (this.store) {
+      const kind = this.store.mapping(oldId)?.kind;
+      return kind === 'created' || kind === 'updated';
+    }
+    return this.map.has(oldId) && !this.existing.has(oldId);
+  }
+
+  /** Whether an earlier part of the run registered what `oldId` maps onto, and this one nothing since. */
+  isOfAnEarlierPart(oldId: string): boolean {
+    return this.store?.mapping(oldId)?.earlier === true;
+  }
+
+  /**
    * Source ids mapped onto records the target already held, in registration
    * order: with a store, those an earlier part of the run wrote too.
    */

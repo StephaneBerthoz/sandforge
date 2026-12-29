@@ -523,6 +523,30 @@ describe('what a clone from records says of its roots', () => {
     ]);
   });
 
+  it('says of a clone taken up the roots its earlier part wrote, and those it stopped before apart from the refused', () => {
+    expect(rootsLines(summary({ writtenEarlier: 30 }), at).at(-1)).toBe(
+      'roots written: 37 of 37, 30 of them by an earlier part of the run',
+    );
+    const lines = rootsLines(
+      summary({
+        written: 34,
+        failed: [
+          { id: ROWS.energyOne, reason: 'not written', unanswered: true },
+          { id: ROWS.retail, reason: 'REQUIRED_FIELD_MISSING' },
+          { id: ROWS.energyTwo, reason: 'not written', unanswered: true },
+        ],
+      }),
+      at,
+    );
+    expect(lines.slice(-4)).toEqual([
+      'roots written: 34 of 37',
+      'roots refused: 1',
+      `  ${ROWS.retail}: REQUIRED_FIELD_MISSING`,
+      `roots not written, and not refused: 2 (${ROWS.energyOne}, ${ROWS.energyTwo}): the run ` +
+        'stopped, or set them aside, before',
+    ]);
+  });
+
   it('says of records named one by one those not in the source, and those their filter leaves out', () => {
     const lines = rootsLines(
       summary({

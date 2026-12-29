@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { StoredMapping } from './ForgeRunStore.js';
+import { ForgeRunStore, memoryRunFile, type StoredMapping } from './ForgeRunStore.js';
 import { IdRemapper } from './IdRemapper.js';
 
 describe('IdRemapper', () => {
@@ -168,6 +168,46 @@ describe('IdRemapper', () => {
 
       expect(remapper.createdByObject()).toEqual([
         { objectApiName: 'Account', sourceIds: ['001A'] },
+      ]);
+    });
+  });
+
+  describe('written by the run, and by which part of it', () => {
+    it('counts as written what it created or wrote over, never what it linked to', () => {
+      const remapper = new IdRemapper();
+      remapper.add('S1', 'T1', 'Account');
+      remapper.addUpdated('S2', 'T2', 'Account');
+      remapper.addExisting('S3', 'T3', 'Account');
+      expect(['S1', 'S2', 'S3', 'S4'].map((id) => remapper.wasWritten(id))).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]);
+      expect(remapper.isOfAnEarlierPart('S1')).toBe(false);
+    });
+
+    it('tells what an earlier part of the run wrote from what this one did', () => {
+      const file = memoryRunFile();
+      const first = ForgeRunStore.open(file);
+      first.beginPart(new Date());
+      first.setMapping('created', 'S1', 'T1', 'Account');
+      first.setMapping('updated', 'S2', 'T2', 'Account');
+      first.setMapping('existing', 'S3', 'T3', 'Account');
+      first.flush();
+      const second = ForgeRunStore.open(memoryRunFile(file.text()));
+      second.beginPart(new Date());
+      const remapper = new IdRemapper(second);
+      remapper.add('S4', 'T4', 'Account');
+
+      const ids = ['S1', 'S2', 'S3', 'S4', 'S5'];
+      expect(ids.map((id) => remapper.wasWritten(id))).toEqual([true, true, false, true, false]);
+      expect(ids.map((id) => remapper.isOfAnEarlierPart(id))).toEqual([
+        true,
+        true,
+        true,
+        false,
+        false,
       ]);
     });
   });

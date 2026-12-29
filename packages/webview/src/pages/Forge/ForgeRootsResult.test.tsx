@@ -140,6 +140,56 @@ describe('ForgeRootsResult', () => {
     );
   });
 
+  it('says of a clone taken up the roots its earlier part wrote, written like the others and never refused', () => {
+    render(
+      <ForgeRootsResult roots={{ ...ROOTS, writtenEarlier: 30 }} simulated={false} source="SRC" />,
+    );
+
+    expect(screen.getByTestId('forge-roots-result-written').textContent).toBe(
+      '37 of 37 written. 30 of them by an earlier part of this clone, which this one took up.',
+    );
+    expect(screen.queryByTestId('forge-roots-result-failed')).toBeNull();
+    expect(screen.queryByTestId('forge-roots-result-not-written')).toBeNull();
+  });
+
+  it('says the roots a run stopped before apart from those the target refused', () => {
+    const failed: ForgeRunRoots['failed'] = [
+      { id: '001S00000000036AAA', reason: 'not written', unanswered: true },
+      { id: '001S00000000037AAA', reason: 'not written', unanswered: true },
+    ];
+    const { rerender } = render(
+      <ForgeRootsResult roots={{ ...ROOTS, written: 35, failed }} simulated={false} source="SRC" />,
+    );
+
+    expect(screen.queryByTestId('forge-roots-result-failed')).toBeNull();
+    const left = screen.getByTestId('forge-roots-result-not-written');
+    expect(left.querySelector('p')?.textContent).toBe(
+      i18n.t('forgeRun.rootsResult.notWritten', { count: 2, formatted: '2' }),
+    );
+    expect([...left.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '001S00000000036AAA',
+      '001S00000000037AAA',
+    ]);
+    expect(screen.getByTestId('forge-roots-result-written').className).toContain('status-warning');
+
+    rerender(
+      <ForgeRootsResult
+        roots={{
+          ...ROOTS,
+          written: 34,
+          failed: [...failed, { id: '001S00000000038AAA', reason: 'REQUIRED_FIELD_MISSING' }],
+        }}
+        simulated={false}
+        source="SRC"
+      />,
+    );
+    expect(
+      [...screen.getByTestId('forge-roots-result-failed').querySelectorAll('li')].map(
+        (li) => li.textContent,
+      ),
+    ).toEqual(['001S00000000038AAA: REQUIRED_FIELD_MISSING']);
+  });
+
   it('says a simulation would write them, and that it wrote nothing', () => {
     render(<ForgeRootsResult roots={ROOTS} simulated source="SRC" />);
 

@@ -76,8 +76,14 @@ export function rootsCsv(
   if (!roots?.ids || roots.ids.length === 0) return undefined;
   const linked = new Set(result.idRemapExisting ?? []);
   const gone = new Set(roots.gone);
-  const refused = new Map(roots.failed.map(({ id, reason }) => [id, reason]));
-  const rows: Array<Array<string | number | undefined>> = roots.ids.map(({ source, target }) => {
+  // A root the run stopped before, or set aside, was refused by nothing: "not written".
+  const refused = new Map(
+    roots.failed.flatMap(({ id, reason, unanswered }) =>
+      unanswered ? [] : [[id, reason] as const],
+    ),
+  );
+  const rows: Array<Array<string | number | undefined>> = roots.ids.map((root) => {
+    const { source, target } = root;
     const reason = refused.get(source);
     const outcome = gone.has(source)
       ? 'gone from the source'
@@ -85,9 +91,11 @@ export function rootsCsv(
         ? 'refused'
         : target === undefined
           ? 'not written'
-          : linked.has(source)
-            ? 'linked to existing'
-            : 'written';
+          : root.how === 'earlierPart'
+            ? 'written by an earlier part of the run'
+            : root.how === 'linked' || linked.has(source)
+              ? 'linked to existing'
+              : 'written';
     return [roots.objectApiName, source, target, outcome, reason];
   });
   return csv([

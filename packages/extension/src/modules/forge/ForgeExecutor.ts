@@ -26,7 +26,6 @@ import type {
   ForgeReadRecords,
   ForgeRemapObjectCounts,
   ForgeRootsFrom,
-  ForgeRootsQuery,
   ForgeRunRoots,
   ForgeWrittenBetween,
   ForgeArticles,
@@ -41,7 +40,6 @@ import type {
 } from '@sandforge/shared';
 import {
   BYTES_PER_MB,
-  FORGE_ROOTS_MAX,
   FORGE_SAMPLE_DEFAULTS,
   fileCopyRefusal,
   isFileContentField,
@@ -463,6 +461,7 @@ import {
   type ForgeRootsOptions,
 } from './stages/QueryRoots.js';
 import { ROOT_PLAN_MAX_AGE_MS, keepRootPlan, rootPlanAgeMs } from './roots/rootPlanStore.js';
+import { rootsResultOf, type ChosenRoots } from './roots/rootsResult.js';
 import {
   findUnavailableRecordTypes,
   parseRecordTypeCounts,
@@ -2546,36 +2545,6 @@ interface ReadIds {
  * that pass, before the catalog or after it. See `readUnderWhatWaited`.
  */
 type ReadLate = 'at its turn' | 'before the catalog' | 'after the catalog';
-
-/**
- * The roots of a clone from records once chosen (`ExecutionState.roots`):
- * where they came from and by what query, their ids once each and the
- * SHA-256 of them, when they were read, and the bounds the read of what they
- * reach is held to.
- */
-interface ChosenRoots {
-  readonly objectApiName: string;
-  readonly from: ForgeRootsFrom;
-  readonly query?: ForgeRootsQuery;
-  readonly cap: number;
-  readonly ids: ReadonlySet<string>;
-  readonly sha256: string;
-  readonly readAt: string;
-  /** Taken from the journal of the run this one resumes, which names them already. */
-  readonly fromTheJournal: boolean;
-  /** Of a retry, the roots of the run it retries, as that run kept them: see `ForgeRunRoots.ofTheRunRetried`. */
-  readonly ofTheRunRetried?: true;
-  /** A dry run's plan too old to take up, its query read again in its place: what it held. */
-  readonly readAgain?: { roots: number; readAt: string };
-  /** The most records the run reads in all. */
-  readonly readTotal: number;
-  /** The most requests its read sends the source (`rootsReadingBound`). */
-  readonly readingBound: number;
-  /** What the source had left today, as the caller read it; absent when it would not say. */
-  readonly sourceRequestsLeft?: number;
-  /** Those named by id the filter on their object left out, once it was read: `RootsRead.ts`. */
-  outsideFilter?: readonly string[];
-}
 
 interface ExecutionState {
   /** Normalized stage configuration resolved from `ExecuteOptions`. */
@@ -12315,7 +12284,7 @@ export class ForgeExecutor {
       ...(mayHaveBeenWritten.length > 0 ? { mayHaveBeenWritten } : {}),
       ...(state.cutShort.size > 0 ? { cutShort: [...state.cutShort] } : {}),
       ...sampleResultOrNothing(this.sampleResultOf(state)),
-      ...(state.roots ? { roots: this.rootsResultOf(state, state.roots) } : {}),
+      ...(state.roots ? { roots: rootsResultOf(state, state.roots, withTheirRecord) } : {}),
       ...(state.roots && state.readRequests !== undefined
         ? { reads: { source: state.readRequests } }
         : {}),
@@ -12348,98 +12317,6 @@ export class ForgeExecutor {
     return {
       origin: { roots: rootRows, under, named: read - rootRows - under },
       ...(readUnder && readUnder.size > 0 ? { readUnder: [...readUnder] } : {}),
-    };
-  }
-
-  /**
-   * What a clone from records did of its roots: those it set out with, read,
-   * gone from the source since they were chosen, written — would be, on a
-   * dry run —, linked to a record the target held, and refused, each with the
-   * first word its object's errors give.
-   */
-  private rootsResultOf(state: ExecutionState, roots: ChosenRoots): ForgeRunRoots {
-    const gone: string[] = [];
-    const outsideFilter = new Set(roots.outsideFilter);
-    const failed: ForgeRunRoots['failed'] = [];
-    let read = 0;
-    let written = 0;
-    let linked = 0;
-    const reason =
-      state.errors
-        .find((error) => error.objectApiName === roots.objectApiName)
-        ?.samples.flatMap((sample) => sample.messages)[0] ?? 'not written';
-    const updated = new Set(state.remapper.updatedSourceIds());
-    // A person account's contact goes in with its account, never on its own:
-    // a root of it is written so, or would be, on a dry run that holds it.
-    const withTheirRecord = new Set(withTheirRecordOf(state));
-    const rootRows = new Map(
-      (state.preread.get(roots.objectApiName)?.records ?? []).map((row) => [
-        String(row['Id']),
-        row,
-      ]),
-    );
-    const withTheirAccountOnADryRun = (id: string): boolean => {
-      const row = rootRows.get(id);
-      return (
-        state.simulated !== null &&
-        roots.objectApiName === CONTACT &&
-        row !== undefined &&
-        isPersonAccountRow(row) &&
-        !state.contactsOnTheirOwn.has(id) &&
-        typeof row['AccountId'] === 'string' &&
-        state.remapper.wasCreated(row['AccountId'])
-      );
-    };
-    let withTheirAccount = 0;
-    // Each root with its copy in the target, as the results export them and
-    // a retry takes them up; a dry run's copies are none.
-    const ids: NonNullable<ForgeRunRoots['ids']> = [];
-    const named = (id: string, copied: boolean): void => {
-      if (ids.length >= FORGE_ROOTS_MAX) return;
-      const target = copied && state.simulated === null ? state.remapper.get(id) : undefined;
-      ids.push(target !== undefined ? { source: id, target } : { source: id });
-    };
-    for (const id of roots.ids) {
-      if (!state.idsRead.has(id)) {
-        if (!outsideFilter.has(id)) gone.push(id);
-        named(id, false);
-        continue;
-      }
-      read++;
-      if (state.remapper.wasCreated(id) || updated.has(id)) {
-        written++;
-        named(id, true);
-      } else if (withTheirRecord.has(id) || withTheirAccountOnADryRun(id)) {
-        written++;
-        withTheirAccount++;
-        named(id, true);
-      } else if (state.remapper.isExisting(id)) {
-        linked++;
-        named(id, true);
-      } else {
-        failed.push({ id, reason });
-        named(id, false);
-      }
-    }
-    return {
-      objectApiName: roots.objectApiName,
-      from: roots.from,
-      ...(roots.query ? { query: { ...roots.query } } : {}),
-      cap: roots.cap,
-      asked: roots.ids.size,
-      read,
-      gone,
-      ...(outsideFilter.size > 0 ? { outsideFilter: [...outsideFilter] } : {}),
-      written,
-      linked,
-      failed,
-      sha256: roots.sha256,
-      readAt: roots.readAt,
-      ...(roots.readAgain ? { readAgain: { ...roots.readAgain } } : {}),
-      ...(withTheirAccount > 0 ? { withTheirAccount } : {}),
-      ids,
-      ...(roots.ids.size > ids.length ? { idsLeftOut: roots.ids.size - ids.length } : {}),
-      ...(roots.ofTheRunRetried ? { ofTheRunRetried: true as const } : {}),
     };
   }
 
@@ -12478,6 +12355,10 @@ export class ForgeExecutor {
       ...unattributedCountOf(state.store),
       remapByObject: state.remapper.countsByObject(),
       ...requestsOfTheRun(state, requestsNow),
+      // Of its roots, a bounded few, the copies are named, read in the journal.
+      ...(state.roots
+        ? { roots: rootsResultOf(state, state.roots, withTheirRecordOf(state)) }
+        : {}),
       remapInJournal: true,
     };
   }

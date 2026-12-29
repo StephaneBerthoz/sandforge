@@ -6556,10 +6556,12 @@
       "readAgain_other": "シミュレーションの {{formatted}} 件 ({{at}} に読み取り) は 1 日以上前のものでした。クエリをもう一度読み取り、{{read}} 件が選ばれました。",
       "written": "{{read}} 件中 {{written}} 件を書き込みました。",
       "wouldWrite": "{{read}} 件中 {{written}} 件が書き込まれる予定です。何も書き込まれていません。",
+      "writtenEarlier_other": "うち {{formatted}} 件は、このクローンが引き継いだ前の回で書き込まれたものです。",
       "linked_other": "{{formatted}} 件はターゲットにあったレコードに関連付けました。",
       "withTheirAccount_other": "{{formatted}} 件は個人取引先と一緒に書き込みました。",
       "gone_other": "{{formatted}} 件は選ばれた後に {{source}} からなくなりました。書き込まれていませんが、失敗ではありません。",
       "failed_other": "{{formatted}} 件はターゲットに拒否されました:",
+      "notWritten_other": "{{formatted}} 件は書き込まれていません。ターゲットに拒否されたのではなく、その前に実行が停止したか、対象から外されました。",
       "reads_other": "それらから届くものの読み取りで {{source}} に {{formatted}} 件のリクエストを送りました。",
       "export": "ルートとそのコピーをエクスポート (CSV)",
       "origin": {

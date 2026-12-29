@@ -84,8 +84,9 @@ export interface ForgeRootsResultProps {
 /**
  * What a clone from the records a query chose did of them, on its results:
  * where they came from — the query, read now, or its simulation's, taken up —
- * and when; how many it wrote of those it read, linked to a record the
- * target held, and refused, each with its reason; those the source no longer
+ * and when; how many it wrote of those it read, those an earlier part of it
+ * wrote among them, linked to a record the target held, and refused, each
+ * with its reason; those it stopped before or set aside; those the source no longer
  * holds, which are no failure; then what reading what they reach sent the
  * source, and per object how its records came in: as roots, under a record
  * of the clone, or named by one — a parent read by id brings its other
@@ -103,6 +104,8 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
   const { t } = useTranslation();
   const titleId = useId();
   const complete = roots.failed.length === 0;
+  const refused = roots.failed.filter((failure) => !failure.unanswered);
+  const notWritten = roots.failed.filter((failure) => failure.unanswered);
   const objects = (readByObject ?? [])
     .map((object) => ({ object, words: objectWords(t, object) }))
     .filter((entry): entry is { object: ForgeReadRecords; words: string } => !!entry.words);
@@ -142,6 +145,11 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
           written: n(roots.written),
           read: n(roots.read),
         })}
+        {(roots.writtenEarlier ?? 0) > 0 &&
+          ` ${t('forgeRun.rootsResult.writtenEarlier', {
+            count: roots.writtenEarlier,
+            formatted: n(roots.writtenEarlier ?? 0),
+          })}`}
         {roots.linked > 0 &&
           ` ${t('forgeRun.rootsResult.linked', { count: roots.linked, formatted: n(roots.linked) })}`}
         {(roots.withTheirAccount ?? 0) > 0 &&
@@ -159,19 +167,34 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
           })}
         </p>
       )}
-      {roots.failed.length > 0 && (
+      {refused.length > 0 && (
         <div data-testid="forge-roots-result-failed">
           <p>
             {t('forgeRun.rootsResult.failed', {
-              count: roots.failed.length,
-              formatted: n(roots.failed.length),
+              count: refused.length,
+              formatted: n(refused.length),
             })}
           </p>
           <ul className="mt-1 flex flex-col gap-0.5 font-mono">
-            {roots.failed.slice(0, 20).map((failure) => (
+            {refused.slice(0, 20).map((failure) => (
               <li key={failure.id}>
                 {failure.id}: {failure.reason}
               </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {notWritten.length > 0 && (
+        <div data-testid="forge-roots-result-not-written">
+          <p>
+            {t('forgeRun.rootsResult.notWritten', {
+              count: notWritten.length,
+              formatted: n(notWritten.length),
+            })}
+          </p>
+          <ul className="mt-1 flex flex-col gap-0.5 font-mono">
+            {notWritten.slice(0, 20).map((failure) => (
+              <li key={failure.id}>{failure.id}</li>
             ))}
           </ul>
         </div>

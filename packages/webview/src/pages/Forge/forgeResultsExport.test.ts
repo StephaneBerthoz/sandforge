@@ -736,6 +736,35 @@ describe('the roots of a clone from records with their copies, as a CSV file', (
     ]);
   });
 
+  it('names the copies an earlier part of the run wrote or it linked to, as the run says it, and what it never reached as not written', () => {
+    const taken: typeof roots = {
+      ...roots,
+      asked: 4,
+      read: 4,
+      gone: [],
+      written: 2,
+      writtenEarlier: 1,
+      linked: 1,
+      failed: [{ id: '001000000000004AAA', reason: 'not written', unanswered: true }],
+      ids: [
+        { source: '001000000000001AAA', target: '001000000000101AAA', how: 'earlierPart' },
+        { source: '001000000000002AAA', target: '001000000000102AAA' },
+        { source: '001000000000003AAA', target: '001000000000103AAA', how: 'linked' },
+        { source: '001000000000004AAA' },
+      ],
+    };
+    // The run's ids are in its journal: its result lists none it linked to.
+    // Of a run taken up it lists those its earlier part wrote among them.
+    for (const idRemapExisting of [undefined, ['001000000000001AAA', '001000000000003AAA']]) {
+      expect(rootsCsv({ roots: taken, idRemapExisting })?.split('\n').slice(1)).toEqual([
+        '"Account","001000000000001AAA","001000000000101AAA","written by an earlier part of the run",""',
+        '"Account","001000000000002AAA","001000000000102AAA","written",""',
+        '"Account","001000000000003AAA","001000000000103AAA","linked to existing",""',
+        '"Account","001000000000004AAA","","not written",""',
+      ]);
+    }
+  });
+
   it('says how many roots the result leaves out, and gives no file of a result that names none', () => {
     expect(
       rootsCsv({ roots: { ...roots, idsLeftOut: 12 } })

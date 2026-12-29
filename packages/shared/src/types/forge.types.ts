@@ -3439,7 +3439,12 @@ export interface ForgeRunRoots {
   outsideFilter?: string[];
   written: number;
   linked: number;
-  failed: Array<{ id: string; reason: string }>;
+  /**
+   * The roots neither written nor linked, each with why. `unanswered` when the
+   * target refused none of its object's records: the run stopped, or set the
+   * root aside, before it wrote it.
+   */
+  failed: Array<{ id: string; reason: string; unanswered?: true }>;
   sha256: string;
   readAt: string;
   /**
@@ -3448,6 +3453,12 @@ export interface ForgeRunRoots {
    * were, and when they were read. Absent when no such plan was given.
    */
   readAgain?: { roots: number; readAt: string };
+  /**
+   * Of `written`, the roots an earlier part of the run wrote, in a run that
+   * took up one that stopped: in the target before this part began. Absent
+   * when there were none.
+   */
+  writtenEarlier?: number;
   /**
    * Of `written`, the roots the platform wrote with their person account,
    * which the run wrote in their place — a contact of a person account is
@@ -3461,9 +3472,11 @@ export interface ForgeRunRoots {
    * refused or not written, and none on a dry run. What the results export
    * as the roots' copies, and what a retry writes again when the journal of
    * the run it retries is gone. At most `FORGE_ROOTS_MAX`, the most roots a
-   * run takes; absent from a result kept before runs named them.
+   * run takes; absent from a result kept before runs named them. `how` tells
+   * a copy this part of the run did not write: one it linked to, or one an
+   * earlier part wrote.
    */
-  ids?: Array<{ source: string; target?: string }>;
+  ids?: Array<{ source: string; target?: string; how?: 'linked' | 'earlierPart' }>;
   /** The roots `ids` leaves out past `FORGE_ROOTS_MAX`; absent when it names them all. */
   idsLeftOut?: number;
   /**

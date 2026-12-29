@@ -15,6 +15,7 @@ import { forgeExecuteOptions, type ForgeRunOptions } from './ForgeOrchestrator.j
 import { GraphDiscoveryService } from './GraphDiscoveryService.js';
 import { isForgeRunGateError } from './ForgeRunGate.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 import { keepRootPlan, openRootPlan } from './roots/rootPlanStore.js';
 import { rootsSha256 } from './stages/QueryRoots.js';
@@ -676,6 +677,109 @@ describe('a clone from the records a query chooses', () => {
       sha256: rootsSha256([account(1), account(2)]),
     });
     expect(org.answered.get('Account')).not.toContain(account(4));
+  });
+
+  it.each([
+    { ids: 'named by its result', summaryBound: undefined },
+    { ids: 'left in its journal, past what its result names', summaryBound: 0 },
+  ])(
+    'says of a resume the roots an earlier part wrote written by it, with their copies, their ids $ids',
+    async ({ summaryBound }) => {
+      const org = energyOrg();
+      const graph = queryRootsGraph(org, 'Account', ['Account', 'Contact', 'Opportunity']);
+      const query = "SELECT Id FROM Account WHERE Industry = 'Energy'";
+      const file = memoryRunFile();
+      const stream = (from: typeof file) => ({
+        store: ForgeRunStore.open(from),
+        ...(summaryBound !== undefined ? { summaryBound } : {}),
+      });
+      // Cut short once its accounts are in the target.
+      const first = await run(org, graph, recordsConfig(query), {
+        runOptions: { stream: stream(file) },
+        deps: (executor) => ({
+          insertRecords: async (orgId, object, rows) => {
+            const answers = await org.deps().insertRecords(orgId, object, rows);
+            executor().abort();
+            return answers;
+          },
+        }),
+      });
+      expect(String(first.error)).toMatch(/aborted/);
+      expect(org.inserted.get('Account')).toHaveLength(2);
+      const copies = [account(1), account(2)].map((source) => ({
+        source,
+        target: ForgeRunStore.open(memoryRunFile(file.text())).targetOf(source),
+      }));
+      expect(copies.every(({ target }) => /^001T/.test(String(target)))).toBe(true);
+
+      const { summary, error } = await run(org, graph, recordsConfig(query), {
+        runOptions: { stream: stream(memoryRunFile(file.text())) },
+      });
+
+      expect(error).toBeUndefined();
+      expect(org.inserted.get('Account')).toHaveLength(2);
+      expect(org.inserted.get('Contact')?.length).toBeGreaterThan(0);
+      expect(summary?.roots).toMatchObject({
+        asked: 2,
+        read: 2,
+        written: 2,
+        writtenEarlier: 2,
+        linked: 0,
+        failed: [],
+        ids: copies.map((copy) => ({ ...copy, how: 'earlierPart' })),
+      });
+    },
+  );
+
+  it('names the copies of the roots of a run whose ids are left in its journal', async () => {
+    const org = energyOrg();
+    const graph = queryRootsGraph(org, 'Account', ['Account', 'Contact']);
+    const { summary, error } = await run(
+      org,
+      graph,
+      recordsConfig("SELECT Id FROM Account WHERE Industry = 'Energy'"),
+      {
+        runOptions: {
+          stream: { store: ForgeRunStore.open(memoryRunFile()), summaryBound: 0 },
+        },
+      },
+    );
+    expect(error).toBeUndefined();
+    expect(summary?.remapInJournal).toBe(true);
+    expect(summary?.roots).toMatchObject({ read: 2, written: 2, failed: [] });
+    expect(summary?.roots?.writtenEarlier).toBeUndefined();
+    expect(summary?.roots?.ids?.map((root) => String(root.target).slice(0, 4))).toEqual([
+      '001T',
+      '001T',
+    ]);
+  });
+
+  it('says of the roots a run stopped before that they are not written, never that the target refused them', async () => {
+    const org = energyOrg();
+    const graph = queryRootsGraph(org, 'Account', ['Account', 'Contact']);
+    let stopped: ExecutionSummary | undefined;
+    const executor = new ForgeExecutor(org.deps());
+    const config = recordsConfig("SELECT Id FROM Account WHERE Industry = 'Energy'");
+    const options = forgeExecuteOptions(
+      graph,
+      config,
+      { beforeWrite: async () => executor.abort() },
+      () => [],
+    );
+    await executor
+      .execute(graph, 'src', 'tgt', () => {}, options)
+      .catch((error: unknown) => {
+        stopped = partialSummaryOf(error);
+      });
+    expect(org.inserted.size).toBe(0);
+    expect(stopped?.roots).toMatchObject({
+      read: 2,
+      written: 0,
+      failed: [
+        { id: account(1), reason: 'not written', unanswered: true },
+        { id: account(2), reason: 'not written', unanswered: true },
+      ],
+    });
   });
 
   it('refuses to resume a run from records whose journal names no roots', async () => {
