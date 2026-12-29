@@ -251,7 +251,11 @@ import {
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
-import { namesInTextsLines, pastWords } from '../src/modules/dataops/namesInTexts.js';
+import {
+  NAME_ALONE_STAYS,
+  namesInTextsLines,
+  pastWords,
+} from '../src/modules/dataops/namesInTexts.js';
 
 const HELP = `sandforge autopilot — run an Autopilot copy between two orgs, without the editor.
 
@@ -296,12 +300,12 @@ Options:
                          plan names; one that says what the person chose, an
                          opt-out or a consent, is copied under every one. In a
                          one-line text, emails, phones, the full names of the
-                         people the run copies, the first name alone of those
+                         people the run copies, their last name after a title
+                         such as Mrs, the first or last name alone of those
                          its record points at and the company it is tied to are
-                         replaced; a last name alone, the first name alone of
-                         someone the record is not about, the name of someone
-                         the run does not copy and a field SandForge does not
-                         recognize are copied. Those names
+                         replaced; any other first or last name alone, the name
+                         of someone the run does not copy and a field SandForge
+                         does not recognize are copied. Those names
                          are read before the first write, a request for every
                          2,000 records of a selected object and for every 200
                          of one read by id, and --dry-run says how many
@@ -2326,8 +2330,8 @@ export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
     lines.push(
       'names it would read them for: the people and the companies it copies, read before the ' +
         `first write from ${from.join(', ')} record(s), in ${texts.requests} request(s) to the ` +
-        'source besides those of the records (a last name alone stays, and so do the first name ' +
-        'alone of someone the record is not about and the name of someone the run does not copy)',
+        `source besides those of the records (${NAME_ALONE_STAYS}, and so does the name of ` +
+        'someone the run does not copy)',
     );
   }
   if (texts.past) {

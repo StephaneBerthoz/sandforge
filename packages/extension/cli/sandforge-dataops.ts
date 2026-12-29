@@ -391,9 +391,10 @@ verify reads again, by Id, the records whose values a masking kept before it
 wrote — the snapshot a run printed, or the set of a run in slices — and says,
 per object and field, the records still holding a value they held (values
 left), and the text fields of a record holding an address, a phone number by
-its last 8 digits, the full name of someone the masking anonymized, or the
-first name alone of someone the record is about (found elsewhere); records the
-org no longer gives back, or not read, are counted apart. It reads only, at
+its last 8 digits, the full name of someone the masking anonymized or their
+last name after a title such as Mrs, or the first or last name alone of
+someone the record is about (found elsewhere); records the org no longer
+gives back, or not read, are counted apart. It reads only, at
 most --max-requests requests, its connection among them (default: 1000; 8 at
 least, exit 2 below), and the attestation --out writes
 holds counts and names, never a value nor a record Id: the SHA-256 of its JSON

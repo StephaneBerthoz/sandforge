@@ -66,8 +66,9 @@ describe('anonymizationWords', () => {
       'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
         'phone numbers, birthdates, addresses, websites, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers, the record's own names, the full names of the run's " +
-        'other people and the company the record is tied to. Copied as they are: in a text, a ' +
-        'last name alone, the first name alone of someone the record is not about, the name of ' +
+        'other people and the company the record is tied to. Copied as they are: in a text, the ' +
+        'first or last name alone of someone the record is not about (but for a last name after a ' +
+        'title such as Mrs), the name of ' +
         'someone whose record the run does not read, a postal address, ' +
         'a date and most links; in a one-line text, a phone number written as digits in a row; ' +
         'and any field SandForge does not recognize. ' +
@@ -243,8 +244,8 @@ describe('personalDataWords', () => {
 
   it('promises of the mode everything what SandForge recognizes, less those taken out of it, and says what stays', () => {
     const left =
-      '; copied as they are: in a text, a last name alone, the first name alone of ' +
-      'someone the record is not about and the name of someone whose record the clone does not read, and any field SandForge does not recognize';
+      '; copied as they are: in a text, the first or last name alone of someone the record is ' +
+      'not about (but for a last name after a title such as Mrs) and the name of someone whose record the clone does not read, and any field SandForge does not recognize';
     expect(personalDataWords([], { mode: 'everything', copied: {} })).toBe(
       'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
         `recognizes${left}`,

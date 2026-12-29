@@ -57,8 +57,9 @@
  *   Never one the write matches on, the target holds unique or a constant
  *   mapping writes;
  * - in every text, the first and last name together of the people of the
- *   configuration's other records, the first name alone of those the row
- *   points at, and the companies it is tied to, by the pseudonyms their own
+ *   configuration's other records, the last name after a title, "Mme
+ *   Dupont", the first or the last name alone of those the row points at, and
+ *   the companies it is tied to, by the pseudonyms their own
  *   records take (`SyncNames`).
  *
  * Nothing is written to the source: Sync writes the target only, and the

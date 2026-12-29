@@ -274,8 +274,8 @@ describe('ReviewAnonymizationTab', () => {
           'birthdate under a name such as DOB__c and texts',
       );
       expect(said).toContain(
-        'A last name alone, the first name alone of someone the record is not about, the name ' +
-          'of someone the clone does not copy, a postal ' +
+        'The first or last name alone of someone the record is not about (but for a last name ' +
+          'after a title such as Mrs), the name of someone the clone does not copy, a postal ' +
           'address and any field SandForge does not recognize stay',
       );
     } finally {

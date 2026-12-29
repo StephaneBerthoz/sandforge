@@ -34,6 +34,11 @@ interface ModeWords {
   left: string;
 }
 
+/** What a text keeps of the names of the run's own people, in a list of what stays. */
+const NAME_ALONE_LEFT =
+  'the first or last name alone of someone the record is not about (but for a last name after a ' +
+  'title such as Mrs)';
+
 const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
   standard: {
     replaced:
@@ -53,7 +58,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       "record's own names, the full names of the run's other people and the company the record " +
       'is tied to',
     left:
-      'in a text, a last name alone, the first name alone of someone the record is not about, the ' +
+      `in a text, ${NAME_ALONE_LEFT}, the ` +
       'name of someone whose record the run does not read, a postal address, a date and most links; ' +
       'in a one-line text, a phone number written as digits in a row; and any field SandForge does ' +
       'not recognize',
@@ -409,8 +414,8 @@ export function personalDataWords(
     return (
       'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
       `recognizes${left ? `, but for ${countWords(copied)} left out of the selection` : ''}; ` +
-      `copied as they are: ${choices}in a text, a last name alone, the first name alone of someone the ` +
-      'record is not about and the name of someone whose record the clone does not read, and ' +
+      `copied as they are: ${choices}in a text, ${NAME_ALONE_LEFT} and the name of someone whose ` +
+      'record the clone does not read, and ' +
       NOT_RECOGNIZED
     );
   }

@@ -122,8 +122,9 @@ describe('ReviewWholeOrgNotes', () => {
     renderNotes({ anonymizePII: true, anonymizationMode: 'everything' }, allSelected());
 
     expect(said()).toBe(
-      'The fields discovery named personal are anonymized. Copied as they are: in a text, a ' +
-        'last name alone, the first name alone of someone the record is not about, the name of ' +
+      'The fields discovery named personal are anonymized. Copied as they are: in a text, the ' +
+        'first or last name alone of someone the record is not about (but for a last name after a ' +
+        'title such as Mrs), the name of ' +
         'someone whose record the clone does not read and a postal ' +
         'address, and any field SandForge does not recognize.',
     );

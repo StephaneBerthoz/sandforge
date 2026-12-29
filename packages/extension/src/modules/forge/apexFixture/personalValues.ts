@@ -3,9 +3,9 @@
  * text still holds one of them.
  *
  * A clone reads the texts of a record for that record's own name, email and
- * phone, and for the full names of the run's other people (`ForgeAnonymizer`):
- * a case whose subject says its contact's last name alone keeps it. A class
- * goes into a repository, where nothing is verified after: its texts are
+ * phone, and for the names of the run's other people (`ForgeAnonymizer`): a
+ * case whose subject says the last name alone of someone it does not point at
+ * keeps it. A class goes into a repository, where nothing is verified after: its texts are
  * looked at against every personal value of every record read.
  */
 import {

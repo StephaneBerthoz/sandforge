@@ -114,8 +114,8 @@ export type MaskingToReadAs = 'sender' | 'words';
  *   The run leaves it there on purpose, "Microsoft Teams" is a tool in the
  *   other texts.
  * - `words`: a first and a last name that a sentence may say too, "please mark
- *   stone", or a first name alone that is a word or a town as well, on a
- *   record about its person.
+ *   stone", or a first or a last name alone that is a word or a town as well,
+ *   on a record about its person.
  */
 export interface MaskingToReadAgain {
   fieldApiName: string;

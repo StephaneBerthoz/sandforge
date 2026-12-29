@@ -5,8 +5,9 @@ describe('namesInTextsLines', () => {
   it('says whose names the texts were read for: those of the records the run copies', () => {
     expect(namesInTextsLines({ people: 1234, companies: 56 }, false)).toEqual([
       'texts read for the names of the run: 1234 people by first and last name, 56 company name(s) ' +
-        'on the records tied to them (a last name alone stays, and so do the first name alone of ' +
-        'someone the record is not about and the name of someone the run does not copy)',
+        'on the records tied to them (the first or last name alone of someone the record is not ' +
+        'about stays, but for a last name after a title such as Mrs, and so does the name of ' +
+        'someone the run does not copy)',
     ]);
     expect(namesInTextsLines({ people: 1, companies: 0 }, true)[0]).toMatch(
       /^texts it would read for the names of the run: 1 people/,
@@ -18,8 +19,8 @@ describe('namesInTextsLines', () => {
     expect(namesInTextsLines(report, false)).toEqual([
       'texts read for the names read in the source: 1234 people by first and last name, ' +
         '56 company name(s) on the records tied to them, those of records the run does not copy ' +
-        'included (a last name alone stays, and so do the first name alone of someone the record ' +
-        'is not about and a name the run did not read)',
+        'included (the first or last name alone of someone the record is not about stays, but for ' +
+        'a last name after a title such as Mrs, and so does a name the run did not read)',
     ]);
     expect(namesInTextsLines(report, true)[0]).toMatch(
       /^texts it would read for the names read in the source: 1234 people/,

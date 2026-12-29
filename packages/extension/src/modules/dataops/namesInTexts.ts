@@ -42,6 +42,11 @@ export function namesInTextsOf(
   };
 }
 
+/** What a text keeps of the names a run holds, said as a clause the rest of what stays follows. */
+export const NAME_ALONE_STAYS =
+  'the first or last name alone of someone the record is not about stays, but for a last name ' +
+  'after a title such as Mrs';
+
 /**
  * Whose names a run read its texts for, and what a text keeps of a name
  * whatever the run holds: those of whole tables (`NamesInTexts.wholeTables`),
@@ -51,16 +56,12 @@ const WHOSE = {
   wholeTables: {
     of: 'the names read in the source',
     besides: ', those of records the run does not copy included',
-    stays:
-      'a last name alone stays, and so do the first name alone of someone the record is not ' +
-      'about and a name the run did not read',
+    stays: `${NAME_ALONE_STAYS}, and so does a name the run did not read`,
   },
   run: {
     of: 'the names of the run',
     besides: '',
-    stays:
-      'a last name alone stays, and so do the first name alone of someone the record is not ' +
-      'about and the name of someone the run does not copy',
+    stays: `${NAME_ALONE_STAYS}, and so does the name of someone the run does not copy`,
   },
 } as const;
 

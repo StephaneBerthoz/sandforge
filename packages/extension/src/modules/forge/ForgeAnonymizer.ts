@@ -165,8 +165,8 @@ export function shortTextsLine(ofWholeTables: boolean): string {
     'email or phone, each replaced where it stands, a first ' +
     'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
     'is no common word; any other code or number stays as read. Every text is read as well for ' +
-    `the full name of ${people}, the first name alone of those its record points at, and the ` +
-    `company it is tied to; ${stays}: --verify --values looks for the names of the run in the copies`
+    `the full name of ${people}, their last name after a title such as Mrs, the first or last ` +
+    `name alone of those its record points at, and the company it is tied to; ${stays}: --verify --values looks for the names of the run in the copies`
   );
 }
 
