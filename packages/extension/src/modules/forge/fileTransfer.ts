@@ -11,6 +11,8 @@ import * as z from 'zod';
 import type { InsertResult } from './ForgeExecutor.js';
 import { FILE_BODY_FIELDS, type FileBodyObject } from './stages/FileCopier.js';
 import { formatSaveError, toSaveOutcome } from '../../core/common/existingRecordMatch.js';
+import { isAuthError } from '../../core/common/isAuthError.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { isRecordId } from '../dataops/RecordRemoval.js';
 
 /** The part of a jsforce connection moving a file needs. */
@@ -88,6 +90,11 @@ export async function readFileBody(
 /**
  * Write one record carrying a file's content, alone in its request: the most
  * Salesforce takes of a JSON body is what one file may be.
+ *
+ * @throws What the call threw when it is no answer about the file: no
+ *   connection, one that broke, a session over, no API request left. Handed
+ *   back as a refusal, it was neither waited for nor taken for the end of the
+ *   target, and a file the org may hold was said not to be there.
  */
 export async function insertFile(
   transport: FileTransport,
@@ -104,6 +111,7 @@ export async function insertFile(
     const outcome = toSaveOutcome(answer, objectApiName);
     return { id: outcome.id, success: outcome.success, errors: outcome.errors };
   } catch (err) {
+    if (whatTheWriteLeft(err) !== 'not-written' || isAuthError(err)) throw err;
     // A refused record comes back as an error answer, not as a save result.
     return { id: '', success: false, errors: [formatSaveError(err)] };
   }

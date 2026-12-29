@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { forgeRunCreatedRecords } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
@@ -9,7 +9,9 @@ import type {
   ForgeProgressEvent,
   InsertResult,
 } from './ForgeExecutor.js';
-import { ForgeFilesRefusedError } from './stages/FileCopier.js';
+import { ForgeFilesRefusedError, type FileBodyObject } from './stages/FileCopier.js';
+import { insertFile } from './fileTransfer.js';
+import { ForgeTargetLostError } from './targetWatch.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
 import { callsInFlight } from './ForgeInFlight.js';
 import { partialSummaryOf } from './interruptedRun.js';
@@ -1032,6 +1034,101 @@ describe('ForgeExecutor, built on a run that did not copy every file', () => {
     expect(summary.failedCount).toBe(1);
     expect(summary.mayHaveBeenWritten).toEqual([
       { objectApiName: 'ContentVersion', sourceIds: [DOCUMENT] },
+    ]);
+  });
+});
+
+describe('ForgeExecutor, a target no call reaches as it copies files', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /**
+   * The orgs above, their files written by the insert the panel and the
+   * command line send (`insertFile`), whose first `refused` calls find no
+   * address for the target.
+   */
+  function orgsOutOfReach(refused: number) {
+    const orgs = fakeOrgs();
+    const write = orgs.deps.insertFile;
+    let calls = 0;
+    const deps: ForgeExecutorDeps = {
+      ...orgs.deps,
+      insertFile: (org, object, record) =>
+        insertFile(
+          {
+            request: async ({ url, body }) => {
+              calls++;
+              if (calls <= refused) {
+                throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' });
+              }
+              return write(org, String(url.split('/').pop()), JSON.parse(String(body)));
+            },
+          },
+          object as FileBodyObject,
+          record,
+        ),
+    };
+    return { ...orgs, deps, calls: () => calls };
+  }
+
+  it('waits for it as it does for a row, says so, and copies every file', async () => {
+    const orgs = orgsOutOfReach(3);
+    const said: string[] = [];
+
+    const running = new ForgeExecutor(orgs.deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      ({ message }) => {
+        if (message.startsWith('[waiting] ')) said.push(message);
+      },
+      { ...SCOPED, files: FILES },
+    );
+    await vi.runAllTimersAsync();
+    const summary = await running;
+
+    expect(said).toHaveLength(3);
+    expect(said[0]).toMatch(
+      /^\[waiting\] Files: a call never reached the target \(getaddrinfo ENOTFOUND\)\. Sent again in [12] s \(1 of 3\)\.$/,
+    );
+    expect(summary.failedCount).toBe(0);
+    expect(orgs.writes.filter((write) => write.startsWith('file '))).toEqual([
+      'file ContentVersion',
+      'file Attachment',
+    ]);
+    expect(orgs.calls()).toBe(5);
+  });
+
+  it('stops once it is given up on, and the part that takes the run up copies the files left', async () => {
+    const orgs = orgsOutOfReach(4);
+    const disk = memoryRunFile();
+    const store = ForgeRunStore.open(disk);
+    const options: ExecuteOptions = { ...SCOPED, files: FILES };
+
+    const running = new ForgeExecutor(orgs.deps)
+      .execute(GRAPH, 'src', 'tgt', () => undefined, { ...options, stream: { store } })
+      .catch((err: unknown) => err);
+    await vi.runAllTimersAsync();
+    expect(await running).toBeInstanceOf(ForgeTargetLostError);
+    store.close();
+    // The first file four times, and none after it.
+    expect(orgs.calls()).toBe(4);
+    expect(orgs.writes).toEqual(['insert Account', 'insert Contact']);
+
+    const again = ForgeRunStore.open(memoryRunFile(disk.text()));
+    const taking = new ForgeExecutor(orgs.deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      ...options,
+      stream: { store: again },
+    });
+    await vi.runAllTimersAsync();
+    const resumed = await taking;
+    again.close();
+
+    expect(resumed.failedCount).toBe(0);
+    expect(orgs.writes.slice(2)).toEqual([
+      'file ContentVersion',
+      'insert ContentDocumentLink',
+      'file Attachment',
     ]);
   });
 });

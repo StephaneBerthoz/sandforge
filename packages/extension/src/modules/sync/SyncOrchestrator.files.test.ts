@@ -1380,6 +1380,29 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     });
   });
 
+  it('says which files may be in the target when the connection broke once they were sent', async () => {
+    const insertFile = orgs.copy.insertFile;
+    orgs.copy.insertFile = vi
+      .fn(insertFile)
+      .mockImplementationOnce(async (...args: Parameters<FileCopyDeps['insertFile']>) => {
+        await insertFile(...args);
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      });
+
+    const result = await orchestrator().execute(config());
+
+    expect(result.status).toBe('partial');
+    expect(result.objectResults[0].files).toMatchObject({ copied: 1, failed: 1 });
+    expect(result.objectResults[0].errors).toContain(
+      '1 file(s) may be in the target all the same: the connection broke once they were sent, ' +
+        'and no answer came. Look for them on their records first: a run that reads these ' +
+        'records again copies them again.',
+    );
+    // As the line says: this run kept no record of the copy.
+    await orchestrator().execute(config());
+    expect(orgs.targetDocuments()).toHaveLength(2);
+  });
+
   it('stops before the next file on a cancel, keeping a record of what it copied', async () => {
     const controller = new AbortController();
     const insertFile = orgs.copy.insertFile;

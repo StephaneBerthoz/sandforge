@@ -97,6 +97,26 @@ describe('insertFile', () => {
       errors: ['STORAGE_LIMIT_EXCEEDED: storage limit exceeded'],
     });
   });
+
+  // Handed back as a refusal, none of these was waited for, and a run went on
+  // to its next file with a target that took nothing more.
+  it.each([
+    ['never reached the org', { code: 'ENOTFOUND' }, 'getaddrinfo ENOTFOUND'],
+    ['broke once it was out', { code: 'ECONNRESET' }, 'socket hang up'],
+    ['met the end of its session', { errorCode: 'INVALID_SESSION_ID' }, 'Session expired'],
+    [
+      'found no API request left',
+      { errorCode: 'REQUEST_LIMIT_EXCEEDED' },
+      'TotalRequests Limit exceeded.',
+    ],
+  ])('throws on what a call that %s threw', async (_what, code, message) => {
+    const thrown = Object.assign(new Error(message), code);
+    const { conn } = transport(async () => {
+      throw thrown;
+    });
+
+    await expect(insertFile(conn, 'Attachment', { Name: 'a.txt' })).rejects.toBe(thrown);
+  });
 });
 
 describe('remainingFileStorageMB', () => {

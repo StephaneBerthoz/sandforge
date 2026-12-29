@@ -1097,6 +1097,8 @@ export async function copyPlannedFiles(input: {
   );
   const errors: ExecutionObjectError[] = [];
   let unsaved: string | undefined;
+  /** The files whose insert broke once it was out: the target may hold them. */
+  let answersLost = 0;
   let cancelled = false;
   /** The earlier copies of the attachments replaced, to delete once the new ones are kept. */
   const replaced: string[] = [];
@@ -1173,6 +1175,7 @@ export async function copyPlannedFiles(input: {
         }
       },
       onCopied: record,
+      onAnswerLost: () => void answersLost++,
     });
   } catch (err) {
     if (!(err instanceof FilesStopped)) throw err;
@@ -1188,6 +1191,13 @@ export async function copyPlannedFiles(input: {
   outcome.failed = report.objects.reduce((sum, entry) => sum + entry.failed, 0) + left.ids.length;
   outcome.recordNotWritten = report.leftOut.filter((l) => l.reason === 'record-not-created').length;
   notes.push(...failureLines(errors));
+  if (answersLost > 0) {
+    notes.push(
+      `${answersLost} file(s) may be in the target all the same: the connection broke once they ` +
+        'were sent, and no answer came. Look for them on their records first: a run that reads ' +
+        'these records again copies them again.',
+    );
+  }
   if (left.note !== undefined) notes.push(left.note);
   if (outcome.recordNotWritten > 0) {
     notes.push(
