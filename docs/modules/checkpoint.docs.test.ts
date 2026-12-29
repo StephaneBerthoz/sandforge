@@ -1090,10 +1090,10 @@ describe('docs/modules/checkpoint.md', () => {
       'export const CLOCK_LEEWAY_MS = 10_000;',
     );
     expect(source('packages/extension/src/modules/sync/SyncRunRestore.ts')).toContain(
-      '? lastWrite + (orgAheadMs ?? (await orgAheadOf(org))) + CLOCK_LEEWAY_MS',
+      '? lastWrite + (orgAheadMs ?? (await clock.aheadMs())) + CLOCK_LEEWAY_MS',
     );
     expect(source(`${MODULE_DIR}/undoRewind.ts`)).toContain(
-      'await runEndOnOrgClock(org, lastWriteAt, orgAheadMs)',
+      'await runEndOnOrgClock(org, lastWriteAt, orgAheadMs, clock)',
     );
 
     const said = "less than 10 seconds after the rewind's last write";
