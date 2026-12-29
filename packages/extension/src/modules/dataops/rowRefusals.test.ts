@@ -76,7 +76,19 @@ describe('wroteNothing', () => {
   it('reads it, of a run in slices, from the slices of its set', () => {
     const set = (masked: number) =>
       ({ objects: [{ slices: [{ masked: 0 }, { masked }] }] }) as never;
-    expect(wroteNothing(refused, {}, set(0))).toEqual({ wroteNothing: true });
+    expect(wroteNothing(refused, undefined, set(0))).toEqual({ wroteNothing: true });
+    expect(wroteNothing(refused, undefined, set(3))).toEqual({});
+    // Resumed, the run before it says it too: a slice whose call broke counts none masked.
+    expect(wroteNothing(refused, { wroteNothing: true }, set(0))).toEqual({ wroteNothing: true });
     expect(wroteNothing(refused, { wroteNothing: true }, set(3))).toEqual({});
+    expect(wroteNothing(refused, {}, set(0))).toEqual({});
+  });
+
+  it('counts as written the rows a resume read back as masked by a call that broke', () => {
+    const readBack = [{ masked: 0, unanswered: 0, alreadyMasked: 100 }];
+    expect(wroteNothing(readBack, { wroteNothing: true }, undefined)).toEqual({});
+    expect(wroteNothing([{ ...refused[0], alreadyMasked: 0 }], undefined, undefined)).toEqual({
+      wroteNothing: true,
+    });
   });
 });

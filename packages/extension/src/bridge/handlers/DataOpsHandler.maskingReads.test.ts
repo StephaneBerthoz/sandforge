@@ -2139,5 +2139,44 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(answer()).toMatchObject({ recordsFailed: 150, wroteNothing: true });
       expect(answer().refusals).toMatchObject([{ records: 150, groups: [{ count: 150 }] }]);
     });
+
+    it('says it of a run in slices refused again whole once resumed', async () => {
+      settings['backup.maxRecordsPerObject'] = 100;
+      const org = orgOf(tasksOf(150, 150), { objectApiName: 'Task' });
+      for (const row of org.rows) org.refuse.set(String(row.Id), RULE);
+      const templateId = await template(DESCRIPTION);
+      await mask(templateId, 'm1', { slices: true });
+
+      await mask(templateId, 'm2', { slices: true, resumeFrom: 'm1' });
+
+      expect(answer()).toMatchObject({ recordsFailed: 150, wroteNothing: true });
+    });
+
+    it('does not say it of a run in slices whose first write went in, its answer lost', async () => {
+      settings['backup.maxRecordsPerObject'] = 100;
+      let cut = true;
+      const org = orgOf(tasksOf(150, 150), {
+        objectApiName: 'Task',
+        afterUpdate: () => {
+          if (!cut) return;
+          cut = false;
+          throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+        },
+      });
+      const templateId = await template(DESCRIPTION);
+      await mask(templateId, 'm1', { slices: true });
+      for (const row of org.rows) org.refuse.set(String(row.Id), RULE);
+
+      await mask(templateId, 'm2', { slices: true, resumeFrom: 'm1' });
+
+      expect(org.rows.filter((row) => row.Description === 'masked')).toHaveLength(100);
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 100,
+        recordsFailed: 50,
+        alreadyMasked: 100,
+      });
+      expect(answer()).not.toHaveProperty('wroteNothing');
+    });
   });
 });

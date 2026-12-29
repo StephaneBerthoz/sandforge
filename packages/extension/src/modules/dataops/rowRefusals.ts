@@ -56,20 +56,20 @@ export class RowRefusals {
 
 /**
  * Whether a masking left the org as it was, the runs it carries on included:
- * no row written, and no call left without an answer, which may have written
- * some. A verification of it has nothing to check. A resume knows it of the
- * run before by its checkpoint, and a run in slices by the slices of its set;
- * a checkpoint that does not say it may have written.
+ * no row written, none read back as written by a call that broke, and no call
+ * left without an answer, which may have written some. A verification of it
+ * has nothing to check. A resume knows it of the run before by its
+ * checkpoint: one that does not say it may have written, a run in slices
+ * included, whose slices count no row of a call whose answer was lost.
  */
 export function wroteNothing(
-  tallies: ReadonlyArray<Pick<MaskingTally, 'masked' | 'unanswered'>>,
+  tallies: ReadonlyArray<Pick<MaskingTally, 'masked' | 'unanswered' | 'alreadyMasked'>>,
   carried: Pick<MaskingCheckpoint, 'wroteNothing'> | undefined,
   set: Pick<BackupSet, 'objects'> | undefined,
 ): { wroteNothing?: true } {
   const wrote =
-    tallies.some((t) => t.masked + t.unanswered > 0) ||
-    (set
-      ? set.objects.some((o) => o.slices.some((slice) => slice.masked > 0))
-      : carried !== undefined && carried.wroteNothing !== true);
+    tallies.some((t) => t.masked + t.unanswered + (t.alreadyMasked ?? 0) > 0) ||
+    (carried !== undefined && carried.wroteNothing !== true) ||
+    (set?.objects.some((o) => o.slices.some((slice) => slice.masked > 0)) ?? false);
   return wrote ? {} : { wroteNothing: true };
 }
