@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,9 +11,17 @@ import {
   scenarioPackOf,
   scenarioPlanLines,
   testFileCommand,
+  testFileMain,
   testFileOutcomeLines,
   testFileRunOf,
+  type TestFileTarget,
 } from './seedScenario.js';
+import { compileScenario } from '../src/modules/seed/scenario/compileScenario.js';
+import {
+  nodeScenarioSidecarFiles,
+  scenarioRunSidecar,
+  writeScenarioRunSidecar,
+} from '../src/modules/seed/scenario/scenarioRunSidecar.js';
 
 describe('scenarioPackOf — the pack the line names', () => {
   let dir: string | undefined;
@@ -227,6 +235,91 @@ describe('testFileRunOf', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the org --test-file writes the tests from', () => {
+  const WRITTEN = '00D000000000001AAA';
+  const OTHER = '00D000000000002AAA';
+  let journals: string;
+  let stderr: string[];
+
+  beforeEach(async () => {
+    journals = mkdtempSync(join(tmpdir(), 'sandforge-test-file-'));
+    stderr = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const compiled = compileScenario(RETAIL_ORDERS_PACK, { seed: 7 });
+    await writeScenarioRunSidecar(
+      nodeScenarioSidecarFiles(),
+      journals,
+      scenarioRunSidecar({ runId: 'run-7', pack: RETAIL_ORDERS_PACK, compiled, caseIds: {} }),
+    );
+  });
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+    rmSync(journals, { recursive: true, force: true });
+  });
+
+  /** The run's file, naming its org as the page or the command line names it. */
+  const keep = (names: { targetOrgId: string; targetOrganizationId?: string }): string => {
+    const file = join(journals, 'seed-runs', 'run-7.ndjson');
+    const run = {
+      runId: 'run-7',
+      configId: 'sandforge-seed',
+      configName: 'sandforge-seed',
+      sourceOrgId: names.targetOrgId,
+      startedAt: '2026-10-28T00:00:00.000Z',
+      ...names,
+    };
+    writeFileSync(file, `${JSON.stringify({ run })}\n`);
+    return file;
+  };
+
+  /** What the command ended on, given `run` for the org of `organizationId`, and whether it read its agents. */
+  const written = async (run: string, organizationId: string) => {
+    stderr.length = 0;
+    process.exitCode = undefined;
+    const query = vi.fn(async () => ({ records: [], done: true, totalSize: 0 }));
+    const connect = vi.fn(async () => ({
+      tooling: { query, queryMore: query } as unknown as TestFileTarget['tooling'],
+      organizationId: async () => organizationId,
+    }));
+    await testFileMain(
+      ['node', 'sandforge-seed.ts', '--test-file', run, '--target', 'TGT'],
+      connect,
+      journals,
+    );
+    return { said: stderr.join(''), exit: process.exitCode, asked: query.mock.calls.length > 0 };
+  };
+
+  it('is the one a run of the page wrote to, which its file names by its Organization Id alone', async () => {
+    const file = keep({ targetOrgId: WRITTEN });
+
+    for (const run of [file, 'run-7']) {
+      const other = await written(run, OTHER);
+      expect(other).toEqual({
+        said: 'TGT is not the org this run wrote to: give --target that org.\n',
+        exit: 2,
+        asked: false,
+      });
+      expect((await written(run, WRITTEN)).asked).toBe(true);
+    }
+  });
+
+  it('is the alias the file names, of a run kept before it kept the Organization Id', async () => {
+    const other = await written(keep({ targetOrgId: 'UAT' }), WRITTEN);
+
+    expect(other).toEqual({
+      said: 'The run wrote to UAT, and its tests are written from that org only: give --target UAT.\n',
+      exit: 2,
+      asked: false,
+    });
+    expect((await written(keep({ targetOrgId: 'TGT' }), WRITTEN)).asked).toBe(true);
   });
 });
 

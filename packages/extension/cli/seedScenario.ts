@@ -55,6 +55,8 @@ import {
   writeRunTestFile,
 } from '../src/modules/seed/scenario/scenarioTestFile.js';
 import type { SeedObjectAccess } from '../src/modules/seed/SeedOrchestrator.js';
+import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
+import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { commandOf } from './invocation.js';
@@ -345,24 +347,29 @@ export function parseTestFileArgs(argv: string[]): TestFileArgs {
   };
 }
 
-/** The run `--test-file` names: its id, where its files are kept, and the org its file names. */
+/**
+ * The run `--test-file` names, by its file or its id: that id, where its files
+ * are kept, and the org its file names, by the Organization Id when it gives
+ * one (`organizationIdOfRun`) as the run's removal reads it. A run of the page
+ * names its org by that Id alone, and one named by its id was not read: the
+ * tests of either were written from the agents of any org typed.
+ */
 export function testFileRunOf(
   value: string,
   journalDir: string,
 ): { runId: string; storagePath: string; targetOrganizationId?: string; targetOrgId?: string } {
-  if (existsSync(value) && value.endsWith('.ndjson')) {
-    const run = readRunFile(readFileSync(value, 'utf8'));
-    if (run) {
-      return {
-        runId: run.runId,
-        // `<storage>/seed-runs/<run id>.ndjson`: the companion is beside it.
-        storagePath: dirname(dirname(resolve(value))),
-        targetOrgId: run.targetOrgId,
-        ...(run.targetOrganizationId ? { targetOrganizationId: run.targetOrganizationId } : {}),
-      };
-    }
-  }
-  return { runId: value, storagePath: journalDir };
+  const byPath = existsSync(value) && value.endsWith('.ndjson');
+  const file = byPath ? resolve(value) : nodeSeedRunCreations(journalDir).pathOf(value);
+  const run = existsSync(file) ? readRunFile(readFileSync(file, 'utf8')) : undefined;
+  if (!run) return { runId: value, storagePath: journalDir };
+  const targetOrganizationId = organizationIdOfRun(run);
+  return {
+    runId: run.runId,
+    // `<storage>/seed-runs/<run id>.ndjson`: the companion is beside it.
+    storagePath: dirname(dirname(file)),
+    targetOrgId: run.targetOrgId,
+    ...(targetOrganizationId !== undefined ? { targetOrganizationId } : {}),
+  };
 }
 
 /** What `--test-file` reads the target through. */
@@ -421,6 +428,19 @@ export async function testFileMain(
       sidecar.packId,
       sidecar.packFingerprint,
     ));
+  // Kept before the run's file held the Id: the alias it was given is all it names.
+  if (
+    run.targetOrganizationId === undefined &&
+    run.targetOrgId !== undefined &&
+    run.targetOrgId !== args.target
+  ) {
+    stop(
+      2,
+      `The run wrote to ${run.targetOrgId}, and its tests are written from that org only: ` +
+        `give --target ${run.targetOrgId}.`,
+    );
+    return;
+  }
   const target = await connect(args.target);
   if (run.targetOrganizationId !== undefined) {
     const id = await target.organizationId();
