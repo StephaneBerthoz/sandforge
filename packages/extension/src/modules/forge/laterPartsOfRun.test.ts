@@ -143,6 +143,16 @@ describe('laterPartsReader', () => {
     expect(onUnread).toHaveBeenCalledExactlyOnceWith(unread);
   });
 
+  /** A retry of `run-cut` past the bound of ids, in a journal of its own. */
+  const retryInJournal = (more: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+    inJournal({
+      forgeId: 'run-retry',
+      resumed: undefined,
+      journalId: 'run-retry',
+      journalPart: 0,
+      ...more,
+    });
+
   it('reads a retry as a part that took the run up, by its entry, or by its journal past the bound of ids', async () => {
     const stamped = [
       { id: id('801', 901), from: at('10:00:03'), by: id('005', 1), to: at('10:02:02') },
@@ -154,21 +164,56 @@ describe('laterPartsReader', () => {
     ]);
 
     // Its own journal, whose first part it is: what it linked to is read all the same.
-    const { journal } = journals(['run-retry'], [LINES[0], ...LINES.slice(3)]);
-    const kept = resumed({
-      forgeId: 'run-retry',
-      resumed: undefined,
-      remapInJournal: true,
-      journalId: 'run-retry',
-      journalPart: 0,
-    });
-    expect(await laterPartsReader(known([kept], journal), vi.fn())(JOURNAL)).toEqual([
+    const kept = [
+      ['m', id('005', 1)],
+      ['m', '1', [[id('006', 901), at('10:00:03'), id('005', 1)]], at('10:02:01')],
+      ['l', '1', [[id('006', 901), at('10:02:02')]]],
+    ].map((line) => JSON.stringify(line));
+    const { journal } = journals(['run-retry'], [LINES[0], ...LINES.slice(3), ...kept]);
+    expect(await laterPartsReader(known([retryInJournal()], journal), vi.fn())(JOURNAL)).toEqual([
       expect.objectContaining({
         linked: [id('00K', 901)],
         wrote: [id('006', 901)],
+        stamped: [
+          { id: id('006', 901), from: at('10:00:03'), by: id('005', 1), to: at('10:02:02') },
+        ],
         apart: true,
       }),
     ]);
+  });
+
+  it('names nothing a retry wrote to when it kept no date of it: the hours before it are not told from its writes', async () => {
+    // Its user could not be read as it began, or it is of a version before.
+    const undated = resumed({
+      forgeId: 'run-retry',
+      resumed: undefined,
+      wroteToEarlierParts: [id('006', 901)],
+    });
+    const byItsEntry = await laterPartsReader(known([undated]), vi.fn())(JOURNAL);
+    expect(byItsEntry).toMatchObject([{ linked: [id('00K', 901)], apart: true }]);
+    expect(byItsEntry[0]).not.toHaveProperty('wrote');
+
+    const { journal } = journals(['run-retry'], [LINES[0], ...LINES.slice(3)]);
+    const read = await laterPartsReader(known([retryInJournal()], journal), vi.fn())(JOURNAL);
+    expect(read).toMatchObject([{ linked: [id('00K', 901)], apart: true }]);
+    expect(read[0]).not.toHaveProperty('wrote');
+  });
+
+  it('reads the resume of a retry apart from the run retried, and as going on with the retry', async () => {
+    const retry = resumed({ forgeId: 'run-retry', resumed: undefined });
+    const itsResume = resumed({
+      forgeId: 'run-retry-2',
+      retryOf: 'run-retry',
+      wroteToEarlierParts: [id('006', 901)],
+    });
+    const laterOf = laterPartsReader(known([itsResume, retry]), vi.fn());
+
+    const ofTheRun = await laterOf(JOURNAL);
+    expect(ofTheRun.map(({ apart }) => apart)).toEqual([true, true]);
+    expect(ofTheRun[0]).not.toHaveProperty('wrote');
+    const ofTheRetry = await laterOf('run-retry');
+    expect(ofTheRetry).toMatchObject([{ wrote: [id('006', 901)] }]);
+    expect(ofTheRetry[0]).not.toHaveProperty('apart');
   });
 
   it('follows a resume of a resume, through the plan of a part the history dropped, and none of another org', async () => {
@@ -179,12 +224,15 @@ describe('laterPartsReader', () => {
     });
     const elsewhere = resumed({ forgeId: 'run-4', targetOrgId: 'other-org' });
 
-    const later = await laterPartsReader(
-      { ...known([third, elsewhere]), plans: [{ forgeId: 'run-2', retryOf: JOURNAL }] },
-      vi.fn(),
-    )(JOURNAL);
+    const through = async (plan: RunsKnown['plans'][number]) =>
+      laterPartsReader({ ...known([third, elsewhere]), plans: [plan] }, vi.fn())(JOURNAL);
 
+    const later = await through({ forgeId: 'run-2', retryOf: JOURNAL, resumed: true });
     expect(later).toHaveLength(1);
     expect(later[0]?.wrote).toEqual([id('006', 901)]);
+    // A plan of a version before does not say it: it may be of a retry.
+    const untold = await through({ forgeId: 'run-2', retryOf: JOURNAL });
+    expect(untold).toMatchObject([{ linked: [id('00K', 901)], apart: true }]);
+    expect(untold[0]).not.toHaveProperty('wrote');
   });
 });

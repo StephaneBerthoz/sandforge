@@ -19,37 +19,53 @@ import { laterPartOf, runPartsSaid, type RunPartSaid } from './runParts.js';
 export interface RunsKnown {
   history: readonly ForgeExecutionResult[];
   /** The plans kept of runs the history dropped. */
-  plans: ReadonlyArray<Pick<ForgeRemovalPlan, 'forgeId' | 'retryOf'>>;
+  plans: ReadonlyArray<Pick<ForgeRemovalPlan, 'forgeId' | 'retryOf' | 'resumed'>>;
   targetOrgId: string;
   journal?: Pick<ForgeRunJournal, 'present' | 'pathOf' | 'linesAt'>;
 }
 
-/** The runs that took `forgeId` up where it stopped or retried it, and those that did so of them in turn. */
-function tookUp(
-  forgeId: string,
-  { history, plans, targetOrgId }: RunsKnown,
-): ForgeExecutionResult[] {
-  const resumedFrom = new Map<string, string>();
-  for (const run of [...history, ...plans]) {
-    if (run.retryOf !== undefined && !resumedFrom.has(run.forgeId)) {
-      resumedFrom.set(run.forgeId, run.retryOf);
-    }
-  }
-  const leadsBack = (later: string): boolean => {
-    const seen = new Set<string>();
-    for (let at = resumedFrom.get(later); at !== undefined; at = resumedFrom.get(at)) {
-      if (at === forgeId) return true;
-      if (seen.has(at)) return false;
-      seen.add(at);
-    }
-    return false;
-  };
-  return history.filter((entry) => entry.targetOrgId === targetOrgId && leadsBack(entry.forgeId));
+/** A run built on another, and whether a retry stands between the two, itself or one before it. */
+interface BuiltOn {
+  entry: ForgeExecutionResult;
+  apart: boolean;
 }
 
-/** Whether a part went apart from the run it is built on, once that one had ended: a retry. */
-const apartOf = (entry: ForgeExecutionResult): Pick<RunLaterPart, 'apart'> =>
-  entry.resumed ? {} : { apart: true };
+/**
+ * The runs that took `forgeId` up where it stopped or retried it, and those
+ * that did so of them in turn. A link the plan of a version before names,
+ * which does not say it is a resume's, is taken for a retry's.
+ */
+function tookUp(forgeId: string, { history, plans, targetOrgId }: RunsKnown): BuiltOn[] {
+  const before = new Map<string, { run: string; retried: boolean }>();
+  for (const run of [...history, ...plans]) {
+    if (run.retryOf !== undefined && !before.has(run.forgeId)) {
+      before.set(run.forgeId, { run: run.retryOf, retried: run.resumed !== true });
+    }
+  }
+  return history.flatMap((entry) => {
+    if (entry.targetOrgId !== targetOrgId) return [];
+    const seen = new Set<string>();
+    let apart = false;
+    for (let at = before.get(entry.forgeId); at; at = before.get(at.run)) {
+      apart ||= at.retried;
+      if (at.run === forgeId) return [{ entry, apart }];
+      if (seen.has(at.run)) return [];
+      seen.add(at.run);
+    }
+    return [];
+  });
+}
+
+/**
+ * `part` as one that wrote apart from the run removed, once that one had
+ * ended, hours or days after (`RunLaterPart.apart`). What it wrote to without
+ * noting how it found it is not named: read as the run's own until that part
+ * ended, a record the run's user had changed by hand between the two went,
+ * and nothing said so.
+ */
+function writtenApart({ wrote, ...part }: RunLaterPart): RunLaterPart {
+  return { ...part, ...(wrote && part.stamped ? { wrote } : {}), apart: true };
+}
 
 /** A later part, as its history entry holds it; nothing of one that names nothing it wrote to. */
 function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
@@ -66,7 +82,6 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
     span: entry.writtenBetween
       ? spanDatedOf(entry.writtenBetween)
       : { runDurationMs: entry.duration, runRecordedAt: new Date(entry.timestamp) },
-    ...apartOf(entry),
     ...(wrote.length > 0 ? { wrote } : {}),
     ...(linked.length > 0 ? { linked } : {}),
     ...(found ? { found } : {}),
@@ -79,7 +94,9 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
  * wrote beyond its own records: each history entry of a resume, or of a retry,
  * on the same org whose `retryOf` leads back to it, through the plans kept of runs the
  * history dropped too, with its span, the records of the parts before it it
- * wrote to (`wroteToEarlierParts`) and those it linked to.
+ * wrote to (`wroteToEarlierParts`) and those it linked to. Built on it through
+ * a retry, it is `apart`, and names what it wrote to only when it noted how it
+ * found it.
  *
  * One whose ids are in its journal, or that a closed window stopped, is read
  * from the journal, its lines read once whatever the runs asked of: its entry
@@ -121,7 +138,6 @@ export function laterPartsReader(
       if (inJournal) {
         return {
           ...inJournal,
-          ...apartOf(entry),
           ...(entry.writtenBetween ? { span: spanDatedOf(entry.writtenBetween) } : {}),
         };
       }
@@ -130,9 +146,9 @@ export function laterPartsReader(
   };
   return async (forgeId) => {
     const later: RunLaterPart[] = [];
-    for (const entry of tookUp(forgeId, known)) {
+    for (const { entry, apart } of tookUp(forgeId, known)) {
       const part = await partOf(entry);
-      if (part) later.push(part);
+      if (part) later.push(apart ? writtenApart(part) : part);
     }
     return later;
   };

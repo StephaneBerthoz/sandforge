@@ -1071,12 +1071,15 @@ export interface RunLaterPart {
    */
   lastSentAt?: Date;
   /**
-   * Set on a retry, asked for once the part before it had ended, hours or
-   * days after: a record it linked to that was last modified between the two
-   * is one someone changed.
+   * Set on a retry of the run, and on what took that retry up: asked for once
+   * the part before it had ended, hours or days after. A record it linked to
+   * that was last modified between the two is one someone changed.
    */
   apart?: true;
-  /** Records of earlier parts it wrote to, by id. */
+  /**
+   * Records of earlier parts it wrote to, by id: the run's until it ended,
+   * where it noted no date (`stamped`). Not named so of one that went `apart`.
+   */
   wrote?: readonly string[];
   /**
    * Records it linked to, by id: one created once the run began, which hangs

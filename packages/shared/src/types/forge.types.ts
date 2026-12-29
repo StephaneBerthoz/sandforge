@@ -2410,6 +2410,11 @@ export interface ForgeRemovalPlan {
    */
   retryOf?: string;
   /**
+   * Set when it took that run up where it stopped, and did not retry it.
+   * Absent from plans kept before 1.96.0, whichever of the two they are of.
+   */
+  resumed?: true;
+  /**
    * The records the run created, per object, by their target ids, in the
    * order a removal takes them (`forgeRunCreatedRecords`).
    */

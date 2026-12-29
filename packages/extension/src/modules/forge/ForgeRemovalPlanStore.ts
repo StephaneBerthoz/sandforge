@@ -78,6 +78,7 @@ const planSchema = z.object({
     })
     .optional(),
   retryOf: z.string().min(1).max(200).optional(),
+  resumed: z.literal(true).optional(),
   objects: z.array(
     z.object({
       objectApiName: z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/),

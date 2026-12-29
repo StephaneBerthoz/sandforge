@@ -251,6 +251,7 @@ export function forgeRemovalPlanOf(entry: ForgeExecutionResult): ForgeRemovalPla
     ...(entry.cancelled ? { cancelled: true as const } : {}),
     ...(entry.writtenBetween ? { writtenBetween: { ...entry.writtenBetween } } : {}),
     ...(entry.retryOf !== undefined ? { retryOf: entry.retryOf } : {}),
+    ...(entry.resumed ? { resumed: true as const } : {}),
     objects,
     ...(inJournal ? { inJournal } : {}),
     linked: forgeRunLinkedKeptCount(entry),

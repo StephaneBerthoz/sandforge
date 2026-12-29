@@ -146,9 +146,12 @@ describe('ForgeRemovalPlanStore', () => {
   it('keeps the run a plan retried or resumed, which ties the parts of one run once the history drops them', async () => {
     const store = new ForgeRemovalPlanStore(memoryDisk().deps);
 
-    await store.put(plan('forge-2', 1, { retryOf: 'forge-1' }));
+    await store.put(plan('forge-2', 1, { retryOf: 'forge-1', resumed: true }));
+    await store.put(plan('forge-3', 1, { retryOf: 'forge-2' }));
 
-    expect((await store.get('forge-2'))?.retryOf).toBe('forge-1');
+    expect(await store.get('forge-2')).toMatchObject({ retryOf: 'forge-1', resumed: true });
+    expect((await store.get('forge-3'))?.retryOf).toBe('forge-2');
+    expect(await store.get('forge-3')).not.toHaveProperty('resumed');
   });
 
   it('reads back what the sweeps of a run’s removals did, which a read of the plan dropped', async () => {

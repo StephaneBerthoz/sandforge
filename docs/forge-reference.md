@@ -541,8 +541,10 @@ how many records that one left, which its removal, asked again, takes.
 **Retry failed** makes such a part too: what the retry wrote to the records of
 the run it retries, or under them — the lookup of a task filled in, the order
 whose refused line it wrote — is read as the run's doing, and either of the two
-can be removed first. A retry made by a version before 1.96.0 kept none of it:
-the records it dated anew stay as changed since, until you include what changed.
+can be removed first. What someone changed by hand between the two stays. A
+retry that noted nothing, made by a version before 1.96.0 or in an org that did
+not say which user it writes as, cannot be told from a change made by hand: the
+records it dated anew stay as changed since, until you include what changed.
 The clone command does the same with `--resume`. Its removal of the journal
 (`--remove <file>.ndjson`) takes every part in one go: the records of any part
 that hang from another part's go before them, whichever part wrote them, an

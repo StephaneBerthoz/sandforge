@@ -363,9 +363,14 @@ describe('forgeRemovalPlanOf', () => {
   });
 
   it('names the run a part retried or resumed, which ties the parts of one run once the history drops them', () => {
-    expect(forgeRemovalPlanOf(historyEntry({ retryOf: 'forge-6', resumed: true }))?.retryOf).toBe(
-      'forge-6',
-    );
+    expect(forgeRemovalPlanOf(historyEntry({ retryOf: 'forge-6', resumed: true }))).toMatchObject({
+      retryOf: 'forge-6',
+      resumed: true,
+    });
+    // A retry went apart from it, hours or days after: the plan does not say it went on with it.
+    const retry = forgeRemovalPlanOf(historyEntry({ retryOf: 'forge-6' }));
+    expect(retry?.retryOf).toBe('forge-6');
+    expect(retry).not.toHaveProperty('resumed');
     expect(forgeRemovalPlanOf(historyEntry())).not.toHaveProperty('retryOf');
   });
 

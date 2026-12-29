@@ -741,7 +741,11 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
   it('keeps the contact role the run’s user changed by hand between a run and its retry, which linked to it, and what it hangs from', async () => {
     theRun();
     const [second, cut] = history();
-    store.set('forge:history', [{ ...second, resumed: undefined }, cut], 'forge');
+    // The retry found the opportunity as the run had left it, and filled in its lookup.
+    const stampedAtResume = [
+      { id: OPPORTUNITY.target, from: at('10:00:03'), by: MEMORY_ORG_USER, to: at('10:02:01') },
+    ];
+    store.set('forge:history', [{ ...second, resumed: undefined, stampedAtResume }, cut], 'forge');
     const role = org.all('OpportunityContactRole')[0];
     if (role) role.LastModifiedDate = at('10:01:00');
 
@@ -754,6 +758,20 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       ['Account', 0, 1],
     ]);
     expect(left()).toMatchObject({ OpportunityContactRole: 1, Opportunity: 1, Account: 1 });
+  });
+
+  it('keeps what a retry that noted no date wrote to: the run’s user may have changed it by hand before it', async () => {
+    // Its entry says it filled in a lookup of the opportunity, and not how it found it.
+    theRun();
+    const [second, cut] = history();
+    store.set('forge:history', [{ ...second, resumed: undefined }, cut], 'forge');
+
+    await remove('run-resumed', at('10:05:00'));
+    const first = await remove('run-cut', at('10:08:00'));
+
+    expect(kept(first?.objects)).toContainEqual(['Opportunity', 1, 0]);
+    expect(first?.status).toBe('partial');
+    expect(left()).toMatchObject({ Opportunity: 1, Account: 1 });
   });
 
   it('keeps the contact role a colleague changed after the resume, and what it hangs from', async () => {
@@ -1241,6 +1259,87 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       const cut = await remove(JOURNAL, at('10:08:00'));
 
       expect(kept(cut?.objects)).toEqual([]);
+      expect(left()).toEqual({});
+    });
+
+    /** A retry of that part, from 10:02:01 to 10:02:02, in a journal of its own that says what it filled in and, `dated`, how it found it. */
+    async function retried(dated: boolean): Promise<void> {
+      setClock(at('10:02:00'));
+      await journal.begin('run-retry', TARGET_ORG, new Date(), undefined, MEMORY_ORG_USER);
+      const run = journal.open('run-retry');
+      run.beginPart(new Date());
+      if (dated) run.keepStamps(stampsKeptLine(MEMORY_ORG_USER));
+      run.answered(run.sent('Quote', [], [], new Date(at('10:02:01'))));
+      run.setMapping('created', QUOTE.source, QUOTE.target, 'Quote');
+      const found = org.all('Opportunity')[0]?.LastModifiedDate;
+      const stamp = (time: unknown) => ({
+        id: OPPORTUNITY.target,
+        at: String(time),
+        by: MEMORY_ORG_USER,
+      });
+      if (dated) run.keepStamps(foundBeforeLine(1, [stamp(found)], new Date(at('10:02:02'))));
+      setClock(at('10:02:02'));
+      org.add('Quote', {
+        Id: QUOTE.target,
+        OpportunityId: OPPORTUNITY.target,
+        ...byTheRun(at('10:02:02')),
+      });
+      org.edit('Opportunity', OPPORTUNITY.target, { SyncedQuoteId: QUOTE.target });
+      run.patched(OPPORTUNITY.target, 'SyncedQuoteId');
+      if (dated) run.keepStamps(leftAfterLine(1, [stamp(at('10:02:02'))]));
+      run.close();
+      const retry: ForgeExecutionResult = {
+        forgeId: 'run-retry',
+        status: 'success',
+        graph: GRAPH,
+        duration: 3_000,
+        timestamp: at('10:02:03'),
+        idRemapCount: CONTACTS.length + 3,
+        idRemapTable: {},
+        idRemapExisting: [],
+        idRemapCreated: [],
+        idRemapByObject: [{ objectApiName: 'Quote', created: 1, linked: 0 }],
+        remapInJournal: true,
+        createdCount: 1,
+        targetOrgId: TARGET_ORG,
+        writtenBetween: { first: at('10:02:02'), last: at('10:02:02') },
+        retryOf: JOURNAL,
+        journalId: 'run-retry',
+        journalPart: 0,
+        runUserId: MEMORY_ORG_USER,
+      };
+      store.set('forge:history', [retry, ...history()], 'forge');
+    }
+
+    it.each([
+      ['noted how it found it', true],
+      ['is of a version that noted no date', false],
+    ])(
+      'keeps the opportunity the run’s own user changed by hand before a retry that %s filled in its lookup',
+      async (_which, dated) => {
+        await cutPart();
+        setClock(at('10:01:00'));
+        org.edit('Opportunity', OPPORTUNITY.target, { StageName: 'Typed' }, MEMORY_ORG_USER);
+        await retried(dated);
+
+        await remove('run-retry', at('10:05:00'));
+        const cut = await remove(JOURNAL, at('10:08:00'));
+
+        expect(kept(cut?.objects)).toEqual([
+          ['Opportunity', 1, 0],
+          ['Account', 0, 1],
+        ]);
+        expect(left()).toEqual({ Account: 1, Opportunity: 1 });
+      },
+    );
+
+    it('nothing is left of a run and its retry, which found the opportunity as the run had left it', async () => {
+      await cutPart();
+      await retried(true);
+
+      await remove('run-retry', at('10:05:00'));
+      await remove(JOURNAL, at('10:08:00'));
+
       expect(left()).toEqual({});
     });
 
