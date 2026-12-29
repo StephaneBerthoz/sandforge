@@ -193,13 +193,17 @@ export function sayingWhoAnswered<C extends object>(
       Transport['httpRequest']
     >;
   };
-  const again = sendingAgain(once);
-  transport.httpRequest = (request, options) =>
-    goesTwice(request)
-      ? // Read whole, its answer: no send of it is one to stream.
-        (Object.assign(again(request, options), { stream: () => new PassThrough() }) as ReturnType<
-          Transport['httpRequest']
-        >)
-      : once(request, options);
+  const { again, heard } = sendingAgain(once);
+  transport.httpRequest = (request, options) => {
+    if (goesTwice(request)) {
+      // Read whole, its answer: no send of it is one to stream.
+      return Object.assign(again(request, options), {
+        stream: () => new PassThrough(),
+      }) as ReturnType<Transport['httpRequest']>;
+    }
+    const given = once(request, options);
+    given.then(heard, () => undefined);
+    return given;
+  };
   return conn;
 }

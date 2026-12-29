@@ -129,6 +129,27 @@ describe('the waits of a run for a target no call reaches', () => {
     expect(waited).toHaveLength(4);
   });
 
+  it.each([
+    ['a read', 'queryRecords', 'tgt', 4],
+    ['an insert of the rows, whose writer waits itself', 'insertRecords', 'tgt', 4],
+    ['a read of the source, which says nothing of the target', 'queryRecords', 'src', 3],
+  ] as const)(
+    'waits, or not, for an update after the answer of %s',
+    async (_what, call, org, waits) => {
+      const answers = Array.from({ length: 4 }, () => lost);
+      const { calls, deps, waited } = aRun(answers);
+      const ofTheRows = calls.waitingOut(deps, UPDATES_ALONE);
+      const { updateRecords } = calls.waitingOut(deps);
+      await expect(updateRecords('tgt', 'Case', [])).rejects.toThrow('socket hang up');
+      await ofTheRows[call](org, 'Case', []);
+      answers.push(lost);
+
+      const sent = updateRecords('tgt', 'Case', []);
+      await (waits === 4 ? expect(sent).resolves.toBe('taken') : expect(sent).rejects.toThrow());
+      expect(waited).toHaveLength(waits);
+    },
+  );
+
   it('waits for an update that breaks after an insert whose answer was lost', async () => {
     const { calls, deps, waited } = aRun([lost, lost]);
     const writes = calls.waitingOut(deps);

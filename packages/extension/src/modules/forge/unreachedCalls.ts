@@ -54,6 +54,9 @@ const EVERY_WRITE: ReadonlySet<PropertyKey> = new Set([
 /** Those of a run's rows, whose writer waits for its inserts itself, between two pages of its journal. */
 export const UPDATES_ALONE: ReadonlySet<PropertyKey> = new Set(['updateRecords']);
 
+/** The other calls whose answer says that their org is back; what describes an object may be held already. */
+const READS: ReadonlySet<PropertyKey> = new Set(['queryRecords', 'countRecords']);
+
 /** What a run says of a call no object of the graph is named by. */
 const WRITTEN: Readonly<Record<string, string>> = {
   insertFile: 'Files',
@@ -92,12 +95,15 @@ export function waitingForTheTarget(
   return { objectName: '__target__', status: 'running', progress: 0, message };
 }
 
+/** A call of the run, whose first argument names its org. */
+type Call = (...args: unknown[]) => unknown;
+
 /** The waits of a run's writes: see the module's header. */
 export class UnreachedCalls {
   private tell: (event: ForgeProgressEvent) => void = () => undefined;
   private again: CallsSentAgain | undefined;
-  /** Whether the last call that waited went as many times as it may, and the network broke each. */
-  private spent = false;
+  /** The org whose last call that waited went as many times as it may, the network breaking each, until it answers one. */
+  private silent: unknown;
 
   /**
    * @param gone - Whether the target was given up on: a call sent after that
@@ -114,24 +120,29 @@ export class UnreachedCalls {
   begin(tell: (event: ForgeProgressEvent) => void, again?: CallsSentAgain): void {
     this.tell = tell;
     this.again = again;
-    this.spent = false;
+    this.silent = undefined;
   }
 
   /**
    * `deps`, each of their `writes` sent again while the network breaks it,
    * three times at most. Once one went so to no answer, those after it go once
-   * each until one is answered: a pass of a thousand calls would wait a
-   * quarter of a minute for every one.
+   * each until its org answers any call, a read as well: a pass of a thousand
+   * calls would wait a quarter of a minute for every one.
    */
   waitingOut<D extends object>(deps: D, writes: ReadonlySet<PropertyKey> = EVERY_WRITE): D {
     return new Proxy(deps, {
       get: (target, property, receiver) => {
         const value: unknown = Reflect.get(target, property, receiver);
-        if (!writes.has(property) || typeof value !== 'function') return value;
+        if (typeof value !== 'function') return value;
+        if (!writes.has(property)) {
+          return this.silent !== undefined && (READS.has(property) || EVERY_WRITE.has(property))
+            ? this.heard(value as Call, target)
+            : value;
+        }
         return async (...args: unknown[]): Promise<unknown> => {
           const object = typeof args[1] === 'string' ? args[1] : undefined;
           const what = WRITTEN[String(property)] ?? object ?? 'Records';
-          const waits = !this.gone() && !this.spent;
+          const waits = !this.gone() && this.silent === undefined;
           let lost = false;
           let resends = 0;
           try {
@@ -152,16 +163,33 @@ export class UnreachedCalls {
                 ...(this.wait ? { wait: this.wait } : {}),
               },
             );
-            this.spent = false;
+            this.silent = undefined;
             return lost ? afterALostAnswer(answer) : answer;
           } catch (err: unknown) {
             const broken = answerLost(err) || whatTheWriteLeft(err) === 'not-received';
-            this.spent = broken && (this.spent || resends === RESENDS_OF_AN_UNREACHED_CALL);
+            if (!broken) this.silent = undefined;
+            else if (resends === RESENDS_OF_AN_UNREACHED_CALL) [this.silent] = args;
             throw err;
           }
         };
       },
     });
+  }
+
+  /** `call`, sent once; answered by the silent org, it says that org is back. */
+  private heard(call: Call, target: object): Call {
+    return (...args) => {
+      const given = Reflect.apply(call, target, args);
+      if (given instanceof Promise) {
+        given.then(
+          () => {
+            if (args[0] === this.silent) this.silent = undefined;
+          },
+          () => undefined,
+        );
+      }
+      return given;
+    };
   }
 }
 

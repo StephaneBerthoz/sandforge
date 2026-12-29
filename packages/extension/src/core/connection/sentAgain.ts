@@ -293,7 +293,7 @@ export function goesTwice(request: Request): boolean {
 }
 
 /** `request` sent again after the send of `before`, what that one did kept. */
-async function again(
+async function sentAgain(
   carry: Carry,
   request: Request,
   options: Options,
@@ -311,26 +311,43 @@ async function again(
     : undeletedBefore(carry, request, answer, before.firstSentAt);
 }
 
+/** The calls of a connection that go again: see {@link sendingAgain}. */
+export interface SendingAgain {
+  /** Sends a call {@link goesTwice} tells, again while the network breaks it. */
+  readonly again: Carry;
+  /** Told of the answer of every other call of the connection. */
+  readonly heard: (answer: Answer) => void;
+}
+
 /**
  * `carry`, for the calls {@link goesTwice} tells: they go again while the
  * network breaks them, each time after a wait. A call sent from within a
  * send that goes again itself is left to it, and looks at what it writes over
  * all the same. Once a call went as often as it may in vain, the next ones go
- * once, until one is answered: a network gone for good costs one wait.
+ * once, until any call of the connection is answered, a read or an insert as
+ * well: a network gone for good costs one wait.
  */
-export function sendingAgain(carry: Carry): Carry {
+export function sendingAgain(carry: Carry): SendingAgain {
   let goneForGood = false;
-  return async (request, options) => {
+  const heard = (answer: Answer): void => {
+    if (!fromTheEdge(answer)) goneForGood = false;
+  };
+  const again: Carry = async (request, options) => {
     const once: Options =
       request.method === 'DELETE'
         ? { ...options, retry: { ...options?.retry, methods: LEFT_TO_JSFORCE } }
         : options;
-    const send = (before: SentBefore): Promise<Answer> =>
-      before.resends === 0 ? carry(request, once) : again(carry, request, once, before);
+    const send = async (before: SentBefore): Promise<Answer> => {
+      const given = await (before.resends === 0
+        ? carry(request, once)
+        : sentAgain(carry, request, once, before));
+      heard(given);
+      return given;
+    };
     const around = sendUnderWay();
     if (around) return send(around);
     try {
-      const answer = await sendUntilAnswered(
+      return await sendUntilAnswered(
         async (before) => {
           const given = await send(before);
           if (fromTheEdge(given)) throw new AnsweredByTheEdge(given);
@@ -338,8 +355,6 @@ export function sendingAgain(carry: Carry): Carry {
         },
         { sameTwice: true, most: goneForGood ? 0 : RESENDS_OF_A_BROKEN_CALL },
       );
-      goneForGood = false;
-      return answer;
     } catch (err: unknown) {
       goneForGood = whatTheWriteLeft(err) !== 'not-written';
       // Its status says it to every reader, as when it came on the first send.
@@ -347,4 +362,5 @@ export function sendingAgain(carry: Carry): Carry {
       throw err;
     }
   };
+  return { again, heard };
 }

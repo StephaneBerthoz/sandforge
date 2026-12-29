@@ -215,6 +215,22 @@ describe('an update or a delete the network breaks', () => {
     expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
   });
 
+  it.each([
+    ['a read', (conn: Connection) => conn.query(`SELECT Id FROM Account WHERE Id = '${A}'`)],
+    ['an insert', (conn: Connection) => conn.sobject('Account').create([{ Name: 'New' }])],
+  ])('goes again as before once %s was answered after a long cut', async (_, call) => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = Array<Drop>(4).fill('before');
+    const conn = await connectedTo(org);
+    const update = () => accounts(conn).update([{ Id: A, ParentId: PARENT }]);
+    await expect(update()).rejects.toThrow('socket hang up');
+
+    await call(conn);
+    org.drops = ['before'];
+    await update();
+    expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
+  });
+
   it('is left to the sender that sends it again itself, and still looks at what it writes over', async () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];
