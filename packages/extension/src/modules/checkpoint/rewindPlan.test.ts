@@ -1647,6 +1647,24 @@ describe('a rewind’s plan: the links between files and records', () => {
     expect(unknown.links.relink.count).toBe(0);
   });
 
+  it('gives its values, in the second pass, to a record the first was to make again and found there under another Id', async () => {
+    const first = diffDir({ 'Account.toRecreate.ndjson': [{ Id: accountId(1) }] });
+    const found = accountId(91);
+    const fresh = diffDir({
+      'Account.giveBack.ndjson': [{ Id: found, fields: ['Name'] }, { Id: accountId(92) }],
+    });
+    const recreated = {
+      originalOf: (key: string) => (key === found.slice(0, 15) ? accountId(1) : undefined),
+    };
+
+    const plan = await planOf(first, fresh, { pass: 2, recreated });
+
+    expect(await idsOf(plan.giveBack.beforeDeletes)).toEqual({ Account: [found] });
+    expect(plan.left.map(({ reason, ids }) => [reason, ids])).toEqual([
+      ['changedSincePreview', [accountId(92)]],
+    ]);
+  });
+
   it('keeps a file shared outside a checkpoint of picked objects, and names it to have its links to the records the checkpoint holds removed, unless its deletion was accepted (T11)', async () => {
     const dir = diffDir({
       'ContentDocument.createdSince.ndjson': [{ Id: fileId(1) }],

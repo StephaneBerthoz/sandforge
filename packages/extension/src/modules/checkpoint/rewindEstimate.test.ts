@@ -23,6 +23,7 @@ import {
   diffEstimate,
   fileStorageRefusal,
   linkWritesCost,
+  emailsRemadeCost,
   readBudget,
   relationshipsOf,
   recreateCost,
@@ -975,6 +976,31 @@ describe('rewindEstimate', () => {
     expect(estimate.apiRequests).toBeGreaterThan(
       4 + diffEstimate(making).apiRequests + 1 + (1 + 2),
     );
+  });
+
+  it('counts the reads and the updates that give the emails it makes again their relations and their tasks', () => {
+    // Whom the relations tie them to and Salesforce's own; then when the
+    // emails went in, the tasks they name, Salesforce's and whose, each read
+    // for the 201 tasks in two, and two updates.
+    const added = emailsRemadeCost({ emails: 100, relations: 300, tasks: 201 }).apiRequests;
+    expect(added).toBe(2 * 2 + 4 * 2 + 2);
+    expect(emailsRemadeCost({ emails: 100, relations: 0, tasks: 0 }).apiRequests).toBe(0);
+    expect(emailsRemadeCost({ emails: 0, relations: 0, tasks: 201 }).apiRequests).toBe(0);
+
+    const remaking = (...names: string[]): number =>
+      rewindWritesCost({
+        objects: [],
+        diff: {
+          objects: [100, 300, 201].map((toRecreate, at) => found(names[at], { toRecreate })),
+          unread: [],
+        },
+        automationRequests: 0,
+        relationships: DESCRIBED,
+      }).apiRequests;
+    expect(
+      remaking('EmailMessage', 'EmailMessageRelation', 'Task') -
+        remaking('One__c', 'Two__c', 'Six__c'),
+    ).toBe(added);
   });
 
   it('reads the org’s statuses of an order or a contract it makes again, once, and gives each its status back, 200 an update: it makes them as drafts', () => {

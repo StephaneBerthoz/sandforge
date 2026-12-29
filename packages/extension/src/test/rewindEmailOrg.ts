@@ -6,7 +6,7 @@
  * refuses a second one by address alone. An email on no case is given a task
  * with it, and may name none. As relations tie an email to its contacts, it
  * deletes the task the email names, and writes one a contact, the email naming
- * the first.
+ * one of them. An email it deletes takes the task it names along.
  *
  * Lives under `src/test/`: a helper, not a suite. A test file that takes a
  * checkpoint of it mocks what `rewindTestOrg.ts` says.
@@ -42,6 +42,8 @@ type Answers = Array<{ id?: string; success: boolean; errors?: unknown[] }>;
 export class EmailOrg extends RewindTestOrg {
   /** The tasks it deleted itself, as it tied their email. */
   readonly lost: string[] = [];
+  /** Which of the tasks it writes an email names, as it ties it: the first contact's, or the last's. */
+  names: 'first' | 'last' = 'first';
   private platform = 0;
 
   constructor() {
@@ -152,10 +154,22 @@ export class EmailOrg extends RewindTestOrg {
         this.trash('Task', row.ActivityId, MEMORY_ORG_USER);
       }
       const people = kept.filter((record) => record.EmailMessageId === made);
-      const [first] = people.map(({ RelationId }) => this.taskOf(row, String(RelationId)));
-      this.name(made, first);
+      const tasks = people.map(({ RelationId }) => this.taskOf(row, String(RelationId)));
+      this.name(made, tasks[this.names === 'first' ? 0 : tasks.length - 1]);
     }
     return all;
+  }
+
+  /** An email deleted takes the task it names along. */
+  override async destroy(objectApiName: string, ids: string[]): Promise<unknown> {
+    const named = this.all(objectApiName).flatMap((row) =>
+      objectApiName === EMAIL && ids.includes(row.Id) ? [String(row.ActivityId)] : [],
+    );
+    const answers = await super.destroy(objectApiName, ids);
+    for (const { Id } of this.all('Task')) {
+      if (named.includes(Id)) this.trash('Task', Id, MEMORY_ORG_USER);
+    }
+    return answers;
   }
 
   private name(emailId: string, taskId: string): void {

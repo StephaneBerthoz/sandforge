@@ -569,6 +569,7 @@ describe('records a rewind made again, under new Ids', () => {
     expect(index.retired(madeNow)).toBe(false);
     expect(index.idAt(index.rowOf(madeNow))).toBe(madeNow);
     expect(index.snapshotIdOf(madeNow)).toBe(made);
+    expect([...index.madeAgain()]).toEqual([madeNow, parentNow]);
     // Read under its Id now, its lookup naming the new Id of the record it named.
     const [batch] = await batchesOf(index, [madeNow], 10);
     expect(batch).toEqual([
@@ -633,6 +634,19 @@ describe('records a rewind made again, under new Ids', () => {
     writeFileSync(file, '{"objectApiName":"Acc');
     await Recreated.add(folder, [next]);
     expect((await Recreated.read(folder)).currentOf(kept.slice(0, 15))).toBe(accountId(41));
+  });
+
+  it('names those made again of its own object alone', async () => {
+    const folder = await folderOf();
+    await indexed(folder, [rowOf(kept), rowOf(made)]);
+    await Recreated.add(folder, [
+      { objectApiName: 'Account', from: made, to: madeNow },
+      { objectApiName: 'Contact', from: '003000000000001AAA', to: '003000000000002AAA' },
+    ]);
+
+    const index = await SnapshotIndex.read(folder, SNAPSHOT, 'Account');
+
+    expect([...index.madeAgain()]).toEqual([madeNow]);
   });
 
   it('reads none when no record was made again', async () => {

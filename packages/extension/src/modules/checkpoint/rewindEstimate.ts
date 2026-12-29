@@ -57,10 +57,13 @@ import type {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import {
   ACCOUNT,
   DELETED_PAST_DRAFT,
+  EMAIL_MESSAGE,
   STATUS_LIFECYCLES,
+  TASK,
 } from '../../core/common/platformRecords.js';
 import { columnGroups, idsPerStatement } from '../../core/common/wideRead.js';
 import {
@@ -1733,6 +1736,26 @@ export function recreateCost(perObject: readonly number[]): Cost {
 }
 
 /**
+ * What the emails made again add ({@link recreateCost}): whom their relations
+ * tie them to and the relations Salesforce wrote with them, 200 relations a
+ * read; and, 200 tasks at a time, when the emails went in, which task each
+ * names, the tasks Salesforce wrote and whose they are, then an update that
+ * gives those what the checkpoint holds.
+ */
+export function emailsRemadeCost(remade: {
+  emails: number;
+  relations: number;
+  tasks: number;
+}): Cost {
+  if (remade.emails === 0) return NOTHING;
+  return sum(
+    calls(2 * batches(remade.relations), SECONDS_PER_READ),
+    calls(4 * batches(remade.tasks), SECONDS_PER_READ),
+    calls(batches(remade.tasks), SECONDS_PER_WRITE),
+  );
+}
+
+/**
  * The fields the org stamps as an order or a contract is activated — when,
  * and by whom —, by API name in lower case: a record made again as a draft,
  * then given its status back, is stamped anew, and the read after the first
@@ -2016,6 +2039,10 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       ? sum(drafted, calls(1, SECONDS_PER_DESCRIBE_CALL))
       : drafted;
   });
+  const remadeOf = (name: string): number =>
+    objects
+      .filter(({ objectApiName }) => objectApiName === name)
+      .reduce((records, object) => records + toRecreate(object), 0);
   const passOne = sum(
     ...draftedAlong,
     calls(backWithChildren && !describedBefore ? 1 : 0, SECONDS_PER_DESCRIBE_CALL),
@@ -2044,6 +2071,11 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       });
     }),
     recreateCost(objects.map(toRecreate)),
+    emailsRemadeCost({
+      emails: remadeOf(EMAIL_MESSAGE),
+      relations: remadeOf(EMAIL_RELATION),
+      tasks: remadeOf(TASK),
+    }),
     statusBackCost(
       objects.map((object) => ({
         objectApiName: object.objectApiName,

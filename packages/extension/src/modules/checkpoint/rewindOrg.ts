@@ -405,6 +405,8 @@ import {
   unseenRefusal,
 } from './rewindRefusals.js';
 import { ChangesUnderWrites } from './changesUnderWrites.js';
+import { EmailsMadeAgain } from './emailsMadeAgain.js';
+import { withoutTheirsOf } from './emailsTakenUp.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { keepGivenBack } from './givenBack.js';
 import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
@@ -1986,6 +1988,8 @@ class Rewind {
   private readonly comesBack = new RecordKeySet();
   /** Tr, in milliseconds, less the second the org dates to: what it dates no later was made before Tr. */
   private before = Number.NaN;
+  /** When the rewind began, in milliseconds: before Tr, for one taken up after a stop. */
+  private begun = Number.NaN;
   /** What was changed before its first write, asked again just before it: never its own doing. */
   private early: ChangedBefore | undefined;
   /**
@@ -2527,6 +2531,7 @@ class Rewind {
     const begun = this.clock.orgNow().getTime();
     const prior = await journal.read();
     this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
+    this.begun = Date.parse(prior.head.startedAt);
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
@@ -3136,8 +3141,12 @@ class Rewind {
         }
         if (pairs.length > 0) await journal.beforeParent(objectApiName, pairs);
       }
-      const deletes = await this.withSets(plan);
+      const planned = await this.withSets(plan);
       const { scope } = this.request.checkpoint;
+      const taken = { ...this.request, org: this.org, recreate: plan.recreate };
+      const deletes = pass === 1 ? await withoutTheirsOf(planned, taken) : planned;
+      // What waits for the next pass, which this one then calls for.
+      if (deletes !== planned) tally.wrote = true;
       const outsideGoes = scope.mode !== 'picked' || this.request.acceptOutside;
       await journal.deleting(deletes, outsideAlongOf(diff, plan, outsideGoes));
       // What goes with a record the removal is handed, named beside it before
@@ -3660,7 +3669,11 @@ class Rewind {
     const owed: Array<{ objectApiName: string; from: string; field: string; target: string }> = [];
     /** Records made as drafts, by object: their new Id, and the status the checkpoint holds. */
     const owedStatus = new Map<string, Array<{ id: string; field: string; status: string }>>();
-    for (const { objectApiName, count } of spool.objects) {
+    const isNew = (id: string): boolean => madeNow.has(heldKeyOf(id));
+    const { org, begun } = this;
+    const remaking = { org, begun, folder, checkpoint, spool, planned, made };
+    const emails = await EmailsMadeAgain.read(remaking);
+    for (const { objectApiName, count, pages } of emails.turns) {
       if (tally.cancelled || this.stopped()) {
         tally.recreate({ ...emptyRecreated(objectApiName), planned: count, notReached: count });
         tally.cancelled = true;
@@ -3683,8 +3696,7 @@ class Rewind {
           refused: count,
           reasons: [reason],
         });
-        for await (const ids of spool.pages(objectApiName))
-          tally.leftBy('recreate', objectApiName, ids);
+        for await (const ids of pages()) tally.leftBy('recreate', objectApiName, ids);
         continue;
       }
       // Past Draft, a record of an object with a status lifecycle is refused
@@ -3694,7 +3706,7 @@ class Rewind {
       // the status the checkpoint holds back once the rows under it are made.
       const status = insert.fields.find((field) => field.toLowerCase() === 'status');
       const lifecycle = status !== undefined ? await this.lifecycleOf(objectApiName) : undefined;
-      for await (const ids of spool.pages(objectApiName, SNAPSHOT_CHUNK_IDS)) {
+      for await (const ids of pages(SNAPSHOT_CHUNK_IDS)) {
         if (tally.cancelled || this.stopped()) {
           tally.recreate({
             ...emptyRecreated(objectApiName),
@@ -3740,6 +3752,7 @@ class Rewind {
           const records = batch.map((row, place) => {
             const written = rowToWriteBack(objectApiName, row, insert.fields);
             delete written.Id;
+            emails.withoutTask(objectApiName, from[place], written);
             Object.assign(
               written,
               madeUpFor(objectApiName, row, insert.required, this.maskedAside),
@@ -3773,7 +3786,9 @@ class Rewind {
             return written;
           });
           // What the platform wrote with a record made before is there already.
-          const theirs = await platformRecordsOf(this.org, objectApiName, records, made);
+          const theirs =
+            (await emails.recordsOf(objectApiName, { from, rows: batch, records }, made, isNew)) ??
+            (await platformRecordsOf(this.org, objectApiName, records, made));
           if (theirs.unread !== undefined) addReason(result.reasons, theirs.unread);
           const answers = await theirs.create(this.org, from, journal);
           const pairs: RecreatedPair[] = [];
@@ -3816,7 +3831,6 @@ class Rewind {
           }
           const lost = answers.find((answer) => answer?.lost !== undefined)?.lost;
           if (lost) throw lost;
-          const isNew = (id: string): boolean => madeNow.has(heldKeyOf(id));
           for (const refused of await theirs.giveValues(this.org, insert.updateable, isNew)) {
             addReason(result.reasons, refused);
           }
@@ -3825,6 +3839,7 @@ class Rewind {
       }
       made = await withPersonContacts(this.org, folder, checkpoint, people, made, this.notes);
     }
+    this.notes.push(...emails.notes(made));
     await this.fillOwed(owed, made, madeNow, tally);
     await this.giveStatusesBack(owedStatus, tally);
   }

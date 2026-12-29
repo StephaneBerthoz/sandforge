@@ -212,7 +212,7 @@ const NO_ADDRESS =
 const keyOf = (id: string): string => id.slice(0, 15);
 
 /** Every row `soql` selects, its next pages read. */
-function allRowsOf(org: PlatformRecordsOrg): SoqlQuery {
+export function allRowsOf(org: PlatformRecordsOrg): SoqlQuery {
   return async (soql) => {
     const rows: OrgRow[] = [];
     let page = await org.query(soql);

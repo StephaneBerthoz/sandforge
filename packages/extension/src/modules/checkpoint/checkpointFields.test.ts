@@ -504,6 +504,14 @@ describe('comparedFields', () => {
     ]);
   });
 
+  it('compares no task an email names, which the org sets again itself and lets no one change', () => {
+    const snapshot = [...SNAPSHOT_STAMPS, 'Subject', 'ActivityId'];
+
+    expect(comparedFields('EmailMessage', snapshot, [])).toEqual(['Subject']);
+    // Another object's field of that name stays.
+    expect(comparedFields('Line__c', snapshot, [])).toEqual(['Subject', 'ActivityId']);
+  });
+
   it('compares the total price of a product whose snapshot holds no unit price', () => {
     expect(comparedFields('OpportunityLineItem', ['Id', 'TotalPrice'], [])).toEqual(['TotalPrice']);
   });
@@ -591,6 +599,21 @@ describe('insertFieldsFrom', () => {
       aside: ['Department'],
       required: [],
     });
+  });
+
+  it('gives an email made again the task it names, unless its owner stopped comparing it', () => {
+    const email = {
+      name: 'EmailMessage',
+      fields: [
+        { name: 'Subject', type: 'string', createable: true, updateable: false },
+        { name: 'ActivityId', type: 'reference', createable: true, updateable: false },
+      ],
+    };
+    const fieldsOf = (ignored: string[]): readonly string[] =>
+      insertFieldsFrom('EmailMessage', ['Subject', 'ActivityId'], ignored, email).fields;
+
+    expect(fieldsOf([])).toEqual(['Subject', 'ActivityId']);
+    expect(fieldsOf(['EmailMessage.ActivityId'])).toEqual(['Subject']);
   });
 });
 

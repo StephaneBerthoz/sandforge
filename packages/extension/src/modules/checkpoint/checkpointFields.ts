@@ -555,11 +555,27 @@ export function withThoseSpokenFor(fields: readonly string[]): string[] {
 }
 
 /**
+ * The fields the org sets again itself on a record that exists, and lets no
+ * one change, by object: the task an email names, written anew as the email is
+ * tied to a contact. One that differs is no change someone made, and sent with
+ * the others it has the record's whole update refused. A record made again
+ * still takes what the checkpoint holds of it.
+ */
+const SET_BY_THE_ORG: Readonly<Record<string, readonly string[]>> = {
+  EmailMessage: ['ActivityId'],
+};
+
+/** Whether the org alone sets a field of `objectApiName` on a record that exists ({@link SET_BY_THE_ORG}). */
+function isSetByTheOrg(objectApiName: string, field: string): boolean {
+  return SET_BY_THE_ORG[objectApiName]?.includes(field) === true;
+}
+
+/**
  * The fields of a snapshot a comparison with the org reads: its values, less
  * the stamps, the person flag and a file's witnesses, less those another of
- * its fields speaks for, and less the fields its owner chose not to compare —
- * those an automation sets again on every save would otherwise keep every
- * rewind partial.
+ * its fields speaks for or the org alone sets, and less the fields its owner
+ * chose not to compare — those an automation sets again on every save would
+ * otherwise keep every rewind partial.
  */
 export function comparedFields(
   objectApiName: string,
@@ -571,6 +587,7 @@ export function comparedFields(
   return snapshotFields.filter(
     (field) =>
       isValueColumn(objectApiName, field) &&
+      !isSetByTheOrg(objectApiName, field) &&
       !spokenFor.has(field.toLowerCase()) &&
       !ignored.has(field.toLowerCase()),
   );
@@ -623,8 +640,13 @@ export function insertFieldsFrom(
       settable(field),
     ),
   );
+  const ignored = ignoredFieldsOf(objectApiName, ignoredFields);
+  const setByTheOrg = snapshotFields.filter(
+    (field) => isSetByTheOrg(objectApiName, field) && !ignored.has(field.toLowerCase()),
+  );
   const fields = [
     ...comparedFields(objectApiName, snapshotFields, ignoredFields).filter(settable),
+    ...setByTheOrg.filter(settable),
     ...standIns.values(),
   ];
   const aside = setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(

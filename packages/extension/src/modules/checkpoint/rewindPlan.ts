@@ -1283,7 +1283,13 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       const file = classFileOf(freshDir, name, cls);
       for await (const row of rowsOf(file)) {
         const id = idOf(row, file);
-        const isConfirmed = (confirmed.flagsOf(id) & CONFIRMED_AS[cls]) !== 0;
+        // One confirmed to be made again that Salesforce had written already, taken for the
+        // checkpoint's under the Id it has now: given its values as one made is.
+        const madeOf =
+          cls === 'giveBack' ? input.recreated?.originalOf(id.slice(0, 15)) : undefined;
+        const isConfirmed =
+          (confirmed.flagsOf(id) & CONFIRMED_AS[cls]) !== 0 ||
+          (madeOf !== undefined && (confirmed.flagsOf(madeOf) & CLASS_FLAG.toRecreate) !== 0);
         if (
           !picked &&
           !(pass === 2

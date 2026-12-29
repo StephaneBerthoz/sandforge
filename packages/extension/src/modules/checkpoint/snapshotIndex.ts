@@ -773,6 +773,11 @@ export class Recreated {
     return this.original.get(key);
   }
 
+  /** The keys the snapshot holds the records made again by. */
+  keys(): IterableIterator<string> {
+    return this.current.keys();
+  }
+
   /** Whether `id` is an Id the snapshot holds a record by that lives under another now. */
   retired(id: unknown): boolean {
     return typeof id === 'string' && RECORD_ID.test(id) && this.current.has(id.slice(0, KEY_BYTES));
@@ -1011,6 +1016,14 @@ export class SnapshotIndex {
   idAt(row: number): string {
     const key = this.rows.keyAt(row);
     return this.recreated.currentOf(key) ?? canonicalRecordId(key) ?? key;
+  }
+
+  /** The Ids now of the records of the snapshot a rewind made again. */
+  *madeAgain(): Generator<string> {
+    for (const key of this.recreated.keys()) {
+      const row = this.byKey.find(key);
+      if (row >= 0) yield this.idAt(row);
+    }
   }
 
   /**
