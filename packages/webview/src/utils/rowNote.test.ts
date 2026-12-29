@@ -67,6 +67,22 @@ describe('rowNoteText', () => {
     );
   });
 
+  it('says a rule read by its words in as many sentences as the run tells of it', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      rowNoteText(
+        t,
+        'CODE: Refused — Validation rule No_Example of the target refused the row without naming ' +
+          'a field. It reads Email, which the run wrote unreachable: none of the other forms that ' +
+          'reach no one was taken, and the target requires Email.',
+      ),
+    ).toBe(
+      'CODE: Refused — La règle de validation No_Example de la cible a refusé la ligne sans ' +
+        "nommer de champ. Elle lit Email, que l'exécution a rendu injoignable. Aucune des autres " +
+        "formes qui ne joignent personne n'a été acceptée, et la cible exige Email.",
+    );
+  });
+
   it('gives back any other line as it came', async () => {
     await i18n.changeLanguage('fr');
     expect(rowNoteText(t, LOCKED)).toBe(LOCKED);

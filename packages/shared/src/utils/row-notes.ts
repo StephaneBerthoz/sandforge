@@ -10,10 +10,19 @@
  * here with it: `rowNoteWords.test.ts`, in the extension, reads both.
  */
 
+import {
+  RULE_NOTE,
+  RULE_NOTE_KEYS,
+  ruleNoteSentences,
+  SENT_ONCE_WITHOUT,
+  SENT_SO_OFTEN,
+  type NoteSentence,
+} from './rule-notes.js';
+
 /** A note of a row: the key of its words, and what they hold. */
-export interface RowNoteWords {
-  key: string;
-  params: Record<string, string | number>;
+export interface RowNoteWords extends NoteSentence {
+  /** The sentences that follow the first, of a note said in several. */
+  then?: NoteSentence[];
   /** What stands before the note on its line, most often the refusal, and what joins the two. */
   after?: { text: string; joint: string };
 }
@@ -42,6 +51,10 @@ const HONOUR = "or have it honour the bypass Forge's automation mute sets\\.";
 const NOT_LINKED = 'Not linked to the record the target names: (?<field>\\S+) ';
 const ONLY_AS_READ =
   ', and a row is linked only by a field written as read, whatever value the run wrote in it\\.';
+const REFORMED = 'with another form of (?<fields>.+?) that reaches no one';
+const VALUES = 'with (?<values>.+? set to ".*")';
+const NOT_AGAIN_FORMED =
+  'it was not sent again under another form, which would have got it past that check\\.';
 const UNANSWERED = 'The call was sent and its answer never came back: ';
 
 const NOTES: readonly Note[] = [
@@ -65,16 +78,27 @@ const NOTES: readonly Note[] = [
       `^Sent again with (?<fields>.+?) in another form that reaches no one ${AFTER}`,
     ),
   },
+  // A frozen load says the fields it left out first, then those in another form.
   {
-    key: 'common.rowNote.withoutAndWith',
+    key: 'common.rowNote.reformedWithoutAndWith',
     said: new RegExp(
-      `^Sent again without (?<fields>[^"]+?) and with (?<values>.+? set to ".*") ${AFTER}`,
+      `^Sent again without (?<others>[^"]+?) and ${REFORMED} and ${VALUES} ${AFTER}`,
     ),
   },
   {
-    key: 'common.rowNote.with',
-    said: new RegExp(`^Sent again with (?<values>.+? set to ".*") ${AFTER}`),
+    key: 'common.rowNote.reformedWith',
+    said: new RegExp(`^Sent again ${REFORMED} and ${VALUES} ${AFTER}`),
   },
+  {
+    key: 'common.rowNote.reformedWithout',
+    said: new RegExp(`^Sent again without (?<others>[^"]+?) and ${REFORMED} ${AFTER}`),
+  },
+  { key: 'common.rowNote.reformed', said: new RegExp(`^Sent again ${REFORMED} ${AFTER}`) },
+  {
+    key: 'common.rowNote.withoutAndWith',
+    said: new RegExp(`^Sent again without (?<fields>[^"]+?) and ${VALUES} ${AFTER}`),
+  },
+  { key: 'common.rowNote.with', said: new RegExp(`^Sent again ${VALUES} ${AFTER}`) },
   {
     key: 'common.rowNote.without',
     said: new RegExp(`^Sent again without (?<fields>.+?)(?: too)? ${AFTER}`),
@@ -96,6 +120,33 @@ const NOTES: readonly Note[] = [
     said: ending(
       'A validation rule of the target, or a trigger with its code, refused the row without ' +
         'naming a field: there was none to send it again without\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.sentSoOften',
+    said: ending(`A${SENT_SO_OFTEN}, it was not sent again\\.`),
+  },
+  {
+    key: 'common.rowNote.sentOnceWithout',
+    said: ending(`A${SENT_ONCE_WITHOUT}, it was not sent again\\.`),
+  },
+  {
+    key: 'common.rowNote.quotesADuplicate',
+    said: ending(`The refusal quotes a duplicate: ${NOT_AGAIN_FORMED}`),
+  },
+  {
+    key: 'common.rowNote.duplicateUnread',
+    said: ending(
+      'The target may have refused the row as a duplicate, and whether it holds a record of ' +
+        `(?<object>\\w+) with the same address or number could not be read: ${NOT_AGAIN_FORMED}`,
+    ),
+  },
+  {
+    key: 'common.rowNote.duplicateHeld',
+    said: ending(
+      'The target already holds a record of (?<object>\\w+) with the (?<field>[\\w.]+) the row ' +
+        'was sent, (?<id>\\w+), and may have refused it as a duplicate of that one: ' +
+        NOT_AGAIN_FORMED,
     ),
   },
   {
@@ -188,6 +239,9 @@ const NOTES: readonly Note[] = [
   },
 ];
 
+/** The note of a rule read by its words, said in several sentences. */
+const BY_RULE = ending(RULE_NOTE);
+
 /** The values a row went again with, `Field set to "value"`, as every language reads them. */
 const VALUE_SET = /([\w.]+) set to "/g;
 
@@ -199,6 +253,11 @@ const VALUE_SET = /([\w.]+) set to "/g;
  * @returns The note's words, or nothing for a line of the target's or of no note known.
  */
 export function rowNoteWords(text: string): RowNoteWords | undefined {
+  const byRule = BY_RULE.exec(text)?.groups as Record<string, string | undefined> | undefined;
+  if (byRule) {
+    const [first, ...then] = ruleNoteSentences(byRule);
+    return { ...first, then, ...standsAfter(byRule) };
+  }
   for (const { key, said } of NOTES) {
     const groups = said.exec(text)?.groups;
     if (!groups) continue;
@@ -215,13 +274,21 @@ export function rowNoteWords(text: string): RowNoteWords | undefined {
     return {
       key,
       params,
-      ...(before !== undefined && joint !== undefined ? { after: { text: before, joint } } : {}),
+      ...standsAfter({ before, joint }),
     };
   }
   return undefined;
 }
 
+/** What stands before a note on its line, when something does. */
+function standsAfter({
+  before,
+  joint,
+}: Readonly<Record<string, string | undefined>>): Pick<RowNoteWords, 'after'> {
+  return before !== undefined && joint !== undefined ? { after: { text: before, joint } } : {};
+}
+
 /** The keys the panel must hold words under: what a note of a row may be said by. */
 export function rowNoteKeys(): string[] {
-  return NOTES.map(({ key }) => key).sort();
+  return [...new Set([...NOTES.map(({ key }) => key), ...RULE_NOTE_KEYS])].sort();
 }

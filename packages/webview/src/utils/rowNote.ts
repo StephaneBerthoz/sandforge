@@ -15,7 +15,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 export function rowNoteText(t: Translate, text: string): string {
   const said = rowNoteWords(text);
   if (said === undefined) return text;
-  const note = t(said.key, said.params);
+  const note = [said, ...(said.then ?? [])].map(({ key, params }) => t(key, params)).join(' ');
   if (said.after === undefined) return note;
   return `${rowNoteText(t, said.after.text)}${said.after.joint}${note}`;
 }

@@ -10,14 +10,22 @@ import {
   governorLimitNotSplit,
 } from '../common/governorLimit.js';
 import { notSentAloneNote, sentAloneInVainNote } from '../common/rowsSentAlone.js';
-import { sentAgainNote } from '../../modules/forge/stages/BatchWriter.js';
+import { sentAgainNotes } from '../../modules/forge/stages/BatchWriter.js';
+import {
+  readByItsWordsNote,
+  type RefusedRow,
+  type RefusingRules,
+} from '../../modules/forge/stages/refusingRules.js';
 import { notLinkedNote } from '../../modules/forge/uniquePersonalFields.js';
+import {
+  errorsOfTheRefused,
+  recordsSentAgain,
+} from '../../modules/frozendataset/recordsSentAgain.js';
 import { MAY_HAVE_BEEN_WRITTEN } from './brokenCall.js';
 import { stillLockedNote, withStillLockedNote } from './lockedRows.js';
 
 const SRC = path.join(__dirname, '..', '..');
 const WRITER = 'modules/forge/stages/BatchWriter.ts';
-const LOADER = 'modules/frozendataset/FrozenDatasetLoader.ts';
 const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
 const WHY = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A number starts with +33. [Phone]';
 
@@ -99,18 +107,6 @@ const LINES: readonly Line[] = [
       'deletes them.',
     'unansweredJob',
   ],
-  [
-    LOADER,
-    '`Sent again ${howSentAgain(row.fields)} after the first refusal: ${',
-    `Sent again with Tier__c set to "Silver" after the first refusal: ${WHY}`,
-    'with',
-  ],
-  [
-    LOADER,
-    '`${f.field} set to "${f.replacedWith}"`',
-    `Sent again without Kind__c and with Tier__c set to "Silver" after the first refusal: ${WHY}`,
-    'withoutAndWith',
-  ],
 ];
 
 /** The notes a function or a constant writes whole: what the panel calls each, and what it holds. */
@@ -130,6 +126,252 @@ const SAID: ReadonlyArray<readonly [string, string, Record<string, string | numb
   ['unansweredOne', MAY_HAVE_BEEN_WRITTEN, {}],
 ];
 
+const PICKLIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';
+const REFUSED = { refusedBy: 'validation-rule', reason: WHY };
+
+/** What a frozen load sent a record again with: the note's key, the fields, what the panel is told. */
+const FROZEN: ReadonlyArray<readonly [string, object[], Record<string, string>]> = [
+  ['without', [{ field: 'Fax' }, { field: 'Phone' }], { fields: 'Fax, Phone' }],
+  [
+    'with',
+    [{ field: 'Tier__c', replacedWith: 'A and with B' }],
+    { values: 'Tier__c = "A and with B"' },
+  ],
+  [
+    'withoutAndWith',
+    [{ field: 'Fax' }, { field: 'Tier__c', replacedWith: 'A' }],
+    { fields: 'Fax', values: 'Tier__c = "A"' },
+  ],
+  ['reformed', [{ field: 'Email', otherForm: true }], { fields: 'Email' }],
+  [
+    'reformedWithout',
+    [{ field: 'Email', otherForm: true }, { field: 'Fax' }],
+    { fields: 'Email', others: 'Fax' },
+  ],
+  [
+    'reformedWith',
+    [
+      { field: 'Email', otherForm: true },
+      { field: 'Tier__c', replacedWith: 'A' },
+    ],
+    { fields: 'Email', values: 'Tier__c = "A"' },
+  ],
+  [
+    'reformedWithoutAndWith',
+    [
+      { field: 'Email', otherForm: true },
+      { field: 'Fax' },
+      { field: 'Tier__c', replacedWith: 'A' },
+    ],
+    { fields: 'Email', others: 'Fax', values: 'Tier__c = "A"' },
+  ],
+];
+
+/** A refusal by a validation rule: at the top of the page, or on fields. */
+const refusal = (
+  ...fields: string[]
+): { statusCode: string; message: string; fields: string[] } => ({
+  statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+  message: 'refused by a rule',
+  fields,
+});
+
+/** A contact left refused, its address and its number unreachable. */
+function rowOf(over: Partial<RefusedRow> = {}): RefusedRow {
+  return {
+    objectApiName: 'Contact',
+    details: [refusal()] as never,
+    payload: { Email: 'jane@acme.com.invalid', Phone: '+33639981234', Level__c: 'A' },
+    fieldOf: (field) =>
+      field === 'Email' ? { kind: 'email' } : field === 'Phone' ? { kind: 'phone' } : undefined,
+    ...over,
+  };
+}
+
+/** What the target answers of its rules, and of the record that holds what a row was sent. */
+interface OfTheTarget {
+  rule?: object;
+  held?: unknown;
+}
+const RULES = ({ rule, held }: OfTheTarget): RefusingRules =>
+  ({
+    load: async () => false,
+    of: () => rule,
+    heldFor: () => held,
+  }) as unknown as RefusingRules;
+
+/** Every form of a contact's address and number tried, which leaves none. */
+const ALL_TRIED = new Map(
+  ['Email', 'Phone'].map((field) => [field, { first: '', tried: 99 }]),
+) as never;
+
+type Sentence = readonly [key: string, params: Record<string, string | number>];
+
+/** A row left refused by a rule on none of its contact points, and the sentences the panel says of it. */
+const BY_RULE: ReadonlyArray<
+  readonly [string, OfTheTarget & { row: RefusedRow; tried?: never; why?: string }, Sentence[]]
+> = [
+  [
+    'one that reads no contact point',
+    { row: rowOf(), rule: { names: ['ns__No_Fax', 'No_Fax'], reads: [] } },
+    [
+      ['refusedByRule', { rules: 'ns__No_Fax, No_Fax' }],
+      ['ruleReadsNone', {}],
+    ],
+  ],
+  [
+    'one that reads two, refused for something else too',
+    { row: rowOf(), rule: { names: ['A'], reads: ['Email', 'Phone'] } },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleReads', { fields: 'Email, Phone' }],
+      ['refusedOtherwise', {}],
+    ],
+  ],
+  [
+    'one shown on another field, sent as often as a load sends',
+    {
+      row: rowOf({ details: [refusal('Level__c')] as never }),
+      rule: { names: ['A'], reads: ['Email'] },
+      why: 'already sent again 8 times, the most a load does',
+    },
+    [
+      ['refusedByRuleOn', { rules: 'A', shownOn: 'Level__c' }],
+      ['ruleReads', { fields: 'Email' }],
+      ['sentSoOften', { max: 8 }],
+    ],
+  ],
+  [
+    'one shown on another field, whose formula reads a field not followed',
+    {
+      row: rowOf({ details: [refusal('Level__c')] as never }),
+      rule: {
+        names: ['A'],
+        partly: { reads: ['Email'], notFollowed: [{ field: 'Address_f__c', formula: true }] },
+      },
+      why: 'already sent again for a field a refusal named, which a load does once',
+    },
+    [
+      ['refusedByRuleOn', { rules: 'A', shownOn: 'Level__c' }],
+      ['ruleReadsFormulas', { fields: 'Address_f__c' }],
+      ['wroteUnreachable', { fields: 'Email, Phone' }],
+      ['sentOnceWithout', {}],
+    ],
+  ],
+  [
+    'one that reads formula fields and fields not described, no form taken',
+    {
+      row: rowOf(),
+      tried: ALL_TRIED,
+      rule: {
+        names: ['A'],
+        partly: {
+          reads: ['Email'],
+          notFollowed: [
+            { field: 'One_f__c', formula: true },
+            { field: 'Two_f__c', formula: true },
+            { field: 'Hidden__c', formula: false },
+          ],
+        },
+      },
+    },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleReadsFormulas', { fields: 'One_f__c, Two_f__c' }],
+      ['ruleReadsUndescribed', { fields: 'Hidden__c' }],
+      ['wroteUnreachable', { fields: 'Email, Phone' }],
+      ['noFormTaken', {}],
+    ],
+  ],
+  [
+    'one that reads fields not described alone, gone without what it reads',
+    {
+      row: rowOf({ payload: { Phone: '+33639981234' } }),
+      tried: ALL_TRIED,
+      rule: {
+        names: ['A'],
+        partly: { reads: ['Email'], notFollowed: [{ field: 'Hidden__c', formula: false }] },
+      },
+    },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleReadsUndescribed', { fields: 'Hidden__c' }],
+      ['wroteUnreachable', { fields: 'Phone, Email' }],
+      ['noFormNorWithout', { fields: 'Email' }],
+    ],
+  ],
+  [
+    'one gone without the field it reads, in vain',
+    {
+      row: rowOf({ payload: { Phone: '+33639981234' } }),
+      tried: ALL_TRIED,
+      rule: { names: ['A'], reads: ['Email'] },
+    },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleReads', { fields: 'Email' }],
+      ['noFormNorWithout', { fields: 'Email' }],
+    ],
+  ],
+  [
+    'one that reads a field the target requires',
+    {
+      row: rowOf({ fieldOf: () => ({ kind: 'email', required: true }) }),
+      tried: ALL_TRIED,
+      rule: { names: ['A'], reads: ['Email'] },
+    },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleReads', { fields: 'Email' }],
+      ['noFormRequired', { fields: 'Email' }],
+    ],
+  ],
+  [
+    'one whose formula the target kept to itself',
+    { row: rowOf(), tried: ALL_TRIED, rule: { names: ['A'], mayLookUp: true } },
+    [
+      ['refusedByRule', { rules: 'A' }],
+      ['ruleFormulaUnread', {}],
+      ['wroteUnreachable', { fields: 'Email, Phone' }],
+      ['noFormOnAGuess', {}],
+    ],
+  ],
+  [
+    'words of no rule read',
+    { row: rowOf(), tried: ALL_TRIED },
+    [
+      ['refusedByNoRule', {}],
+      ['wroteUnreachable', { fields: 'Email, Phone' }],
+      ['noFormOnAGuess', {}],
+    ],
+  ],
+  [
+    'a duplicate the refusal quotes',
+    {
+      row: rowOf({
+        details: [
+          {
+            ...refusal(),
+            message:
+              'DUPLICATE_VALUE, duplicate value found: Key__c duplicates value on record with id: 003',
+          },
+        ] as never,
+      }),
+    },
+    [['quotesADuplicate', {}]],
+  ],
+  [
+    'a duplicate the target could not be asked for',
+    { row: rowOf(), held: 'unread' },
+    [['duplicateUnread', { object: 'Contact' }]],
+  ],
+  [
+    'a duplicate the target holds',
+    { row: rowOf(), held: { id: '003000000000001AAA', field: 'Email' } },
+    [['duplicateHeld', { object: 'Contact', field: 'Email', id: '003000000000001AAA' }]],
+  ],
+];
+
 describe('what a run writes under a row the target refused, as the panel is told it', () => {
   it.each(LINES)('%s writes %s', (file, written, text, key) => {
     expect(readFileSync(path.join(SRC, file), 'utf8')).toContain(written);
@@ -138,7 +380,7 @@ describe('what a run writes under a row the target refused, as the panel is told
 
   it('recognizes the notes other writers borrow, on their own or after the refusal', () => {
     const left = { field: 'Phone', reason: 'refused', refusedBy: 'value' } as never;
-    expect(rowNoteWords(sentAgainNote([left], [WHY]))).toEqual({
+    expect(rowNoteWords(sentAgainNotes([{ leftOut: [left], errors: [WHY] }])[0])).toEqual({
       key: 'common.rowNote.without',
       params: { fields: 'Phone', why: WHY },
     });
@@ -156,10 +398,89 @@ describe('what a run writes under a row the target refused, as the panel is told
     expect(rowNoteWords(`${WHY} ${note}`)).toEqual({ ...words, after: { text: WHY, joint: ' ' } });
   });
 
+  it.each(FROZEN)('recognizes how a frozen load sent a record again: %s', (key, fields, params) => {
+    const sent = { fields: fields.map((field) => ({ ...REFUSED, ...field })), firstErrors: [WHY] };
+    const [refusal, note] = errorsOfTheRefused({
+      outcome: { success: false, errors: [LOCKED] },
+      sent,
+    } as never);
+    expect(refusal).toBe(LOCKED);
+    expect(rowNoteWords(note)).toEqual({
+      key: `common.rowNote.${key}`,
+      params: { ...params, why: WHY },
+    });
+  });
+
+  it('recognizes why a frozen load sent a record no more', async () => {
+    const outcome = { success: false, errors: [WHY] };
+    const record = { referenceId: 'r', payload: { Name: 'A' }, outcome };
+    const stopped = async (
+      input: Partial<Parameters<typeof recordsSentAgain>[1]>,
+      sent?: object,
+    ): Promise<string> => {
+      const { failed } = await recordsSentAgain([{ ...record, ...sent } as never], {
+        objectApiName: 'Contact',
+        rules: RULES({}),
+        fields: async () => [],
+        picklistRuleFor: () => ({ action: 'keep' }) as never,
+        ...input,
+      });
+      return failed[0]?.errors[0] ?? '';
+    };
+    expect(rowNoteWords(await stopped({ spent: true }))).toEqual({
+      key: 'common.rowNote.sentSoOften',
+      params: { max: expect.any(Number) },
+      after: { text: WHY, joint: ' — ' },
+    });
+    const named = {
+      outcome: {
+        ...outcome,
+        errorDetails: [{ statusCode: PICKLIST, message: 'bad value', fields: ['Tier__c'] }],
+      },
+      payload: { Tier__c: 'Gold' },
+      sent: { fields: [], firstErrors: [WHY], tried: new Map(), formed: false, othersLeft: true },
+    };
+    expect(rowNoteWords(await stopped({}, named))).toEqual({
+      key: 'common.rowNote.sentOnceWithout',
+      params: {},
+      after: { text: WHY, joint: ' — ' },
+    });
+  });
+
+  it.each(BY_RULE)('recognizes what a rule read by its words left: %s', (_, said, keys) => {
+    const note = readByItsWordsNote(said.row, { ...said, rules: RULES(said) });
+    const words = rowNoteWords(`${WHY} — ${note}`);
+    expect(words?.after, note).toEqual({ text: WHY, joint: ' — ' });
+    const parts = [words!, ...(words?.then ?? [])].map(({ key, params }) => [
+      key.replace('common.rowNote.', ''),
+      params,
+    ]);
+    expect(parts).toEqual(keys);
+  });
+
+  it('recognizes each of two notes of rules a row left', () => {
+    const details = [refusal(), { ...refusal(), message: 'another' }];
+    const rules = {
+      of: (_: string, message: string) => ({
+        names: [message === 'another' ? 'B' : 'A'],
+        reads: [],
+      }),
+      heldFor: () => undefined,
+    } as unknown as RefusingRules;
+    const words = rowNoteWords(readByItsWordsNote(rowOf({ details }), { rules }) ?? '');
+    expect(words?.params).toEqual({ rules: 'B' });
+    expect(rowNoteWords(words?.after?.text ?? '')?.params).toEqual({ rules: 'A' });
+  });
+
   it('knows no note nothing writes', () => {
-    const written = [...LINES.map(([, , , key]) => key), ...SAID.map(([key]) => key)].map(
-      (key) => `common.rowNote.${key}`,
-    );
+    const written = [
+      ...LINES.map(([, , , key]) => key),
+      ...SAID.map(([key]) => key),
+      ...FROZEN.map(([key]) => key),
+      ...BY_RULE.flatMap(([, , parts]) => parts.map(([key]) => key)),
+      'sentSoOften',
+      'sentOnceWithout',
+    ].map((key) => `common.rowNote.${key}`);
     expect(rowNoteKeys()).toEqual([...new Set(written)].sort());
   });
 });
