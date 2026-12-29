@@ -1830,6 +1830,15 @@ export interface ForgeUndoObjectResult {
    */
   heldBy: string[];
   /**
+   * Of `keptDependents`, those kept as the org did not say all that hangs from
+   * them, no record known to hold them: the same removal, run again, reads it
+   * again. Absent when none, and from a removal made before they were told
+   * apart, which names nothing in `heldBy` when it could read none
+   * (`heldUnreadOf`); 0 where `heldBy` names nothing for another reason, which
+   * `reasons` says.
+   */
+  heldUnread?: number;
+  /**
    * Of `keptDependents`, those held by records created under the run's own
    * during the run, as its user — likely by the target's automation — which
    * a sweep takes. Absent when none, and from a removal made before they
@@ -2475,6 +2484,8 @@ export interface ForgeSweepObjectResult {
   keptDependents?: number;
   /** The objects of the records that hold them, by API name. Absent with `keptDependents`. */
   heldBy?: string[];
+  /** Of `keptDependents`, as a removal counts them: see `ForgeUndoObjectResult.heldUnread`. Absent when none. */
+  heldUnread?: number;
 }
 
 /** What a sweep of a removal did, before the run's own records went. */

@@ -1,4 +1,4 @@
-import type { ForgeUndoObjectResult } from '@sandforge/shared';
+import { heldUnreadOf, type ForgeUndoObjectResult } from '@sandforge/shared';
 import { INCLUDE_CHANGED_WORDS } from '../../src/modules/forge/cloneRunRemovals.js';
 import { ownOptionWords } from '../relayWords.js';
 import { keptOnceChangedAgain, redatedByAutomationLines } from './redatedByAutomation.js';
@@ -9,14 +9,26 @@ import { keptOnceChangedAgain, redatedByAutomationLines } from './redatedByAutom
  * load, a checkpoint's replay, a rewind.
  */
 
-/** Of one object's records, those a removal keeps for records that stay, with what these are; empty for none. */
-export function keptForThoseThatStay({
-  keptDependents = 0,
-  heldBy = [],
-}: Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>): string {
-  if (keptDependents === 0) return '';
-  const by = heldBy.length > 0 ? ` (${heldBy.join(', ')})` : '';
-  return `${keptDependents} kept for records that stay${by}`;
+/**
+ * Of one object's records, those a removal keeps for records that stay, with
+ * what these are, and apart those it keeps as the org would not say all that
+ * hangs from them; empty for none. Kept for neither, its reasons say why.
+ */
+export function keptForThoseThatStay(
+  object: Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldUnread'>>,
+): string {
+  const { keptDependents = 0, heldBy = [] } = object;
+  const unread = heldUnreadOf(object);
+  const held = keptDependents - unread;
+  const by = heldBy.length > 0 ? ` for records that stay (${heldBy.join(', ')})` : '';
+  return [
+    held > 0 ? `${held} kept${by}` : '',
+    unread > 0
+      ? `${unread} kept (what hangs from ${unread === 1 ? 'it' : 'them'} could not be read)`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /**
@@ -24,23 +36,32 @@ export function keptForThoseThatStay({
  * asked to: said by its counts alone, "2 kept, records that stay depend on
  * them" left its reader with neither what these were nor a way on. Those only
  * the target's automation likely holds are said apart, with the sweep that
- * takes what holds them (`automationHeldLines`).
+ * takes what holds them (`automationHeldLines`). Those kept unread are left
+ * out: the option reads what hangs from them as the removal did, and keeps
+ * them too, while it takes what others changed elsewhere.
  *
  * @param of - What wrote them, as its command calls it.
  * @param kept - `kept` once the removal ran, `would be kept` of its preview.
  */
 export function heldLines(
   objects: ReadonlyArray<
-    Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldByAutomation'>>
+    Partial<
+      Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldUnread' | 'heldByAutomation'>
+    >
   >,
   { of = 'run', kept = 'kept' }: { of?: string; kept?: 'kept' | 'would be kept' } = {},
 ): string[] {
-  const held = objects.filter((o) => (o.keptDependents ?? 0) > (o.heldByAutomation ?? 0));
-  const count = held.reduce((n, o) => n + (o.keptDependents ?? 0) - (o.heldByAutomation ?? 0), 0);
+  // Held by nothing it names, a record is kept for another reason, said by its object.
+  const heldOf = (o: (typeof objects)[number]): number =>
+    (o.heldBy ?? []).length === 0
+      ? 0
+      : (o.keptDependents ?? 0) - heldUnreadOf(o) - (o.heldByAutomation ?? 0);
+  const held = objects.filter((o) => heldOf(o) > 0);
+  const count = held.reduce((n, o) => n + heldOf(o), 0);
   if (count === 0) return [];
   const by = [...new Set(held.flatMap((o) => o.heldBy ?? []))].join(', ');
   return [
-    `${count} record(s) of the ${of} ${kept} for records that stay${by && ` (${by})`}: ` +
+    `${count} record(s) of the ${of} ${kept} for records that stay (${by}): ` +
       `${ownOptionWords('--include-changed', 'removal')} deletes them, with what was added or ` +
       `changed under them since the ${of}; one that a record older than the ${of} hangs from ` +
       'stays',

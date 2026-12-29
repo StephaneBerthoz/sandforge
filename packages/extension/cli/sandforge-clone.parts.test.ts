@@ -698,6 +698,30 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     });
   });
 
+  it('says, once it ran and in its preview, that what hangs from a record could not be read, and offers no option that would not take it', async () => {
+    theRun();
+    const query = org.query.bind(org);
+    org.query = async (soql, options) => {
+      if (!soql.includes(' FROM Contact WHERE AccountId IN ')) return query(soql, options);
+      if (soql.includes(' ORDER BY Id ')) throw new Error('QUERY_TIMEOUT');
+      return { ...(await query(soql, options)), totalSize: 2_500 };
+    };
+    const said = vi.spyOn(console, 'log').mock.calls;
+    setClock(at('10:05:00'));
+
+    expect(await run(['--remove', journal, '--target', 'TGT', '--preview'])).toBeUndefined();
+    const previewed = said.splice(0).map(String);
+    expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+    const ran = said.map(String);
+
+    for (const lines of [previewed, ran]) {
+      expect(lines).toContain('  Account: 1 kept (what hangs from it could not be read) of 1');
+      expect(lines.join('\n')).toContain('Run the same again to have them read again.');
+      expect(lines.join('\n')).not.toMatch(/kept for records that stay/);
+    }
+    expect(org.all('Account')).toHaveLength(1);
+  });
+
   it("the cut part first, held by the resume's records, then the resume, which takes what it left: nothing is left", async () => {
     const { s1, s2 } = theRun();
 

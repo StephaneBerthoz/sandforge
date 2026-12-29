@@ -5,6 +5,7 @@
  * (`undeletableObjects`).
  */
 
+import { heldUnreadOf } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
 import type { TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
@@ -21,6 +22,7 @@ type PreviewedObject = Pick<
   | 'unread'
   | 'keptDependents'
   | 'heldBy'
+  | 'heldUnread'
   | 'heldByAutomation'
 >;
 
@@ -56,29 +58,28 @@ export function leftByRemovalOf(
   for (const { objects } of previews) {
     for (const object of objects) {
       const byAutomation = object.heldByAutomation ?? 0;
-      const held = Math.max(0, (object.keptDependents ?? 0) - (swept ? byAutomation : 0));
+      const unread = heldUnreadOf(object);
+      const held = Math.max(0, (object.keptDependents ?? 0) - unread - (swept ? byAutomation : 0));
       const undeletable = isDeclared(declared, object.objectApiName) ? 0 : object.undeletable;
       const during = object.keptChangedDuring ?? 0;
       const since = object.keptChanged - during;
-      const holders = object.heldBy && object.heldBy.length > 0 ? object.heldBy.join(', ') : '';
       const parts = [
         since > 0 ? `${since} changed since the load` : '',
         during > 0 ? `${during} changed by someone else while the load was still writing` : '',
         held > 0
-          ? (holders
-              ? `${held} kept for records that stay under them (${holders})`
-              : // Named by no object, they were kept as what hangs from them could not be read.
-                `${held} kept as what hangs from them could not be read`) +
+          ? `${held} kept for records that stay under them (${(object.heldBy ?? []).join(', ')})` +
             (!swept && byAutomation > 0
               ? `, ${byAutomation} of them for what the target's automation likely made for ` +
                 'the load, which a sweep deletes first'
               : '')
           : '',
+        unread > 0 ? `${unread} kept as what hangs from them could not be read` : '',
         undeletable > 0 ? `${undeletable} the user may not delete` : '',
         object.notVisible > 0 ? `${object.notVisible} out of the user's sight` : '',
         object.unread > 0 ? `${object.unread} that could not be read` : '',
       ].filter(Boolean);
-      const left = object.keptChanged + held + undeletable + object.notVisible + object.unread;
+      const left =
+        object.keptChanged + held + unread + undeletable + object.notVisible + object.unread;
       if (left === 0) continue;
       const entry = byObject.get(object.objectApiName) ?? { left: 0, why: new Set<string>() };
       entry.left += left;
@@ -99,7 +100,8 @@ export function leftByRemovalOf(
  * deactivated, the purge keeps what they hang from in place, and all that
  * stands above it, as it does for one a reload before deactivated. A removal
  * alone does not take them when the user may not delete them. Empty when
- * none holds any.
+ * none holds any, and of records kept as what hangs from them could not be
+ * read, which deactivating nothing frees.
  */
 export function deactivateWhatHoldsThem(
   previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
@@ -111,6 +113,7 @@ export function deactivateWhatHoldsThem(
     .filter(
       (o) =>
         (o.keptDependents ?? 0) > 0 &&
+        heldUnreadOf(o) === 0 &&
         stillActive.has(o.objectApiName) &&
         (o.heldBy ?? []).every((holder) => isDeclared(declared, holder)),
     );

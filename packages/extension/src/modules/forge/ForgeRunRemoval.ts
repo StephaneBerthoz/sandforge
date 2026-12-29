@@ -132,6 +132,7 @@ import { withinAPause, type Stretch } from '../sync/writingTimes.js';
 import {
   DEPENDENTS_READ_LIMIT,
   dependentsUnreadWords,
+  dependentsUnsaidWords,
   everyDependent,
   mayHoldMore,
 } from './everyDependent.js';
@@ -1033,6 +1034,11 @@ export interface RemovalPreviewObject {
   /** The objects of the records that hold them, by API name, as a removal names them. */
   heldBy?: string[];
   /**
+   * Of `keptDependents`, those kept as the org did not say all that hangs from
+   * them (`ForgeUndoObjectResult.heldUnread`). Absent when none.
+   */
+  heldUnread?: number;
+  /**
    * Of `keptDependents`, those held by nothing but records the target's
    * automation likely made for the run, which a sweep takes first
    * (`ForgeUndoObjectResult.heldByAutomation`). Absent when none.
@@ -1736,6 +1742,8 @@ class ObjectRemoval {
    * {@link ForgeUndoObjectResult.heldByAutomationAlong}.
    */
   readonly automationHeldAlong = new Set<string>();
+  /** Of the records held, by their key, those kept as what hangs from them could not be read. */
+  readonly heldUnread = new Set<string>();
   /**
    * The records not the run's that the org took along with the ones deleted,
    * as the request included what was added or changed since the run: each by
@@ -1841,18 +1849,21 @@ class ObjectRemoval {
     let deleted = 0;
     let gone = 0;
     let held = 0;
+    let unread = 0;
     let refused = 0;
     for (const id of this.secondTry) {
       const key = recordKey(id);
       if (this.deletedLater.has(key)) deleted++;
       else if (this.goneLater.has(key)) gone++;
       else if (this.refused.has(id)) refused++;
+      else if (this.heldUnread.has(key)) unread++;
       else held++;
     }
     const parts = [
       deleted > 0 ? `${deleted} deleted` : '',
       gone > 0 ? `${gone} already gone` : '',
       held > 0 ? `${held} kept for records that stay` : '',
+      unread > 0 ? `${unread} kept, what hangs from them not read` : '',
       refused > 0 ? `${refused} refused again` : '',
     ].filter(Boolean);
     return [`${SECOND_TRY_WORDS}: ${parts.join(', ')}.`];
@@ -1931,6 +1942,9 @@ class ObjectRemoval {
   /** The object's result, its counts and reasons as they stand. */
   settle(): ForgeUndoObjectResult {
     this.result.keptDependents = this.held.length;
+    const heldUnread = this.held.filter((id) => this.heldUnread.has(recordKey(id))).length;
+    if (heldUnread > 0) this.result.heldUnread = heldUnread;
+    else delete this.result.heldUnread;
     this.result.refused = this.refused.size + (this.unread?.count ?? 0);
     if (this.notVisible > 0) this.result.notVisible = this.notVisible;
     if (this.held.length === 0) this.result.heldBy = [];
@@ -3276,6 +3290,8 @@ async function previewOf(
         object.toDelete -= kept.length;
         object.keptDependents = kept.length;
         object.heldBy = [...verdict.holders];
+        const unread = kept.filter((id) => verdict.unread.has(recordKey(id))).length;
+        if (unread > 0) object.heldUnread = unread;
         for (const key of kept.map(recordKey)) {
           reading.held.notSent.add(key);
           reading.kept?.add(key);
@@ -3911,10 +3927,12 @@ async function removeCandidates(
     removal.result.heldBy = [...verdict.holders];
   }
   for (const id of heldNow) removal.refused.delete(id);
-  // Which of them nothing but what the automation likely made holds, settled
-  // afresh for every candidate.
+  // Which of them nothing but what the automation likely made holds, and
+  // which are held unread, settled afresh for every candidate.
   for (const id of candidates) {
     const key = recordKey(id);
+    if (verdict.unread.has(key)) removal.heldUnread.add(key);
+    else removal.heldUnread.delete(key);
     const holders = verdict.byAutomation.get(key);
     if (holders) removal.automationHeld.set(key, holders);
     else removal.automationHeld.delete(key);
@@ -4857,7 +4875,8 @@ export interface SweptReading {
  * of `ids`, records of one object, those a record that stays hangs from —
  * made by hand since, older and moved under one, changed since unless the
  * request includes it, or one the sweep does not take — with the objects of
- * what holds them; read down as far as a removal reads. Each describe and
+ * what holds them, and apart those the org would not say all of, with why; read
+ * down as far as a removal reads. Each describe and
  * the dates each object keeps are read once per check.
  *
  * What a sweep takes went in cascade with what it hung from: a contact the
@@ -4873,7 +4892,7 @@ export function sweptHeldCheck(
 ): (
   objectApiName: string,
   ids: readonly string[],
-) => Promise<{ held: Set<string>; holders: string[]; reason?: string }> {
+) => Promise<{ held: Set<string>; unread: Set<string>; holders: string[]; reason?: string }> {
   const check = new DependentsCheck(org, {
     runRecords: reading.runRecords,
     reached: { has: () => false },
@@ -4899,6 +4918,7 @@ export function sweptHeldCheck(
     const verdict = await check.heldAmong(objectApiName, ids, 1);
     return {
       held: verdict.held,
+      unread: verdict.unread,
       holders: [...verdict.holders],
       ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}),
     };
@@ -4968,7 +4988,8 @@ interface HeldVerdict {
   /**
    * Why the object's relationships could not be read at all, every record
    * then held; or why what hangs from some was not read to its end, those
-   * then held.
+   * then held. Of what goes along with a record of the removal, a sentence
+   * that names it.
    */
   reason?: string;
 }
@@ -5202,8 +5223,10 @@ class DependentsCheck {
             : {}),
         }));
     } catch (err: unknown) {
-      verdict.reason = extractErrorMessage(err);
-      candidates.forEach((id) => this.hold(verdict, recordKey(id)));
+      const why = extractErrorMessage(err);
+      // Of what would go along with them, said by the object: it is not theirs.
+      verdict.reason = below === 0 ? why : dependentsUnsaidWords(objectApiName, why);
+      candidates.forEach((id) => this.holdUnread(verdict, recordKey(id)));
       return verdict;
     }
 
@@ -5248,10 +5271,7 @@ class DependentsCheck {
       }
       holding.forEach((key) => this.hold(verdict, key));
       if (read.unread) {
-        for (const key of read.unread.keys) {
-          if (!verdict.held.has(key)) verdict.unread.add(key);
-          this.hold(verdict, key);
-        }
+        for (const key of read.unread.keys) this.holdUnread(verdict, key);
         verdict.reason ??= read.unread.reason;
       }
       for (const holder of automation) verdict.held.add(recordKey(holder.parent));
@@ -5357,10 +5377,21 @@ class DependentsCheck {
     this.goesWith.set(key, this.goesWith.get(with_) ?? with_);
   }
 
-  /** Hold a record for something other than what the target's automation likely made. */
+  /**
+   * Hold a record for something other than what the target's automation likely
+   * made: a record that stays, whatever else could not be read of it.
+   */
   private hold(verdict: HeldVerdict, key: string): void {
     verdict.held.add(key);
     verdict.otherwise.add(key);
+    verdict.unread.delete(key);
+  }
+
+  /** Hold a record as what hangs from it was not read to its end, unless a record that stays holds it. */
+  private holdUnread(verdict: HeldVerdict, key: string): void {
+    if (verdict.otherwise.has(key)) return;
+    this.hold(verdict, key);
+    verdict.unread.add(key);
   }
 
   /**
@@ -5407,8 +5438,7 @@ class DependentsCheck {
       for (const { parent, id, came, ofOtherPart } of going) {
         const key = recordKey(id);
         if (under?.unread.has(key)) {
-          this.hold(verdict, parent);
-          verdict.unread.add(parent);
+          this.holdUnread(verdict, parent);
           verdict.reason ??= under.reason;
           continue;
         }

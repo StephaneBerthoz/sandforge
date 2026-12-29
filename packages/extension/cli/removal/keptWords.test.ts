@@ -41,10 +41,37 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
 
   it('counts those kept for records that stay, with the objects of these', () => {
     expect(keptForThoseThatStay({})).toBe('');
-    expect(keptForThoseThatStay({ keptDependents: 2 })).toBe('2 kept for records that stay');
     expect(keptForThoseThatStay({ keptDependents: 2, heldBy: ['Case', 'Contact'] })).toBe(
       '2 kept for records that stay (Case, Contact)',
     );
+  });
+
+  it('says of those the org would not give what hangs from that it could not be read, not that records that stay hold them', () => {
+    expect(keptForThoseThatStay({ keptDependents: 1, heldBy: [] })).toBe(
+      '1 kept (what hangs from it could not be read)',
+    );
+    expect(
+      keptForThoseThatStay({ keptDependents: 200, heldBy: ['Contact'], heldUnread: 199 }),
+    ).toBe(
+      '1 kept for records that stay (Contact), 199 kept (what hangs from them could not be read)',
+    );
+    // Kept for neither, as its reasons say.
+    expect(keptForThoseThatStay({ keptDependents: 2, heldBy: [], heldUnread: 0 })).toBe('2 kept');
+  });
+
+  it('advises no --include-changed for them, which takes them no more', () => {
+    expect(heldLines([{ keptDependents: 1, heldBy: [] }])).toEqual([]);
+    expect(heldLines([{ keptDependents: 2, heldBy: [], heldUnread: 0 }])).toEqual([]);
+    expect(
+      heldLines([
+        { keptDependents: 5, heldBy: ['Contact'], heldUnread: 4 },
+        { keptDependents: 3, heldBy: [] },
+      ]),
+    ).toEqual([
+      expect.stringMatching(
+        /^1 record\(s\) of the run kept for records that stay \(Contact\): --include-changed deletes /,
+      ),
+    ]);
   });
 
   it('says what holds those kept for records that stay, and the option that takes them, but of those the automation holds', () => {
@@ -60,8 +87,13 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
         'deletes them, with what was added or changed under them since the run; one that a ' +
         'record older than the run hangs from stays',
     ]);
-    expect(heldLines([{ keptDependents: 1 }], { of: 'load', kept: 'would be kept' })[0]).toMatch(
-      /^1 record\(s\) of the load would be kept for records that stay: --include-changed deletes /,
+    expect(
+      heldLines([{ keptDependents: 1, heldBy: ['Task'] }], {
+        of: 'load',
+        kept: 'would be kept',
+      })[0],
+    ).toMatch(
+      /^1 record\(s\) of the load would be kept for records that stay \(Task\): --include-changed deletes /,
     );
   });
 

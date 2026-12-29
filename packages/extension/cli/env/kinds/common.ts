@@ -137,6 +137,8 @@ export const removalObjectSchema = z.object({
   notVisible: countSchema.optional(),
   notReached: countSchema.optional(),
   heldBy: z.array(z.string()),
+  /** Of `keptDependents`, those kept as what hangs from them could not be read: absent when none. */
+  heldUnread: countSchema.optional(),
   reasons: z.array(z.string()),
 });
 

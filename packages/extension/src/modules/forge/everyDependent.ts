@@ -89,6 +89,18 @@ export function dependentsUnreadWords(child: string, reason: string): string {
 }
 
 /**
+ * Why records are kept when the org did not say what hangs from the `object`
+ * records their delete would take: as {@link dependentsUnreadWords}, of an
+ * object it would not describe.
+ */
+export function dependentsUnsaidWords(object: string, reason: string): string {
+  return (
+    `Kept: the org did not say what hangs from ${object} records (${reason}), and one that must ` +
+    'stay could go with them. Run the same again to have it read again.'
+  );
+}
+
+/**
  * Requests past the first a read of dependents takes when `rows` of them hang
  * from the records of `reads` reads, at most: a read that fills its limit is
  * taken again from the first id, a page of {@link DEPENDENTS_READ_LIMIT} after

@@ -102,6 +102,7 @@ import { ACCEPT_OTHER_MASKING_FLAG } from '../dataOpsAutomationCli.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, worstExit } from '../exitCodes.js';
 import type { CommandRunner } from '../scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
+import { keptForThoseThatStay } from '../removal/keptWords.js';
 import {
   deleteEnvCheckpoint,
   envCheckpointStoreOf,
@@ -331,9 +332,7 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
       object.takenUnderKept
         ? `${object.takenUnderKept.count} the run wrote under those went all the same (${object.takenUnderKept.objects.join(', ')})`
         : '',
-      object.keptDependents > 0
-        ? `${object.keptDependents} kept for records that stay (${object.heldBy.join(', ') || 'records that stay'})`
-        : '',
+      keptForThoseThatStay(object),
       object.refused > 0 ? `${object.refused} refused` : '',
       (object.notVisible ?? 0) > 0 ? `${object.notVisible} not visible to the user` : '',
       (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',

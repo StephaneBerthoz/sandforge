@@ -88,6 +88,25 @@ describe('leftByRemovalOf', () => {
     ]);
   });
 
+  it('counts apart those kept as what hangs from them could not be read, beside those a record holds', () => {
+    const unread = [
+      {
+        objects: [previewed('Account', { keptDependents: 5, heldBy: ['Contact'], heldUnread: 4 })],
+      },
+    ];
+
+    expect(leftByRemovalOf(unread)).toEqual([
+      {
+        objectApiName: 'Account',
+        left: 5,
+        why: [
+          '1 kept for records that stay under them (Contact)',
+          '4 kept as what hangs from them could not be read',
+        ],
+      },
+    ]);
+  });
+
   it('counts nothing of an object the configuration deactivates for the user’s right to delete it', () => {
     expect(leftByRemovalOf(previews, false, DECLARED)).toEqual([
       {
@@ -163,6 +182,16 @@ describe('deactivateWhatHoldsThem', () => {
       { objects: [previewed('Account', { keptDependents: 1, heldBy: ['Contact', 'Case'] })] },
     ];
     expect(deactivateWhatHoldsThem(both, DECLARED, new Set(['Account']))).toBe('');
+  });
+
+  it('says nothing of records kept as what hangs from them could not be read: deactivating frees none', () => {
+    for (const unread of [
+      { keptDependents: 1, heldBy: [] },
+      { keptDependents: 2, heldBy: ['Contact'], heldUnread: 1 },
+    ]) {
+      const preview = [{ objects: [previewed('Account', unread)] }];
+      expect(deactivateWhatHoldsThem(preview, DECLARED, new Set(['Account']))).toBe('');
+    }
   });
 });
 

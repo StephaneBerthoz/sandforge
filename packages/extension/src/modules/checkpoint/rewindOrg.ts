@@ -1295,6 +1295,7 @@ function addDeleted(into: ForgeUndoObjectResult, from: ForgeUndoObjectResult): v
   into.alreadyGone += from.alreadyGone;
   into.keptChanged += from.keptChanged;
   into.keptDependents += from.keptDependents;
+  if (from.heldUnread !== undefined) into.heldUnread = (into.heldUnread ?? 0) + from.heldUnread;
   into.refused += from.refused;
   if (from.notVisible) into.notVisible = (into.notVisible ?? 0) + from.notVisible;
   if (from.notReached) into.notReached = (into.notReached ?? 0) + from.notReached;

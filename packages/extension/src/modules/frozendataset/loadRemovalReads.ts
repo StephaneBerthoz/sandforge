@@ -105,6 +105,7 @@ export function previewedObjects(
     ...(object.redatedByAutomation ? { redatedByAutomation: object.redatedByAutomation } : {}),
     ...(object.unread > 0 ? {} : { keptDependents: object.keptDependents ?? 0 }),
     ...(object.heldBy ? { heldBy: object.heldBy } : {}),
+    ...(object.heldUnread ? { heldUnread: object.heldUnread } : {}),
     ...(object.heldByAutomation ? { heldByAutomation: object.heldByAutomation } : {}),
     ...(object.cameAlong ? { cameAlong: object.cameAlong } : {}),
     ...(object.tookAlong ? { tookAlong: object.tookAlong } : {}),

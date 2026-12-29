@@ -14,6 +14,7 @@ import { observeOrgReaction, orgReactionLines } from '../audit/orgReaction.js';
 import { TIED_DEFAULT_FIELDS, tiedTargetOrg } from '../../test/tiedTargetOrg.js';
 import { compositeReader, type CompositeQueryConnection } from '../checkpoint/compositeQueries.js';
 import { writePathOrderDefects, type WritePathStep } from '../checkpoint/beforeRunCheckpoint.js';
+import { dependentsUnreadWords } from './everyDependent.js';
 import { removeRunRecords } from './ForgeRunRemoval.js';
 import {
   NEVER_SWEPT,
@@ -3593,6 +3594,29 @@ describe('what a sweep keeps for what someone hung under what it takes', () => {
       deleted: 0,
       keptDependents: 1,
       heldBy: ['FeedComment'],
+    });
+  });
+
+  it('keeps what the org would not give what hangs from, holds it by nothing, and says why once', async () => {
+    const org = tiedOrg();
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (!soql.includes(' FROM FeedComment WHERE FeedItemId IN ')) return query(soql);
+      if (soql.includes(' ORDER BY Id ')) throw new Error('QUERY_TIMEOUT');
+      return { totalSize: 2_500, records: (await query(soql)).records };
+    };
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.first();
+    await parts.afterRemoval();
+
+    const post = parts.result().objects.find((o) => o.objectApiName === 'FeedItem');
+    expect(post).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: [],
+      heldUnread: 1,
+      reasons: [dependentsUnreadWords('FeedComment', 'QUERY_TIMEOUT')],
     });
   });
 

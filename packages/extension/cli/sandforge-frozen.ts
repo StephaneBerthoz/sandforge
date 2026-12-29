@@ -2929,15 +2929,17 @@ function mappingFileOf(sasDir: string, targetOrgId: string): string {
 function keptApartJson(
   object: Pick<
     ForgeUndoObjectResult,
-    'keptChangedDuring' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept'
+    'keptChangedDuring' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept' | 'heldUnread'
   >,
 ): Partial<typeof object> {
-  const { keptChangedDuring, keptRedated, redatedByAutomation, takenUnderKept } = object;
+  const { keptChangedDuring, keptRedated, redatedByAutomation, takenUnderKept, heldUnread } =
+    object;
   return {
     ...(keptChangedDuring ? { keptChangedDuring } : {}),
     ...(keptRedated ? { keptRedated } : {}),
     ...(redatedByAutomation ? { redatedByAutomation } : {}),
     ...(takenUnderKept ? { takenUnderKept } : {}),
+    ...(heldUnread ? { heldUnread } : {}),
   };
 }
 

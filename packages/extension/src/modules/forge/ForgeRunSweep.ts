@@ -2144,8 +2144,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   };
   /** Of what it takes, by id, the objects of the records that stay under each: kept. */
   const heldUnder = new Map<string, readonly string[]>();
-  /** Per object, why what hangs from its records could not be read: every one kept. */
-  const heldUnread = new Map<string, string>();
+  /** Of those, by id, the ones kept as what hangs from them could not be read. */
+  const heldUnread = new Set<string>();
+  /** Per object, why what hangs from its records could not be read. */
+  const unreadWhy = new Map<string, string>();
   /** Whether the sweep keeps the record as changed since the run. */
   const keptAsChanged = (row: SweepRow, { lastWrite = Number.NaN }: SweepFindings): boolean =>
     !options.includeChanged && changedSince(row, lastWrite, options.removalSpans);
@@ -2196,11 +2198,13 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       if (ids.length === 0) continue;
       if (stopped()) return;
       const verdict = await check(objectApiName, ids);
-      if (verdict.reason !== undefined) heldUnread.set(objectApiName, verdict.reason);
+      if (verdict.reason !== undefined) unreadWhy.set(objectApiName, verdict.reason);
       for (const id of ids) {
         if (!verdict.held.has(recordKey(id))) continue;
         taken.delete(id);
-        heldUnder.set(id, verdict.holders);
+        const unread = verdict.unread.has(recordKey(id));
+        heldUnder.set(id, unread ? [] : verdict.holders);
+        if (unread) heldUnread.add(id);
       }
     }
     // Once what stays below what it takes is known, a set reporting it stays too.
@@ -2492,6 +2496,9 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
           const holders = heldUnder.get(row.id);
           if (holders) {
             sweep.result.keptDependents = (sweep.result.keptDependents ?? 0) + 1;
+            if (heldUnread.has(row.id)) {
+              sweep.result.heldUnread = (sweep.result.heldUnread ?? 0) + 1;
+            }
             sweep.result.heldBy = [...new Set([...(sweep.result.heldBy ?? []), ...holders])];
             continue;
           }
@@ -2584,12 +2591,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       }
       const objects = sweeps.map(({ result, refused, lockResent }) => {
         result.refused = refused.size;
-        const unread = heldUnread.get(result.objectApiName);
+        const unread = unreadWhy.get(result.objectApiName);
         result.reasons = [
           ...new Set([
-            ...(unread !== undefined && (result.keptDependents ?? 0) > 0
-              ? [`What hangs from them could not be read, and they were kept: ${unread}`]
-              : []),
+            ...(unread !== undefined && (result.heldUnread ?? 0) > 0 ? [unread] : []),
             ...deleteLimitNotes(result.objectApiName, splitting),
             // Sent again after a wait, a record the org could not lock was
             // said only once it was refused for good.

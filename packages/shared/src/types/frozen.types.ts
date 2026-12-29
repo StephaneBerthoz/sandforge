@@ -1734,6 +1734,7 @@ export interface FrozenRemovalPreviewObject {
    */
   keptDependents?: number;
   heldBy?: string[];
+  heldUnread?: number;
   heldByAutomation?: number;
   cameAlong?: { count: number; objects: string[] };
   tookAlong?: { count: number; objects: string[] };

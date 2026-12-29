@@ -84,6 +84,28 @@ describe('what a preview says of each object, whatever wrote the records', () =>
     ]);
   });
 
+  it('says of those whose dependents the org would not give that it could not read them, and offers no option for them', () => {
+    const reason = 'Kept: the org did not give all the Contact records that hang from them.';
+
+    expect(
+      previewObjectLines(
+        [
+          previewed({
+            toDelete: 4,
+            keptDependents: 1,
+            heldBy: [],
+            heldUnread: 1,
+            reasons: [reason],
+          }),
+        ],
+        { includeChanged: false, userNames: {} },
+      ),
+    ).toEqual([
+      '  Account: 4 to delete, 1 kept (what hangs from it could not be read) of 5',
+      `      ${reason}`,
+    ]);
+  });
+
   it('counts none kept for those that stay as none, and an object it could not read as not read', () => {
     const [free, held, unread] = heldCounted([
       previewed({ toDelete: 5 }),

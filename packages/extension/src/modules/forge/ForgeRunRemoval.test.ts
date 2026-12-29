@@ -1119,6 +1119,8 @@ describe('removeRunRecords', () => {
     expect(outcome.objects[0]).toMatchObject({
       deleted: 0,
       keptDependents: 2,
+      heldBy: [],
+      heldUnread: 2,
       reasons: ['INVALID_TYPE: sObject type is not supported'],
     });
   });

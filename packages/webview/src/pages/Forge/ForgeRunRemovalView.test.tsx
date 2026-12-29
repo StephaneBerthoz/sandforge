@@ -590,6 +590,30 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('counts apart the records a contact holds and those whose dependents could not be read', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'Account',
+              keptDependents: 200,
+              heldBy: ['Contact'],
+              heldUnread: 199,
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
+      'Account: 1 kept, records of Contact that stay depend on it · 199 kept: what depends on ' +
+        'them could not be read',
+    );
+  });
+
   it('says under the refusal of an activated order that it is activated, and points to why', () => {
     render(
       <ForgeRunRemovalResult

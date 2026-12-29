@@ -317,6 +317,7 @@ export {
   forgeRunInLine,
   type ForgePartLeft,
 } from './utils/forge-other-parts.js';
+export { heldUnreadOf, type KeptForWhatHangs } from './utils/held-unread.js';
 export { runsInItsLine, type RunInLine } from './utils/runs-in-its-line.js';
 export {
   REWOUND_MARGIN_MS,

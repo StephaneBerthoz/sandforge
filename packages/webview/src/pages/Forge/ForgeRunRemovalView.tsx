@@ -46,6 +46,7 @@ import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import { ForgeRemovalBeside } from './ForgeRemovalBeside';
 import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
+import { removalHeldParts } from './removalHeldParts';
 
 /**
  * What a removal takes back — a Forge run, a Frozen load, a checkpoint's
@@ -325,15 +326,7 @@ function outcomeParts(
     const box = t('runRemoval.removeIncludeChanged');
     parts.push(counted(t, 'runRemoval.resultRedated', redated, { box }));
   }
-  if (object.keptDependents > 0) {
-    parts.push(
-      object.heldBy.length > 0
-        ? counted(t, 'runRemoval.resultHeld', object.keptDependents, {
-            objects: object.heldBy.join(', '),
-          })
-        : counted(t, 'runRemoval.resultHeldUnread', object.keptDependents),
-    );
-  }
+  parts.push(...removalHeldParts(t, object));
   if (object.refused > 0) parts.push(counted(t, 'runRemoval.resultRefused', object.refused));
   // A removal stopped part way names what it never got to, an object it
   // never reached too: left in the org, for a removal of what it left.

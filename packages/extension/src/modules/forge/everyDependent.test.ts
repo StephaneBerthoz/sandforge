@@ -6,6 +6,7 @@ import { paced } from '../../test/runnerPace.js';
 import {
   DEPENDENTS_READ_LIMIT,
   dependentsUnreadWords,
+  dependentsUnsaidWords,
   everyDependent,
   mayHoldMore,
   pagesPastTheFirst,
@@ -138,6 +139,7 @@ describe('a removal of records under which more hangs than one read takes', () =
         keptDependents: 1,
         // Nothing is known to hold it: no object is named as though it did.
         heldBy: [],
+        heldUnread: 1,
         reasons: [
           dependentsUnreadWords(
             'Contact',
@@ -151,6 +153,34 @@ describe('a removal of records under which more hangs than one read takes', () =
     refuses = false;
     const again = await removeRunRecords(org, plan, OPTIONS);
     expect(again.objects).toEqual([expect.objectContaining({ deleted: 1, keptDependents: 0 })]);
+    expect(again.objects[0]).not.toHaveProperty('heldUnread');
+  });
+
+  it('counts apart, once it ran and in its preview, those it could not read and the one a colleague’s contact holds', async () => {
+    const { org, plan } = accountsWithContacts(200, 2_500);
+    const [{ ids }] = plan;
+    // The first of them by its id, so on the page the org does give.
+    org.add(
+      'Contact',
+      { Id: fakeId('002', 1), AccountId: ids[7], CreatedById: COLLEAGUE },
+      minutesAgo(2),
+    );
+    const read = org.query.bind(org);
+    org.query = (soql, options) =>
+      soql.includes(' AND Id > ')
+        ? Promise.reject(new Error('QUERY_TIMEOUT'))
+        : read(soql, options);
+    const counts = { keptDependents: 200, heldBy: ['Contact'], heldUnread: 199 };
+
+    const { preview } = await removeRunRecords(org, plan, {
+      ...OPTIONS,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    const { objects } = await removeRunRecords(org, plan, OPTIONS);
+
+    expect(preview?.objects).toEqual([expect.objectContaining({ ...counts, toDelete: 0 })]);
+    expect(objects).toEqual([expect.objectContaining({ ...counts, deleted: 0 })]);
   });
 
   it('says so of the account above, not that a contact holds it, when it is under one of its contacts that the read stopped', async () => {
@@ -179,7 +209,29 @@ describe('a removal of records under which more hangs than one read takes', () =
         deleted: 0,
         keptDependents: 1,
         heldBy: [],
+        heldUnread: 1,
         reasons: [dependentsUnreadWords('Task', 'QUERY_TIMEOUT')],
+      }),
+    ]);
+  });
+
+  it('says so too when it is what hangs from one of its contacts that the org would not say', async () => {
+    const { org, plan } = accountsWithContacts(1, 1);
+    const describeObject = org.describe.bind(org);
+    org.describe = async (name) => {
+      if (name === 'Contact') throw new Error('UNKNOWN_EXCEPTION: try again');
+      return describeObject(name);
+    };
+
+    const { objects } = await removeRunRecords(org, plan, OPTIONS);
+
+    expect(objects).toEqual([
+      expect.objectContaining({
+        deleted: 0,
+        keptDependents: 1,
+        heldBy: [],
+        heldUnread: 1,
+        reasons: [dependentsUnsaidWords('Contact', 'UNKNOWN_EXCEPTION: try again')],
       }),
     ]);
   });

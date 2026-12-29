@@ -1409,6 +1409,29 @@ describe('sweepLines', () => {
       }),
     ).toContain('  Asset: 1 deleted, 1 kept for records that stay (FeedItem) of 2');
   });
+
+  it('says of what it kept unread that what hangs from it could not be read, not that a record holds it', () => {
+    expect(
+      sweepLines({
+        status: 'partial',
+        objects: [
+          {
+            objectApiName: 'Asset',
+            found: 2,
+            deleted: 1,
+            alreadyGone: 0,
+            keptChanged: 0,
+            refused: 0,
+            reasons: [],
+            keptDependents: 1,
+            heldUnread: 1,
+          },
+        ],
+        unread: [],
+        handWork: [],
+      }),
+    ).toContain('  Asset: 1 deleted, 1 kept (what hangs from it could not be read) of 2');
+  });
 });
 
 /** One object's removal, every record deleted unless said otherwise. */

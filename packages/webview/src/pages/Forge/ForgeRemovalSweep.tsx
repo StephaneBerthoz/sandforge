@@ -22,6 +22,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
 import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
+import { removalHeldParts } from './removalHeldParts';
 
 /** How long the read may take: the target's automation, then one read per object. */
 const READ_TIMEOUT_MS = 150_000;
@@ -895,7 +896,6 @@ function sweepParts(t: TFunction, object: ForgeSweepObjectResult): string[] {
   const after = object.afterRemoval ?? 0;
   const under = Math.min(object.afterRemovalUnder ?? 0, after);
   const along = object.withRemoval ?? 0;
-  const held = object.keptDependents ?? 0;
   return [
     object.deleted > 0 ? counted(t, 'runRemoval.resultDeleted', object.deleted) : '',
     // Why they went last: the org refuses them while a record of the run names them.
@@ -910,9 +910,7 @@ function sweepParts(t: TFunction, object: ForgeSweepObjectResult): string[] {
     along > 0 ? counted(t, 'runRemoval.sweep.resultWithRemoval', along) : '',
     ...keptChangedParts(t, object),
     // Kept for what someone hung under them since, which would go with them.
-    held > 0
-      ? counted(t, 'runRemoval.resultHeld', held, { objects: (object.heldBy ?? []).join(', ') })
-      : '',
+    ...removalHeldParts(t, object),
     object.refused > 0 ? counted(t, 'runRemoval.resultRefused', object.refused) : '',
   ].filter(Boolean);
 }

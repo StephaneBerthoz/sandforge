@@ -17,7 +17,7 @@ import type { Connection } from 'jsforce';
 import { z } from 'zod';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes, relayedBy } from '../relayWords.js';
-import { heldLines } from './keptWords.js';
+import { heldLines, keptForThoseThatStay } from './keptWords.js';
 import { reasonLines } from './reasonLines.js';
 import { idsOf, runPartName, type RunPart } from '../cloneRunParts.js';
 import type {
@@ -1157,7 +1157,8 @@ export function sweepUnsaid(
  */
 export function automationHeldLines(
   objects: ReadonlyArray<
-    HeldByAutomation & Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>
+    HeldByAutomation &
+      Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldUnread'>>
   >,
   asked: AskedOfHeld & { includeChanged?: boolean; of?: string },
 ): string[] {
@@ -1339,10 +1340,7 @@ export function sweepLines(
           : '',
         changed > 0 ? `${changed} kept, changed since the run` : '',
         during > 0 ? `${during} kept, changed by someone else while the run was still writing` : '',
-        (object.keptDependents ?? 0) > 0
-          ? `${object.keptDependents} kept for records that stay` +
-            ((object.heldBy ?? []).length > 0 ? ` (${(object.heldBy ?? []).join(', ')})` : '')
-          : '',
+        keptForThoseThatStay(object),
         object.refused > 0 ? `${object.refused} refused` : '',
       ]
         .filter(Boolean)

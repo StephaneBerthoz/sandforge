@@ -1537,6 +1537,34 @@ describe('ForgeRunSweepResult', () => {
     );
   });
 
+  it('says of what it kept unread that what depends on it could not be read, naming no object', () => {
+    render(
+      <ForgeRunSweepResult
+        result={{
+          ...RESULT,
+          objects: [
+            {
+              objectApiName: 'Asset',
+              found: 1,
+              deleted: 0,
+              alreadyGone: 0,
+              keptChanged: 0,
+              refused: 0,
+              reasons: [],
+              keptDependents: 1,
+              heldBy: [],
+              heldUnread: 1,
+            },
+          ],
+        }}
+        org="DEV-SANDBOX"
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-result-Asset').textContent).toBe(
+      'Asset: 1 kept: what depends on it could not be read',
+    );
+  });
+
   it('says a refused sweep deleted nothing, and why', () => {
     render(
       <ForgeRunSweepResult
