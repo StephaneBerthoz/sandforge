@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { HistoryPurge } from '../maskingHistory.js';
 import type { BackupSetObject, BackupSlice } from './backupSet.js';
-import { aheadOf, toLastCheck } from './retries.js';
+import { aheadOf, keepRetries, toLastCheck } from './retries.js';
 import { END_OF_OBJECT_REQUESTS, LAST_CHECK_REQUESTS } from './slicePlan.js';
 
 const slice = (index: number, refused: number): BackupSlice => ({
@@ -49,12 +49,32 @@ describe('aheadOf', () => {
     });
   });
 
+  it('counts the reads of the rules that refused them once, however many updates try them again', () => {
+    const contacts = object('Contact', [5, 1], { rulesRead: 2 });
+
+    // The org counts a query of its Tooling API for two requests.
+    expect(aheadOf(contacts, 6, {}).retries).toEqual({ updates: 2, reads: 2 + 2 * 2 });
+  });
+
   it('counts nothing to try again of a run that begins, or of a set the org refused nothing of', () => {
     const begins = aheadOf(undefined, 40, { peopleReads: 2 });
     expect(begins).toMatchObject({ rows: 40, ended: false, peopleReads: 2 });
     expect(begins).not.toHaveProperty('retries');
     expect(aheadOf(undefined, 0, {}).ended).toBe(true);
     expect(aheadOf(object('Contact', [0, 0]), 0, {})).not.toHaveProperty('retries');
+  });
+});
+
+describe('keepRetries', () => {
+  it('keeps the most a run of the set took, and nothing of a run that had no record to try again', () => {
+    const contacts = object('Contact', [5]);
+    keepRetries(contacts, {});
+    expect(contacts).not.toHaveProperty('sentAgain');
+    expect(contacts).not.toHaveProperty('rulesRead');
+
+    keepRetries(contacts, { sentAgain: 4, rulesRead: 1 });
+    keepRetries(contacts, { sentAgain: 2, rulesRead: 3 });
+    expect(contacts).toMatchObject({ sentAgain: 4, rulesRead: 3 });
   });
 });
 

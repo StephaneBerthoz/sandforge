@@ -79,6 +79,8 @@ export interface MaskingTally extends ReadBackCount {
   contactPoints?: ContactPointsWritten;
   /** The most times one of the rows left refused went again so (`MaskedContactPoints.sendAgain`). */
   sentAgain?: number;
+  /** The reads of the org's validation rules those rows take, tried again. */
+  rulesRead?: number;
 }
 
 /**

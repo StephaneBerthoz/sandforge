@@ -249,6 +249,22 @@ export class RefusingRules {
     await this.met(objectApiName, new Set([...messages].map(wordsOf)));
   }
 
+  /**
+   * How many reads of the target {@link read} took so far for an object, those
+   * it would take for `messages` among them: what another run sends for the
+   * same refusals. None when no rule was read and there is no message.
+   */
+  readsFor(objectApiName: string, messages: Iterable<string>): number {
+    const key = objectApiName.toLowerCase();
+    const words = new Set([...messages].map(wordsOf));
+    if (!this.reads.tooling || (words.size === 0 && !this.listed.has(key))) return 0;
+    const listed = this.rules.get(key);
+    const formulas = listed
+      ? listed.filter((rule) => rule.reads !== undefined || words.has(rule.words)).length
+      : words.size;
+    return 1 + formulas;
+  }
+
   private async met(objectApiName: string, words: ReadonlySet<string>): Promise<void> {
     await this.list(objectApiName);
     const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter((rule) =>

@@ -38,7 +38,8 @@ import {
   isFictionalNumber,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointForms.js';
-import type { RefusingRules } from '../forge/stages/refusingRules.js';
+import type { FieldOfARefusal, RowsQuery } from '../forge/stages/refusalReads.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingTally } from './maskingTally.js';
 
@@ -129,6 +130,26 @@ export interface ContactPointsWritten {
   emptiedIds: string[];
 }
 
+/**
+ * The validation rules of the org a masking writes to, as its refusals are
+ * read by.
+ *
+ * @param describe - The run's own describes, each object asked once.
+ * @param asked - Told each query of the rules sent.
+ */
+export function rulesOfRefusals(
+  conn: { tooling: { query(soql: string): PromiseLike<{ records: unknown[] }> } },
+  describe: (objectApiName: string) => Promise<{ fields: readonly FieldOfARefusal[] }>,
+  asked: () => void,
+): RefusingRules {
+  const tooling: RowsQuery = async (soql) => {
+    const { records } = await conn.tooling.query(soql);
+    asked();
+    return records as Record<string, unknown>[];
+  };
+  return new RefusingRules({ tooling, describe: async (name) => (await describe(name)).fields });
+}
+
 /** The rows of one object of a masking run that the org refuses for a phone or an email. */
 export class MaskedContactPoints {
   private readonly points = new Map<string, MaskedPoint>();
@@ -164,7 +185,8 @@ export class MaskedContactPoints {
    * until it takes them or nothing is left to try. `rows` and `answers` are
    * changed in place: each holds what was sent last and what came of it.
    * `tally` counts the rows taken so, those before a call that breaks too, and
-   * how many times those left refused went again, or would have but for a stop.
+   * how many times those left refused went again, or would have but for a stop,
+   * and the reads of the rules that refused them.
    *
    * @param originalOf - The values a row held before the masking.
    * @param send - One more update; `rows` holds what it sends when it is called.
@@ -176,7 +198,7 @@ export class MaskedContactPoints {
     originalOf: (id: unknown) => Row | undefined,
     send: (rows: Row[]) => Promise<UpdateAnswer[]>,
     halted: () => boolean,
-    tally: Pick<MaskingTally, 'contactPoints' | 'sentAgain'>,
+    tally: Pick<MaskingTally, 'contactPoints' | 'sentAgain' | 'rulesRead'>,
   ): Promise<void> {
     if (this.points.size === 0) return;
     const tried = new Map<number, Tried>();
@@ -202,6 +224,8 @@ export class MaskedContactPoints {
       }
       const again = this.againLeft(rows, answers, tried, originalOf, halted());
       if (again > 0) tally.sentAgain = Math.max(tally.sentAgain ?? 0, again);
+      const read = this.rulesReadFor(rows, answers);
+      if (read > 0) tally.rulesRead = Math.max(tally.rulesRead ?? 0, read);
     } finally {
       note(tally, this.outcomeOf(rows, answers, tried));
     }
@@ -265,6 +289,19 @@ export class MaskedContactPoints {
   /** Read the rules of the org that refused rows for none of their phones or emails by name. */
   private async readRulesOf(rows: readonly Row[], answers: readonly UpdateAnswer[]): Promise<void> {
     if (!this.validation) return;
+    const words = this.wordsToRead(rows, answers);
+    if (words.size > 0) await this.validation.rules.read(this.validation.objectApiName, words);
+  }
+
+  /** The reads of the rules that trying the rows left refused once more takes. */
+  private rulesReadFor(rows: readonly Row[], answers: readonly UpdateAnswer[]): number {
+    if (!this.validation || rows.every((_, index) => answers[index]?.success)) return 0;
+    const { objectApiName, rules } = this.validation;
+    return rules.readsFor(objectApiName, this.wordsToRead(rows, answers));
+  }
+
+  /** The words of the refusals of rows for none of their phones or emails by name. */
+  private wordsToRead(rows: readonly Row[], answers: readonly UpdateAnswer[]): Set<string> {
     const words = new Set<string>();
     answers.forEach((answer, index) => {
       if (answer.success || index >= rows.length) return;
@@ -276,7 +313,7 @@ export class MaskedContactPoints {
         }
       }
     });
-    if (words.size > 0) await this.validation.rules.read(this.validation.objectApiName, words);
+    return words;
   }
 
   private carriedBy(row: Row): string[] {

@@ -343,10 +343,20 @@ describe('what a masking in slices sends its org', () => {
 
   /** A validation rule that names no field: a phone or an email may be what it wants otherwise. */
   const PHONES = { types: { Email: 'email', Phone: 'phone' } };
+  /** That rule as the org lists it, its formula with it: what the run reads of it, in two queries. */
+  const RULE = {
+    Id: '03d000000000001AAA',
+    ValidationName: 'Ask_The_Owner',
+    NamespacePrefix: null,
+    ErrorMessage: 'Ask the owner.',
+    EntityDefinition: { QualifiedApiName: 'Contact' },
+    Metadata: { errorConditionFormula: 'NOT(ISBLANK(Phone))' },
+  };
   it.each([
     ['refused for another field', {}, {}],
     ['of an object with a duplicate rule', { duplicateRules: ['Contact'] }, {}],
     ['sent again with other phones and emails', {}, PHONES],
+    ['sent again as the rule read wants', { rowsOf: { ValidationRule: [RULE] } }, PHONES],
   ])(
     'counts in its last check the records the org refused, which its resume sends again first: %s',
     async (_which, options, contacts) => {
@@ -398,6 +408,25 @@ describe('what a masking in slices sends its org', () => {
       }
     },
   );
+
+  it('writes no phone and no email another way for a rule its bound does not let it read', async () => {
+    const orgRuled = () => {
+      const { org, held } = orgOf(250, { rowsOf: { ValidationRule: [RULE] } }, PHONES);
+      held.refuse.set(idOf('003', 3), RULE.ErrorMessage);
+      return org;
+    };
+    const firstSlice = (await run(orgRuled(), '--dry-run')).plan!.firstSlice!;
+    const updates: number[] = [];
+    for (let left = 1; left <= 5; left++) {
+      rmSync(store, { recursive: true, force: true });
+      const most = String(firstSlice + left);
+      const { asked } = await run(orgRuled(), '--yes', '--max-requests', most);
+      updates.push(asked.filter((sent) => sent.method === 'PATCH').length);
+    }
+
+    // The rules of the object, then the formula of the one met: two requests each.
+    expect(updates).toEqual([1, 1, 1, 1, 2]);
+  });
 
   /** A contact as wide as an org makes one: a read by Id takes it in two. */
   const WIDE: SlicedOrgOptions = {

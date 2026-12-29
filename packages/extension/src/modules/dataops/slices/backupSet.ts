@@ -145,6 +145,12 @@ const objectSchema = z.object({
    * again sends beside. Absent when none did, and from a set kept before.
    */
   sentAgain: countSchema.optional(),
+  /**
+   * The reads of the org's validation rules that the rows still refused take,
+   * tried again: once a run, however many updates try them. Absent when their
+   * refusals had no rule read, and from a set kept before.
+   */
+  rulesRead: countSchema.optional(),
   /** Of a backup, the fields its slices did not keep: see `BackupObjectNotes`. */
   notKept: z.array(z.string().max(255)).optional(),
   encryptedUnread: z.string().optional(),

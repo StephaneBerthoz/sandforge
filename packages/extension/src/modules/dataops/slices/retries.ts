@@ -9,7 +9,9 @@
  * and stopped before the check, as the next one did.
  */
 
+import { TOOLING_REQUEST_WEIGHT } from '../../../core/precheck/orgKindLive.js';
 import type { HistoryPurge } from '../maskingHistory.js';
+import type { MaskingTally } from '../maskingTally.js';
 import type { BackupSet, BackupSetObject } from './backupSet.js';
 import {
   END_OF_OBJECT_REQUESTS,
@@ -35,18 +37,33 @@ function batchesIn(entry: Pick<BackupSetObject, 'slices'>): number {
 /**
  * What trying those records again sends: of each two hundred of a slice, their
  * read and those of whom their texts are about, their update, and as many more
- * as a phone or an email written another way took so far; and, of an object
- * with a duplicate rule, the org's clock and the two reads of what it wrote.
+ * as a phone or an email written another way took so far; the rules that
+ * refused them, read once; and, of an object with a duplicate rule, the org's
+ * clock and the two reads of what it wrote.
  */
 function retriesOf(
-  entry: Pick<BackupSetObject, 'slices' | 'sentAgain'>,
+  entry: Pick<BackupSetObject, 'slices' | 'sentAgain' | 'rulesRead'>,
   { duplicateRule, peopleReads = 0 }: ReadsBeside,
 ): NonNullable<SliceAhead['retries']> {
   const batches = batchesIn(entry);
   return {
     updates: batches * (1 + (entry.sentAgain ?? 0)),
-    reads: batches * (1 + peopleReads) + (duplicateRule ? 3 : 0),
+    reads:
+      batches * (1 + peopleReads) +
+      TOOLING_REQUEST_WEIGHT * (entry.rulesRead ?? 0) +
+      (duplicateRule ? 3 : 0),
   };
+}
+
+/** Keep in `entry` what a run found that trying its refused records again takes: the most any did. */
+export function keepRetries(
+  entry: Pick<BackupSetObject, 'sentAgain' | 'rulesRead'>,
+  tally: Pick<MaskingTally, 'sentAgain' | 'rulesRead'>,
+): void {
+  for (const what of ['sentAgain', 'rulesRead'] as const) {
+    const most = Math.max(entry[what] ?? 0, tally[what] ?? 0);
+    if (most > 0) entry[what] = most;
+  }
 }
 
 /**

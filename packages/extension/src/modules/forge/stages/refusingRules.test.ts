@@ -107,6 +107,24 @@ describe('RefusingRules', () => {
     expect(org.asked).toHaveLength(2);
   });
 
+  it('says how many reads the rules of a refusal took, and what they take before they are read', async () => {
+    const org = new ValidationRulesOrg([
+      RULE,
+      { object: 'EmailMessage', name: 'Other', message: 'Something else', formula: 'TRUE' },
+    ]);
+    const rules = new RefusingRules(org.reads());
+    expect(rules.readsFor('EmailMessage', [])).toBe(0);
+    // One of the list, and of the formula of a rule in each of these words.
+    expect(rules.readsFor('EmailMessage', [NO_INVALID, `${NO_INVALID} `])).toBe(2);
+
+    await rules.read('EmailMessage', [NO_INVALID]);
+    expect(rules.readsFor('emailmessage', [])).toBe(org.asked.length);
+    expect(rules.readsFor('EmailMessage', ['Something else'])).toBe(3);
+    // Words of no rule listed have no formula read.
+    expect(rules.readsFor('EmailMessage', ['A trigger said no'])).toBe(2);
+    expect(new RefusingRules().readsFor('EmailMessage', [NO_INVALID])).toBe(0);
+  });
+
   it('knows a rule by its words whatever the lines and entities either comes with', async () => {
     const org = new ValidationRulesOrg([{ ...RULE, message: 'An address\r\n  must be "real" ' }]);
     const said = 'An address must be &quot;real&quot;';

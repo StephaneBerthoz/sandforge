@@ -265,9 +265,9 @@ import {
   MaskedContactPoints,
   contactPointsSentence,
   FictionalNumbers,
+  rulesOfRefusals,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';
-import { RefusingRules } from '../../modules/forge/stages/refusingRules.js';
 import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
@@ -442,7 +442,7 @@ import {
   type SliceAhead,
   type SlicesPlanned,
 } from '../../modules/dataops/slices/slicePlan.js';
-import { aheadOf, toLastCheck } from '../../modules/dataops/slices/retries.js';
+import { aheadOf, keepRetries, toLastCheck } from '../../modules/dataops/slices/retries.js';
 import {
   slicesHeld,
   verificationRequests,
@@ -6318,8 +6318,8 @@ export class DataOpsHandler implements DomainHandler {
       // stops says from them how many rows of each object it left. A resume
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
-      /** Whether the run is to make no call more: {@link halted}, or its own bound. */
-      const spent = (): boolean => halted() || !room.has(1);
+      /** Whether the run is to make no call more: {@link halted}, or its own bound, which left one unsent. */
+      const spent = (): boolean => halted() || requests.cut || !room.has(1);
       /** Whether the lines of history left are left for a resume: it deletes, then counts. */
       const purgeStops = (): boolean => halted() || !room.has(2);
       /** Of a run in slices, whether its bound, or the org's day, stops it before so many requests more. */
@@ -6952,14 +6952,8 @@ export class DataOpsHandler implements DomainHandler {
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       let fictionalNumbers: FictionalNumbers | undefined;
-      const refusingRules = new RefusingRules({
-        tooling: async (soql) => {
-          const { records } = await conn.tooling.query<Record<string, unknown>>(soql);
-          noteApiUsage('dataops:anonymize validation rules');
-          return records;
-        },
-        describe: async (name) => (await described.describe(name)).fields,
-      });
+      const readsRules = (): void => noteApiUsage('dataops:anonymize validation rules');
+      const refusingRules = rulesOfRefusals(conn, (name) => described.describe(name), readsRules);
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
 
@@ -7051,7 +7045,7 @@ export class DataOpsHandler implements DomainHandler {
           const unanswered = progress.unconfirmed?.length ?? 0;
           if (unanswered > 0) slice.unanswered = unanswered;
           else delete slice.unanswered;
-          if (tally.sentAgain) entry.sentAgain = Math.max(entry.sentAgain ?? 0, tally.sentAgain);
+          keepRetries(entry, tally);
         };
         /** Add ids the org refused to a slice's list. */
         const addRefused = async (slice: BackupSlice, ids: readonly string[]): Promise<void> => {

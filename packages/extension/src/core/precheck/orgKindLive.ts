@@ -187,7 +187,7 @@ const TOOLING_FROM_VERSION_ROOT = /^\/tooling(?:\/|$)/;
  * pages and the list of its objects go to the same API and are weighed as it
  * is, which a live count has yet to confirm.
  */
-const TOOLING_REQUEST_WEIGHT = 2;
+export const TOOLING_REQUEST_WEIGHT = 2;
 
 /**
  * What asking who a session is costs the org (jsforce's `identity`, on a

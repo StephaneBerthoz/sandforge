@@ -39,7 +39,7 @@ async function mask(
     fields?: typeof FIELDS;
     points?: MaskedContactPoints;
     halted?: () => boolean;
-    tally?: Pick<MaskingTally, 'contactPoints' | 'sentAgain'>;
+    tally?: Pick<MaskingTally, 'contactPoints' | 'sentAgain' | 'rulesRead'>;
   } = {},
 ) {
   const points = options.points ?? new MaskedContactPoints(options.fields ?? FIELDS, MASKED, KEY);
@@ -198,6 +198,27 @@ describe('a masked record the org refuses for its phone or its email', () => {
       });
       return { points, org };
     };
+
+    it('has the reads of the rules counted when it is left refused, those a stop came before among them', async () => {
+      const refused = (): UpdateAnswer => refusal(WORDS);
+      const { points, org } = ruled('NOT(REGEX(Phone, "\\+33 .*"))');
+      const whole = await mask([row], masks, refused, { points });
+      const stopped = await mask([row], masks, refused, {
+        points: ruled('NOT(REGEX(Phone, "\\+33 .*"))').points,
+        halted: () => true,
+      });
+      const taken = await mask([row], masks, () => undefined, { points });
+      const named = await mask([row], masks, () => refusal('No phone here', 'Phone'), {
+        points: ruled('TRUE').points,
+      });
+
+      expect(org.asked).toHaveLength(2);
+      expect(whole.tally.rulesRead).toBe(2);
+      expect(stopped.tally.rulesRead).toBe(2);
+      expect(taken.tally.rulesRead).toBeUndefined();
+      // A refusal that names the phone has no rule read.
+      expect(named.tally.rulesRead).toBeUndefined();
+    });
 
     it('has only what the rule reads written another way, on whatever field it shows its error', async () => {
       for (const shownOn of [[], ['LastName']]) {
