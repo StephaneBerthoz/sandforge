@@ -305,7 +305,13 @@ describe('the relations of an email made again', () => {
     expect(writer.create.mock.calls).toEqual([[EMAIL_RELATION, [by({ RelationId: contact(2) })]]]);
     expect(told).toEqual([[relationId(9)]]);
     expect(answers).toEqual([
-      { success: false, error: expect.stringContaining('the email holds none for it') },
+      {
+        success: false,
+        error:
+          'The org ties an email to a record by an address: the one this relation names has none, ' +
+          'and the email holds none for it. Give that contact, lead or user an email address in ' +
+          'the org, then rewind again.',
+      },
       { success: true, id: relationId(50) },
     ]);
   });

@@ -702,8 +702,8 @@ describe('the relations of an email made again', () => {
 
   const people = [1, 2, 3, 4];
 
-  /** An email tied to four contacts, its relations deleted since the checkpoint, the fourth contact without an address. */
-  const untied = async (): Promise<{ t: Taken; org: EmailOrg }> => {
+  /** An email tied to four contacts, the fourth without an address, and its relations to `gone` deleted since the checkpoint. */
+  const untied = async (gone = people): Promise<{ t: Taken; org: EmailOrg }> => {
     const org = new EmailOrg();
     const t = await taken(
       () => {
@@ -729,7 +729,7 @@ describe('the relations of an email made again', () => {
       ['Account', 'Contact', EMAIL, TIES],
     );
     clock.now = SINCE;
-    for (const n of people) goneForGood(t, TIES, tie(n));
+    for (const n of gone) goneForGood(t, TIES, tie(n));
     return { t, org };
   };
   const tiedTo = (t: Taken): unknown[] => t.org.all(TIES).map((row) => row.RelationId);
@@ -737,6 +737,32 @@ describe('the relations of an email made again', () => {
     const read = await t.store.read(t.checkpoint.checkpointId);
     return String(read?.checkpoint?.lastRewind?.rewindId);
   };
+
+  it('says of the one no address ties how to have it, and makes it once that is done', async () => {
+    const { t } = await untied([4]);
+    const relationsOf = async (): Promise<unknown> => {
+      const result = resultOf(await rewound(t, (await previewed(t)).previewId, RECREATE));
+      return result.recreated?.find((object) => object.objectApiName === TIES);
+    };
+
+    expect(await relationsOf()).toMatchObject({
+      planned: 1,
+      created: 0,
+      refused: 1,
+      reasons: [
+        expect.stringContaining(
+          'Give that contact, lead or user an email address in the org, then rewind again.',
+        ),
+      ],
+    });
+    expect(tiedTo(t)).toEqual([1, 2, 3].map(contact));
+
+    clock.now += 60_000;
+    t.org.edit('Contact', contact(4), { Email: 'person4@example.com' });
+
+    expect(await relationsOf()).toMatchObject({ planned: 1, created: 1, refused: 0, reasons: [] });
+    expect(tiedTo(t)).toEqual(people.map(contact));
+  });
 
   it('undoes the relations made before a call that never reached the org', async () => {
     const { t, org } = await untied();

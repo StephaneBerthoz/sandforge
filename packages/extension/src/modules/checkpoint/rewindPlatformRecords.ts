@@ -205,7 +205,8 @@ export class PlatformRecords {
 /** Why a relation of an email is not made again, as the org would refuse it. */
 const NO_ADDRESS =
   'The org ties an email to a record by an address: the one this relation names has none, ' +
-  'and the email holds none for it.';
+  'and the email holds none for it. Give that contact, lead or user an email address in the ' +
+  'org, then rewind again.';
 
 /** The key the org knows a record by, whichever length its Id is written in. */
 const keyOf = (id: string): string => id.slice(0, 15);
