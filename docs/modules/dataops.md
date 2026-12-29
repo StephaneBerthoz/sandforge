@@ -839,7 +839,7 @@ mask:
   account, the user who owns it. "Rémi called, ask ROY Remi" on Rémi Roy's
   case takes the names the run writes on his record; his first name alone is
   replaced there, by the rule of the short texts below, and stays in a record
-  about someone else. For that a run masks the objects with a text to redact
+  about someone else whose text does not say his full name. For that a run masks the objects with a text to redact
   before the people, reads the lookups of the rows that hold a text, two
   hundred a request, then each person once, and leaves the name of anyone its
   own filter leaves as they are. A read the connection dropped is asked
@@ -1021,10 +1021,17 @@ mask:
   for an account "Lumiere Fictive SAS", a legal form written after it going
   with it; by its whole name alone where the rest is short or any text says
   it, "Orange SA", "Total SE" or "Air SAS". A name made of two words a sentence
-  may put side by side is found with a capital to each alone: "Max power 3.5
-  kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
+  may put side by side, "mark stone" or "will power", is found with a capital to
+  each alone, or beside a word that says someone, "call mark stone": "Max power
+  3.5 kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
-  of a contact so named. A text that is a person's first and last name and
+  of a contact so named. Where the last name is no such word, the first name
+  being one asks for nothing, since 1.96.0: "will müller", "Hope de la Tour" and
+  "mark van dyke" are found as they are typed. So are two such words in the texts
+  about the person themselves, "mark stone" on Mark Stone's own task, but for
+  "she will power on", whose verb has its subject. What stays of these is said by
+  the verification, for someone to read ([Verifying a
+  masking](#verifying-a-masking)). A text that is a person's first and last name and
   nothing else is theirs whatever its case and whatever stands between the two,
   "max power", "marie_dupont" or "Dupont / Marie": a field whose name says
   nothing of who it names. The name a web form gave a case, or an email its
@@ -1037,9 +1044,12 @@ mask:
   the record's own is, in a long text too: "Call Marie" on a task about Marie
   Dupont takes the first name written on her record. So does the first name of
   someone else beside a last name the run does not know, "Marie Martin" on that
-  task: a capital says a last name no better than "Marie Monday". A last name alone stays
+  task: a capital says a last name no better than "Marie Monday". A first name
+  replaced once in a text, alone or in a full name, is followed through the rest
+  of it in any case, since 1.96.0, every paragraph of a rich text: "Spoke with
+  Rémi. Close the rémi file." keeps neither. A last name alone stays
   as written, and so do the first name alone of anyone else, "Call Marie" on
-  another contact's task, a last name that reads as a verb, "Rose waters the garden", a list that
+  another contact's task that does not say her full name, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
   link of a one-line text and the name of someone whose record the run does not
   read -- a clone of whole tables reads those of records it does not copy too --: the
@@ -1784,6 +1794,14 @@ those values. It writes nothing.
   verdict says left, and the field and the count say where, for you to
   judge. The name of someone the masking did not anonymize is found by
   nothing
+- **To read again.** The words that may be a name of someone the masking
+  anonymized and that the masking leaves, because a sentence says them as well:
+  "please mark stone as delivered" where a contact is named Mark Stone, "la luz
+  roja" for Luz Roja, "Livraison à Nancy" on Nancy's own record. Each field is
+  listed with how many records and the Ids of the first fifty, never the words
+  themselves, and `--json` gives it under `toReadAgain`, `as: "words"`. The
+  verdict and the exit code do not count it. Open the records: where the words
+  are a person's name, change them by hand in the org
 - **Field history.** For each object, the lines of its field history that
   still hold a value of a masked field for the records read back, counted
   200 records a request, as [Field history](#field-history) counts them: a
