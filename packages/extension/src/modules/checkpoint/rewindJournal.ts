@@ -84,8 +84,10 @@ import {
   type RewindUndoCannot,
 } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
+import { logger } from '../../logger.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import { isRunRecords, type RunRecords, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
+import { CallsOut } from '../sync/callsOut.js';
 import { readRemovalState, type SyncRunRemovalState } from '../sync/SyncRunCreations.js';
 import type { BackupReader } from '../sync/SyncRunRestore.js';
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
@@ -871,12 +873,7 @@ class JournalFile implements RewindJournal {
   /** When the last call was answered, while no line says so. */
   private answeredAt: Date | undefined;
   private orgAheadMs: () => number | undefined = () => undefined;
-  private readonly calls = new CallNaming(
-    (line) => this.append({ kind: 'wrote', ...line, ...this.aheadNow() }),
-    () => {
-      this.answeredAt = this.now();
-    },
-  );
+  private readonly calls: CallNaming;
   private readonly kept: OverwriteBackup & { close(): void };
 
   readonly rewindId: string;
@@ -892,6 +889,16 @@ class JournalFile implements RewindJournal {
   ) {
     this.rewindId = head.rewindId;
     this.backup = head.backup;
+    this.calls = new CallNaming(
+      (line) => this.append({ kind: 'wrote', ...line, ...this.aheadNow() }),
+      () => {
+        this.answeredAt = this.now();
+      },
+      new CallsOut(
+        { orgId: head.organizationId, runId: head.rewindId, by: 'rewind' },
+        { now, log: (line) => logger.warn(line) },
+      ),
+    );
     const newFiles = new Set<string>();
     const store = new BackupRecordStore({
       ...nodeBackupFiles(dir),

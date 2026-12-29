@@ -18,11 +18,14 @@ import {
   stateOf,
   T0,
   taken,
+  takenBeside,
   type RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { CallsOut } from '../sync/callsOut.js';
 import { openCheckpointStore, type OrgCheckpointStore } from './OrgCheckpointStore.js';
+import { previewCheckpoint } from './previewCheckpoint.js';
+import type { RewindOutcome } from './rewindOrg.js';
 import { undoCheckpoint, type UndoCheckpointOutcome } from './undoCheckpoint.js';
 
 vi.mock('../../logger.js', () => ({
@@ -64,15 +67,14 @@ function reopened(t: Taken): OrgCheckpointStore {
 type Write = 'destroy' | 'update' | 'create' | 'undelete';
 
 /**
- * The rewind of `t`, its process killed once a call of `write` is out: the org
- * has the call, and runs it when `finish` is called.
+ * `run`, its process killed once a call of `write` is out: the org has the
+ * call, and runs it when `finish` is called.
  */
-async function killedDuring(
+async function killedIn(
   t: Taken,
   write: Write,
-  accepted: { acceptRecreate?: boolean } = {},
+  run: () => Promise<unknown>,
 ): Promise<{ finish: () => Promise<unknown> }> {
-  const { previewId } = await previewed(t);
   const real = (t.org[write] as (...sent: unknown[]) => Promise<unknown>).bind(t.org);
   let finish: (() => Promise<unknown>) | undefined;
   await new Promise<void>((out, failed) => {
@@ -84,18 +86,24 @@ async function killedDuring(
       out();
       return new Promise(() => undefined);
     }) as never);
-    rewound(t, previewId, { deps: { now }, request: accepted }).then(
-      (outcome) => failed(new Error(`not killed: ${JSON.stringify(outcome)}`)),
-      failed,
-    );
+    run().then((outcome) => failed(new Error(`not killed: ${JSON.stringify(outcome)}`)), failed);
   });
   t.org.ticking = false;
   return { finish: () => finish!() };
 }
 
-/** The undo of the last rewind of `t`, asked by another process. */
-async function undone(t: Taken): Promise<UndoCheckpointOutcome> {
-  const store = reopened(t);
+/** The rewind of `t`, killed so. */
+async function killedDuring(
+  t: Taken,
+  write: Write,
+  accepted: { acceptRecreate?: boolean } = {},
+): Promise<{ finish: () => Promise<unknown> }> {
+  const { previewId } = await previewed(t);
+  return killedIn(t, write, () => rewound(t, previewId, { deps: { now }, request: accepted }));
+}
+
+/** The undo of the last rewind of `t`, asked by another process, or by the one that holds `store`. */
+async function undone(t: Taken, store = reopened(t)): Promise<UndoCheckpointOutcome> {
   const read = await store.read(t.checkpoint.checkpointId);
   const rewindId = read?.checkpoint?.lastRewind?.rewindId;
   if (!read?.checkpoint || rewindId === undefined) throw new Error('no undo is offered');
@@ -281,5 +289,61 @@ describe('the undo of a rewind whose call got no answer', () => {
 
     expect(outcome.undone && outcome.result.status).toBe('success');
     expect(stateOf(t.org)).toEqual(beforeRewind);
+  });
+});
+
+describe('a rewind after a rewind, or an undo, whose call got no answer', () => {
+  /** A rewind to the checkpoint of `t`, asked by another process on a preview it asked for. */
+  const rewoundAgain = async (t: Taken): Promise<RewindOutcome> => {
+    const other = { ...t, store: reopened(t) };
+    const { previewId } = await previewed(other);
+    return rewound(other, previewId, { deps: { now } });
+  };
+
+  /** What a rewind refuses while the org may still run `call`, with when to ask again. */
+  const waitsFor = (call: string) => ({
+    code: 'RUN_WRITING',
+    message: expect.stringContaining(`${call} got no answer`) as string,
+    retryAt: expect.stringMatching(/Z$/) as string,
+  });
+
+  it('waits for the update of an undo killed during it, then puts the org back as at the checkpoint', async () => {
+    const t = await taken();
+    changedSince(t.org);
+    const { previewId } = await previewed(t);
+    resultOf(await rewound(t, previewId, { deps: { now } }));
+    clock.now += MINUTE;
+    const { finish } = await killedIn(t, 'update', () => undone(t, t.store));
+
+    clock.now += 5_000;
+    const early = await rewoundAgain(t);
+    const preview = await previewCheckpoint({ org: t.org, store: reopened(t), now }, request(t));
+    // The org goes on with the call, which nothing answers any more.
+    await finish();
+
+    const refusal = waitsFor('the undo of a rewind, 2 Account record(s): their update');
+    expect(early).toEqual({ rewound: false, refusal });
+    expect(preview).toMatchObject({ previewed: true, refusal });
+    clock.now += 10 * MINUTE;
+    const outcome = resultOf(await rewoundAgain(t));
+    expect(outcome).toMatchObject({ status: 'success', residual: [] });
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+
+  it('waits for the update of a rewind to another checkpoint, not for one of the rewind it takes up', async () => {
+    const t = await taken();
+    const before = await takenBeside(t, 'After UAT');
+    changedSince(t.org);
+    const { finish } = await killedDuring(t, 'update');
+
+    clock.now += 5_000;
+    const toTheOther = await rewoundAgain(before);
+    const takenUp = await rewoundAgain(t);
+    await finish();
+
+    const refusal = waitsFor('a rewind, 2 Account record(s): their update');
+    expect(toTheOther).toEqual({ rewound: false, refusal });
+    expect(resultOf(takenUp)).toMatchObject({ status: 'success', residual: [] });
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
   });
 });

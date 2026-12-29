@@ -70,6 +70,7 @@ import type { MuteLeaseOptions, HeldMute } from '../../forge/AutomationMuteLease
 import { muteLeaseRequests, muteLines } from '../../forge/AutomationMuteLease.js';
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
 import { CLOCK_LEEWAY_MS } from '../../forge/ForgeRunRemoval.js';
+import { notedCalls } from '../../sync/sessionCallsOut.js';
 import { orgAheadOf } from '../../sync/SyncRunRestore.js';
 import type { BeforeRunAsk, BeforeRunCheckpoints } from '../../checkpoint/beforeRunCheckpoint.js';
 import {
@@ -1479,6 +1480,11 @@ export async function undoEmptyAct(
         org,
         undelete,
         journal,
+        // A rewind of the org waits for a call of it no answer came of.
+        noted: notedCalls(
+          { by: 'emptyUndo', runId: `undo of ${ask.runId}`, orgId: async () => organizationId },
+          { now },
+        ),
         ...(context.signal ? { signal: context.signal } : {}),
         onProgress: ({ percentage, step }) => context.onProgress?.(percentage, step),
       });

@@ -110,6 +110,7 @@ import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { withUserNames } from './residualNames.js';
 import { rewindWriters } from './rewindPlan.js';
 import { runsUnderway } from './runsUnderway.js';
+import { writesNoted } from '../sync/sessionCallsOut.js';
 import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
@@ -481,9 +482,12 @@ export async function undoCheckpoint(
     const undoes = { folder, rewindId, orgName, org: count.org, now };
     const underway = await rewindUnderway(undoes, NOTHING_WRITTEN);
     if (underway) return { undone: false, refusal: underway };
-    // So may it a call of another run, over the records the undo puts back.
+    // So may it a call of another run, over the records the undo puts back;
+    // not one of an undo it takes up, which wrote the same values.
+    const undoId = `undo of ${rewindId}`;
     const [ofRun] = await runsUnderway({
       organizationId: checkpoint.org.organizationId,
+      notOf: [rewindId, undoId],
       orgName,
       org: count.org,
       act: 'undo',
@@ -749,7 +753,11 @@ export async function undoCheckpoint(
             rewindId,
             lock: locked.lock,
             objects: checkpoint.objects,
-            org: count.org,
+            org: writesNoted(
+              count.org,
+              { by: 'undo', runId: undoId, orgId: async () => checkpoint.org.organizationId },
+              { now },
+            ),
             own: rewindWriters(checkpoint.takenBy, userId),
             undelete: count.undelete,
             ...(deps.alongside ? { alongside: deps.alongside } : {}),

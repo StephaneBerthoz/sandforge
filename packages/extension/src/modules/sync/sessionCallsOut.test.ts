@@ -126,7 +126,7 @@ describe('the writes of the removal of a run', () => {
     expect(left()).toEqual([]);
   });
 
-  it('are not those of a rewind, which its own journal names', async () => {
+  it('are not those of a rewind, which notes its calls as its journal names them', async () => {
     const { conn, getUserInfo } = connection(lost);
 
     await expect(

@@ -44,6 +44,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { TellsTime } from '../../core/common/orgClock.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { logger } from '../../logger.js';
+import type { NotedCall } from '../sync/sessionCallsOut.js';
 
 /** Sends records of one object in one call: one outcome per record, in order. */
 export type SendRecords = (
@@ -62,6 +63,8 @@ export interface AutopilotWriteHooks {
   answered?(op: 'insert' | 'update', objectApiName: string, outcomes: SaveOutcome[]): void;
   /** A call threw, before what it threw reaches the run. */
   threw?(error: unknown): void;
+  /** Sends each call noted while it is out: a rewind of the org waits for one no answer came of. */
+  noted: NotedCall;
 }
 
 /**
@@ -69,20 +72,21 @@ export interface AutopilotWriteHooks {
  * run sends them: at most 200 records each, which the caller sees to.
  *
  * @param target - The connection to the org written to.
- * @param hooks - What the host keeps of each call.
+ * @param hooks - What the host keeps of each call, and what notes it.
  */
 export function autopilotWrites(
   target: Pick<Connection, 'sobject'> & Partial<Pick<Connection, 'soap'>>,
-  hooks: AutopilotWriteHooks = {},
+  hooks: AutopilotWriteHooks,
 ): { insert: SendRecords; update: UpdateUnderCondition } & TellsTime {
   const sent = async (
     op: 'insert' | 'update',
     objectApiName: string,
+    rows: number,
     call: () => Promise<unknown>,
   ): Promise<SaveOutcome[]> => {
     let answer: unknown;
     try {
-      answer = await call();
+      answer = await hooks.noted({ doing: op, objectApiName, rows }, call);
     } catch (error: unknown) {
       hooks.threw?.(error);
       throw error;
@@ -110,13 +114,13 @@ export function autopilotWrites(
       });
       // A copy writes rows that look like rows the target has, which is what
       // a duplicate rule exists to stop: see `duplicate-rules.ts`.
-      return sent('insert', object, () =>
+      return sent('insert', object, cleaned.length, () =>
         target.sobject(object).create(cleaned, { headers: recordWriteHeaders() }),
       );
     },
     update: (objectApiName, records, condition) => {
       const object = sanitizeSoqlObjectName(objectApiName);
-      return sent('update', object, () =>
+      return sent('update', object, records.length, () =>
         target.sobject(object).update(records as Array<Record<string, unknown> & { Id: string }>, {
           headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
         }),

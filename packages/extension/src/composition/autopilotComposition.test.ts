@@ -14,6 +14,7 @@ import type {
 import { AutopilotHandler } from '../bridge/handlers/AutopilotHandler.js';
 import type { HandlerDeps, InboundRequest } from '../bridge/handlers/HandlerTypes.js';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers.js';
+import { callsOutIn } from '../modules/sync/callsOut.js';
 import { inboundRequest } from '../test/mockFactories.js';
 
 /** Captures the orchestrator injected through setAutopilotOrchestrator. */
@@ -191,6 +192,32 @@ describe('autopilotComposition', () => {
         new Map(),
       ),
     ).rejects.toThrow('no scanned connections');
+  });
+
+  it('notes each call of a run while it is out, and keeps the one no answer came of, for a rewind of the org', async () => {
+    const ORG = '00D000000000001AAA';
+    const { handlers, getOrchestrator } = createFakeHandlers();
+    await initAutopilotComposition({ handlers, log: vi.fn() });
+    const source = fakeOrg(1, [{ Id: 'src1', Name: 'Acme' }], 'tgt1');
+    const target = fakeOrg(0, [], 'tgt1');
+    const getUserInfo = vi.fn(async () => ({ organizationId: ORG }));
+    Object.assign(target.conn, { soap: { getUserInfo } });
+    const seen: unknown[] = [];
+    target.create.mockImplementationOnce(async () => {
+      seen.push(...callsOutIn(ORG));
+      return { id: 'tgt1', success: true };
+    });
+    const call = { by: 'autopilot', doing: 'insert', objectApiName: 'Account', rows: 1 };
+
+    await runOneAccountFlow(getOrchestrator(), source.conn, target.conn);
+
+    expect(seen).toEqual([expect.objectContaining(call)]);
+    expect(callsOutIn(ORG)).toEqual([]);
+
+    target.create.mockRejectedValue(new Error('socket hang up'));
+    await runOneAccountFlow(getOrchestrator(), source.conn, target.conn);
+
+    expect(callsOutIn(ORG)).toEqual([expect.objectContaining(call)]);
   });
 
   it('runs scan → graph → plan → execute end to end with the connections it is given', async () => {

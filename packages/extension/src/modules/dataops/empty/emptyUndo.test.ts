@@ -218,6 +218,23 @@ describe('undoEmpty', () => {
   });
 
   describe('of an activated order, set back to Draft so that it could go', () => {
+    it('sends each of its calls through what notes it, the statuses it gives back among them', async () => {
+      const { org, journal } = await emptied();
+      const calls: string[] = [];
+
+      await undoEmpty({
+        org,
+        undelete: (ids) => org.undelete(ids),
+        journal,
+        noted: (call, send) => {
+          calls.push(`${call.doing} ${call.rows} ${call.objectApiName}`);
+          return send();
+        },
+      });
+
+      expect(calls).toEqual(['undelete 2 Order', 'update 1 Order']);
+    });
+
     /** The orders emptied, the activated one set back to Draft first. */
     async function emptied(): Promise<{ org: MemoryEmptyOrg; journal: EmptyJournal }> {
       const org = new MemoryEmptyOrg(emptySalesSpecs());

@@ -10,6 +10,7 @@ import {
   type RecordsToSend,
   type SendRecords,
 } from './autopilotWrites.js';
+import type { NotedCall } from '../sync/sessionCallsOut.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
 
 vi.mock('../../logger.js', () => ({
@@ -20,9 +21,12 @@ vi.mock('../../logger.js', () => ({
 const contacts = (count: number): Record<string, unknown>[] =>
   Array.from({ length: count }, (_, n) => ({ Id: `003S${n}`, LastName: `Contact ${n}` }));
 
+/** Sends a call with nothing noting it. */
+const noted: NotedCall = (_call, send) => send();
+
 /** The insert of a run over `org`. */
 const insertInto = (org: LimitTriggerOrg): SendRecords =>
-  autopilotWrites(org.connection as unknown as Connection).insert;
+  autopilotWrites(org.connection as unknown as Connection, { noted }).insert;
 
 /** Contacts to send into `org`, 200 a call, by a run nothing stops. */
 const into = (org: LimitTriggerOrg, count: number): RecordsToSend => ({
@@ -40,6 +44,7 @@ describe('autopilotWrites', () => {
     const answered = vi.fn();
     const { insert } = autopilotWrites({ sobject: () => ({ create }) } as unknown as Connection, {
       answered,
+      noted,
     });
     const record = { Id: '003S1', attributes: { type: 'Contact' }, LastName: 'Doe' };
 
@@ -79,6 +84,7 @@ describe('autopilotWrites', () => {
     const threw = vi.fn();
     const writes = autopilotWrites({ sobject: () => ({ update }) } as unknown as Connection, {
       threw,
+      noted,
     });
 
     await expect(writes.update('Order', [{ Id: '801T1', Status: 'Activated' }])).rejects.toBe(lost);
@@ -87,6 +93,26 @@ describe('autopilotWrites', () => {
       headers: recordWriteHeaders(),
     });
     expect(threw).toHaveBeenCalledWith(lost);
+  });
+
+  it('sends each call through what notes it while it is out, by its object and its records', async () => {
+    const calls: unknown[] = [];
+    const answer = [{ id: '003T1', success: true, errors: [] }];
+    const sobject = () => ({ create: async () => answer, update: async () => answer });
+    const writes = autopilotWrites({ sobject } as unknown as Connection, {
+      noted: (call, send) => {
+        calls.push(call);
+        return send();
+      },
+    });
+
+    await writes.insert('Contact', contacts(2));
+    await writes.update('Order', [{ Id: '801T1', Status: 'Activated' }]);
+
+    expect(calls).toEqual([
+      { doing: 'insert', objectApiName: 'Contact', rows: 2 },
+      { doing: 'update', objectApiName: 'Order', rows: 1 },
+    ]);
   });
 });
 

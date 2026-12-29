@@ -205,6 +205,7 @@ import {
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun, stoppedRunOutcome } from './auditTrail.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { notedCalls } from '../src/modules/sync/sessionCallsOut.js';
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { journalDirOf, targetAutomationReader } from './sandforge-clone.js';
 import { fitOfArgs, type CliFit } from './sandforge-seed.js';
@@ -869,6 +870,12 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       threw: (err) => {
         if (whatTheWriteLeft(err) === 'may-have-written') wroteToTarget = true;
       },
+      // A rewind of the org waits for one no answer came of.
+      noted: notedCalls({
+        by: 'autopilot',
+        runId: `sandforge-autopilot-${t0}`,
+        orgId: async () => typedTarget.id,
+      }),
     }),
     // Each read of the source is bounded, as it is for the panel; the
     // target is read to its last page.

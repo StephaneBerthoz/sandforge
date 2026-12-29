@@ -482,7 +482,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     if (!read) break;
     if (read === 'undated') continue;
     const { drafted } = await backToDraft(
-      org.deletion,
+      deletion,
       [{ objectApiName: along.objectApiName }],
       read.spool,
       () => true,
@@ -512,7 +512,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     await writes;
     // Set back to Draft as going along, a record that stayed — what it hangs
     // from refused all the same — is named by its id, and the status it had.
-    await putBackStatuses(org.deletion, draftedAlong, {
+    await putBackStatuses(deletion, draftedAlong, {
       note: (objectApiName, reason, _failed, record) =>
         notes.push(namedDraftNote(objectApiName, reason, record, draftedAlong)),
     });

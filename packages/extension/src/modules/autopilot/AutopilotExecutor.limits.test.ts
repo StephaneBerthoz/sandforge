@@ -82,7 +82,9 @@ async function copy(
   };
   const executor = new AutopilotExecutor({
     query,
-    ...autopilotWrites(org.connection as unknown as Connection),
+    ...autopilotWrites(org.connection as unknown as Connection, {
+      noted: (_call, send) => send(),
+    }),
     anonymizer: { anonymize: (records: unknown[]) => records } as unknown as SmartAnonymizer,
     remapper: new RecordIdRemapper(),
     batchSize: 200,

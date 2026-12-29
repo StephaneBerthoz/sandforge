@@ -59,6 +59,10 @@ const CALLERS = {
   removal: 'the deletion of what a run wrote',
   cleanup: 'a cleanup',
   erasure: 'an erasure',
+  rewind: 'a rewind',
+  undo: 'the undo of a rewind',
+  emptyUndo: 'the undo of an emptying',
+  autopilot: 'an Autopilot copy',
 } as const;
 
 /** The runs that note their calls. */
@@ -119,17 +123,19 @@ export interface CallOut extends CallGoing {
   unread?: string;
 }
 
-/** Where the notes are kept, and where one that cannot be written is said: tests give both. */
+/** Where the notes are kept, what dates them, and where one that cannot be written is said. */
 export interface CallsOutOptions {
   /** {@link CALLS_OUT_FOLDER} of the folder both sides share, when not told. */
   dir?: string;
+  /** This machine's clock. */
+  now?: (() => Date) | undefined;
   log?: (line: string) => void;
 }
 
 /** Of the notes of an org, those read. */
 export interface CallsRead extends CallsOutOptions {
-  /** Not those of this run, which its own file tells of. */
-  notOf?: string | undefined;
+  /** Not those of these runs, whose own files tell of them. */
+  notOf?: string | readonly string[] | undefined;
 }
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -200,9 +206,9 @@ function callIn({ file, stats }: { file: string; stats: Stats }): CallOut | unde
  * (`readUnansweredCalls`).
  */
 export function callsOutIn(orgId: string, options: CallsRead = {}): CallOut[] {
-  const own = options.notOf === undefined ? undefined : notesPrefixOf(orgId, options.notOf);
+  const own = [options.notOf ?? []].flat().map((runId) => notesPrefixOf(orgId, runId));
   return notesOf(orgId, options)
-    .filter(({ file }) => own === undefined || !basename(file).startsWith(own))
+    .filter(({ file }) => !own.some((prefix) => basename(file).startsWith(prefix)))
     .flatMap((note) => callIn(note) ?? []);
 }
 
@@ -288,7 +294,8 @@ export class CallsOut {
     if (call.rows <= 0) return undefined;
     const { orgId, runId, by } = this.run;
     const folder = folderOf(this.options);
-    const note: CallOut = { by, ...call, at: new Date().toISOString() };
+    const at = (this.options.now?.() ?? new Date()).toISOString();
+    const note: CallOut = { by, ...call, at };
     const file = join(folder, `${notesPrefixOf(orgId, runId)}${randomUUID()}.json`);
     // Written beside it, then put in its place: a note is whole or not there.
     const write = (): void => {

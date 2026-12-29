@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Connection } from 'jsforce';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { sanitizeSoqlValue } from '../core/common/soqlValidator';
@@ -64,6 +65,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
     import('../modules/autopilot/AutopilotGrappeAdapter.js'),
     import('../modules/autopilot/AutopilotOrchestrator.js'),
     import('../modules/autopilot/autopilotWrites.js'),
+    import('../modules/sync/sessionCallsOut.js'),
   ])
     .then(
       ([
@@ -77,6 +79,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
         { AutopilotGrappeAdapter },
         { AutopilotOrchestrator },
         { autopilotWrites },
+        { notedCalls },
       ]) => {
         /**
          * One describe of the target per object: the fields the run may send,
@@ -179,7 +182,14 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
               },
               // The records, and what is written back once they are in: a lookup
               // of a cycle, the status a record could not be born with.
-              ...autopilotWrites(target),
+              // Each call is noted while it is out, for a rewind of the org.
+              ...autopilotWrites(target, {
+                noted: notedCalls({
+                  by: 'autopilot',
+                  runId: randomUUID(),
+                  orgId: async () => (await target.soap.getUserInfo()).organizationId,
+                }),
+              }),
               // The standard price book on each side, the relations the
               // platform made, the statuses a lifecycle starts with, and a
               // duplicate a refusal does not name. Each is a bounded read but

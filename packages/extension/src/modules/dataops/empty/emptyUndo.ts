@@ -70,6 +70,7 @@ import { onOneLine } from '../../../core/common/onOneLine.js';
 import type { TellsTime } from '../../../core/common/orgClock.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js';
+import type { NotedCall } from '../../sync/sessionCallsOut.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
 import { STATUS_LIFECYCLES, statusCategories } from '../../../core/common/platformRecords.js';
 import { queryOf, type DeletionOrg } from '../../../core/removal/deleteRecords.js';
@@ -100,6 +101,8 @@ export interface EmptyUndoDeps {
   org: EmptyUndoOrg;
   undelete: UndeleteCall;
   journal: EmptyJournal;
+  /** Sends its calls noted while they are out, for what else reads the org. */
+  noted?: NotedCall;
   signal?: AbortSignal;
   onProgress?: (progress: { percentage: number; step: string }) => void;
 }
@@ -436,7 +439,7 @@ export async function undoWritesOf(journal: EmptyJournal): Promise<{
  * @returns How many times a record, or an object's, was left in Draft.
  */
 async function giveStatusesBack(
-  { org }: EmptyUndoDeps,
+  org: Pick<EmptyUndoOrg, 'query' | 'update'>,
   drafted: readonly Drafted[],
   cancelled: boolean,
   notes: string[],
@@ -560,6 +563,7 @@ async function draftsOfAnEarlierRun(
 /** Bring back what the run deleted: see the module's comment. */
 export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> {
   const { journal, org } = deps;
+  const noted: NotedCall = deps.noted ?? ((_call, send) => send());
   const head = journal.head;
   const notes: string[] = [];
   const stopped = (): boolean => deps.signal?.aborted === true;
@@ -618,7 +622,8 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
         if (back.length === 0) continue;
         let answers: UndeleteAnswer[];
         try {
-          const answer = await deps.undelete(back);
+          const call = { doing: 'undelete', objectApiName, rows: back.length } as const;
+          const answer = await noted(call, () => deps.undelete(back));
           const rows = Array.isArray(answer)
             ? (answer as UndeleteAnswer[])
             : [answer as UndeleteAnswer];
@@ -709,11 +714,18 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   }
 
   const drafted = await journal.drafted();
+  const givingBack: Pick<EmptyUndoOrg, 'query' | 'update'> = {
+    query: (soql, options) => org.query(soql, options),
+    update: (objectApiName, records) =>
+      noted({ doing: 'update', objectApiName, rows: records.length }, () =>
+        org.update(objectApiName, records),
+      ),
+  };
   // Stopped before the statuses are given back, the undo is not through.
   if (drafted.length > 0 && stopped()) cancelled = true;
   const leftInDraft =
     head.keepsStatuses === true
-      ? await giveStatusesBack(deps, drafted, cancelled, notes)
+      ? await giveStatusesBack(givingBack, drafted, cancelled, notes)
       : cancelled
         ? 0
         : await draftsOfAnEarlierRun(deps, start, notes);

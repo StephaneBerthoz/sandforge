@@ -13,8 +13,8 @@ import {
   type OrgLock,
 } from './OrgCheckpointStore.js';
 import { CallsOut } from '../sync/callsOut.js';
-import { remakingUnderway } from './remakingUnderway.js';
-import type { RewindTakes } from './runsUnderway.js';
+import { remakingUnderway, type RemakingInput } from './remakingUnderway.js';
+import type { RewindWrites } from './rewindCalls.js';
 import { openRewindJournal, type RewindJournal } from './rewindJournal.js';
 
 const ORG_ID = '00D000000000001AAA';
@@ -23,10 +23,14 @@ const ACCOUNTS = ['001000000000001AAA', '001000000000002AAA'];
 const SENT = Date.parse('2026-10-22T15:00:00.000Z');
 const AHEAD = 90_000;
 
-const TAKES = {
-  checkpoint: { objects: [{ objectApiName: 'Account' }] },
-  bodies: new Map(),
-} as unknown as RewindTakes;
+const CHECKPOINT = 'ck-20261022-140512-a1b2';
+
+/** What a rewind to the checkpoint `checkpointId` takes. */
+const takesOf = (checkpointId: string): RemakingInput['takes'] =>
+  ({
+    checkpoint: { checkpointId, objects: [{ objectApiName: 'Account' }] },
+    bodies: new Map(),
+  }) as unknown as RemakingInput['takes'];
 
 describe('remakingUnderway', () => {
   let dir: string;
@@ -46,7 +50,7 @@ describe('remakingUnderway', () => {
     });
     if (!('store' in opened)) throw new Error('refused');
     store = opened.store;
-    folder = await store.create(ORG_ID, 'ck-20261022-140512-a1b2');
+    folder = await store.create(ORG_ID, CHECKPOINT);
     const taken = store.lock(ORG_ID, 'rewind', folder.checkpointId);
     if (!('lock' in taken)) throw new Error('the org’s lock is held');
     lock = taken.lock;
@@ -67,8 +71,12 @@ describe('remakingUnderway', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  /** The guard, `after` the insert went, on a read of the org begun `readAfter` it. */
-  const asked = (after: number, readAfter = after): ReturnType<typeof remakingUnderway> => {
+  /** The guard, `after` the insert went, on a read of the org begun `readAfter` it, of a rewind to `to`. */
+  const asked = (
+    after: number,
+    readAfter = after,
+    to = CHECKPOINT,
+  ): ReturnType<typeof remakingUnderway> => {
     machine = SENT + after;
     const read = {
       folder,
@@ -81,7 +89,7 @@ describe('remakingUnderway', () => {
       org: { serverTime: async () => new Date(machine + AHEAD).toISOString() },
       readAt: new Date(SENT + AHEAD + readAfter).toISOString(),
       nothingDone: 'No record was written.',
-      takes: TAKES,
+      takes: takesOf(to),
       now: () => new Date(machine),
     });
   };
@@ -149,7 +157,7 @@ describe('remakingUnderway', () => {
         org: { serverTime: async () => new Date(SENT).toISOString() },
         readAt: new Date(SENT).toISOString(),
         nothingDone: 'No record was written.',
-        takes: TAKES,
+        takes: takesOf(CHECKPOINT),
       }),
     ).toEqual([]);
   });
@@ -167,5 +175,49 @@ describe('remakingUnderway', () => {
       message: expect.stringContaining('a masking, 7 Account record(s): '),
     });
     expect(more).toEqual([]);
+  });
+
+  describe('whose update got no answer', () => {
+    const ANOTHER = 'ck-20261022-120000-c3d4';
+    beforeEach(async () => {
+      const lost = { update: () => Promise.reject(new Error('socket hang up')) };
+      const org = journal.namingCalls(lost as never, () => AHEAD) as RewindWrites;
+      await expect(org.update('Account', [{ Id: ACCOUNTS[0] }])).rejects.toThrow();
+    });
+
+    it('holds no rewind that takes it up, which writes the same values', async () => {
+      expect(await asked(60_000)).toEqual([]);
+    });
+
+    it.each([
+      ['a rewind to another checkpoint', undefined, ANOTHER],
+      ['the rewind after its undo', new Date(SENT + 30_000).toISOString(), CHECKPOINT],
+    ])('holds %s until the org cannot be running it', async (_which, undoneAt, to) => {
+      last = undoneAt !== undefined ? { undoneAt } : {};
+
+      expect(await asked(60_000, 60_000, to)).toEqual([
+        {
+          code: 'RUN_WRITING',
+          message: expect.stringContaining(
+            'a rewind, 1 Account record(s): their update got no answer',
+          ) as string,
+          retryAt: '2026-10-22T15:10:00Z',
+        },
+      ]);
+      expect(await asked(10 * 60_000, 10 * 60_000, to)).toEqual([]);
+    });
+  });
+
+  it('says the insert of the rewind before once, to another checkpoint too', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+    const lost = { create: () => Promise.reject(new Error('socket hang up')) };
+    const org = journal.namingCalls(lost as never, () => AHEAD) as RewindWrites;
+    await expect(org.create('Account', [{ Name: 'Acme' }])).rejects.toThrow();
+
+    const refusals = await asked(60_000, 60_000, 'ck-20261022-120000-c3d4');
+
+    expect(refusals.map(({ message }) => message)).toEqual([
+      expect.stringContaining('The last rewind of DEV-ED stopped during the call'),
+    ]);
   });
 });

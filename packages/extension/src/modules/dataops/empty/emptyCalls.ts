@@ -164,7 +164,12 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
   return {
     query: (soql, options) => org.query(soql, options),
     ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
-    update: (objectApiName, records, condition) => org.update(objectApiName, records, condition),
+    // Those set back to Draft for the delete, and given their status back.
+    update: (objectApiName, records, condition) => {
+      const send = (): Promise<unknown> => org.update(objectApiName, records, condition);
+      const call = { doing: 'update', objectApiName, rows: records.length } as const;
+      return naming.callsOut ? naming.callsOut.through(call, send) : send();
+    },
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
       try {

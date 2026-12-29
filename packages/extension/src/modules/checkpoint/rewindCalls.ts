@@ -21,6 +21,7 @@ import * as z from 'zod';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
 
 /** One write call: what it does, to how many records of one object. */
@@ -202,7 +203,12 @@ export interface RewindWrites {
   bulkDestroy?: RemovalOrg['bulkDestroy'];
 }
 
-/** Names the calls of a rewind in its journal as they go, and holds what of them got no answer. */
+/**
+ * Names the calls of a rewind in its journal as they go, and holds what of
+ * them got no answer. Each is noted while it is out too (`CallsOut`), for
+ * what else writes to the org and reads no journal: a rewind to another
+ * checkpoint, a restore.
+ */
 export class CallNaming {
   /** By the first fifteen characters of their Ids, the records of the deletes that got no answer. */
   private readonly lost = new Set<string>();
@@ -212,10 +218,12 @@ export class CallNaming {
    * @param write - Writes a line of a call to the disk; one that rejects
    *   keeps the call from going.
    * @param answered - Told that a call was answered, no line saying so yet.
+   * @param callsOut - Notes the calls while they are out.
    */
   constructor(
     private readonly write: (line: CallOnLine) => Promise<void>,
     private readonly answered: () => void,
+    private readonly callsOut?: Pick<CallsOut, 'noted'>,
   ) {}
 
   /** Whether a call got no answer: the org may have written what it was sent. */
@@ -250,9 +258,10 @@ export class CallNaming {
       naming.bulkDestroy = (objectApiName, ids, signal, opened) =>
         this.goes(
           { doing: 'delete', objectApiName, rows: ids.length },
-          () =>
+          (noted) =>
             bulkDestroy(objectApiName, ids, signal, async (job) => {
               await this.write({ job });
+              noted?.opened(job);
               await opened?.(job);
             }),
           // It throws once its job was closed alone, whatever it threw.
@@ -265,16 +274,19 @@ export class CallNaming {
   /** Name `call`, then send it. */
   async goes<T>(
     call: RewindCall,
-    send: () => Promise<T>,
+    send: (noted?: CallNoted) => Promise<T>,
     deletes?: { ids: readonly string[]; asJob?: true },
   ): Promise<T> {
     if (call.rows > 0) await this.write({ call });
+    const noted = this.callsOut?.noted(call);
     try {
-      const answer = await send();
+      const answer = await send(noted);
+      noted?.answered();
       this.answered();
       return answer;
     } catch (err: unknown) {
       if (deletes?.asJob !== true && whatTheWriteLeft(err) !== 'may-have-written') {
+        noted?.answered();
         this.answered();
         throw err;
       }

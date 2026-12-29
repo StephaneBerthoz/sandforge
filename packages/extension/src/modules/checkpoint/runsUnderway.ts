@@ -1,6 +1,7 @@
 /**
  * The calls another run of SandForge left without an answer in an org, before
- * a rewind of it writes: a Sync, a Seed, an emptying, a masking or a restore
+ * a rewind of it writes: a Sync, a Seed, an emptying, a masking, a restore or
+ * another rewind or its undo,
  * that was killed, or whose connection broke.
  *
  * The org goes on with such a call, ten minutes at most for a REST one, to its
@@ -47,6 +48,8 @@ export interface RunsUnderwayInput {
   takes: RewindTakes;
   /** This machine's clock. */
   now?: () => Date;
+  /** The rewinds and undos whose calls their own journal tells of, by the ids their notes go under. */
+  notOf?: string | readonly string[];
   /** Where the calls are noted, when not in the folder of this machine. */
   notes?: CallsOutOptions;
 }
@@ -98,7 +101,8 @@ function lastOf(dates: ReadonlyArray<string | undefined>): string | undefined {
  * when that can be told; none, an empty list, once neither can be.
  */
 export async function runsUnderway(input: RunsUnderwayInput): Promise<CheckpointRefusal[]> {
-  const calls = callsOutIn(input.organizationId, input.notes).filter(changesWhat(input.takes));
+  const { organizationId, notes, notOf } = input;
+  const calls = callsOutIn(organizationId, { ...notes, notOf }).filter(changesWhat(input.takes));
   if (calls.length === 0) return [];
   const { org, orgName, nothingDone } = input;
   const now = (): number => (input.now?.() ?? new Date()).getTime();

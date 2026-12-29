@@ -12,7 +12,7 @@
  * made since the checkpoint.
  */
 
-import type { CheckpointRefusal } from '@sandforge/shared';
+import type { CheckpointRefusal, OrgCheckpoint } from '@sandforge/shared';
 import { callEndsWords, callLeftMs, endsAt } from '../../core/common/callStillRunning.js';
 import {
   CheckpointStoreError,
@@ -25,17 +25,22 @@ import { unansweredCallsOf } from './rewindJournal.js';
 import { runsUnderway, type RunsUnderwayInput } from './runsUnderway.js';
 
 /** What the guard reads. */
-export interface RemakingInput extends RunsUnderwayInput {
+export interface RemakingInput extends Omit<RunsUnderwayInput, 'notOf'> {
   /** When the read the rewind acts on began, on the org's clock. */
   readAt: string;
   /** The checkpoints of the org, whose last rewind may be another one's. */
   store: Pick<OrgCheckpointStore, 'checkpointsOf'>;
+  takes: RunsUnderwayInput['takes'] & { checkpoint: Pick<OrgCheckpoint, 'checkpointId'> };
+}
+
+/** The org's last rewind, when it never went through. */
+interface StoppedRewind {
+  read: CheckpointRead;
+  rewindId: string;
 }
 
 /** The folder of the org's last rewind, when it never went through. */
-function stoppedRewindOf(
-  reads: readonly CheckpointRead[],
-): { read: CheckpointRead; rewindId: string } | undefined {
+function stoppedRewindOf(reads: readonly CheckpointRead[]): StoppedRewind | undefined {
   const last = latestRewindOf(reads);
   const read = reads.find(({ folder }) => folder.checkpointId === last?.checkpointId);
   if (!last || !read || read.checkpoint?.lastRewind?.endedAt !== undefined) return undefined;
@@ -46,15 +51,28 @@ function stoppedRewindOf(
  * The refusals of a rewind of the org while an insert of its last one, or a
  * call of another run ({@link runsUnderway}), may have come after the read it
  * acts on, with when to rewind again; none, an empty list, once neither can.
+ *
+ * The rewind this one takes up holds it for its insert alone: sent again, its
+ * other calls write what the checkpoint holds, as this one does.
  */
 export async function remakingUnderway(input: RemakingInput): Promise<CheckpointRefusal[]> {
-  return [...(await insertUnderway(input)), ...(await runsUnderway(input))];
+  const stopped = stoppedRewindOf(await input.store.checkpointsOf(input.organizationId));
+  if (!stopped) return runsUnderway(input);
+  const insert = await insertUnderway(input, stopped);
+  const { folder, checkpoint } = stopped.read;
+  const takenUp =
+    folder.checkpointId === input.takes.checkpoint.checkpointId &&
+    checkpoint?.lastRewind?.undoneAt === undefined;
+  // Its insert said once, its note says no more.
+  const told = takenUp || insert.length > 0 ? { notOf: stopped.rewindId } : {};
+  return [...insert, ...(await runsUnderway({ ...input, ...told }))];
 }
 
 /** The refusal for the insert of the org's last rewind alone. */
-async function insertUnderway(input: RemakingInput): Promise<CheckpointRefusal[]> {
-  const stopped = stoppedRewindOf(await input.store.checkpointsOf(input.organizationId));
-  if (!stopped) return [];
+async function insertUnderway(
+  input: RemakingInput,
+  stopped: StoppedRewind,
+): Promise<CheckpointRefusal[]> {
   let left: Awaited<ReturnType<typeof unansweredCallsOf>>;
   try {
     left = await unansweredCallsOf(stopped.read.folder, stopped.rewindId);

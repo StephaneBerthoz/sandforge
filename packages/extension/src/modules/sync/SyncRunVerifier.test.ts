@@ -614,7 +614,11 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       const job = '750000000000001AAA';
       const ingestJobs: NonNullable<VerifiedOrg['ingestJobs']> = {
         bulk2: {
-          job: () => ({ check, getSuccessfulResults: async () => [], abort: async () => undefined }),
+          job: () => ({
+            check,
+            getSuccessfulResults: async () => [],
+            abort: async () => undefined,
+          }),
         },
       };
 

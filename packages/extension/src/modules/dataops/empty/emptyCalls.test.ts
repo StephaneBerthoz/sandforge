@@ -177,6 +177,21 @@ describe('the calls a journal names', () => {
     expect(out()).toEqual([{ by: 'empty', rows: 1, job: undefined }]);
   });
 
+  it('are noted when they set a record back to Draft too, or give its status back', async () => {
+    const callsOut = new CallsOut({ orgId: ORG, runId: 'empty-1', by: 'empty' });
+    const update = vi.fn().mockRejectedValue(new Error('socket hang up'));
+    const org = namedDeletes(
+      { query: vi.fn(), update, destroy: vi.fn() },
+      { write: vi.fn(), now: () => AT, onBroken: vi.fn(), callsOut },
+    );
+
+    await expect(org.update('Order', [{ Id: '801', Status: 'Draft' }])).rejects.toThrow();
+
+    expect(callsOutIn(ORG)).toEqual([
+      expect.objectContaining({ by: 'empty', doing: 'update', objectApiName: 'Order', rows: 1 }),
+    ]);
+  });
+
   it('sends nothing the journal would not name', async () => {
     const { org } = deletes(async () => ({ kind: 'answered', rows: [{ success: true }] }));
     const destroy = vi.fn();
