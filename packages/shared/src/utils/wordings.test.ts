@@ -36,6 +36,17 @@ describe('wordsIn', () => {
     ]);
   });
 
+  it('tells two items of a list apart, whatever the words of the org each holds', () => {
+    const lists: WordingLists = { jobs: [wording('unread', '{{apiName}} not read ({{why}})')] };
+    const jobs = (text: string) =>
+      wordsIn(`It waits: ${text}.`, [wording('waits', 'It waits: {{jobs:jobs}}.')], lists)?.[0]
+        .params.jobs;
+    expect(jobs('Lead not read (hang up); Case not read (reset; read)')).toEqual([
+      { key: 'unread', params: { apiName: 'Lead', why: 'hang up' } },
+      { key: 'unread', params: { apiName: 'Case', why: 'reset; read' } },
+    ]);
+  });
+
   it('knows nothing of a text when one part of it is not known', () => {
     for (const text of [
       '2 records left: Name is late.',

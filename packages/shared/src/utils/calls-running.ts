@@ -69,12 +69,14 @@ const RESTORE_HELD: readonly Wording[] = [
   ),
 ];
 
-/** A restore names them one a sentence, the last without its full stop. */
-const RESTORE: readonly Wording[] = [
-  ...RESTORE_HELD,
-  ...CALLS_RUNNING,
-  ...CALLS_RUNNING.map(({ keys, said }) => wording(keys, `${said}.`)),
-];
+/** A restore names them one a sentence, where an undo sets them apart as the items of a list. */
+const ONE_CALL: readonly Wording[] = [...CALLS_RUNNING];
+
+/**
+ * Where a sentence ends and the next call begins. Read as one text, a job
+ * would run over the calls named after it: each is told apart first.
+ */
+const NEXT_CALL = /\. (?=[\d,]+ \w+ record\(s\): |Records not known, )/;
 
 /**
  * Why a restore is refused while the org may still be running a call of the
@@ -85,7 +87,9 @@ const RESTORE: readonly Wording[] = [
  * @returns Its sentences in order, or nothing when a part of it is not known.
  */
 export function restoreHeldWords(text: string): SyncNoteWords[] | undefined {
-  return wordsIn(text, RESTORE);
+  const [held, ...calls] = text.split(NEXT_CALL);
+  const said = [wordsIn(`${held}.`, RESTORE_HELD), ...calls.map((call) => wordsIn(call, ONE_CALL))];
+  return said.every((words) => words !== undefined) ? said.flat() : undefined;
 }
 
 /** The keys the panel must hold words under: what a call still running may be said by. */

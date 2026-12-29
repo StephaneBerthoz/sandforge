@@ -153,6 +153,12 @@ function readersOf(wordings: readonly Wording[], lists: WordingLists, between: s
   return read;
 }
 
+const BETWEEN_ITEMS = new RegExp(ITEMS);
+
+/** Whether an item may run over the next: a name of it, which is no list, holds what separates two. */
+const mayRunOver = ({ lists }: Reader, held: Record<string, string | undefined>): boolean =>
+  Object.entries(held).some(([name, value]) => !lists.has(name) && BETWEEN_ITEMS.test(value ?? ''));
+
 /** What `text` says, wording after wording, or nothing when one of them is not known. */
 function wordsOf(
   text: string,
@@ -161,6 +167,8 @@ function wordsOf(
   between: string,
 ): SyncNoteWords[] | undefined {
   const read = readersOf(wordings, lists, between);
+  // The words of an org may run over the item after them: kept for when no other reading is found.
+  let runOver: SyncNoteWords[] | undefined;
   for (const part of ['whole', 'first'] as const) {
     for (const reader of read) {
       const match = reader[part].exec(text);
@@ -176,12 +184,16 @@ function wordsOf(
       }
       if (!known) continue;
       const words = reader.wording.keys.map((key) => ({ key, params }));
-      if (part === 'whole') return words;
+      if (part === 'whole') {
+        if (between !== ITEMS || !mayRunOver(reader, held)) return words;
+        runOver ??= words;
+        continue;
+      }
       const following = wordsOf(rest, wordings, lists, between);
       if (following) return [...words, ...following];
     }
   }
-  return undefined;
+  return runOver;
 }
 
 /**

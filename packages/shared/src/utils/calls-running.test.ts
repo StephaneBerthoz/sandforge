@@ -30,6 +30,30 @@ describe('restoreHeldWords', () => {
     ]);
   });
 
+  it('tells every Bulk API job of a run on its own, whatever the org answered of one', () => {
+    const until = '2026-01-06T14:00:00Z';
+    const unread = (job: string, why: string): string =>
+      `200 Contact record(s): Bulk API job ${job}, which writes them, could not be read back ` +
+      `(${why}), and may still be running: ask again once the org answers for it`;
+    const said = restoreHeldWords(
+      `${SYNC} 200 Contact record(s): Bulk API job 750A is still writing them in the org: ask ` +
+        'again once it has ended. 200 Contact record(s): Bulk API job 750B, which writes them, is ' +
+        'open and never closed: it writes nothing unless it is closed, and is ended when read ' +
+        `again from ${until}. ${unread('750C', 'Sorry. Try later.')}, or from ${until}, when no ` +
+        `job of that day is left. ${unread('750D', 'socket hang up')}. ` +
+        unread('750E', 'socket hang up'),
+    );
+    expect(
+      said?.slice(1).map(({ key, params: { job, why, until: from } }) => [key, job, why, from]),
+    ).toEqual([
+      ['common.callsRunning.jobWorking', '750A', undefined, undefined],
+      ['common.callsRunning.jobOpen', '750B', undefined, until],
+      ['common.callsRunning.jobUnreadUntil', '750C', 'Sorry. Try later.', until],
+      ['common.callsRunning.jobUnread', '750D', 'socket hang up', undefined],
+      ['common.callsRunning.jobUnread', '750E', 'socket hang up', undefined],
+    ]);
+  });
+
   it('tells a call whose records the note of a masking no longer names', () => {
     const said = restoreHeldWords(
       'A masking of this org stopped as it was writing over records this backup holds, and the ' +
