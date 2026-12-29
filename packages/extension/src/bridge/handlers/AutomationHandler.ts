@@ -1265,8 +1265,8 @@ export class AutomationHandler implements DomainHandler {
         // budget, a dry run failed where its run would have gone through.
         ...(simulateSync
           ? {
-              simulateSync: (config: SyncConfig, signal?: AbortSignal) =>
-                this.untimed(() => simulateSync(config, signal), wiring),
+              simulateSync: (config: SyncConfig, signal?: AbortSignal, answer?: GivenAnswer) =>
+                this.untimed(() => simulateSync(config, signal, answer), wiring),
             }
           : {}),
         ...(previewSeed

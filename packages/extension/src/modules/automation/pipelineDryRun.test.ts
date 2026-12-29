@@ -371,7 +371,10 @@ describe('applyDryRun', () => {
 
     await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
 
-    expect(flows.simulateSync).toHaveBeenCalledWith(SAVED_SYNC, expect.any(AbortSignal));
+    // The answer of the Approval before it, which its run carries.
+    expect(flows.simulateSync).toHaveBeenCalledWith(SAVED_SYNC, expect.any(AbortSignal), {
+      approved: expect.any(Boolean),
+    });
     expect(flows.previewMasking).toHaveBeenCalledWith(
       expect.objectContaining({
         orgId: 'org-dev',
@@ -527,6 +530,35 @@ describe('applyDryRun', () => {
     expect(run.stepResults.find((step) => step.stepName === 'Copy')?.output).toMatchObject({
       configId: 'cfg-1',
       code: 'SYNC_ALREADY_RUNNING',
+    });
+    expect(run.status).toBe('failed');
+  });
+
+  it('fails a Sync step its run would be stopped for at its gate, with the first reason and every code', async () => {
+    const flows = runners({
+      simulateSync: vi.fn(async () => ({
+        ...simulation(),
+        gateStops: [
+          { code: 'SYNC_STORAGE_EXCEEDED' as const, message: 'dev has 5 MB left of 200 MB.' },
+          { code: 'EMAILS_NOT_ACCEPTED' as const, message: 'dev delivers every email.' },
+        ],
+      })),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    // It said "Would sync", and the step of the run was refused.
+    expect(said(run)['Copy']).toEqual({
+      status: 'failed',
+      text:
+        'Sync step "Copy" would be refused: dev has 5 MB left of 200 MB. It would be refused too ' +
+        '(EMAILS_NOT_ACCEPTED): dev delivers every email.',
+    });
+    expect(run.stepResults.find((step) => step.stepName === 'Copy')?.output).toMatchObject({
+      configId: 'cfg-1',
+      code: 'SYNC_STORAGE_EXCEEDED',
+      codes: ['SYNC_STORAGE_EXCEEDED', 'EMAILS_NOT_ACCEPTED'],
+      objects: [expect.objectContaining({ objectApiName: 'Account' })],
     });
     expect(run.status).toBe('failed');
   });

@@ -762,6 +762,25 @@ describe('a Sync run whose target delivers the emails of what still runs', () =>
     });
   });
 
+  it("answers a pipeline's dry run with what its step's run would be stopped for, by the answer its route gives", async () => {
+    mockOrgs(5, 4, 15, 'all');
+
+    const unanswered = await handler.simulateForPipeline(config());
+    const approved = await handler.simulateForPipeline(config(), undefined, { approved: true });
+
+    // Measured as the page asks, it said a step would sync that its run refused.
+    expect(unanswered.gateStops).toEqual([
+      expect.objectContaining({
+        code: 'EMAILS_NOT_ACCEPTED',
+        message: expect.stringContaining(
+          'Approve an Approval step put before this Sync step to sync all the same',
+        ),
+      }),
+    ]);
+    expect(approved.gateStops).toEqual([]);
+    expect(asked.questions).toEqual([]);
+  });
+
   it('refuses a scheduled run, which nobody watches, sending it to the Sync page', async () => {
     const { create } = mockOrgs(5, 4, 15, 'all');
 

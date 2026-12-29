@@ -20,7 +20,6 @@ import type {
   SyncFullReadReason,
   SyncExecutionResult,
   SyncObjectResult,
-  SyncSimulationResult,
   TriggerType,
 } from '@sandforge/shared';
 import {
@@ -45,6 +44,7 @@ import { readAsSentence } from '../../core/metadata/readAs.js';
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/RewindGrants.js';
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
+import type { PipelineSyncSimulation } from '../../modules/sync/SyncRunGate.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
@@ -355,9 +355,15 @@ export interface PipelineStepRunners {
    * reading of the org and nothing written (`pipelineDryRun.ts`). Sync's
    * simulation of a saved configuration (`SyncOpsHandler.simulateForPipeline`):
    * both orgs read and compared as its run reads them, its watermarks among
-   * them, no guard asked. Rejects as the run would be refused before it reads.
+   * them, no guard asked, and what its run would be stopped for at its gate,
+   * the Approval before it answering `answer`. Rejects as the run would be
+   * refused before it reads.
    */
-  simulateSync?: (config: SyncConfig, signal?: AbortSignal) => Promise<SyncSimulationResult>;
+  simulateSync?: (
+    config: SyncConfig,
+    signal?: AbortSignal,
+    answer?: GivenAnswer,
+  ) => Promise<PipelineSyncSimulation>;
   /**
    * What a pipeline's seed would meet before its first write — the data
    * storage and the daily API requests the org has left, the emails its

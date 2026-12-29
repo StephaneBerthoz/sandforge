@@ -31,6 +31,7 @@ import type {
   StillRunning,
   SyncOperation,
   SyncUnwritableReason,
+  SyncSimulationResult,
   SyncWriteCheck,
 } from '@sandforge/shared';
 import {
@@ -1145,6 +1146,15 @@ export type SyncGateAnswer =
 export type SyncGateStop = Omit<Extract<SyncGateAnswer, { go: false }>, 'go'>;
 
 /**
+ * A simulation a pipeline's dry run asked for, and what its run, which nobody
+ * watches, would be stopped for at its gate: the simulation alone says what
+ * the Sync page would ask about.
+ */
+export type PipelineSyncSimulation = SyncSimulationResult & {
+  gateStops?: readonly SyncGateStop[];
+};
+
+/**
  * Every reason the gate stops a measured run for before any question is put,
  * in the order it meets them: an object the target takes none of, the
  * checkpoint asked first, the data storage, the API requests, and, for a run
@@ -1431,13 +1441,20 @@ export interface SyncWriteGate {
  *
  * @param measures - What is read of the target ({@link SyncWriteMeasures}).
  * @param decide - Who answers for the run ({@link gateSyncWrite}).
+ * @param wouldStop - Told, of a simulation measured, every reason its run
+ *   would be stopped for under that policy, none of them stopping it.
  */
 export function syncWriteGate(
   measures: SyncWriteMeasures,
   decide: Parameters<typeof gateSyncWrite>[1],
+  wouldStop?: (stops: readonly SyncGateStop[]) => void,
 ): SyncWriteGate {
   return {
-    measure: async (counted) => (await measureSyncWrite(counted, measures)).check,
+    measure: async (counted) => {
+      const measured = await measureSyncWrite(counted, measures);
+      wouldStop?.(syncGateStops(measured, decide));
+      return measured.check;
+    },
     hold: async (counted) => {
       const measured = await measureSyncWrite(counted, measures);
       const answer = await gateSyncWrite(measured, decide);

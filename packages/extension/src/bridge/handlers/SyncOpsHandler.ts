@@ -184,7 +184,12 @@ import type { SyncRecordTypes } from '../../modules/sync/syncRecordTypes.js';
 import type { RunCurrencies } from '../../core/common/recordCurrencies.js';
 import type { StandardPricebooks } from '../../modules/sync/syncPrices.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
-import { liveAnswer, type WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
+import {
+  liveAnswer,
+  withGivenAnswer,
+  type GivenAnswer,
+  type WriteConfirmation,
+} from '../../core/precheck/ProductionGuard.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
   limitsOfOrg,
@@ -196,8 +201,10 @@ import {
   mutingSyncWriteGate,
   syncRunWrites,
   syncWriteGate,
+  type PipelineSyncSimulation,
   type SyncCheckpointFirst,
   type SyncGatePolicy,
+  type SyncGateStop,
   type SyncWriteGate,
   type SyncWriteMeasures,
 } from '../../modules/sync/SyncRunGate.js';
@@ -611,6 +618,7 @@ export class SyncOpsHandler implements DomainHandler {
    *   about at its gate, taken once the question is answered.
    * @param mutePlan - The mute the run holds the lease of while it writes,
    *   once planned: the lease's requests counted with the run's.
+   * @param wouldStop - Told what a run a simulation measures would be stopped for.
    */
   private writeGateFor(
     config: SyncConfig,
@@ -619,6 +627,7 @@ export class SyncOpsHandler implements DomainHandler {
     readAutomation?: SyncWriteMeasures['readAutomation'],
     checkpointFirst?: SyncCheckpointFirst,
     mutePlan?: SyncWriteMeasures['mutePlan'],
+    wouldStop?: (stops: readonly SyncGateStop[]) => void,
   ): SyncWriteGate {
     const { targetConn } = readers;
     const target = this.deps.orgManager.getOrg(config.targetOrgId);
@@ -688,6 +697,7 @@ export class SyncOpsHandler implements DomainHandler {
         ...(guard ? { confirm: (question: WriteConfirmation) => guard.confirmRun(question) } : {}),
         emailsLiftedBy: emailsAnswer.emailsLiftedBy,
       },
+      wouldStop,
     );
   }
 
@@ -1692,6 +1702,8 @@ export class SyncOpsHandler implements DomainHandler {
    *   counted with the run's requests; nothing is taken.
    * @param failed - Told the error a simulation stopped on, beside the page:
    *   a pipeline's dry run, which no page waits on, says it.
+   * @param wouldStop - Told what the run would be stopped for when nobody
+   *   watches it, as a pipeline's step: the page's own is asked instead.
    */
   private async simulateSync(
     msg: InboundRequest,
@@ -1700,6 +1712,7 @@ export class SyncOpsHandler implements DomainHandler {
     abortController: AbortController,
     checkpointFirst?: RunCheckpointRequest,
     failed?: (err: unknown) => void,
+    wouldStop?: (stops: readonly SyncGateStop[]) => void,
   ): Promise<SyncSimulationResult | null> {
     const robustnessConfig = robustnessConfigOf(this.deps);
     const failure: OperationFailureContext = {
@@ -1767,7 +1780,15 @@ export class SyncOpsHandler implements DomainHandler {
         readSourceIds: readers.readSourceIds,
         countSource: readers.countSource,
         countPersonAccounts: readers.countPersonAccounts,
-        writeGate: this.writeGateFor(config, readers, 'ask', undefined, checkpoint?.gate),
+        writeGate: this.writeGateFor(
+          config,
+          readers,
+          wouldStop ? 'unattended' : 'ask',
+          undefined,
+          checkpoint?.gate,
+          undefined,
+          wouldStop,
+        ),
         // What reads back the record types the target gave, as the run reads
         // them: never called by a simulation, its requests counted as the
         // run's gate counts them.
@@ -1889,8 +1910,11 @@ export class SyncOpsHandler implements DomainHandler {
    * the org, the audit trail or the history. Listed in Live Operations as
    * the page's simulation is, and stopped by its Cancel and by `signal`.
    *
+   * @param answer - What the Approval before the step answers, as its run
+   *   carries it: the accord its emails are held to.
    * @returns The simulation, a cancelled one included (`cancelled`), and one
-   *   whose read of an object failed (`error`): a run would stop there too.
+   *   whose read of an object failed (`error`): a run would stop there too;
+   *   and what the step's run would be stopped for at its gate (`gateStops`).
    * @throws When the configuration does not validate or a transform rule
    *   names no field, as its run is refused; or the error the simulation
    *   could not start on.
@@ -1898,7 +1922,8 @@ export class SyncOpsHandler implements DomainHandler {
   async simulateForPipeline(
     config: SyncConfig,
     signal?: AbortSignal,
-  ): Promise<SyncSimulationResult> {
+    answer: GivenAnswer = { approved: false },
+  ): Promise<PipelineSyncSimulation> {
     const parsed = syncExecutePayloadSchema.safeParse({ config });
     if (!parsed.success) {
       throw new Error(
@@ -1932,16 +1957,22 @@ export class SyncOpsHandler implements DomainHandler {
     sendOperationStarted(this.deps, operationId, 'sync', description);
     this.liveTracker?.register(operationId, 'sync', description);
     let stoppedOn: unknown;
+    let gateStops: readonly SyncGateStop[] | undefined;
     try {
-      const simulation = this.simulateSync(
-        msg,
-        filledConfig,
-        operationId,
-        abortController,
-        undefined,
-        (err) => {
-          stoppedOn = err;
-        },
+      const simulation = withGivenAnswer(answer, () =>
+        this.simulateSync(
+          msg,
+          filledConfig,
+          operationId,
+          abortController,
+          undefined,
+          (err) => {
+            stoppedOn = err;
+          },
+          (stops) => {
+            gateStops = stops;
+          },
+        ),
       );
       this.registry?.register(
         operationId,
@@ -1956,7 +1987,7 @@ export class SyncOpsHandler implements DomainHandler {
       if (result === null) {
         throw stoppedOn instanceof Error ? stoppedOn : new Error(extractErrorMessage(stoppedOn));
       }
-      return result;
+      return gateStops ? { ...result, gateStops } : result;
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }

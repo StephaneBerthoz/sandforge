@@ -27,6 +27,7 @@ import { archivedWords } from '../dataops/archivedActivities.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
+import type { PipelineSyncSimulation } from '../sync/SyncRunGate.js';
 import { runGoingOnRefusal } from '../sync/syncRunLock.js';
 import { grantRefusalWords } from './RewindGrants.js';
 import {
@@ -45,7 +46,8 @@ import {
  * reading of what it would do — the same handlers, the same refusals:
  * - Sync, the simulation of the Sync page (`sync:simulate`), which reads both
  *   orgs and the configuration's watermarks and writes nothing, and asks no
- *   guard;
+ *   guard, held to what its run, which nobody watches, is stopped for before
+ *   its first write;
  * - Anonymize, what its run reads before Production Guard is asked: the rows
  *   counted, the fields masked, and every refusal on the way;
  * - Checkpoint, the scope of its take and its estimate, no record read;
@@ -269,9 +271,9 @@ function drySync(runners: PipelineStepRunners) {
     const { config, name } = saved;
     const target = runners.orgName(config.targetOrgId) ?? config.targetOrgId;
     const mode = runners.syncMode?.() ?? 'standard';
-    let result: SyncSimulationResult;
+    let result: PipelineSyncSimulation;
     try {
-      result = await runners.simulateSync(config, context.signal);
+      result = await runners.simulateSync(config, context.signal, dryAnswer(context));
     } catch (err: unknown) {
       const code = refusalCode(err);
       if (code === undefined) throw err;
@@ -326,6 +328,18 @@ function drySync(runners: PipelineStepRunners) {
         startTime,
         output,
         `${who} would stop on ${result.failedObject ?? 'an object'}: ${result.error}`,
+      );
+    }
+    // What its run is stopped for at its gate, before its first write: a run
+    // of the step nobody watches, where the simulation alone would ask.
+    const [stop, ...others] = result.gateStops ?? [];
+    if (stop) {
+      return wouldFail(
+        step,
+        startTime,
+        { ...output, code: stop.code, codes: [stop, ...others].map(({ code }) => code) },
+        `${who} would be refused: ${stop.message}` +
+          others.map((o) => ` It would be refused too (${o.code}): ${o.message}`).join(''),
       );
     }
     const refused = result.objects.reduce((total, o) => total + o.refused, 0);

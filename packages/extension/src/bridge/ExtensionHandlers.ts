@@ -518,7 +518,8 @@ export class ExtensionHandlers {
       ...(deps.services?.runsFrom ? { ranFrom: deps.services.runsFrom } : {}),
       // A dry run's steps that write read the org through the same handlers,
       // each as its own preview reads it, and write nothing.
-      simulateSync: (config, signal) => this.syncHandler.simulateForPipeline(config, signal),
+      simulateSync: (config, signal, answer) =>
+        this.syncHandler.simulateForPipeline(config, signal, answer),
       previewSeed: (request, signal) => this.seedHandler.previewForPipeline(request, signal),
       previewMasking: (request, signal) =>
         this.dataOpsHandler.previewMaskingForPipeline(request, signal),
