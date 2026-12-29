@@ -3889,17 +3889,14 @@ export const TOOLS: readonly ServedTool[] = [
       'leaves out and why; the API requests, Bulk API batches and time against what the org has ' +
       'left today, and the recycle bin; what the user is not proven to see; what the org runs as ' +
       'it deletes, its emails, and what Change Data Capture publishes of it; and every ' +
-      'refusal a run with the same parameters would meet now. Given undo instead, what ' +
-      'empty_undo would bring back of that run, and how many records in clear, behind a masking ' +
-      'left stopped there. Reads the org, writes nothing.',
+      'refusal a run with the same parameters would meet now. Given undo instead, what empty_undo ' +
+      'would bring back, and how many records of it unmasked. Reads the org, writes nothing.',
     readOnly: true,
     args: z
       .strictObject({
         org: alias('The org: its sf CLI alias.'),
         ...emptyScope,
-        undo: emptyRun(
-          "The org's last emptying, by its run id, to preview the undo of.",
-        ).optional(),
+        undo: emptyRun("The org's last emptying, by its run id: previews its undo.").optional(),
       })
       .refine(oneScope, { message: 'give objects, wholeOrg or undo, one of them' }),
     flags: EMPTY_FLAGS,
