@@ -124,6 +124,11 @@ import {
   runGoingOnRefusal,
   syncRunLockIn,
 } from '../src/modules/sync/syncRunLock.js';
+import {
+  alreadyLinkedLines,
+  alreadyLinkedNotCounted,
+  linkedToExistingLines,
+} from './syncLinkedLines.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
@@ -1743,12 +1748,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         'copied, still in the target, left as they are',
     );
   }
-  if ((check.alreadyLinked ?? 0) > 0) {
-    lines.push(
-      `  not counted: ${check.alreadyLinked} record(s) an earlier run of this configuration ` +
-        'linked to records the target held, left as they are',
-    );
-  }
+  lines.push(...alreadyLinkedNotCounted(check).map((line) => `  ${line}`));
   if ((check.overwrites ?? 0) > 0) {
     lines.push(
       `  of them, up to ${check.overwrites} written by an update or an upsert over records ` +
@@ -1898,18 +1898,6 @@ export function recordTypeGivenOfObjectsLines(
     );
   }
   return lines;
-}
-
-/**
- * The records of an object an earlier run of the configuration linked to a
- * record the target held, which a run leaves as they are: a second run said
- * of them "already copied by an earlier run", which no run had done.
- */
-export function alreadyLinkedWords(count: number): string {
-  return (
-    `${count} already linked by an earlier run of this configuration to records the target ` +
-    'held, left as they are'
-  );
 }
 
 /**
@@ -2071,9 +2059,7 @@ export function simulationLines(
         (simulation.direction === 'bidirectional' ? `, ${o.conflicts} in conflict` : ''),
     );
     for (const line of earlierCopiesLines(o.alreadyCopied, anonymizes)) lines.push(`      ${line}`);
-    if (o.alreadyLinked !== undefined) {
-      lines.push(`      ${alreadyLinkedWords(o.alreadyLinked)}`);
-    }
+    lines.push(...alreadyLinkedLines(o).map((line) => `      ${line}`));
     if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [], o.encryptedUnread)}`);
@@ -2226,14 +2212,7 @@ export function objectWrittenLines(
   if ((result.encryptedLeftOut ?? []).length > 0) {
     lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? [], result.encryptedUnread));
   }
-  const linked = result.linkedToExisting;
-  if (linked) {
-    lines.push(
-      `${linked.records} record(s) linked to a record the target holds, not written: the ` +
-        `target refused them as a duplicate of it${linked.refusal ? ` (${linked.refusal})` : ''}; ` +
-        'what the run writes under them points at that record.',
-    );
-  }
+  lines.push(...linkedToExistingLines(result.linkedToExisting));
   const toCreated = result.linkedToCreated;
   if (toCreated) {
     lines.push(
@@ -3103,6 +3082,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // The run's cancel, which a Ctrl-C aborts, as the panel's Cancel aborts
     // its run's: it stops before its next object, its writer before its next call.
     signal: controller.signal,
+    // The runs kept before it, a dry run's too: those of a saved configuration
+    // that stopped part way, and the copies any of them made that it links to.
+    earlierRuns: cliEarlierRuns(runs, typed, args.target),
     ...(fileDeps ? { files: fileDeps } : {}),
     // A saved configuration's watermarks, kept in its store, and what a delta
     // run asks both orgs beside its reads: the panel's. And which record of
@@ -3111,8 +3093,6 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(saved && args.store !== undefined
       ? {
           idMap: savedConfigIdMap(nodeSyncIdMap(args.store), (configId) => saved.isSaved(configId)),
-          // And the runs of it that stopped part way, which a dry run reads too.
-          earlierRuns: cliEarlierRuns(runs, typed, args.target),
           // One run of it at a time: two jobs sharing the store created the same records twice.
           runLock: syncRunLockIn({
             storagePath: args.store,
@@ -3599,9 +3579,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // Not inserted a second time: an earlier run of the configuration copied them.
     const copiedBefore = entry.alreadyCopied as number | undefined;
     for (const line of earlierCopiesLines(copiedBefore, anonymizes)) log(`      ${line}`);
-    // Nor those an earlier run linked to records the target held: no run copied them.
-    if (typeof entry.alreadyLinked === 'number') {
-      log(`      ${alreadyLinkedWords(entry.alreadyLinked)}`);
+    // Nor those an earlier run linked rather than copied.
+    for (const line of alreadyLinkedLines(entry as Partial<SyncObjectResult>)) {
+      log(`      ${line}`);
     }
     // `errors` is a list of strings on SyncObjectResult, not of objects: the
     // first refusals, and every line on what the run held back or wrote

@@ -819,6 +819,28 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(call[0]).toBe('SandForge: confirm this Autopilot run');
   });
 
+  it('says of the records an earlier run linked to the copy of another run that they are, with the date of that run', () => {
+    const runAt = '2026-10-14T08:00:00.000Z';
+    const when = new Date(runAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+    const linkedLines = (alreadyLinked: number): string[] =>
+      runQuestionDetail({
+        ...write,
+        module: 'sync',
+        counted: true,
+        alreadyLinked,
+        alreadyLinkedToCopies: [{ records: 2, runAt }],
+      })
+        .split('\n')
+        .filter((line) => line.includes(' linked to '));
+
+    const toCopy = `Not counted: 2 records an earlier run of this configuration linked to a copy the run of ${when} made, which the sync leaves as they are.`;
+    expect(linkedLines(2)).toEqual([toCopy]);
+    expect(linkedLines(3)).toEqual([
+      'Not counted: 1 records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.',
+      toCopy,
+    ]);
+  });
+
   it("asks a Sync run's question as its own, naming what an earlier run copied and it leaves as it is", async () => {
     const sync: WriteConfirmation = {
       ...write,

@@ -6,10 +6,11 @@ import type {
   SyncLookupsFromEarlierRunsKept,
   SyncObjectResult,
 } from '@sandforge/shared';
-import { mayKeepEarlierAnonymization } from '@sandforge/shared';
+import { linkedPastCopies, mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { runTimeText } from '../../utils/runTime';
 
 /** What an object's result says its write did beside its refusals. */
 type WrittenResult = Pick<
@@ -137,6 +138,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   if (!hasWrittenLines(result)) return null;
   const conflicts = result.conflictsSettled;
   const linked = result.linkedToExisting;
+  const linkedToHeld = linkedPastCopies(linked?.records ?? 0, linked?.copies);
   const toCreated = result.linkedToCreated;
   const byThePlatform = result.writtenByThePlatform;
   const relations = result.directRelations;
@@ -179,12 +181,18 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
             })}
           </li>
         )}
-      {linked && (
+      {linked && linkedToHeld > 0 && (
         <li data-testid={`${testId}-linked`}>
-          {t('sync.written.linked', { count: linked.records })}
+          {t('sync.written.linked', { count: linkedToHeld })}
           {words(linked.refusal)}
         </li>
       )}
+      {linked?.copies?.map(({ records, runAt }, at) => (
+        <li key={runAt} data-testid={`${testId}-linkedToCopy`}>
+          {t('sync.written.linkedToCopy', { count: records, time: runTimeText(t, runAt) })}
+          {linkedToHeld === 0 && at === 0 && words(linked.refusal)}
+        </li>
+      ))}
       {toCreated && (
         <li data-testid={`${testId}-linkedToCreated`}>
           {t('sync.written.linkedToCreated', { count: toCreated.records })}

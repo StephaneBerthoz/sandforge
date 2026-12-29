@@ -301,6 +301,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                   count={o.alreadyLinked}
                   simulated
                   linked
+                  copies={o.alreadyLinkedToCopies}
                   testId={`sync-simulation-linked-${o.objectApiName}`}
                 />
               </div>

@@ -597,6 +597,35 @@ describe('SyncAlreadyCopiedLine', () => {
     expect(screen.queryByTestId('sync-write-check-owed-lookups')).toBeNull();
   });
 
+  it('says linked to a copy, with the date of the run that made it, never to a record the target held', () => {
+    const copies = [{ records: 1, runAt: '2026-10-14T08:05:00' }];
+    const { rerender } = render(
+      <SyncAlreadyCopiedLine count={1} linked copies={copies} testId="linked" />,
+    );
+    expect(screen.queryByTestId('linked')).toBeNull();
+    expect(screen.getByTestId('linked-copies').textContent).toBe(
+      '1 record already linked by an earlier run of this configuration to a copy the run of 2026-10-14 08:05 made, left as it was.',
+    );
+
+    rerender(<SyncAlreadyCopiedLine count={3} simulated linked copies={copies} testId="linked" />);
+    expect(screen.getByTestId('linked').textContent).toBe(
+      '2 already linked by an earlier run of this configuration to records the target holds, left as they are.',
+    );
+    expect(screen.getByTestId('linked-copies').textContent).toBe(
+      '1 already linked by an earlier run of this configuration to a copy the run of 2026-10-14 08:05 made, left as it is.',
+    );
+
+    render(
+      <SyncWriteCheckCard
+        check={{ ...PAST_EMAILS, alreadyLinked: 1, alreadyLinkedToCopies: copies }}
+      />,
+    );
+    expect(screen.queryByTestId('sync-write-check-linked')).toBeNull();
+    expect(screen.getByTestId('sync-write-check-linked-copies').textContent).toBe(
+      'Not counted: 1 record an earlier run of this configuration linked to a copy the run of 2026-10-14 08:05 made, left as it is.',
+    );
+  });
+
   it('says linked, not copied, what an earlier run linked to records the target held', () => {
     // A second run said "already copied" of an account the first had linked
     // to one the target held: no run copied it.

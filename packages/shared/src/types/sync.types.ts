@@ -1070,6 +1070,12 @@ export interface SyncObjectResult {
    */
   alreadyLinked?: number;
   /**
+   * Of `alreadyLinked`, those linked to a copy an earlier run created, by
+   * that run: the target held it because SandForge wrote it. Absent when
+   * none is known to be.
+   */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
+  /**
    * The records the target refused as a duplicate of one it holds, naming
    * it, and that the run linked to that record rather than writing: counted
    * among `skipped`, neither written nor failed. Said apart from `errors`,
@@ -1211,6 +1217,18 @@ export interface SyncLinkedToExisting {
   records: number;
   /** The target's refusal of the first of them, in its words: which value or rule matched. */
   refusal?: string;
+  /**
+   * Of `records`, those linked to a copy an earlier run created, by that run.
+   * Absent when none is known to be, and from {@link SyncObjectResult.linkedToCreated}.
+   */
+  copies?: SyncLinkedToCopies[];
+}
+
+/** Records linked to the copies one earlier run created in the target. */
+export interface SyncLinkedToCopies {
+  records: number;
+  /** When that run began, as its file says it. */
+  runAt: string;
 }
 
 /**
@@ -1396,6 +1414,8 @@ export interface SyncWriteCheck {
    * a record the target held, left as they are. Absent when none.
    */
   alreadyLinked?: number;
+  /** Of `alreadyLinked`, those linked to a copy an earlier run created, by that run. */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
   /**
    * Of `total`, the records an update or an upsert writes, which may each
    * write over a record the target holds — every one an update writes, at
@@ -1717,6 +1737,8 @@ export interface SyncObjectSimulation {
    * when none.
    */
   alreadyLinked?: number;
+  /** Of `alreadyLinked`, those linked to a copy an earlier run created, by that run. */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
   /**
    * The contact roles a run would link to the one the platform writes itself
    * as it takes an opportunity the run creates, for the contact it goes in

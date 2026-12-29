@@ -21,6 +21,7 @@ import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields
 import { nodeSyncIdMap, savedConfigIdMap, type SyncIdMapStore } from './SyncIdMap.js';
 import { simulationKey } from './SyncSimulation.js';
 import { uncountedWords } from './syncUncounted.js';
+import { nodeSyncRunCreations } from './SyncRunCreations.js';
 import type { SyncCountedWrite, SyncGateAnswer, SyncWriteGate } from './SyncRunGate.js';
 
 vi.mock('../../logger.js', () => ({
@@ -155,6 +156,29 @@ function gate(answer: SyncGateAnswer = { go: true, asked: false }) {
     },
   };
   return { writeGate, held, measured };
+}
+
+/**
+ * Has the target keep the names of its accounts unique for `name`: a second
+ * one is refused, naming the record that holds it.
+ */
+function refusesASecond(target: ReturnType<typeof targetOrg>, name: string) {
+  const insert = target.insert.getMockImplementation()!;
+  const copyId = (): string | undefined =>
+    [...target.held].find(([, record]) => record.Name === name)?.[0];
+  target.insert.mockImplementation(async (object, records) => {
+    const outcomes: OperationOutcome[] = [];
+    for (const record of records) {
+      const held = record.Name === name ? copyId() : undefined;
+      if (held === undefined) outcomes.push(...(await insert(object, [record])));
+      else {
+        const refusal = `DUPLICATE_VALUE: duplicate value found: Name duplicates value on record with id: ${held}`;
+        outcomes.push({ success: false, errors: [refusal], existingId: held });
+      }
+    }
+    return outcomes;
+  });
+  return { Name: name, copyId };
 }
 
 describe('SyncOrchestrator — before the first write', () => {
@@ -306,6 +330,60 @@ describe('SyncOrchestrator — before the first write', () => {
       alreadyLinked: 1,
     });
     expect(target.held.size).toBe(4);
+  });
+
+  it('says of a record linked to the copy of an earlier run that it is, with the date that run began', async () => {
+    // A second "Acme" added to the source since the first run: the target
+    // refused it naming the copy that run made, which the run after said
+    // linked "to records the target held".
+    const target = targetOrg();
+    const { Name: refusedName, copyId } = refusesASecond(target, 'Acme');
+    const source = sourceOrg();
+    const runs = nodeSyncRunCreations(dir);
+    const began: string[] = [];
+    const next = async () => {
+      const creations = runs.recorder({
+        runId: `run-${began.length + 1}`,
+        configId: 'cfg-safety',
+        configName: 'Contacts and accounts',
+        sourceOrgId: 'src-org',
+        targetOrgId: 'tgt-org',
+      });
+      const { writeGate, held } = gate();
+      const run = orchestrator(target, source, {
+        creations,
+        writeGate,
+        earlierRuns: {
+          list: () => runs.list(),
+          pathOf: (id) => runs.pathOf(id),
+          target: { targetOrgId: 'tgt-org' },
+          wayOut: () => '',
+        },
+        queryTargetRows: async () => [{ Id: copyId(), Name: refusedName }],
+      });
+      const simulated = await run.simulate(config());
+      const result = await run.execute(config());
+      await creations.flush();
+      began.push((await runs.get(`run-${began.length + 1}`))?.startedAt ?? '');
+      return {
+        simulated: simulated.objects.find((o) => o.objectApiName === 'Account'),
+        account: result.objectResults.find((o) => o.objectApiName === 'Account'),
+        counted: held[0],
+      };
+    };
+    await next();
+    source.Account.push({ Id: fakeId('001', 3), Name: refusedName });
+
+    const second = await next();
+    const third = await next();
+
+    expect(second.account).toMatchObject({
+      linkedToExisting: { records: 1, copies: [{ records: 1, runAt: began[0] }] },
+    });
+    const copies = [{ records: 1, runAt: began[0] }];
+    expect(third.account).toMatchObject({ alreadyLinked: 1, alreadyLinkedToCopies: copies });
+    expect(third.simulated).toMatchObject({ alreadyLinked: 1, alreadyLinkedToCopies: copies });
+    expect(third.counted).toMatchObject({ alreadyLinked: 1, alreadyLinkedToCopies: copies });
   });
 
   it('inserts again a record whose earlier copy is no longer in the target', async () => {

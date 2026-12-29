@@ -29,6 +29,7 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointTaken,
   StillRunning,
+  SyncLinkedToCopies,
   SyncOperation,
   SyncUnwritableReason,
   SyncSimulationResult,
@@ -180,6 +181,8 @@ export interface SyncCountedWrite {
    * target held, left as they are and not counted. Absent when none.
    */
   alreadyLinked?: number;
+  /** Of `alreadyLinked`, those linked to a copy an earlier run created, by that run. */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
   /**
    * The objects the target will take none of — it has not the object, or the
    * user the run writes as may not see, create or edit it — counted apart
@@ -1053,6 +1056,9 @@ export async function measureSyncWrite(
     total,
     alreadyCopied: counted.alreadyCopied,
     ...((counted.alreadyLinked ?? 0) > 0 ? { alreadyLinked: counted.alreadyLinked } : {}),
+    ...(counted.alreadyLinkedToCopies
+      ? { alreadyLinkedToCopies: counted.alreadyLinkedToCopies }
+      : {}),
     ...(overwrites > 0 ? { overwrites } : {}),
     ...(owedLookups > 0 ? { owedLookups } : {}),
     ...((counted.rolesByThePlatform ?? 0) > 0
@@ -1339,6 +1345,9 @@ export async function gateSyncWrite(
         ...(check.emailsUnread !== undefined ? { emailsUncounted: check.emailsUnread } : {}),
         ...(check.alreadyCopied > 0 ? { alreadyCopied: check.alreadyCopied } : {}),
         ...((check.alreadyLinked ?? 0) > 0 ? { alreadyLinked: check.alreadyLinked } : {}),
+        ...(check.alreadyLinkedToCopies
+          ? { alreadyLinkedToCopies: check.alreadyLinkedToCopies }
+          : {}),
         ...((check.rolesLinked ?? 0) > 0 ? { rolesLinked: check.rolesLinked } : {}),
         ...((check.relationsLinked ?? 0) > 0 ? { relationsLinked: check.relationsLinked } : {}),
         ...((check.personContactsLinked ?? 0) > 0

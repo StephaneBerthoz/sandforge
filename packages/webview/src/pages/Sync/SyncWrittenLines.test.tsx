@@ -46,6 +46,34 @@ describe('SyncWrittenLines', () => {
     expect(list.className).not.toContain('status-error');
   });
 
+  it('says the records linked to the copy of an earlier run by the date of that run, whose removal deletes it', () => {
+    const copies = [{ records: 2, runAt: '2026-10-14T08:05:00' }];
+    const refusal = 'DUPLICATE_VALUE: duplicate value found';
+    const { rerender } = render(
+      <SyncWrittenLines
+        result={{ linkedToExisting: { records: 2, refusal, copies } }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.queryByTestId('lines-linked')).toBeNull();
+    expect(screen.getByTestId('lines-linkedToCopy').textContent).toBe(
+      '2 records linked to copies the run of 2026-10-14 08:05 made, not written: the target ' +
+        'refused them as duplicates of those copies. What the run writes under them points ' +
+        "there, and removing that earlier run deletes the copies. The target's words: " +
+        refusal,
+    );
+
+    rerender(
+      <SyncWrittenLines
+        result={{ linkedToExisting: { records: 3, refusal, copies } }}
+        testId="lines"
+      />,
+    );
+    expect(screen.getByTestId('lines-linked').textContent).toMatch(/^1 record linked to a record/);
+    expect(screen.getByTestId('lines-linkedToCopy').textContent).not.toContain(refusal);
+  });
+
   it('says the records that held other values in the target, and what was decided of them', () => {
     const conflictsSettled = {
       records: 2,

@@ -2,7 +2,9 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DATA_STORAGE_NOT_TOLD,
+  linkedPastCopies,
   orgDisplayName,
+  type SyncLinkedToCopies,
   type SyncWriteCheck as WriteCheck,
   type SyncWriteOrder,
 } from '@sandforge/shared';
@@ -13,6 +15,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
+import { runTimeText } from '../../utils/runTime';
 import { storageCountedWords } from '../../utils/storageCounted';
 
 /** Megabytes as the run says them: rounded up, two decimals under 10 MB. */
@@ -143,11 +146,25 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.alreadyCopied', { count: check.alreadyCopied })}
                 </p>
               )}
-              {(check.alreadyLinked ?? 0) > 0 && (
+              {linkedPastCopies(check.alreadyLinked ?? 0, check.alreadyLinkedToCopies) > 0 && (
                 <p className="text-text-secondary" data-testid="sync-write-check-linked">
-                  {t('sync.writeCheck.alreadyLinked', { count: check.alreadyLinked ?? 0 })}
+                  {t('sync.writeCheck.alreadyLinked', {
+                    count: linkedPastCopies(check.alreadyLinked ?? 0, check.alreadyLinkedToCopies),
+                  })}
                 </p>
               )}
+              {check.alreadyLinkedToCopies?.map(({ records, runAt }) => (
+                <p
+                  key={runAt}
+                  className="text-text-secondary"
+                  data-testid="sync-write-check-linked-copies"
+                >
+                  {t('sync.writeCheck.alreadyLinkedToCopy', {
+                    count: records,
+                    time: runTimeText(t, runAt),
+                  })}
+                </p>
+              ))}
               {(check.overwrites ?? 0) > 0 && (
                 <p className="text-text-secondary" data-testid="sync-write-check-overwrites">
                   {t('sync.writeCheck.overwrites', { count: check.overwrites ?? 0 })}
@@ -408,6 +425,8 @@ export interface SyncAlreadyCopiedLineProps {
    * first had linked.
    */
   linked?: boolean;
+  /** Of those linked, the ones linked to a copy an earlier run made, by that run. */
+  copies?: readonly SyncLinkedToCopies[];
   testId?: string;
 }
 
@@ -420,18 +439,37 @@ export const SyncAlreadyCopiedLine: React.FC<SyncAlreadyCopiedLineProps> = ({
   count,
   simulated = false,
   linked = false,
+  copies = [],
   testId,
 }) => {
   const { t } = useTranslation();
+  /** What is left to say of the target's own records once the copies are said by their run. */
+  const held = linkedPastCopies(count, copies);
   return (
-    <p className="text-xs text-text-secondary" data-testid={testId}>
-      {linked
-        ? simulated
-          ? t('sync.simulation.alreadyLinked', { count })
-          : t('sync.alreadyLinked', { count })
-        : simulated
-          ? t('sync.simulation.alreadyCopied', { count })
-          : t('sync.alreadyCopied', { count })}
-    </p>
+    <>
+      {held > 0 && (
+        <p className="text-xs text-text-secondary" data-testid={testId}>
+          {linked
+            ? simulated
+              ? t('sync.simulation.alreadyLinked', { count: held })
+              : t('sync.alreadyLinked', { count: held })
+            : simulated
+              ? t('sync.simulation.alreadyCopied', { count: held })
+              : t('sync.alreadyCopied', { count: held })}
+        </p>
+      )}
+      {copies.map(({ records, runAt }) => (
+        <p
+          key={runAt}
+          className="text-xs text-text-secondary"
+          data-testid={testId ? `${testId}-copies` : undefined}
+        >
+          {t(simulated ? 'sync.simulation.alreadyLinkedToCopy' : 'sync.alreadyLinkedToCopy', {
+            count: records,
+            time: runTimeText(t, runAt),
+          })}
+        </p>
+      ))}
+    </>
   );
 };

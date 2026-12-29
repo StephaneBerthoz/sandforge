@@ -30,6 +30,7 @@ import {
   type EmailSender,
   type ForgeRemovalRisk,
   type RunDeliverability,
+  linkedPastCopies,
 } from '@sandforge/shared';
 import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
@@ -1431,7 +1432,12 @@ function readAtWords(readAt: string, now: Date): string {
   if (Number.isNaN(at.getTime())) return readAt;
   return at.toDateString() === now.toDateString()
     ? at.toLocaleTimeString(vscode.env.language, { hour: '2-digit', minute: '2-digit' })
-    : at.toLocaleString(vscode.env.language, { dateStyle: 'medium', timeStyle: 'short' });
+    : dayAndTime(at);
+}
+
+/** A date with its time of day, as the editor's language writes them. */
+function dayAndTime(at: Date): string {
+  return at.toLocaleString(vscode.env.language, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /**
@@ -1766,11 +1772,24 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
-  if (question.alreadyLinked !== undefined && question.alreadyLinked > 0) {
+  const linkedToHeld = linkedPastCopies(
+    question.alreadyLinked ?? 0,
+    question.alreadyLinkedToCopies,
+  );
+  if (linkedToHeld > 0) {
     lines.push(
       vscode.l10n.t(
         'Not counted: {0} records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.',
-        question.alreadyLinked,
+        linkedToHeld,
+      ),
+    );
+  }
+  for (const { records, runAt } of question.alreadyLinkedToCopies ?? []) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0} records an earlier run of this configuration linked to a copy the run of {1} made, which the sync leaves as they are.',
+        records,
+        dayAndTime(new Date(runAt)),
       ),
     );
   }

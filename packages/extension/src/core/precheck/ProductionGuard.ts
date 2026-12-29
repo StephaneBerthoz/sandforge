@@ -8,6 +8,7 @@ import type {
   ForgeSampleWindow,
   RunCheckpointEstimate,
   RunDeliverability,
+  SyncLinkedToCopies,
   UncountedWrites,
   WholeOrgSampleDrawnAgain,
   WholeOrgSampleLimit,
@@ -284,6 +285,8 @@ export interface WriteConfirmation {
    * and does not count. Absent when none.
    */
   alreadyLinked?: number;
+  /** Of `alreadyLinked`, those linked to a copy an earlier run created, by that run. */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
   /**
    * Of a Sync run: the contact roles it links to the one the platform writes
    * with an opportunity it creates, for its contact, which it does not send

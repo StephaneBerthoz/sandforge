@@ -6,6 +6,7 @@ import type {
   SyncDeltaOutcome,
   SyncExecutionResult,
   SyncObjectConfig,
+  SyncLinkedToCopies,
   SyncObjectResult,
   SyncObjectSimulation,
   SyncPersonContacts,
@@ -52,6 +53,7 @@ import {
   type OwedLookupsPaid,
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
+import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
@@ -592,9 +594,10 @@ interface RunContext {
    * The source records earlier runs of the configuration linked to a record
    * the target held, which no run created, by the first fifteen characters
    * of their id: of those an insert leaves as they are, the ones it says
-   * linked rather than copied.
+   * linked rather than copied, and which of them to a copy an earlier run
+   * created (`EarlierCopies`).
    */
-  earlierLinked?: ReadonlySet<string>;
+  earlierLinked?: EarlierCopies;
   recordTypes: () => Promise<SyncRecordTypes | undefined>;
   /** Both orgs' currencies, read the first time an object's records carry one. */
   currencies: () => Promise<RunCurrencies | undefined>;
@@ -931,6 +934,8 @@ interface PreparedObject {
   alreadyCopied: number;
   /** Of `alreadyCopied`, those an earlier run linked rather than copied. */
   alreadyLinked: number;
+  /** Of `alreadyLinked`, those linked to a copy an earlier run created, by that run. */
+  alreadyLinkedToCopies?: SyncLinkedToCopies[];
   /** The encrypted fields the source's user reads masked, taken out of every record read. */
   encryptedLeftOut?: string[];
   /** Why the org would not say whether it does, when it would not. */
@@ -1149,6 +1154,8 @@ type PersonAccountsGave = Pick<
 
 /** What earlier runs of a configuration wrote, as a run begins with it: see `SyncOrchestrator.earlierLinks`. */
 interface EarlierLinks {
+  /** Of what they linked, and of what the run links, what is a copy an earlier run created. */
+  copies: EarlierCopies;
   links?: ReadonlyMap<string, string>;
   /** Of them, the source records linked to a record the target held: see `RunContext.earlierLinked`. */
   linked?: ReadonlySet<string>;
@@ -1194,19 +1201,37 @@ export function rolesLinkedNote(linked: number): string {
  * second run took a record the first had linked for one it created.
  */
 function alreadyFieldsOf(
-  prepared: Pick<PreparedObject, 'alreadyCopied' | 'alreadyLinked'>,
-): Pick<SyncObjectResult, 'alreadyCopied' | 'alreadyLinked'> {
+  prepared: Pick<PreparedObject, 'alreadyCopied' | 'alreadyLinked' | 'alreadyLinkedToCopies'>,
+): Pick<SyncObjectResult, 'alreadyCopied' | 'alreadyLinked' | 'alreadyLinkedToCopies'> {
   const linked = prepared.alreadyLinked;
+  const toCopies = prepared.alreadyLinkedToCopies ?? [];
   const copied = prepared.alreadyCopied - linked;
   return {
     ...(copied > 0 ? { alreadyCopied: copied } : {}),
     ...(linked > 0 ? { alreadyLinked: linked } : {}),
+    ...(toCopies.length > 0 ? { alreadyLinkedToCopies: [...toCopies] } : {}),
   };
+}
+
+/**
+ * An object's result, with which of the records it linked to one of the
+ * target are linked to a copy an earlier run created.
+ */
+async function withCopiesLinked(
+  result: SyncObjectResult,
+  linkedTo: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  earlier: EarlierCopies,
+): Promise<SyncObjectResult> {
+  const linked = result.linkedToExisting;
+  if (!linked) return result;
+  const targets = [...(linkedTo.get(result.objectApiName)?.values() ?? [])];
+  const copies = await earlier.of(targets, linked.records);
+  return copies.length > 0 ? { ...result, linkedToExisting: { ...linked, copies } } : result;
 }
 
 function withAlreadyCopied(
   result: SyncObjectResult,
-  prepared: Pick<PreparedObject, 'alreadyCopied' | 'alreadyLinked'>,
+  prepared: Pick<PreparedObject, 'alreadyCopied' | 'alreadyLinked' | 'alreadyLinkedToCopies'>,
 ): SyncObjectResult {
   if (prepared.alreadyCopied === 0) return result;
   return {
@@ -1904,6 +1929,7 @@ export class SyncOrchestrator {
             ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
           },
         ),
+        copied,
         earlier,
         lookups,
         this.readsEveryContact(sortedObjects, deltaLoad),
@@ -1996,6 +2022,8 @@ export class SyncOrchestrator {
         ),
       );
     };
+    /** The record of the target each row was linked to, by object and source id. */
+    const linkedTo = new Map<string, Map<string, string>>();
     const noteLinks = (
       objectConfig: SyncObjectConfig,
       outcomes: readonly OperationOutcome[],
@@ -2007,6 +2035,8 @@ export class SyncOrchestrator {
       const copies = this.deps.creations?.copies?.bind(this.deps.creations);
       if (!idMap && !copies) return;
       const pairs = linkPairs(objectConfig, outcomes, sourceIds);
+      const name = objectConfig.objectApiName;
+      linkedTo.set(name, new Map([...(linkedTo.get(name) ?? []), ...pairs.linked]));
       // A record a key of fields found is the copy of its source record too:
       // the verification compares it with that one, not one of its own id.
       const copied = [...pairs.written, ...pairs.found];
@@ -2060,6 +2090,7 @@ export class SyncOrchestrator {
       if (!recorder) return;
       const ids = createdIds(objectConfig.operation, outcomes);
       if (ids.length === 0) return;
+      earlier.copies.created(ids);
       const name = objectConfig.objectApiName;
       if (recorder.noteUnanswered) recorder.noteUnanswered(name, ids);
       else recorder.note(name, ids);
@@ -2107,7 +2138,8 @@ export class SyncOrchestrator {
       conflictsSettled.delete(result.objectApiName);
       const without = result.writtenWithoutFields?.fields.map(({ field }) => field);
       if (without) recorder?.notAsRead?.(result.objectApiName, { without });
-      objectResults.push(withConflictsSettled(await kept(result), settled));
+      const said = await withCopiesLinked(await kept(result), linkedTo, earlier.copies);
+      objectResults.push(withConflictsSettled(said, settled));
     };
 
     // The lookups the records of an object left out at an object written
@@ -2546,7 +2578,7 @@ export class SyncOrchestrator {
             deltaLoad,
             {
               links,
-              ...(earlier.linked ? { earlierLinked: earlier.linked } : {}),
+              earlierLinked: earlier.copies,
               recordTypes,
               currencies,
               currencyChangesById,
@@ -2629,7 +2661,7 @@ export class SyncOrchestrator {
           leftOut,
           {
             links,
-            ...(earlier.linked ? { earlierLinked: earlier.linked } : {}),
+            earlierLinked: earlier.copies,
             recordTypes,
             currencies,
             currencyChangesById,
@@ -3044,33 +3076,39 @@ export class SyncOrchestrator {
    */
   private async earlierLinks(config: SyncConfig): Promise<EarlierLinks> {
     const idMap = this.deps.idMap;
-    if (!idMap) return {};
+    const none = { copies: new EarlierCopies(this.deps.earlierRuns) };
+    if (!idMap) return none;
     try {
       const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
       const links = await idMap.load(config.id, orgs);
-      if (!links) return {};
+      if (!links) return none;
       const linked = await idMap.linked?.(config.id, orgs);
       const owed = await idMap.owed?.(config.id, orgs);
       return {
+        copies: new EarlierCopies(this.deps.earlierRuns, { links, ...(linked ? { linked } : {}) }),
         links,
         ...(linked !== undefined && linked.size > 0 ? { linked } : {}),
         ...(owed !== undefined && owed.size > 0 ? { owed } : {}),
       };
     } catch (err: unknown) {
-      return { unread: err instanceof Error ? err.message : String(err) };
+      return { ...none, unread: err instanceof Error ? err.message : String(err) };
     }
   }
 
   /**
-   * `measured`, with the records the run updates to set the lookups earlier
-   * runs left owed on them (`owedAtTheGate`), of the objects it writes.
+   * `counted`, with the records the run updates to set the lookups earlier
+   * runs left owed on them (`owedAtTheGate`), of the objects it writes, and
+   * which of the rows left as an earlier run linked them (`left`) are linked
+   * to a copy.
    */
   private async withOwedLookups(
-    measured: GateInput,
+    counted: GateInput,
+    left: AlreadyCopied,
     earlier: EarlierLinks,
     lookups: ReadonlyMap<string, readonly WriteLookup[]>,
     readsEveryContact: boolean,
   ): Promise<GateInput> {
+    let measured = await earlier.copies.said(counted, left);
     // The contacts its rows name that the run does not read, a lookup each.
     const named = readsEveryContact
       ? 0
@@ -3097,7 +3135,7 @@ export class SyncOrchestrator {
     // The contact of a person account comes with the account.
     if (earlier.persons && creating.has(ACCOUNT.toLowerCase())) creating.add(CONTACT.toLowerCase());
     const query = this.deps.queryTargetRows;
-    const counted = await owedAtTheGate({
+    const owed = await owedAtTheGate({
       owed: earlier.owed,
       objects: measured.objects,
       links: linksBegunWith(earlier),
@@ -3114,7 +3152,7 @@ export class SyncOrchestrator {
       ...(this.deps.signal ? { signal: this.deps.signal } : {}),
     });
     const owedLookups = measured.objects.flatMap(({ objectApiName, batchSize }) => {
-      const rows = counted.get(objectApiName) ?? 0;
+      const rows = owed.get(objectApiName) ?? 0;
       return rows > 0
         ? [{ objectApiName, rows, ...(batchSize !== undefined ? { batchSize } : {}) }]
         : [];
@@ -4504,6 +4542,7 @@ export class SyncOrchestrator {
                 ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
               },
             ),
+            copied,
             earlier,
             lookups,
             this.readsEveryContact(ordered, deltaLoad),
@@ -4517,7 +4556,7 @@ export class SyncOrchestrator {
     if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
       links: linksBegunWith(earlier),
-      ...(earlier.linked ? { earlierLinked: earlier.linked } : {}),
+      earlierLinked: earlier.copies,
       recordTypes: this.recordTypesOnce(),
       currencies,
       currencyChangesById: new Map<string, CurrencyChange>(),
@@ -5048,6 +5087,17 @@ export class SyncOrchestrator {
     // Linked to the record the target holds, as the run links them: neither
     // written nor refused, and what hangs from them follows them there.
     const linkedAt = new Set([...unique.linked].map((position) => creating[position]));
+    const toCopies =
+      linkedAt.size > 0 && this.deps.queryTargetRows && run.earlierLinked
+        ? await copiesHoldingValues({
+            objectApiName: objectConfig.objectApiName,
+            rows: [...linkedAt].map((k) => rows.payloads[k]),
+            heldByField,
+            caseSensitive: tellsCase,
+            query: this.deps.queryTargetRows,
+            earlier: run.earlierLinked,
+          })
+        : [];
 
     // The records left to the target's say, as the run would send them.
     const kept = sentRecords.flatMap((_, k) => (refusedAt.has(k) || linkedAt.has(k) ? [] : [k]));
@@ -5215,6 +5265,7 @@ export class SyncOrchestrator {
         ...checked.notes,
         ...lookups.notes,
         ...unique.notes,
+        ...toCopies,
       ],
     };
     if (!plan) return withHeld;
@@ -5934,7 +5985,8 @@ export class SyncOrchestrator {
     /** Whether an account is one an earlier run of the configuration wrote, not one it linked. */
     const wroteEarlier = ({ at, accountId }: PersonContactTie): boolean => {
       const own = prepared.sources[at]?.['AccountId'];
-      if (typeof own !== 'string' || run.earlierLinked?.has(idKeyOf(own))) return false;
+      if (typeof own !== 'string') return false;
+      if ((run.earlierLinked?.linkedAmong([own]) ?? []).length > 0) return false;
       const copy = run.links.earlierCopyOf(own);
       return copy !== undefined && idKeyOf(copy) === idKeyOf(accountId);
     };
@@ -6192,8 +6244,8 @@ export class SyncOrchestrator {
    *   leaves as they are, by the first fifteen characters of their id.
    * @param gateReads - What the gate read of the objects, which the read of
    *   this one takes rather than reading it again ({@link GateReads}).
-   * @param linked - Of the source records earlier runs wrote, those they
-   *   linked to a record the target held ({@link RunContext.earlierLinked}).
+   * @param linked - What tells, of the source records earlier runs wrote,
+   *   those they linked rather than copied ({@link RunContext.earlierLinked}).
    */
   private async prepare(
     config: SyncConfig,
@@ -6202,7 +6254,7 @@ export class SyncOrchestrator {
     asked?: ObjectRead,
     copied?: ReadonlySet<string>,
     gateReads?: GateReads,
-    linked?: ReadonlySet<string>,
+    linked?: EarlierCopies,
     anonymizer?: SyncRunAnonymizer,
   ): Promise<PreparedObject> {
     // What the gate read of the object, taken once: see `GateReads`.
@@ -6258,16 +6310,17 @@ export class SyncOrchestrator {
           )
         : kept;
     const alreadyCopied = kept.length - sourceRecords.length;
-    // Of them, those an earlier run linked to a record the target held.
-    const alreadyLinked =
-      alreadyCopied > 0 && linked && linked.size > 0
-        ? kept.filter(
-            (record) =>
-              typeof record.Id === 'string' &&
-              copied?.has(idKeyOf(record.Id)) === true &&
-              linked.has(idKeyOf(record.Id)),
-          ).length
-        : 0;
+    // Of them, those an earlier run linked rather than copied, and to what.
+    const leftLinked =
+      alreadyCopied > 0 && linked
+        ? linked.linkedAmong(
+            kept.flatMap(({ Id: id }) =>
+              typeof id === 'string' && copied?.has(idKeyOf(id)) === true ? [id] : [],
+            ),
+          )
+        : [];
+    const alreadyLinked = leftLinked.length;
+    const alreadyLinkedToCopies = (await linked?.ofLinked(leftLinked)) ?? [];
 
     if (sourceRecords.length === 0) {
       return {
@@ -6280,6 +6333,7 @@ export class SyncOrchestrator {
         matchField: addressedField,
         alreadyCopied,
         alreadyLinked,
+        alreadyLinkedToCopies,
         ...leftOutNamed,
       };
     }
@@ -6417,6 +6471,7 @@ export class SyncOrchestrator {
       ...(textsIfCreated.size > 0 ? { textsIfCreated } : {}),
       alreadyCopied,
       alreadyLinked,
+      alreadyLinkedToCopies,
       ...leftOutNamed,
     };
   }

@@ -255,6 +255,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                   <SyncAlreadyCopiedLine
                     count={obj.alreadyLinked}
                     linked
+                    copies={obj.alreadyLinkedToCopies}
                     testId={`history-linked-${obj.objectApiName}`}
                   />
                 </div>

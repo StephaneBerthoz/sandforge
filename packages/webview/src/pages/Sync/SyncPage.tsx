@@ -1562,6 +1562,7 @@ export const SyncPage: React.FC = () => {
                               <SyncAlreadyCopiedLine
                                 count={obj.alreadyLinked}
                                 linked
+                                copies={obj.alreadyLinkedToCopies}
                                 testId={`sync-result-linked-${obj.objectApiName}`}
                               />
                             )}
