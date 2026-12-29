@@ -322,6 +322,7 @@ import {
 import { commandOf, typedWord } from './invocation.js';
 import { conflictsSettledLines, simulatedConflictLines } from './syncConflictLines.js';
 import { rowsReadFrom } from './orgRows.js';
+import { sourceFieldsOf } from './sourceFields.js';
 import { matchedLines } from './syncMatchedLines.js';
 import { relatedLines } from './syncRelatedLines.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
@@ -1502,14 +1503,6 @@ export function cliAllowsDeletes(org: TypedTarget): boolean {
 }
 
 /**
- * The fields the read of an object names, of those its describe lists: every
- * one but an address or a location, compounds whose parts it names.
- */
-function wholeReadFieldsOf(fields: ReadonlyArray<{ name: string; type?: string }>): string[] {
-  return fields.filter((f) => f.type !== 'address' && f.type !== 'location').map((f) => f.name);
-}
-
-/**
  * Read every row of an object, following the cursor.
  *
  * Its fields named from the describe, as the panel names them: `FIELDS(ALL)`,
@@ -1531,19 +1524,7 @@ export function buildQueryFn(
   bound: number = SYNC_READ_CAP_DEFAULT,
   onCut?: (objectApiName: string, read: number) => void,
 ) {
-  /** Each object's fields, asked once: one read by its related records' ids is read 200 at a time. */
-  const fieldsOf = new Map<string, Promise<string[]>>();
-  const fieldsRead = (object: string): Promise<string[]> => {
-    const asked = fieldsOf.get(object);
-    if (asked) return asked;
-    const fields = conn
-      .sobject(object)
-      .describe()
-      .then((described) => wholeReadFieldsOf(described.fields));
-    fieldsOf.set(object, fields);
-    fields.catch(() => fieldsOf.delete(object));
-    return fields;
-  };
+  const fieldsRead = sourceFieldsOf(conn);
   return async (
     _orgId: string,
     objectConfig: SyncObjectConfig,
@@ -3661,10 +3642,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   )) {
     log(`  ${line}`);
   }
-  // And what it anonymized, by object, with the salt: names and counts.
   for (const line of [...matchedLines(result.matched), ...relatedLines(result.related)]) {
     log(`  ${line}`);
   }
+  // And what it anonymized, by object, with the salt: names and counts.
   for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
     log(`  ${line}`);
   }
