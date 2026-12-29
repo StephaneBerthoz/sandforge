@@ -422,6 +422,7 @@ import {
   type SliceAhead,
   type SlicesPlanned,
 } from '../../modules/dataops/slices/slicePlan.js';
+import { aheadOf, toLastCheck } from '../../modules/dataops/slices/retries.js';
 import { runKeyCheck, type RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { SLICE_HALVINGS, SliceWords } from '../../modules/dataops/slices/sliceWords.js';
 import {
@@ -6677,15 +6678,11 @@ export class DataOpsHandler implements DomainHandler {
         });
         const ahead: SliceAhead[] = [];
         for (const { tally } of inOrder) {
-          const { objectApiName } = tally;
-          ahead.push({
-            rows: tally.total,
-            ended: sliceSet
-              ? sliceSet.objects.some((o) => o.objectApiName === objectApiName && o.done)
-              : tally.total === 0,
-            duplicateRule: watch.covers(objectApiName),
-            peopleReads: await people.readsPerBatch(objectApiName),
-          });
+          const { objectApiName, total } = tally;
+          const entry = sliceSet?.objects.find((o) => o.objectApiName === objectApiName);
+          const duplicateRule = watch.covers(objectApiName);
+          const peopleReads = await people.readsPerBatch(objectApiName);
+          ahead.push(aheadOf(entry, total, { duplicateRule, peopleReads }));
         }
         const pageSize = this.pageSizeFor(payload.orgId);
         const needed =
@@ -7057,6 +7054,7 @@ export class DataOpsHandler implements DomainHandler {
           const unanswered = progress.unconfirmed?.length ?? 0;
           if (unanswered > 0) slice.unanswered = unanswered;
           else delete slice.unanswered;
+          if (tally.sentAgain) entry.sentAgain = Math.max(entry.sentAgain ?? 0, tally.sentAgain);
         };
         /** Add ids the org refused to a slice's list. */
         const addRefused = async (slice: BackupSlice, ids: readonly string[]): Promise<void> => {
@@ -7784,14 +7782,18 @@ export class DataOpsHandler implements DomainHandler {
         // Every record gone through, what the run stopped before is its last check.
         const through = tallies.every((t) => doneWith(t) >= t.total);
         if (sliceStop?.budget && through && !shortOfSet(sliceSet).notReached) {
-          const toEnd = objects.filter((o) => !o.done).length;
-          sliceStop = lastCheckLeft({
-            why: sliceStop.budget,
-            resume: this.words.ways(replies.voice).resume,
-            requests: toEnd * END_OF_OBJECT_REQUESTS + LAST_CHECK_REQUESTS * objects.length,
-            // A resume counts in two reads, not one, each object read to its end.
-            before: sentBeforeWrite + objects.length - toEnd,
+          const left = await toLastCheck(sliceSet, {
+            before: sentBeforeWrite,
+            lease,
+            pageSize,
+            purge,
+            besideOf: async (name) => ({
+              duplicateRule: watch.covers(name),
+              peopleReads: await people.readsPerBatch(name),
+            }),
           });
+          const { resume } = this.words.ways(replies.voice);
+          sliceStop = lastCheckLeft({ why: sliceStop.budget, resume }, left);
         }
         for (const t of tallies) {
           const entry = sliceSet.objects.find((o) => o.objectApiName === t.objectApiName);
@@ -8293,8 +8295,9 @@ export class DataOpsHandler implements DomainHandler {
           const entry = openSet?.objects.find((of) => of.objectApiName === objectApiName);
           const past = entry?.done ? 0 : o.rows - (entry ? setRows({ objects: [entry] }) : 0);
           const rows = Math.max(0, past) + (entry ? rowsLeftInSlices(entry) : 0);
-          left.push({ ...input, rows });
-          ahead.push({ ...input, rows, ended: entry ? entry.done : rows === 0 });
+          const taken = aheadOf(entry, rows, input);
+          left.push({ ...input, rows: taken.rows });
+          ahead.push(taken);
         }
         const cost = planSlices(inputs, size, this.pageSizeFor(parsed.orgId), 'masking');
         for (const object of objects) {

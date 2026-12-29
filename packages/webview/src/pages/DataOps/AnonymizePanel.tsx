@@ -625,10 +625,17 @@ const SliceRunResult: React.FC<{
       )}
       {!run.abandoned && result.lastCheckLeft && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-last-check">
-          {t('dataops.slices.result.lastCheck', {
-            requests: formatNumber(result.requestsSpent),
-            check: formatNumber(result.lastCheckLeft.requests),
-          })}
+          {refused > 0
+            ? t('dataops.slices.result.lastCheckRefused', {
+                count: refused,
+                formatted: formatNumber(refused),
+                requests: formatNumber(result.requestsSpent),
+                check: formatNumber(result.lastCheckLeft.requests),
+              })
+            : t('dataops.slices.result.lastCheck', {
+                requests: formatNumber(result.requestsSpent),
+                check: formatNumber(result.lastCheckLeft.requests),
+              })}
         </p>
       )}
       {result.stoppedOnBudget && !result.lastCheckLeft && (

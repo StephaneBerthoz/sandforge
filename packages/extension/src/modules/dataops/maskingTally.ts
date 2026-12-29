@@ -77,6 +77,8 @@ export interface MaskingTally extends ReadBackCount {
   leftSince?: number;
   /** Rows masked whose phone or email the org took written another way than the template's. */
   contactPoints?: ContactPointsWritten;
+  /** The most times one of the rows left refused went again so (`MaskedContactPoints.sendAgain`). */
+  sentAgain?: number;
 }
 
 /**

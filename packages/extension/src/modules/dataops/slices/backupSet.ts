@@ -134,6 +134,12 @@ const objectSchema = z.object({
    * came first, and from a set kept before 1.95.0.
    */
   lateCounted: z.literal(true).optional(),
+  /**
+   * The most times the rows of one update still refused went again, their
+   * phones or their emails written another way: what a resume that tries them
+   * again sends beside. Absent when none did, and from a set kept before.
+   */
+  sentAgain: countSchema.optional(),
   /** Of a backup, the fields its slices did not keep: see `BackupObjectNotes`. */
   notKept: z.array(z.string().max(255)).optional(),
   encryptedUnread: z.string().optional(),

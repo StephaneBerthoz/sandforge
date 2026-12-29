@@ -13,7 +13,7 @@ vi.mock('child_process', async () => {
   return sf.module;
 });
 
-import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
+import { SlicedOrg, type SlicedOrgOptions, type SlicedRow } from '../src/test/slicedOrg.js';
 import { WiredOrg, type WiredOrgOptions } from '../src/test/wiredOrg.js';
 import { main } from './sandforge-dataops.js';
 
@@ -68,8 +68,12 @@ describe('what a masking in slices sends its org', () => {
     rmSync(store, { recursive: true, force: true });
   });
 
-  function orgOf(count: number, options: WiredOrgOptions = {}): { org: WiredOrg; held: SlicedOrg } {
-    const held = new SlicedOrg(contactsOf(count));
+  function orgOf(
+    count: number,
+    options: WiredOrgOptions = {},
+    contacts: SlicedOrgOptions = {},
+  ): { org: WiredOrg; held: SlicedOrg } {
+    const held = new SlicedOrg(contactsOf(count), contacts);
     const org = new WiredOrg([held], options);
     return { org, held };
   }
@@ -127,6 +131,59 @@ describe('what a masking in slices sends its org', () => {
     expect(inClear(held)).toBe(0);
     expect(set?.requestsSpent).toBe(counted);
     expect(askedTwice(asked)).toEqual([]);
+  });
+
+  /** An org that tracks the emails and phones of its contacts, and what its history of them holds. */
+  const TRACKED: WiredOrgOptions = {
+    rowsOf: {
+      FieldDefinition: ['Email', 'Phone'].map((QualifiedApiName) => ({
+        QualifiedApiName,
+        IsFieldHistoryTracked: true,
+      })),
+      ContactHistory: Array.from({ length: 230 }, (_, i) => ({ Id: idOf('017', i + 1) })),
+    },
+    describes: {
+      Contact: {
+        childRelationships: [
+          { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+        ],
+      },
+      ContactHistory: { name: 'ContactHistory', deletable: true, fields: [] },
+    },
+  };
+
+  it('asks once which fields the org tracks, and counts the history left to delete in its last check, whose number makes it', async () => {
+    const whole = await run(orgOf(382, TRACKED).org, '--yes', '--purge-history');
+    expect(whole.asked.filter((r) => r.method === 'DELETE').length).toBeGreaterThan(0);
+    expect(askedTwice(whole.asked)).toEqual([]);
+
+    let historyLeft = 0;
+    for (let short = 1; short <= 6; short++) {
+      rmSync(store, { recursive: true, force: true });
+      const { org, held } = orgOf(382, TRACKED);
+      const most = String(whole.counted - short);
+      const stopped = await run(org, '--yes', '--purge-history', '--max-requests', most);
+      if (stopped.code === undefined) continue;
+      expect(inClear(held)).toBe(0);
+      const { requests } = stopped.set!.lastCheckLeft!;
+      if (/history of 82 masked record\(s\) was not reached/.test(stderr)) {
+        historyLeft++;
+        expect(stderr).toContain(
+          'The same line with --resume deletes the field history of 82 record(s) not reached, ' +
+            `then makes it, in about ${requests} request(s)`,
+        );
+      }
+
+      const { set, counted, code } = await run(
+        org,
+        ...['--yes', '--resume', '--max-requests', String(requests)],
+      );
+
+      expect({ short, state: set?.state, code }).toEqual({ short, state: 'done', code: undefined });
+      expect(stderr).not.toContain('was not reached');
+      expect(counted).toBeLessThanOrEqual(requests);
+    }
+    expect(historyLeft).toBeGreaterThan(0);
   });
 
   it('says in a dry run what the run then sends, within a few requests, what it reads before it writes among them', async () => {
@@ -281,4 +338,62 @@ describe('what a masking in slices sends its org', () => {
     expect(code).toBeUndefined();
     expect(counted).toBeLessThanOrEqual(requests);
   });
+
+  /** A validation rule that names no field: a phone or an email may be what it wants otherwise. */
+  const PHONES = { types: { Email: 'email', Phone: 'phone' } };
+  it.each([
+    ['refused for another field', {}, {}],
+    ['of an object with a duplicate rule', { duplicateRules: ['Contact'] }, {}],
+    ['sent again with other phones and emails', {}, PHONES],
+  ])(
+    'counts in its last check the records the org refused, which its resume sends again first: %s',
+    async (_which, options, contacts) => {
+      /** Five records of three slices, which the org refuses however they are written. */
+      const orgRefusing = () => {
+        const { org, held } = orgOf(382, options, contacts);
+        for (const n of [3, 42, 120, 380, 381]) held.refuse.set(idOf('003', n), 'Ask the owner.');
+        return { org, held };
+      };
+      const whole = await run(orgRefusing().org, '--yes');
+      expect(whole.set?.lateNotCounted).toBeUndefined();
+
+      for (let short = 1; short <= 2; short++) {
+        rmSync(store, { recursive: true, force: true });
+        const { org, held } = orgRefusing();
+        const most = String(whole.counted - short);
+        const stopped = await run(org, '--yes', '--max-requests', most);
+        expect(stopped).toMatchObject({ code: 3, set: { slicesLeft: false } });
+        expect(inClear(held)).toBe(5);
+        const { requests } = stopped.set!.lastCheckLeft!;
+        expect(stderr).toContain(
+          'Every record the run counted is in a slice it went through, 5 of them refused by the org.',
+        );
+        expect(stderr).toContain(
+          'The same line with --resume sends the 5 record(s) refused again, then makes it, in about ' +
+            `${requests} request(s)`,
+        );
+        // Its dry run says no less.
+        expect((await run(org, '--dry-run', '--resume')).plan?.firstSlice).toBe(requests);
+
+        const low = await run(
+          org,
+          ...['--yes', '--resume', '--max-requests', String(requests - 1)],
+        );
+        expect(low.refused?.code).toBe('MAX_REQUESTS_TOO_LOW');
+        expect(low.refused?.message).toContain(`: ${requests} are needed`);
+        const { set, counted, code } = await run(
+          org,
+          ...['--yes', '--resume', '--max-requests', String(requests)],
+        );
+
+        // The check is made: what is left is what the org refuses still.
+        expect(set).toMatchObject({ state: 'open', slicesLeft: false });
+        expect(set?.lateNotCounted).toBeUndefined();
+        expect(set?.lastCheckLeft).toBeUndefined();
+        expect(code).toBe(3);
+        expect(counted).toBeLessThanOrEqual(requests);
+        expect(requests - counted).toBeLessThanOrEqual(4);
+      }
+    },
+  );
 });

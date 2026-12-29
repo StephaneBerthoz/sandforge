@@ -71,7 +71,7 @@ export interface WiredOrgOptions {
   sandbox?: boolean;
   /** The rows other objects answer a statement with, by the object it reads. */
   rowsOf?: Readonly<Record<string, ReadonlyArray<Record<string, unknown>>>>;
-  /** What an object it holds no rows of says of itself. */
+  /** What an object it holds no rows of says of itself, or one it does beside what its rows say. */
   describes?: Readonly<Record<string, Record<string, unknown>>>;
   /** Called with each request before the org answers it. */
   before?: (request: WiredRequest) => void;
@@ -286,6 +286,11 @@ export class WiredOrg {
       };
       return update(batch);
     }
+    // Of an object it holds no rows of, such as an object's field history.
+    if (path === '/composite/sobjects' && sent.method === 'DELETE') {
+      const ids = new URL(sent.url).searchParams.get('ids')?.split(',') ?? [];
+      return ids.map((id) => ({ id, success: true, errors: [] }));
+    }
     throw Object.assign(new Error(`The requested resource does not exist: ${path}`), {
       errorCode: 'NOT_FOUND',
     });
@@ -383,11 +388,11 @@ export class WiredOrg {
 
   private async describe(name: string): Promise<unknown> {
     const given = this.options.describes?.[name];
-    if (given) return given;
     if (this.orgs.some((org) => org.objectApiName === name)) {
       // Its records go to the recycle bin, as a contact's or an account's do.
-      return { undeletable: true, ...((await this.one.describe(name)) as object) };
+      return { undeletable: true, ...((await this.one.describe(name)) as object), ...given };
     }
+    if (given) return given;
     return {
       name,
       label: name,

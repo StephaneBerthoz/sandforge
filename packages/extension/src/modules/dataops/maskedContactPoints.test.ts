@@ -36,7 +36,7 @@ async function mask(
     fields?: typeof FIELDS;
     points?: MaskedContactPoints;
     halted?: () => boolean;
-    tally?: Pick<MaskingTally, 'contactPoints'>;
+    tally?: Pick<MaskingTally, 'contactPoints' | 'sentAgain'>;
   } = {},
 ) {
   const points = options.points ?? new MaskedContactPoints(options.fields ?? FIELDS, MASKED, KEY);
@@ -208,6 +208,21 @@ describe('a masked record the org refuses for its phone or its email', () => {
       expect(calls).toEqual([]);
     },
   );
+
+  it('counts how many times one left refused went again, those a stop came before among them, and none of one taken', async () => {
+    const originals = [{ Id: contact(1), Phone: '01 23 45 67 89' }];
+    const refused = (): UpdateAnswer => refusal('No phone here', 'Phone');
+    const taken = await mask([{ ...originals[0], Phone: '+33 1 23 45 67 89' }], stars, wantsFrench);
+    const whole = await mask(originals, stars, refused);
+    const stopped = await mask(originals, stars, refused, { halted: () => true });
+
+    expect(taken.tally.sentAgain).toBeUndefined();
+    expect(whole.calls.length).toBeGreaterThan(1);
+    expect(whole.tally.sentAgain).toBe(whole.calls.length);
+    // A resume tries them again: as many calls as the run would have sent.
+    expect(stopped.calls).toHaveLength(0);
+    expect(stopped.tally.sentAgain).toBe(whole.calls.length);
+  });
 
   it('is sent no more once the run is stopped', async () => {
     const { calls, answers } = await mask(

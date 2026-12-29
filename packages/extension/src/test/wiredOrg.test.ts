@@ -71,6 +71,26 @@ describe('WiredOrg', () => {
     expect(await costs(() => conn.soap.getServerTimestamp())).toEqual([1]);
   });
 
+  it('describes an object it holds with what it was told beside, and takes a delete of one it holds none of', async () => {
+    const org = new WiredOrg([contacts(1)], {
+      describes: { Contact: { custom: true }, ContactHistory: { name: 'ContactHistory' } },
+    });
+    org.answerAll(Transport);
+    const conn = connected();
+
+    const contact = await conn.describe('Contact');
+
+    expect(contact).toMatchObject({ custom: true, undeletable: true });
+    expect(contact.fields.map(({ name }) => name)).toContain('LastName');
+    expect(await conn.describe('ContactHistory')).toEqual({ name: 'ContactHistory' });
+    expect(
+      await conn.request({
+        method: 'DELETE',
+        url: '/services/data/v66.0/composite/sobjects?ids=017A,017B',
+      }),
+    ).toEqual(['017A', '017B'].map((id) => ({ id, success: true, errors: [] })));
+  });
+
   it('refuses an address it does not know, and one read of a composite without the others', async () => {
     const org = new WiredOrg([contacts(1)]);
     org.answerAll(Transport);

@@ -1587,7 +1587,9 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   through every record it counted, and that stopped before its last check, of
   the records created while it went, says that check alone is left, and in
   about how many requests `--resume` makes it: exit `3`, with
-  `slices.lastCheckLeft` under `--json`
+  `slices.lastCheckLeft` under `--json`. That resume first sends again the
+  records the org refused, and deletes the field history the run had not
+  reached: the number counts both
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that

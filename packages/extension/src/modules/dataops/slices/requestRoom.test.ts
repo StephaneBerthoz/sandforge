@@ -103,12 +103,13 @@ describe('the words of a bound', () => {
   });
 
   it('says of slices all gone through that the last check is left, the line that makes it and what it takes', () => {
-    const stop = lastCheckLeft({
-      why: 'the run sent 39 request(s) of the 40 of --max-requests',
-      resume: 'the same line with --resume',
-      requests: 2,
-      before: 21,
-    });
+    const stop = lastCheckLeft(
+      {
+        why: 'the run sent 39 request(s) of the 40 of --max-requests',
+        resume: 'the same line with --resume',
+      },
+      { requests: 2, refused: 0, historyOf: 0, inAll: 23 },
+    );
 
     expect(stop.lastCheck).toBe(23);
     expect(stop.message).toBe(
@@ -116,6 +117,23 @@ describe('the words of a bound', () => {
         'records created while it went, which no slice holds: the run sent 39 request(s) of the ' +
         '40 of --max-requests, and the check takes about 2 more. The same line with --resume ' +
         'makes it, in about 23 request(s), what it reads first among them.',
+    );
+  });
+
+  it('says a resume sends the refused records again and deletes the field history left before the last check', () => {
+    const check = { why: 'the run sent 39 request(s)', resume: 'the same line with --resume' };
+    const left = { requests: 2, refused: 5, historyOf: 0, inAll: 28 };
+
+    const stop = lastCheckLeft(check, left);
+
+    expect(stop.lastCheck).toBe(28);
+    expect(stop.message).toContain('in a slice it went through, 5 of them refused by the org. ');
+    expect(stop.message).toMatch(
+      /The same line with --resume sends the 5 record\(s\) refused again, then makes it, in about 28 request\(s\)/,
+    );
+    expect(lastCheckLeft(check, { ...left, historyOf: 40 }).message).toContain(
+      'sends the 5 record(s) refused again, deletes the field history of 40 record(s) not ' +
+        'reached, then makes it',
     );
   });
 

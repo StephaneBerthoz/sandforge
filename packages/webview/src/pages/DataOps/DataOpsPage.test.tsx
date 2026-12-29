@@ -2473,6 +2473,35 @@ describe('DataOpsPage', () => {
             'requests.',
         }),
       ]);
+
+      // The same with records the org refused: it is no more finished, and Resume sends them first.
+      useNotificationStore.setState({ notifications: [] });
+      const [contacts] = uncounted.slices.objects;
+      const [first] = contacts.slices;
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: {
+          ...uncounted,
+          slices: {
+            ...uncounted.slices,
+            objects: [{ ...contacts, slices: [{ ...first, state: 'masked', refused: 5 }] }],
+            lateNotCounted: ['Contact'],
+            lastCheckLeft: { requests: 28 },
+            slicesLeft: false,
+          },
+        },
+      };
+      rerender(<DataOpsPage />);
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          message:
+            'Masking in slices is not finished. It went through every record it counted, and the ' +
+            'org refused 5, which keep their values. One check is left, of the records created ' +
+            'while it ran: Resume, on the Masking tab, sends the refused records again, then ' +
+            'makes the check, in about 28 requests.',
+        }),
+      ]);
     });
 
     it('lists the org’s sets in Backups, and restores one slice of one by its set', () => {

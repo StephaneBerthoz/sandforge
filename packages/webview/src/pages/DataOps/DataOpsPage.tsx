@@ -641,6 +641,24 @@ export const DataOpsPage: React.FC = () => {
     const counts = { done: formatNumber(done), total: formatNumber(slices.length) };
     const late = run.result.lateRecords;
     const refused = slices.reduce((records, s) => records + s.refused, 0);
+    const { lastCheckLeft } = run.result;
+    if (lastCheckLeft) {
+      // Not finished, whatever the org refused: a check is still to make.
+      const check = formatNumber(lastCheckLeft.requests);
+      addNotification({
+        level: 'warning',
+        title: t('dataops.title'),
+        message:
+          refused > 0
+            ? t('dataops.slices.notify.lastCheckRefused', {
+                count: refused,
+                formatted: formatNumber(refused),
+                check,
+              })
+            : t('dataops.slices.notify.lastCheck', { check }),
+      });
+      return;
+    }
     addNotification(
       refused > 0 && !run.result.slicesLeft
         ? {
@@ -664,11 +682,8 @@ export const DataOpsPage: React.FC = () => {
             ? {
                 level: 'warning',
                 title: t('dataops.title'),
-                message: run.result.lastCheckLeft
-                  ? t('dataops.slices.notify.lastCheck', {
-                      check: formatNumber(run.result.lastCheckLeft.requests),
-                    })
-                  : run.result.lateNotCounted && !run.result.slicesLeft
+                message:
+                  run.result.lateNotCounted && !run.result.slicesLeft
                     ? t('dataops.slices.notify.lateNotCounted')
                     : t('dataops.slices.notify.open', counts),
               }

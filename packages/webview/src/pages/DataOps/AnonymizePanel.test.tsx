@@ -1658,6 +1658,47 @@ describe('AnonymizePanel', () => {
       }
     });
 
+    it('says of a last check left with records the org refused that Resume sends them again first', () => {
+      const slices = [1, 4].map((refused, index) => ({
+        index,
+        objectApiName: 'Contact',
+        snapshotId: `set-1-${index}`,
+        state: 'masked' as const,
+        rows: 200,
+        masked: 200 - refused,
+        refused,
+        deletedSince: 0,
+        nothingToMask: 0,
+      }));
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          sliceRun={{
+            result: {
+              setId: 'set-1',
+              size: 200,
+              state: 'open',
+              objects: [{ objectApiName: 'Contact', slices }],
+              lateRecords: 0,
+              lateNotCounted: ['Contact'],
+              requestsSpent: 40,
+              stoppedOnBudget: true,
+              lastCheckLeft: { requests: 28 },
+              slicesLeft: false,
+            },
+          }}
+        />,
+      );
+
+      const said = screen.getByTestId('anonymize-slices-last-check').textContent;
+      expect(said).toContain('in a slice it went through, 5 of them refused by the org. One check');
+      expect(said).toContain(
+        'Resume sends the refused records again, then makes the check, in about 28 requests.',
+      );
+    });
+
     it('says what giving a run up left', () => {
       render(
         <AnonymizePanel

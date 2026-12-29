@@ -13,6 +13,7 @@
 
 import type { SforceLimitInfo } from '../../../core/common/sforceLimitParser.js';
 import type { RequestTally } from '../../../core/connection/requestTally.js';
+import type { ToLastCheck } from './retries.js';
 import { sliceRequests } from './slicePlan.js';
 
 /**
@@ -160,28 +161,35 @@ export function sliceBudgetStop(
 /**
  * What a run that stopped says when its slices went through every record it
  * counted: what is left is the check of the records created while it went. It
- * said a slice was left, over 382 records of 382 masked.
+ * said a slice was left, over 382 records of 382 masked. A record the org
+ * refused is gone through too, and a resume sends it again before the check,
+ * as it deletes the field history a run left: both are among its requests.
  *
  * @param check.why - What it used of its bound, or of the org's day.
  * @param check.resume - How the run goes on, as its line or its page says it.
- * @param check.requests - What the check takes, about.
- * @param check.before - What the resume that makes it reads first, about.
+ * @param left - What is left, and what its resume sends (`toLastCheck`).
  */
-export function lastCheckLeft(check: {
-  why: string;
-  resume: string;
-  requests: number;
-  before: number;
-}): SliceStop {
-  const { why, resume, requests, before } = check;
+export function lastCheckLeft(
+  check: { why: string; resume: string },
+  left: ToLastCheck,
+): SliceStop {
+  const { why, resume } = check;
+  const { requests, refused, historyOf, inAll } = left;
+  const first = [
+    ...(refused > 0 ? [`sends the ${refused} record(s) refused again`] : []),
+    ...(historyOf > 0 ? [`deletes the field history of ${historyOf} record(s) not reached`] : []),
+  ];
   return {
     budget: why,
-    lastCheck: before + requests,
+    lastCheck: inAll,
     message:
-      'Every record the run counted is in a slice it went through. One check is left, of the ' +
-      `records created while it went, which no slice holds: ${why}, and the check takes about ` +
-      `${requests} more. ${resume[0].toUpperCase()}${resume.slice(1)} makes it, in about ` +
-      `${before + requests} request(s), what it reads first among them.`,
+      'Every record the run counted is in a slice it went through' +
+      (refused > 0 ? `, ${refused} of them refused by the org` : '') +
+      '. One check is left, of the records created while it went, which no slice holds: ' +
+      `${why}, and the check takes about ${requests} more. ` +
+      `${resume[0].toUpperCase()}${resume.slice(1)} ` +
+      (first.length > 0 ? `${first.join(', ')}, then makes it` : 'makes it') +
+      `, in about ${inAll} request(s), what it reads first among them.`,
   };
 }
 

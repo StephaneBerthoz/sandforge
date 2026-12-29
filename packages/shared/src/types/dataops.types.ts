@@ -811,7 +811,8 @@ export interface SliceSetResult {
   /**
    * Set when it stopped so with every record it counted gone through: what is
    * left is the check of those created while it went, which a resume makes,
-   * in about that many requests, what it reads first among them.
+   * in about that many requests, what it reads first and the records the org
+   * refused, which it sends again before the check, among them.
    */
   lastCheckLeft?: { requests: number };
   /** Whether rows are left that no slice holds yet: the run stopped before its last slice. */

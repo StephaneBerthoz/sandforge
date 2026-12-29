@@ -39,6 +39,7 @@ import { historyHoldsValues } from '@sandforge/shared';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { articleReads } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { readOnce } from '../../core/connection/readOnce.js';
 import {
   readFieldDefinitions,
   type ObjectFieldDefinitions,
@@ -85,7 +86,8 @@ export interface HistoryOrg {
  * @param describe - The run's own describes, each object asked once.
  */
 export function historyOrgOf(
-  conn: Pick<Connection, 'describe' | 'query' | 'queryMore' | 'destroy' | 'tooling'>,
+  conn: Pick<Connection, 'describe' | 'query' | 'queryMore' | 'destroy' | 'tooling'> &
+    Partial<Pick<Connection, 'instanceUrl'>>,
   onRequest: (what: string) => void = () => {},
   describe: (objectApiName: string) => Promise<unknown> = (name) => conn.describe(name),
 ): HistoryOrg {
@@ -114,11 +116,13 @@ export function historyOrgOf(
       return answer;
     },
     tooling: {
-      query: async (soql) => {
-        const page = await conn.tooling.query(soql);
-        onRequest('history fields');
-        return page;
-      },
+      // Which fields the org tracks, which no run changes: a command asks it once.
+      query: (soql) =>
+        readOnce(`${conn.instanceUrl ?? ''} tooling ${soql}`, async () => {
+          const page = await conn.tooling.query(soql);
+          onRequest('history fields');
+          return page;
+        }),
       more: async (url) => {
         const page = await conn.tooling.queryMore(url);
         onRequest('history fields');
@@ -407,6 +411,8 @@ export interface HistoryPurged {
   notReached: string[];
   /** What the org refused, the first of each, in its words. */
   errors: string[];
+  /** The most requests it sent for two hundred records. */
+  mostPerCall: number;
 }
 
 const deleteAnswerSchema = z.array(
@@ -432,7 +438,10 @@ export async function purgeHistoryLines(
   parents: readonly string[],
   stop: () => boolean = () => false,
 ): Promise<HistoryPurged> {
-  const purged: HistoryPurged = { deleted: 0, refused: 0, left: 0, notReached: [], errors: [] };
+  const purged: HistoryPurged = {
+    ...{ deleted: 0, refused: 0, left: 0, notReached: [], errors: [] },
+    mostPerCall: 0,
+  };
   const ids = parents.filter(isRecordId);
   const note = (message: string): void => {
     if (!purged.errors.includes(message) && purged.errors.length < 5) purged.errors.push(message);
@@ -456,6 +465,9 @@ export async function purgeHistoryLines(
       note(extractErrorMessage(err));
       continue;
     }
+    // Their read, their deletes, and the count of what is left.
+    const calls = 2 + Math.ceil(lines.length / RECORDS_PER_CALL);
+    purged.mostPerCall = Math.max(purged.mostPerCall, calls);
     // A record holds as many lines as its fields changed: a stop is heard
     // before each call, and the lines left are read again.
     let stopped = false;
@@ -527,7 +539,9 @@ export async function countHistoryLeft(
  */
 export class HistoryPurge {
   private readonly waiting = new Map<string, string[]>();
-  private readonly done = new Map<string, Omit<HistoryPurged, 'notReached'>>();
+  private readonly done = new Map<string, Omit<HistoryPurged, 'notReached' | 'mostPerCall'>>();
+  /** The most requests two hundred records of an object took: their lines read, one delete, a count. */
+  private readonly perCall = new Map<string, number>();
 
   /**
    * @param org - The org.
@@ -569,6 +583,8 @@ export class HistoryPurge {
     const purged = await purgeHistoryLines(this.org, of, ids, stop);
     if (purged.notReached.length > 0) this.waiting.set(of.objectApiName, purged.notReached);
     else this.waiting.delete(of.objectApiName);
+    const most = Math.max(this.perCall.get(of.objectApiName) ?? 0, purged.mostPerCall);
+    this.perCall.set(of.objectApiName, most);
     const sum = this.done.get(of.objectApiName) ?? { deleted: 0, refused: 0, left: 0, errors: [] };
     sum.deleted += purged.deleted;
     sum.refused += purged.refused;
@@ -587,6 +603,15 @@ export class HistoryPurge {
     return [...this.waiting]
       .filter(([, ids]) => ids.length > 0)
       .map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }));
+  }
+
+  /**
+   * What deleting the lines of `calls` times two hundred records of an object
+   * more sends, about: as many as the most it took so far.
+   */
+  requestsFor(objectApiName: string, calls: number): number {
+    const of = this.historyOf(objectApiName);
+    return of ? calls * (this.perCall.get(of.objectApiName) || 3) : 0;
   }
 
   /** What the run's end says of the history of each object it deletes from. */

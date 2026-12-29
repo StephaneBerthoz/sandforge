@@ -455,6 +455,8 @@ describe('purgeHistoryLines', () => {
     expect(purged).toMatchObject({ deleted: 500, refused: 0, left: 0 });
     expect(org.deletes.every((call) => call.length - 1 <= 200)).toBe(true);
     expect(org.deletes.map((call) => call.length - 1)).toEqual([200, 200, 100]);
+    // Of the first two hundred records: their lines read, deleted in two calls, counted again.
+    expect(purged.mostPerCall).toBe(4);
   });
 
   it('counts what the org refuses to delete, and the lines left after', async () => {
@@ -520,6 +522,29 @@ describe('HistoryPurge', () => {
     await purge.flushAll();
     expect(purge.pending()).toEqual([]);
     expect(purge.result()[0]).toMatchObject({ deleted: 3 });
+  });
+
+  it('says about what the lines of more records take, as many as the most it saw, and nothing of an object it deletes none of', async () => {
+    const parents = Array.from({ length: 200 }, (_, i) => idOf('003', i + 1));
+    const lines = Array.from({ length: 450 }, (_, i) => ({
+      Id: idOf('017', i + 1),
+      parent: parents[i % 200]!,
+      Field: 'Email',
+    }));
+    const org = fakeOrg({ lines, deletable: true, tracked: ['Email'] });
+    const [contact] = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Email'], records: { all: true } }],
+      { count: false },
+    );
+    const purge = new HistoryPurge(org, [contact!]);
+
+    // Nothing deleted yet: the lines read, a delete, and the count of what is left.
+    expect(purge.requestsFor('Contact', 2)).toBe(6);
+    purge.add('Contact', parents);
+    await purge.flushAll();
+    expect(purge.requestsFor('Contact', 2)).toBe(10);
+    expect(purge.requestsFor('Lead', 2)).toBe(0);
   });
 });
 

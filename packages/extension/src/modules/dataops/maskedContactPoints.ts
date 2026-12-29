@@ -84,6 +84,8 @@ interface Tried {
   plan: Step[];
   /** What the row holds. */
   now?: Step;
+  /** How many times it went again. */
+  sent: number;
 }
 
 /** What a row goes again with, as one try. */
@@ -148,7 +150,8 @@ export class MaskedContactPoints {
    * Send the rows of an update the org refused for a phone or an email again,
    * until it takes them or nothing is left to try. `rows` and `answers` are
    * changed in place: each holds what was sent last and what came of it.
-   * `tally` counts the rows taken so, those before a call that breaks too.
+   * `tally` counts the rows taken so, those before a call that breaks too, and
+   * how many times those left refused went again, or would have but for a stop.
    *
    * @param originalOf - The values a row held before the masking.
    * @param send - One more update; `rows` holds what it sends when it is called.
@@ -160,7 +163,7 @@ export class MaskedContactPoints {
     originalOf: (id: unknown) => Row | undefined,
     send: (rows: Row[]) => Promise<UpdateAnswer[]>,
     halted: () => boolean,
-    tally: Pick<MaskingTally, 'contactPoints'>,
+    tally: Pick<MaskingTally, 'contactPoints' | 'sentAgain'>,
   ): Promise<void> {
     if (this.points.size === 0) return;
     const tried = new Map<number, Tried>();
@@ -172,6 +175,7 @@ export class MaskedContactPoints {
           const next = this.next(tried, index, rows[index], answer, originalOf);
           if (!next) return;
           rows[index] = next;
+          tried.get(index)!.sent += 1;
           at.push(index);
         });
         if (at.length === 0) break;
@@ -181,9 +185,33 @@ export class MaskedContactPoints {
         });
         this.learn(at, tried, answers);
       }
+      const again = this.againLeft(rows, answers, tried, originalOf, halted());
+      if (again > 0) tally.sentAgain = Math.max(tally.sentAgain ?? 0, again);
     } finally {
       note(tally, this.outcomeOf(rows, answers, tried));
     }
+  }
+
+  /**
+   * The most times one of the rows left refused went again, with what was
+   * still to try of it when the run was stopped first: what trying those rows
+   * once more sends beside their update.
+   */
+  private againLeft(
+    rows: readonly Row[],
+    answers: readonly UpdateAnswer[],
+    tried: Map<number, Tried>,
+    originalOf: (id: unknown) => Row | undefined,
+    cut: boolean,
+  ): number {
+    return answers.reduce((most, answer, index) => {
+      if (answer.success || index >= rows.length) return most;
+      const more =
+        cut && this.next(tried, index, rows[index], answer, originalOf)
+          ? 1 + (tried.get(index)?.plan.length ?? 0)
+          : 0;
+      return Math.max(most, Math.min(MAX_TRIES, (tried.get(index)?.sent ?? 0) + more));
+    }, 0);
   }
 
   /** What a refused row goes again with; nothing when it is not refused for a phone or an email. */
@@ -212,7 +240,7 @@ export class MaskedContactPoints {
           (step) => (known.refused.get(this.wayOf(step)) ?? 0) < TRIED_FOR_NOTHING,
         );
       }
-      state = { first: state?.first ?? row, refusal, fields: names, plan };
+      state = { first: state?.first ?? row, refusal, fields: names, plan, sent: state?.sent ?? 0 };
       tried.set(index, state);
     } else if (state.now) this.countRefused(state, state.now);
     state.now = state.plan.shift();

@@ -115,6 +115,35 @@ describe('slicePlan', () => {
     );
   });
 
+  it('sends the records the org refused again before anything else, in the plan and in the least a run takes', () => {
+    const run = { size: 1000, pageSize: 2000, resumes: true, before: 20 };
+    const cost = planSlices(
+      [{ objectApiName: 'Contact', rows: 10, fields: 8 }],
+      1000,
+      2000,
+      'masking',
+    );
+    const retries = { updates: 2, reads: 3 };
+    const plain = withReadsBefore(cost, [{ rows: 10 }], run);
+
+    const plan = withReadsBefore(cost, [{ rows: 10, retries }], run);
+
+    expect(firstSliceRequests([{ rows: 10, retries }], run)).toBe(
+      5 + firstSliceRequests([{ rows: 10 }], run),
+    );
+    // Those of an object with nothing else left go first too.
+    expect(firstSliceRequests([{ rows: 0, ended: true, retries }], run)).toBe(
+      5 + LAST_CHECK_REQUESTS,
+    );
+    expect(plan.firstSlice).toBe(plain.firstSlice! + 5);
+    expect(plan.requests).toBe(plain.requests + 5);
+    expect(plan.parts).toEqual({
+      ...plain.parts,
+      updates: plain.parts.updates + 2,
+      reads: plain.parts.reads + 3,
+    });
+  });
+
   it('counts with a plan what is sent before it writes, and says the least a run takes', () => {
     const rows = 3002;
     const cost = planSlices([{ objectApiName: 'Contact', rows, fields: 8 }], 1000, 2000, 'masking');
