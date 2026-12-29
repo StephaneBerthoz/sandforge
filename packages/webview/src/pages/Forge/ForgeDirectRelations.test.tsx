@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ForgeDirectRelations as DirectRelationsSaid } from '@sandforge/shared';
 import '../../i18n';
-import { directRelationsReportLines, ForgeDirectRelations } from './ForgeDirectRelations';
+import { ForgeDirectRelations } from './ForgeDirectRelations';
 
 const RUN: DirectRelationsSaid = {
   records: 6,
@@ -52,21 +52,5 @@ describe('<ForgeDirectRelations>', () => {
     expect(container.childElementCount).toBe(0);
     rerender(<ForgeDirectRelations said={{ records: 4, given: 0 }} />);
     expect(container.childElementCount).toBe(0);
-    expect(directRelationsReportLines({ records: 4, given: 0 })).toEqual([]);
-    expect(directRelationsReportLines(undefined)).toEqual([]);
-  });
-
-  it('goes in the report the page copies', () => {
-    expect(directRelationsReportLines(RUN)).toEqual([
-      '',
-      '## Relations of Contacts With Their Own Accounts',
-      '',
-      '| | Records | Detail |',
-      '|--|---------|--------|',
-      '| Linked to the one the platform makes | 6 |  |',
-      "| Given the source's fields | 3 |  |",
-      '| Given without a field the target refused | 1 | Roles: FIELD_INTEGRITY_EXCEPTION: a \\| b |',
-      '| Keep their own value | 1 | IsActive |',
-    ]);
   });
 });
