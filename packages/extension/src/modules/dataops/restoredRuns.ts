@@ -139,7 +139,7 @@ export class MaskingUntold extends Error {
     readonly left: string,
   ) {
     super(
-      `No more ${objectApiName === undefined ? '' : `${objectApiName} `}records were put back: a masking left stopped on this org would ` +
+      `No more${objectApiName === undefined ? '' : ` ${objectApiName}`} records were put back: a masking left stopped on this org would ` +
         `leave them unmasked once resumed. ${left}. Then start this again.`,
     );
     this.name = 'MaskingUntold';

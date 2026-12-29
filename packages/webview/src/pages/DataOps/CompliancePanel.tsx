@@ -12,6 +12,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
+import { objectReasonWords } from './dataOpsRefusal';
 import { ObjectPicker } from './ObjectPicker';
 import { SubjectRequestLog } from './SubjectRequestLog';
 import { SubjectRequestSection } from './SubjectRequestSection';
@@ -195,7 +196,7 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({
               >
                 {t('dataops.inventory.classificationRefused', {
                   objects: refusal.objects.join(', '),
-                  message: refusal.message,
+                  message: objectReasonWords(refusal.message, t),
                 })}
               </p>
             ))}
@@ -237,7 +238,7 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
       >
         {t('dataops.inventory.objectFailed', {
           object: object.objectApiName,
-          message: object.message,
+          message: objectReasonWords(object.message, t),
         })}
       </p>
     );

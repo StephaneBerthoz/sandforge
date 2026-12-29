@@ -36,6 +36,10 @@ export function dataOpsReasonWords(said: string, t: Translate): string | undefin
   return words && refusalSentences(words, t, labels(t));
 }
 
+/** Why one object could not be read: in the interface language where it is known, else in the org's words. */
+export const objectReasonWords = (said: string, t: Translate): string =>
+  dataOpsReasonWords(said, t) ?? said;
+
 /** One refusal among those an act met: by its sentence, or by its code. */
 export function dataOpsRefusedWords(
   refusal: { code?: unknown; message?: unknown },

@@ -547,6 +547,17 @@ const IN_PLACE: ReadonlyArray<readonly [string, string[], string[]]> = [
     ['the record is not one an address can be built for'],
   ],
   [
+    'No more records were put back: a masking left stopped on this org would leave them unmasked ' +
+      'once resumed. Where it stopped could not be kept (ENOSPC): free room on the disk. Then ' +
+      'start this again.',
+    ['maskingNotToldAny', 'placeNotKept', 'startAgain'],
+    [
+      ' records were put back: a masking left stopped on this org would leave them unmasked once resumed. ',
+      'free room on the disk',
+      '. Then start this again.',
+    ],
+  ],
+  [
     'A SandForge run is writing to Acme UAT: empty it once it has ended. Nothing was deleted.',
     ['writingRun', 'nothingDeleted'],
     ['A SandForge run is writing to ', ' once it has ended. '],
@@ -586,6 +597,58 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
       'empty all the same, or leave those objects out. Nothing was deleted.',
     ['noUndoAtLeast', 'nothingDeleted'],
   ],
+  ['The backup of Contact is damaged: its file holds no records.', ['backupDamaged']],
+  [
+    'The backup of Contact is damaged at line 1,204 of its file: it holds no record there.',
+    ['backupDamaged'],
+  ],
+  [
+    'The masking wrote nothing: that it goes on could not be kept with snapshot b-1 (ENOSPC: no ' +
+      'space left on device, write), whose verification would take what it leaves for masked. ' +
+      'Resume it once this machine can write its store again.',
+    ['goingOnNotKept'],
+  ],
+  [
+    'Masking run run-1 wrote nothing: that it writes org-1 could not be noted before its first ' +
+      'write (EACCES: permission denied), and without it a resume could carry on a run before it ' +
+      'over what this one masks. Nothing was masked.',
+    ['runNotNoted'],
+  ],
+  [
+    'Nothing was given up: the journal of the run, /home/me/journals/a.jsonl, could not be ' +
+      'deleted (EPERM: operation not permitted). Close what holds it, or give yourself the right ' +
+      'to write in its folder, and give the run up again.',
+    ['journalHeld'],
+  ],
+  [
+    'No more Contact records were put back: a masking left stopped on this org would leave them ' +
+      'unmasked once resumed. Its journal, /home/me/journals/a.jsonl, could not be opened ' +
+      '(EACCES: permission denied): close what holds it, or give yourself the right to read it. ' +
+      'Then start this again.',
+    ['maskingNotTold', 'journalUnopened', 'startAgain'],
+  ],
+  [
+    'No more records were put back: a masking left stopped on this org would leave them unmasked ' +
+      'once resumed. Its journal was not read (EIO: i/o error). Then start this again.',
+    ['maskingNotToldAny', 'journalUnread', 'startAgain'],
+  ],
+  [
+    'No more Contact records were put back: the masking in slices set-1 is still open, and those ' +
+      'it has to mask again could not be noted — ENOSPC: no space left on device, write. Free ' +
+      'room on the disk and restore again, or give that masking up first.',
+    ['setNotTold'],
+  ],
+  [
+    'QUERY_TIMEOUT: Your query request was running for too long. — the backup keeps the 1,200 ' +
+      'record(s) read before it stopped, listed as partial: Contact (1200 of 5000 records, the ' +
+      'read failed); Lead (0 records, not reached).',
+    ['backupKeptPart'],
+  ],
+  [
+    'Primary Contact is filled on fewer than 50% of Case records that are person accounts: the ' +
+      'business does not rely on it, and a record without it is no orphan.',
+    ['cleanupLookupUnused'],
+  ],
   [
     'Production Guard refused the emptying: the org is staging. Nothing was deleted.',
     ['guardRefused', 'nothingDeleted'],
@@ -597,6 +660,9 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
 ];
 
 const SRC = path.join(__dirname, '../..');
+
+/** What stands for a name or an id in a sentence. */
+const HOLE = '\u0000';
 
 /** The sources these refusals are written in, a sentence cut over several lines in one piece, its constants in their place. */
 function sources(): string {
@@ -633,9 +699,6 @@ function sources(): string {
     .join('\n');
 }
 
-/** What stands for a name or an id in a sentence. */
-const HOLE = '\u0000';
-
 /** What the handler of a restore does before its first write, as its source has it. */
 function beforeRestoring(): string {
   const handler = readFileSync(path.join(SRC, 'bridge/handlers/DataOpsHandler.ts'), 'utf8');
@@ -659,6 +722,49 @@ function restoreRefusals(): string[] {
   return [...beforeRestoring().matchAll(/(['`])((?:(?!\1).)*)\1/gs)]
     .map(([, , said]) => said.replace(/\$\{[^}]*\}/g, HOLE))
     .filter((said) => said.split(HOLE).join('').trim().split(/\s+/).length > 3);
+}
+
+/** Errors no act of the page ends with: another sentence is said in their place, or none asks for it. */
+const NOT_OF_THE_PAGE: readonly string[] = [
+  // Caught where they are thrown: a count or a copy then reads as not known.
+  'a part of the copy is not on this machine',
+  'out of time',
+  'its snapshot could not be read again',
+  'the run was stopped first',
+  'the run had sent the ',
+  `the statuses of ${HOLE} could not be read`,
+  'A checkpoint keeps at most ',
+  'Not sent: the journal could not be written ',
+  // What the page never asks for.
+  'A staleness threshold is a whole number of days',
+  'An emptying acts on the simulation it was confirmed on',
+  `No field of ${HOLE} was named for the snapshot`,
+  'Not an object name',
+  "Not a preview's id",
+  'Not a set id',
+  'Not a record id',
+  'Not a slice size',
+  // Of the code to itself, and of a pipeline.
+  'The inventory of the copies reads a store, and writes none.',
+  'an estimate sends no job',
+  'The masking run ended without a result.',
+];
+
+/** Each sentence of an error the page's modules and handler make, the names and ids left out. */
+function thrown(): string[] {
+  const modules = readdirSync(path.join(SRC, 'modules/dataops'), {
+    recursive: true,
+    encoding: 'utf8',
+  })
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .map((f) => path.join('modules/dataops', f));
+  return [...modules, 'bridge/handlers/DataOpsHandler.ts'].flatMap((f) => {
+    const text = readFileSync(path.join(SRC, f), 'utf8')
+      .replace(/\\(['"`])/g, '$1')
+      .replace(/\$\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g, HOLE)
+      .replace(/['"`]\s*\+\s*(?:\/\/.*\n\s*)*['"`]/g, '');
+    return [...text.matchAll(/new Error\(\s*['"`](.*?)['"`]\s*(?:,|\))/gs)].map(([, said]) => said);
+  });
 }
 
 /** As the page reads it: by its own words, then by those of a call the org may still be running. */
@@ -705,6 +811,26 @@ describe('what the DataOps page is refused, as the page is told it', () => {
     expect(unworded).toEqual([]);
   });
 
+  it('has words for every error its modules end an act with', () => {
+    const errors = thrown();
+    // Read from the sources: the count falls if they are written another way.
+    expect(errors.length).toBeGreaterThan(30);
+    const known = [...dataOpsRefusalWordings(), ...emptyingRefusalWordings()].map(({ said }) =>
+      said.replace(/\{\{\w+\??(?::\w+)?\}\}|\[[^\]]*\]/g, HOLE),
+    );
+    const unworded = errors.filter(
+      (error) =>
+        !NOT_OF_THE_PAGE.some((said) => error.startsWith(said)) &&
+        !error
+          .split(HOLE)
+          // What a hole ends, or a sentence after it begins on.
+          .map((piece) => piece.replace(/^[.:]? /, '').trim())
+          .filter((piece) => piece.length > 3)
+          .every((piece) => known.some((said) => said.includes(piece))),
+    );
+    expect(unworded.map((error) => error.replaceAll(HOLE, '…'))).toEqual([]);
+  });
+
   it('is refused a restore by no other part than those read above', () => {
     // Their sentences are not in the handler: one more is to be written there too.
     const asked = [...beforeRestoring().matchAll(/refuseBeforeWrite\(([\w.]+),/g)];
@@ -727,7 +853,7 @@ describe('what the DataOps page is refused, as the page is told it', () => {
         !keys.every((key) => met.has(key)) &&
         said
           .split(/\{\{\w+\??(?::\w+)?\}\}|\[[^\]]*\]/)
-          .some((piece) => piece.trim().length > 3 && !written.includes(piece)),
+          .some((piece) => piece.trim().length > 3 && !written.includes(piece.replace(/\.$/, ''))),
     );
     expect(unwritten.map(({ said }) => said)).toEqual([]);
   });

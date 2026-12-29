@@ -89,6 +89,19 @@ const REFUSALS: readonly Wording[] = [
   wording('dataops.refused.backupGone', 'No backup found for operation {{_}}. Cannot rollback.'),
   wording('dataops.refused.backupGone', 'Backup not found: {{_}}'),
   wording(
+    'dataops.refused.backupDamaged',
+    'The backup of {{apiName}} is damaged at line {{at}} of its file: it holds no record there.',
+  ),
+  wording(
+    'dataops.refused.backupDamaged',
+    'The backup of {{apiName}} is damaged: its file holds no records.',
+  ),
+  wording(
+    'dataops.refused.backupKeptPart',
+    '{{why}} — the backup keeps the {{number}} record(s) read before it stopped, listed as ' +
+      'partial: {{label}}.',
+  ),
+  wording(
     'dataops.refused.otherOrg',
     'Backup {{_}} was taken from org {{_}} and cannot be restored into org {{_}}. A restore ' +
       'writes back by record Id, and an Id belongs to the org that holds it: to bring these ' +
@@ -254,7 +267,71 @@ const REFUSALS: readonly Wording[] = [
       'box that masks beside it, to mask all the same.',
   ),
 
+  // One that cannot say on this machine where it goes, or that stops as it reads.
+  wording(
+    'dataops.refused.goingOnNotKept',
+    'The masking wrote nothing: that it goes on could not be kept with snapshot {{_}} ({{why}}), ' +
+      'whose verification would take what it leaves for masked. Resume it once this machine can ' +
+      'write its store again.',
+  ),
+  wording(
+    'dataops.refused.runNotNoted',
+    'Masking run {{_}} wrote nothing: that it writes {{_}} could not be noted before its first ' +
+      'write ({{why}}), and without it a resume could carry on a run before it over what this ' +
+      'one masks. Nothing was masked.',
+  ),
+  wording(
+    'dataops.refused.pageNotPast',
+    'The org answered a page of {{apiName}} that does not end past the page before it: masking ' +
+      'stopped there rather than write the same rows again.',
+  ),
+  wording('dataops.refused.uncounted', 'The org did not say how many records {{apiName}} holds.'),
+  wording(
+    'dataops.refused.setWithoutObject',
+    'The set of slices holds no {{apiName}}: nothing more was masked.',
+  ),
+  wording(
+    'dataops.refused.sliceMoved',
+    'The snapshot of slice {{at}} of {{apiName}} no longer holds the row the run stopped at: it is ' +
+      'not the file the slice was masked from, and nothing more of it was masked.',
+  ),
+
+  // One left stopped, which could not be told of the records a restore puts back.
+  wording(
+    'dataops.refused.maskingNotTold',
+    'No more {{apiName}} records were put back: a masking left stopped on this org would leave ' +
+      'them unmasked once resumed.',
+  ),
+  wording(
+    'dataops.refused.maskingNotToldAny',
+    'No more records were put back: a masking left stopped on this org would leave them unmasked ' +
+      'once resumed.',
+  ),
+  wording(
+    'dataops.refused.journalUnopened',
+    'Its journal, {{path}}, could not be opened ({{why}}): close what holds it, or give yourself ' +
+      'the right to read it.',
+  ),
+  wording(
+    'dataops.refused.placeNotKept',
+    'Where it stopped could not be kept ({{why}}): free room on the disk.',
+  ),
+  wording('dataops.refused.journalUnread', 'Its journal was not read ({{why}}).'),
+  wording('dataops.refused.startAgain', 'Then start this again.'),
+  wording(
+    'dataops.refused.setNotTold',
+    'No more {{apiName}} records were put back: the masking in slices {{_}} is still open, and ' +
+      'those it has to mask again could not be noted — {{why}}. Free room on the disk and restore ' +
+      'again, or give that masking up first.',
+  ),
+
   // One given up.
+  wording(
+    'dataops.refused.journalHeld',
+    'Nothing was given up: the journal of the run, {{path}}, could not be deleted ({{why}}). ' +
+      'Close what holds it, or give yourself the right to write in its folder, and give the run ' +
+      'up again.',
+  ),
   wording(
     'dataops.refused.nothingToGiveUp',
     'No masking run of this template is open or stopped on {{name}}: there is nothing to give up.',
@@ -264,7 +341,8 @@ const REFUSALS: readonly Wording[] = [
     'Masking run {{_}} is still going on: stop it first, or wait for its end. Nothing was given up.',
   ),
 
-  // A template saved or deleted.
+  // A template read, saved or deleted.
+  wording('common.refusal.templateNotFound', 'Template "{{_}}" not found.'),
   wording(
     'dataops.refused.templateNameTaken',
     'A template named "{{name}}" already exists. Pick another name.',
@@ -365,10 +443,28 @@ const REFUSALS: readonly Wording[] = [
     'Copies of {{label}} records cannot be picked out by {{type}}: its values are dates and ' +
       'times, which this cleanup does not compare.',
   ),
+  wording('dataops.refused.cleanupNoDate', '{{label}} records carry no date of last modification.'),
+  wording(
+    'dataops.refused.cleanupNotLookup',
+    '{{apiName}} is not a lookup of {{label}} that can leave a record without its parent.',
+  ),
+  wording(
+    'dataops.refused.cleanupLookupUnused',
+    '{{type}} is filled on fewer than {{max}}% of {{label}} records[| that are person accounts]: ' +
+      'the business does not rely on it, and a record without it is no orphan.',
+  ),
+  wording(
+    'dataops.refused.cleanupNoKey',
+    '{{apiName}} is not a field {{label}} records can be grouped by.',
+  ),
   wording(
     'dataops.refused.nothingToClean',
     'No {{label}} record is left to delete for this recommendation.',
   ),
+
+  // What one object of a scan, a search or an inventory could not be read for.
+  wording('dataops.refused.notQueryable', '{{apiName}} cannot be queried.'),
+  wording('dataops.refused.noFieldCount', 'The org answered no count for {{apiName}}.{{type}}.'),
 ];
 
 /** What the object counts are said with, and whether an org's own alerts are among them. */

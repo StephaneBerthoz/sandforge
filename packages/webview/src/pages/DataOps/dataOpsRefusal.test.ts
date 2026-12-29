@@ -17,6 +17,7 @@ import {
   dataOpsErrorWords,
   dataOpsReasonWords,
   dataOpsRefusedWords,
+  objectReasonWords,
 } from './dataOpsRefusal';
 
 const LOCALES = { en, fr, de, es, ja, 'pt-BR': ptBR };
@@ -225,6 +226,32 @@ describe('what the DataOps page is refused, in the interface language', () => {
     });
     expect(said).toContain('Le masquage a été arrêté avant');
     expect(said).toContain('Contact 3');
+  });
+
+  it('says in French why a masking left stopped keeps records from being put back, and what to do', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      shown({
+        message:
+          'No more Contact records were put back: a masking left stopped on this org would leave ' +
+          'them unmasked once resumed. Where it stopped could not be kept (ENOSPC): free room on ' +
+          'the disk. Then start this again.',
+      }),
+    ).toBe(
+      "Plus aucun enregistrement Contact n'a été remis : un masquage resté arrêté sur cette org " +
+        "les laisserait non masqués une fois repris. L'endroit où il s'est arrêté n'a pas pu être " +
+        'gardé sur cette machine (ENOSPC) : libérez de la place sur le disque. Relancez ensuite.',
+    );
+  });
+
+  it('says why one object could not be read, or leaves it to the words of the org', async () => {
+    await i18n.changeLanguage('fr');
+    expect(objectReasonWords('Vote cannot be queried.', t)).toBe(
+      'Vote ne peut pas être interrogé.',
+    );
+    expect(objectReasonWords('INVALID_TYPE: no such column', t)).toBe(
+      'INVALID_TYPE: no such column',
+    );
   });
 
   it('leaves what it does not know to the words of every page, or of the host', () => {

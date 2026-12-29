@@ -35,6 +35,7 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { formatNumber } from '../../utils/formatters';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
+import { objectReasonWords } from './dataOpsRefusal';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import {
@@ -696,7 +697,10 @@ const SubjectObject: React.FC<SubjectObjectProps> = ({ object, limit, selection,
   if (object.status === 'failed') {
     return (
       <p className="text-xs text-status-error" data-testid={`dsr-object-${object.objectApiName}`}>
-        {t('dataops.dsr.objectFailed', { object: object.objectApiName, message: object.message })}
+        {t('dataops.dsr.objectFailed', {
+          object: object.objectApiName,
+          message: objectReasonWords(object.message, t),
+        })}
       </p>
     );
   }

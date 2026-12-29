@@ -7,6 +7,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { formatNumber } from '../../utils/formatters';
+import { objectReasonWords } from './dataOpsRefusal';
 import { FieldFill } from './FieldFill';
 
 /** Props for {@link CleanupObjectResult}. */
@@ -64,7 +65,7 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
           {result.objectApiName}
         </h3>
         <p className="text-xs text-status-error">
-          {t('dataops.cleanupScan.objectFailed', { message: result.message })}
+          {t('dataops.cleanupScan.objectFailed', { message: objectReasonWords(result.message, t) })}
         </p>
       </section>
     );
@@ -317,7 +318,7 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
         <ul className="flex flex-col gap-1" data-testid="cleanup-errors">
           {result.errors.map((error) => (
             <li key={`${error.check}-${error.message}`} className="text-xs text-status-error">
-              {error.message}
+              {objectReasonWords(error.message, t)}
             </li>
           ))}
         </ul>
