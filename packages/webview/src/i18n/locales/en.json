@@ -4274,7 +4274,7 @@
       "unsaved": "Unsaved changes",
       "noneSaved": "No pipeline is saved yet.",
       "deleteTitle": "Delete “{{name}}”?",
-      "deleteDescription": "It is deleted from this machine: its schedules and sandbox refresh triggers no longer start it, and the confirmations of its Rewind steps are deleted. Its runs stay in the history.",
+      "deleteDescription": "It is deleted from this machine: its schedules and sandbox refresh triggers no longer start it, and the confirmations of its Rewind steps are revoked. Its runs stay in the history.",
       "deleteConfirm": "Delete pipeline",
       "deleted": "“{{name}}” deleted.",
       "deleteRunning": "“{{name}}” is running: delete it once its run has ended.",
@@ -8024,7 +8024,7 @@
       "sourceNote": "(source of this dataset)",
       "targetIsSource": "{{org}} is the org this dataset was extracted from: pick another sandbox.",
       "reloadConfirm": {
-        "title": "Load the same data again into {{org}}",
+        "title": "Delete and load this dataset again into {{org}}",
         "description_one": "This reload deletes from {{org}} {{count}} record that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "description_other": "This reload deletes from {{org}} {{count}} records that earlier loads of this dataset created and this one does not find again, then loads the dataset.",
         "deactivate_one": "It deactivates {{count}} more, of an object the platform does not delete.",
@@ -11878,7 +11878,7 @@
       "undoLost": "{{records}} {{object}}: deleted before {{parent}}, Undo cannot bring them back once both are deleted",
       "undoLostNotRestorable": "{{records}} {{object}}: sent on their own, which Salesforce doesn't bring back from the recycle bin",
       "undoLostRelated": "{{records}} indirect {{object}}: Salesforce doesn't bring them back once they were deleted on their own, or once their contact and the account they lead to are both deleted",
-      "acceptNoUndo": "Empty all the same: these records stay gone after Undo",
+      "acceptNoUndo": "Empty all the same: these records stay deleted after Undo",
       "cost": {
         "title": "What it costs {{org}}",
         "requests": "About {{estimate}} API requests, {{remaining}} of {{max}} left today.",

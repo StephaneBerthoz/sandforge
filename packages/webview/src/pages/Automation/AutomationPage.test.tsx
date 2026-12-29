@@ -997,7 +997,7 @@ describe('AutomationPage', () => {
       expect((await screen.findByTestId('danger-title')).textContent).toBe('Delete “Weekly”?');
       const dialog = screen.getByRole('dialog');
       expect(dialog.textContent).toContain('Its runs stay in the history.');
-      expect(dialog.textContent).toContain('the confirmations of its Rewind steps are deleted');
+      expect(dialog.textContent).toContain('the confirmations of its Rewind steps are revoked');
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete pipeline' }));
 

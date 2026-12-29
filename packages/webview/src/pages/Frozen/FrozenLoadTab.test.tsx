@@ -1872,7 +1872,7 @@ describe('FrozenLoadTab', () => {
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByTestId('danger-title').textContent).toBe(
-        'Load the same data again into DEV-SANDBOX',
+        'Delete and load this dataset again into DEV-SANDBOX',
       );
       expect(dialog.textContent).toContain(
         'This reload deletes from DEV-SANDBOX 5 records that earlier loads of this dataset created and this one does not find again, then loads the dataset.',
