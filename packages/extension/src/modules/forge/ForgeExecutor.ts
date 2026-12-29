@@ -5650,12 +5650,14 @@ export class ForgeExecutor {
     const named = this.personalFieldsWritten(state, anonymization, objectApiName, fieldInfos);
     const key = write.upsert?.keyAsRead(named, rows, fieldInfos, rename);
     const selected = named.filter((name) => name !== key);
-    // In the mode everything, the short texts no rule names (`shortTextsOf`).
-    const texts =
-      anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
+    // In the mode everything, the short texts no rule names (`shortTextsOf`),
+    // but for an encrypted one read masked, which no row carries.
+    const masked = state.encryptedFieldsLeftOut.get(objectApiName);
+    const read = masked ? fieldInfos.filter(({ name }) => !masked.has(name)) : fieldInfos;
+    const { shortTextsOf, keyTextsOf } = anonymization;
+    const texts = shortTextsOf?.(objectApiName, read, rename, write.targetFields) ?? [];
     // And those it leaves as read since a write finds records by them.
-    const keys =
-      anonymization.keyTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
+    const keys = keyTextsOf?.(objectApiName, read, rename, write.targetFields) ?? [];
     if (selected.length + texts.length + keys.length === 0) return rows;
     state.anonymizedAsWritten.note(objectApiName, selected, texts, rename, rows, write);
     const as = anonymizedAs(anonymization, objectApiName, selected, fieldInfos, rename, write);

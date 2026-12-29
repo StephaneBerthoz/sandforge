@@ -663,7 +663,8 @@ describe('shortTextsOf', () => {
       shortTextsOf('Contact', fields, ['Email', 'reference__c'], ['MATCH_CODE__C']).map(
         (f) => f.name,
       ),
-    ).toEqual(['Title', 'Order_Number__c', 'Subject']);
+      // One the org encrypts is a text like any other to a user who reads it in clear.
+    ).toEqual(['Title', 'Order_Number__c', 'Subject', 'Secret__c']);
   });
 
   it('names no field the mode itself names, a person’s or a company’s name, an address part', () => {
