@@ -337,6 +337,8 @@ type SourceReads = Pick<
 export function narrowedReads(related: RelatedRecords, reads: SourceReads): SourceReads {
   const { querySource, countSource, countPersonAccounts, readSourceIds, files } = reads;
   const idsOf = (object: SyncObjectConfig) => related.ids.get(object.objectApiName);
+  const whereOf = (object: SyncObjectConfig) =>
+    related.searched.find(({ name }) => name === object.objectApiName)?.where;
   return {
     querySource: async (orgId, object, read) => {
       const ids = idsOf(object);
@@ -370,7 +372,16 @@ export function narrowedReads(related: RelatedRecords, reads: SourceReads): Sour
         }
       : {}),
     ...(readSourceIds
-      ? { readSourceIds: async (object) => [...(idsOf(object) ?? (await readSourceIds(object)))] }
+      ? {
+          readSourceIds: async (object) => {
+            const ids = idsOf(object);
+            if (!ids || object.where === whereOf(object))
+              return [...(ids ?? (await readSourceIds(object)))];
+            // Within a narrower filter than its own: those of person accounts alone.
+            const among = new Set(ids.map(idKey));
+            return (await readSourceIds(object)).filter((id) => among.has(idKey(id)));
+          },
+        }
       : {}),
     ...(files
       ? {

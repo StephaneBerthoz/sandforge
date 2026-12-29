@@ -284,6 +284,29 @@ describe('narrowedReads', () => {
     expect(await reads.readSourceIds?.(energy)).toEqual(['every']);
   });
 
+  it('keeps, of an object asked for within a narrower filter than its own, the related records it takes', async () => {
+    const asked: string[] = [];
+    const reads = narrowedReads(
+      {
+        ids: new Map([['Contact', ['003SR0000000001AAA', '003SR0000000002AAA']]]),
+        outcomes: [{ objectApiName: 'Contact', records: 2 }],
+        searched: [],
+        raisable: false,
+      },
+      {
+        querySource: async () => [],
+        readSourceIds: async ({ where }) => {
+          asked.push(where ?? '');
+          return ['003SR0000000002', '003SR0000000009AAA'];
+        },
+      },
+    );
+
+    const persons = { ...contacts, where: 'IsPersonAccount = true' };
+    expect(await reads.readSourceIds?.(persons)).toEqual(['003SR0000000002']);
+    expect(asked).toEqual(['IsPersonAccount = true']);
+  });
+
   it('is asked of a configuration that reads an object so', () => {
     expect(readsRelatedOnly({ objects: [energy, contacts] })).toBe(true);
     expect(readsRelatedOnly({ objects: [energy] })).toBe(false);
